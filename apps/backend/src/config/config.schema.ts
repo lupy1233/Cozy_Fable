@@ -70,6 +70,12 @@ export const configSchema = z.object({
     (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
     z.string().trim().email().optional(),
   ),
+  // 2026-11-30: casuta de facturare (ex. facturare@domeniu): Reply-To + linia din subsol pe
+  // emailurile de plata/abonament si pe copia pentru contabil. Optionala: goala = SUPPORT_EMAIL.
+  BILLING_EMAIL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().email().optional(),
+  ),
 
   // 2FA TOTP implementat dar inactiv in MVP (invarianta 3.13) — flag off by default
   TWO_FACTOR_FEATURE_ENABLED: z
@@ -181,6 +187,13 @@ export const configSchema = z.object({
         const support = parseMailbox(cfg.SUPPORT_EMAIL);
         if (!support || isReservedMailDomain(support.domain) || isNoReplyLocal(support.local)) {
           issue('SUPPORT_EMAIL', 'trebuie sa fie o casuta monitorizata pe un domeniu real (nu no-reply, nu domeniu de test)');
+        }
+      }
+      // optionala, dar daca e setata primeste raspunsuri reale (contabili, plati) → aceleasi reguli
+      if (cfg.BILLING_EMAIL) {
+        const billing = parseMailbox(cfg.BILLING_EMAIL);
+        if (!billing || isReservedMailDomain(billing.domain) || isNoReplyLocal(billing.local)) {
+          issue('BILLING_EMAIL', 'trebuie sa fie o casuta monitorizata pe un domeniu real (nu no-reply, nu domeniu de test)');
         }
       }
     }

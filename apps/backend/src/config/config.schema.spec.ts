@@ -132,6 +132,15 @@ describe('production mail guard', () => {
     const config = validateConfig({ ...required, SUPPORT_EMAIL: '' });
     expect(config.SUPPORT_EMAIL).toBeUndefined();
   });
+
+  it('BILLING_EMAIL is optional; when set it must be a real mailbox', () => {
+    expect(validateConfig(prodBase).BILLING_EMAIL).toBeUndefined();
+    expect(validateConfig({ ...prodBase, BILLING_EMAIL: '' }).BILLING_EMAIL).toBeUndefined();
+    expect(validateConfig({ ...prodBase, BILLING_EMAIL: ' facturare@cozyhome.ro ' }).BILLING_EMAIL).toBe('facturare@cozyhome.ro');
+    expect(() => validateConfig({ ...prodBase, BILLING_EMAIL: 'no-reply@cozyhome.ro' })).toThrow(/BILLING_EMAIL/);
+    expect(() => validateConfig({ ...prodBase, BILLING_EMAIL: 'facturare@cozy-fable.local' })).toThrow(/BILLING_EMAIL/);
+    expect(() => validateConfig({ ...required, BILLING_EMAIL: 'nu-e-adresa' })).toThrow(/BILLING_EMAIL/);
+  });
 });
 
 // E-admin-platform-4 — productia nu accepta chei Stripe de test fara supapa explicita.

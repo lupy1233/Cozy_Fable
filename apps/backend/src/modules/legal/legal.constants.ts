@@ -1,6 +1,9 @@
 // E-admin-platform-2: cheile din system_settings care alcatuiesc identitatea publica a operatorului.
 // seller_* sunt aceleasi chei folosite la facturi (docs/03 4.17, D-L0-1); legal_* sunt noi.
 export const SETTING_LEGAL_CONTACT_EMAIL = 'legal_contact_email';
+// 2026-11-30: adresa pentru datele personale (ex. gdpr@domeniu), doar in Politica de confidentialitate;
+// goala = legal_contact_email.
+export const SETTING_LEGAL_PRIVACY_EMAIL = 'legal_privacy_email';
 export const SETTING_LEGAL_IDENTITY_PUBLISHED = 'legal_identity_published';
 // Hotfix 2026-10-04 (PO): re-acceptarea Termenilor/Politicii pentru conturile existente
 // porneste doar cu 'true' (dupa revizuirea avocatului); conturile noi accepta la inregistrare.
@@ -12,6 +15,7 @@ export const LEGAL_OPERATOR_KEYS = [
   'seller_reg_com',
   'seller_address',
   SETTING_LEGAL_CONTACT_EMAIL,
+  SETTING_LEGAL_PRIVACY_EMAIL,
   SETTING_LEGAL_IDENTITY_PUBLISHED,
 ] as const;
 

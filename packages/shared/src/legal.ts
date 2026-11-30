@@ -20,6 +20,8 @@ export type LegalOperatorDto =
       regCom: string;
       address: string;
       contactEmail: string;
+      // adresa pentru datele personale din Politica de confidentialitate (= contactEmail cand lipseste)
+      privacyEmail: string;
     };
 
 // E-company-9: valorile in vigoare din pagina publica "Reguli pentru firme" (citite live din setari + constantele de enforcement).

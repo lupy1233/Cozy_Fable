@@ -8,6 +8,9 @@ export interface MailSendOptions {
   // Reply-To = SUPPORT_EMAIL, opt-in per email: nu pe chat/oferte, ca raspunsurile cu
   // continut privat de proiect sa nu ajunga in inboxul de suport.
   replyToSupport?: boolean;
+  // 2026-11-30: Reply-To = BILLING_EMAIL (fallback SUPPORT_EMAIL) pe emailurile de plata/abonament;
+  // are prioritate fata de replyToSupport.
+  replyToBilling?: boolean;
   // E-company-24: documente atasate (proforma/factura PDF); continutul nu se logheaza niciodata
   attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
 }
@@ -18,6 +21,7 @@ export class MailService implements OnApplicationBootstrap {
   private readonly transporter: Transporter;
   private readonly from: string;
   readonly supportEmail: string | null;
+  readonly billingEmail: string | null;
   private readonly production: boolean;
   private readonly allowDev: boolean;
   private readonly host: string;
@@ -26,6 +30,7 @@ export class MailService implements OnApplicationBootstrap {
   constructor(private readonly config: ConfigService) {
     this.from = config.getOrThrow<string>('MAIL_FROM');
     this.supportEmail = config.get<string>('SUPPORT_EMAIL') ?? null;
+    this.billingEmail = config.get<string>('BILLING_EMAIL') ?? null;
     this.production = config.get<string>('NODE_ENV') === 'production';
     this.allowDev = config.get<boolean>('SMTP_ALLOW_DEV_HOST') === true;
     this.host = config.getOrThrow<string>('SMTP_HOST');
@@ -52,13 +57,23 @@ export class MailService implements OnApplicationBootstrap {
     return this.from;
   }
 
+  // Adresa pentru intrebari despre plati: casuta de facturare sau, fara ea, cea de suport.
+  get billingContactEmail(): string | null {
+    return this.billingEmail ?? this.supportEmail;
+  }
+
   async send(to: string, subject: string, html: string, opts: MailSendOptions = {}): Promise<void> {
+    const replyTo = opts.replyToBilling
+      ? this.billingContactEmail
+      : opts.replyToSupport
+        ? this.supportEmail
+        : null;
     await this.transporter.sendMail({
       from: this.from,
       to,
       subject,
       html,
-      ...(opts.replyToSupport && this.supportEmail ? { replyTo: this.supportEmail } : {}),
+      ...(replyTo ? { replyTo } : {}),
       ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
     });
   }

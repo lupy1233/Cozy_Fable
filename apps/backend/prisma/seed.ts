@@ -206,6 +206,8 @@ const SYSTEM_SETTINGS: Record<string, string> = {
   seller_iban: '',
   // E-admin-platform-2: contact juridic/GDPR + publicarea identitatii operatorului (seller_*) in Termeni/Politica/footer. 'false' pana cand PO completeaza datele reale.
   legal_contact_email: '',
+  // 2026-11-30: adresa pentru datele personale din Politica (goala = legal_contact_email)
+  legal_privacy_email: '',
   legal_identity_published: 'false',
   // Hotfix 2026-10-04 (PO): re-acceptarea Termenilor pentru conturile existente — OPRITA pana la
   // revizuirea avocatului; conturile noi accepta la inregistrare.

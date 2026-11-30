@@ -56,8 +56,22 @@ describe('LegalService.getOperator', () => {
       regCom: 'J40/1/2026',
       address: 'Str. Test 1, Bucuresti',
       contactEmail: 'contact@cozy.test',
+      privacyEmail: 'contact@cozy.test',
     });
     expect(prisma.systemSetting.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('legal_privacy_email setat → Politica primeste adresa separata; gol/spatii → adresa de contact', async () => {
+    const { service } = makeService({ ...FULL, legal_privacy_email: ' gdpr@cozy.test ' });
+    await expect(service.getOperator()).resolves.toMatchObject({
+      contactEmail: 'contact@cozy.test',
+      privacyEmail: 'gdpr@cozy.test',
+    });
+    const blank = makeService({ ...FULL, legal_privacy_email: '   ' });
+    await expect(blank.service.getOperator()).resolves.toMatchObject({ privacyEmail: 'contact@cozy.test' });
+    // adresa pentru date personale singura nu publica identitatea
+    const noContact = makeService({ ...FULL, legal_contact_email: '', legal_privacy_email: 'gdpr@cozy.test' });
+    await expect(noContact.service.getOperator()).resolves.toEqual({ published: false });
   });
 });
 

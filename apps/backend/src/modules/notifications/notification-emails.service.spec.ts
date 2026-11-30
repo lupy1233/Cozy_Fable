@@ -392,9 +392,10 @@ describe('evenimente E-admin-platform-3', () => {
   });
 });
 
-// E-admin-platform-1: Reply-To spre suport doar pe emailurile de cont/facturare + linia de suport.
+// E-admin-platform-1: Reply-To spre suport doar pe emailurile de cont/dispute + linia de suport.
+// 2026-11-30: emailurile de facturare cer Reply-To spre facturare (BILLING_EMAIL, fallback suport).
 describe('Reply-To suport si subsol', () => {
-  it('payment.confirmed cere Reply-To suport; message.created nu', async () => {
+  it('payment.confirmed cere Reply-To facturare; company.approved suport; message.created niciunul', async () => {
     const member = { id: 'm1', email: 'firma@demo.ro', name: 'Ana', languagePreference: 'RO' };
     const { service, mail } = makeService([member], ['m1']);
     await service.sendForEvent('payment.confirmed', ['m1'], {
@@ -403,7 +404,10 @@ describe('Reply-To suport si subsol', () => {
       invoiceSeries: 'MM',
       invoiceNumber: 42,
     });
-    expect(mail.send.mock.calls[0][3]).toEqual({ replyToSupport: true });
+    expect(mail.send.mock.calls[0][3]).toEqual({ replyToBilling: true });
+
+    await service.sendForEvent('company.approved', ['m1'], { companyId: 'c1', companyName: 'Firma A' });
+    expect(mail.send.mock.calls[1][3]).toEqual({ replyToSupport: true });
 
     const { service: s2, mail: mail2 } = makeService([radu]);
     await s2.sendForEvent('message.created', ['m1', 'u-client'], {
@@ -427,6 +431,23 @@ describe('Reply-To suport si subsol', () => {
     const { service: s2, mail: mail2 } = makeService([radu]);
     await s2.sendForEvent('quote.created', ['u-client'], { clientUserId: 'u-client', requestId: 'r1' });
     expect(mail2.send.mock.calls[0][2]).not.toContain('mailto:');
+  });
+
+  it('subsolul emailurilor de facturare arata adresa de facturare; restul raman pe suport', async () => {
+    const member = { id: 'm1', email: 'firma@demo.ro', name: 'Ana', languagePreference: 'RO' };
+    const { service, mail } = makeService([member], ['m1']);
+    mail.supportEmail = 'suport@cozyhome.ro';
+    mail.billingContactEmail = 'facturare@cozyhome.ro';
+    await service.sendForEvent('subscription.expiring', ['m1'], { companyId: 'c1', companyName: 'Firma A', daysLeft: 3 });
+    const billingHtml = mail.send.mock.calls[0][2] as string;
+    expect(billingHtml).toContain('href="mailto:facturare@cozyhome.ro"');
+    expect(billingHtml).not.toContain('suport@cozyhome.ro');
+
+    const { service: s2, mail: mail2 } = makeService([radu]);
+    mail2.supportEmail = 'suport@cozyhome.ro';
+    mail2.billingContactEmail = 'facturare@cozyhome.ro';
+    await s2.sendForEvent('quote.created', ['u-client'], { clientUserId: 'u-client', requestId: 'r1' });
+    expect(mail2.send.mock.calls[0][2]).toContain('href="mailto:suport@cozyhome.ro"');
   });
 });
 
@@ -568,7 +589,7 @@ describe('evenimente de facturare E-company-24', () => {
     expect(onlyEmployee.mail.send).not.toHaveBeenCalled();
   });
 
-  it('payment.transfer_instructions: IBAN + suma + referinta escapate, proforma atasata, Reply-To suport', async () => {
+  it('payment.transfer_instructions: IBAN + suma + referinta escapate, proforma atasata, Reply-To facturare', async () => {
     const { service, mail, billingDocs } = makeService([owner], members, extras());
     const payload = { orderId: 'o1', companyId: 'c1', orderType: 'CREDIT_PACKAGE' };
     await service.sendForEvent('payment.transfer_instructions', ['own'], payload);
@@ -587,7 +608,7 @@ describe('evenimente de facturare E-company-24', () => {
     expect(html).toContain('Factura proformă este atașată.');
     expect(html).toContain('/ro/marketplace/wallet');
     expect(html).not.toMatch(/atelier/i);
-    expect(opts).toEqual({ replyToSupport: true, attachments: [pdf] });
+    expect(opts).toEqual({ replyToBilling: true, attachments: [pdf] });
     // g4: e-mailul a plecat → comanda tine minte (BillingDocumentsService decide daca era proforma)
     expect(billingDocs.markProformaEmailed).toHaveBeenCalledWith('payment.transfer_instructions', payload, extras());
   });
@@ -605,7 +626,7 @@ describe('evenimente de facturare E-company-24', () => {
     const [, , html, opts] = mail.send.mock.calls[0];
     expect(html).toContain('Datele bancare sunt în portofel.');
     expect(html).not.toContain('IBAN');
-    expect(opts).toEqual({ replyToSupport: true });
+    expect(opts).toEqual({ replyToBilling: true });
   });
 
   it('payment.transfer_reminder (EN) cu termen de anulare; payment.auto_cancelled cu numarul de zile', async () => {
@@ -645,7 +666,7 @@ describe('evenimente de facturare E-company-24', () => {
     expect(html).toContain('v-a trecut ca adresă de facturare');
     expect(html).not.toContain('unsubscribe');
     expect(html).not.toContain('href="http');
-    expect(opts).toEqual({ replyToSupport: true, attachments: [pdf] });
+    expect(opts).toEqual({ replyToBilling: true, attachments: [pdf] });
     expect(prisma.domainEventOutbox.updateMany).toHaveBeenCalledWith({
       where: { id: 'ev1', billingContactEmailedAt: null },
       data: { billingContactEmailedAt: expect.any(Date) },
