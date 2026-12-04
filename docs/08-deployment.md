@@ -237,7 +237,30 @@ Fara `CANONICAL_HOST`/`LEGACY_HOSTS` matcherul tinteste un host rezervat (`legac
 Codul e agnostic de provider si domeniu (totul prin env). Pasii de mai jos ii executa PO/ops.
 
 **Adresele (create de PO pe 2026-11-30, domeniul de e-mail `cozyhome.ro`, docs/07 D-E13-1).**
-Providerul SMTP prin care trimite aplicatia ramane DECIZIE NECESARA (pasul 1).
+Providerul SMTP prin care trimite aplicatia: **Brevo** (hotararea PO din 2026-12-04, docs/07 D-E13-2).
+
+**Starea pe productie (proiectul Railway „CozyHome Live”, serviciul `app`, din 2026-12-04):**
+`SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER` (loginul
+`…@smtp-brevo.com`) si `SMTP_PASS` (cheia SMTP, nu cheia API) puse de PO,
+`MAIL_FROM=Cozy Home <notificari@cozyhome.ro>`, `SUPPORT_EMAIL=suport@cozyhome.ro`,
+build arg `NEXT_PUBLIC_SUPPORT_EMAIL=suport@cozyhome.ro`, `SMTP_ALLOW_DEV_HOST=false`.
+`BILLING_EMAIL` si `NEXT_PUBLIC_SECURITY_EMAIL` se pun dupa ce codul lor ajunge in `main` (PR #36).
+
+De stiut la Brevo:
+- Plan gratuit: 300 de e-mailuri pe zi (surplusul asteapta la coada). Fara semnul „Sent with Brevo”
+  in e-mailurile trimise prin SMTP (verificat pe e-mailul de test).
+- In contul Brevo, Settings › Security › Authorized IPs: blocarea adreselor IP necunoscute e
+  **dezactivata pentru cheile SMTP**. Railway iese de pe adrese care se schimba; cu blocarea
+  pornita Brevo raspunde `525` (in jurnal: `SMTP verify a esuat code=EAUTH status=525`).
+  Varianta stricta: IP static de iesire la Railway + adresa autorizata in Brevo.
+- Brevo foloseste subdomeniul `cereri.cozyhome.ro` (adresa de retur, SPF propriu) si
+  `r.cereri.cozyhome.ro` (linkuri urmarite). Inregistrarile DNS sunt in Cloudflare; nu se sterg.
+- Brevo rescrie linkurile din e-mailuri (urmarire de clicuri) si adauga antetul `List-Unsubscribe`.
+  De cerut la suportul Brevo oprirea amandurora pentru e-mailurile tranzactionale: un client
+  care apasa „Dezabonare” poate sa nu mai primeasca nici resetari de parola.
+- Butonul „Deploy” din interfata Railway reporneste imaginea existenta, fara build. Un build arg
+  schimbat (`NEXT_PUBLIC_*`) cere `railway up` dintr-un export al commitului lansat.
+- O cheie SMTP nefolosita 90 de zile e dezactivata de Brevo.
 
 | Adresa | Nume afisat | Unde se pune |
 |---|---|---|
@@ -259,7 +282,8 @@ din casuta (raspuns automat / stergere) e hotararea 3 din pagina „Harta e-mail
 de deploy-ul release-ului care contine E-admin-platform-1** — altfel slotul nu porneste
 (`Config invalid — boot abort`: SMTP_HOST / SMTP_PORT / SMTP_USER / MAIL_FROM / SUPPORT_EMAIL).
 
-1. PO alege providerul SMTP din UE: Brevo, Postmark (EU) sau Amazon SES `eu-central-1`
+1. ~~PO alege providerul SMTP din UE: Brevo, Postmark (EU) sau Amazon SES `eu-central-1`~~ —
+   ales: **Brevo** (2026-12-04, D-E13-2)
    (domeniul de e-mail e ales: `cozyhome.ro`; domeniul site-ului, daca difera, se aliniaza aici).
 2. DNS la registrar, dupa instructiunile providerului: SPF (`include:` al providerului, alaturi
    de cel al casutelor), DKIM (CNAME/TXT), DMARC la inceput
@@ -285,6 +309,7 @@ de deploy-ul release-ului care contine E-admin-platform-1** — altfel slotul nu
    `https://<domeniu>/.well-known/security.txt` trebuie sa arate `Contact: mailto:securitate@cozyhome.ro`.
    Logul de boot trebuie sa arate `SMTP verify ok host=...` (verificarea e doar log, nu opreste boot-ul).
 9. Sterge serviciul public Mailpit si domeniul lui (inboxul contine linkuri reale de resetare parola).
+   — facut pe 2026-12-04: serviciul `mailpit` din „CozyHome Live” e sters (nu avea adresa publica, nici disc).
 10. Optional: `NOMINATIM_USER_AGENT=cozy-home/1.0 (contact: tehnic@cozyhome.ro)`.
 11. Previzualizarea izolata Green pe `green-mail`: seteaza `SMTP_ALLOW_DEV_HOST=true` acolo, altfel nu porneste.
 

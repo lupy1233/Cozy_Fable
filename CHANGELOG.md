@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## E-mail real pe productie prin Brevo — 2026-12-04
+- **Obiectiv**: site-ul trimitea e-mailurile intr-o casuta de test (Mailpit), deci nimeni nu primea confirmari sau resetari de parola. PO a ales Brevo (`docs/07` D-E13-2).
+- **Pe scurt, pentru un om netehnic**: e-mailurile pleaca acum de la `Cozy Home <notificari@cozyhome.ro>`, ajung in inbox, iar raspunsurile vin la `suport@cozyhome.ro`. Cine s-a inscris intre 1 si 4 decembrie nu a primit e-mailul de confirmare si trebuie sa-l ceara din nou.
+- **Ce s-a schimbat**: doar setari pe serviciul `app` din „CozyHome Live” (lista in `docs/08`) + o reconstruire din `fad0c9f` (lansarea `e057fc47`). Serviciul `mailpit` a fost sters din proiect. Niciun fisier de cod.
+- **Fisiere**: `docs/07` (D-E13-2), `docs/08` (starea pe productie, ce e de stiut la Brevo).
+- **Verificat** (2026-12-04): e-mailul de test din Admin → Setari a ajuns in inbox cu `spf=pass`, `dkim=pass`, `dmarc=pass`; fara semnul „Sent with Brevo”; raspunsul a ajuns la `suport@` (bifat de PO); site-ul raspunde 200 dupa reconstruire.
+- **Raman deschise**: oprirea urmaririi de clicuri si a antetului `List-Unsubscribe` (cerere la Brevo); `BILLING_EMAIL` si `NEXT_PUBLIC_SECURITY_EMAIL` dupa unirea PR #36; adresa de suport pe paginile site-ului nu a fost verificata.
+
 ## Adresele de e-mail pe cozyhome.ro — facturare, securitate, date personale — 2026-11-30
 - **Obiectiv**: PO a creat casutele pe `cozyhome.ro` (`notificari@`, `backup@`, `contact@`, `suport@`, `facturare@`, `dmarc@`, `tehnic@`, `securitate@`, `gdpr@`). Codul stia doar de expeditor si de suport; acum fiecare adresa ajunge unde trebuie. Hotararea: `docs/07` D-E13-1; propunerea cu regula numelui afisat: pagina „Harta e-mailurilor”.
 - **Pe scurt, pentru un om netehnic**:
