@@ -3438,6 +3438,22 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 
 **Impact: **`app-header.tsx`, `account-menu.tsx`. Defectul venea din redesign, nu din etapele de reparatii.
 
+### D-E13-1. Adresele de e-mail pe `cozyhome.ro`: facturare, securitate si date personale separate (2026-11-30, PO a creat casutele; legarea in cod = alegerea coordonatorului, de confirmat de PO)
+
+**Decizie: **PO a creat pe `cozyhome.ro`: `notificari@`, `backup@`, `contact@`, `suport@`, `facturare@`, `dmarc@`, `tehnic@`, `securitate@`, `gdpr@` (plus o adresa personala). Regula numelui afisat: „Cozy Home” + rol (`MAIL_FROM="Cozy Home" <notificari@…>`, `BACKUP_MAIL_FROM="Cozy Home Backup" <backup@…>`). Codul stia doar de expeditor si de suport; acum: (1) `BILLING_EMAIL` (optional, gol = `SUPPORT_EMAIL`) e Reply-To si adresa din subsol pe cele 5 e-mailuri de facturare (`payment.transfer_instructions`, `payment.transfer_reminder`, `payment.auto_cancelled`, `payment.confirmed`, `subscription.expiring`) si pe copia pentru contabil; restul e-mailurilor de cont si dispute raman pe suport; (2) `NEXT_PUBLIC_SECURITY_EMAIL` (optional, gol = `NEXT_PUBLIC_SUPPORT_EMAIL`) e `Contact` din `/.well-known/security.txt`; (3) setarea noua `legal_privacy_email` (Admin → Setari, goala = `legal_contact_email`) apare doar in Politica de confidentialitate; Termenii, Regulile pentru firme si subsolul raman pe `legal_contact_email` (`contact@`). Versiunea Politicii NU se schimba: se schimba doar adresa afisata, nu textul (`packages/shared/src/legal.ts`: versiunea se schimba doar la o modificare materiala).
+
+**Rationale: **Casutele exista, dar fara legare contabilii ar fi raspuns tot la suport, iar Politica si security.txt ar fi aratat alte adrese. Fallback-urile pastreaza comportamentul de azi cat timp variabilele/setarea sunt goale (blue/green safe).
+
+**Impact: **`config.schema.ts` (+ garda de productie: `BILLING_EMAIL` setat trebuie sa fie casuta reala, nu no-reply), `mail.service.ts` (`replyToBilling`, `billingContactEmail`), `notification-emails.service.ts`, `legal.constants.ts`, `legal.service.ts`, `admin.service.ts`, `audit-snapshot.ts` (cheia da, valoarea nu), migrarea `20261130100000_legal_privacy_email` (doar un rand in `system_settings`), `seed.ts`, `packages/shared/src/legal.ts` (`privacyEmail`), `legal-article.tsx`, `setting-catalog.ts`, `security-email.ts`, `security.txt/route.ts`, `Dockerfile.app` + `apps/frontend/Dockerfile` (build arg nou), `.env.example`, docs/04, docs/08. Raman deschise (pagina „Harta e-mailurilor”): providerul SMTP, raspunsul automat pe `notificari@`, ce opreste „Dezabonare”, ce trece din clopotel pe e-mail; `postmaster@` / `abuse@` recomandate, inca necreate.
+
+### D-E13-2. Providerul SMTP al aplicatiei: Brevo (2026-12-04, PO)
+
+**Decizie: **E-mailurile aplicatiei pleaca prin Brevo (`smtp-relay.brevo.com`, port 587), pe planul gratuit la pornire. Expeditor `Cozy Home <notificari@cozyhome.ro>`, raspunsurile la `suport@cozyhome.ro`. Casutele raman la Proton. Subdomeniul `cereri.cozyhome.ro`, folosit de Brevo pentru adresa de retur si pentru linkuri, ramane asa. In contul Brevo, blocarea adreselor IP necunoscute e dezactivata pentru cheile SMTP. Serviciul Mailpit de pe productie se sterge.
+
+**Rationale: **Domeniul era deja autentificat la Brevo (DKIM, DMARC), iar planul gratuit (300 de e-mailuri pe zi) acopera inceputul. E-mailul de test a trecut SPF, DKIM si DMARC si a ajuns in inbox, fara semnul „Sent with Brevo”. Railway nu are adresa de iesire fixa, deci o lista de adrese autorizate s-ar fi rupt la fiecare lansare.
+
+**Impact: **Fara schimbari de cod (totul prin variabile). `docs/08` „Trecerea pe domeniul final + email real”: starea variabilelor si ce e de stiut la Brevo. Inchide DECIZIA NECESARA despre provider. Raman deschise: oprirea urmaririi de clicuri si a antetului `List-Unsubscribe` (cerere la suportul Brevo); trecerea pe plan platit cand volumul se apropie de 300 pe zi.
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.

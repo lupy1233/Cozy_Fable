@@ -3396,7 +3396,11 @@
         },
         "legal_contact_email": {
           "label": "Email de contact juridic",
-          "help": "Adresa pentru solicitări juridice și de protecția datelor. Poate rămâne goală."
+          "help": "Adresa din subsolul site-ului, din Termeni și din Regulile pentru firme. Fără ea, identitatea operatorului nu se publică."
+        },
+        "legal_privacy_email": {
+          "label": "Email pentru datele personale",
+          "help": "Apare în Politica de confidențialitate, pentru cereri de acces, ștergere sau retragerea acordului. Dacă rămâne goală, Politica arată emailul de contact juridic."
         },
         "legal_identity_published": {
           "label": "Publică identitatea operatorului",

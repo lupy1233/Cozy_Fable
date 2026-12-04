@@ -38,7 +38,13 @@ export function LegalArticle({
         address: data.address,
       })
     : tl('operator.pending');
-  const contactEmail = isPublishedOperator(data) ? data.contactEmail : tl('operator.contactPending');
+  // 2026-11-30: Politica arata adresa pentru datele personale (legal_privacy_email); serverul
+  // trimite deja adresa de contact cand ea lipseste. Termenii raman pe adresa de contact.
+  const contactEmail = isPublishedOperator(data)
+    ? page === 'privacy'
+      ? data.privacyEmail || data.contactEmail
+      : data.contactEmail
+    : tl('operator.contactPending');
   const version = page === 'terms' ? LEGAL_TERMS_VERSION : LEGAL_PRIVACY_VERSION;
 
   const toc: LegalTocItem[] = [

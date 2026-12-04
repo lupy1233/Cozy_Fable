@@ -36,6 +36,9 @@ describe('AdminService.updateSetting - validare chei noi', () => {
     ['legal_identity_published', 'false'],
     ['legal_contact_email', ''],
     ['legal_contact_email', ' contact@cozy.test '],
+    // 2026-11-30: adresa pentru datele personale (Politica de confidentialitate)
+    ['legal_privacy_email', ''],
+    ['legal_privacy_email', ' gdpr@cozy.test '],
     // Hotfix 2026-10-04 (PO): re-acceptarea Termenilor pentru conturile existente
     ['legal_reaccept_existing_users', 'true'],
     ['legal_reaccept_existing_users', 'false'],
@@ -89,6 +92,8 @@ describe('AdminService.updateSetting - validare chei noi', () => {
     ['legal_identity_published', 'yes'],
     ['legal_contact_email', 'abc'],
     ['legal_contact_email', 'a b@c.d'],
+    ['legal_privacy_email', 'gdpr'],
+    ['legal_privacy_email', 'gdpr@cozy'],
     ['legal_reaccept_existing_users', 'yes'],
     ['legal_reaccept_existing_users', 'TRUE'],
     ['legal_reaccept_existing_users', ''],

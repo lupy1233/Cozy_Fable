@@ -3396,7 +3396,11 @@
         },
         "legal_contact_email": {
           "label": "Legal contact email",
-          "help": "The address for legal and data protection requests. It can stay empty."
+          "help": "The address in the site footer, the Terms and the Rules for firms. Without it, the operator identity is not published."
+        },
+        "legal_privacy_email": {
+          "label": "Personal data email",
+          "help": "Shown in the Privacy Policy for access, deletion or consent withdrawal requests. If empty, the Privacy Policy shows the legal contact email."
         },
         "legal_identity_published": {
           "label": "Publish the operator identity",

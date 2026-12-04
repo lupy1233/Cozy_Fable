@@ -50,6 +50,25 @@ describe('MailService', () => {
     expect(noSupport.fromAddress).toBe('"Cozy Home" <notificari@cozyhome.ro>');
   });
 
+  it('replyToBilling: BILLING_EMAIL, apoi SUPPORT_EMAIL, apoi fara replyTo', async () => {
+    const both = make({ SUPPORT_EMAIL: 'suport@cozyhome.ro', BILLING_EMAIL: 'facturare@cozyhome.ro' });
+    await both.send('a@x.ro', 's', '<p>x</p>', { replyToBilling: true });
+    await both.send('a@x.ro', 's', '<p>x</p>', { replyToSupport: true });
+    expect(transport.sendMail.mock.calls[0][0]).toMatchObject({ replyTo: 'facturare@cozyhome.ro' });
+    expect(transport.sendMail.mock.calls[1][0]).toMatchObject({ replyTo: 'suport@cozyhome.ro' });
+    expect(both.billingContactEmail).toBe('facturare@cozyhome.ro');
+
+    const supportOnly = make({ SUPPORT_EMAIL: 'suport@cozyhome.ro' });
+    await supportOnly.send('a@x.ro', 's', '<p>x</p>', { replyToBilling: true });
+    expect(transport.sendMail.mock.calls[2][0]).toMatchObject({ replyTo: 'suport@cozyhome.ro' });
+    expect(supportOnly.billingContactEmail).toBe('suport@cozyhome.ro');
+
+    const none = make();
+    await none.send('a@x.ro', 's', '<p>x</p>', { replyToBilling: true });
+    expect(transport.sendMail.mock.calls[3][0]).not.toHaveProperty('replyTo');
+    expect(none.billingContactEmail).toBeNull();
+  });
+
   it('E-company-24: atasamentele trec neschimbate spre nodemailer; fara atasamente → fara cheie', async () => {
     const svc = make();
     const pdf = Buffer.from('%PDF-1.4 test');

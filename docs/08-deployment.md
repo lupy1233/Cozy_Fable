@@ -198,8 +198,10 @@ SMTP_PORT=587            # sau 465 cu SMTP_SECURE=true
 SMTP_SECURE=false        # 587 → STARTTLS impus automat in productie; 465 → true
 SMTP_USER=<user SMTP>    # obligatoriu in productie
 SMTP_PASS=<parola/cheie SMTP>  # obligatoriu in productie
-MAIL_FROM="Cozy Home" <notificari@<domeniu-final>>   # nume afisat obligatoriu; domeniu autentificat SPF/DKIM
-SUPPORT_EMAIL=suport@<domeniu-final>                 # casuta MONITORIZATA (nu no-reply); Reply-To + subsol emailuri
+MAIL_FROM="Cozy Home" <notificari@cozyhome.ro>   # nume afisat obligatoriu; domeniu autentificat SPF/DKIM
+SUPPORT_EMAIL=suport@cozyhome.ro                 # casuta MONITORIZATA (nu no-reply); Reply-To cont/dispute + subsol emailuri
+BILLING_EMAIL=facturare@cozyhome.ro              # optional (2026-11-30); Reply-To + subsol pe emailurile de plata si copia pt. contabil; gol = SUPPORT_EMAIL
+NOMINATIM_USER_AGENT=cozy-home/1.0 (contact: tehnic@cozyhome.ro)
 # SMTP_ALLOW_DEV_HOST=true  → DOAR pe previzualizarea izolata cu captura (green-mail) / stack local prod-like
 JWT_ACCESS_SECRET / JWT_REFRESH_SECRET / PAYMENT_WEBHOOK_SECRET / IP_HASH_SALT  (openssl rand -hex 32)
 # IP client + rate limit (E-admin-platform-5) — vezi sectiunea "IP client si rate limit"
@@ -214,7 +216,8 @@ Frontend (build args, injectate automat de Railway in ARG-urile din Dockerfile):
 ```
 NEXT_PUBLIC_API_URL=/api/v1
 NEXT_PUBLIC_SITE_URL=https://<domeniu-final>
-NEXT_PUBLIC_SUPPORT_EMAIL=suport@<domeniu-final>   # = SUPPORT_EMAIL din backend; gol → fara security.txt
+NEXT_PUBLIC_SUPPORT_EMAIL=suport@cozyhome.ro       # = SUPPORT_EMAIL din backend
+NEXT_PUBLIC_SECURITY_EMAIL=securitate@cozyhome.ro  # 2026-11-30: Contact din security.txt; gol = NEXT_PUBLIC_SUPPORT_EMAIL; ambele goale → fara security.txt
 # NEXT_PUBLIC_STORAGE_ORIGIN=https://<storage>     # E-admin-platform-56; gol = img/connect-src largi; schimbare = REBUILD
 # NEXT_PUBLIC_CSP_IMG_ORIGINS=https://<host1>,...  # hosturile imaginilor de inspiratie (query-ul read-only de mai sus)
 BACKEND_INTERNAL_URL=https://<backend-domain>
@@ -231,35 +234,83 @@ Fara `CANONICAL_HOST`/`LEGACY_HOSTS` matcherul tinteste un host rezervat (`legac
 
 ## Trecerea pe domeniul final + email real (E-admin-platform-1)
 
-Codul e agnostic de provider si domeniu (totul prin env). Pasii de mai jos ii executa PO/ops
-DUPA ce PO alege domeniul si providerul (DECIZIE NECESARA — nu exista in docs/07).
+Codul e agnostic de provider si domeniu (totul prin env). Pasii de mai jos ii executa PO/ops.
+
+**Adresele (create de PO pe 2026-11-30, domeniul de e-mail `cozyhome.ro`, docs/07 D-E13-1).**
+Providerul SMTP prin care trimite aplicatia: **Brevo** (hotararea PO din 2026-12-04, docs/07 D-E13-2).
+
+**Starea pe productie (proiectul Railway „CozyHome Live”, serviciul `app`, din 2026-12-04):**
+`SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER` (loginul
+`…@smtp-brevo.com`) si `SMTP_PASS` (cheia SMTP, nu cheia API) puse de PO,
+`MAIL_FROM=Cozy Home <notificari@cozyhome.ro>`, `SUPPORT_EMAIL=suport@cozyhome.ro`,
+build arg `NEXT_PUBLIC_SUPPORT_EMAIL=suport@cozyhome.ro`, `SMTP_ALLOW_DEV_HOST=false`.
+`BILLING_EMAIL` si `NEXT_PUBLIC_SECURITY_EMAIL` se pun dupa ce codul lor ajunge in `main` (PR #36).
+
+De stiut la Brevo:
+- Plan gratuit: 300 de e-mailuri pe zi (surplusul asteapta la coada). Fara semnul „Sent with Brevo”
+  in e-mailurile trimise prin SMTP (verificat pe e-mailul de test).
+- In contul Brevo, Settings › Security › Authorized IPs: blocarea adreselor IP necunoscute e
+  **dezactivata pentru cheile SMTP**. Railway iese de pe adrese care se schimba; cu blocarea
+  pornita Brevo raspunde `525` (in jurnal: `SMTP verify a esuat code=EAUTH status=525`).
+  Varianta stricta: IP static de iesire la Railway + adresa autorizata in Brevo.
+- Brevo foloseste subdomeniul `cereri.cozyhome.ro` (adresa de retur, SPF propriu) si
+  `r.cereri.cozyhome.ro` (linkuri urmarite). Inregistrarile DNS sunt in Cloudflare; nu se sterg.
+- Brevo rescrie linkurile din e-mailuri (urmarire de clicuri) si adauga antetul `List-Unsubscribe`.
+  De cerut la suportul Brevo oprirea amandurora pentru e-mailurile tranzactionale: un client
+  care apasa „Dezabonare” poate sa nu mai primeasca nici resetari de parola.
+- Butonul „Deploy” din interfata Railway reporneste imaginea existenta, fara build. Un build arg
+  schimbat (`NEXT_PUBLIC_*`) cere `railway up` dintr-un export al commitului lansat.
+- O cheie SMTP nefolosita 90 de zile e dezactivata de Brevo.
+
+| Adresa | Nume afisat | Unde se pune |
+|---|---|---|
+| `notificari@cozyhome.ro` | Cozy Home | `MAIL_FROM="Cozy Home" <notificari@cozyhome.ro>` (ambele sloturi) |
+| `suport@cozyhome.ro` | Cozy Home Suport | `SUPPORT_EMAIL` (ambele sloturi) + build arg `NEXT_PUBLIC_SUPPORT_EMAIL` |
+| `facturare@cozyhome.ro` | Cozy Home Facturare | `BILLING_EMAIL` (ambele sloturi; optional, gol = suport) |
+| `securitate@cozyhome.ro` | Cozy Home Securitate | build arg `NEXT_PUBLIC_SECURITY_EMAIL` (security.txt) |
+| `contact@cozyhome.ro` | Cozy Home Contact | Admin → Setari → „Email de contact juridic” (`legal_contact_email`) |
+| `gdpr@cozyhome.ro` | Cozy Home GDPR | Admin → Setari → „Email pentru datele personale” (`legal_privacy_email`) |
+| `backup@cozyhome.ro` | Cozy Home Backup | `BACKUP_MAIL_FROM="Cozy Home Backup" <backup@cozyhome.ro>` (fara diacritice: scriptul scrie antetul brut) |
+| `tehnic@cozyhome.ro` | Cozy Home Tehnic | `BACKUP_REPORT_TO`, contul serviciilor (Railway, Stripe, registrar, SMTP, Google Cloud), `NOMINATIM_USER_AGENT` |
+| `dmarc@cozyhome.ro` | — | DNS: `rua=mailto:dmarc@cozyhome.ro` |
+
+Recomandat si inca necreate: `postmaster@` si `abuse@` ca aliasuri spre `tehnic@` (RFC 2142).
+Raspunsurile la `notificari@` (oferte, mesaje, preluari, livrare, rezumat) nu au Reply-To: regula
+din casuta (raspuns automat / stergere) e hotararea 3 din pagina „Harta e-mailurilor” — nu cere cod.
 
 **Ordinea e obligatorie: variabilele pe AMBELE sloturi (`app-blue` si `app-green`) INAINTE
 de deploy-ul release-ului care contine E-admin-platform-1** — altfel slotul nu porneste
 (`Config invalid — boot abort`: SMTP_HOST / SMTP_PORT / SMTP_USER / MAIL_FROM / SUPPORT_EMAIL).
 
-1. PO alege domeniul final si providerul SMTP din UE: Brevo, Postmark (EU) sau Amazon SES `eu-central-1`.
-2. DNS la registrar, dupa instructiunile providerului: SPF (`include:` al providerului), DKIM
-   (CNAME/TXT), DMARC la inceput `v=DMARC1; p=none; rua=mailto:<SUPPORT_EMAIL>`; dupa 2–4
-   saptamani de rapoarte curate → `p=quarantine`.
-3. Casuta pentru `SUPPORT_EMAIL` (ex. `suport@<domeniu>`) — cineva o citeste; aici ajung
-   raspunsurile la emailurile de cont, blocare, facturare si dispute.
+1. ~~PO alege providerul SMTP din UE: Brevo, Postmark (EU) sau Amazon SES `eu-central-1`~~ —
+   ales: **Brevo** (2026-12-04, D-E13-2)
+   (domeniul de e-mail e ales: `cozyhome.ro`; domeniul site-ului, daca difera, se aliniaza aici).
+2. DNS la registrar, dupa instructiunile providerului: SPF (`include:` al providerului, alaturi
+   de cel al casutelor), DKIM (CNAME/TXT), DMARC la inceput
+   `v=DMARC1; p=none; rua=mailto:dmarc@cozyhome.ro`; dupa 2–4 saptamani de rapoarte curate → `p=quarantine`.
+3. Casutele exista (tabelul de mai sus). `suport@` primeste raspunsurile la emailurile de cont,
+   blocare si dispute; `facturare@` (cand `BILLING_EMAIL` e setat) pe cele de plata, abonament si
+   copia pentru contabil.
 4. Railway: custom domain pe serviciul gateway `backend`; pe gateway
    `CANONICAL_HOST=<domeniu>` si `LEGACY_HOSTS=backend-production-2813.up.railway.app`
    (hosturile vechi primesc 301 spre domeniu; healthcheck-ul Railway foloseste alt host si nu e afectat).
 5. Pe AMBELE sloturi (`railway variables --service app-<slot> --skip-deploys --set ...` pentru pregatire):
    `FRONTEND_ORIGIN=https://<domeniu>`, `SMTP_HOST/PORT/USER/PASS/SECURE`, `MAIL_FROM`,
-   `SUPPORT_EMAIL`. Build args: `NEXT_PUBLIC_SITE_URL=https://<domeniu>` si
-   `NEXT_PUBLIC_SUPPORT_EMAIL=<SUPPORT_EMAIL>` — sunt coapte in bundle, deci ambele sloturi se RECONSTRUIESC.
+   `SUPPORT_EMAIL`, `BILLING_EMAIL`. Build args: `NEXT_PUBLIC_SITE_URL=https://<domeniu>`,
+   `NEXT_PUBLIC_SUPPORT_EMAIL=suport@cozyhome.ro` si `NEXT_PUBLIC_SECURITY_EMAIL=securitate@cozyhome.ro`
+   — sunt coapte in bundle, deci ambele sloturi se RECONSTRUIESC. Apoi Admin → Setari:
+   `legal_contact_email=contact@cozyhome.ro`, `legal_privacy_email=gdpr@cozyhome.ro` (fara deploy).
 6. Stripe dashboard: endpoint webhook nou `https://<domeniu>/api/v1/webhooks/stripe`. Endpoint nou
    = `whsec_` nou → actualizeaza `STRIPE_WEBHOOK_SECRET` pe ambele sloturi. URL-urile de
    succes/anulare urmeaza automat `FRONTEND_ORIGIN`.
 7. Userii sunt delogati o data (cookie-urile sunt host-only pe hostul vechi).
 8. Admin → Setari → „Trimite email de test" → in Gmail „Show original": SPF/DKIM/DMARC = PASS,
    expeditor „Cozy Home". Raspunde la emailul de test → trebuie sa ajunga in casuta `SUPPORT_EMAIL`.
+   `https://<domeniu>/.well-known/security.txt` trebuie sa arate `Contact: mailto:securitate@cozyhome.ro`.
    Logul de boot trebuie sa arate `SMTP verify ok host=...` (verificarea e doar log, nu opreste boot-ul).
 9. Sterge serviciul public Mailpit si domeniul lui (inboxul contine linkuri reale de resetare parola).
-10. Optional: `NOMINATIM_USER_AGENT` cu adresa de suport ca contact.
+   — facut pe 2026-12-04: serviciul `mailpit` din „CozyHome Live” e sters (nu avea adresa publica, nici disc).
+10. Optional: `NOMINATIM_USER_AGENT=cozy-home/1.0 (contact: tehnic@cozyhome.ro)`.
 11. Previzualizarea izolata Green pe `green-mail`: seteaza `SMTP_ALLOW_DEV_HOST=true` acolo, altfel nu porneste.
 
 ## Stripe (plati credite + abonamente — decizie PO 2026-08-19, sprint L0-D)
@@ -430,8 +481,8 @@ email „[Cozy Home] Test lunar de restaurare backup — OK / EȘUAT" (doar nume
 | `OFFSITE_S3_ACCESS_KEY` / `OFFSITE_S3_SECRET_KEY` | cheia de scriere | cheia de citire | chei separate pe rol |
 | `OFFSITE_PREFIX` | implicit `cozy-prod` | la fel | |
 | `SOURCE_S3_ENDPOINT` / `ACCESS_KEY` / `SECRET_KEY` / `BUCKET` | obligatorii | — | cheia read-only din `setup-minio-uploads.sh`; endpoint intern (ex. `http://${{minio.RAILWAY_PRIVATE_DOMAIN}}:9000`) |
-| `BACKUP_REPORT_TO` | obligatorie | obligatorie | casuta MONITORIZATA (DECIZIE PO; recomandat adresa reala a adminului); mai multe adrese separate prin virgula |
-| `BACKUP_MAIL_FROM` | obligatorie | obligatorie | ex. `"Cozy Home" <backup@<domeniu-final>>` (domeniu autentificat SPF/DKIM) |
+| `BACKUP_REPORT_TO` | obligatorie | obligatorie | casuta MONITORIZATA: `tehnic@cozyhome.ro` (D-E13-1); mai multe adrese separate prin virgula |
+| `BACKUP_MAIL_FROM` | obligatorie | obligatorie | `"Cozy Home Backup" <backup@cozyhome.ro>` — fara diacritice in numele afisat (antetul `From` se scrie brut); domeniu autentificat SPF/DKIM |
 | `BACKUP_SMTP_HOST` / `PORT` / `USER` / `PASS` / `SECURE` | obligatorii | obligatorii | aceleasi valori ca slotul activ, ex. `${{app-blue.SMTP_HOST}}`; `SECURE=true` → `smtps://` (465), altfel STARTTLS impus |
 | `BACKUP_SMTP_ALLOW_INSECURE` | DOAR local (Mailpit) | la fel | fara TLS si fara auth; niciodata in productie |
 | `BACKUP_HEARTBEAT_URL` | optional | optional | dead-man switch (DECIZIE PO: healthchecks.io / Better Stack / monitorizarea din E-admin-platform-8); gol = oprit |
