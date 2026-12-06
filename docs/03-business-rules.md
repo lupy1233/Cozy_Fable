@@ -252,6 +252,10 @@ Actualizare 2026-11-13 (etapa 3, b11 + d1-1): treapta de buget (`budget_range`) 
 
 - Refund la editare cerere post-claim sau la anulări valide (4.15). Creditele se consumă definitiv conform regulilor de anulare/finalizare.
 
+  Adaugat 2026-12-04 (PO, D-E14-1): „refund” inseamna aici restituire IN CREDITE. Banii platiti pentru abonamente si pachete de credite nu se ramburseaza (nici la expirare, nici la suspendare, nici la inchiderea contului), cu exceptia platii duble sau din eroare si a cazurilor impuse de lege. La inchiderea contului, creditele nefolosite se pierd.
+
+  Adaugat 2026-12-04 (PO, D-E14-2): schimbarea unei valori care priveste firmele (cost de preluare, termene, praguri de penalizare, preturi) sau a regulilor se anunta firmelor pe e-mail cu cel putin 15 zile inainte. Anuntul il trimite PO; valoarea din Admin → Setari se schimba dupa cele 15 zile. O preluare deja facuta pastreaza costul si termenul din momentul preluarii.
+
   Actualizat 2026-11-13, etapa 4 (PO a4-1): refuzul ofertei de catre client (4.13) CONSUMA creditele rezervate ale firmei refuzate, ca la „clientul a ales alta firma” (pay-to-play, D-L0-3): o singura miscare `CONSUME` in registru, motiv `OFFER_DECLINED`, prin aceeasi decontare unica a locului (`ClaimSettlementService`), si la doua cereri simultane (refuz ‖ acceptare / refuz dublu). Locul firmei trece in `OFFER_DECLINED` (terminal; nu mai ocupa loc).
 
 - Eligibilitate la claim: firmă APPROVED + abonament activ (SubscriptionActiveGuard) + credite suficiente + arie de acoperire îndeplinită + gating-ul planului (4.10) deja deschis + firma NU e în request_company_exclusions pentru cererea respectivă.

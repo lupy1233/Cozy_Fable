@@ -9,6 +9,7 @@ import { APP_TIME_ZONE } from '@/lib/app-time-zone';
 import { Providers } from '@/lib/providers';
 import { SESSION_HINT_COOKIE, parseSessionHint } from '@/lib/session-hint';
 import { SessionHintProvider } from '@/lib/session-hint-context';
+import { CookieConsent } from './_components/cookie-consent';
 import { LegalAcceptanceGate } from './_components/legal-acceptance-gate';
 import { SITE_NAME, SITE_URL, ogLocale } from './_components/metadata';
 import '../globals.css';
@@ -94,6 +95,8 @@ export default async function LocaleLayout({
             <SessionHintProvider initialRole={hint}>
               {children}
               <LegalAcceptanceGate />
+              {/* 2026-12-04: bannerul si setarile de cookie-uri; uneltele pornesc doar cu acord */}
+              <CookieConsent />
             </SessionHintProvider>
           </Providers>
         </NextIntlClientProvider>

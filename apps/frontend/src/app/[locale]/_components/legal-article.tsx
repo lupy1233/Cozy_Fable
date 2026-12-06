@@ -14,13 +14,14 @@ import { LEGAL_SUMMARY_ID, LegalBody, LegalLayout, type LegalTocItem } from './l
 // text neutru "in curs de publicare" (niciodata datele demo din seed).
 // Design 2026-11: cuprins in stanga, cardul „Pe scurt” (Legal.<pagina>.summary, in afara textului
 // versionat) si sectiunile numerotate; `children` = ce urmeaza dupa sectiuni (ex. cardul pentru firme).
+// 2026-12-04: `firmTerms` = Termenii pentru firme (Legal.firmTerms), pe aceeasi versiune ca Termenii pentru clienti.
 export function LegalArticle({
   page,
   sections,
   summary,
   children,
 }: {
-  page: 'terms' | 'privacy';
+  page: 'terms' | 'firmTerms' | 'privacy';
   sections: readonly string[];
   summary: readonly string[];
   children?: ReactNode;
@@ -45,7 +46,7 @@ export function LegalArticle({
       ? data.privacyEmail || data.contactEmail
       : data.contactEmail
     : tl('operator.contactPending');
-  const version = page === 'terms' ? LEGAL_TERMS_VERSION : LEGAL_PRIVACY_VERSION;
+  const version = page === 'privacy' ? LEGAL_PRIVACY_VERSION : LEGAL_TERMS_VERSION;
 
   const toc: LegalTocItem[] = [
     { id: LEGAL_SUMMARY_ID, label: tl('summary.title') },

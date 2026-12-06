@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/card';
 import { isFirmRules, isPublishedOperator, useFirmRules, useLegalOperator } from '@/hooks/use-legal';
 import { cn } from '@/lib/utils';
 import { LEGAL_SUMMARY_ID, LegalBody, LegalLayout, type LegalTocItem } from './legal-layout';
-import { FIRM_RULES_SECTIONS, FIRM_RULES_SUMMARY } from './legal-sections';
+import { FIRM_RULES_SECTIONS, FIRM_RULES_SUMMARY, FIRM_TERMS_PATH } from './legal-sections';
 
 const PENALTY_ITEMS = ['SLA_MISS', 'VOLUNTARY_WITHDRAWAL'] as const;
 
@@ -135,7 +135,7 @@ export function FirmRulesArticle({ children }: { children?: ReactNode }) {
           <p className={BODY_CLS}>
             {t.rich('intro', {
               terms: (chunks) => (
-                <Link href="/terms" className="text-walnut underline underline-offset-2 hover:text-walnut-deep">
+                <Link href={FIRM_TERMS_PATH} className="text-walnut underline underline-offset-2 hover:text-walnut-deep">
                   {chunks}
                 </Link>
               ),

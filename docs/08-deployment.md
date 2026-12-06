@@ -115,6 +115,37 @@ Azi `app-blue`, `app-green` si aliasul vechi `gateway-production-92ac` au domeni
 - **SHA in bundle**: `NEXT_PUBLIC_RELEASE_SHA` ajunge in bundle-ul browserului doar cand `NEXT_PUBLIC_SENTRY_DSN` e setat.
 - Orice script, host de imagini, conexiune sau embed extern NOU se adauga in `lib/csp.ts`, altfel e blocat DOAR in productie.
 
+## Cookie-uri, statistici si publicitate (2026-12-04, `docs/07` D-E14-3)
+
+**Ce este**: bannerul de cookie-uri si cele trei unelte care pornesc doar cu acordul vizitatorului: Google Analytics (statistici), Google Ads si Meta Pixel (publicitate). Codul sta in `apps/frontend/src/lib/tracking.ts`, `consent.ts`, `tracking-config.ts` si `_components/cookie-consent.tsx`.
+
+**Cum se pornesc** (PO, pe serviciul `app` din „CozyHome Live”; sunt build args, deci cer o RECONSTRUIRE):
+
+| Variabila | Forma | Unealta |
+| --- | --- | --- |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | `G-XXXXXXXXXX` | Google Analytics 4 |
+| `NEXT_PUBLIC_GOOGLE_ADS_ID` | `AW-123456789` | Google Ads |
+| `NEXT_PUBLIC_META_PIXEL_ID` | doar cifre | Meta Pixel |
+
+- Fara nicio variabila: niciun banner, nicio cerere catre Google sau Meta, CSP neschimbat. O valoare cu alta forma e ignorata.
+- Cu cel putin una: bannerul apare pe paginile publice; categoria fara unealta apare in setari ca „nefolosita”. Hosturile uneltelor intra singure in CSP (`lib/csp.ts`).
+- Uneltele ruleaza DOAR pe paginile publice din `TRACKED_PATHS` (`tracking-config.ts`). La intrarea in cont, in formularul de cerere sau pe paginile de autentificare pagina se incarca din nou, fara ele.
+- Alegerea se tine 6 luni in browser (`cozy.consent`). Retragerea acordului sterge cookie-urile uneltei de pe domeniul nostru si reincarca pagina. Cookie-urile de pe domeniile Google si Meta (`IDE`, `fr`) nu pot fi sterse de site; Politica spune asta.
+- **Setare obligatorie in Google Analytics**: in proprietatea GA4, la fluxul de date web, „Enhanced measurement” → „Page views” → „Page changes based on browser history events” trebuie sa ramana PORNIT (asa e implicit). Codul nu trimite singur vizualizari de pagina; fara aceasta setare, trecerile dintre paginile publice nu se numara.
+- Meta Pixel primeste de la cod cate un `PageView` la fiecare pagina publica; colectarea automata de butoane si de date din pagina (`autoConfig`) e oprita din cod.
+
+**Verificare dupa lansare** (in browser, fereastra privata):
+1. Pe pagina de start apare bannerul; inainte de alegere, in Network nu exista nicio cerere catre `googletagmanager.com` sau `facebook.net`.
+2. Dupa „Accept toate”: se incarca `gtag/js` si `fbevents.js`; in Console nu apare niciun „Refused to …” (CSP). In dev nu exista CSP, deci acesta e singurul loc unde se vede.
+3. Clic pe „Autentificare”: pagina se incarca din nou, fara cereri catre Google sau Meta.
+4. Subsol → „Setări cookie-uri” → opresti o categorie → pagina se reincarca si cookie-urile ei dispar.
+
+**Texte de pastrat la zi**: Politica de cookie-uri (`/cookies`) descrie exact cele trei unelte si lista din `lib/cookie-inventory.ts`. O unealta noua sau o cheie noua de stocare se trece in inventar si in `Legal.cookies.rows` (testul `cookie-inventory.test.ts` pica altfel). Statistica fara cookie-uri de mai sus (`NEXT_PUBLIC_ANALYTICS_*`) e alta unealta: nu cere acord, nu salveaza nimic in browser si e descrisa deja in Politica de confidentialitate („Cui transmitem datele”).
+
+**Schimbarea unei valori care priveste firmele** (cost de preluare, termene, praguri de penalizare — Admin → Setari; `docs/07` D-E14-2): Termenii pentru firme promit un anunt cu cel putin 15 zile inainte. Ordinea: PO trimite e-mailul catre firme → asteapta 15 zile → schimba valoarea in Admin. Aplicatia nu trimite singura acest anunt.
+
+**Re-acceptarea termenilor**: versiunea e `2026-12-04` (`packages/shared/src/legal.ts`). Conturile noi o accepta la inscriere. Conturile existente sunt intrebate doar daca `legal_reaccept_existing_users` e `true` in `system_settings` (implicit `false`).
+
 ## Lant de aprovizionare (E-admin-platform-56)
 
 - CI: `permissions: contents: read`, toate actiunile fixate prin SHA de commit (comentariul = versiunea; Dependabot `github-actions` le urca), `pnpm audit --prod --audit-level high` + `pnpm audit --audit-level high` (si lantul de dezvoltare), scanare Trivy a imaginii `cozy-app:ci` (imagine `aquasec/trivy` fixata prin digest; HIGH/CRITICAL cu fix disponibil → CI rosu). Exceptii DOAR in `.trivyignore.yaml`, fiecare cu `statement` + `expired_at` la cel mult 90 de zile.
@@ -220,6 +251,9 @@ NEXT_PUBLIC_SUPPORT_EMAIL=suport@cozyhome.ro       # = SUPPORT_EMAIL din backend
 NEXT_PUBLIC_SECURITY_EMAIL=securitate@cozyhome.ro  # 2026-11-30: Contact din security.txt; gol = NEXT_PUBLIC_SUPPORT_EMAIL; ambele goale → fara security.txt
 # NEXT_PUBLIC_STORAGE_ORIGIN=https://<storage>     # E-admin-platform-56; gol = img/connect-src largi; schimbare = REBUILD
 # NEXT_PUBLIC_CSP_IMG_ORIGINS=https://<host1>,...  # hosturile imaginilor de inspiratie (query-ul read-only de mai sus)
+# NEXT_PUBLIC_GA_MEASUREMENT_ID=G-XXXXXXXXXX       # 2026-12-04: vezi „Cookie-uri, statistici si publicitate"; gol = unealta oprita
+# NEXT_PUBLIC_GOOGLE_ADS_ID=AW-123456789
+# NEXT_PUBLIC_META_PIXEL_ID=<doar cifre>
 BACKEND_INTERNAL_URL=https://<backend-domain>
 RAILWAY_DOCKERFILE_PATH=apps/frontend/Dockerfile
 ```
@@ -391,6 +425,12 @@ DATABASE_URL=<DATABASE_PUBLIC_URL> pnpm prisma db seed          # config scoring
 DATABASE_URL=<DATABASE_PUBLIC_URL> DEMO_PASSWORD=... DEMO_ADMIN_PASSWORD=... pnpm exec tsx prisma/seed-demo.ts
 DATABASE_URL=<DATABASE_PUBLIC_URL> pnpm exec tsx prisma/seed-inspiration.ts
 ```
+
+Atentie la `seed-inspiration.ts` (2026-12-05, `docs/07` D-E14-6): daca firma „Mobila Unicat” nu exista
+inca, scriptul o creeaza direct `APPROVED`, cu CUI `N/A` si fara cont, deci ar aparea la „Firme
+partenere” fara inscriere si fara termeni acceptati. Firma e independenta de operator: pe productie
+isi face intai cont cu acest nume si e aprobata ca orice alta firma; scriptul o gaseste apoi dupa nume
+si ii ataseaza fotografiile. Nu se ruleaza pe productie inainte de hotararea PO.
 
 ## Publicare pe GitHub (O DATA, executa PO)
 
