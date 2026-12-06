@@ -79,6 +79,7 @@ import {
 import {
   SETTING_LEGAL_CONTACT_EMAIL,
   SETTING_LEGAL_IDENTITY_PUBLISHED,
+  SETTING_LEGAL_PRIVACY_EMAIL,
   SETTING_LEGAL_REACCEPT_EXISTING_USERS,
 } from '../legal/legal.constants';
 import { SETTING_BANK_TRANSFER_EXPIRY_DAYS, SETTING_BANK_TRANSFER_REMINDER_DAYS } from '../billing/bank-transfer.constants';
@@ -113,6 +114,8 @@ const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> =
   // E-admin-platform-2: identitatea juridica a operatorului (Termeni/Politica/footer)
   [SETTING_LEGAL_IDENTITY_PUBLISHED]: (v) => v === 'true' || v === 'false',
   [SETTING_LEGAL_CONTACT_EMAIL]: (v) => v === '' || (v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)),
+  // 2026-11-30: adresa pentru datele personale din Politica de confidentialitate (goala = cea de contact)
+  [SETTING_LEGAL_PRIVACY_EMAIL]: (v) => v === '' || (v.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)),
   // Hotfix 2026-10-04 (PO): re-acceptarea Termenilor pentru conturile existente (dupa avocat)
   [SETTING_LEGAL_REACCEPT_EXISTING_USERS]: (v) => v === 'true' || v === 'false',
   // E-admin-platform-4: calea generica nu mai poate salva un CUI/IBAN invalid (formularul

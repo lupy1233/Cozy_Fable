@@ -1,10 +1,13 @@
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
 import { CozyHomeLogo } from '@/components/brand/logo';
+import { CookieSettingsButton } from './cookie-consent';
+import { COOKIES_PATH, FIRM_TERMS_PATH } from './legal-sections';
 import { OperatorLine } from './operator-line';
 
 // Footerul paginilor publice (design 2026-11): brand + trei coloane de linkuri
 // (pentru clienti, pentru firme, legal), apoi randul cu anul si identitatea operatorului.
+// 2026-12-04: Termenii pentru firme, Politica de cookie-uri si butonul „Setari cookie-uri”.
 // Anul e dinamic (audit 2026-08-19); identitatea (E-admin-platform-2) vine din
 // Admin → Setari si apare doar dupa legal_identity_published.
 const linkCls = 'py-1 text-sm text-foreground transition-colors hover:text-walnut';
@@ -44,6 +47,9 @@ export function SiteFooter() {
             <Link href="/register?role=company" className={linkCls}>
               {t('registerCompany')}
             </Link>
+            <Link href={FIRM_TERMS_PATH} className={linkCls}>
+              {t('firmTerms')}
+            </Link>
             <Link href="/firm-rules" className={linkCls}>
               {t('firmRules')}
             </Link>
@@ -59,6 +65,11 @@ export function SiteFooter() {
             <Link href="/privacy" className={linkCls}>
               {t('privacy')}
             </Link>
+            <Link href={COOKIES_PATH} className={linkCls}>
+              {t('cookies')}
+            </Link>
+            {/* retragerea acordului e la un click, de pe orice pagina publica */}
+            <CookieSettingsButton className={linkCls}>{t('cookieSettings')}</CookieSettingsButton>
           </nav>
         </div>
         <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-border pt-5">

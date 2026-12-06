@@ -150,7 +150,10 @@
     "footerClients": "Pentru clienți",
     "footerLegal": "Legal",
     "registerCompany": "Înscrie-ți firma",
-    "firmRules": "Reguli pentru firme"
+    "firmRules": "Reguli pentru firme",
+    "firmTerms": "Termeni pentru firme",
+    "cookies": "Politica de cookie-uri",
+    "cookieSettings": "Setări cookie-uri"
   },
   "Studio": {
     "workspace": {
@@ -770,7 +773,7 @@
     "resendPromptExpired": "Scrie adresa de email a contului și îți trimitem un link nou de confirmare.",
     "resendSuccess": "Dacă există un cont neconfirmat cu acest email, ai primit un link nou de confirmare. Verifică și dosarul Spam.",
     "termsLabel": "Am citit și accept <terms>Termenii și condițiile</terms> și <privacy>Politica de confidențialitate</privacy>.",
-    "termsLabelCompany": "Am citit și accept <terms>Termenii și condițiile</terms>, <rules>Regulile pentru firme</rules> și <privacy>Politica de confidențialitate</privacy>.",
+    "termsLabelCompany": "Am citit și accept <terms>Termenii și condițiile pentru firme</terms>, <rules>Regulile pentru firme</rules> și <privacy>Politica de confidențialitate</privacy>.",
     "taglineLead": "Trei firme. Trei oferte.",
     "taglineAccent": "Una lângă alta.",
     "show": "Arată",
@@ -3396,7 +3399,11 @@
         },
         "legal_contact_email": {
           "label": "Email de contact juridic",
-          "help": "Adresa pentru solicitări juridice și de protecția datelor. Poate rămâne goală."
+          "help": "Adresa din subsolul site-ului, din Termeni și din Regulile pentru firme. Fără ea, identitatea operatorului nu se publică."
+        },
+        "legal_privacy_email": {
+          "label": "Email pentru datele personale",
+          "help": "Apare în Politica de confidențialitate, pentru cereri de acces, ștergere sau retragerea acordului. Dacă rămâne goală, Politica arată emailul de contact juridic."
         },
         "legal_identity_published": {
           "label": "Publică identitatea operatorului",
@@ -8183,7 +8190,7 @@
     }
   },
   "Legal": {
-    "lastUpdated": "Ultima actualizare: septembrie 2026",
+    "lastUpdated": "Ultima actualizare: decembrie 2026",
     "versionLabel": "Versiunea {version}",
     "operator": {
       "identity": "{name}, CUI {cui}, nr. de ordine în Registrul Comerțului {regCom}, cu sediul în {address}",
@@ -8195,58 +8202,147 @@
       "contact": "Contact: <mail>{email}</mail>"
     },
     "terms": {
-      "title": "Termeni și Condiții",
+      "title": "Termeni și condiții pentru clienți",
       "sections": {
         "intro": {
-          "h": "1. Cine suntem și ce este Cozy Home",
-          "b": "Platforma Cozy Home (denumită în continuare „Platforma”) este operată de {operator} (în continuare „Operatorul” sau „noi”).\n\nCozy Home este un marketplace care pune în legătură persoane care doresc mobilier la comandă („Clienți”) cu firme de mobilier partenere („Firme”). Platforma facilitează publicarea cererilor, preluarea lor de către Firme, comunicarea și transmiterea ofertelor; contractul de execuție a mobilierului se încheie direct între Client și Firmă, iar Operatorul nu este parte a acestuia."
+          "h": "1. Cine suntem și cui se aplică acești termeni",
+          "b": "Platforma Cozy Home („Platforma”) este operată de {operator} („Operatorul” sau „noi”). Ne poți scrie la {contactEmail}, în română sau în engleză.\n\nAcești termeni se aplică vizitatorilor Platformei și persoanelor care își fac cont pentru a cere mobilier la comandă („Clienți” sau „tu”). Firmele de mobilier care folosesc Platforma („Firme”) au un document separat: Termenii și condițiile pentru firme.\n\nTermenii sunt contractul dintre tine și Operator pentru folosirea Platformei. Îi accepți când îți creezi contul; dacă nu ești de acord cu ei, te rugăm să nu folosești Platforma. Cum îți prelucrăm datele este descris în Politica de confidențialitate și în Politica de cookie-uri."
         },
-        "accounts": {
-          "h": "2. Conturi și utilizarea Platformei",
-          "b": "Pentru publicarea unei cereri sau pentru transmiterea de oferte este necesar un cont. Ești responsabil pentru confidențialitatea datelor de autentificare și pentru toate acțiunile efectuate din contul tău.\n\nTe obligi să furnizezi informații reale și complete, să nu publici conținut ilegal, înșelător sau ofensator și să nu folosești Platforma pentru a ocoli scopul ei (de exemplu, colectarea de date ale altor utilizatori sau publicitate nesolicitată). Ne rezervăm dreptul de a suspenda sau închide conturile care încalcă acești termeni.\n\nOperatorul poate bloca un cont care încalcă acești termeni. Blocarea revocă imediat sesiunile active, iar utilizatorul este anunțat prin email."
+        "service": {
+          "h": "2. Ce este Cozy Home și ce rol avem",
+          "b": "Cozy Home este o piață online (marketplace) care pune în legătură persoane care vor mobilier la comandă cu firme de mobilier verificate. Prin Platformă îți descrii proiectul, îl publici ca cerere, primești oferte de la Firmele care îl preiau, discuți cu ele și alegi oferta care ți se potrivește.\n\nFolosirea Platformei este gratuită pentru Clienți: nu îți cerem nicio plată și nu percepem comision din prețul mobilierului. Platforma este finanțată de Firme, care plătesc abonamente și credite pentru a prelua cereri.\n\nRolul nostru este de intermediar:\n\n• nu fabricăm, nu vindem și nu montăm mobilier;\n• nu suntem parte a contractului dintre tine și Firmă și nu acționăm în numele niciuneia dintre părți;\n• nu încasăm și nu transmitem bani între tine și Firmă: avansul și plățile le stabiliți și le faceți direct;\n• nu garantăm că cererea ta va fi preluată sau că vei primi un anumit număr de oferte.\n\nToate Firmele din Platformă sunt profesioniști (societăți sau alte forme legale de desfășurare a unei activități economice), potrivit datelor pe care le declară la înscriere și pe care le verificăm. Dacă folosești Platforma ca persoană fizică, în scopuri personale (consumator), în relația ta cu Firma se aplică legislația privind protecția consumatorilor.\n\nObligațiile care decurg din contractul pentru mobilier (informarea ta înainte de contract, prețul, execuția, livrarea, montajul, factura, garanția legală de conformitate, soluționarea reclamațiilor) îi revin integral Firmei. Operatorul răspunde doar pentru funcționarea Platformei.\n\nEstimările de buget afișate de Platformă sunt orientative, calculate automat din răspunsurile tale, și nu reprezintă o ofertă."
         },
-        "flow": {
-          "h": "3. Cereri, preluări și oferte",
-          "b": "Clientul publică o cerere cu detaliile proiectului; un număr limitat de Firme o pot prelua și pot transmite oferte. Datele de contact ale Clientului devin vizibile doar Firmelor care au preluat cererea.\n\nOfertele transmise de Firme sunt propuneri comerciale ale acestora. Prețurile, termenele, garanțiile și orice alte condiții aparțin exclusiv Firmei care le emite. Estimările de buget afișate de Platformă sunt orientative și nu constituie oferte."
+        "account": {
+          "h": "3. Contul tău",
+          "b": "Pentru a publica o cerere ai nevoie de un cont, confirmat prin linkul primit pe email. Îți poți face cont doar dacă ai împlinit 18 ani.\n\nTe obligi:\n\n• să ne dai date reale (nume, email, telefon, adresă). Dacă se schimbă, scrie-ne la {contactEmail} ca să le actualizăm;\n• să păstrezi parola secretă și să nu lași alte persoane să îți folosească contul;\n• să ne anunți imediat la {contactEmail} dacă bănuiești că altcineva a intrat în contul tău.\n\nAcțiunile făcute din contul tău sunt considerate ale tale, cât timp nu ne-ai anunțat că accesul a fost compromis.\n\nCererile începute și nepublicate sunt salvate ca ciorne, ca să le poți continua. Ciornele rămase neatinse mult timp se șterg automat.\n\nÎți poți închide contul oricând, fără să dai un motiv și fără costuri, scriindu-ne la {contactEmail}. Ce se întâmplă cu datele tale după închidere este descris în Politica de confidențialitate."
         },
-        "delivery": {
-          "h": "4. Livrare și finalizarea cererii",
-          "b": "Firma marchează comanda ca livrată în Platformă, iar Clientul confirmă livrarea. Dacă Clientul nu confirmă și nu semnalează o problemă în 14 zile calendaristice de la marcarea livrării, cererea este marcată automat ca finalizată.\n\nLa finalizare, creditele rezervate ale Firmei câștigătoare se consumă, devine posibilă lăsarea unei recenzii, iar Clientul și Firma sunt notificați."
+        "requests": {
+          "h": "4. Cererea ta",
+          "b": "În cerere descrii proiectul: camerele și piesele de mobilier, dimensiunile, schițele, fotografiile, scena 3D, bugetul și termenul dorit, adresa la care se livrează și se montează mobilierul și felul în care vrei să fii contactat.\n\nPublicând o cerere, declari că:\n\n• proiectul este real, iar datele din cerere sunt corecte, pe cât le cunoști;\n• ai dreptul să folosești fișierele și fotografiile încărcate și ele nu încalcă drepturile altor persoane;\n• nu ai scris date de contact (telefon, email, linkuri) în textele vizibile înainte de preluare. Platforma le ascunde automat dacă le detectează.\n\nCine îți vede cererea:\n\n• Cât timp cererea este publicată, Firmele verificate care lucrează în zona ta văd proiectul (descrierea, camerele, fișierele, scena 3D), orașul, județul și o distanță aproximativă. Nu îți văd numele, adresa exactă sau datele de contact.\n• O cerere poate fi preluată de un număr limitat de Firme. Firmele care au preluat-o îți văd numele, adresa completă și datele de contact alese, inclusiv adresa de email a contului, ca să te poată contacta și să îți facă o ofertă.\n• Accesul unei Firme la aceste date se încheie când preluarea ei se închide: de exemplu, când Firma renunță, când îi refuzi oferta sau când accepți oferta altei Firme. Pagina cererii îți arată ce Firme au acces.\n\nModificare, expirare și ștergere:\n\n• Poți modifica o cerere publicată de un număr limitat de ori, afișat pe pagina cererii.\n• Dacă nicio Firmă nu preia cererea în termenul afișat pe pagina ei, cererea expiră. O poți republica o singură dată, neschimbată sau cu modificări.\n• Poți șterge cererea oricând înainte să accepți o ofertă. Firmele care au preluat-o sunt anunțate, iar conversațiile cu ele nu mai pot fi continuate.\n\nNu ai nicio obligație să accepți vreo ofertă."
+        },
+        "offers": {
+          "h": "5. Ofertele și contractul cu Firma",
+          "b": "Ofertele sunt propunerile comerciale ale Firmelor. Prețul, moneda, modul în care este tratat TVA-ul, termenul de livrare, garanția, transportul, montajul și, dacă este cazul, costul proiectării sunt stabilite de Firmă, care răspunde pentru corectitudinea lor. Operatorul nu verifică și nu garantează conținutul ofertelor.\n\nFiecare ofertă are o perioadă de valabilitate afișată în Platformă. Firma își poate actualiza oferta, iar tu poți cere lămuriri în conversație.\n\nCum sunt afișate Firmele și ofertele: pe pagina cererii, Firmele apar în ordinea în care au preluat cererea. Două etichete, calculate automat dintre ofertele încă valabile, arată prețul cel mai mic și termenul de livrare cel mai scurt. Pe pagina firmelor partenere, Firmele verificate apar în ordinea înscrierii lor în Platformă. Nicio Firmă nu plătește pentru o poziție mai bună sau pentru vreo evidențiere.\n\nRefuzul unei oferte este definitiv: Firma respectivă nu mai poate oferta pe acea cerere, iar conversația cu ea se închide.\n\nAcceptarea unei oferte este definitivă în Platformă și privește exact versiunea pe care o vezi în momentul acceptării. După acceptare:\n\n• primești datele de contact ale Firmei și ale persoanei care răspunde de proiect;\n• celelalte Firme care au preluat cererea sunt anunțate, pierd accesul la datele tale de contact, iar conversațiile cu ele se închid;\n• tu și Firma stabiliți direct pașii următori: măsurători finale, contract, avans și plăți, producție, livrare și montaj.\n\nDrepturile și obligațiile dintre tine și Firmă sunt cele din oferta acceptată și din contractul pe care îl încheiați direct. Îți recomandăm să ceri un contract scris înainte de orice plată și să verifici că el reia condițiile din ofertă.\n\nDacă ești consumator, ai față de Firmă drepturile prevăzute de lege, inclusiv garanția legală de conformitate. Pentru produsele făcute la comandă, după specificațiile tale, legea nu prevede, de regulă, dreptul de retragere din contract în 14 zile.\n\nDacă după acceptare proiectul nu mai poate continua, tu sau Firma puteți semnala situația din pagina cererii, iar administratorul Platformei o analizează."
+        },
+        "completion": {
+          "h": "6. Livrare, finalizare și probleme apărute",
+          "b": "Firma poate marca în Platformă etapele proiectului (măsurători, contract, producție, montaj). Ele au rol informativ.\n\nCând mobilierul este livrat, Firma marchează livrarea, iar tu ești rugat să o confirmi. Dacă în 14 zile calendaristice de la marcarea livrării nu confirmi și nici nu semnalezi o problemă, cererea este marcată automat ca finalizată. Cât timp o problemă semnalată este în analiză, finalizarea automată este suspendată.\n\nMarcarea cererii ca finalizată în Platformă nu înseamnă că renunți la vreun drept față de Firmă și nu înlocuiește recepția stabilită prin contractul vostru.\n\nPoți semnala o problemă din pagina cererii și după finalizare, pe durata garanției din ofertă și cel puțin 24 de luni de la finalizare. Administratorul Platformei analizează sesizarea și poate media între tine și Firmă, dar nu poate obliga Firma la o anumită soluție și nu ține locul instanței sau al autorităților. Răspunderea pentru remedierea problemelor îi revine Firmei."
         },
         "reviews": {
-          "h": "5. Recenzii și dispute",
-          "b": "Clientul poate lăsa o recenzie pentru o cerere doar după finalizarea acesteia, o singură dată pentru fiecare cerere. O recenzie sub 3 stele deschide automat o dispută, gestionată de administratorul Platformei, care intră în conversație doar în cazul disputelor.\n\nDacă disputa este rezolvată, recenzia rămâne înregistrată. Dacă disputa este respinsă, recenzia se șterge, iar Clientul poate lăsa o recenzie nouă. Mediarea Platformei nu înlocuiește contractul dintre Client și Firmă."
+          "h": "7. Recenzii",
+          "b": "După finalizarea cererii poți lăsa o recenzie pentru Firma cu care ai lucrat: o notă de la 1 la 5 stele și, opțional, un comentariu. Poți lăsa o singură recenzie pentru fiecare cerere, iar după trimitere nu o mai poți modifica.\n\nRecenziile pot fi scrise doar de Clienți a căror cerere a fost finalizată prin Platformă cu Firma respectivă. Așa ne asigurăm că provin de la persoane care au lucrat efectiv cu Firma. Nu oferim și nu acceptăm recompense pentru recenzii și nu publicăm recenzii scrise de noi sau de Firme.\n\nRecenzia trebuie să descrie experiența ta reală și să nu conțină date personale ale altor persoane, injurii sau afirmații pe care le știi neadevărate.\n\nO recenzie sub 3 stele deschide automat o dispută, analizată de administratorul Platformei pe baza datelor proiectului și a informațiilor primite de la tine și de la Firmă. Dacă disputa este rezolvată, recenzia rămâne înregistrată. Dacă disputa este respinsă, recenzia se șterge și poți lăsa una nouă.\n\nÎn prezent, recenzia este vizibilă doar ție și Firmei pentru care ai scris-o și nu este afișată public. Dacă vom afișa public recenziile sau notele Firmelor, vom actualiza acești termeni."
         },
-        "credits": {
-          "h": "6. Credite și abonamente pentru Firme",
-          "b": "Accesul Firmelor la cereri funcționează pe bază de abonament și credite. Creditele consumate pentru preluarea unei cereri nu se restituie decât în cazurile prevăzute explicit în regulile Platformei (de exemplu, anularea cererii de către Client sau retrageri în condițiile acceptate).\n\nTarifele și pachetele sunt afișate în Platformă și pot fi modificate; modificările nu afectează creditele deja achiziționate."
+        "messages": {
+          "h": "8. Conversații și notificări",
+          "b": "Poți discuta în Platformă doar cu Firmele care ți-au preluat cererea. Conversațiile sunt stocate criptat. O conversație nu mai poate fi continuată după ce refuzi oferta Firmei, accepți oferta altei Firme sau ștergi cererea; mesajele deja trimise rămân vizibile.\n\nÎți trimitem notificări în Platformă și pe email despre cererea ta (preluări, mesaje, oferte, termene). Notificările pe email le poți opri din contul tău sau din linkul de dezabonare din fiecare email. Emailurile legate de cont și de securitate (confirmarea adresei, resetarea parolei, blocarea contului) se trimit întotdeauna.\n\nComunicări comerciale (noutăți, promoții) îți trimitem doar dacă ți-ai dat acordul, pe care îl poți retrage oricând."
         },
-        "penalties": {
-          "h": "7. Penalizări și suspendarea Firmelor",
-          "b": "Firmele primesc puncte de penalizare pentru: o ofertă expirată sau un termen de răspuns depășit (3 puncte); depășirea termenului de răspuns de către toate Firmele care au preluat o cerere (3 puncte fiecare); retragerea voluntară din preluare, fără motiv, după perioada de grație de 30 de minute (2 puncte). Fiecare punct expiră la 180 de zile după aplicare.\n\nO Firmă care atinge pragul curent (12 puncte active) este suspendată pentru perioada curentă (6 luni) și nu poate prelua cereri noi. Punctele și pragurile pot fi actualizate de Operator; valorile în vigoare sunt cele afișate în Platformă."
+        "conduct": {
+          "h": "9. Reguli de folosire și conținut interzis",
+          "b": "Nu ai voie:\n\n• să publici cereri fictive, cereri în numele altei persoane fără acordul ei sau cereri făcute în alt scop decât obținerea de oferte pentru un proiect real;\n• să publici conținut ilegal, înșelător, ofensator, discriminatoriu sau care încalcă drepturile altora (drepturi de autor, viață privată, imagine);\n• să încarci fișiere care conțin viruși sau alt cod dăunător;\n• să folosești Platforma pentru publicitate, mesaje nesolicitate sau colectarea datelor altor utilizatori;\n• să copiezi automat conținutul Platformei, să îi ocolești măsurile de securitate sau să îi perturbi funcționarea;\n• să hărțuiești sau să ameninți Firmele ori echipa noastră.\n\nCum moderăm conținutul. Folosim două feluri de măsuri:\n\n• automate: datele de contact scrise în textele vizibile înainte de preluare sunt ascunse, tipul și mărimea fișierelor încărcate sunt verificate, iar fotografiile sunt curățate de datele ascunse (de exemplu, locația în care au fost făcute);\n• umane: administratorul Platformei analizează sesizările primite și conținutul semnalat.\n\nDacă un conținut încalcă legea sau acești termeni, îl putem ascunde sau șterge, putem retrage cererea din Platformă și, în cazurile grave sau repetate, îți putem bloca contul (secțiunea 12). Te anunțăm pe email ce măsură am luat și de ce, iar tu ne poți cere să o reanalizăm scriindu-ne la {contactEmail}.\n\nDacă găsești în Platformă un conținut pe care îl consideri ilegal, scrie-ne la {contactEmail} și spune-ne: unde se află (adresa paginii), de ce îl consideri ilegal, numele și adresa ta de email și faptul că faci sesizarea cu bună-credință. Îți confirmăm primirea și îți comunicăm decizia."
+        },
+        "content": {
+          "h": "10. Conținutul tău și proprietatea intelectuală",
+          "b": "Rămâi titularul drepturilor asupra conținutului pe care îl încarci (descrieri, schițe, fotografii, scene 3D). Ne acorzi o licență gratuită, neexclusivă, valabilă cât timp conținutul se află în Platformă, pentru a-l stoca, a-l prelucra tehnic (de exemplu, redimensionarea fotografiilor) și a-l afișa Firmelor care pot vedea sau au preluat cererea, strict pentru funcționarea serviciului. Nu folosim conținutul tău în scopuri publicitare fără acordul tău separat.\n\nFirmele care îți văd cererea pot folosi conținutul ei doar pentru a-ți face o ofertă și, dacă le alegi, pentru a realiza proiectul.\n\nPlatforma, marca și sigla Cozy Home, designul, textele, ilustrațiile, configuratorul și Studioul 3D aparțin Operatorului sau partenerilor săi și sunt protejate de lege. Le poți folosi doar în scopul pentru care există Platforma; nu le poți copia, modifica sau distribui fără acordul nostru scris.\n\nFotografiile din galeria de inspirație aparțin Firmelor partenere și sunt afișate cu acordul lor. Le poți salva în colecțiile tale din Platformă și le poți atașa cererilor tale."
         },
         "liability": {
-          "h": "8. Răspundere",
-          "b": "Operatorul depune eforturi rezonabile pentru funcționarea continuă a Platformei, dar nu garantează lipsa erorilor sau disponibilitatea neîntreruptă.\n\nOperatorul nu răspunde pentru executarea, calitatea, livrarea sau garanția mobilierului contractat între Client și Firmă și nici pentru conținutul publicat de utilizatori. Eventualele dispute dintre Client și Firmă se soluționează între aceștia; Platforma poate interveni ca mediator în limitele funcționalităților de dispută existente."
+          "h": "11. Răspunderea noastră",
+          "b": "Răspundem pentru funcționarea Platformei cu grija unui profesionist: pentru publicarea cererii tale către Firme, pentru protejarea datelor tale potrivit Politicii de confidențialitate și pentru funcționarea instrumentelor descrise în acești termeni.\n\nLucrăm ca Platforma să fie disponibilă permanent, dar pot apărea întreruperi pentru mentenanță, actualizări sau din cauze pe care nu le controlăm. Nu garantăm funcționarea neîntreruptă și fără erori.\n\nLa înscriere verificăm datele de identificare ale Firmelor. Această verificare nu este o garanție privind calitatea lucrărilor, solvabilitatea sau comportamentul unei Firme.\n\nNu răspundem pentru:\n\n• conținutul, prețul sau respectarea ofertelor Firmelor;\n• executarea, calitatea, livrarea, montajul sau garanția mobilierului ori pentru sumele plătite Firmei;\n• conținutul publicat de alți utilizatori;\n• pierderile cauzate de folosirea contului tău de către altcineva, dacă nu ți-ai protejat parola.\n\nNimic din acești termeni nu exclude și nu limitează răspunderea noastră pentru fapte săvârșite cu intenție sau din culpă gravă, pentru vătămarea vieții sau a sănătății ori drepturile pe care legea ți le recunoaște în calitate de consumator și care nu pot fi restrânse prin contract."
         },
-        "ip": {
-          "h": "9. Proprietate intelectuală",
-          "b": "Platforma, marca Cozy Home, designul și conținutul propriu sunt protejate de drepturi de proprietate intelectuală și nu pot fi folosite fără acordul nostru scris.\n\nPrin încărcarea de conținut (fotografii, schițe, descrieri), utilizatorii acordă Operatorului o licență neexclusivă de a-l afișa în Platformă în scopul funcționării serviciului. Firmele garantează că au drepturile necesare asupra fotografiilor din portofoliu."
+        "suspension": {
+          "h": "12. Blocarea și închiderea contului",
+          "b": "Îți putem restricționa sau bloca contul dacă:\n\n• încalci acești termeni în mod grav sau repetat;\n• ai dat date false ori folosești contul altei persoane;\n• există indicii rezonabile de fraudă, abuz sau risc pentru securitatea Platformei ori a altor utilizatori;\n• legea sau o autoritate ne obligă.\n\nBlocarea închide imediat sesiunile deschise. Te anunțăm pe email, cu motivele deciziei. Dacă nu ești de acord, scrie-ne la {contactEmail}: reanalizăm decizia și îți răspundem. Dacă blocarea se dovedește nejustificată, îți redăm accesul.\n\nTu poți renunța oricând la Platformă, închizându-ți contul (secțiunea 3). Închiderea sau blocarea contului nu afectează contractele pe care le-ai încheiat cu Firmele."
         },
         "changes": {
-          "h": "10. Modificarea termenilor",
-          "b": "Putem actualiza acești termeni pentru a reflecta schimbări legislative sau de funcționalitate. Versiunea curentă este publicată permanent pe această pagină.\n\nPentru modificările semnificative îți vom cere să accepți din nou termenii actualizați la următoarea utilizare a Platformei; până atunci, unele funcționalități pot fi indisponibile."
+          "h": "13. Modificarea termenilor",
+          "b": "Putem modifica acești termeni când se schimbă legea, Platforma sau felul în care oferim serviciul. Versiunea în vigoare și data ei sunt afișate permanent pe această pagină.\n\nDespre modificările importante te anunțăm pe email sau în Platformă înainte să se aplice și îți cerem să accepți noua versiune la următoarea folosire a contului. Dacă nu ești de acord, îți poți închide contul fără niciun cost. Modificările nu se aplică retroactiv."
+        },
+        "complaints": {
+          "h": "14. Reclamații și soluționarea litigiilor",
+          "b": "Dacă ai o nemulțumire legată de Platformă, scrie-ne la {contactEmail}. Îți răspundem cât mai repede, în cel mult 30 de zile calendaristice.\n\nReclamațiile privind mobilierul, oferta sau contractul se adresează întâi Firmei. Poți folosi și instrumentele din Platformă (semnalarea unei probleme, recenzia), iar noi încercăm să mediem.\n\nDacă ești consumator și nu ajungem la o înțelegere, te poți adresa Autorității Naționale pentru Protecția Consumatorilor (ANPC, anpc.ro) și poți folosi procedura de soluționare alternativă a litigiilor (SAL), prin platforma reclamatiisal.anpc.ro. Aceleași căi le ai și în relația cu Firma."
         },
         "law": {
-          "h": "11. Legea aplicabilă și contact",
-          "b": "Acești termeni sunt guvernați de legea română. Eventualele litigii se soluționează pe cale amiabilă, iar în lipsa unui acord, de instanțele competente din România.\n\nPentru orice întrebări legate de acești termeni ne poți scrie la {contactEmail}."
+          "h": "15. Legea aplicabilă și dispoziții finale",
+          "b": "Acești termeni sunt guvernați de legea română. Dacă ești consumator, beneficiezi de protecția normelor imperative ale legii din țara în care locuiești, iar litigiile se judecă de instanțele competente potrivit legii, inclusiv de cele de la domiciliul tău.\n\nDacă o prevedere din acești termeni este declarată nulă, celelalte rămân valabile. Termenii sunt disponibili în română și în engleză; dacă versiunile diferă, prevalează cea în limba română."
         }
       },
       "summary": {
-        "contract": "Contractul pentru mobilier se încheie direct între client și firmă; operatorul platformei nu este parte a lui.",
-        "claims": "O cerere poate fi preluată de un număr limitat de firme, iar datele de contact ale clientului le văd doar firmele care au preluat-o.",
-        "offers": "Ofertele sunt propunerile comerciale ale firmelor: prețurile, termenele și garanțiile aparțin firmei care le emite, iar estimările de buget afișate de platformă sunt orientative.",
-        "reviews": "O recenzie sub 3 stele deschide automat o dispută, gestionată de administratorul platformei."
+        "free": "Platforma este gratuită pentru clienți: nu plătești nimic și nu percepem comision din prețul mobilierului.",
+        "contract": "Contractul pentru mobilier se încheie direct între tine și firmă. Noi suntem intermediar și nu suntem parte a lui.",
+        "contacts": "Numele, adresa și datele tale de contact le văd doar firmele care ți-au preluat cererea.",
+        "decisions": "Nu ești obligat să accepți nicio ofertă. Acceptarea și refuzul unei oferte sunt definitive în platformă.",
+        "complaints": "Dacă ceva nu merge, ne scrii și îți răspundem în cel mult 30 de zile. În calitate de consumator, te poți adresa și ANPC."
+      }
+    },
+    "firmTerms": {
+      "title": "Termeni și condiții pentru firme",
+      "sections": {
+        "intro": {
+          "h": "1. Părțile și documentele contractului",
+          "b": "Acești termeni sunt contractul dintre {operator} („Operatorul” sau „noi”) și firma de mobilier care își creează un cont în Platforma Cozy Home („Firma” sau „tu”). Ne poți scrie la {contactEmail}, în română sau în engleză.\n\nPlatforma se adresează, ca firme, exclusiv profesioniștilor: societăți, persoane fizice autorizate, întreprinderi individuale sau alte forme legale de desfășurare a unei activități economice. Relația dintre noi este una între profesioniști, iar legislația privind protecția consumatorilor nu se aplică Firmei.\n\nPersoana care creează contul declară că are dreptul să reprezinte Firma și să o angajeze prin acești termeni.\n\nContractul este format din:\n\n• acești termeni;\n• Regulile pentru firme, care arată valorile în vigoare (termene, costuri în credite, puncte de penalizare, praguri) și fac parte din contract;\n• prețurile abonamentelor și ale pachetelor de credite afișate în Platformă la momentul cumpărării.\n\nCum prelucrăm datele personale ale reprezentanților și angajaților Firmei este descris în Politica de confidențialitate și în Politica de cookie-uri."
+        },
+        "eligibility": {
+          "h": "2. Înscriere, verificare și echipă",
+          "b": "Pentru a folosi Platforma, Firma trimite datele de identificare (denumire, CUI, număr de înregistrare în Registrul Comerțului, sediu) și zona în care lucrează. Datele trebuie să fie reale și ținute la zi.\n\nFiecare firmă este verificată de administratorul Platformei înainte de a primi acces la cereri. Putem cere informații suplimentare și putem respinge înscrierea, comunicându-ți motivul. După o respingere, o nouă aplicare este posibilă după perioada prevăzută în Regulile pentru firme.\n\nAprobarea nu este o recomandare și nici o garanție din partea noastră. O putem retrage dacă datele se dovedesc false sau dacă Firma nu mai îndeplinește condițiile de înscriere.\n\nProprietarul contului Firmei poate adăuga colegi, fiecare cu propriul cont și cu un rol în echipă. Firma răspunde pentru tot ce fac membrii echipei sale în Platformă și pentru păstrarea în siguranță a datelor de autentificare."
+        },
+        "service": {
+          "h": "3. Ce oferă Platforma",
+          "b": "Platforma îți dă acces la cererile de mobilier publicate de Clienți în zona ta de lucru și la instrumentele cu care le preiei, discuți cu Clientul și trimiți oferte. Înainte de preluare vezi proiectul, orașul, județul și distanța aproximativă, fără datele de identificare și de contact ale Clientului. După preluare primești numele, adresa completă și datele de contact alese de Client.\n\nOperatorul este intermediar: nu este parte a contractului dintre Firmă și Client, nu acționează în numele Firmei, nu încasează prețul mobilierului și nu percepe comision din el.\n\nNu garantăm:\n\n• un număr minim de cereri în zona ta și nici că vei putea prelua o anumită cerere;\n• că datele din cerere (dimensiuni, buget, termen) sunt exacte. Estimările de buget sunt orientative;\n• că un Client va răspunde, va accepta oferta ta, va încheia contractul sau va plăti.\n\nNu îți restrângem dreptul de a oferi aceleași produse și servicii, în alte condiții, prin alte canale."
+        },
+        "fees": {
+          "h": "4. Abonamente, credite și plată",
+          "b": "Accesul la cereri presupune un abonament activ, iar preluarea unei cereri costă credite. Prețurile abonamentelor și ale pachetelor de credite sunt cele afișate în Platformă la momentul cumpărării, în lei. Suma totală de plată, cu TVA, îți este arătată înainte să plătești.\n\nAbonamentul:\n\n• este valabil pe perioada afișată la cumpărare și nu se reînnoiește automat;\n• dacă îl cumperi cât timp ai deja unul activ, perioada se prelungește;\n• la expirare nu mai poți vedea și prelua cereri noi, dar poți duce la capăt preluările în curs.\n\nCreditele:\n\n• nu expiră, dar pot fi folosite și cumpărate doar cu un abonament activ;\n• nu au valoare în bani, nu pot fi transferate altei firme și nu pot fi schimbate în bani;\n• se rezervă la preluare și apoi se consumă sau se restituie, în credite, potrivit Regulilor pentru firme.\n\nPlata se face online cu cardul, prin procesatorul de plăți Stripe, sau prin transfer bancar pe baza unei facturi proforme. La transfer, abonamentul sau creditele se activează după confirmarea încasării. Factura se emite electronic, pe datele Firmei.\n\nSumele plătite pentru abonamente și credite nu se rambursează, nici la expirarea abonamentului, nici la suspendarea Firmei, nici la închiderea contului. Fac excepție plățile făcute de două ori sau din eroare, pe care le returnăm la cerere, și cazurile în care legea impune rambursarea. La închiderea contului, creditele nefolosite se pierd.\n\nPutem acorda gratuit perioade de probă, abonamente sau credite, în condițiile afișate în Platformă. Avantajele gratuite pot fi retrase dacă au fost obținute prin abuz.\n\nPutem modifica prețurile pentru viitor. Modificarea nu afectează abonamentul în curs și nici creditele deja cumpărate."
+        },
+        "claims": {
+          "h": "5. Preluarea cererilor, oferte și termene",
+          "b": "Regulile de mai jos sunt detaliate, cu valorile în vigoare, în Regulile pentru firme:\n\n• costul în credite al unei preluări este afișat înainte de preluare și rămâne cel din momentul preluării;\n• o cerere poate fi preluată de un număr limitat de firme;\n• după preluare ai un termen de răspuns pentru a trimite oferta. Dacă îl depășești, preluarea expiră, creditele rezervate se consumă și Firma poate primi puncte de penalizare;\n• te poți retrage dintr-o preluare în condițiile și cu urmările prevăzute acolo;\n• creditele rezervate se consumă sau se restituie după felul în care se încheie preluarea (ofertă acceptată, ofertă refuzată, altă firmă aleasă, cerere ștearsă de Client).\n\nOferta trebuie să fie completă și corectă: prețul și moneda, modul în care este tratat TVA-ul, termenul de livrare, garanția, dacă transportul și montajul sunt incluse și, unde este cazul, costul proiectării. Oferta te obligă față de Client pe toată perioada ei de valabilitate.\n\nRefuzul ofertei de către Client este definitiv. Dacă un Client îți acceptă oferta, el primește datele de contact ale Firmei și ale persoanei care răspunde de proiect."
+        },
+        "clients": {
+          "h": "6. Obligațiile Firmei față de Clienți",
+          "b": "În relația cu Clientul, Firma este vânzătorul și prestatorul. Firma răspunde singură pentru:\n\n• respectarea legislației privind protecția consumatorilor: informarea Clientului înainte de contract, contractul, factura, garanția legală de conformitate, rezolvarea reclamațiilor;\n• respectarea ofertei acceptate: preț, termene, materiale, garanție;\n• măsurători, proiectare, producție, transport și montaj, inclusiv pentru subcontractanții săi;\n• autorizațiile, avizele și obligațiile fiscale legate de activitatea sa.\n\nFirma se obligă:\n\n• să răspundă Clientului în Platformă într-un timp rezonabil și să îl trateze cu respect;\n• să marcheze etapele proiectului și livrarea doar când ele corespund realității;\n• să coopereze cu administratorul Platformei la analizarea problemelor semnalate de Client și a disputelor privind recenziile.\n\nFirma ne despăgubește pentru sumele pe care suntem obligați să le plătim Clienților, autorităților sau altor persoane din cauza ofertelor, lucrărilor, conținutului sau faptelor Firmei."
+        },
+        "data": {
+          "h": "7. Datele Clienților și accesul la date",
+          "b": "Datele personale ale Clientului pe care le primești după preluare (nume, adresă, telefon, email, conținutul cererii și al conversației) le prelucrezi ca operator de date independent, pe propria răspundere, cu respectarea Regulamentului (UE) 2016/679 (GDPR).\n\nTe obligi:\n\n• să le folosești doar pentru a face o ofertă și, dacă ești ales, pentru a realiza acel proiect. Nu le folosești pentru marketing sau pentru alte proiecte fără acordul Clientului;\n• să nu le transmiți altor persoane, cu excepția celor care lucrează la proiect și sunt ținute de confidențialitate;\n• să nu le mai folosești când accesul tău se încheie (te-ai retras, preluarea a expirat, Clientul ți-a refuzat oferta, a ales altă firmă sau a șters cererea) și să ștergi copiile făcute, cu excepția datelor pe care legea te obligă să le păstrezi;\n• să ne anunți fără întârziere la {contactEmail} dacă datele unui Client au ajuns la persoane neautorizate.\n\nAccesul la date în Platformă:\n\n• Firma are acces la datele și conținutul propriu (profil, portofoliu, echipă), la cererile vizibile în zona ei, la datele Clienților ale căror cereri le-a preluat, la propriile conversații și oferte, la istoricul de credite și plăți, la punctele de penalizare și la recenziile primite.\n• Firma nu are acces la datele altor firme, la datele Clienților ale căror cereri nu le-a preluat și nici la date agregate despre toți utilizatorii.\n• Operatorul are acces la toate datele furnizate de Firme și de Clienți și la cele generate prin folosirea Platformei, pentru a oferi, a proteja și a îmbunătăți serviciul, în condițiile Politicii de confidențialitate.\n• Operatorul nu vinde aceste date. Le transmite doar furnizorilor care îl ajută să ofere serviciul (găzduire, plăți, email), enumerați în Politica de confidențialitate, și autorităților, când legea o cere."
+        },
+        "conduct": {
+          "h": "8. Reguli de conduită",
+          "b": "Firmei îi este interzis:\n\n• să obțină ori să încerce să obțină datele de contact ale unui Client înainte de preluare sau să îi ceară Clientului să continue în afara Platformei pentru a evita preluarea;\n• să preia cereri fără intenția reală de a face o ofertă ori să trimită oferte fictive sau înșelătoare;\n• să folosească mai multe conturi sau firme pentru a ocoli limitele, punctele de penalizare ori o suspendare;\n• să scrie, să comande sau să răsplătească recenzii ori să facă presiuni asupra Clienților în legătură cu recenziile;\n• să publice în profil sau în portofoliu conținut ilegal, înșelător ori asupra căruia nu are drepturi;\n• să copieze automat conținutul Platformei, să îi ocolească măsurile de securitate ori să îi perturbe funcționarea;\n• să trimită mesaje nesolicitate ori să hărțuiască Clienții sau echipa noastră.\n\nModerarea conținutului. Folosim măsuri automate (ascunderea datelor de contact din textele vizibile înainte de preluare, verificarea tipului și a mărimii fișierelor încărcate, curățarea fotografiilor de datele ascunse) și analizarea sesizărilor de către administratorul Platformei. Conținutul care încalcă legea sau acești termeni poate fi ascuns sau șters. Te anunțăm ce măsură am luat și de ce, iar tu poți cere reanalizarea ei la {contactEmail}.\n\nOricine poate sesiza un conținut pe care îl consideră ilegal, scriindu-ne la {contactEmail} și indicând pagina, motivul, numele și adresa sa de email."
+        },
+        "content": {
+          "h": "9. Profil, portofoliu și proprietate intelectuală",
+          "b": "Firma rămâne titulara drepturilor asupra denumirii, siglei, fotografiilor și textelor sale. Prin încărcarea lor ne acordă o licență gratuită, neexclusivă, valabilă cât timp conținutul se află în Platformă, pentru a-l stoca, a-l adapta tehnic și a-l afișa în Platformă, inclusiv pe paginile ei publice.\n\nFotografiile din portofoliu apar pe pagina publică a firmelor partenere. Fotografiile din galeria de inspirație sunt adăugate de administratorul Platformei, cu acordul Firmei căreia îi aparțin. În prezent nu promovăm produsele sau ofertele Firmelor prin alte canale de distribuție și nu avem programe de afiliere. Pentru folosirea conținutului Firmei în afara Platformei (de exemplu, în reclame) îți cerem acordul separat.\n\nFirma garantează că are toate drepturile asupra conținutului încărcat, inclusiv acordul Clienților pentru fotografiile făcute în locuințele lor, și că acesta nu încalcă drepturile altor persoane.\n\nPlatforma, marca Cozy Home, designul și programele ei aparțin Operatorului. Firma primește doar dreptul de a le folosi în scopul pentru care există Platforma, pe durata contractului."
+        },
+        "ranking": {
+          "h": "10. Cum sunt afișate cererile, ofertele și firmele",
+          "b": "Cererile. Vezi cererile publicate care se află în raza de acoperire a cel puțin uneia dintre locațiile Firmei, care mai au locuri libere pentru preluare și de la care Firma nu a fost exclusă (de exemplu, după o ofertă refuzată sau un termen de răspuns depășit). Lista este ordonată de la cea mai nouă cerere la cea mai veche. O poți reordona după costul în credite și o poți filtra după mărimea proiectului, distanță și bugetul minim.\n\nPotrivit regulilor în vigoare, toate planurile de abonament văd cererile imediat ce sunt publicate. Dacă vom introduce un decalaj de afișare în funcție de plan, îl vom anunța potrivit secțiunii 14 și îl vom arăta în descrierea planurilor.\n\nNu influențează ordinea și nici vizibilitatea cererilor: numărul de credite, punctele de penalizare (cât timp Firma nu este suspendată), recenziile sau vreo plată suplimentară. Nu există poziții plătite.\n\nOfertele. Clientul vede Firmele în ordinea în care i-au preluat cererea. Două etichete, calculate automat dintre ofertele încă valabile, arată prețul cel mai mic și termenul de livrare cel mai scurt.\n\nPagina firmelor partenere. Arată firmele aprobate, în ordinea înscrierii lor în Platformă, fiecare cu cele mai noi lucrări din portofoliu. Vizitatorii o pot filtra după județ.\n\nGaleria de inspirație. Fotografiile sunt adăugate și alese de administratorul Platformei: cele marcate ca recomandate apar primele, apoi cele mai noi. Nu există plasare plătită.\n\nToate Firmele sunt supuse acelorași reguli la afișarea cererilor, la preluare și la afișarea ofertelor."
+        },
+        "restrictions": {
+          "h": "11. Restricționare, suspendare și încetarea accesului",
+          "b": "Putem restricționa, suspenda sau închide accesul Firmei la Platformă, în tot sau în parte, doar pentru unul dintre motivele următoare:\n\n• puncte de penalizare: la atingerea pragului din Regulile pentru firme, Firma este suspendată automat pe perioada prevăzută acolo;\n• date false sau neactualizate la înscriere ori pierderea condițiilor de înscriere;\n• încălcarea gravă sau repetată a acestor termeni, în special a secțiunilor 6, 7 și 8;\n• indicii rezonabile de fraudă, abuz sau risc pentru Clienți, pentru alte firme ori pentru securitatea Platformei;\n• contestarea nejustificată a unei plăți făcute cu cardul;\n• o obligație legală sau decizia unei autorități.\n\nLipsa unui abonament activ nu este o sancțiune: fără abonament, Firma nu poate vedea și prelua cereri noi.\n\nCum procedăm:\n\n• Îți comunicăm pe email, cel târziu în momentul în care măsura începe să se aplice, faptele concrete și motivul din lista de mai sus pe care se sprijină.\n• Dacă închidem definitiv accesul Firmei la întreaga Platformă, te anunțăm cu cel puțin 30 de zile înainte. Preavizul nu se aplică dacă legea ne obligă să acționăm imediat, dacă încetarea are un motiv imperativ prevăzut de lege ori dacă Firma a încălcat termenii în mod repetat.\n• Poți contesta orice măsură scriindu-ne la {contactEmail} (secțiunea 15). Dacă măsura se dovedește nejustificată, o ridicăm fără întârziere și îți redăm accesul la datele din cont.\n\nPe durata unei suspendări, Firma își poate vedea în continuare punctele de penalizare și data la care se încheie suspendarea. Sumele plătite nu se rambursează (secțiunea 4)."
+        },
+        "termination": {
+          "h": "12. Durata și încetarea contractului",
+          "b": "Contractul se încheie pe durată nedeterminată, de la crearea contului.\n\nFirma poate înceta contractul oricând, fără motiv, cerând închiderea contului la {contactEmail}. Înainte de închidere trebuie să ducă la capăt sau să retragă preluările deschise, în condițiile Regulilor pentru firme. Proiectele aflate în lucru cu Clienții rămân în răspunderea Firmei.\n\nDupă încetare:\n\n• Firma nu mai are acces la cont și la datele din el. Înainte de închidere poate cere o copie a datelor proprii (profil, oferte, istoric de plăți);\n• profilul și portofoliul Firmei nu mai sunt afișate public;\n• păstrăm informațiile furnizate sau generate de Firmă doar cât este necesar pentru obligațiile legale (de exemplu, documentele contabile), pentru soluționarea disputelor și pentru Clienții cu care Firma a lucrat, cărora ofertele și conversațiile le rămân vizibile;\n• creditele nefolosite se pierd, iar sumele plătite nu se rambursează (secțiunea 4).\n\nObligațiile privind datele Clienților, despăgubirea și răspunderea rămân valabile și după încetare."
+        },
+        "liability": {
+          "h": "13. Răspundere",
+          "b": "Depunem eforturi rezonabile pentru ca Platforma să funcționeze continuu și în siguranță, dar nu garantăm lipsa întreruperilor sau a erorilor.\n\nÎn măsura permisă de lege, răspunderea Operatorului față de Firmă, indiferent de temei, este limitată la prejudiciile directe și dovedite și nu poate depăși suma plătită de Firmă Operatorului în cele 12 luni dinaintea faptei care a produs prejudiciul. Operatorul nu răspunde pentru profitul nerealizat, pierderea de clienți sau alte prejudicii indirecte.\n\nLimitarea nu se aplică prejudiciilor cauzate cu intenție sau din culpă gravă.\n\nOperatorul nu răspunde pentru comportamentul Clienților, pentru exactitatea cererilor, pentru neplata prețului de către Client ori pentru evenimente pe care nu le poate controla (forță majoră, defecțiuni ale furnizorilor de internet, de găzduire sau de plăți)."
+        },
+        "changes": {
+          "h": "14. Modificarea termenilor și a regulilor",
+          "b": "Putem modifica acești termeni, Regulile pentru firme și valorile din ele (costuri în credite, termene, puncte, praguri).\n\n• Te anunțăm pe email cu cel puțin 15 zile înainte ca modificarea să se aplice. Acordăm un termen mai lung când schimbarea îți cere adaptări tehnice sau comerciale.\n• Dacă nu ești de acord, poți înceta contractul înainte ca modificarea să se aplice (secțiunea 12).\n• Poți renunța la preaviz acceptând în mod expres modificarea.\n• Preavizul nu se aplică atunci când legea ne obligă să schimbăm termenii imediat, când trebuie să răspundem unui pericol neprevăzut și iminent (fraudă, programe dăunătoare, mesaje nesolicitate, breșe de securitate) și nici pentru corecturile de redactare care nu schimbă conținutul.\n\nModificările nu se aplică retroactiv: costul și termenul unei preluări deja făcute rămân cele din momentul preluării. Pagina Regulilor pentru firme arată întotdeauna valorile în vigoare."
+        },
+        "complaints": {
+          "h": "15. Sesizări, mediere și legea aplicabilă",
+          "b": "Sesizările privind Platforma, o măsură luată față de Firmă sau aplicarea acestor termeni se trimit la {contactEmail}. Le analizăm gratuit și îți răspundem motivat în cel mult 30 de zile calendaristice.\n\nDacă nu ajungem la o înțelegere, suntem dispuși să încercăm medierea, cu un mediator autorizat ales de comun acord, înainte de a merge în instanță. Medierea nu împiedică niciuna dintre părți să se adreseze instanței.\n\nAcești termeni sunt guvernați de legea română. Litigiile care nu se rezolvă pe cale amiabilă sunt de competența instanțelor de la sediul Operatorului.\n\nDacă o prevedere din acești termeni este declarată nulă, celelalte rămân valabile. Termenii sunt disponibili în română și în engleză; dacă versiunile diferă, prevalează cea în limba română."
+        }
+      },
+      "summary": {
+        "b2b": "Contractul este între profesioniști. Regulile pentru firme, cu valorile în vigoare, fac parte din el.",
+        "clients": "Față de client, firma este vânzătorul: răspunde singură de ofertă, execuție, livrare și garanție.",
+        "noRefund": "Abonamentele și creditele plătite nu se rambursează, cu excepția plăților făcute de două ori sau din eroare.",
+        "data": "Datele clienților primite după preluare se folosesc doar pentru acel proiect.",
+        "notice": "Schimbările de reguli sunt anunțate pe email cu cel puțin 15 zile înainte și nu se aplică retroactiv."
       }
     },
     "privacy": {
@@ -8270,11 +8366,11 @@
         },
         "sharing": {
           "h": "5. Cui transmitem datele",
-          "b": "Cât timp cererea ta este publicată pentru Firme, Firmele verificate a căror zonă de acoperire include localitatea ta văd proiectul: titlul, descrierea, camerele, fișierele încărcate, scena 3D, orașul, județul și o distanță aproximativă. Telefoanele, adresele de email și linkurile scrise în texte le sunt ascunse.\n\nNumele tău, adresa completă și căile de contact alese (întotdeauna inclusiv adresa de email a contului) sunt transmise doar Firmelor care au preluat cererea, cât timp preluarea este activă sau proiectul se realizează cu ele, în scopul contactării și ofertării. Accesul se încheie când Firma renunță la preluare sau când accepți oferta altei Firme. Pagina cererii îți arată ce Firme le dețin.\n\nFolosim următorii furnizori, care prelucrează datele în numele nostru, pe bază de contracte conforme GDPR:\n\n• Railway Corporation (SUA) — găzduirea aplicației, a bazei de date, a stocării de fișiere și a cozilor de procesare.\n• Stripe (Stripe Payments Europe, Ltd., Irlanda, și afiliații săi, inclusiv Stripe, Inc., SUA) — plățile online ale Firmelor pentru credite și abonamente (adresa de email și identificatorul firmei).\n• Furnizorul nostru de trimitere a emailurilor tranzacționale — emailurile de cont și notificările.\n• Google LLC (Google Maps Places) — sugestii de adrese, doar când integrarea este activă.\n• OpenStreetMap Foundation (Nominatim) — transformarea adreselor în coordonate.\n• Furnizorul nostru de monitorizare a erorilor (găzduit în UE) — rapoarte tehnice despre erorile apărute în Platformă (tipul erorii, pagina, versiunea aplicației), fără conținutul formularelor, adrese de email sau cookie-uri; doar când integrarea este activă.\n• Furnizorul nostru de statistici de utilizare fără cookie-uri (găzduit în UE) — numărul de cereri începute și publicate, fără identificarea persoanei; doar când integrarea este activă.\n\nNu vindem datele tale personale către terți."
+          "b": "Cât timp cererea ta este publicată pentru Firme, Firmele verificate a căror zonă de acoperire include localitatea ta văd proiectul: titlul, descrierea, camerele, fișierele încărcate, scena 3D, orașul, județul și o distanță aproximativă. Telefoanele, adresele de email și linkurile scrise în texte le sunt ascunse.\n\nNumele tău, adresa completă și căile de contact alese (întotdeauna inclusiv adresa de email a contului) sunt transmise doar Firmelor care au preluat cererea, cât timp preluarea este activă sau proiectul se realizează cu ele, în scopul contactării și ofertării. Accesul se încheie când Firma renunță la preluare sau când accepți oferta altei Firme. Pagina cererii îți arată ce Firme le dețin.\n\nFolosim următorii furnizori, care prelucrează datele în numele nostru, pe bază de contracte conforme GDPR:\n\n• Railway Corporation (SUA) — găzduirea aplicației, a bazei de date, a stocării de fișiere și a cozilor de procesare.\n• Stripe (Stripe Payments Europe, Ltd., Irlanda, și afiliații săi, inclusiv Stripe, Inc., SUA) — plățile online ale Firmelor pentru credite și abonamente (adresa de email și identificatorul firmei).\n• Furnizorul nostru de trimitere a emailurilor tranzacționale — emailurile de cont și notificările.\n• Google LLC (Google Maps Places) — sugestii de adrese, doar când integrarea este activă.\n• OpenStreetMap Foundation (Nominatim) — transformarea adreselor în coordonate.\n• Furnizorul nostru de monitorizare a erorilor (găzduit în UE) — rapoarte tehnice despre erorile apărute în Platformă (tipul erorii, pagina, versiunea aplicației), fără conținutul formularelor, adrese de email sau cookie-uri; doar când integrarea este activă.\n• Furnizorul nostru de statistici de utilizare fără cookie-uri (găzduit în UE) — numărul de cereri începute și publicate, fără identificarea persoanei; doar când integrarea este activă.\n\nUrmătoarele companii primesc date direct din browserul tău:\n\n• Google Ireland Limited (Google Analytics, Google Ads) și Meta Platforms Ireland Limited (Meta Pixel) — statistici de trafic și măsurarea reclamelor, doar dacă ți-ai dat acordul în „Setări cookie-uri” și doar pe paginile publice ale Platformei; primesc adresa IP, date despre dispozitiv și browser și adresa paginii vizitate. Aceste companii pot transfera date către societățile din grupul lor aflate în SUA (Google LLC, Meta Platforms, Inc.).\n• Webflow, Inc. (SUA) — găzduirea unor fotografii din galeria de inspirație; când deschizi o pagină cu astfel de fotografii, browserul tău le descarcă direct de pe serverele Webflow, care îți văd adresa IP.\n\nNu vindem datele tale personale către terți."
         },
         "transfers": {
           "h": "6. Transferuri în afara Spațiului Economic European",
-          "b": "Unii dintre furnizorii de mai sus (Railway, Stripe, Google) se află în SUA, iar unele servere pot fi amplasate în afara Spațiului Economic European.\n\nTransferurile se bazează pe clauzele contractuale standard ale Comisiei Europene (art. 46 alin. (2) lit. (c) GDPR) și/sau, pentru furnizorii certificați, pe decizia de adecvare privind Cadrul UE–SUA pentru confidențialitatea datelor. Regatul Unit beneficiază de o decizie de adecvare a Comisiei Europene. Poți cere o copie a garanțiilor aplicate la {contactEmail}."
+          "b": "Unii dintre furnizorii de mai sus (Railway, Stripe, Google, Webflow) se află în SUA, iar unele servere pot fi amplasate în afara Spațiului Economic European.\n\nTransferurile se bazează pe clauzele contractuale standard ale Comisiei Europene (art. 46 alin. (2) lit. (c) GDPR) și/sau, pentru furnizorii certificați, pe decizia de adecvare privind Cadrul UE–SUA pentru confidențialitatea datelor. Regatul Unit beneficiază de o decizie de adecvare a Comisiei Europene. Poți cere o copie a garanțiilor aplicate la {contactEmail}."
         },
         "rights": {
           "h": "7. Drepturile tale conform GDPR",
@@ -8286,7 +8382,7 @@
         },
         "cookies": {
           "h": "9. Cookie-uri",
-          "b": "Platforma folosește cookie-uri strict necesare funcționării: autentificarea sesiunii (cookie-uri httpOnly) și memorarea limbii alese (RO/EN).\n\nNu folosim în prezent cookie-uri de publicitate de la terți. Dacă vom introduce cookie-uri neesențiale (de exemplu, pentru analiză sau marketing), îți vom cere consimțământul în prealabil, iar această secțiune va fi actualizată."
+          "b": "Platforma folosește cookie-uri strict necesare funcționării (autentificarea, limba aleasă și alegerea ta privind cookie-urile) și stocarea locală a browserului pentru funcțiile pe care le folosești, de exemplu ciorna cererii.\n\nCookie-urile de statistici și de publicitate sunt folosite doar cu acordul tău, pe care îl poți schimba oricând din „Setări cookie-uri”. Lista completă, cu scopul și durata fiecăruia, este în Politica de cookie-uri."
         },
         "contact": {
           "h": "10. Contact",
@@ -8300,9 +8396,164 @@
         "marketing": "Îți poți retrage oricând consimțământul pentru comunicările comerciale, prin linkul de dezabonare din fiecare email; folosirea platformei nu este afectată."
       }
     },
+    "cookies": {
+      "title": "Politica de cookie-uri",
+      "sections": {
+        "intro": {
+          "h": "1. Ce sunt cookie-urile și stocarea locală",
+          "b": "Cookie-urile sunt fișiere mici pe care un site le salvează în browserul tău. Stocarea locală a browserului funcționează asemănător: păstrează informații pe dispozitivul tău, fără să le trimită automat către server.\n\nAceastă pagină arată ce salvează Platforma Cozy Home pe dispozitivul tău, de ce și pentru cât timp. Platforma este operată de {operator}. Cum îți prelucrăm datele personale este descris în Politica de confidențialitate.\n\nFolosim trei categorii: strict necesare (mereu active), statistici și publicitate. Ultimele două pornesc doar cu acordul tău."
+        },
+        "necessary": {
+          "h": "2. Cookie-uri strict necesare",
+          "b": "Fără ele Platforma nu poate funcționa: te țin autentificat, rețin limba aleasă și alegerea ta privind cookie-urile. Legea nu cere acordul tău pentru ele și nu pot fi oprite din setări. Nu sunt folosite pentru publicitate și nu te urmăresc pe alte site-uri."
+        },
+        "storage": {
+          "h": "3. Stocarea locală a browserului",
+          "b": "Platforma păstrează în browserul tău informațiile de care au nevoie funcțiile pe care le folosești, de exemplu ciorna cererii pe care o completezi. Aceste date rămân pe dispozitivul tău. La deconectare sau la intrarea cu alt cont, ciorna cererii și datele legate de cont se șterg din browser. Desenele din Studioul 3D rămân în browser până le ștergi tu."
+        },
+        "statistics": {
+          "h": "4. Cookie-uri de statistici (doar cu acordul tău)",
+          "b": "Ne ajută să înțelegem câți oameni vizitează paginile publice ale Platformei și de unde vin, ca să o îmbunătățim. Folosim Google Analytics, un serviciu al Google Ireland Limited. Pornește doar dacă îți dai acordul și doar pe paginile publice, nu în contul tău. Google primește adresa IP, date despre dispozitiv și browser și adresa paginii vizitate."
+        },
+        "marketing": {
+          "h": "5. Cookie-uri de publicitate (doar cu acordul tău)",
+          "b": "Ne ajută să măsurăm dacă reclamele noastre aduc vizitatori și să arătăm reclame Cozy Home persoanelor care au vizitat Platforma. Folosim Google Ads (Google Ireland Limited) și Meta Pixel (Meta Platforms Ireland Limited, pentru Facebook și Instagram). Pornesc doar dacă îți dai acordul și doar pe paginile publice, nu în contul tău. Aceste companii primesc adresa IP, date despre dispozitiv și browser și adresa paginii vizitate și le pot lega de contul pe care îl ai la ele."
+        },
+        "thirdParty": {
+          "h": "6. Servicii ale altor companii, încărcate la nevoie",
+          "b": "Unele funcții aduc conținut direct de la alte companii. Acestea îți pot vedea adresa IP și pot salva propriile cookie-uri, după regulile lor:\n\n• Google Maps (Google): sugestiile de adrese din formularul de cerere și din datele firmei. Se încarcă atunci când apare câmpul de adresă, doar dacă integrarea este activă.\n• Stripe: când o firmă plătește cu cardul, este dusă pe pagina de plată Stripe, care folosește propriile cookie-uri pentru securitatea plății.\n• Fotografiile din galeria de inspirație: unele pot fi descărcate direct de pe serverele pe care le găzduiesc partenerii noștri.\n\nRaportarea erorilor și statisticile de bază ale Platformei nu folosesc cookie-uri și nu salvează nimic pe dispozitivul tău."
+        },
+        "manage": {
+          "h": "7. Cum îți schimbi alegerea",
+          "b": "Îți poți schimba oricând alegerea pentru statistici și publicitate din „Setări cookie-uri”, aflat în subsolul fiecărei pagini și mai jos. Retragerea acordului este la fel de simplă ca acordarea lui: când oprești o categorie, ștergem cookie-urile ei salvate de site-ul nostru. Cookie-urile pe care Google și Meta le salvează pe propriile lor domenii (de exemplu IDE sau fr) nu pot fi șterse de site-ul nostru; le poți șterge din setările browserului.\n\nTe întrebăm din nou după 6 luni sau când se schimbă categoriile de mai sus.\n\nPoți șterge sau bloca cookie-urile și din setările browserului. Dacă blochezi cookie-urile strict necesare, nu te vei mai putea autentifica."
+        },
+        "changes": {
+          "h": "8. Modificări și contact",
+          "b": "Actualizăm această pagină când se schimbă cookie-urile folosite. Pentru întrebări, scrie-ne la {contactEmail}."
+        }
+      },
+      "summary": {
+        "necessary": "Cookie-urile strict necesare (autentificare, limbă și alegerea ta privind cookie-urile) sunt mereu active.",
+        "optional": "Statisticile și publicitatea pornesc doar dacă îți dai acordul și doar pe paginile publice.",
+        "change": "Îți poți schimba alegerea oricând, din „Setări cookie-uri”."
+      },
+      "inactive": "În prezent, această categorie nu este folosită pe site.",
+      "table": {
+        "name": "Nume",
+        "type": "Tip",
+        "provider": "Cine îl pune",
+        "purpose": "La ce folosește",
+        "duration": "Cât se păstrează"
+      },
+      "kinds": {
+        "cookie": "Cookie",
+        "local": "Stocare locală",
+        "session": "Stocare pe durata filei"
+      },
+      "providers": {
+        "cozy": "Cozy Home",
+        "google": "Google",
+        "meta": "Meta"
+      },
+      "rows": {
+        "access": {
+          "purpose": "Te ține autentificat: confirmă, la fiecare acțiune, că ești tu.",
+          "duration": "15 minute; se reînnoiește automat cât folosești Platforma"
+        },
+        "refresh": {
+          "purpose": "Reînnoiește autentificarea fără să îți ceară din nou parola.",
+          "duration": "7 zile"
+        },
+        "session": {
+          "purpose": "Reține tipul contului (client, firmă sau administrator), ca pagina să arate de la început meniul potrivit. Nu conține date de autentificare.",
+          "duration": "7 zile"
+        },
+        "locale": {
+          "purpose": "Reține limba în care vezi Platforma (română sau engleză).",
+          "duration": "Pe durata vizitei; 1 an după ce alegi tu limba"
+        },
+        "consent": {
+          "purpose": "Reține alegerea ta privind statisticile și publicitatea, ca să nu te întrebăm la fiecare vizită.",
+          "duration": "6 luni"
+        },
+        "configurator": {
+          "purpose": "Ciorna cererii pe care o completezi, ca să o poți continua după reîncărcarea paginii.",
+          "duration": "Până publici cererea, te deconectezi sau intri cu alt cont"
+        },
+        "draftToken": {
+          "purpose": "Cheia ciornei salvate pe server atunci când completezi cererea fără cont.",
+          "duration": "Până publici cererea, te deconectezi sau intri cu alt cont"
+        },
+        "localOwner": {
+          "purpose": "Reține ultimul cont folosit pe acest dispozitiv, ca datele locale ale unui cont să nu ajungă la altul.",
+          "duration": "Până la deconectare"
+        },
+        "studio": {
+          "purpose": "Camerele și piesele desenate în Studioul 3D.",
+          "duration": "Până le ștergi tu; nu se șterg la deconectare"
+        },
+        "snapshotFiles": {
+          "purpose": "Evidența imaginilor 3D încărcate cât modifici o cerere, pentru ștergerea celor rămase nefolosite.",
+          "duration": "Până salvezi modificările"
+        },
+        "dimensionUnit": {
+          "purpose": "Unitatea de măsură preferată (mm, cm sau m).",
+          "duration": "Până o ștergi din browser"
+        },
+        "editDraft": {
+          "purpose": "Modificările nesalvate la o cerere deja publicată.",
+          "duration": "Până salvezi, renunți sau închizi fila"
+        },
+        "navHistory": {
+          "purpose": "Leagă butoanele Înapoi și Înainte ale browserului de pașii formularului.",
+          "duration": "Până închizi fila"
+        },
+        "oneTime": {
+          "purpose": "Mesaje afișate o singură dată (continuarea unei ciorne, confirmarea publicării).",
+          "duration": "Se șterg imediat după afișare"
+        },
+        "ga": {
+          "purpose": "Deosebește vizitatorii între ei, pentru statistici de trafic.",
+          "duration": "2 ani"
+        },
+        "gaContainer": {
+          "purpose": "Păstrează starea vizitei curente.",
+          "duration": "2 ani"
+        },
+        "gclAu": {
+          "purpose": "Măsoară dacă o reclamă Google a dus la o vizită sau la o înscriere.",
+          "duration": "90 de zile"
+        },
+        "googleAds": {
+          "purpose": "Cookie-urile Google de pe domeniile sale (de exemplu IDE, pe doubleclick.net), folosite pentru afișarea și măsurarea reclamelor.",
+          "duration": "Până la 13 luni"
+        },
+        "fbp": {
+          "purpose": "Deosebește browserele între ele, pentru măsurarea și afișarea reclamelor Meta.",
+          "duration": "90 de zile"
+        },
+        "fbc": {
+          "purpose": "Reține clicul pe o reclamă Meta care te-a adus pe site.",
+          "duration": "90 de zile"
+        },
+        "metaAds": {
+          "purpose": "Cookie-urile Meta de pe domeniul facebook.com (de exemplu fr), folosite pentru afișarea și măsurarea reclamelor.",
+          "duration": "90 de zile"
+        }
+      },
+      "settingsButton": "Setări cookie-uri",
+      "settingsHint": "Alegerea ta de acum: {state}.",
+      "settingsStates": {
+        "none": "doar cele strict necesare",
+        "statistics": "strict necesare și statistici",
+        "marketing": "strict necesare și publicitate",
+        "all": "toate categoriile",
+        "undecided": "nu ai ales încă"
+      }
+    },
     "firmRules": {
       "title": "Reguli pentru firme",
-      "intro": "Aceste reguli detaliază secțiunile 6 și 7 din <terms>Termenii și condițiile</terms> și descriu exact ce aplică Platforma în prezent. Valorile (termene, puncte, praguri) sunt cele în vigoare acum și se actualizează automat pe această pagină.",
+      "intro": "Aceste reguli fac parte din contractul dintre firmă și Operator, alături de <terms>Termenii și condițiile pentru firme</terms>, și descriu exact ce aplică Platforma în prezent. Valorile (termene, puncte, praguri) sunt cele în vigoare acum; orice modificare a lor este anunțată pe email cu cel puțin 15 zile înainte.",
       "loading": "Se încarcă valorile în vigoare…",
       "loadError": "Nu am putut încărca valorile în vigoare. Încearcă din nou.",
       "retry": "Reîncearcă",
@@ -8335,7 +8586,7 @@
         },
         "settlement": {
           "h": "4. Când se consumă și când se restituie creditele",
-          "b": "• Oferta ta este acceptată: creditele se consumă la finalizarea proiectului, adică la confirmarea livrării de către client sau automat, la {autoCompleteDays} după ce marchezi livrarea.\n• Ai trimis o ofertă, dar clientul a ales altă firmă: creditele se consumă (plătești pentru șansa de a oferta).\n• Ai preluat cererea, dar nu ai trimis încă o ofertă când clientul acceptă oferta altei firme: creditele se restituie.\n• Clientul șterge cererea: creditele se restituie.\n• Nu trimiți oferta în termenul de răspuns: creditele se consumă (secțiunea 5).\n• Te retragi din preluare: vezi secțiunea 6.\n• Proiectul este anulat de administrator după acceptare: administratorul decide, cu o notă motivată, dacă creditele se restituie sau se consumă."
+          "b": "• Oferta ta este acceptată: creditele se consumă la finalizarea proiectului, adică la confirmarea livrării de către client sau automat, la {autoCompleteDays} după ce marchezi livrarea.\n• Ai trimis o ofertă, dar clientul a ales altă firmă: creditele se consumă (plătești pentru șansa de a oferta).\n• Clientul îți refuză oferta: creditele se consumă și nu mai poți face o ofertă pe acea cerere.\n• Ai preluat cererea, dar nu ai trimis încă o ofertă când clientul acceptă oferta altei firme: creditele se restituie.\n• Clientul șterge cererea: creditele se restituie.\n• Nu trimiți oferta în termenul de răspuns: creditele se consumă (secțiunea 5).\n• Te retragi din preluare: vezi secțiunea 6.\n• Proiectul este anulat de administrator după acceptare: administratorul decide, cu o notă motivată, dacă creditele se restituie sau se consumă."
         },
         "sla": {
           "h": "5. Termenul de răspuns",
@@ -8374,7 +8625,7 @@
         },
         "changes": {
           "h": "9. Modificarea valorilor",
-          "b": "Operatorul poate modifica valorile de mai sus; această pagină arată întotdeauna valorile în vigoare. Costul și termenul unei preluări deja făcute rămân cele din momentul preluării. Pentru întrebări ne poți scrie la {contactEmail}."
+          "b": "Operatorul poate modifica valorile de mai sus. Modificările sunt anunțate pe email cu cel puțin 15 zile înainte de a se aplica, în condițiile din Termenii și condițiile pentru firme; această pagină arată întotdeauna valorile în vigoare. Costul și termenul unei preluări deja făcute rămân cele din momentul preluării. Pentru întrebări ne poți scrie la {contactEmail}."
         }
       },
       "summary": {
@@ -8407,13 +8658,18 @@
       "note": "Rezumatul te ajută să te orientezi și nu înlocuiește textul complet de mai jos."
     },
     "firmRulesCard": {
+      "lead": "Valorile în vigoare",
+      "body": "Termenele, costurile în credite, punctele de penalizare și pragul de suspendare sunt în Regulile pentru firme."
+    },
+    "firmTermsCard": {
       "lead": "Ești firmă?",
-      "body": "Termenele, punctele de penalizare, suspendarea și restituirea creditelor sunt în Regulile pentru firme."
+      "body": "Firmele au un document separat, iar termenele, punctele de penalizare și restituirea creditelor sunt în Regulile pentru firme."
     }
   },
   "LegalAcceptance": {
     "title": "Am actualizat Termenii și Politica de confidențialitate",
     "body": "Ca să continui, citește <terms>Termenii și condițiile</terms> și <privacy>Politica de confidențialitate</privacy>. Acceptarea se înregistrează în contul tău.",
+    "bodyCompany": "Ca să continui, citește <terms>Termenii și condițiile pentru firme</terms>, <rules>Regulile pentru firme</rules> și <privacy>Politica de confidențialitate</privacy>. Acceptarea se înregistrează în contul tău.",
     "accept": "Accept Termenii și am luat la cunoștință Politica",
     "accepting": "Se salvează…",
     "logout": "Deconectare",
@@ -8422,6 +8678,32 @@
       "LEGAL_VERSION_MISMATCH": "Textele au fost actualizate între timp. Reîncarcă pagina și citește noua versiune.",
       "INTERNAL_ERROR": "A apărut o eroare neașteptată. Încearcă din nou peste câteva momente.",
       "DATABASE_BUSY": "Serverul răspunde greu acum, așa că acțiunea nu a fost salvată. Încearcă din nou în câteva secunde."
+    }
+  },
+  "CookieConsent": {
+    "title": "Cookie-uri",
+    "body": "Folosim cookie-uri strict necesare ca Platforma să funcționeze. Cu acordul tău, folosim și cookie-uri de statistici și de publicitate. Detalii în <policy>Politica de cookie-uri</policy>.",
+    "acceptAll": "Accept toate",
+    "rejectAll": "Doar cele necesare",
+    "customize": "Aleg eu",
+    "dialogTitle": "Setări cookie-uri",
+    "dialogBody": "Alege ce categorii permiți. Îți poți schimba alegerea oricând, din subsolul paginii.",
+    "save": "Salvează alegerea",
+    "alwaysOn": "Mereu active",
+    "providers": "Furnizori: {list}",
+    "categories": {
+      "necessary": {
+        "title": "Strict necesare",
+        "body": "Autentificarea, limba aleasă și alegerea ta privind cookie-urile. Fără ele Platforma nu funcționează."
+      },
+      "statistics": {
+        "title": "Statistici",
+        "body": "Câți oameni vizitează paginile publice și de unde vin."
+      },
+      "marketing": {
+        "title": "Publicitate",
+        "body": "Măsurarea reclamelor noastre și afișarea lor celor care au vizitat Platforma."
+      }
     }
   },
   "Meta": {
@@ -8451,12 +8733,20 @@
         "description": "Ideile tale salvate din Caietul de idei, organizate pe colecții."
       },
       "terms": {
-        "title": "Termeni și Condiții",
-        "description": "Termenii și condițiile de utilizare a platformei Cozy Home: conturi, cereri, preluări, oferte, credite și răspundere."
+        "title": "Termeni și condiții pentru clienți",
+        "description": "Regulile de folosire a platformei Cozy Home pentru clienți: cereri, oferte, contractul cu firma, recenzii și reclamații."
+      },
+      "firmTerms": {
+        "title": "Termeni și condiții pentru firme",
+        "description": "Contractul dintre Cozy Home și firmele de mobilier: abonamente și credite, obligații față de clienți, date, suspendare și modificarea regulilor."
       },
       "privacy": {
         "title": "Politica de Confidențialitate",
         "description": "Cum colectează, folosește și protejează Cozy Home datele tale personale, conform GDPR, și ce drepturi ai."
+      },
+      "cookies": {
+        "title": "Politica de cookie-uri",
+        "description": "Ce cookie-uri și ce date salvează Cozy Home în browserul tău, de ce, pentru cât timp și cum îți schimbi alegerea."
       },
       "firmRules": {
         "title": "Reguli pentru firme",

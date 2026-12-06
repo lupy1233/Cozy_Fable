@@ -114,22 +114,18 @@ const BILLING_MANAGER_EVENTS = new Set([
 // (proforma la comanda, factura la confirmare), o singura data per eveniment.
 const BILLING_CONTACT_EVENTS = new Set(['payment.transfer_instructions', 'payment.confirmed']);
 
-// E-admin-platform-1: Reply-To = SUPPORT_EMAIL doar pe emailurile de cont/facturare/dispute.
+// E-admin-platform-1: Reply-To = SUPPORT_EMAIL doar pe emailurile de cont si dispute.
 // NU pe chat, oferte, preluari, livrari: raspunsul ar trimite continut privat de proiect
-// in inboxul de suport.
+// in inboxul de suport. 2026-11-30: emailurile de facturare (BILLING_MANAGER_EVENTS) au
+// Reply-To = BILLING_EMAIL (fallback SUPPORT_EMAIL) si linia din subsol cu aceeasi adresa.
 const SUPPORT_REPLY_EVENTS = new Set([
   'company.approved',
   'company.rejected',
   'company.suspended',
   'company.unsuspended',
-  'payment.confirmed',
-  'subscription.expiring',
   'withdrawal.decided',
   'project.case_opened',
   'project.cancelled',
-  'payment.transfer_instructions',
-  'payment.transfer_reminder',
-  'payment.auto_cancelled',
 ]);
 
 // claim.withdrawn: email DOAR cand firma pierde bani/puncte (sau decontarea e decisa de
@@ -294,10 +290,11 @@ export class NotificationEmailsService {
       const lang = user.languagePreference === Language.EN ? 'en' : 'ro';
       const content = this.buildContent(type, payload, lang, user.id, extras);
       if (!content) continue;
-      const html = this.wrapHtml(user, content, origin, lang);
+      const billing = BILLING_MANAGER_EVENTS.has(type);
+      const html = this.wrapHtml(user, content, origin, lang, billing ? this.billingFooterEmail() : undefined);
       try {
         await this.mail.send(user.email, content.subject, html, {
-          replyToSupport: SUPPORT_REPLY_EVENTS.has(type),
+          ...(billing ? { replyToBilling: true } : { replyToSupport: SUPPORT_REPLY_EVENTS.has(type) }),
           ...(attachments ? { attachments } : {}),
         });
         delivered = true;
@@ -344,7 +341,7 @@ export class NotificationEmailsService {
     const content = this.buildContent(type, { ...payload, companyName: company.name }, 'ro', '', extras);
     if (!content) return;
     await this.mail.send(to, content.subject, this.wrapBillingContactHtml(content, company.name), {
-      replyToSupport: true,
+      replyToBilling: true,
       ...(extras?.attachment ? { attachments: [extras.attachment] } : {}),
     });
     // g4 (revizie m5): copia pentru contabil NU marcheaza proforma ca trimisa — portofelul ii
@@ -1260,18 +1257,25 @@ export class NotificationEmailsService {
         <p>Bună ziua,</p>
         <p>${content.intro}</p>
         <hr style="border: none; border-top: 1px solid #e5ded4; margin: 28px 0 12px;" />
-        ${supportLineHtml('ro', this.mail.supportEmail ?? null)}
+        ${supportLineHtml('ro', this.billingFooterEmail())}
         <p style="font-size: 11px; color: #999;">
           Primiți acest email pentru că firma ${esc(companyName)} v-a trecut ca adresă de facturare în Cozy Home.
         </p>
       </div>`;
   }
 
+  // 2026-11-30: adresa din subsolul emailurilor de facturare (BILLING_EMAIL, apoi SUPPORT_EMAIL)
+  private billingFooterEmail(): string | null {
+    return this.mail.billingContactEmail ?? this.mail.supportEmail ?? null;
+  }
+
+  // footerEmail: adresa din linia „Ai nevoie de ajutor?”; implicit SUPPORT_EMAIL.
   private wrapHtml(
     user: { id: string; name: string },
     content: EmailContent,
     origin: string,
     lang: 'ro' | 'en',
+    footerEmail?: string | null,
   ): string {
     const ro = lang === 'ro';
     const link = `${origin}${content.path}`;
@@ -1290,7 +1294,7 @@ export class NotificationEmailsService {
           ${ro ? 'Sau deschide direct:' : 'Or open directly:'} <a href="${link}">${link}</a>
         </p>
         <hr style="border: none; border-top: 1px solid #e5ded4; margin: 28px 0 12px;" />
-        ${supportLineHtml(lang, this.mail.supportEmail ?? null)}
+        ${supportLineHtml(lang, footerEmail === undefined ? (this.mail.supportEmail ?? null) : footerEmail)}
         <p style="font-size: 11px; color: #999;">
           ${
             ro

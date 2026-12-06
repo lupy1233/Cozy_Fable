@@ -25,7 +25,10 @@ export const PUBLIC_PATHS = [
   '/inspiration',
   '/studio',
   '/terms',
+  // Termenii pentru firme: sub /terms, NU sub /company (prefix blocat in robots.ts)
+  '/terms/firms',
   '/privacy',
+  '/cookies',
   // NU '/company-rules': robots.ts blocheaza prefixul '/company' (zona privata a firmelor)
   '/firm-rules',
 ] as const;
@@ -33,7 +36,17 @@ export const PUBLIC_PATHS = [
 export type PublicPath = (typeof PUBLIC_PATHS)[number];
 
 // Cheia din Meta.pages.* pentru fiecare pagina publica care isi seteaza titlul.
-export type MetaPage = 'home' | 'partners' | 'sketchGuide' | 'inspiration' | 'boards' | 'terms' | 'privacy' | 'firmRules';
+export type MetaPage =
+  | 'home'
+  | 'partners'
+  | 'sketchGuide'
+  | 'inspiration'
+  | 'boards'
+  | 'terms'
+  | 'firmTerms'
+  | 'privacy'
+  | 'cookies'
+  | 'firmRules';
 
 export function localizedPath(locale: string, path: string): string {
   return path === '/' ? `/${locale}` : `/${locale}${path}`;

@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
 // Versiunile textelor juridice publicate (Legal.* din messages). Se schimba DOAR la o modificare materiala revizuita juridic; orice schimbare cere re-acceptare de la toti userii.
-export const LEGAL_TERMS_VERSION = '2026-09-29';
-export const LEGAL_PRIVACY_VERSION = '2026-09-29';
+// 2026-12-04: Termeni separati pentru clienti si pentru firme (o singura versiune pentru ambele documente),
+// Politica de cookie-uri si destinatarii noi din Politica de confidentialitate.
+export const LEGAL_TERMS_VERSION = '2026-12-04';
+export const LEGAL_PRIVACY_VERSION = '2026-12-04';
 
 export const legalAcceptSchema = z.object({
   termsVersion: z.string().min(1).max(32),
@@ -20,6 +22,8 @@ export type LegalOperatorDto =
       regCom: string;
       address: string;
       contactEmail: string;
+      // adresa pentru datele personale din Politica de confidentialitate (= contactEmail cand lipseste)
+      privacyEmail: string;
     };
 
 // E-company-9: valorile in vigoare din pagina publica "Reguli pentru firme" (citite live din setari + constantele de enforcement).

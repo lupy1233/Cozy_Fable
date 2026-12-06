@@ -46,6 +46,8 @@ describe('Audit snapshot declared non-sensitive fields', () => {
   it('keeps accepted legal versions and moment, omits the contact email value', () => {
     expect(auditSnapshot({ id: 'user-1', termsVersion: '2026-09-29', privacyVersion: '2026-09-29', termsAcceptedAt: new Date('2026-09-29T10:00:00Z'), email: 'private@example.invalid' })).toEqual({ id: 'user-1', termsVersion: '2026-09-29', privacyVersion: '2026-09-29', termsAcceptedAt: '2026-09-29T10:00:00.000Z' });
     expect(auditSnapshot({ key: 'legal_contact_email', value: 'contact@cozy.test' })).toEqual({ key: 'legal_contact_email' });
+    // 2026-11-30: aceeasi regula pentru adresa de date personale (cheia da, valoarea nu)
+    expect(auditSnapshot({ key: 'legal_privacy_email', value: 'gdpr@cozy.test' })).toEqual({ key: 'legal_privacy_email' });
     expect(auditSnapshot({ key: 'legal_identity_published', value: 'true' })).toEqual({ key: 'legal_identity_published', value: 'true' });
     // hotfix 2026-10-04: comutarea re-acceptarii ramane vizibila in audit
     expect(auditSnapshot({ key: 'legal_reaccept_existing_users', value: 'true' })).toEqual({ key: 'legal_reaccept_existing_users', value: 'true' });

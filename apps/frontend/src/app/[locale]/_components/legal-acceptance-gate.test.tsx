@@ -52,13 +52,34 @@ describe('LegalAcceptanceGate', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('nu apare pe /terms si /privacy', () => {
-    state.pathname = '/terms';
-    const { unmount } = renderGate();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    unmount();
-    state.pathname = '/privacy';
+  it('nu apare pe paginile juridice (Termeni, Termeni pentru firme, Politici, Reguli pentru firme)', () => {
+    for (const pathname of ['/terms', '/terms/firms', '/privacy', '/cookies', '/firm-rules']) {
+      state.pathname = pathname;
+      const { unmount } = renderGate();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('apare pe o pagina care doar incepe la fel ca una juridica', () => {
+    state.pathname = '/termsandmore';
     renderGate();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  // 2026-12-04: documente separate pentru clienti si pentru firme
+  it('clientul primeste linkul catre Termenii pentru clienti, fara Regulile pentru firme', () => {
+    renderGate();
+    expect(screen.getByRole('link', { name: 'Terms and Conditions' })).toHaveAttribute('href', '/terms');
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    expect(screen.queryByRole('link', { name: 'Rules for firms' })).not.toBeInTheDocument();
+  });
+
+  it('firma primeste linkurile catre Termenii pentru firme si Regulile pentru firme', () => {
+    state.user = { id: 'u2', role: 'COMPANY_USER', needsLegalAcceptance: true };
+    renderGate();
+    expect(screen.getByRole('link', { name: 'Terms and Conditions for companies' })).toHaveAttribute('href', '/terms/firms');
+    expect(screen.getByRole('link', { name: 'Rules for firms' })).toHaveAttribute('href', '/firm-rules');
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
   });
 });

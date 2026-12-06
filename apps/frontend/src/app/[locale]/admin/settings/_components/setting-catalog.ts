@@ -90,6 +90,8 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   { key: 'client_draft_retention_days', group: 'contact', spec: int('days', 1, 3650) },
   // termeni si identitate juridica
   { key: 'legal_contact_email', group: 'legal', spec: { kind: 'email' } },
+  // 2026-11-30: adresa pentru datele personale din Politica de confidentialitate
+  { key: 'legal_privacy_email', group: 'legal', spec: { kind: 'email' } },
   { key: 'legal_identity_published', group: 'legal', spec: { kind: 'bool' } },
   { key: 'legal_reaccept_existing_users', group: 'legal', spec: { kind: 'bool' } },
 ];

@@ -3438,6 +3438,80 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 
 **Impact: **`app-header.tsx`, `account-menu.tsx`. Defectul venea din redesign, nu din etapele de reparatii.
 
+### D-E13-1. Adresele de e-mail pe `cozyhome.ro`: facturare, securitate si date personale separate (2026-11-30, PO a creat casutele; legarea in cod = alegerea coordonatorului, de confirmat de PO)
+
+**Decizie: **PO a creat pe `cozyhome.ro`: `notificari@`, `backup@`, `contact@`, `suport@`, `facturare@`, `dmarc@`, `tehnic@`, `securitate@`, `gdpr@` (plus o adresa personala). Regula numelui afisat: „Cozy Home” + rol (`MAIL_FROM="Cozy Home" <notificari@…>`, `BACKUP_MAIL_FROM="Cozy Home Backup" <backup@…>`). Codul stia doar de expeditor si de suport; acum: (1) `BILLING_EMAIL` (optional, gol = `SUPPORT_EMAIL`) e Reply-To si adresa din subsol pe cele 5 e-mailuri de facturare (`payment.transfer_instructions`, `payment.transfer_reminder`, `payment.auto_cancelled`, `payment.confirmed`, `subscription.expiring`) si pe copia pentru contabil; restul e-mailurilor de cont si dispute raman pe suport; (2) `NEXT_PUBLIC_SECURITY_EMAIL` (optional, gol = `NEXT_PUBLIC_SUPPORT_EMAIL`) e `Contact` din `/.well-known/security.txt`; (3) setarea noua `legal_privacy_email` (Admin → Setari, goala = `legal_contact_email`) apare doar in Politica de confidentialitate; Termenii, Regulile pentru firme si subsolul raman pe `legal_contact_email` (`contact@`). Versiunea Politicii NU se schimba: se schimba doar adresa afisata, nu textul (`packages/shared/src/legal.ts`: versiunea se schimba doar la o modificare materiala).
+
+**Rationale: **Casutele exista, dar fara legare contabilii ar fi raspuns tot la suport, iar Politica si security.txt ar fi aratat alte adrese. Fallback-urile pastreaza comportamentul de azi cat timp variabilele/setarea sunt goale (blue/green safe).
+
+**Impact: **`config.schema.ts` (+ garda de productie: `BILLING_EMAIL` setat trebuie sa fie casuta reala, nu no-reply), `mail.service.ts` (`replyToBilling`, `billingContactEmail`), `notification-emails.service.ts`, `legal.constants.ts`, `legal.service.ts`, `admin.service.ts`, `audit-snapshot.ts` (cheia da, valoarea nu), migrarea `20261130100000_legal_privacy_email` (doar un rand in `system_settings`), `seed.ts`, `packages/shared/src/legal.ts` (`privacyEmail`), `legal-article.tsx`, `setting-catalog.ts`, `security-email.ts`, `security.txt/route.ts`, `Dockerfile.app` + `apps/frontend/Dockerfile` (build arg nou), `.env.example`, docs/04, docs/08. Raman deschise (pagina „Harta e-mailurilor”): providerul SMTP, raspunsul automat pe `notificari@`, ce opreste „Dezabonare”, ce trece din clopotel pe e-mail; `postmaster@` / `abuse@` recomandate, inca necreate.
+
+### D-E13-2. Providerul SMTP al aplicatiei: Brevo (2026-12-04, PO)
+
+**Decizie: **E-mailurile aplicatiei pleaca prin Brevo (`smtp-relay.brevo.com`, port 587), pe planul gratuit la pornire. Expeditor `Cozy Home <notificari@cozyhome.ro>`, raspunsurile la `suport@cozyhome.ro`. Casutele raman la Proton. Subdomeniul `cereri.cozyhome.ro`, folosit de Brevo pentru adresa de retur si pentru linkuri, ramane asa. In contul Brevo, blocarea adreselor IP necunoscute e dezactivata pentru cheile SMTP. Serviciul Mailpit de pe productie se sterge.
+
+**Rationale: **Domeniul era deja autentificat la Brevo (DKIM, DMARC), iar planul gratuit (300 de e-mailuri pe zi) acopera inceputul. E-mailul de test a trecut SPF, DKIM si DMARC si a ajuns in inbox, fara semnul „Sent with Brevo”. Railway nu are adresa de iesire fixa, deci o lista de adrese autorizate s-ar fi rupt la fiecare lansare.
+
+**Impact: **Fara schimbari de cod (totul prin variabile). `docs/08` „Trecerea pe domeniul final + email real”: starea variabilelor si ce e de stiut la Brevo. Inchide DECIZIA NECESARA despre provider. Raman deschise: oprirea urmaririi de clicuri si a antetului `List-Unsubscribe` (cerere la suportul Brevo); trecerea pe plan platit cand volumul se apropie de 300 pe zi.
+
+### D-E14-1. Banii platiti de firme nu se ramburseaza (2026-12-04, PO)
+
+**Decizie: **Sumele platite pentru abonamente si pachete de credite nu se ramburseaza: nici la expirarea abonamentului, nici la suspendarea firmei, nici la inchiderea contului. Exceptii: plata facuta de doua ori sau din eroare (se returneaza la cerere) si cazurile in care legea impune rambursarea. La inchiderea contului, creditele nefolosite se pierd. Restituirea in credite dupa o preluare (regulile din `docs/03`) ramane neschimbata: e in credite, nu in bani.
+
+**Rationale: **Regula simpla, obisnuita la servicii intre firme; firma vede pretul si perioada inainte sa plateasca. Se potriveste cu D-E1-8 (creditele nu expira cat timp contul exista) si cu D-E1-9 (credite doar cu abonament activ).
+
+**Impact: **Text: Termenii pentru firme, sectiunea 4 (`Legal.firmTerms.sections.fees`) si rezumatul. Fara schimbari de cod: aplicatia nu are un flux de rambursare in bani. O plata dubla se rezolva manual, din Stripe sau prin transfer.
+
+### D-E14-2. Schimbarea regulilor pentru firme: anunt cu cel putin 15 zile inainte, trimis de PO (2026-12-04, PO)
+
+**Decizie: **Termenii pentru firme promit ca orice schimbare a termenilor, a Regulilor pentru firme sau a valorilor care privesc firmele (costul preluarii, termene, praguri de penalizare, preturi) se anunta pe e-mail cu cel putin 15 zile inainte de a intra in vigoare. Anuntul il trimite PO. Valoarea din Admin → Setari se schimba doar dupa cele 15 zile. Firma care nu e de acord poate inchide contul inainte de data intrarii in vigoare.
+
+**Rationale: **Regulamentul (UE) 2019/1150 (platforma catre firme), art. 3, cere un preaviz de cel putin 15 zile pe suport durabil. PO a ales varianta fara cod nou: regula e scrisa, iar anuntul se face de mana.
+
+**Impact: **Text: Termenii pentru firme, sectiunea 14; Regulile pentru firme, sectiunea „Modificari”. Procedura: `docs/08`, „Cookie-uri, statistici si publicitate” → „Schimbarea unei valori care priveste firmele”. Aplicatia NU blocheaza schimbarea unei valori inainte de termen si NU trimite singura anuntul: respectarea termenului tine de PO.
+
+### D-E14-3. Cookie-uri de statistici si de publicitate, doar cu acord (2026-12-04, PO; detaliile tehnice = alegerea coordonatorului, de confirmat de PO)
+
+**Decizie: **Site-ul foloseste Google Analytics 4 (statistici), Google Ads si Meta Pixel (publicitate). Fiecare porneste doar dupa acordul vizitatorului, dat pe categorii, intr-un banner in care „Doar cele necesare” si „Accept toate” arata la fel. Alegerile coordonatorului: (1) uneltele ruleaza doar pe paginile publice (`TRACKED_PATHS`); la intrarea in cont, in formularul de cerere sau pe paginile de autentificare pagina se incarca din nou, fara ele; (2) alegerea se tine 6 luni, in browser (`cozy.consent`), apoi se cere din nou; (3) retragerea acordului sterge cookie-urile uneltei si reincarca pagina; (4) fara ID-urile uneltelor (variabile de build) nu apare niciun banner si nu pleaca nicio cerere; (5) cookie-urile de autentificare, limba si alegerea privind cookie-urile sunt „strict necesare” si nu cer acord.
+
+**Rationale: **Legea 506/2004 art. 4 alin. (5) si GDPR cer acord inainte de orice cookie care nu e strict necesar; refuzul trebuie sa fie la fel de usor ca acceptarea. Paginile de cont arata date personale si adrese cu identificatori de cereri, deci uneltele de publicitate nu au ce cauta acolo.
+
+**Impact: **Cod nou in interfata: `lib/tracking-config.ts`, `lib/consent.ts`, `lib/tracking.ts`, `lib/cookie-inventory.ts`, `_components/cookie-consent.tsx`, `_components/cookies-article.tsx`, pagina `/cookies`; `lib/csp.ts` (hosturile uneltelor, doar cand sunt configurate); `Dockerfile.app`, `apps/frontend/Dockerfile`, `.env.example` (trei build args). Texte: `Legal.cookies`, `CookieConsent`, Politica de confidentialitate (cui transmitem datele, transferuri, cookie-uri). Fara schimbari pe server si in baza de date. Versiunea Politicii de confidentialitate devine `2026-12-04`.
+
+### D-E14-4. Trei documente: Termeni pentru clienti, Termeni pentru firme, Politica de cookie-uri (2026-12-04, alegerea coordonatorului; de confirmat de PO)
+
+**Decizie: **`/terms` = Termeni si conditii pentru clienti. `/terms/firms` = Termeni si conditii pentru firme (contractul firmei cu operatorul; Regulile pentru firme de la `/firm-rules` fac parte din el). `/cookies` = Politica de cookie-uri. La inscriere si la re-acceptare, clientul vede linkul catre termenii lui, firma catre ai ei. O singura versiune de termeni (`LEGAL_TERMS_VERSION = '2026-12-04'`) acopera ambele documente; Politica de cookie-uri nu se accepta (e informare) si nu are versiune.
+
+**Rationale: **Clientul e consumator, firma e profesionist: regulile, raspunderea si caile de reclamatie difera, iar un singur text le amesteca. O singura versiune pastreaza coloana `users.terms_version` si fluxul de re-acceptare neschimbate.
+
+**Impact: **`legal-sections.ts`, `legal-article.tsx`, `firm-rules-cta.tsx`, `legal-acceptance-gate.tsx`, `register/page.tsx`, `site-footer.tsx`, `metadata.ts` (sitemap), paginile `terms/firms` si `cookies`; `packages/shared/src/legal.ts` (versiunile). Schimbarea versiunii NU cere singura re-acceptare: conturile existente sunt intrebate doar daca `legal_reaccept_existing_users` e `true` — hotarare PO, vezi D-E14-5.
+
+### D-E14-5. Ce a ramas pentru PO si pentru avocat dupa termeni si cookie-uri (2026-12-04; DECIZIE NECESARA unde scrie)
+
+**Decizie: **Textele sunt scrise dupa ce face codul azi si dupa regulile din `docs/03`; nu sunt verificate de un avocat. Raman de hotarat:
+
+- **INCHISA pe 2026-12-05, vezi D-E14-6 — Mobila Unicat** (era DECIZIE NECESARA): firma e tratata aparte in cod (scutita de filtrul de date demo; galeria de pe pagina de start vine de pe site-ul ei). Daca operatorul platformei detine sau controleaza aceasta firma, Termenii pentru firme trebuie sa spuna asta si sa descrie orice tratament diferit (Regulamentul 2019/1150, art. 7). Textul de acum spune ca toate firmele sunt tratate la fel. (Formularea asta e mai larga decat fraza din termeni; fraza exacta e in D-E14-6.)
+- **DECIZIE NECESARA — re-acceptarea**: conturile existente accepta noii termeni la urmatoarea intrare (`legal_reaccept_existing_users = true`) sau doar conturile noi?
+- **Avocat**: natura „acceptarii ofertei” (contractul se incheie intre client si firma, in afara platformei), varsta minima de 18 ani, raspunsul la sesizari in 30 de zile, limitarea raspunderii, instanta competenta, o eventuala obligatie de raportare DAC7; cele doua puncte despre Mobila Unicat din D-E14-6.
+- **Datele operatorului**: nepublicate (`legal_identity_published = false`); pana le completeaza PO in Admin → Setari, documentele arata „date in curs de publicare”.
+- **Promisiuni din texte pe care codul nu le acopera inca** (se fac de mana pana atunci): motivul blocarii unui cont nu ajunge in e-mail; e-mailul de suspendare nu numeste regula incalcata si poate fi oprit din preferinte; stergerea contului se face doar la cerere, pe e-mail; raportarea unui continut se face doar pe e-mail; „Dezabonare” opreste si e-mailurile cu facturi; pictograma ANPC–SAL lipseste de pe pagina de start; numele, telefonul si e-mailul nu pot fi schimbate din cont; fisierele incarcate nu sunt scanate de un antivirus real; TVA-ul e afisat diferit pe ecrane diferite; desenele din Studio 3D raman in browser dupa iesirea din cont.
+
+**Rationale: **Regula proiectului: nu inventam reguli si nu ascundem golurile. Fiecare punct de mai sus e fie o alegere de produs, fie o parere juridica.
+
+**Impact: **Nicio schimbare de cod. Lista completa, cu fisierele vizate, e in `CHANGELOG.md`, intrarea „Termeni si conditii pentru clienti si pentru firme + cookie-uri” (2026-12-04).
+
+### D-E14-6. Mobila Unicat este o firma independenta de operator (2026-12-05, PO)
+
+**Decizie: **Raspunsul PO: Mobila Unicat este o firma independenta de operator; PO nu o detine si nu o controleaza. Platforma o trateaza ca pe orice alta firma. Termenii pentru firme raman neschimbati, iar versiunea ramane `2026-12-04`. Termenii nu numesc firma.
+
+**Rationale: **Regulamentul (UE) 2019/1150 cere, la art. 7 alin. (1), ca termenii sa descrie tratamentul diferentiat dintre ce ofera furnizorul platformei insusi sau o firma controlata de el si ce ofera celelalte firme; „control” inseamna proprietatea asupra firmei sau capacitatea de a exercita o influenta decisiva asupra ei (art. 2 pct. 9). Ambele citite pe EUR-Lex pe 2026-12-05. Potrivit raspunsului PO, o astfel de firma nu exista; concluzia juridica ramane a avocatului (mai jos). Fraza din sectiunea 10 a Termenilor pentru firme este: „Toate Firmele sunt supuse acelorași reguli la afișarea cererilor, la preluare și la afișarea ofertelor.” E mai ingusta decat „toate firmele sunt tratate la fel”, cum o rezuma D-E14-5, si e adevarata in cod: numele firmei apare doar in filtrul firmelor demo de pe lista publica de parteneri (`companies/demo-companies.ts`), in `prisma/cleanup-demo.ts`, in catalogul si scriptul galeriei (`prisma/inspiration-catalog.ts`, `prisma/seed-inspiration.ts`) si in galeria statica de pe pagina de start (`apps/frontend/src/lib/inspiration.ts`); nimic in cereri, preluari sau oferte (cautare dupa nume in `apps/backend/src` si `apps/frontend/src`). Stare pe productie, vazuta ca vizitator pe 2026-12-05: pagina „Firme partenere” e goala, Caietul de idei are 0 idei, iar pagina de start arata 8 fotografii incarcate de pe CDN-ul Webflow al firmei, fara numele ei. Gazda fotografiilor nu trimite cookie-uri (cerere HEAD, fara `Set-Cookie`) si e deja trecuta in Politica de confidentialitate (Webflow, sectiunile 5 si 6).
+
+**Impact: **Niciun fisier de cod sau de text schimbat. Inchide DECIZIA NECESARA „Mobila Unicat” din D-E14-5; singura DECIZIE NECESARA ramasa acolo e re-acceptarea. Raman:
+
+- **Avocat**: (1) daca relatia operatorului cu aceasta firma (fotografiile de pe pagina de start; restul detaliilor le da PO avocatului) trebuie descrisa undeva; (2) raspunsul PO e despre el ca persoana, iar datele operatorului sunt inca nepublicate — daca operatorul platformei va fi chiar aceasta firma, ori o firma detinuta sau controlata de ea sau de proprietarul ei, intrebarea se redeschide.
+- **PO, inainte de a rula `prisma/seed-inspiration.ts` pe productie**: scriptul creeaza firma direct `APPROVED`, cu CUI `N/A` si fara niciun cont. Ar aparea la „Firme partenere” („Firme de mobilier verificate”) fara inscriere, fara verificare si fara termeni acceptati, adica altfel decat orice alta firma. Drumul obisnuit: firma isi face cont cu numele „Mobila Unicat”, completeaza profilul si e aprobata; abia apoi se ruleaza scriptul, care gaseste firma dupa nume si ii ataseaza fotografiile, fara sa creeze alta. Scriptul nu a fost schimbat (`docs/08`, „Seed initial”).
+- **PO**: cele 8 fotografii de pe pagina de start nu arata a cui sunt (acordul de afisare a fost primit de PO in iulie 2026, Sprint R6). De hotarat daca apare sursa.
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.

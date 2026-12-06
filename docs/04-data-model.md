@@ -2,6 +2,11 @@
 
 # 5. Model de date complet
 
+Actualizare 2026-11-30 (adresele de e-mail pe `cozyhome.ro` — docs/07 D-E13-1):
+- **Nicio coloana, niciun tabel, niciun tip nou, nicio valoare noua de enum.** Migrarea `20261130100000_legal_privacy_email` adauga doar un rand de date.
+- `system_settings.legal_privacy_email` (cheie noua, implicit `''`): adresa pentru datele personale din Politica de confidentialitate (ex. `gdpr@cozyhome.ro`); goala = Politica arata `legal_contact_email`. Validare ca la `legal_contact_email` (gol sau adresa, max 254). Publica doar prin `GET /legal/operator` (`privacyEmail`, numai cand identitatea e publicata). In `audit_logs` intra doar cheia, nu valoarea.
+- Env (nu baza de date): `BILLING_EMAIL` (backend, optional) si `NEXT_PUBLIC_SECURITY_EMAIL` (build frontend, optional) — vezi docs/08.
+
 Actualizare 2026-11-15 (plan de reparatii, etapa 12, maruntisuri — FARA migrare; PO c12-1, k2-1, i3-1, c11-1, c13-1 — docs/07 D-E12-*):
 - **Nicio coloana, niciun tabel, niciun tip nou, nicio valoare noua de enum, niciun cod de eroare nou.** Numele rezervat `20261115150000_unsuspend_reason` a ramas nefolosit.
 - `penalty_events.expires_at`: in afara expirarii la 180 de zile, poate fi adus la momentul ridicarii suspendarii de catre admin (`cancelActiveCompanyPenalties`, doar evenimentele `scope = COMPANY` cu `expires_at > now` ale firmei, in tranzactia ridicarii; randurile nu se sterg). Punctele active raman `SUM(points)` cu `expires_at > now()` (4.12). Ridicarea automata la `companies.suspended_until` nu atinge `penalty_events`.

@@ -20,6 +20,7 @@ import {
   LEGAL_OPERATOR_KEYS,
   SETTING_LEGAL_CONTACT_EMAIL,
   SETTING_LEGAL_IDENTITY_PUBLISHED,
+  SETTING_LEGAL_PRIVACY_EMAIL,
 } from './legal.constants';
 
 @Injectable()
@@ -42,7 +43,9 @@ export class LegalService {
     const address = v.get('seller_address') ?? '';
     const contactEmail = v.get(SETTING_LEGAL_CONTACT_EMAIL) ?? '';
     if (!name || !cui || !regCom || !address || !contactEmail) return { published: false };
-    return { published: true, name, cui, regCom, address, contactEmail };
+    // 2026-11-30: optionala; fara ea Politica arata adresa de contact, ca inainte
+    const privacyEmail = v.get(SETTING_LEGAL_PRIVACY_EMAIL) || contactEmail;
+    return { published: true, name, cui, regCom, address, contactEmail, privacyEmail };
   }
 
   // E-company-9: pagina publica "Reguli pentru firme". Doar citire (safe pe standby); doua interogari

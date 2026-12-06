@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { Alert } from '@/components/ui/alert';
 import { firmRulesChunk } from '../../_components/firm-rules-link';
+import { FIRM_TERMS_PATH } from '../../_components/legal-sections';
 import {
   AuthStateIcon,
   AuthTile,
@@ -159,8 +160,13 @@ function RegisterInner() {
             />
             <span>
               {t.rich(role === 'COMPANY_USER' ? 'termsLabelCompany' : 'termsLabel', {
+                // firmele accepta Termenii pentru firme (document separat din 2026-12-04)
                 terms: (chunks) => (
-                  <Link href="/terms" target="_blank" className="text-walnut underline">
+                  <Link
+                    href={role === 'COMPANY_USER' ? FIRM_TERMS_PATH : '/terms'}
+                    target="_blank"
+                    className="text-walnut underline"
+                  >
                     {chunks}
                   </Link>
                 ),

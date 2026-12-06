@@ -150,7 +150,10 @@
     "footerClients": "For clients",
     "footerLegal": "Legal",
     "registerCompany": "Register your firm",
-    "firmRules": "Rules for firms"
+    "firmRules": "Rules for firms",
+    "firmTerms": "Terms for firms",
+    "cookies": "Cookie Policy",
+    "cookieSettings": "Cookie settings"
   },
   "Studio": {
     "workspace": {
@@ -770,7 +773,7 @@
     "resendPromptExpired": "Enter your account email and we'll send you a new confirmation link.",
     "resendSuccess": "If an unconfirmed account exists for this email, you've received a new confirmation link. Check your Spam folder too.",
     "termsLabel": "I have read and accept the <terms>Terms and Conditions</terms> and the <privacy>Privacy Policy</privacy>.",
-    "termsLabelCompany": "I have read and accept the <terms>Terms and Conditions</terms>, the <rules>Rules for firms</rules> and the <privacy>Privacy Policy</privacy>.",
+    "termsLabelCompany": "I have read and accept the <terms>Terms and Conditions for companies</terms>, the <rules>Rules for firms</rules> and the <privacy>Privacy Policy</privacy>.",
     "taglineLead": "Three firms. Three offers.",
     "taglineAccent": "Side by side.",
     "show": "Show",
@@ -3396,7 +3399,11 @@
         },
         "legal_contact_email": {
           "label": "Legal contact email",
-          "help": "The address for legal and data protection requests. It can stay empty."
+          "help": "The address in the site footer, the Terms and the Rules for firms. Without it, the operator identity is not published."
+        },
+        "legal_privacy_email": {
+          "label": "Personal data email",
+          "help": "Shown in the Privacy Policy for access, deletion or consent withdrawal requests. If empty, the Privacy Policy shows the legal contact email."
         },
         "legal_identity_published": {
           "label": "Publish the operator identity",
@@ -8183,7 +8190,7 @@
     }
   },
   "Legal": {
-    "lastUpdated": "Last updated: September 2026",
+    "lastUpdated": "Last updated: December 2026",
     "versionLabel": "Version {version}",
     "operator": {
       "identity": "{name}, tax ID (CUI) {cui}, Trade Register no. {regCom}, registered office at {address}",
@@ -8195,58 +8202,147 @@
       "contact": "Contact: <mail>{email}</mail>"
     },
     "terms": {
-      "title": "Terms & Conditions",
+      "title": "Terms and Conditions for clients",
       "sections": {
         "intro": {
-          "h": "1. Who we are and what Cozy Home is",
-          "b": "The Cozy Home platform (the “Platform”) is operated by {operator} (the “Operator”, “we”).\n\nCozy Home is a marketplace connecting people who want custom furniture (“Clients”) with partner furniture companies (“Companies”). The Platform facilitates publishing requests, claiming them, messaging and sending offers; the furniture contract is concluded directly between the Client and the Company, and the Operator is not a party to it."
+          "h": "1. Who we are and who these terms apply to",
+          "b": "The Cozy Home platform (the “Platform”) is operated by {operator} (the “Operator” or “we”). You can write to us at {contactEmail}, in Romanian or in English.\n\nThese terms apply to visitors to the Platform and to people who create an account in order to request custom furniture (“Clients” or “you”). The furniture companies that use the Platform (“Companies”) have a separate document: the Terms and Conditions for companies.\n\nThe terms are the contract between you and the Operator for using the Platform. You accept them when you create your account; if you do not agree with them, please do not use the Platform. How we process your data is described in the Privacy Policy and in the Cookie Policy."
         },
-        "accounts": {
-          "h": "2. Accounts and use of the Platform",
-          "b": "An account is required to publish a request or send offers. You are responsible for keeping your credentials confidential and for all activity in your account.\n\nYou agree to provide accurate information, not to publish unlawful, misleading or offensive content, and not to use the Platform against its purpose (for example harvesting other users' data or unsolicited advertising). We may suspend or close accounts that breach these terms.\n\nThe Operator may block an account that breaches these terms. Blocking immediately revokes active sessions, and the user is notified by email."
+        "service": {
+          "h": "2. What Cozy Home is and what our role is",
+          "b": "Cozy Home is an online marketplace that connects people who want custom furniture with verified furniture companies. Through the Platform you describe your project, publish it as a request, receive offers from the Companies that claim it, talk to them and choose the offer that suits you.\n\nUsing the Platform is free for Clients: we do not ask you for any payment and we do not charge a commission on the price of the furniture. The Platform is funded by the Companies, which pay for subscriptions and credits in order to claim requests.\n\nOur role is that of an intermediary:\n\n• we do not make, sell or install furniture;\n• we are not a party to the contract between you and the Company and we do not act on behalf of either party;\n• we do not collect or pass on money between you and the Company: the advance payment and the payments are agreed and made directly between the two of you;\n• we do not guarantee that your request will be claimed or that you will receive a particular number of offers.\n\nAll the Companies in the Platform are professionals (incorporated companies or other legal forms of carrying on an economic activity), according to the details they declare when they sign up and which we verify. If you use the Platform as an individual, for personal purposes (a consumer), consumer protection legislation applies to your relationship with the Company.\n\nThe obligations arising from the furniture contract (informing you before the contract, the price, the execution of the work, delivery, installation, the invoice, the legal guarantee of conformity, the handling of complaints) lie entirely with the Company. The Operator is responsible only for the operation of the Platform.\n\nThe budget estimates shown by the Platform are indicative, calculated automatically from your answers, and do not constitute an offer."
         },
-        "flow": {
-          "h": "3. Requests, claims and offers",
-          "b": "The Client publishes a request with project details; a limited number of Companies can claim it and send offers. The Client's contact details become visible only to Companies that claimed the request.\n\nOffers are commercial proposals of the Companies. Prices, deadlines, warranties and any other conditions belong exclusively to the issuing Company. Budget estimates shown by the Platform are indicative and do not constitute offers."
+        "account": {
+          "h": "3. Your account",
+          "b": "To publish a request you need an account, confirmed through the link you receive by email. You can create an account only if you are at least 18 years old.\n\nYou undertake:\n\n• to give us real details (name, email, phone, address). If they change, write to us at {contactEmail} so that we can update them;\n• to keep your password secret and not to let other people use your account;\n• to tell us immediately at {contactEmail} if you suspect that someone else has got into your account.\n\nActions taken from your account are treated as yours, as long as you have not told us that access to it has been compromised.\n\nRequests that you have started and not published are saved as drafts, so that you can continue them. Drafts left untouched for a long time are deleted automatically.\n\nYou can close your account at any time, without giving a reason and at no cost, by writing to us at {contactEmail}. What happens to your data after closure is described in the Privacy Policy."
         },
-        "delivery": {
-          "h": "4. Delivery and completion of the request",
-          "b": "The Company marks the order as delivered in the Platform, and the Client confirms delivery. If the Client neither confirms nor reports a problem within 14 calendar days of the delivery being marked, the request is automatically marked as completed.\n\nUpon completion, the winning Company's reserved credits are consumed, leaving a review becomes possible, and the Client and the Company are notified."
+        "requests": {
+          "h": "4. Your request",
+          "b": "In the request you describe the project: the rooms and the pieces of furniture, the dimensions, the sketches, the photos, the 3D scene, the budget and the deadline you want, the address where the furniture is to be delivered and installed, and how you want to be contacted.\n\nBy publishing a request, you declare that:\n\n• the project is real and the details in the request are correct, as far as you know;\n• you have the right to use the files and photos you upload and they do not infringe other people’s rights;\n• you have not written contact details (phone, email, links) in the texts that are visible before a claim. The Platform hides them automatically if it detects them.\n\nWho sees your request:\n\n• While the request is published, the verified Companies that work in your area see the project (the description, the rooms, the files, the 3D scene), the city, the county and an approximate distance. They do not see your name, your exact address or your contact details.\n• A request can be claimed by a limited number of Companies. The Companies that have claimed it see your name, your full address and the contact details you chose, including your account email address, so that they can contact you and make you an offer.\n• A Company’s access to this data ends when its claim is closed: for example, when the Company withdraws, when you refuse its offer or when you accept another Company’s offer. The request page shows you which Companies have access.\n\nChanges, expiry and deletion:\n\n• You can change a published request a limited number of times, shown on the request page.\n• If no Company claims the request within the period shown on its page, the request expires. You can republish it only once, unchanged or with changes.\n• You can delete the request at any time before you accept an offer. The Companies that have claimed it are notified, and the conversations with them can no longer be continued.\n\nYou are under no obligation to accept any offer."
+        },
+        "offers": {
+          "h": "5. Offers and the contract with the Company",
+          "b": "Offers are the Companies’ commercial proposals. The price, the currency, how VAT is treated, the delivery deadline, the warranty, transport, installation and, where applicable, the design cost are set by the Company, which is responsible for their accuracy. The Operator does not check and does not guarantee the content of offers.\n\nEach offer has a validity period shown in the Platform. The Company can update its offer, and you can ask for clarification in the conversation.\n\nHow Companies and offers are displayed: on the request page, the Companies appear in the order in which they claimed the request. Two labels, calculated automatically from the offers that are still valid, show the lowest price and the shortest delivery deadline. On the Partner companies page, the verified Companies appear in the order in which they signed up to the Platform. No Company pays for a better position or for any kind of highlighting.\n\nRefusing an offer is final: that Company can no longer make an offer on that request, and the conversation with it is closed.\n\nAccepting an offer is final in the Platform and concerns exactly the version you see at the moment you accept. After acceptance:\n\n• you receive the contact details of the Company and of the person responsible for the project;\n• the other Companies that claimed the request are notified, lose access to your contact details, and the conversations with them are closed;\n• you and the Company agree the next steps directly: final measurements, contract, advance payment and payments, production, delivery and installation.\n\nThe rights and obligations between you and the Company are those in the accepted offer and in the contract that the two of you conclude directly. We recommend that you ask for a written contract before making any payment and that you check that it repeats the conditions in the offer.\n\nIf you are a consumer, you have the rights provided by law in relation to the Company, including the legal guarantee of conformity. For products made to order, to your specifications, the law does not, as a rule, provide for the right to withdraw from the contract within 14 days.\n\nIf, after acceptance, the project can no longer continue, you or the Company can report the situation from the request page, and the Platform administrator examines it."
+        },
+        "completion": {
+          "h": "6. Delivery, completion and problems that arise",
+          "b": "The Company can mark the stages of the project in the Platform (measurements, contract, production, installation). They are for information only.\n\nWhen the furniture is delivered, the Company marks the delivery, and you are asked to confirm it. If, within 14 calendar days of the delivery being marked, you neither confirm it nor report a problem, the request is automatically marked as completed. While a reported problem is being examined, automatic completion is suspended.\n\nMarking the request as completed in the Platform does not mean that you give up any right against the Company and does not replace the acceptance of the furniture agreed in your contract.\n\nYou can report a problem from the request page after completion too, for the duration of the warranty in the offer and for at least 24 months from completion. The Platform administrator examines the report and can mediate between you and the Company, but cannot oblige the Company to adopt a particular solution and does not take the place of the courts or the authorities. Responsibility for remedying the problems lies with the Company."
         },
         "reviews": {
-          "h": "5. Reviews and disputes",
-          "b": "The Client can leave a review for a request only after it is completed, once per request. A review under 3 stars automatically opens a dispute, handled by the Platform administrator, who joins a conversation only in disputes.\n\nIf the dispute is resolved, the review stays on record. If the dispute is dismissed, the review is deleted and the Client may leave a new one. The Platform's mediation does not replace the contract between the Client and the Company."
+          "h": "7. Reviews",
+          "b": "After the request is completed you can leave a review for the Company you worked with: a rating from 1 to 5 stars and, optionally, a comment. You can leave only one review for each request, and once you have submitted it you can no longer change it.\n\nReviews can be written only by Clients whose request was completed through the Platform with that Company. This is how we make sure that they come from people who actually worked with the Company. We do not offer or accept rewards for reviews and we do not publish reviews written by us or by Companies.\n\nThe review must describe your real experience and must not contain other people’s personal data, insults or statements that you know to be untrue.\n\nA review under 3 stars automatically opens a dispute, examined by the Platform administrator on the basis of the project data and the information received from you and from the Company. If the dispute is resolved, the review stays on record. If the dispute is dismissed, the review is deleted and you can leave a new one.\n\nAt present, the review is visible only to you and to the Company you wrote it for and is not displayed publicly. If we display the Companies’ reviews or ratings publicly, we will update these terms."
         },
-        "credits": {
-          "h": "6. Credits and subscriptions for Companies",
-          "b": "Companies access requests based on a subscription and credits. Credits spent claiming a request are not refunded except in the cases explicitly covered by the Platform rules (for example the Client cancelling the request, or withdrawals under accepted conditions).\n\nPricing and packages are shown in the Platform and may change; changes do not affect credits already purchased."
+        "messages": {
+          "h": "8. Conversations and notifications",
+          "b": "In the Platform you can talk only to the Companies that have claimed your request. Conversations are stored encrypted. A conversation can no longer be continued after you refuse the Company’s offer, accept another Company’s offer or delete the request; the messages already sent stay visible.\n\nWe send you notifications in the Platform and by email about your request (claims, messages, offers, deadlines). You can turn off email notifications from your account or through the unsubscribe link in every email. Emails related to your account and to security (confirming your address, resetting your password, the blocking of your account) are always sent.\n\nWe send you commercial communications (news, promotions) only if you have given your consent, which you can withdraw at any time."
         },
-        "penalties": {
-          "h": "7. Penalties and suspension of Companies",
-          "b": "Companies receive penalty points for: an expired offer or a missed response deadline (3 points); all Companies that claimed a request missing the response deadline (3 points each); voluntarily withdrawing a claim without a reason after the 30-minute grace period (2 points). Each point expires 180 days after it is applied.\n\nA Company that reaches the current threshold (12 active points) is suspended for the current period (6 months) and cannot claim new requests. The points and thresholds may be updated by the Operator; the values in force are those shown in the Platform."
+        "conduct": {
+          "h": "9. Rules of use and prohibited content",
+          "b": "You are not allowed:\n\n• to publish fictitious requests, requests on behalf of another person without their consent, or requests made for a purpose other than obtaining offers for a real project;\n• to publish content that is illegal, misleading, offensive or discriminatory, or that infringes the rights of others (copyright, privacy, image rights);\n• to upload files that contain viruses or other harmful code;\n• to use the Platform for advertising, unsolicited messages or collecting other users’ data;\n• to copy the content of the Platform automatically, to get around its security measures or to disrupt its operation;\n• to harass or threaten the Companies or our team.\n\nHow we moderate content. We use two kinds of measures:\n\n• automated: contact details written in the texts that are visible before a claim are hidden, the type and size of uploaded files are checked, and photos are cleaned of hidden data (for example, the location where they were taken);\n• human: the Platform administrator examines the reports received and the content that has been flagged.\n\nIf a piece of content breaches the law or these terms, we can hide or delete it, we can withdraw the request from the Platform and, in serious or repeated cases, we can block your account (section 12). We tell you by email what measure we have taken and why, and you can ask us to re-examine it by writing to us at {contactEmail}.\n\nIf you find content in the Platform that you consider illegal, write to us at {contactEmail} and tell us: where it is (the address of the page), why you consider it illegal, your name and email address, and the fact that you are making the report in good faith. We confirm receipt and inform you of the decision."
+        },
+        "content": {
+          "h": "10. Your content and intellectual property",
+          "b": "You remain the owner of the rights in the content you upload (descriptions, sketches, photos, 3D scenes). You grant us a free, non-exclusive licence, valid for as long as the content is in the Platform, to store it, to process it technically (for example, resizing photos) and to display it to the Companies that can see or have claimed the request, strictly for the operation of the service. We do not use your content for advertising purposes without your separate consent.\n\nThe Companies that see your request can use its content only to make you an offer and, if you choose them, to carry out the project.\n\nThe Platform, the Cozy Home brand and logo, the design, the texts, the illustrations, the configurator and the 3D Studio belong to the Operator or its partners and are protected by law. You can use them only for the purpose for which the Platform exists; you cannot copy, modify or distribute them without our written consent.\n\nThe photos in the Idea Book belong to the partner Companies and are displayed with their consent. You can save them in your collections in the Platform and attach them to your requests."
         },
         "liability": {
-          "h": "8. Liability",
-          "b": "The Operator makes reasonable efforts to keep the Platform running but does not guarantee error-free or uninterrupted availability.\n\nThe Operator is not liable for the execution, quality, delivery or warranty of furniture contracted between Client and Company, nor for user-generated content. Disputes between Client and Company are resolved between them; the Platform may mediate within its existing dispute features."
+          "h": "11. Our liability",
+          "b": "We are responsible for the operation of the Platform, with the care of a professional: for publishing your request to the Companies, for protecting your data in accordance with the Privacy Policy and for the operation of the tools described in these terms.\n\nWe work to keep the Platform available at all times, but interruptions can occur for maintenance, updates or reasons that we do not control. We do not guarantee uninterrupted and error-free operation.\n\nWhen Companies sign up, we verify their identification details. This verification is not a guarantee of the quality of a Company’s work, its solvency or its conduct.\n\nWe are not liable for:\n\n• the content, the price or the honouring of the Companies’ offers;\n• the execution, quality, delivery, installation or warranty of the furniture, or the sums paid to the Company;\n• the content published by other users;\n• losses caused by someone else using your account, if you did not protect your password.\n\nNothing in these terms excludes or limits our liability for acts committed intentionally or through gross negligence or for harm to life or health, or the rights that the law gives you as a consumer and that cannot be restricted by contract."
         },
-        "ip": {
-          "h": "9. Intellectual property",
-          "b": "The Platform, the Cozy Home brand, its design and own content are protected by intellectual property rights and may not be used without our written consent.\n\nBy uploading content (photos, sketches, descriptions), users grant the Operator a non-exclusive licence to display it in the Platform for the purpose of running the service. Companies warrant they hold the necessary rights over portfolio photos."
+        "suspension": {
+          "h": "12. Blocking and closing the account",
+          "b": "We can restrict or block your account if:\n\n• you breach these terms seriously or repeatedly;\n• you have given false details or you are using another person’s account;\n• there are reasonable indications of fraud, abuse or a risk to the security of the Platform or of other users;\n• the law or an authority requires us to.\n\nBlocking immediately closes the open sessions. We notify you by email, with the reasons for the decision. If you do not agree, write to us at {contactEmail}: we re-examine the decision and reply to you. If the blocking proves to be unjustified, we restore your access.\n\nYou can leave the Platform at any time by closing your account (section 3). The closing or blocking of the account does not affect the contracts you have concluded with the Companies."
         },
         "changes": {
-          "h": "10. Changes to these terms",
-          "b": "We may update these terms to reflect legal or functional changes. The current version is always published on this page.\n\nFor significant changes we will ask you to accept the updated terms again the next time you use the Platform; until then, some features may be unavailable."
+          "h": "13. Changes to the terms",
+          "b": "We can change these terms when the law, the Platform or the way we provide the service changes. The version in force and its date are always shown on this page.\n\nWe tell you about important changes by email or in the Platform before they apply, and we ask you to accept the new version the next time you use your account. If you do not agree, you can close your account at no cost. Changes do not apply retroactively."
+        },
+        "complaints": {
+          "h": "14. Complaints and dispute resolution",
+          "b": "If you are unhappy about something related to the Platform, write to us at {contactEmail}. We reply as quickly as possible, within 30 calendar days at the latest.\n\nComplaints about the furniture, the offer or the contract are to be addressed to the Company first. You can also use the tools in the Platform (reporting a problem, the review), and we try to mediate.\n\nIf you are a consumer and we do not reach an agreement, you can contact the National Authority for Consumer Protection (ANPC, anpc.ro) and you can use the alternative dispute resolution (SAL) procedure, through the platform reclamatiisal.anpc.ro. The same routes are open to you in your relationship with the Company."
         },
         "law": {
-          "h": "11. Governing law and contact",
-          "b": "These terms are governed by Romanian law. Disputes are settled amicably or, failing that, by the competent courts in Romania.\n\nFor any questions about these terms write to {contactEmail}."
+          "h": "15. Governing law and final provisions",
+          "b": "These terms are governed by Romanian law. If you are a consumer, you benefit from the protection of the mandatory rules of the law of the country where you live, and disputes are heard by the courts that have jurisdiction under the law, including those of the place where you live.\n\nIf a provision of these terms is declared void, the others remain valid. The terms are available in Romanian and in English; if the versions differ, the Romanian version prevails."
         }
       },
       "summary": {
-        "contract": "The furniture contract is concluded directly between the client and the company; the platform operator is not a party to it.",
-        "claims": "A request can be claimed by a limited number of companies, and the client's contact details are visible only to the companies that claimed it.",
-        "offers": "Offers are the companies' own commercial proposals: prices, deadlines and warranties belong to the company that issues them, and the budget estimates shown by the platform are indicative.",
-        "reviews": "A review under 3 stars automatically opens a dispute, handled by the platform administrator."
+        "free": "The platform is free for clients: you pay nothing and we do not charge a commission on the price of the furniture.",
+        "contract": "The furniture contract is concluded directly between you and the company. We are an intermediary and are not a party to it.",
+        "contacts": "Your name, address and contact details are seen only by the companies that have claimed your request.",
+        "decisions": "You are not obliged to accept any offer. Accepting and refusing an offer are final in the platform.",
+        "complaints": "If something goes wrong, you write to us and we reply within 30 days at the latest. As a consumer, you can also contact ANPC."
+      }
+    },
+    "firmTerms": {
+      "title": "Terms and Conditions for companies",
+      "sections": {
+        "intro": {
+          "h": "1. The parties and the contract documents",
+          "b": "These terms are the contract between {operator} (the “Operator” or “we”) and the furniture company that creates an account in the Cozy Home Platform (the “Company” or “you”). You can write to us at {contactEmail}, in Romanian or in English.\n\nAs far as companies are concerned, the Platform is intended exclusively for professionals: incorporated companies, authorised sole traders, individual enterprises or other legal forms of carrying on an economic activity. The relationship between us is one between professionals, and consumer protection legislation does not apply to the Company.\n\nThe person who creates the account declares that they have the right to represent the Company and to bind it by these terms.\n\nThe contract consists of:\n\n• these terms;\n• the Rules for firms, which show the values in force (deadlines, costs in credits, penalty points, thresholds) and form part of the contract;\n• the prices of the subscriptions and of the credit packages shown in the Platform at the time of purchase.\n\nHow we process the personal data of the Company’s representatives and employees is described in the Privacy Policy and in the Cookie Policy."
+        },
+        "eligibility": {
+          "h": "2. Sign-up, verification and team",
+          "b": "To use the Platform, the Company submits its identification details (name, tax identification number (CUI), Trade Register registration number, registered office) and the area in which it works. The details must be real and kept up to date.\n\nEvery company is verified by the Platform administrator before it receives access to requests. We can ask for additional information and we can reject the sign-up, telling you the reason. After a rejection, a new application is possible after the period set out in the Rules for firms.\n\nApproval is neither a recommendation nor a guarantee on our part. We can withdraw it if the details prove to be false or if the Company no longer meets the sign-up conditions.\n\nThe owner of the Company’s account can add colleagues, each with their own account and with a role in the team. The Company is responsible for everything its team members do in the Platform and for keeping the login details safe."
+        },
+        "service": {
+          "h": "3. What the Platform offers",
+          "b": "The Platform gives you access to the furniture requests published by Clients in your working area and to the tools with which you claim them, talk to the Client and send offers. Before you claim, you see the project, the city, the county and the approximate distance, without the Client’s identification and contact details. After you claim, you receive the name, the full address and the contact details chosen by the Client.\n\nThe Operator is an intermediary: it is not a party to the contract between the Company and the Client, it does not act on behalf of the Company, it does not collect the price of the furniture and it does not charge a commission on it.\n\nWe do not guarantee:\n\n• a minimum number of requests in your area, or that you will be able to claim a particular request;\n• that the details in the request (dimensions, budget, deadline) are accurate. Budget estimates are indicative;\n• that a Client will reply, accept your offer, conclude the contract or pay.\n\nWe do not restrict your right to offer the same products and services, on other conditions, through other channels."
+        },
+        "fees": {
+          "h": "4. Subscriptions, credits and payment",
+          "b": "Access to requests requires an active subscription, and claiming a request costs credits. The prices of the subscriptions and of the credit packages are those shown in the Platform at the time of purchase, in lei. The total amount payable, including VAT, is shown to you before you pay.\n\nThe subscription:\n\n• is valid for the period shown at purchase and does not renew automatically;\n• if you buy it while you already have an active one, the period is extended;\n• when it expires you can no longer see and claim new requests, but you can carry your ongoing claims through to the end.\n\nCredits:\n\n• do not expire, but can be used and bought only with an active subscription;\n• have no monetary value, cannot be transferred to another company and cannot be exchanged for money;\n• are reserved when you claim and are then consumed or refunded, in credits, in accordance with the Rules for firms.\n\nPayment is made online by card, through the payment processor Stripe, or by bank transfer on the basis of a proforma invoice. For a transfer, the subscription or the credits are activated after receipt of the payment is confirmed. The invoice is issued electronically, using the Company’s details.\n\nThe sums paid for subscriptions and credits are not refunded: not when the subscription expires, not when the Company is suspended and not when the account is closed. The exceptions are payments made twice or by mistake, which we return on request, and the cases in which the law requires a refund. When the account is closed, unused credits are lost.\n\nWe can grant trial periods, subscriptions or credits free of charge, on the conditions shown in the Platform. Free benefits can be withdrawn if they were obtained through abuse.\n\nWe can change prices for the future. The change does not affect the current subscription or the credits already bought."
+        },
+        "claims": {
+          "h": "5. Claiming requests, offers and deadlines",
+          "b": "The rules below are set out in detail, with the values in force, in the Rules for firms:\n\n• the cost in credits of a claim is shown before you claim and stays the one from the moment of the claim;\n• a request can be claimed by a limited number of companies;\n• after you claim, you have a response deadline for sending the offer. If you miss it, the claim expires, the reserved credits are consumed and the Company may receive penalty points;\n• you can withdraw from a claim on the conditions and with the consequences set out there;\n• the reserved credits are consumed or refunded depending on how the claim ends (offer accepted, offer refused, another company chosen, request deleted by the Client).\n\nThe offer must be complete and accurate: the price and the currency, how VAT is treated, the delivery deadline, the warranty, whether transport and installation are included and, where applicable, the design cost. The offer binds you towards the Client for its entire validity period.\n\nThe Client’s refusal of the offer is final. If a Client accepts your offer, they receive the contact details of the Company and of the person responsible for the project."
+        },
+        "clients": {
+          "h": "6. The Company’s obligations towards Clients",
+          "b": "In the relationship with the Client, the Company is the seller and the service provider. The Company alone is responsible for:\n\n• complying with consumer protection legislation: informing the Client before the contract, the contract, the invoice, the legal guarantee of conformity, the handling of complaints;\n• honouring the accepted offer: price, deadlines, materials, warranty;\n• measurements, design, production, transport and installation, including for its subcontractors;\n• the authorisations, approvals and tax obligations related to its activity.\n\nThe Company undertakes:\n\n• to reply to the Client in the Platform within a reasonable time and to treat them with respect;\n• to mark the project stages and the delivery only when they correspond to reality;\n• to cooperate with the Platform administrator in examining the problems reported by the Client and the disputes concerning reviews.\n\nThe Company indemnifies us for the sums that we are obliged to pay to Clients, to authorities or to other persons because of the Company’s offers, work, content or acts."
+        },
+        "data": {
+          "h": "7. Client data and access to data",
+          "b": "You process the Client’s personal data that you receive after claiming (name, address, phone, email, the content of the request and of the conversation) as an independent data controller, on your own responsibility, in compliance with Regulation (EU) 2016/679 (GDPR).\n\nYou undertake:\n\n• to use it only to make an offer and, if you are chosen, to carry out that project. You do not use it for marketing or for other projects without the Client’s consent;\n• not to pass it on to other persons, except those who work on the project and are bound by confidentiality;\n• to stop using it when your access ends (you have withdrawn, the claim has expired, the Client has refused your offer, has chosen another company or has deleted the request) and to delete the copies you have made, except for the data that the law requires you to keep;\n• to notify us without delay at {contactEmail} if a Client’s data has reached unauthorised persons.\n\nAccess to data in the Platform:\n\n• The Company has access to its own data and content (profile, portfolio, team), to the requests visible in its area, to the data of the Clients whose requests it has claimed, to its own conversations and offers, to its credit and payment history, to its penalty points and to the reviews it has received.\n• The Company does not have access to the data of other companies, to the data of Clients whose requests it has not claimed, or to aggregated data about all users.\n• The Operator has access to all the data provided by Companies and by Clients and to the data generated through the use of the Platform, in order to provide, protect and improve the service, on the conditions of the Privacy Policy.\n• The Operator does not sell this data. It passes it on only to the providers that help it provide the service (hosting, payments, email), listed in the Privacy Policy, and to the authorities, when the law requires it."
+        },
+        "conduct": {
+          "h": "8. Rules of conduct",
+          "b": "The Company is prohibited from:\n\n• obtaining or trying to obtain a Client’s contact details before claiming, or asking the Client to continue outside the Platform in order to avoid claiming;\n• claiming requests without a real intention of making an offer, or sending fictitious or misleading offers;\n• using several accounts or companies to get around the limits, the penalty points or a suspension;\n• writing, ordering or rewarding reviews, or putting pressure on Clients in connection with reviews;\n• publishing in its profile or portfolio content that is illegal, misleading or in which it has no rights;\n• copying the content of the Platform automatically, getting around its security measures or disrupting its operation;\n• sending unsolicited messages or harassing Clients or our team.\n\nContent moderation. We use automated measures (hiding contact details in the texts that are visible before a claim, checking the type and size of uploaded files, cleaning photos of hidden data) and the examination of reports by the Platform administrator. Content that breaches the law or these terms can be hidden or deleted. We tell you what measure we have taken and why, and you can ask for it to be re-examined at {contactEmail}.\n\nAnyone can report content that they consider illegal, by writing to us at {contactEmail} and stating the page, the reason, and their name and email address."
+        },
+        "content": {
+          "h": "9. Profile, portfolio and intellectual property",
+          "b": "The Company remains the owner of the rights in its name, logo, photos and texts. By uploading them it grants us a free, non-exclusive licence, valid for as long as the content is in the Platform, to store it, to adapt it technically and to display it in the Platform, including on its public pages.\n\nThe portfolio photos appear on the public Partner companies page. The photos in the Idea Book are added by the Platform administrator, with the consent of the Company they belong to. At present we do not promote the Companies’ products or offers through other distribution channels and we have no affiliate programmes. To use the Company’s content outside the Platform (for example, in ads) we ask for your separate consent.\n\nThe Company warrants that it holds all the rights in the uploaded content, including the Clients’ consent for photos taken in their homes, and that the content does not infringe other people’s rights.\n\nThe Platform, the Cozy Home brand, its design and its software belong to the Operator. The Company receives only the right to use them for the purpose for which the Platform exists, for the duration of the contract."
+        },
+        "ranking": {
+          "h": "10. How requests, offers and companies are displayed",
+          "b": "Requests. You see the published requests that are within the coverage radius of at least one of the Company’s locations, that still have free places for claiming and from which the Company has not been excluded (for example, after a refused offer or a missed response deadline). The list is ordered from the newest request to the oldest. You can re-sort it by cost in credits and you can filter it by project size, distance and minimum budget.\n\nUnder the rules in force, all subscription plans see requests as soon as they are published. If we introduce a display delay that depends on the plan, we will announce it in accordance with section 14 and we will show it in the description of the plans.\n\nThe following do not influence the order or the visibility of requests: the number of credits, penalty points (as long as the Company is not suspended), reviews or any additional payment. There are no paid positions.\n\nOffers. The Client sees the Companies in the order in which they claimed the request. Two labels, calculated automatically from the offers that are still valid, show the lowest price and the shortest delivery deadline.\n\nThe Partner companies page. It shows the approved companies, in the order in which they signed up to the Platform, each with the newest works in its portfolio. Visitors can filter it by county.\n\nThe Idea Book. The photos are added and chosen by the Platform administrator: those marked as recommended appear first, then the newest ones. There is no paid placement.\n\nAll Companies are subject to the same rules for the display of requests, for claiming and for the display of offers."
+        },
+        "restrictions": {
+          "h": "11. Restriction, suspension and termination of access",
+          "b": "We can restrict, suspend or close the Company’s access to the Platform, in whole or in part, only for one of the following reasons:\n\n• penalty points: on reaching the threshold in the Rules for firms, the Company is suspended automatically for the period set out there;\n• false or out-of-date details at sign-up, or no longer meeting the sign-up conditions;\n• a serious or repeated breach of these terms, in particular of sections 6, 7 and 8;\n• reasonable indications of fraud, abuse or a risk to Clients, to other companies or to the security of the Platform;\n• unjustifiably disputing a payment made by card;\n• a legal obligation or the decision of an authority.\n\nNot having an active subscription is not a sanction: without a subscription, the Company cannot see and claim new requests.\n\nHow we proceed:\n\n• We tell you by email, at the latest at the moment the measure starts to apply, the specific facts and the reason from the list above on which it is based.\n• If we permanently close the Company’s access to the whole Platform, we notify you at least 30 days in advance. The notice period does not apply if the law requires us to act immediately, if the termination has an imperative reason provided by law or if the Company has breached the terms repeatedly.\n• You can challenge any measure by writing to us at {contactEmail} (section 15). If the measure proves to be unjustified, we lift it without delay and restore your access to the data in the account.\n\nDuring a suspension, the Company can still see its penalty points and the date on which the suspension ends. The sums paid are not refunded (section 4)."
+        },
+        "termination": {
+          "h": "12. Duration and termination of the contract",
+          "b": "The contract is concluded for an indefinite period, from the creation of the account.\n\nThe Company can terminate the contract at any time, without a reason, by asking for the account to be closed at {contactEmail}. Before the closure it must carry through or withdraw its open claims, on the conditions of the Rules for firms. The projects in progress with Clients remain the Company’s responsibility.\n\nAfter termination:\n\n• the Company no longer has access to the account or to the data in it. Before the closure it can ask for a copy of its own data (profile, offers, payment history);\n• the Company’s profile and portfolio are no longer displayed publicly;\n• we keep the information provided or generated by the Company only for as long as is necessary for legal obligations (for example, accounting documents), for resolving disputes and for the Clients the Company has worked with, to whom the offers and the conversations stay visible;\n• unused credits are lost, and the sums paid are not refunded (section 4).\n\nThe obligations concerning Client data, indemnification and liability remain valid after termination too."
+        },
+        "liability": {
+          "h": "13. Liability",
+          "b": "We make reasonable efforts to keep the Platform running continuously and securely, but we do not guarantee the absence of interruptions or errors.\n\nTo the extent permitted by law, the Operator’s liability towards the Company, whatever its basis, is limited to direct and proven losses and cannot exceed the sum paid by the Company to the Operator in the 12 months before the act that caused the loss. The Operator is not liable for loss of profit, loss of customers or other indirect losses.\n\nThe limitation does not apply to losses caused intentionally or through gross negligence.\n\nThe Operator is not liable for the conduct of Clients, for the accuracy of requests, for the Client’s failure to pay the price, or for events that it cannot control (force majeure, failures of internet, hosting or payment providers)."
+        },
+        "changes": {
+          "h": "14. Changes to the terms and to the rules",
+          "b": "We can change these terms, the Rules for firms and the values in them (costs in credits, deadlines, points, thresholds).\n\n• We notify you by email at least 15 days before the change applies. We give a longer period when the change requires technical or commercial adjustments on your part.\n• If you do not agree, you can terminate the contract before the change applies (section 12).\n• You can waive the notice period by expressly accepting the change.\n• The notice period does not apply when the law requires us to change the terms immediately, when we have to respond to an unforeseen and imminent danger (fraud, malware, unsolicited messages, security breaches), or for drafting corrections that do not change the content.\n\nChanges do not apply retroactively: the cost and deadline of a claim already made stay the ones from the moment of the claim. The Rules for firms page always shows the values in force."
+        },
+        "complaints": {
+          "h": "15. Complaints, mediation and governing law",
+          "b": "Complaints about the Platform, about a measure taken against the Company or about the application of these terms are to be sent to {contactEmail}. We examine them free of charge and send you a reasoned reply within 30 calendar days at the latest.\n\nIf we do not reach an agreement, we are willing to try mediation, with an authorised mediator chosen by mutual agreement, before going to court. Mediation does not prevent either party from going to court.\n\nThese terms are governed by Romanian law. Disputes that are not resolved amicably fall within the jurisdiction of the courts of the place where the Operator has its registered office.\n\nIf a provision of these terms is declared void, the others remain valid. The terms are available in Romanian and in English; if the versions differ, the Romanian version prevails."
+        }
+      },
+      "summary": {
+        "b2b": "The contract is between professionals. The Rules for firms, with the values in force, form part of it.",
+        "clients": "Towards the client, the company is the seller: it alone is responsible for the offer, the execution of the work, delivery and the warranty.",
+        "noRefund": "Subscriptions and credits that have been paid for are not refunded, except for payments made twice or by mistake.",
+        "data": "The client data received after claiming is used only for that project.",
+        "notice": "Changes to the rules are announced by email at least 15 days in advance and do not apply retroactively."
       }
     },
     "privacy": {
@@ -8270,11 +8366,11 @@
         },
         "sharing": {
           "h": "5. Who we share data with",
-          "b": "While your request is published for Companies, verified Companies whose coverage area includes your locality see the project: title, description, rooms, uploaded files, 3D scene, city, county and an approximate distance. Phone numbers, email addresses and links written in texts are hidden from them.\n\nYour name, full address and chosen contact channels (always including your account email) are shared only with Companies that claimed the request, while their claim is active or the project is carried out with them, so they can contact you and send offers. Access ends when the Company withdraws its claim or you accept another Company's offer. The request page shows which Companies hold them.\n\nWe use the following providers, which process data on our behalf under GDPR-compliant contracts:\n\n• Railway Corporation (USA) — hosting of the application, database, file storage and processing queues.\n• Stripe (Stripe Payments Europe, Ltd., Ireland, and its affiliates including Stripe, Inc., USA) — online payments by Companies for credits and subscriptions (email address and company identifier).\n• Our transactional email provider — account emails and notifications.\n• Google LLC (Google Maps Places) — address suggestions, only when the integration is active.\n• OpenStreetMap Foundation (Nominatim) — turning addresses into coordinates.\n• Our error-monitoring provider (hosted in the EU) — technical reports about errors in the Platform (error type, page, app version), without form contents, email addresses or cookies; only when the integration is active.\n• Our cookieless usage-statistics provider (hosted in the EU) — counts of requests started and published, without identifying you; only when the integration is active.\n\nWe do not sell your personal data to third parties."
+          "b": "While your request is published for Companies, verified Companies whose coverage area includes your locality see the project: title, description, rooms, uploaded files, 3D scene, city, county and an approximate distance. Phone numbers, email addresses and links written in texts are hidden from them.\n\nYour name, full address and chosen contact channels (always including your account email) are shared only with Companies that claimed the request, while their claim is active or the project is carried out with them, so they can contact you and send offers. Access ends when the Company withdraws its claim or you accept another Company's offer. The request page shows which Companies hold them.\n\nWe use the following providers, which process data on our behalf under GDPR-compliant contracts:\n\n• Railway Corporation (USA) — hosting of the application, database, file storage and processing queues.\n• Stripe (Stripe Payments Europe, Ltd., Ireland, and its affiliates including Stripe, Inc., USA) — online payments by Companies for credits and subscriptions (email address and company identifier).\n• Our transactional email provider — account emails and notifications.\n• Google LLC (Google Maps Places) — address suggestions, only when the integration is active.\n• OpenStreetMap Foundation (Nominatim) — turning addresses into coordinates.\n• Our error-monitoring provider (hosted in the EU) — technical reports about errors in the Platform (error type, page, app version), without form contents, email addresses or cookies; only when the integration is active.\n• Our cookieless usage-statistics provider (hosted in the EU) — counts of requests started and published, without identifying you; only when the integration is active.\n\nThe following companies receive data directly from your browser:\n\n• Google Ireland Limited (Google Analytics, Google Ads) and Meta Platforms Ireland Limited (Meta Pixel) — traffic statistics and ad measurement, only if you have given your consent in “Cookie settings” and only on the public pages of the Platform; they receive the IP address, data about the device and browser, and the address of the page visited. These companies may transfer data to the companies in their group located in the USA (Google LLC, Meta Platforms, Inc.).\n• Webflow, Inc. (USA) — hosting of some of the photos in the Idea Book; when you open a page with such photos, your browser downloads them directly from Webflow’s servers, which see your IP address.\n\nWe do not sell your personal data to third parties."
         },
         "transfers": {
           "h": "6. Transfers outside the European Economic Area",
-          "b": "Some of the providers above (Railway, Stripe, Google) are based in the USA, and some servers may be located outside the European Economic Area.\n\nTransfers rely on the European Commission's standard contractual clauses (Article 46(2)(c) GDPR) and/or, for certified providers, on the adequacy decision for the EU-U.S. Data Privacy Framework. The United Kingdom benefits from a European Commission adequacy decision. You can request a copy of the safeguards applied at {contactEmail}."
+          "b": "Some of the providers above (Railway, Stripe, Google, Webflow) are based in the USA, and some servers may be located outside the European Economic Area.\n\nTransfers rely on the European Commission's standard contractual clauses (Article 46(2)(c) GDPR) and/or, for certified providers, on the adequacy decision for the EU-U.S. Data Privacy Framework. The United Kingdom benefits from a European Commission adequacy decision. You can request a copy of the safeguards applied at {contactEmail}."
         },
         "rights": {
           "h": "7. Your rights under the GDPR",
@@ -8286,7 +8382,7 @@
         },
         "cookies": {
           "h": "9. Cookies",
-          "b": "The Platform uses strictly necessary cookies: session authentication (httpOnly cookies) and remembering your chosen language (RO/EN).\n\nWe currently use no third-party advertising cookies. If we introduce non-essential cookies (for example for analytics or marketing), we will ask for your consent beforehand and update this section."
+          "b": "The Platform uses cookies that are strictly necessary for it to work (login, the chosen language and your choice about cookies) and the browser’s local storage for the features you use, for example the request draft.\n\nStatistics and advertising cookies are used only with your consent, which you can change at any time from “Cookie settings”. The full list, with the purpose and the duration of each, is in the Cookie Policy."
         },
         "contact": {
           "h": "10. Contact",
@@ -8300,9 +8396,164 @@
         "marketing": "You can withdraw your consent to commercial communications at any time, via the unsubscribe link in every email; your use of the platform is not affected."
       }
     },
+    "cookies": {
+      "title": "Cookie Policy",
+      "sections": {
+        "intro": {
+          "h": "1. What cookies and local storage are",
+          "b": "Cookies are small files that a website saves in your browser. The browser’s local storage works in a similar way: it keeps information on your device, without sending it to the server automatically.\n\nThis page shows what the Cozy Home Platform saves on your device, why and for how long. The Platform is operated by {operator}. How we process your personal data is described in the Privacy Policy.\n\nWe use three categories: strictly necessary (always active), statistics and advertising. The last two start only with your consent."
+        },
+        "necessary": {
+          "h": "2. Strictly necessary cookies",
+          "b": "Without them the Platform cannot work: they keep you logged in and remember the language you chose and your choice about cookies. The law does not require your consent for them and they cannot be turned off in the settings. They are not used for advertising and they do not track you on other websites."
+        },
+        "storage": {
+          "h": "3. The browser’s local storage",
+          "b": "The Platform keeps in your browser the information needed by the features you use, for example the draft of the request you are filling in. This data stays on your device. When you log out or log in with a different account, the request draft and the account-related data are deleted from the browser. The drawings in the 3D Studio stay in the browser until you delete them."
+        },
+        "statistics": {
+          "h": "4. Statistics cookies (only with your consent)",
+          "b": "They help us understand how many people visit the public pages of the Platform and where they come from, so that we can improve it. We use Google Analytics, a service of Google Ireland Limited. It starts only if you give your consent and only on the public pages, not in your account. Google receives the IP address, data about the device and browser, and the address of the page visited."
+        },
+        "marketing": {
+          "h": "5. Advertising cookies (only with your consent)",
+          "b": "They help us measure whether our ads bring visitors and show Cozy Home ads to people who have visited the Platform. We use Google Ads (Google Ireland Limited) and Meta Pixel (Meta Platforms Ireland Limited, for Facebook and Instagram). They start only if you give your consent and only on the public pages, not in your account. These companies receive the IP address, data about the device and browser, and the address of the page visited, and they can link them to the account you have with them."
+        },
+        "thirdParty": {
+          "h": "6. Services of other companies, loaded when needed",
+          "b": "Some features bring in content directly from other companies. These can see your IP address and can save their own cookies, under their own rules:\n\n• Google Maps (Google): the address suggestions in the request form and in the company details. It is loaded when the address field appears, only if the integration is active.\n• Stripe: when a company pays by card, it is taken to the Stripe payment page, which uses its own cookies for the security of the payment.\n• The photos in the Idea Book: some may be downloaded directly from the servers on which our partners host them.\n\nError reporting and the Platform’s basic statistics do not use cookies and do not save anything on your device."
+        },
+        "manage": {
+          "h": "7. How to change your choice",
+          "b": "You can change your choice for statistics and advertising at any time from “Cookie settings”, found in the footer of every page and below. Withdrawing your consent is as simple as giving it: when you turn off a category, we delete its cookies saved by our website. The cookies that Google and Meta save on their own domains (for example IDE or fr) cannot be deleted by our website; you can delete them from your browser settings.\n\nWe ask you again after 6 months or when the categories above change.\n\nYou can also delete or block cookies from your browser settings. If you block the strictly necessary cookies, you will no longer be able to log in."
+        },
+        "changes": {
+          "h": "8. Changes and contact",
+          "b": "We update this page when the cookies used change. For questions, write to us at {contactEmail}."
+        }
+      },
+      "summary": {
+        "necessary": "The strictly necessary cookies (login, language and your choice about cookies) are always active.",
+        "optional": "Statistics and advertising start only if you give your consent and only on the public pages.",
+        "change": "You can change your choice at any time, from “Cookie settings”."
+      },
+      "inactive": "This category is not currently used on the site.",
+      "table": {
+        "name": "Name",
+        "type": "Type",
+        "provider": "Who sets it",
+        "purpose": "What it is for",
+        "duration": "How long it is kept"
+      },
+      "kinds": {
+        "cookie": "Cookie",
+        "local": "Local storage",
+        "session": "Storage while the tab is open"
+      },
+      "providers": {
+        "cozy": "Cozy Home",
+        "google": "Google",
+        "meta": "Meta"
+      },
+      "rows": {
+        "access": {
+          "purpose": "Keeps you logged in: it confirms, with every action, that it is you.",
+          "duration": "15 minutes; renewed automatically while you use the Platform"
+        },
+        "refresh": {
+          "purpose": "Renews your login without asking for your password again.",
+          "duration": "7 days"
+        },
+        "session": {
+          "purpose": "Remembers the account type (client, company or administrator), so that the page shows the right menu from the start. It does not contain login data.",
+          "duration": "7 days"
+        },
+        "locale": {
+          "purpose": "Remembers the language in which you see the Platform (Romanian or English).",
+          "duration": "For the duration of the visit; 1 year after you choose the language yourself"
+        },
+        "consent": {
+          "purpose": "Remembers your choice about statistics and advertising, so that we do not ask you on every visit.",
+          "duration": "6 months"
+        },
+        "configurator": {
+          "purpose": "The draft of the request you are filling in, so that you can continue it after the page is reloaded.",
+          "duration": "Until you publish the request, log out or log in with a different account"
+        },
+        "draftToken": {
+          "purpose": "The key of the draft saved on the server when you fill in the request without an account.",
+          "duration": "Until you publish the request, log out or log in with a different account"
+        },
+        "localOwner": {
+          "purpose": "Remembers the last account used on this device, so that one account’s local data does not end up with another.",
+          "duration": "Until you log out"
+        },
+        "studio": {
+          "purpose": "The rooms and pieces drawn in the 3D Studio.",
+          "duration": "Until you delete them yourself; they are not deleted when you log out"
+        },
+        "snapshotFiles": {
+          "purpose": "A record of the 3D images uploaded while you change a request, for deleting the ones left unused.",
+          "duration": "Until you save the changes"
+        },
+        "dimensionUnit": {
+          "purpose": "The preferred unit of measurement (mm, cm or m).",
+          "duration": "Until you delete it from the browser"
+        },
+        "editDraft": {
+          "purpose": "The unsaved changes to a request that is already published.",
+          "duration": "Until you save, discard or close the tab"
+        },
+        "navHistory": {
+          "purpose": "Links the browser’s Back and Forward buttons to the steps of the form.",
+          "duration": "Until you close the tab"
+        },
+        "oneTime": {
+          "purpose": "Messages shown only once (continuing a draft, confirming publication).",
+          "duration": "Deleted immediately after they are shown"
+        },
+        "ga": {
+          "purpose": "Tells visitors apart, for traffic statistics.",
+          "duration": "2 years"
+        },
+        "gaContainer": {
+          "purpose": "Keeps the state of the current visit.",
+          "duration": "2 years"
+        },
+        "gclAu": {
+          "purpose": "Measures whether a Google ad led to a visit or to a sign-up.",
+          "duration": "90 days"
+        },
+        "googleAds": {
+          "purpose": "Google’s cookies on its own domains (for example IDE, on doubleclick.net), used for showing and measuring ads.",
+          "duration": "Up to 13 months"
+        },
+        "fbp": {
+          "purpose": "Tells browsers apart, for measuring and showing Meta ads.",
+          "duration": "90 days"
+        },
+        "fbc": {
+          "purpose": "Remembers the click on a Meta ad that brought you to the site.",
+          "duration": "90 days"
+        },
+        "metaAds": {
+          "purpose": "Meta’s cookies on the facebook.com domain (for example fr), used for showing and measuring ads.",
+          "duration": "90 days"
+        }
+      },
+      "settingsButton": "Cookie settings",
+      "settingsHint": "Your current choice: {state}.",
+      "settingsStates": {
+        "none": "strictly necessary only",
+        "statistics": "strictly necessary and statistics",
+        "marketing": "strictly necessary and advertising",
+        "all": "all categories",
+        "undecided": "you have not chosen yet"
+      }
+    },
     "firmRules": {
       "title": "Rules for firms",
-      "intro": "These rules detail sections 6 and 7 of the <terms>Terms and Conditions</terms> and describe exactly what the Platform applies today. The values (deadlines, points, thresholds) are the ones in force right now and update automatically on this page.",
+      "intro": "These rules form part of the contract between the company and the Operator, together with the <terms>Terms and Conditions for companies</terms>, and describe exactly what the Platform applies today. The values (deadlines, points, thresholds) are the ones in force right now; any change to them is announced by email at least 15 days in advance.",
       "loading": "Loading the values in force…",
       "loadError": "We could not load the values in force. Please try again.",
       "retry": "Try again",
@@ -8335,7 +8586,7 @@
         },
         "settlement": {
           "h": "4. When credits are consumed and when they are refunded",
-          "b": "• Your offer is accepted: the credits are consumed when the project is completed, that is when the client confirms delivery or automatically, {autoCompleteDays} after you mark the delivery.\n• You sent an offer, but the client chose another firm: the credits are consumed (you pay for the chance to bid).\n• You claimed the request but had not yet sent an offer when the client accepts another firm offer: the credits are refunded.\n• The client deletes the request: the credits are refunded.\n• You do not send the offer within the response deadline: the credits are consumed (section 5).\n• You withdraw from the claim: see section 6.\n• The project is cancelled by the administrator after acceptance: the administrator decides, with a written note, whether the credits are refunded or consumed."
+          "b": "• Your offer is accepted: the credits are consumed when the project is completed, that is when the client confirms delivery or automatically, {autoCompleteDays} after you mark the delivery.\n• You sent an offer, but the client chose another firm: the credits are consumed (you pay for the chance to bid).\n• The client refuses your offer: the credits are consumed and you can no longer make an offer on that request.\n• You claimed the request but had not yet sent an offer when the client accepts another firm offer: the credits are refunded.\n• The client deletes the request: the credits are refunded.\n• You do not send the offer within the response deadline: the credits are consumed (section 5).\n• You withdraw from the claim: see section 6.\n• The project is cancelled by the administrator after acceptance: the administrator decides, with a written note, whether the credits are refunded or consumed."
         },
         "sla": {
           "h": "5. Response deadline",
@@ -8374,7 +8625,7 @@
         },
         "changes": {
           "h": "9. Changes to the values",
-          "b": "The operator may change the values above; this page always shows the values in force. The cost and deadline of a claim already made stay the ones from the moment of the claim. If you have questions you can write to us at {contactEmail}."
+          "b": "The Operator may change the values above. Changes are announced by email at least 15 days before they apply, on the conditions in the Terms and Conditions for companies; this page always shows the values in force. The cost and deadline of a claim already made stay the ones from the moment of the claim. If you have questions you can write to us at {contactEmail}."
         }
       },
       "summary": {
@@ -8407,13 +8658,18 @@
       "note": "This summary helps you find your way around and does not replace the full text below."
     },
     "firmRulesCard": {
+      "lead": "The values in force",
+      "body": "The deadlines, costs in credits, penalty points and suspension threshold are in the Rules for firms."
+    },
+    "firmTermsCard": {
       "lead": "Are you a firm?",
-      "body": "Deadlines, penalty points, suspension and credit refunds are covered in the Rules for firms."
+      "body": "Companies have a separate document, and the deadlines, penalty points and credit refunds are in the Rules for firms."
     }
   },
   "LegalAcceptance": {
     "title": "We have updated our Terms and Privacy Policy",
     "body": "To continue, please read the <terms>Terms and Conditions</terms> and the <privacy>Privacy Policy</privacy>. Your acceptance is recorded on your account.",
+    "bodyCompany": "To continue, please read the <terms>Terms and Conditions for companies</terms>, the <rules>Rules for firms</rules> and the <privacy>Privacy Policy</privacy>. Your acceptance is recorded on your account.",
     "accept": "I accept the Terms and acknowledge the Privacy Policy",
     "accepting": "Saving…",
     "logout": "Log out",
@@ -8422,6 +8678,32 @@
       "LEGAL_VERSION_MISMATCH": "The texts were updated in the meantime. Reload the page and read the new version.",
       "INTERNAL_ERROR": "Something unexpected went wrong. Please try again in a moment.",
       "DATABASE_BUSY": "The server is responding slowly right now, so the action was not saved. Please try again in a few seconds."
+    }
+  },
+  "CookieConsent": {
+    "title": "Cookies",
+    "body": "We use strictly necessary cookies so that the Platform works. With your consent, we also use statistics and advertising cookies. Details in the <policy>Cookie Policy</policy>.",
+    "acceptAll": "Accept all",
+    "rejectAll": "Necessary only",
+    "customize": "Let me choose",
+    "dialogTitle": "Cookie settings",
+    "dialogBody": "Choose which categories you allow. You can change your choice at any time, from the footer of the page.",
+    "save": "Save choice",
+    "alwaysOn": "Always active",
+    "providers": "Providers: {list}",
+    "categories": {
+      "necessary": {
+        "title": "Strictly necessary",
+        "body": "Login, the chosen language and your choice about cookies. Without them the Platform does not work."
+      },
+      "statistics": {
+        "title": "Statistics",
+        "body": "How many people visit the public pages and where they come from."
+      },
+      "marketing": {
+        "title": "Advertising",
+        "body": "Measuring our ads and showing them to those who have visited the Platform."
+      }
     }
   },
   "Meta": {
@@ -8451,12 +8733,20 @@
         "description": "Your ideas saved from the Idea Book, organised into collections."
       },
       "terms": {
-        "title": "Terms and Conditions",
-        "description": "The terms and conditions for using the Cozy Home platform: accounts, requests, claims, offers, credits and liability."
+        "title": "Terms and Conditions for clients",
+        "description": "The rules for using the Cozy Home platform as a client: requests, offers, the contract with the company, reviews and complaints."
+      },
+      "firmTerms": {
+        "title": "Terms and Conditions for companies",
+        "description": "The contract between Cozy Home and furniture companies: subscriptions and credits, obligations towards clients, data, suspension and changes to the rules."
       },
       "privacy": {
         "title": "Privacy Policy",
         "description": "How Cozy Home collects, uses and protects your personal data under the GDPR, and what rights you have."
+      },
+      "cookies": {
+        "title": "Cookie Policy",
+        "description": "What cookies and what data Cozy Home saves in your browser, why, for how long and how to change your choice."
       },
       "firmRules": {
         "title": "Rules for firms",
