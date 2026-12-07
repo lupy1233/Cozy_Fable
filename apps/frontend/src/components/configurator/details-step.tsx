@@ -9,6 +9,7 @@ import {
   configuratorContentSchema,
   type DeadlineBucket,
 } from '@marketplace/shared';
+import { useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -170,11 +171,31 @@ export function DetailsStep({
     setValue,
     getValues,
     watch,
-    formState: { errors },
+    formState: { errors, submitCount },
   } = useForm<DetailsFormValues>({
     resolver: zodResolver(detailsSchema),
     defaultValues: detailsFormDefaults(stored, withDesign),
+    // focusul dupa o trimitere respinsa il muta efectul de mai jos (primul camp de pe pagina)
+    shouldFocusError: false,
   });
+
+  // Dupa un „Spre verificare” respins: primul camp gresit, in ordinea de pe pagina, e adus in
+  // mijlocul ecranului si primeste focusul. Butonul e jos, iar bugetul sus: fara asta mesajul
+  // aparea in afara ecranului si pasul parea blocat (PO 2026-12-07). Focusul RHF nu ajunge:
+  // muta doar campurile inregistrate cu ref, iar bugetul, adresa si telefonul nu au.
+  const formRef = useRef<HTMLFormElement>(null);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    if (submitCount === 0) return;
+    const message = formRef.current?.querySelector<HTMLElement>('[data-field-error]');
+    if (!message) return;
+    const block = message.closest<HTMLElement>('fieldset') ?? message.parentElement ?? message;
+    block.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    const control =
+      block.querySelector<HTMLElement>('input:not([disabled]):not([type="hidden"]), textarea:not([disabled])') ??
+      block.querySelector<HTMLElement>('select:not([disabled])');
+    control?.focus({ preventScroll: true });
+  }, [submitCount, reduce]);
 
   // m11 (etapa 12): Forward din browser oprit aici → aceeasi validare ca „Continua la sumar”
   const continueRequest = useConfiguratorStore((s) => s.continueRequest);
@@ -303,7 +324,7 @@ export function DetailsStep({
   }, [continueRequest]);
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-7" noValidate>
+    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-7" noValidate>
       <h2 className="font-serif text-2xl leading-[1.2] sm:text-3xl">{t('sectionGeneral')}</h2>
 
       {/* titlu generat automat — doar preview */}
@@ -440,7 +461,7 @@ export function DetailsStep({
       <div>
         <h3 className="heading-section mb-3.5">{t('sectionContact')}</h3>
         {contactsRootError && (
-          <p className="mb-2 text-sm text-crimson">{vmsg(contactsRootError)}</p>
+          <p data-field-error="" className="mb-2 text-sm text-crimson">{vmsg(contactsRootError)}</p>
         )}
         {/* items-start: eroarea de sub camp creste in jos, fara sa urce inputurile
             vecine (feedback PO F5, item 20) */}

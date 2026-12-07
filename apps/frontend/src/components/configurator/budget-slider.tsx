@@ -115,7 +115,7 @@ export function BudgetSlider({
       </label>
 
       {error && (
-        <p id="budget-error" role="alert" className="text-sm text-crimson">
+        <p id="budget-error" role="alert" data-field-error="" className="text-sm text-crimson">
           {error}
         </p>
       )}
