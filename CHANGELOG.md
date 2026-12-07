@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## Date generale: primul camp gresit e adus in fata — 2026-12-07
+- **Obiectiv**: PO a raportat ca formularul de cerere nu trece de „Date generale” spre sumar. Cauza, gasita de PO: bugetul nu era ales. Mesajul „Alege o sumă sau bifează «Prefer să nu spun»” aparea langa buget, sus, iar butonul „Spre verificare” e jos — deci dupa apasare pe ecran nu se schimba nimic si pasul parea blocat. Nu avea legatura cu contul.
+- **Pe scurt, pentru un om netehnic**:
+  - Dupa o apasare respinsa pe „Spre verificare”, pagina merge singura la primul camp gresit (de sus in jos), il aduce in mijlocul ecranului si pune cursorul pe el. Mesajul rosu se vede fara derulare.
+  - Merge pentru toate campurile pasului: buget, adresa, judet, oras, contact.
+  - Regula bugetului NU s-a schimbat (`docs/07` D-E3-1): formularul nu pune nicio suma din oficiu; estimarea ramane doar reper pe glisor.
+- **Fisiere**: `apps/frontend/src/components/configurator/details-step.tsx` (efect pe numarul de trimiteri; `shouldFocusError: false`, pentru ca focusul din React Hook Form muta doar campurile inregistrate cu ref, iar bugetul, adresa si telefonul nu au), `budget-slider.tsx` si `components/ui/field.tsx` (reperul `data-field-error` pe mesajul de eroare), `details-step.test.tsx` (un test nou). Fara schimbari pe server, in baza de date, in texte sau in pachetul comun.
+- **Teste** (2026-12-07): interfata — 1722 trecute (181 de fisiere), typecheck 0, lint 0 pe tot `src`. Serverul si pachetul comun nu au fisiere schimbate si nu au rulat.
+- **Verificat in browser** (2026-12-07, local, ca vizitator, cu un inlocuitor al serverului): inainte de reparatie, cu bugetul neales si restul completat, mesajul aparea la 309 px deasupra ecranului si ecranul ramanea neschimbat. Dupa reparatie, pe 1024 px si pe 375 px: mesajul bugetului ajunge in mijlocul ecranului, deasupra barei lipite de jos, iar glisorul are focusul; cu bugetul si contactul gresite deodata castiga bugetul (primul de pe pagina); dupa alegerea bugetului, a doua apasare duce la campul de contact.
+- **Ce NU s-a putut verifica**: pe serverul real (Docker era oprit, iar memoria nu ajungea langa Next dev) si cu o estimare afisata pe glisor; drumul cu „Inainte” din browser e acoperit doar de acelasi cod, nu de o proba separata. Testele Playwright nu au rulat.
+- **Checklist de acceptare**: [x] buget neales → mesajul e vizibil dupa apasare, pe calculator si pe telefon; [x] doua campuri gresite → primul de pe pagina; [x] a doua apasare respinsa aduce in fata urmatorul camp gresit; [x] cu toate campurile bune se trece la sumar (testul existent); [ ] verificare pe live dupa lansare.
+- **Rollback**: imaginea anterioara. Fara date de curatat.
+
 ## Termeni si conditii pentru clienti si pentru firme + cookie-uri — 2026-12-04
 - **Obiectiv**: PO a cerut pagina de termeni pentru clienti, cea pentru firme si lista cookie-urilor pe care site-ul le salveaza. Hotararile PO: `docs/07` D-E14-1 (banii nu se ramburseaza), D-E14-2 (anunt cu 15 zile inainte, trimis de PO), D-E14-3 (statistici si publicitate, doar cu acord).
 - **Pe scurt, pentru un om netehnic**:

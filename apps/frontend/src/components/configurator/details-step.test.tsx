@@ -191,6 +191,31 @@ describe('DetailsStep — the budget is chosen by the client (b11)', () => {
     expect(store().details.budgetEstimateRon).toBeUndefined();
   });
 
+  // PO 2026-12-07: butonul e jos, bugetul sus — mesajul aparea in afara ecranului si pasul parea blocat
+  it('a rejected "Continue to summary" brings the first wrong field on the page into view and focuses it', async () => {
+    // jsdom nu are scrollIntoView
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    const { onContinue } = mount();
+    // lipsesc si bugetul (sus), si contactul (jos): castiga primul de pe pagina, nu primul inregistrat
+    fireEvent.change(screen.getByLabelText('address'), { target: { value: 'Str. Lunga 1' } });
+    fireEvent.change(screen.getByRole('textbox', { name: en.Requests.field.county }), { target: { value: 'Cluj' } });
+    fireEvent.change(screen.getByRole('textbox', { name: en.Requests.field.city }), { target: { value: 'Cluj-Napoca' } });
+    await submit();
+    expect(scrolled).toEqual([slider().closest('fieldset')]);
+    expect(slider()).toHaveFocus();
+    // bugetul ales: a doua apasare respinsa duce la campul ramas gresit
+    fireEvent.click(undisclosed());
+    await submit();
+    const contact = screen.getByRole('textbox', { name: en.Requests.field.contactValue });
+    expect(scrolled).toHaveLength(2);
+    expect(scrolled[1]).toContainElement(contact);
+    expect(contact).toHaveFocus();
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
   it('an amount chosen on the slider lets the client continue; the band is derived only internally', async () => {
     hoisted.estimate = { data: { minRon: 24000, maxRon: 72000 } };
     const { onContinue } = mount();

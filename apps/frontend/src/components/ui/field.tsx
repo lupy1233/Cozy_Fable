@@ -38,7 +38,8 @@ export function Field({
       {label && <Label htmlFor={labelFor}>{label}</Label>}
       {content}
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
-      {error && <p className="text-xs text-crimson">{error}</p>}
+      {/* data-field-error: reperul dupa care un formular lung isi aduce in fata primul camp gresit */}
+      {error && <p data-field-error="" className="text-xs text-crimson">{error}</p>}
     </div>
   );
 }
