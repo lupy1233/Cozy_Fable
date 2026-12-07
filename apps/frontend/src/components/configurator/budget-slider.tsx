@@ -79,17 +79,22 @@ export function BudgetSlider({
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'budget-error' : below ? 'budget-below-note' : undefined}
         />
-        <div className="relative flex justify-between text-meta text-muted-foreground">
+        {/* Reperul estimarii sta la ~25% din scara (plafonul = 3 x minimul), adica aproape de
+            eticheta minimului. Pe telefon (rand de 246–340 px la ecrane de 320–414 px) cele doua
+            se suprapuneau, asa ca sub `sm` reperul are randul lui, sub capete; de la `sm` in sus
+            randul are peste 530 px si ramane pe o singura linie, ca inainte. Un singur element,
+            doar asezarea difera. */}
+        <div className="relative grid grid-cols-2 gap-y-0.5 text-meta text-muted-foreground sm:flex sm:justify-between">
           <span>{lei(minRon)}</span>
           {estimatePct !== null && estimatePct > 12 && estimatePct < 88 && (
             <span
-              className="absolute -translate-x-1/2 whitespace-nowrap font-medium text-foreground"
+              className="relative col-span-2 row-start-2 w-max -translate-x-1/2 whitespace-nowrap font-medium text-foreground sm:absolute"
               style={{ left: `${estimatePct}%` }}
             >
               {t('budgetEstimateMark', { amount: lei(estimate!.minRon) })}
             </span>
           )}
-          <span>{lei(maxRon)}</span>
+          <span className="justify-self-end">{lei(maxRon)}</span>
         </div>
       </div>
 
