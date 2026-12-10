@@ -937,7 +937,8 @@ Datele migrate pastreaza valorile de azi.
 1. **Copia.** Fisierele motorului se copiaza **neschimbate**, de la `dff43fe`, in `packages/pricing/src/legacy/`:
    - `motor.js`, `tipuri-corpuri.js`, `debitare.js`, `nesting.js`, `spec.js`, `rapid.js`, `schema-analiza.js`;
    - cu `allowJs` si o conversie ESM → CJS facuta de build, nu de mana;
-   - numele interne raman romanesti.
+   - numele interne raman romanesti;
+   - exceptie (D-OR-5, depozitul e public): randurile in care codul vechi scria numele unei firme, pe ale furnizorilor ei sau cifrele ei reale sunt schimbate. Sunt listate, cu sumele de control, in `packages/pricing/test/integrity.test.ts`.
 2. **Fatada.** `src/index.ts` expune API-ul in engleza, cu tipuri:
    - `priceCabinet`, `priceRoom`, `priceOffer`, `cutList`, `nest`;
    - `parseSeries`, `estimatePerMeter`, `specToOffer`;

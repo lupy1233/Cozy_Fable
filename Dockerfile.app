@@ -16,9 +16,11 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/backend/package.json apps/backend/
 COPY apps/frontend/package.json apps/frontend/
 COPY packages/shared/package.json packages/shared/
+COPY packages/pricing/package.json packages/pricing/
 RUN pnpm install --frozen-lockfile
 
 COPY packages/shared packages/shared
+COPY packages/pricing packages/pricing
 COPY apps/backend apps/backend
 COPY apps/frontend apps/frontend
 
@@ -68,6 +70,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
 
 RUN mkdir -p apps/frontend/public \
   && pnpm -F @marketplace/shared build \
+  && pnpm -F @marketplace/pricing build \
   && pnpm -F backend exec prisma generate \
   && pnpm -F backend build \
   && test -f apps/backend/dist/main.js \
@@ -86,6 +89,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/backend/package.json apps/backend/
 COPY apps/frontend/package.json apps/frontend/
 COPY packages/shared/package.json packages/shared/
+COPY packages/pricing/package.json packages/pricing/
 COPY apps/backend/prisma/schema.prisma apps/backend/prisma/schema.prisma
 RUN pnpm install --frozen-lockfile --prod --filter backend... \
   && pnpm -F backend exec prisma generate
@@ -117,6 +121,9 @@ COPY --from=build --chown=node:node /app/apps/backend/prisma/migrations /app/app
 COPY --from=proddeps --chown=node:node /app/packages/shared/node_modules /app/packages/shared/node_modules
 COPY --from=build --chown=node:node /app/packages/shared/package.json /app/packages/shared/package.json
 COPY --from=build --chown=node:node /app/packages/shared/dist /app/packages/shared/dist
+# OR-1: motorul de pret (fara dependinte de productie, deci fara node_modules propriu)
+COPY --from=build --chown=node:node /app/packages/pricing/package.json /app/packages/pricing/package.json
+COPY --from=build --chown=node:node /app/packages/pricing/dist /app/packages/pricing/dist
 # frontend standalone izolat sub /app/web (are node_modules propriu, minimal)
 COPY --from=build --chown=node:node /app/apps/frontend/.next/standalone /app/web
 COPY --from=build --chown=node:node /app/apps/frontend/.next/static /app/web/apps/frontend/.next/static
@@ -129,7 +136,7 @@ RUN cd /app/apps/backend \
   && test -f dist/main.js \
   && test -x node_modules/.bin/prisma \
   && test -f prisma/migrations/migration_lock.toml \
-  && node -e "require.resolve('prisma/package.json'); if (require('@marketplace/shared').PIECE3D_KINDS.length < 10 || !require('@prisma/client').Prisma.dmmf.datamodel.models.some(m => m.name === 'DomainEventOutbox')) process.exit(1)" \
+  && node -e "require.resolve('prisma/package.json'); if (require('@marketplace/shared').PIECE3D_KINDS.length < 10 || !require('@marketplace/pricing').CABINET_TYPES.buc_baza || !require('@prisma/client').Prisma.dmmf.datamodel.models.some(m => m.name === 'DomainEventOutbox')) process.exit(1)" \
   && test -z "$(ls /app/node_modules/.pnpm | grep -E '^(vitest|vite|jest|@nestjs\+cli|typescript-eslint|@typescript-eslint)@')"
 EXPOSE 3000
 CMD ["bash", "/app/start-combined.sh"]

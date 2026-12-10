@@ -8,9 +8,11 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/frontend/package.json apps/frontend/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --frozen-lockfile --filter frontend... --filter @marketplace/shared...
+COPY packages/pricing/package.json packages/pricing/
+RUN pnpm install --frozen-lockfile --filter frontend... --filter @marketplace/shared... --filter @marketplace/pricing...
 
 COPY packages/shared packages/shared
+COPY packages/pricing packages/pricing
 COPY apps/frontend apps/frontend
 
 # NEXT_PUBLIC_* se "coc" in bundle la build; BACKEND_INTERNAL_URL intra in rewrites.
@@ -55,6 +57,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
 # public/ e optional in Next; il garantam ca sa existe pentru COPY-ul din stagiul final
 RUN mkdir -p apps/frontend/public \
   && pnpm -F @marketplace/shared build \
+  && pnpm -F @marketplace/pricing build \
   && pnpm -F frontend build
 
 FROM node:20-bookworm-slim

@@ -54,6 +54,9 @@ jobs:
       - name: Build shared (tipurile comune, inaintea typecheck-ului FE/BE)
         run: pnpm build:shared
 
+      - name: Build pricing (motorul de pret, OR-1; il importa backendul si frontendul)
+        run: pnpm build:pricing
+
       - name: Typecheck (shared + backend + frontend)
         run: pnpm typecheck
 
@@ -62,11 +65,12 @@ jobs:
 
       # E-admin-platform-14: backend cu coverage + praguri per folder (billing/claims/requests,
       # jest.config.cjs); fara TEST_DATABASE_URL specurile de integrare se sar aici
-      - name: Teste (backend, frontend si shared)
+      - name: Teste (backend, frontend, shared si pricing)
         run: |
           pnpm -F backend test:cov
           pnpm -F frontend test
           pnpm -F @marketplace/shared test
+          pnpm -F @marketplace/pricing test
 
       - name: Raport coverage backend
         if: always()

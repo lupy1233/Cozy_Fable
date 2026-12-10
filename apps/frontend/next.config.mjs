@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  transpilePackages: ['@marketplace/shared'],
+  transpilePackages: ['@marketplace/shared', '@marketplace/pricing'],
   // Build self-contained pentru Docker (server.js + node_modules trasate)
   output: 'standalone',
   // monorepo pnpm: traseaza dependentele de la radacina workspace-ului

@@ -93,7 +93,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
    - `manoperaMod` (corp / operatii).
    - Se pastreaza si liniile de necesar `(id, cantitate)`, nu doar totalurile, pentru paritatea din OR-2.
 2. **Pachetul.**
-   - `src/legacy/` = copia neschimbata a fisierelor, cu `allowJs` si conversia ESM → CJS facuta de build;
+   - `src/legacy/` = copia neschimbata a fisierelor, cu `allowJs` si conversia ESM → CJS facuta de build (exceptie D-OR-5: randurile cu numele unei firme, ale furnizorilor ei sau cu cifrele ei reale, listate in testul de integritate);
    - `src/index.ts` = fatada: `priceCabinet`, `priceRoom`, `priceOffer`, `cutList`, `nest`, `parseSeries`, `estimatePerMeter`, `specToOffer`, plus tipurile.
 3. **Testele de aur** (vitest), cu tolerantele de azi:
    - galeria: 0,005;
@@ -125,7 +125,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - [ ] setul de aur extins, generat din motorul vechi, comis inainte de mutare
 - [ ] toate testele de aur trec cu tolerantele de azi
 - [ ] niciun test nu citeste date reale; `azi` e injectat
-- [ ] discountul negativ e refuzat de fatada; conventia peretelui are test; `src/legacy/` e identic cu sursa de la `dff43fe` (verificat cu o suma de control)
+- [ ] discountul negativ e refuzat de fatada; conventia peretelui are test; `src/legacy/` e identic cu sursa de la `dff43fe` (verificat cu o suma de control), in afara randurilor schimbate pentru D-OR-5
 - [ ] CI construieste pachetul; imaginea de productie il contine
 - [ ] fara preturi, adaosuri sau date de contact ale unei firme reale in depozit (D-OR-5)
 

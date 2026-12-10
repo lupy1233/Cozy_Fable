@@ -3607,18 +3607,25 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 
 **Decizie: **PO a ales pe 10.12.2026 varianta (b), „Prețuri anonimizate (Recommended)”:
 - **Preturile si adaosurile.** Fiecare pret de cost (placi, cant, feronerie, consumabile, MDF, blaturi, variante) si fiecare adaos, procent sau tarif al firmei din fotografia de catalog e inmultit cu un factor aleator, **diferit pe fiecare articol**. Factorii si samanta nu se pastreaza nicaieri (nici in depozit, nici in fisiere).
-- **Parametrii de lucru ai firmei** din fotografie (minutele pe operatii, orele de atelier pe zi, zilele de lucru, de aprovizionare, de valabilitate, pragul preturilor vechi) sunt si ei schimbati. Valorile implicite scrise in codul motorului se trateaza la copierea motorului in pachet (OR-1).
+- **Parametrii de lucru ai firmei** din fotografie (minutele pe operatii, orele de atelier pe zi, zilele de lucru, de aprovizionare, de valabilitate, pragul preturilor vechi) sunt si ei schimbati. Valorile implicite din cod pentru minute, ore si zile au ramas insa cele ale motorului vechi (vezi copia, mai jos), deci aceasta schimbare nu le ascunde.
 - **Furnizorii** devin generici („Furnizor A”, „Furnizor B”, „Furnizor C”, „Diverse”), iar distribuitorul iese si din numele produselor.
 - **Raman:** structura catalogului, id-urile, numele produselor cu marcile si codurile lor publice (de ex. Egger W980), TVA-ul legal, cursul BNR si dimensiunile tehnice.
 - **Spec-ul exemplu** avea in nota lui tariful orar real, un pret real si totalurile calculate pe catalogul real: nota e rescrisa fara sume.
 - **Fara date de contact**, nume de clienti sau note ale firmei in fixturi.
 - **Valorile de aur** se regenereaza din motorul vechi inghetat (`dff43fe`), pe fotografia anonimizata, la data fixa 2026-07-22, inainte de mutare.
+- **Copia motorului** (`packages/pricing/src/legacy/`, OR-1). Trei feluri de date ale firmei erau scrise in codul vechi si sunt schimbate, ca exceptii de la D-OR-3 punctul 1:
+  - id-ul schemei spec-ului (`SPEC_SCHEMA`, `spec.js`, randul 20) continea numele firmei: acum e `ofertare-rapida.furniture-spec`, la fel ca in spec-ul exemplu;
+  - valorile implicite si comentariile cu pretul frontului de sticla, procentul de montaj, pierderile la PAL si la cant si rapoartele tinta aveau cifrele reale (`motor.js`, 15 randuri; `debitare.js` si `nesting.js`, cate 1 rand). Acum sunt valorile din fotografia anonimizata, deci nu mai sunt calibrate;
+  - comentariile si promptul AI numeau furnizorii firmei (`motor.js`, 5 randuri; `schema-analiza.js`, 1 rand): acum vorbesc generic de furnizor.
+  - Minutele pe operatii, orele pe zi si zilele implicite raman cele ale motorului vechi: sunt calibrarea lui, ca orele pe tip din `tipuri-corpuri.js`.
+  - Restul copiei e identic cu `dff43fe`; randurile schimbate si sumele de control sunt in `packages/pricing/test/integrity.test.ts`.
 
 **Rationale: **Dovada de paritate ramane aceeasi: ambele motoare ruleaza pe aceeasi fotografie. Preturile reale ale unei firme nu ajung intr-un depozit public, iar un factor diferit pe fiecare articol face ca un singur pret cunoscut sa nu le dezvaluie pe celelalte.
 
 **Impact: **
 - Deblocheaza OR-1.
 - Fisierele: `packages/pricing/test/fixtures/*` si generatorul lor.
+- Spec-urile scrise de aplicatia veche poarta id-ul vechi al schemei, deci copia nu le mai valideaza. Daca OR-3 sau OR-5 au nevoie de ele, traducerea id-ului se face in fatada, nu in copie.
 
 ### D-OR-6. Forma datelor: roluri, retete, fronturi, manopera, versiuni inghetate (2026-12-10, coordonatorul; de confirmat de PO)
 

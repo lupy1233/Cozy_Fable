@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-1: motorul ca pachet comun, aceleasi preturi — 2026-12-10
+- **Obiectiv**: motorul de pret al aplicatiei vechi devine pachetul `@marketplace/pricing` (`docs/20` OR-1), cu API in engleza, teste de aur si fara date reale ale unei firme in depozit (D-OR-5, decisa de PO: fotografie anonimizata).
+- **Pe scurt, pentru un om netehnic**:
+  - Calculul de pret al uneltei vechi sta acum in platforma, ca piesa comuna pentru server si pentru site. Nu-l foloseste inca niciun ecran.
+  - Preturile ies identice cu cele ale aplicatiei vechi. Dovada: peste o mie de corpuri si 36 de oferte, calculate o data cu aplicatia veche si apoi cu pachetul.
+  - Catalogul din teste are preturile, adaosurile si procentele schimbate cu cate un factor aleator pe fiecare articol, ca depozitul public sa nu arate preturile reale ale unei firme. Furnizorii au nume generice („Furnizor A”…), iar spec-ul exemplu nu mai are sume.
+  - In codul vechi erau scrise cateva valori reale (pretul frontului de sticla, procentul de montaj, pierderile, rapoartele tinta), numele firmei si al furnizorilor ei. Le-am inlocuit; minutele de lucru au ramas, fiind calibrarea motorului.
+  - Un discount negativ nu mai trece: unealta veche il aduna la pret, desi scria ca il ignora.
+- **Fisiere**:
+  - `packages/pricing/` (nou):
+    - `src/legacy/`: cele 7 fisiere ale motorului de la `dff43fe` (vezi `README.md` din folder pentru randurile schimbate);
+    - `src/index.ts`: fatada `priceCabinet`, `priceRoom`, `priceOffer`, `cutList`, `nest`, `parseSeries`, `estimatePerMeter`, `specToOffer`, tipurile si `PricingInputError` (`TODAY_REQUIRED`, `NEGATIVE_DISCOUNT`, `INVALID_DISCOUNT`);
+    - `test/fixtures/`: fotografia de catalog anonimizata, spec-ul exemplu, `galerie.json`, `kitchen-L.quote.json`, `corpuri-extins.json` (1.032 de cazuri), `oferte-extins.json` (36 de cazuri) si generatorul lor;
+    - `test/`: `harness.mjs` (comun generatorului si testelor), testele de aur, calibrarile, fatada, integritatea.
+  - Build: `package.json` (`build:pricing`), `pnpm-lock.yaml` (doar pachetul nou), `Dockerfile.app`, `apps/backend/Dockerfile`, `apps/frontend/Dockerfile`, `.github/workflows/ci.yml`, `apps/frontend/next.config.mjs` (`transpilePackages`), `apps/frontend/vitest.config.mts`.
+  - Dependinta noua `@marketplace/pricing` in `apps/backend` si `apps/frontend`, cu cate un test de import (`apps/backend/src/test/pricing-package.spec.ts`, `apps/frontend/src/lib/pricing-package.test.ts`).
+  - `docs/07` (D-OR-5 decisa), `docs/19` §10.2–10.3 si `docs/20` (starea D-OR-5 si exceptia ei din copie).
+- **Teste**:
+  - `pnpm -F @marketplace/pricing test`: 4 fisiere, 28 de teste, toate trec. O proba cu valori stricate in fiecare fisier de aur a facut toate cele 4 teste de aur sa pice.
+  - testele de import: backend 2/2, frontend 2/2; suita completa a frontendului: 182 de fisiere, 1.724 de teste, toate trec;
+  - `pnpm typecheck` (shared, pricing, backend, frontend) si `pnpm lint`: trec;
+  - `pnpm install --frozen-lockfile` trece cu lockfile-ul nou;
+  - `docker build -f Dockerfile.app`: trece, iar verificarea din imagine incarca pachetul;
+  - proba containerului (`tools/smoke-production-container.mjs`, pe imaginea OR-1): porneste, sanatatea raspunde `ok` (baza de date, Redis, stocarea), backendul asculta doar pe loopback, fara dependinte de dezvoltare in imagine.
+- **Ce NU s-a putut verifica**:
+  - rularea CI pe GitHub (nimic nu e impins);
+  - suita completa a backendului in acest worktree: calea lui (`E:/Cozy Fable\.claude/…`) strica tiparul `testMatch` din jest, problema care exista dinainte; testul nou a rulat cu un tipar relativ;
+  - restul probei containerului: unealta se opreste la o verificare veche (asteapta 10 tipuri de piese 3D, `main` are 17), deci pasii de dupa ea nu au rulat. Separat, o imagine construita dintr-o copie de lucru Windows are `start-combined.sh` cu CRLF si nu porneste; am construit proba cu scriptul in LF (in CI si pe Railway, checkout-ul e LF).
+- **Checklist de acceptare** (`docs/20` OR-1):
+  - [x] setul de aur extins, generat din motorul vechi, comis inainte de mutare (commitul separat dinaintea pachetului)
+  - [x] toate testele de aur trec cu tolerantele de azi
+  - [x] niciun test nu citeste date reale; `azi` e injectat (fatada refuza un calcul fara data)
+  - [x] discountul negativ e refuzat de fatada; conventia peretelui are test; `src/legacy/` verificat cu sume de control fata de `dff43fe` (2 fisiere identice; 5 difera doar prin randurile listate, D-OR-5)
+  - [x] CI construieste pachetul (pas nou, nerulat pe GitHub); imaginea de productie il contine
+  - [x] fara preturi, adaosuri, furnizori sau date de contact ale unei firme reale in depozit (D-OR-5); raman in cod minutele pe operatii, orele pe zi si zilele implicite ale motorului vechi
+- **Rollback**: se revine la commitul dinaintea celor doua commituri OR-1. Nimic nu foloseste inca pachetul, iar migratii nu exista.
+
 ## Ofertare Rapida v3 — Sprint OR-0: pregatirea in platforma (doar documente) — 2026-12-10
 - **Obiectiv**: pregatirea mutarii uneltei de ofertare in Cozyhome (hotararile PO din 2026-12-10, `docs/07` D-OR-1), fara cod de produs:
   - harta partilor platformei de care se leaga unealta;
