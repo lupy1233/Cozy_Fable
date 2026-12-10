@@ -33,7 +33,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 
 | Sprint | Continut | Depinde de | Blocat de |
 |---|---|---|---|
-| OR-1 | Motorul ca pachet, aceleasi preturi | — | D-OR-5 (fotografia de catalog) |
+| OR-1 | Motorul ca pachet, aceleasi preturi | — | — (D-OR-5 decisa: fotografie anonimizata) |
 | OR-2 | Motorul v2: fronturi, roluri si retete, manopera A / B, `layoutCorp` | OR-1 | D-OR-6 confirmat |
 | OR-3 | Datele in platforma: catalog, reguli, proiecte, drepturi, migrare | D-OR-6; migrarea ofertelor: OR-2 | cursul: ramura BNR unita sau `eur_ron_rate` |
 | OR-4 | Spatiul de lucru al firmei | OR-2, OR-3 | — |
@@ -45,7 +45,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 
 **Schimbari fata de ordinea din PLAN-v3:**
 1. **OR-1 are o etapa noua, inainte de mutare.** Setul de aur se extinde din motorul vechi: azi acopera doar valorile implicite.
-2. **OR-1 nu porneste fara D-OR-5.** Depozitul e public, iar fotografia de catalog contine preturi reale.
+2. **OR-1 nu porneste fara D-OR-5.** Depozitul e public, iar fotografia de catalog contine preturi reale. PO a decis pe 2026-12-10: fotografie anonimizata (varianta b).
 3. **OR-3 depinde de cursul din platforma.** Cursul BNR exista doar pe o ramura necomisa; altfel se foloseste `eur_ron_rate`, introdus manual.
 4. **OR-3 poate merge in paralel cu OR-1 / OR-2 doar dupa ce PO confirma D-OR-6.** Migrarea ofertelor din OR-3 asteapta OR-2.
 5. **Importul din cerere: propus doar dupa preluare** (alegere de produs; inainte de preluare firma vede deja camerele, raspunsurile mascate si pozele — D-OR-11). OR-6 e marginit de regulile ofertei:
@@ -77,7 +77,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 
 **Presupuneri**
 - Copia se face de la `dff43fe`; aplicatia veche nu se schimba (D-OR-1).
-- Fotografia de catalog folosita in teste e cea aleasa in D-OR-5 (propunerea: anonimizata, cu valorile de aur regenerate din motorul vechi).
+- Fotografia de catalog folosita in teste e cea aleasa in D-OR-5: anonimizata, cu valorile de aur regenerate din motorul vechi.
 - Data testelor e fixa: `2026-07-22`.
 
 **Livrabile, in ordine**
@@ -129,7 +129,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - [ ] CI construieste pachetul; imaginea de productie il contine
 - [ ] fara preturi, adaosuri sau date de contact ale unei firme reale in depozit (D-OR-5)
 
-**DECIZIE NECESARA:** D-OR-5.
+**DECIZIE NECESARA:** niciuna (D-OR-5 decisa de PO pe 2026-12-10).
 
 ---
 

@@ -1,0 +1,830 @@
+{
+  "pal": [
+    {
+      "id": "pal_egger_w980",
+      "nume": "PAL Kronospan Alb Zăpadă 8685 PE 18mm",
+      "brand": "Kronospan",
+      "pretPlaca": 33.27,
+      "latime": 2800,
+      "inaltime": 2070,
+      "grosime": 18,
+      "furnizor": "Furnizor A",
+      "cod": "13913/0002",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "fibra": false
+    },
+    {
+      "id": "pal_egger_h1180",
+      "nume": "PAL Egger Stejar Halifax Natur H1180 ST37 18,6mm",
+      "brand": "Egger",
+      "pretPlaca": 121.65,
+      "latime": 2800,
+      "inaltime": 2070,
+      "grosime": 18,
+      "furnizor": "Furnizor A",
+      "cod": "13748/1180",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "fibra": true
+    },
+    {
+      "id": "pal_egger_u702",
+      "nume": "PAL Egger Gri Cașmir U702 ST9 18mm",
+      "brand": "Egger",
+      "pretPlaca": 68.02,
+      "latime": 2800,
+      "inaltime": 2070,
+      "grosime": 18,
+      "furnizor": "Furnizor A",
+      "cod": "13194/0702",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "fibra": false
+    },
+    {
+      "id": "pal_krono_w101",
+      "nume": "PAL Egger In Antracit F433 ST10 18mm",
+      "brand": "Egger",
+      "pretPlaca": 98.63,
+      "latime": 2800,
+      "inaltime": 2070,
+      "grosime": 18,
+      "furnizor": "Furnizor A",
+      "cod": "13195/0433",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "fibra": false
+    },
+    {
+      "id": "pal_krono_k003",
+      "nume": "PAL Kronospan Stejar Craft Auriu K003 PW 18mm",
+      "brand": "Kronospan",
+      "pretPlaca": 44.76,
+      "latime": 2800,
+      "inaltime": 2070,
+      "grosime": 18,
+      "furnizor": "Furnizor A",
+      "cod": "13514/0003",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "fibra": true
+    },
+    {
+      "id": "pal_krono_8681",
+      "nume": "PAL Kronospan Antracit 0164 PE 18mm",
+      "brand": "Kronospan",
+      "pretPlaca": 38.16,
+      "latime": 2800,
+      "inaltime": 2070,
+      "grosime": 18,
+      "furnizor": "Furnizor A",
+      "cod": "13772/0164",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "fibra": false
+    }
+  ],
+  "pfl": [
+    {
+      "id": "pfl_alb_3",
+      "nume": "HDF Lăcuit Kronospan Alb 0110 PE 2,5mm",
+      "brand": "Kronospan",
+      "pretPlaca": 10.8,
+      "latime": 2800,
+      "inaltime": 2070,
+      "grosime": 2.5,
+      "furnizor": "Furnizor A",
+      "cod": "04188/0007",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true
+    }
+  ],
+  "cant": [
+    {
+      "id": "cant_04",
+      "nume": "Cant ABS REHAU 22×0,4mm",
+      "pretMl": 0.103,
+      "furnizor": "Furnizor A",
+      "cod": "24981/0086",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "cant_2",
+      "nume": "Cant ABS REHAU 23×2mm fronturi",
+      "pretMl": 0.3977,
+      "furnizor": "Furnizor A",
+      "cod": "24973/0289",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true
+    }
+  ],
+  "feronerie": [
+    {
+      "id": "balama_amortizare",
+      "nume": "Balama Häfele Metalla M110 SM CLIP 105° cu amortizare (311.04.202)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 4.83,
+      "um": "buc",
+      "cod": "311.04.202",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "glisiera_bile",
+      "nume": "Glisiere sub sertar Häfele Matrix UM A30 Synchro, extragere totală, amortizare (pereche)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 55.62,
+      "um": "set",
+      "cod": "433.03.751",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "variante": [
+        {
+          "lungime": 300,
+          "cod": "433.03.751",
+          "pret": 35.36
+        },
+        {
+          "lungime": 350,
+          "cod": "433.03.752",
+          "pret": 27.36
+        },
+        {
+          "lungime": 400,
+          "cod": "433.03.753",
+          "pret": 55.7
+        },
+        {
+          "lungime": 450,
+          "cod": "433.03.754",
+          "pret": 40.44
+        },
+        {
+          "lungime": 500,
+          "cod": "433.03.755",
+          "pret": 37.58
+        },
+        {
+          "lungime": 550,
+          "cod": "433.03.756",
+          "pret": 51.38
+        }
+      ]
+    },
+    {
+      "id": "maner",
+      "nume": "Mâner bară oțel, cel mai ieftin model (preț atelier)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 15.15,
+      "um": "buc",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "picior_reglabil",
+      "nume": "Picior soclu Häfele AXILO 78, reglabil, 250 kg",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 2.54,
+      "um": "buc",
+      "cod": "637.76.354",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "variante": [
+        {
+          "lungime": 120,
+          "cod": "637.76.354",
+          "pret": 1.63
+        },
+        {
+          "lungime": 80,
+          "cod": "637.76.352",
+          "pret": 2.57
+        }
+      ]
+    },
+    {
+      "id": "suport_polita",
+      "nume": "Suport poliță Ø5 cu diblu și pin blocare Häfele (282.24.720)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 0.2659,
+      "um": "buc",
+      "cod": "282.24.720",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "bara_haine",
+      "nume": "Bară haine ovală 30×15 Häfele (801.10.222), 0,9 m pe compartiment + 2 suporți (803.33.725)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 17.31,
+      "um": "buc",
+      "cod": "801.10.222",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "agatator_suspendat",
+      "nume": "Colțar suspendare cu mască Häfele, alb (290.34.700), pereche",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 1.66,
+      "um": "set",
+      "cod": "290.34.700",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "balama_standard",
+      "nume": "Balama Häfele Metalla M110 SM CLIP 105° fără amortizare (311.04.216)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 2.4,
+      "um": "buc",
+      "cod": "311.04.216",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "push_opener",
+      "nume": "Mecanism Push to Open Häfele, tampon cauciuc, cursă 20 mm (356.02.501)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 6.65,
+      "um": "buc",
+      "cod": "356.02.501",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "tandembox",
+      "nume": "Sertar Häfele Matrix Box S35, laterală 16/84 mm, amortizare (set complet)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 98.21,
+      "um": "set",
+      "cod": "552.56.795",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "variante": [
+        {
+          "lungime": 270,
+          "cod": "552.56.790",
+          "pret": 77.67
+        },
+        {
+          "lungime": 300,
+          "cod": "552.56.791",
+          "pret": 47.61
+        },
+        {
+          "lungime": 350,
+          "cod": "552.56.792",
+          "pret": 89.66
+        },
+        {
+          "lungime": 400,
+          "cod": "552.56.793",
+          "pret": 45.08
+        },
+        {
+          "lungime": 450,
+          "cod": "552.56.794",
+          "pret": 40.65
+        },
+        {
+          "lungime": 500,
+          "cod": "552.56.795",
+          "pret": 59.78
+        },
+        {
+          "lungime": 550,
+          "cod": "552.56.796",
+          "pret": 92.2
+        }
+      ]
+    },
+    {
+      "id": "glisante_set",
+      "nume": "Sistem uși glisante Häfele Slido Classic 50 + șină (set 2 uși)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 324.38,
+      "um": "set",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "pistoane_clapeta",
+      "nume": "Set 2 telescoape gaz amortizate Häfele 100 N (373.82.303 × 2)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 14.41,
+      "um": "set",
+      "cod": "373.82.303",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "flacon_jolly",
+      "nume": "Coș Jolly Häfele Classic Premium, 2 niveluri, corp 150 mm (549.32.280)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 79.12,
+      "um": "buc",
+      "cod": "549.32.280",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "balama_unghi",
+      "nume": "Balama Häfele Metalla A 165°, aplicată (311.93.510)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 6.75,
+      "um": "buc",
+      "cod": "311.93.510",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "polita_rotativa",
+      "nume": "Carusel Häfele Classic Premium 3/4, 2 coșuri Ø695 mm (548.24.288)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 253.34,
+      "um": "buc",
+      "cod": "548.24.288",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "kit_led",
+      "nume": "Kit LED Häfele Loox5 per corp (profil + bandă + senzor + cotă driver)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 109.45,
+      "um": "buc",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "agatatoare_cuier",
+      "nume": "Cuier (preț atelier)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 27.41,
+      "um": "buc",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "led_banda",
+      "nume": "Bandă LED Häfele Loox5 Eco 24 V, 4,8 W/m (833.76.606), fără profil",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 19.75,
+      "um": "ml",
+      "cod": "833.76.606",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "led_driver",
+      "nume": "Driver Häfele Loox5 PLUS 24 V, 40 W, 4 ieșiri (833.75.935)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 72.14,
+      "um": "buc",
+      "cod": "833.75.935",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "led_intrerupator",
+      "nume": "Întrerupător cu senzor de ușă / variator Häfele Loox (833.89.334)",
+      "brand": "Häfele",
+      "furnizor": "Furnizor B",
+      "pret": 29.38,
+      "um": "buc",
+      "cod": "833.89.334",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "placuta_balama",
+      "nume": "Plăcuță de montaj Häfele Metalla 110 SM, cu excentric, D 0 mm (311.70.610)",
+      "pret": 0.6161,
+      "cod": "311.70.610",
+      "um": "buc",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "suport_picior",
+      "nume": "Suport picior AXILO 78, rotund Ø79 (637.76.344)",
+      "pret": 1.85,
+      "cod": "637.76.344",
+      "um": "buc",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "clips_plinta",
+      "nume": "Clips plintă AXILO 78, PAL/MDF (637.38.054)",
+      "pret": 1.13,
+      "cod": "637.38.054",
+      "um": "buc",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "adoor_role",
+      "nume": "Set role ÄDOOR EASY pentru 1 ușă, ≤ 50 kg, aplicat (401.30.104)",
+      "pret": 20.38,
+      "cod": "401.30.104",
+      "um": "set",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "adoor_amortizor",
+      "nume": "Amortizare Premium dublă ÄDOOR EASY/PLUS pentru 1 ușă (401.30.351)",
+      "pret": 130.45,
+      "cod": "401.30.351",
+      "um": "set",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "adoor_sina_sus",
+      "nume": "Șină dublă superioară ÄDOOR EASY/PLUS, aluminiu anodizat mat (944.07.600)",
+      "pret": 57,
+      "cod": "944.07.600",
+      "um": "ml",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "adoor_sina_jos",
+      "nume": "Șină dublă inferioară ÄDOOR EASY/PLUS, aluminiu anodizat mat (944.07.900)",
+      "pret": 15.15,
+      "cod": "944.07.900",
+      "um": "ml",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "adoor_profil_maner",
+      "nume": "Profil mâner ÄDOOR EASY U-18, argintiu mat, bară 2,7 m (944.07.509)",
+      "pret": 73.17,
+      "cod": "944.07.509",
+      "um": "bară",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    }
+  ],
+  "consumabile": [
+    {
+      "id": "surub_confirmat",
+      "nume": "Șurub confirmat 7×50 (euroșurub)",
+      "pret": 0.3245,
+      "um": "buc",
+      "furnizor": "Diverse",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "holzsurub_4x16",
+      "nume": "Holzșurub 4×16 (balamale/glisiere)",
+      "pret": 0.0972,
+      "um": "buc",
+      "furnizor": "Diverse",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "holzsurub_3x16",
+      "nume": "Holzșurub 3×16 (spate PFL)",
+      "pret": 0.0307,
+      "um": "buc",
+      "furnizor": "Diverse",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "diblu_lemn",
+      "nume": "Diblu lemn 8×30",
+      "pret": 0.0999,
+      "um": "buc",
+      "furnizor": "Diverse",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "capac_surub",
+      "nume": "Capac plastic șurub confirmat",
+      "pret": 0.0527,
+      "um": "buc",
+      "furnizor": "Diverse",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "plinta_pvc",
+      "nume": "Plintă 80 mm alte camere + clipsuri (estimare — verificați)",
+      "pret": 15.98,
+      "um": "ml",
+      "furnizor": "Furnizor B",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "decupaj_blat",
+      "nume": "Decupaj blat (chiuvetă / plită / sifon)",
+      "pret": 74.15,
+      "um": "buc",
+      "furnizor": "Diverse",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "imbinare_blat",
+      "nume": "Îmbinare blat: 3 conectori Häfele 150 mm (262.96.220)",
+      "pret": 6.9,
+      "um": "buc",
+      "furnizor": "Furnizor B",
+      "cod": "262.96.220",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "minifix_excentric",
+      "nume": "Camă Häfele Minifix 15 pentru PAL 18 mm (262.26.034, lichidare de stoc)",
+      "pret": 0.2872,
+      "um": "buc",
+      "furnizor": "Furnizor B",
+      "cod": "262.26.034",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "minifix_bolt",
+      "nume": "Bolț Minifix S 200, gaură Ø5, B 24 mm (262.27.670)",
+      "pret": 0.2225,
+      "um": "buc",
+      "furnizor": "Furnizor B",
+      "cod": "262.27.670",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "capac_minifix",
+      "nume": "Capac Minifix 15 alb (262.24.760)",
+      "pret": 0.0215,
+      "um": "buc",
+      "furnizor": "Furnizor B",
+      "cod": "262.24.760",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    },
+    {
+      "id": "plinta_pvc_120",
+      "nume": "Plintă PVC Häfele 120 mm, alb mat, bară 4 m (713.58.504)",
+      "pret": 20.77,
+      "cod": "713.58.504",
+      "um": "ml",
+      "furnizor": "Furnizor B",
+      "moneda": "RON",
+      "actualizat": "2026-09-14",
+      "activ": true
+    }
+  ],
+  "setari": {
+    "manoperaOra": 24.07,
+    "pierderiPal": 0.1397,
+    "adaos": 0.3442,
+    "tva": 0.21,
+    "pretFrontSticla": 482.92,
+    "montajProcent": 0.0683,
+    "pierderiCant": 0.132,
+    "cursEur": 5.2557,
+    "cursActualizat": "2026-09-11",
+    "zileVechime": 82,
+    "compartimentMax": 900,
+    "traverseSubBlat": true,
+    "inaltimePlinta": 80,
+    "latimeMaxUmplere": 150,
+    "blatPePlacaIntreaga": true,
+    "lungimeBlatImplicita": 4100,
+    "adaosPanouCapat": 20,
+    "kerf": 4,
+    "margineNesting": 10,
+    "restMinim": 250,
+    "adaosMateriale": 0.3509,
+    "adaosFeronerie": 0.4064,
+    "adaosManopera": 0.3418,
+    "rotunjire": 1,
+    "taxarePlaci": "procent",
+    "manoperaMod": "corp",
+    "opDebitareMin": 1.99,
+    "opCant04MinMl": 1.22,
+    "opCant2MinMl": 0.99,
+    "opGaurireMin": 2.62,
+    "opAsamblareMin": 55.04,
+    "opPanouMin": 20.29,
+    "opPolitaMin": 6.35,
+    "opUsaMin": 13.4,
+    "opSertarBileMin": 15.79,
+    "opSertarTandemboxMin": 22.48,
+    "opMedianMin": 22.77,
+    "opBlatMinMl": 16.54,
+    "opCapatMin": 19.2,
+    "opLedMin": 24.05,
+    "opBaraMin": 5.89,
+    "oreAtelierPeZi": 15,
+    "zileLucruMin": 4,
+    "zileAprovizionare": 6,
+    "zileValabilitate": 33,
+    "avansProcent": 63,
+    "opGlisanteMin": 44.95,
+    "opNisaMin": 14.07,
+    "opFlaconMin": 13.54,
+    "opCaruselMin": 10.83,
+    "opSticlaMin": 9.03,
+    "opImbinareMin": 26.74,
+    "opCornisaMinMl": 9.45,
+    "opCornisaFixMin": 13.74,
+    "opLedMinMl": 14.98,
+    "opLedFixMin": 26.22,
+    "opAgatatorMin": 3.77,
+    "manoperaMoneda": "EUR",
+    "inaltimePlintaBucatarie": 120,
+    "imbinare": "demontabil",
+    "opDemontabilMin": 0.4328,
+    "inaltimeSertarCuUsi": 200,
+    "plintaAlteCamere": "front",
+    "raportTintaPal": 1.92,
+    "raportTintaMdf": 1.58
+  },
+  "mdf": [
+    {
+      "id": "mdf_vopsit_mat",
+      "nume": "MDF vopsit mat (RAL la alegere) 18mm",
+      "pretM2": 674.91,
+      "grosime": 18,
+      "furnizor": "Furnizor C",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "mdf_vopsit_lucios",
+      "nume": "MDF vopsit lucios 18mm",
+      "pretM2": 721.68,
+      "grosime": 18,
+      "furnizor": "Furnizor C",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    },
+    {
+      "id": "mdf_frezat_vopsit",
+      "nume": "MDF frezat + vopsit (uși clasice) 18mm",
+      "pretM2": 509.78,
+      "grosime": 18,
+      "furnizor": "Furnizor C",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true
+    }
+  ],
+  "blaturi": [
+    {
+      "id": "blat_pal38",
+      "nume": "Blat Egger 38 mm, lățime 650, serie premium (ex. W1100 PM)",
+      "pretMl": 42,
+      "pretContrablatMl": 13.66,
+      "furnizor": "Furnizor A",
+      "cod": "50144/0011",
+      "moneda": "EUR",
+      "actualizat": "2026-09-16",
+      "activ": true,
+      "lungimePlaca": 4100
+    },
+    {
+      "id": "blat_hpl",
+      "nume": "Blat compact Egger 12 mm (HPL), 4100 × 650",
+      "pretMl": 47.45,
+      "pretContrablatMl": 19.86,
+      "furnizor": "Furnizor A",
+      "cod": "50346/2033",
+      "moneda": "EUR",
+      "actualizat": "2026-09-14",
+      "activ": true,
+      "lungimePlaca": 4100
+    },
+    {
+      "id": "blat_quartz",
+      "nume": "Blat quartz / piatră compozită",
+      "pretMl": 605.05,
+      "pretContrablatMl": 155.9,
+      "furnizor": "Furnizor A",
+      "cod": "",
+      "moneda": "RON",
+      "actualizat": "2026-07-21",
+      "activ": true,
+      "lungimePlaca": 0
+    },
+    {
+      "id": "blat_pal38_600",
+      "nume": "Blat Egger 38 mm, lățime 600, serie standard (ex. W1000 ST76, H3157 ST12)",
+      "pretMl": 14.2,
+      "pretContrablatMl": 13.66,
+      "moneda": "EUR",
+      "cod": "50255/1000",
+      "furnizor": "Furnizor A",
+      "lungimePlaca": 4100,
+      "actualizat": "2026-09-16",
+      "activ": true
+    }
+  ],
+  "sterse": []
+}

@@ -3541,7 +3541,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 - Documente noi: `docs/19-ofertare-rapida-v3-integrare.md` si `docs/20-ofertare-rapida-v3-sprinturi.md` (Sprinturile OR-1…OR-7).
 - Aplicatia veche ramane inghetata pana la mutarea primei firme (dupa OR-4 sau dupa OR-6), apoi se opreste.
 - D-OR-2, D-OR-3, D-OR-4, D-OR-6 si D-OR-7 sunt ale coordonatorului si raman de confirmat.
-- D-OR-5 si D-OR-8…D-OR-14 sunt DECIZII NECESARE. D-OR-5 blocheaza OR-1.
+- D-OR-8…D-OR-14 sunt DECIZII NECESARE. D-OR-5 a fost decisa de PO pe 2026-12-10 (varianta b), deci OR-1 nu mai e blocat.
 
 ### D-OR-2. Motorul sta in `packages/pricing` (`@marketplace/pricing`) (2026-12-10, coordonatorul; de confirmat de PO)
 
@@ -3603,16 +3603,22 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 
 **Impact: **OR-1 (extinderea si mutarea), OR-2 (paritatea pe linii); `docs/19` §10.3.
 
-### D-OR-5. Fotografia de catalog din teste: publicata, anonimizata sau privata? (2026-12-10; DECIZIE NECESARA PO)
+### D-OR-5. Fotografia de catalog din teste: anonimizata (2026-12-10, PO)
 
-**Decizie: **DECIZIE NECESARA. Fotografia de catalog (si valorile de aur calculate din ea) contine preturile de cost si adaosurile reale ale primei firme care foloseste unealta, iar depozitul Cozyhome e public. Variante:
-- **(a)** PO si firma accepta publicarea;
-- **(b)** o fotografie anonimizata (preturi inmultite cu un factor), cu valorile de aur regenerate din motorul vechi inghetat — **propunerea coordonatorului**;
-- **(c)** fixturi private, in afara depozitului (in CI ca secret), cu testele de aur sarite local.
+**Decizie: **PO a ales pe 10.12.2026 varianta (b), „Prețuri anonimizate (Recommended)”:
+- **Preturile si adaosurile.** Fiecare pret de cost (placi, cant, feronerie, consumabile, MDF, blaturi, variante) si fiecare adaos, procent sau tarif al firmei din fotografia de catalog e inmultit cu un factor aleator, **diferit pe fiecare articol**. Factorii si samanta nu se pastreaza nicaieri (nici in depozit, nici in fisiere).
+- **Parametrii de lucru ai firmei** din fotografie (minutele pe operatii, orele de atelier pe zi, zilele de lucru, de aprovizionare, de valabilitate, pragul preturilor vechi) sunt si ei schimbati. Valorile implicite scrise in codul motorului se trateaza la copierea motorului in pachet (OR-1).
+- **Furnizorii** devin generici („Furnizor A”, „Furnizor B”, „Furnizor C”, „Diverse”), iar distribuitorul iese si din numele produselor.
+- **Raman:** structura catalogului, id-urile, numele produselor cu marcile si codurile lor publice (de ex. Egger W980), TVA-ul legal, cursul BNR si dimensiunile tehnice.
+- **Spec-ul exemplu** avea in nota lui tariful orar real, un pret real si totalurile calculate pe catalogul real: nota e rescrisa fara sume.
+- **Fara date de contact**, nume de clienti sau note ale firmei in fixturi.
+- **Valorile de aur** se regenereaza din motorul vechi inghetat (`dff43fe`), pe fotografia anonimizata, la data fixa 2026-07-22, inainte de mutare.
 
-**Rationale: **Varianta (b) pastreaza dovada de paritate (ambele motoare ruleaza pe aceeasi fotografie), fara date reale publice.
+**Rationale: **Dovada de paritate ramane aceeasi: ambele motoare ruleaza pe aceeasi fotografie. Preturile reale ale unei firme nu ajung intr-un depozit public, iar un factor diferit pe fiecare articol face ca un singur pret cunoscut sa nu le dezvaluie pe celelalte.
 
-**Impact: **Blocheaza OR-1.
+**Impact: **
+- Deblocheaza OR-1.
+- Fisierele: `packages/pricing/test/fixtures/*` si generatorul lor.
 
 ### D-OR-6. Forma datelor: roluri, retete, fronturi, manopera, versiuni inghetate (2026-12-10, coordonatorul; de confirmat de PO)
 

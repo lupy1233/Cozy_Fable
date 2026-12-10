@@ -1,0 +1,230 @@
+{
+  "buc_baza": {
+    "total": 653.91,
+    "ore": 2.4077066666666664,
+    "ariePal": 1.995496,
+    "repere": 7
+  },
+  "buc_sertare": {
+    "total": 873.45,
+    "ore": 2.707706666666667,
+    "ariePal": 1.9453200000000002,
+    "repere": 8
+  },
+  "buc_chiuveta": {
+    "total": 785.94,
+    "ore": 2.3577066666666666,
+    "ariePal": 1.9961760000000002,
+    "repere": 6
+  },
+  "buc_colt": {
+    "total": 982.29,
+    "ore": 2.73656,
+    "ariePal": 3.313576,
+    "repere": 11
+  },
+  "buc_jolly": {
+    "total": 455.93,
+    "ore": 2.307706666666667,
+    "ariePal": 1.274168,
+    "repere": 7
+  },
+  "buc_suspendat": {
+    "total": 394.01,
+    "ore": 2.057706666666667,
+    "ariePal": 1.572752,
+    "repere": 6
+  },
+  "buc_suspendat_clapeta": {
+    "total": 252.39,
+    "ore": 1.2577066666666665,
+    "ariePal": 1.002736,
+    "repere": 5
+  },
+  "buc_coloana": {
+    "total": 792.48,
+    "ore": 3.844266666666666,
+    "ariePal": 5.171072,
+    "repere": 7
+  },
+  "buc_coloana_sertar": {
+    "total": 834.96,
+    "ore": 3.7942666666666667,
+    "ariePal": 4.951496,
+    "repere": 10
+  },
+  "buc_coloana_frigider": {
+    "total": 610.59,
+    "ore": 3.1654133333333334,
+    "ariePal": 3.556496,
+    "repere": 6
+  },
+  "buc_corp_cuptor": {
+    "total": 716.33,
+    "ore": 2.23656,
+    "ariePal": 1.7068360000000002,
+    "repere": 9
+  },
+  "buc_hota": {
+    "total": 230.81,
+    "ore": 1.1577066666666667,
+    "ariePal": 0.803536,
+    "repere": 5
+  },
+  "buc_front_masina_vase": {
+    "total": 106.55,
+    "ore": 0.55,
+    "ariePal": 0.439848,
+    "repere": 1
+  },
+  "buc_front_frigider": {
+    "total": 195.4,
+    "ore": 0.8999999999999999,
+    "ariePal": 1.059092,
+    "repere": 1
+  },
+  "dor_dulap": {
+    "total": 997.89,
+    "ore": 4.215413333333333,
+    "ariePal": 7.435332,
+    "repere": 7
+  },
+  "dor_dulap_glisant": {
+    "total": 2014.77,
+    "ore": 5.915413333333333,
+    "ariePal": 11.793688,
+    "repere": 7
+  },
+  "dor_supra": {
+    "total": 437.53,
+    "ore": 2.1865599999999996,
+    "ariePal": 2.391552,
+    "repere": 6
+  },
+  "dor_comoda": {
+    "total": 912.39,
+    "ore": 3.4577066666666667,
+    "ariePal": 3.431184,
+    "repere": 8
+  },
+  "dor_noptiera": {
+    "total": 388.82,
+    "ore": 1.9077066666666667,
+    "ariePal": 1.208592,
+    "repere": 9
+  },
+  "dre_modul_polite": {
+    "total": 508.02,
+    "ore": 2.4365599999999996,
+    "ariePal": 4.2894,
+    "repere": 5
+  },
+  "dre_modul_bara": {
+    "total": 637.93,
+    "ore": 2.9154133333333325,
+    "ariePal": 4.99062,
+    "repere": 6
+  },
+  "dre_modul_sertare": {
+    "total": 949.48,
+    "ore": 4.23656,
+    "ariePal": 4.998888000000001,
+    "repere": 9
+  },
+  "liv_comoda_tv": {
+    "total": 842.56,
+    "ore": 4.286560000000001,
+    "ariePal": 3.710684,
+    "repere": 14
+  },
+  "liv_biblioteca": {
+    "total": 668.02,
+    "ore": 3.28656,
+    "ariePal": 3.8207519999999997,
+    "repere": 6
+  },
+  "liv_vitrina": {
+    "total": 1299.22,
+    "ore": 3.7365600000000003,
+    "ariePal": 2.38884,
+    "repere": 6
+  },
+  "hol_cuier": {
+    "total": 299.02,
+    "ore": 0.8,
+    "ariePal": 1.62,
+    "repere": 1
+  },
+  "hol_pantofar": {
+    "total": 488.05,
+    "ore": 2.257706666666667,
+    "ariePal": 2.512592,
+    "repere": 6
+  },
+  "hol_dulap": {
+    "total": 677.42,
+    "ore": 3.0365599999999997,
+    "ariePal": 5.002336000000001,
+    "repere": 6
+  },
+  "bai_masca": {
+    "total": 461.62,
+    "ore": 1.9577066666666665,
+    "ariePal": 1.423712,
+    "repere": 5
+  },
+  "bai_coloana": {
+    "total": 419.67,
+    "ore": 2.08656,
+    "ariePal": 2.050356,
+    "repere": 6
+  },
+  "bai_masca_suspendata": {
+    "total": 573.35,
+    "ore": 2.257706666666667,
+    "ariePal": 1.7855519999999998,
+    "repere": 7
+  },
+  "bai_oglinda": {
+    "total": 597.26,
+    "ore": 2.4577066666666667,
+    "ariePal": 0.51456,
+    "repere": 6
+  },
+  "bir_birou": {
+    "total": 280.78,
+    "ore": 1.5577066666666666,
+    "ariePal": 2.1276,
+    "repere": 3
+  },
+  "bir_corp_sertare": {
+    "total": 639.82,
+    "ore": 2.8577066666666666,
+    "ariePal": 1.906048,
+    "repere": 8
+  },
+  "bir_etajera": {
+    "total": 264.72,
+    "ore": 1.4077066666666667,
+    "ariePal": 1.3862400000000001,
+    "repere": 5
+  },
+  "panou_capat": {
+    "total": 121.79,
+    "ore": 0.55,
+    "ariePal": 1.276,
+    "repere": 1
+  },
+  "panou_umplere": {
+    "total": 67.06,
+    "ore": 0.44999999999999996,
+    "ariePal": 0.132,
+    "repere": 1
+  },
+  "custom": {
+    "total": 443.12,
+    "ore": 2.1077066666666666,
+    "ariePal": 2.332072,
+    "repere": 6
+  }
+}

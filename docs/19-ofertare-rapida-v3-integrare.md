@@ -969,7 +969,7 @@ Datele migrate pastreaza valorile de azi.
   - placuta de balama se taxeaza doar daca e in catalog (faza8.test.js:170).
 - **Setul de aur acopera azi doar valorile implicite** (`corpDin(tip, {})`). OR-1 il extinde din motorul vechi, inainte de orice schimbare: optiuni, deschideri, imbinare, plinta, sertare, ÄDOOR, colt, inalt.
 - **Atentie:** `catalog.snapshot.json` **nu** e identic cu catalogul live (raportul vechi spunea ca e). Verificat cu `cmp`; valorile nu au fost afisate.
-- **Publicarea fotografiei de catalog = DECIZIE NECESARA** (D-OR-5).
+- **Fotografia de catalog: anonimizata** (D-OR-5, decisa de PO pe 2026-12-10, varianta b).
   - Fotografia contine preturile de cost si adaosurile reale ale unei firme, iar depozitul e public.
   - Propunerea: o fotografie **anonimizata** (preturi inmultite cu un factor), cu valorile de aur regenerate din motorul vechi inghetat. Dovada de paritate ramane aceeasi: ambele motoare ruleaza pe aceeasi fotografie.
 
