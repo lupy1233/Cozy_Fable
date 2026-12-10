@@ -1,0 +1,1028 @@
+# 19. Ofertare Rapida v3 in Cozyhome — documentul de integrare
+
+Data: 2026-12-10. Stare: **PROPUNERE** (Sprint OR-0, doar documente; niciun cod de produs, nicio migratie).
+Sprinturile OR-1…OR-7 sunt in `docs/20-ofertare-rapida-v3-sprinturi.md`. Deciziile sunt in `docs/07`, D-OR-1…D-OR-14.
+
+**Surse citite**
+- Codul Cozyhome la `a5cccc4` (ramura `claude/ofertare-sprint-0-c308fb`).
+- Aplicatia veche „Ofertare Rapida”, la commitul `dff43fe`, doar citita (e inghetata, D-OR-1):
+  - planul `PLAN-v3.md`;
+  - rapoartele `docs/v3-cercetare/01..06`;
+  - motorul `public/motor.js`, `tipuri-corpuri.js`, `debitare.js`, `nesting.js`, `spec.js`, `rapid.js`;
+  - testele de aur din `test/`.
+- **Nu** au fost citite: fisierul de configurare cu cheile AI al aplicatiei vechi si datele de productie ale aplicatiei vechi (sunt pe volumul ei de pe Railway).
+
+**Ce e final si ce nu**
+- Hotararile PO din 2026-12-10 sunt finale (D-OR-1).
+- Restul documentului e propunerea coordonatorului, marcata in `docs/07` „de confirmat de PO”.
+- Lipsurile care blocheaza sunt marcate **DECIZIE NECESARA**.
+
+Terminologie (`docs/glosar.md`):
+- „firma”, niciodata „atelier”;
+- „comanda” doar dupa acceptare;
+- in unealta, lucrul firmei se numeste **proiect de ofertare** (in cod `QuotingProject`), ca sa nu se confunde cu cererea clientului (`Request`) sau cu oferta trimisa (`Quote`).
+
+---
+
+## 0. Pe scurt
+
+1. **Motorul.**
+   - Motorul vechi devine pachetul `packages/pricing` (`@marketplace/pricing`): copiat neschimbat, cu un API public in engleza si cu tipuri.
+   - Testele de aur se muta cu el si trec la ban.
+2. **Doua module noi pe server:**
+   - `quoting`: proiecte, versiuni inghetate, calcul, documente, import din cerere, trimitere ca oferta, AI;
+   - `supplier-catalog`: catalogul comun, administrat din Admin, si catalogul firmei.
+3. **Drepturile.**
+   - Doua chei noi de abonament: `QUOTING_TOOL` (acces) si `AI_SKETCH_READS` (citiri AI pe luna, cu limita).
+   - Platforma nu verifica azi nicio limita si nu numara nimic: contorul si verificarea limitei sunt cod nou.
+4. **Legatura cu cererea.**
+   - Propunerea: firma importa o cerere intr-un proiect dupa ce a preluat-o (are un loc de preluare activ). E o alegere de produs, nu o regula de vizibilitate (§6.1).
+   - Oferta pleaca prin `QuotesService` (cu regulile lui), nu pe langa el.
+   - O oferta trimisa poarta un singur pret, campuri structurate, o descriere de cel mult 5000 de caractere si cel mult 5 fisiere. Nu are linii de pret.
+5. **Motorul v2 e definit ca date.**
+   - Lista de materiale de azi devine setul de retete „v1” al platformei. Cu el, preturile raman identice.
+   - Suruburile noi intra intr-un set „v2”, aplicat doar proiectelor noi.
+
+---
+
+## 1. Harta platformei (verificata in cod)
+
+### 1.1 Firme si roluri
+- **`Company`.** Campuri: `name`, `cui`, `regComNumber`, `isVatPayer`, `billingEmail`, adresa.
+- **`CompanyMember`.**
+  - `@@unique([userId])`: un utilizator apartine unei singure firme.
+  - Roluri: `OWNER`, `MANAGER`, `EMPLOYEE_TRUSTED`, `EMPLOYEE_MANAGED`.
+- **Permisiuni** (`packages/shared/src/company-permissions.ts`): `BILLING_MANAGE`, `MEMBERS_MANAGE`, `COMPANY_PROFILE_EDIT`, `CLAIMS_ASSIGN`, `CLAIMS_CREATE`.
+  - OWNER si MANAGER au toate permisiunile.
+  - TRUSTED are `CLAIMS_CREATE`.
+  - MANAGED nu are niciuna.
+- **`CompanyOfferFieldPermission(companyId, role, fieldKey, canEdit)`.** Spune ce camp al ofertei poate edita fiecare rol. `OfferFieldKey` = `PRICE`, `DELIVERY_TERM`, `DELIVERY_DATE`, `WARRANTY`, `DESCRIPTION`.
+
+### 1.2 Abonamente si drepturi
+- **Modelele.**
+  - `SubscriptionPlan`: `code`, `nameRo` / `nameEn`, `priceRon` Int, `includedCredits`, `marketplaceGatingDelayMin`, `isActive`.
+  - `SubscriptionPlanFeature(planId, featureKey, enabled, limitValue Int?)`.
+  - `Subscription(status, isTrial, startedAt, expiresAt)`.
+- **Cheile.** `packages/shared/src/plan-features.ts` are o singura cheie, `PLAN_FEATURE_KEYS = ['MARKETPLACE_ACCESS']`, plus `PLAN_FEATURE_DEFAULTS`. `resolvePlanFeatures` ignora cheile necunoscute.
+- **Serviciul `EntitlementsService`.**
+  - Abonamentul activ = `status ACTIVE` si `expiresAt > now`.
+  - `has()` verifica doar `enabled`: **`limitValue` nu e citit nicaieri**, iar consumul nu e numarat nicaieri.
+- **Garda.** `RequirePlanFeature(key)` + `PlanFeatureGuard` raspund 403 `PLAN_FEATURE_REQUIRED`, dar **nicio ruta de productie nu le foloseste**.
+- **Editorul de planuri din Admin.**
+  - Pe server, salvarea (`admin.service.ts:554`) parcurge `PLAN_FEATURE_KEYS`, deci accepta o cheie noua, cu `enabled` si `limit`.
+  - Interfata (`admin/settings/_components/plans-section.tsx`, `use-pending-ops.ts`) are campul `MARKETPLACE_ACCESS` scris de mana: cheile noi trebuie adaugate acolo (OR-3).
+- **Decizia deschisa** `docs/03:453` (E-admin-platform-58): grila de preturi, facturarea recurenta, planul gratuit si ce functii ale uneltei intra in fiecare plan.
+
+### 1.3 Plati
+- Stripe Checkout intr-o singura plata, care da 30 de zile (D-L0-1, D-L0-2).
+- Facturarea recurenta nu exista; e o decizie deschisa (`docs/03:453`, punctul 2).
+
+### 1.4 Oferte: ce poate purta o oferta trimisa
+**`Quote`**
+- `claimSlotId` e **obligatoriu**: oferta exista doar pe un loc de preluare, adica dupa ce firma a platit credite.
+- Alte campuri: `requestId`, `companyId`, `currency`, `status`, `acceptedVersionId`.
+
+**`QuoteVersion`**
+- Pretul: `price` Decimal(12,2), `designFee`, `designIncludes`, `currency` RON/EUR.
+- TVA-ul: `vatMode` (`VAT_INCLUDED` / `VAT_EXCLUDED` / `NOT_VAT_PAYER`) si `vatRatePercent`.
+- Termenul: `deliveryTermValue` + `deliveryTermUnit` (`WEEKS` / `WORKING_DAYS`), `deliveryDate`.
+- Garantia: `warrantyMonths`.
+- Ce include: `includesTransport`, `includesAssembly`.
+- Textul si valabilitatea: `description`, `validUntil`.
+- `QuoteVersionRoomPrice(quoteVersionId, requestRoomId, price)`: suma preturilor pe camere trebuie sa fie egala cu `price`.
+
+**Ce accepta DTO-ul** (`OfferFieldsDto`)
+- `price` intre 0,01 si 100.000.000;
+- `description` intre 1 si 5000 de caractere;
+- `validityDays` cel mult 365;
+- `attachmentIds` cel mult 5 (`MAX_ATTACHMENTS_PER_QUOTE`), cu `entity_type = 'QUOTE_VERSION'`;
+- `roomPrices` cel mult 50.
+
+**Regulile din `QuotesService`**
+- `createQuote`:
+  - rolul `EMPLOYEE_MANAGED` nu poate crea oferte;
+  - locul de preluare e al firmei si e `ACTIVE`;
+  - cererea primeste inca oferte;
+  - firma respecta permisiunile pe campuri.
+- O versiune noua apare doar asa:
+  - `revise`: exista o cerere de modificare a clientului in asteptare;
+  - `reoffer`: la expirare, si consuma un loc;
+  - `extra`: doar dupa 3 versiuni normale.
+- `MAX_QUOTE_VERSIONS = 3`.
+
+**PDF-ul ofertei**
+- PDF-ul e generat de platforma (`quote-pdf.service.ts`, puppeteer).
+- Cuprinde numele firmei, CUI-ul, nr. de la Registrul Comertului, adresa, pretul, taxa de proiectare, afisarea dubla RON/EUR si descrierea.
+
+**Concluzie: o oferta trimisa nu are linii de pret.** Detaliul pe camere si corpuri poate pleca doar in:
+- `roomPrices`;
+- descriere;
+- un PDF atasat.
+
+### 1.5 Cereri
+- **`Request`.**
+  - Campuri: buget, adresa, `configuratorState` Json.
+  - Relatii: `rooms`, `quotes`, `studioScenes` (`RequestStudioScene`: `name` + `data` Json, desenele din Studio 3D) si `versions` (`RequestVersion`: `version` + `snapshot` Json).
+- **`RequestRoom`.**
+  - `roomType` (`KITCHEN`, `DRESSING`, `LIVING`, `OFFICE`, `BEDROOM`, `BATHROOM`, `PIECES`, `HALLWAY`, `PANTRY`, `LAUNDRY`, `BALCONY` si 17 tipuri `PIECE_*`);
+  - `lengthM` / `widthM` / `heightM` Float (metri);
+  - `answers` Json, `flowVersion`, `needsDesignHelp`, `approxLengthM`.
+- **`RequestRoomItem`** (tabelul `request_items`): `name`, `material` (enum `Material`), `systems[]` (`ItemSystem`), `description`, `quantity`.
+- **`Attachment`** e generic: `entity_type` / `entity_id`, fara cheie straina.
+  - Cererile folosesc `entity_type = 'REQUEST'`.
+  - Starile: `PENDING_UPLOAD` / `PENDING_SCAN` / `SAFE` / `BLOCKED`.
+- **`answers.config3d` exista doar la piesele ghidate** (`PIECE_*`, `pieceConfig3dSchema(kind)`).
+- **Bucatariile** (flow-urile `kitchen.v4` / `v5`) nu au `config3d`. Dau:
+  - laturile A / B / C;
+  - inaltimea pana la tavan;
+  - corpurile suspendate;
+  - chiuveta, frigiderul, electrocasnicele;
+  - si articole cu materialul fronturilor pe zone: `frontMaterialBase`, `frontMaterialWall`, `frontMaterialIsland`, plus `openingSystemsBase`.
+  - Materialele pe zone se potrivesc direct cu zonele jos / sus ale motorului v2.
+
+### 1.6 Fisiere si cursul EUR
+- **Fisierele.**
+  - `StorageService` emite adrese presemnate. Pentru fisierele generate pe server are si `putObject` si `getObjectBytes`.
+  - `UploadsService.presign(entityType, entityId, input, maxCount)` e generic: 25 MB pe fisier, numarul maxim dat de apelant.
+- **Cursul EUR.** Pe aceasta ramura exista doar `system_settings.eur_ron_rate`, introdus manual (implicit 5,2).
+  - Modulul `exchange-rate` (cursul BNR zilnic, `eur_ron_rate_date`) e scris, dar **necomis**, pe ramura locala `claude/curs-bnr-admin-2026-12-10`.
+  - Pe acea ramura, `docs/07` are deja D-E15-1…3.
+
+### 1.7 Constructorul 3D `piece3d`: se poate refolosi pentru corpuri?
+- **Ce este.** Codul e in `packages/shared/src/questionnaire/piece3d/` (~4800 de linii).
+  - Configuratorul e pe coloane si zone, in metri.
+  - Constantele sunt fixe: `PANEL_T 0.018`, `FRONT_GAP 0.004`, `BACK_T 0.008`.
+  - `finish` e o paleta vizuala, nu un material din catalog.
+  - Tipurile de piese: dulap, biblioteca, comoda etc.
+  - Nu stie corpuri de bucatarie, colturi, blaturi sau asezarea pe pereti.
+- **Ce se refoloseste:**
+  - **contractul `Panel3d`** (`role`, `x/y/z`, `w/h/d`, `hinge`, `motion`);
+  - **primitivele de randare** din frontend: `createShowroomBatches(panels)`, `ShowroomBatches`, `ShowroomPanel`;
+  - **Studio 3D**, pentru camera (pereti, goluri, coliziuni).
+- **Ce nu se refoloseste:**
+  - `piece-canvas.tsx` primeste `(kind, config)` si cheama singur `buildPanels`;
+  - generatorul `buildPanels`.
+- **Ce trebuie adaugat:**
+  - primitivele primesc azi un singur `FinishSpec` pentru toate panourile. Motorul v2 are nevoie de un material pe panou: `materialId`, cu culoare, textura si luciu din catalog.
+- **Concluzie:** nu scriem un al doilea configurator de piese. Scriem un al doilea **generator** de `Panel3d` (`layoutCorp`, din motor), randat cu aceleasi primitive.
+
+### 1.8 Rute si limbi
+- **`/company` nu e panoul firmei.** E doar formularul de profil si inscriere (`app/[locale]/company/page.tsx`).
+- **Spatiul firmei** (`app-header.tsx`, `NAV_BY_ROLE.COMPANY_USER`): `/dashboard`, `/marketplace`, `/marketplace/claims`, `/marketplace/messages`, `/marketplace/wallet`, `/company`.
+- **Admin:** `/admin/{audit, calendar, companies, contact-detections, disputes, inspiration, jobs, payments, requests, settings, sizing, users, withdrawals}`.
+- **Limbile.** next-intl, cu `messages/ro.json` + `en.json` (40 de spatii de nume) si fusul orar `Europe/Bucharest`. Rutele stau sub `app/[locale]/`.
+
+### 1.9 Verificarea PLAN-v3 §1.2
+
+| Afirmatia din plan | Verdict | Ce e de fapt |
+|---|---|---|
+| `E:\Cozy Fable` este proiectul Cozyhome.ro | corect | `cozyhome.ro` ruleaza din acest depozit. |
+| Panoul firmei este `/company` | **gresit** | `/company` e doar profilul. Spatiul firmei e `/dashboard` + `/marketplace/*`. |
+| Plati Stripe (Checkout); facturarea recurenta nu e facuta, decizie deschisa | corect | O singura plata = 30 de zile; recurenta = `docs/03:453`, punctul 2. |
+| `SubscriptionPlanFeature.limit_value` e „un loc pregatit pentru limite” | **incomplet** | Coloana exista si se editeaza din Admin, dar nu o citeste nimeni. Nu exista contor de consum. |
+| `PlanFeatureGuard` in `entitlements` | corect, dar nefolosit | Garda exista; nicio ruta de productie nu o foloseste. |
+| „Intr-un test apare deja `AI_READS`” | **inselator** | Apare doar ca exemplu de cheie necunoscuta, care trebuie ignorata (`entitlements.service.spec.ts:101`, `plan-features.test.ts:16`). Nu e o functie pregatita. |
+| `Request` „cu configuratie 3D” | **partial** | `config3d` exista doar la piesele ghidate `PIECE_*`. Bucatariile au materiale pe zone, laturi si electrocasnice. Atasamentele sunt generice, fara cheie straina. |
+| `Quote` + `QuoteVersion` (oferta cu versiuni) | corect, cu limite | Cere un loc de preluare activ (credite platite), are cel mult 3 versiuni, iar o versiune noua apare doar la cerere de modificare, la expirare sau ca extra. Nu are linii de pret; PDF-ul e al platformei. |
+| Cursul BNR: modulul `exchange-rate` | **gresit pentru `main`** | Modulul exista doar necomis, pe o ramura locala. Pe `main` cursul e introdus manual. |
+| three 0.169, React Three Fiber 9, drei 10 | corect | |
+| RO + EN cu next-intl | corect | Fisiere unice `ro.json` / `en.json`. |
+| AI in backend: nimic | corect | Nicio biblioteca AI in dependintele backend-ului. |
+
+---
+
+## 2. Module noi
+
+### 2.1 Pachetul motorului: `packages/pricing` (`@marketplace/pricing`)
+- **Fara interfata si fara I/O.** Motorul vechi nu atinge `document`, `window` sau `localStorage` (verificat cu grep).
+- **Contine:**
+  - motorul de calcul;
+  - tipurile de corp;
+  - lista de debitare;
+  - planul de taiere;
+  - contractul FurnitureSpec;
+  - functiile de lucru rapid: serii, sabloane, estimare pe metru;
+  - in OR-2: retetele, rolurile si `layoutCorp`.
+- **Il folosesc** backend-ul (calculul de referinta la inghetare si trimitere) si frontend-ul (calculul pe loc in editor).
+- Detaliile sunt in §10.
+
+### 2.2 Backend: `apps/backend/src/modules/quoting`
+- **`QuotingProjectsService`:**
+  - proiecte (ciorna cu revizie si stergere logica);
+  - versiuni inghetate;
+  - numerotarea pe firma.
+- **`QuotingCalculationService`:**
+  - construieste catalogul rezolvat al firmei (§3.2);
+  - cheama `@marketplace/pricing`;
+  - scrie fotografia de pret (price snapshot).
+- **`QuotingImportService`:** importa din `Request` (§6).
+- **`QuotingSendService`:** trimite o versiune ca `Quote` / `QuoteVersion`, prin `QuotesService` (§7).
+- **`QuotingDocumentsService`:**
+  - oferta PDF pentru clientul din afara platformei;
+  - lista de debitare (CSV);
+  - planul de taiere;
+  - etichetele;
+  - necesarul pe furnizor.
+  - Fisierele se genereaza pe server, se urca prin `StorageService.putObject` si se descarca prin adresa presemnata (invarianta 3.4).
+- **`QuotingTemplatesService`:** sabloane de camera.
+- **`QuotingAiService`** (din OR-5): citirea schitei si propunerea din cerere, cu cheia platformei si cu limita din abonament.
+
+### 2.3 Backend: `apps/backend/src/modules/supplier-catalog`
+- **Admin:** articolele comune, rolurile si retetele implicite ale platformei; import si export.
+  - Cine actualizeaza preturile comune si cat de des = **DECIZIE NECESARA** (D-OR-10).
+  - Pana la decizie, regula din PLAN §4 („pretul firmei bate pretul de lista”) face ca preturile vechi din catalogul comun sa nu schimbe ofertele firmelor care si-au pus preturile lor.
+- **Firma:**
+  - bifeaza ce foloseste din catalogul comun;
+  - isi pune preturile si articolele proprii;
+  - alege articolul implicit pe fiecare rol;
+  - poate suprascrie retete;
+  - import si export.
+
+### 2.4 Module existente care se schimba
+- **`entitlements`:**
+  - cheile noi;
+  - `assertLimit` / `consume` cu contor lunar atomic (§3.11);
+  - `PlanFeatureGuard` pus pe rutele `quoting`.
+- **`quotes`:**
+  - fara schimbari de tabel;
+  - `QuotingSendService` cheama metodele existente;
+  - PDF-ul ofertei poate primi o sectiune „Detaliu pe camere” din versiunea inghetata (OR-6).
+- **`uploads`:** tipuri noi de entitate `QUOTING_PROJECT` si `CATALOG_ITEM` (§3.12).
+- **`packages/shared`:** cheile de abonament, permisiunile noi si codurile de eroare noi (§11).
+
+---
+
+## 3. Tabele noi (propunere)
+
+Reguli (`prisma-migration`):
+- nume `snake_case`;
+- banii in `NUMERIC`, niciodata `FLOAT`;
+- datele in `TIMESTAMPTZ`;
+- PII cu `deleted_at` + `anonymized_at`;
+- coloanele de tip fotografie se scriu o singura data;
+- index pe cheile straine folosite in filtre.
+
+Numele finale intra in `docs/04` in OR-3, nu acum. Forma datelor (roluri, retete, versiuni inghetate, legatura cu oferta) e propunerea D-OR-6.
+
+Enum-uri noi:
+- `catalog_item_group`: `SHEET`, `MDF_FINISHED`, `GLASS`, `EDGE_BAND`, `WORKTOP`, `HARDWARE`, `CONSUMABLE`, `SERVICE`;
+- `catalog_item_unit`: `SHEET`, `M2`, `ML`, `PIECE`, `SET`, `BAR`;
+- `catalog_price_status`: `LIST`, `ESTIMATED` (adica „de verificat”), `CONFIRMED`;
+- `quoting_project_status`: `DRAFT`, `SENT`, `ARCHIVED`;
+- `ai_usage_status`: `SUCCEEDED`, `FAILED`, `REFUSED_LIMIT`.
+
+### 3.1 `catalog_roles`: rolurile
+| coloana | tip | note |
+|---|---|---|
+| id | uuid | |
+| code | text | de ex. `HINGE`, `HINGE_PLATE`, `EURO_SCREW`, `HANDLE`, `M4_SCREW`, `DRAWER_BALL_SLIDE`, `LEG` (lista in §9.2) |
+| company_id | uuid null | NULL = rolul platformei; altfel, rol propriu al firmei |
+| group | `catalog_item_group` | |
+| name_ro, name_en | text | |
+| default_unit | `catalog_item_unit` | |
+| is_active | bool | |
+
+Unic pe `(company_id, code)`; `code` e unic si intre rolurile platformei.
+
+### 3.2 `supplier_catalog_items`: catalogul comun (scris doar de admin)
+| coloana | tip | note |
+|---|---|---|
+| id | uuid | |
+| role_code | text | rolul din `catalog_roles` |
+| group | `catalog_item_group` | |
+| supplier_name | text | de ex. Egger, Kronospan, Häfele, Blum |
+| supplier_code | text | codul furnizorului |
+| name_ro, name_en | text | |
+| unit | `catalog_item_unit` | |
+| list_price | NUMERIC(12,4) | pretul de lista |
+| currency | `QuoteCurrency` (RON/EUR) | |
+| attributes | jsonb | validat cu zod in `@marketplace/pricing`, pe grupa (vezi lista de sub tabel) |
+| color_hex | text null | culoarea decorului |
+| texture_attachment_id | uuid null | mostra; `attachments` cu tipul `CATALOG_ITEM` |
+| gloss | text null | `MATTE` / `SATIN` / `GLOSS` |
+| grain | text null | `NONE` / `LENGTH` / `WIDTH` |
+| price_status | `catalog_price_status` | |
+| price_updated_at | timestamptz | pentru avertizarea de pret vechi |
+| is_active | bool | |
+| created_at, updated_at | timestamptz | |
+
+Ce poate tine `attributes`, pe grupa:
+- placi: `widthMm`, `heightMm`, `thicknessMm`;
+- blaturi: `sheetLengthMm` (0 = se vinde la ml) si `backsplashPricePerMl`;
+- articole cu lungimi: `variants` = `[{lengthMm, code, price}]`.
+
+Unic pe `(supplier_name, supplier_code)` cand codul exista.
+
+### 3.3 `company_catalog_selections`: ce foloseste firma din catalogul comun
+| coloana | tip | note |
+|---|---|---|
+| company_id, supplier_item_id | uuid | unic pe pereche |
+| is_active | bool | |
+| price_override | NUMERIC(12,4) null | pretul firmei bate pretul de lista |
+| currency_override | RON/EUR null | |
+| variant_price_overrides | jsonb null | `[{lengthMm, price}]` |
+| price_status | `catalog_price_status` null | „de verificat” pana confirma firma |
+| price_updated_at | timestamptz null | |
+
+### 3.4 `company_catalog_items`: articolele proprii ale firmei
+- Aceleasi coloane ca la `supplier_catalog_items`, plus `company_id` si `archived_at`.
+- Nu se sterg fizic: ciornele le pot referi, iar versiunile au fotografia lor.
+
+### 3.5 `company_role_defaults`: articolul implicit pe rol
+| coloana | tip | note |
+|---|---|---|
+| company_id, role_code | | unic pe pereche |
+| supplier_item_id | uuid null | |
+| company_item_id | uuid null | CHECK: exact unul dintre cele doua e completat |
+
+Inlocuieste regulile „primul articol activ din lista” (§9.3).
+
+### 3.6 `quantity_recipes`: retetele (rol → componente)
+| coloana | tip | note |
+|---|---|---|
+| id | uuid | |
+| company_id | uuid null | NULL = reteta platformei; a firmei, cu acelasi `code`, o suprascrie |
+| code | text | de ex. `HINGE.standard`, `DRAWER.ball_slide`, `CABINET.joinery_minifix` |
+| applies_to | text | rolul sau elementul care declanseaza reteta (§9.4) |
+| recipe_set | text | `v1` = lista de materiale de azi; `v2` = cu suruburile noi |
+| lines | jsonb | `RecipeLine[]` (§9.4), validat cu zod |
+| schema_version | int | |
+| is_active | bool | |
+
+Unic pe `(company_id, code, recipe_set)`.
+
+### 3.7 `company_pricing_rules`: regulile firmei
+| coloana | tip | note |
+|---|---|---|
+| company_id | uuid | cheie primara |
+| simple | jsonb | pagina „Preturi si procente”, ≈ 10 cifre (§9.11) |
+| advanced | jsonb | regulile tehnice: grosimi, rosturi, joc, balamale pe inaltime, ore pe tip de corp |
+| labour | jsonb | manopera A si B, plus modul care intra in pret (§9.7–9.8) |
+| installation_transport | jsonb | §9.9 |
+| document | jsonb | prefixul numerotarii, valabilitatea, conditiile, avansul, antetul pentru documentele din afara platformei |
+| schema_version | int | |
+| updated_by_user_id | uuid | |
+| updated_at | timestamptz | |
+
+Procentele se pastreaza peste tot ca fractii (de ex. 0,25 pentru 25 %) si se afiseaza ca procente. Aplicatia veche le amesteca (§8.2).
+
+### 3.8 `quoting_projects`: proiectele de ofertare
+| coloana | tip | note |
+|---|---|---|
+| id | uuid | |
+| company_id | uuid | index |
+| number | text | de ex. `OF-YYYY-NNNN`; unic pe `(company_id, number)` |
+| legacy_number | text null | numarul din aplicatia veche |
+| title | text | |
+| status | `quoting_project_status` | |
+| request_id | uuid null | cererea din care a fost importat; index |
+| claim_slot_id | uuid null | locul de preluare folosit la import si trimitere |
+| source_request_version | int null | versiunea cererii la import (vezi lista de sub tabel) |
+| client_name, client_email, client_phone, client_address_text | text null | **doar** pentru clientii din afara platformei (PII) |
+| draft | jsonb | ciorna editabila (camere, corpuri, extra, ajustari, note); se salveaza automat |
+| draft_revision | int | blocare optimista: `If-Match` la salvare |
+| recipe_set | text | `v1` sau `v2` (§9.10) |
+| created_by_user_id | uuid | |
+| created_at, updated_at | timestamptz | |
+| deleted_at, anonymized_at | timestamptz null | invarianta 3.12 |
+
+Note:
+- `source_request_version` vine din `request_versions.version` si arata daca cererea s-a schimbat dupa import.
+- Pentru proiectele legate de o cerere, datele de contact ale clientului **nu se copiaza** (§6.3).
+
+### 3.9 `quoting_project_versions`: versiunile inghetate (nu se modifica)
+| coloana | tip | note |
+|---|---|---|
+| id | uuid | |
+| project_id | uuid | |
+| version_no | int | unic pe `(project_id, version_no)` |
+| data | jsonb | datele proiectului in momentul salvarii |
+| price_snapshot | jsonb | vezi lista de sub tabel |
+| result | jsonb | iesirea motorului: linii pe corp si camera, necesar, ore A si B, avertizari |
+| engine_version | text | versiunea pachetului `@marketplace/pricing` |
+| cost_total, products_total, net_total, vat_total, final_total | NUMERIC(12,2) | |
+| currency | RON/EUR | |
+| eur_ron_rate | NUMERIC(10,4) | |
+| eur_ron_rate_date | date null | |
+| labour_mode_priced | text | `A` / `B` |
+| created_by_user_id | uuid | |
+| created_at | timestamptz | |
+
+`price_snapshot` contine:
+- articolele folosite: id, nume, cod, pret efectiv, moneda, unitate, `price_status`;
+- regulile si retetele aplicate;
+- cursul si TVA-ul.
+
+Nicio coloana nu se actualizeaza dupa scriere (eventual un trigger `BEFORE UPDATE`, ca la `audit_logs`).
+
+### 3.10 `quoting_project_sends`: legatura cu oferta trimisa
+| coloana | tip | note |
+|---|---|---|
+| id | uuid | |
+| project_version_id | uuid | unic |
+| quote_id | uuid | |
+| quote_version_id | uuid | unic |
+| sent_by_user_id | uuid | |
+| sent_at | timestamptz | |
+
+Tabelele ofertelor (`quotes`, `quote_versions`) raman neschimbate.
+
+### 3.11 Numerotare, sabloane, consum
+- **`quoting_number_counters`** `(company_id, year, last_value)`, cu cheia primara `(company_id, year)`.
+  - Incrementul se face in tranzactie: `INSERT … ON CONFLICT DO UPDATE … RETURNING`.
+  - Prefixul vine din `company_pricing_rules.document`; implicit `OF-`, ca azi.
+- **`quoting_templates`**: `company_id`, `name`, `room_type`, `room_options` jsonb, `cabinets` jsonb (fara materiale, ca azi), `created_by_user_id`, `created_at`, `archived_at`. Cel mult 100 pe firma, ca azi.
+- **`company_feature_usage`** `(company_id, feature_key, period_start date, used_count int, updated_at)`, cu cheia primara `(company_id, feature_key, period_start)`.
+  - `period_start` = prima zi a lunii calendaristice, la ora Bucurestiului (invarianta 3.3).
+  - Consumul e atomic: `INSERT … ON CONFLICT DO UPDATE SET used_count = used_count + 1 WHERE company_feature_usage.used_count < :limit RETURNING used_count`.
+  - Fara rand intors → 403 `PLAN_LIMIT_REACHED`.
+  - Citirea se rezerva inainte de apelul AI. Daca furnizorul AI nu raspunde, citirea se restituie (decrement) si se scrie `ai_usage_events.status = FAILED`.
+- **`ai_usage_events`**:
+  - `company_id`, `user_id`, `feature_key`, `project_id` null, `request_id` null;
+  - `provider`, `model`, `status`, `input_tokens`, `output_tokens`, `duration_ms`, `created_at`.
+  - **Nu** se pastreaza textul trimis, imaginile sau raspunsul brut: doar id-urile atasamentelor.
+
+### 3.12 Atasamente
+- **`QUOTING_PROJECT`:** schite, poze si documentele generate ale proiectului. Maximul (de ex. 20) e de confirmat.
+- **`CATALOG_ITEM`:** mostrele de decor, urcate de admin sau de firma.
+- Cererea si atasamentele ei **nu se copiaza**; proiectul le refera dupa id (§6).
+
+---
+
+## 4. Chei noi de abonament si permisiuni
+
+### 4.1 Cheile
+| cheie | tip | implicit | verificare |
+|---|---|---|---|
+| `QUOTING_TOOL` | acces | `enabled: false` | `@RequirePlanFeature('QUOTING_TOOL')` pe toate rutele `/quoting/*` |
+| `AI_SKETCH_READS` | contorizat lunar | `enabled: false`, `limit: 0` | `EntitlementsService.consume(companyId, 'AI_SKETCH_READS')` inainte de fiecare citire AI |
+
+- **Regula pentru cheile contorizate:**
+  - `limit_value` e obligatoriu (≥ 0); NULL e refuzat la salvare in Admin;
+  - `enabled: false` sau `limit 0` = nicio citire.
+- **Ce plan include unealta si cate citiri pe luna** = **DECIZIE NECESARA** (D-OR-8, legata de E-admin-platform-58).
+- **Abonament expirat** = **DECIZIE NECESARA** (D-OR-12). Propunerea:
+  - proiectele raman vizibile si se pot exporta;
+  - editarea, versiunile noi, trimiterea si AI-ul se blocheaza.
+
+### 4.2 Permisiuni noi in firma (in `COMPANY_PERMISSIONS`)
+| permisiune | OWNER | MANAGER | TRUSTED | MANAGED |
+|---|---|---|---|---|
+| `QUOTING_USE` (proiecte, editor) | da | da | da | da |
+| `QUOTING_CATALOG_MANAGE` (catalog, reguli, retete) | da | da | nu | nu |
+| `QUOTING_COSTS_VIEW` (preturi de cost, adaosuri, marja) | da | da | de confirmat | nu |
+
+- Valorile implicite sunt de confirmat de PO (D-OR-7).
+- Trimiterea ca oferta urmeaza regulile existente: `EMPLOYEE_MANAGED` nu poate, plus `CompanyOfferFieldPermission`.
+- **Consecinta pentru `QUOTING_COSTS_VIEW`.**
+  - Calculul pe loc din browser are nevoie de preturile de cost.
+  - Cine nu are permisiunea primeste rezultatul calculat pe server (`POST /quoting/projects/:id/calculate`), cu preturile de vanzare, iar catalogul ajunge la el fara preturi de cost.
+
+---
+
+## 5. Rute
+
+### 5.1 Backend
+Toate rutele `/quoting/*` au:
+- `@Roles(COMPANY_USER)`;
+- `CompanyApprovedGuard`;
+- `PlanFeatureGuard('QUOTING_TOOL')`;
+- permisiunile din §4.2.
+
+| metoda si ruta | ce face | note |
+|---|---|---|
+| GET / POST `/quoting/projects` | lista / proiect nou | |
+| GET / PATCH / DELETE `/quoting/projects/:id` | citire / salvarea ciornei / stergere logica | PATCH cu `If-Match: <draft_revision>` → 409 `QUOTING_DRAFT_CONFLICT` |
+| POST `/quoting/projects/:id/calculate` | calculul ciornei pe server | pentru cine nu are `QUOTING_COSTS_VIEW` si pentru verificare |
+| POST `/quoting/projects/:id/versions` | ingheata o versiune | `Idempotency-Key` |
+| GET `/quoting/projects/:id/versions/:versionId` | versiunea inghetata | |
+| POST `/quoting/projects/:id/versions/:versionId/documents` | genereaza documentele: `offer_pdf`, `cut_list_csv`, `cutting_plan`, `labels`, `supplier_needs` | raspunde cu adrese presemnate (3.4) |
+| POST `/quoting/projects/from-request` | import din cerere `{claimSlotId}` | §6; `Idempotency-Key` |
+| GET `/quoting/projects/:id/send-options` | ce cale de trimitere e posibila: create / revise / reoffer / extra / niciuna | §7 |
+| POST `/quoting/projects/:id/versions/:versionId/send` | trimite ca oferta | `Idempotency-Key`; §7 |
+| GET `/quoting/catalog` | catalogul rezolvat al firmei | fara preturi de cost pentru cine nu are `QUOTING_COSTS_VIEW` |
+| GET `/quoting/catalog/supplier-items` | cautare in catalogul comun | |
+| PUT `/quoting/catalog/selections/:supplierItemId` | bifa si pretul firmei | `QUOTING_CATALOG_MANAGE` |
+| POST / PATCH / DELETE `/quoting/catalog/items[/:id]` | articolele proprii | arhivare, nu stergere |
+| PUT `/quoting/catalog/role-defaults/:roleCode` | articolul implicit pe rol | |
+| POST `/quoting/catalog/import`, GET `/quoting/catalog/export` | CSV / XLSX | fisierul trece prin incarcarea presemnata; `Idempotency-Key` la import |
+| GET / PUT `/quoting/rules` | regulile firmei | `@Audit('QUOTING_RULES_UPDATED')` |
+| GET `/quoting/recipes`, PUT / DELETE `/quoting/recipes/:code` | retetele; o suprascriere sau revenirea la reteta platformei | |
+| GET / POST / PATCH / DELETE `/quoting/templates[/:id]` | sabloanele | |
+| POST `/quoting/ai/sketch-reads` | citirea unei schite (OR-5) | `Idempotency-Key`; consuma `AI_SKETCH_READS` |
+| POST `/quoting/ai/request-proposals` | propunerea din cerere (OR-5) | idem |
+| GET `/quoting/usage` | consumul lunii si limita | |
+| `/admin/supplier-catalog/items`, `/roles`, `/recipes`, `/import` | catalogul comun (Admin) | `@Roles(ADMIN)`; `@Audit` pe schimbarile de pret |
+| GET `/admin/quoting/usage` | consumul AI pe firme | |
+
+Migrarea nu are ruta HTTP: e un script rulat de operator (§8).
+
+### 5.2 Frontend (sub `app/[locale]/`)
+- `/quoting`: lista proiectelor;
+- `/quoting/[projectId]`: spatiul de lucru (lista + panoul lateral);
+- `/quoting/catalog`;
+- `/quoting/rules`: „Preturi si procente” + „Avansat”;
+- `/quoting/templates`;
+- `/quoting/onboarding`: asistentul de pornire;
+- `/admin/supplier-catalog`.
+
+Meniul:
+- `NAV_BY_ROLE.COMPANY_USER` primeste „Ofertare”;
+- fara `QUOTING_TOOL`, pagina arata ce include planul, nu un 403 gol.
+
+Textele (RO + EN): spatii de nume noi `Quoting`, `QuotingCatalog`, `QuotingRules`, `QuotingTemplates`, `QuotingOnboarding`, `AdminSupplierCatalog`.
+
+---
+
+## 6. Legatura cu cererea clientului (import)
+
+### 6.1 Cand
+- **Ce vede firma azi, inainte de preluare.** Detaliul din marketplace (`marketplace.service.ts`, `detail`) arata deja:
+  - camerele, cu dimensiunile si raspunsurile;
+  - articolele;
+  - atasamentele, cu nume neutre;
+  - scenele din Studio 3D.
+  - Textele libere sunt mascate. Lipsesc contactele clientului si adresa exacta.
+  - Dupa preluare, fisa de lucru (`by-claim`) arata si textele nemascate.
+- **Propunerea:** importul se face doar cu un loc de preluare activ al firmei pe cerere (`claim_slots.status = ACTIVE`). E o alegere de produs, nu o regula de vizibilitate:
+  - oferta se poate trimite oricum doar dupa preluare;
+  - citirile AI din import costa.
+- **Importul sau estimarea inainte de preluare**, din aceleasi date mascate, e o optiune: **DECIZIE NECESARA** (D-OR-11). Nu e in sprinturi.
+
+### 6.2 Ce se copiaza
+| din cerere | in proiect |
+|---|---|
+| `RequestRoom.roomType` | tipul de camera: KITCHEN → bucatarie, BEDROOM → dormitor, DRESSING, LIVING, HALLWAY → hol, BATHROOM → baie, OFFICE → birou. PANTRY, LAUNDRY, BALCONY si PIECE_* → tipul cel mai apropiat, cu nota „de verificat” (tabelul exact in OR-5). |
+| `lengthM` / `widthM` / `heightM` | mm, intregi (× 1000, rotunjit) |
+| `answers` bucatarie | laturile A / B / C si inaltimea → lungimile peretilor; `frontMaterialBase` / `Wall` / `Island` → **categoria** frontului pe zona (PAL; MDF, MDF_INFOLIAT, MDF_VOPSIT, MDF_FURNIR → MDF, cu indiciul de finisaj; LEMN_MASIV, ALTUL → „nu e in catalog — alege”); chiuveta, frigiderul, electrocasnicele → propuneri de corpuri (OR-5) |
+| `RequestRoomItem` | note pe camera; `systems[]` (PUSH, MANER, GOLA, AVENTOS, GLISANTE, BUTON_PRESIUNE) → indicii pentru deschidere si maner |
+| `answers.config3d` (PIECE_*) | intrare pentru propunere (coloane, zone, dimensiuni), nu corpuri direct |
+| atasamentele `REQUEST` | **referinte** (id), afisate prin adrese presemnate; nu se copiaza fisierele |
+| `RequestStudioScene.data` | peretii si golurile camerei, pentru 3D (OR-7) |
+| `request_versions.version` | `quoting_projects.source_request_version` |
+
+Decorul exact nu vine niciodata din cerere: clientul alege o categorie, firma alege decorul din catalogul ei.
+
+### 6.3 Ce **nu** se copiaza
+- Numele, telefonul, e-mailul si adresa exacta ale clientului (invariantele de mascare; datele vin doar prin fluxul existent).
+- Textele libere ale clientului se copiaza exact cum i le arata platforma firmei in acel moment: mascate in marketplace, iar pe fisa de lucru, dupa preluare, cum le arata ea.
+
+### 6.4 Cand cererea se schimba dupa import
+- Proiectul arata „cererea s-a schimbat (v N → v M)”.
+- Firma poate reimporta camerele afectate; nimic nu se rescrie singur.
+
+---
+
+## 7. Trimiterea ca oferta (`Quote` / `QuoteVersion`)
+
+### 7.1 Conditii
+- Toate regulile `QuotesService` raman: loc de preluare activ al firmei, cerere deschisa, rol care nu e `EMPLOYEE_MANAGED`, permisiuni pe campuri, cel mult 3 versiuni.
+- Unealta **nu ocoleste** niciuna; `GET /send-options` spune ce cale e posibila:
+  - fara oferta → `createQuote`;
+  - cu o cerere de modificare a clientului in asteptare → `revise`;
+  - oferta expirata → `reoffer` (consuma un loc);
+  - dupa 3 versiuni → `extra`;
+  - altfel: nu se poate trimite acum.
+
+### 7.2 Ce campuri se completeaza
+| camp `QuoteVersion` | din versiunea inghetata |
+|---|---|
+| `price` | firma platitoare de TVA: `final_total` cu `VAT_INCLUDED` (sau `net_total` cu `VAT_EXCLUDED`, la alegere); firma neplatitoare: `net_total` cu `NOT_VAT_PAYER` |
+| `vatRatePercent` | TVA-ul din reguli. **Motorul foloseste TVA 0 cand `Company.isVatPayer = false`**, ca pretul sa nu contina TVA facturat de o firma neplatitoare. |
+| `currency` | RON implicit; EUR → conversie cu cursul inghetat in versiune |
+| `roomPrices` | doar daca **fiecare** camera din proiect e legata de o camera a cererii: impartire proportionala cu subtotalurile pe camere, rotunjita la ban, restul la camera cea mai mare. Altfel, `roomPrices` lipseste. |
+| `deliveryTermValue` / `Unit` | zilele de lucru din manopera A (echipa) + zilele de aprovizionare → `WORKING_DAYS`; editabil |
+| `warrantyMonths` | din regulile documentului |
+| `includesTransport` / `includesAssembly` | adevarat daca linia de transport / montaj > 0 |
+| `validityDays` | din reguli (≤ 365) |
+| `description` | rezumat pe camere si corpuri, generat si editabil (≤ 5000 de caractere), fara suruburi (PLAN §4) |
+| `attachmentIds` (≤ 5) | PDF-ul „Detaliu oferta” din versiune, in formatul platformei; optional imagini 3D (D-OR-9) |
+
+**Fara date de contact ale firmei** in descriere si in fisiere:
+- regula `docs/03` e1-1 / D-E5-6 spune ca datele firmei ajung la client doar dupa acceptare;
+- antetul firmei (telefon, e-mail) e folosit doar pe documentele pentru clientii din afara platformei.
+
+### 7.3 Dupa trimitere
+- Se scrie `quoting_project_sends`; proiectul trece in `SENT`.
+- Evenimentele existente ale ofertelor (prin `EventBusService`) raman singura sursa de notificari.
+- Pretul trimis ramane inghetat: versiunea nu se mai schimba.
+
+### 7.4 Ce vede clientul
+- Pretul, campurile, descrierea si PDF-ul atasat.
+- Daca vede si 3D-ul sau doar imagini = **DECIZIE NECESARA** (D-OR-9).
+
+---
+
+## 8. Migrarea primei firme (din aplicatia veche)
+
+### 8.1 Sursa
+- **Exportul prin API-ul aplicatiei vechi**, cat inca ruleaza: `GET /api/materiale`, `/api/sabloane`, `/api/oferte` (+ `/api/oferte/:id`) si `/api/setari` pentru blocul `firma`. Serverul vechi nu intoarce niciodata cheile AI.
+- Sau: o copie a volumului de productie facuta de PO.
+- Datele locale din depozitul vechi **nu** sunt reprezentative: sunt mult mai putine oferte decat arata contorul, iar cele existente nu au corpuri.
+- Fisierul de configurare cu cheile AI nu se citeste si nu se copiaza.
+
+### 8.2 Pasii (scriptul `apps/backend/prisma/import-ofertare-rapida.ts`)
+- **Cum ruleaza:** cu `--dry-run` (raport, fara scriere) si idempotent (cheia = id-ul vechi).
+1. **Catalogul.**
+   - Fiecare articol din `materiale.json` se potriveste cu `supplier_catalog_items` dupa `(furnizor, cod)` → `company_catalog_selections`, cu pretul firmei ca `price_override`.
+   - Fara potrivire → `company_catalog_items`.
+   - Variantele (`glisiera_bile`, `tandembox`, `picior_reglabil`) → `attributes.variants` / `variant_price_overrides`.
+   - `pretFrontSticla` → un articol `GLASS` per m², cu acelasi pret.
+2. **Rolurile.**
+   - Cele ≈ 35 de id-uri scrise in cod → `company_role_defaults`, pe rolul lor (tabelul din §9.2).
+   - Regulile „primul activ” (PFL pentru spate si fund de sertar, PAL pentru corp si front, blat) → valori implicite explicite, egale cu primul articol activ de azi.
+3. **Regulile** (`setari`, 65 de chei) → `company_pricing_rules`, cu conversiile de unitati:
+   - procentele scrise ca numere intregi (`avansProcent`, procentul de montaj din oferta) → N / 100;
+   - `manoperaOra` in EUR → tarif in EUR pastrat ca moneda, convertit la calcul;
+   - `oreAtelierPeZi` → o echipa implicita cu acelasi total de ore pe zi (oameni × ore pe zi = valoarea veche, eficienta 1);
+   - minutele `op*` → activitati (§9.7).
+   - Cheile moarte (`lungimeBlatImplicita`, `firma.valabilitate`) se raporteaza, nu se migreaza tacut.
+4. **Sabloanele** (`sabloane.json`, azi gol) → `quoting_templates`.
+5. **Ofertele.**
+   - Fiecare oferta → `quoting_projects` (`legacy_number` = `OF-YYYY-NNNN`, `recipe_set = v1`) + o versiune.
+   - Versiunea are `price_snapshot` cu catalogul exportat si `result` recalculat.
+   - **Acceptarea:** pentru fiecare oferta, totalurile din motorul nou, cu datele migrate, sunt egale la ban cu totalurile motorului vechi (copia inghetata din `packages/pricing/legacy`), cu catalogul exportat.
+   - Diferentele asteptate (reparatia bifei „Activ”) se listeaza pe oferta in raport.
+6. **Blocul `firma`.**
+   - `nume` si `cui` se compara cu `Company`, nu se suprascriu.
+   - Sloganul, telefonul, e-mailul, adresa si conditiile → `company_pricing_rules.document`, doar pentru documentele din afara platformei.
+7. **Contorul** (`an`, `ultimul`) → `quoting_number_counters`, ca numerotarea sa continue.
+
+### 8.3 Cine si cand
+- Scriptul il ruleaza operatorul (PO) pe productie, dupa OR-3 si dupa ce firma si-a facut contul de firma.
+- Aplicatia veche ramane inghetata si se opreste dupa ce oamenii lucreaza doar in platforma (PLAN, „Dupa Sprint 4 (sau dupa 6)”).
+- Niciun pret, adaos sau date de contact ale firmei nu intra in fisierele din depozit: depozitul e public.
+
+---
+
+## 9. Forma datelor pentru motorul v2
+
+### 9.1 Principiul: lista de azi devine date, cu preturi identice
+- Lista de materiale de azi (cod imperativ, id-uri fixe, cantitati constante) se rescrie ca **setul de retete `v1` al platformei**, cu exact aceleasi cantitati, rotunjiri si comportamente la lipsa.
+- **Testul de paritate** (OR-2) compara, pe fiecare corp din setul de aur extins (OR-1), liniile `(articol, cantitate, pret unitar, valoare)` dintre motorul vechi si motorul v2 cu `recipe_set = v1`.
+- Orice diferenta opreste sprintul.
+- Forma de mai jos e propunerea D-OR-6. Tabelele de catalog din OR-3 depind de ea, deci trebuie confirmata inainte ca OR-3 sa inceapa in paralel cu OR-1 / OR-2.
+
+### 9.2 Rolurile
+Fiecare articol are un rol. Rolurile platformei, cu sursa lor de azi (`motor.js`):
+
+| rol (cod) | id-ul de azi | regula de azi | la lipsa |
+|---|---|---|---|
+| `HINGE` | `balama_amortizare` | balamale pe usa dupa inaltime: ≤ 900 → 2, ≤ 1500 → 3, ≤ 2000 → 4, altfel 5 (motor.js:237) | WARN |
+| `HINGE_PUSH`, `PUSH_OPENER` | `balama_standard`, `push_opener` | cand deschiderea e „push” | WARN |
+| `HINGE_CORNER` | `balama_unghi` | corp de colt | WARN |
+| `HINGE_PLATE` | `placuta_balama` | una pe balama, pentru orice id `balama_*` | SKIP |
+| `DRAWER_BALL_SLIDE` | `glisiera_bile` | varianta dupa lungime (`LUNGIMI_GLISIERE`) | WARN; pretul de baza daca lipseste varianta |
+| `DRAWER_BOX_SYSTEM` | `tandembox` | varianta dupa lungime (`LUNGIMI_TANDEMBOX`) | WARN |
+| `HANDLE` | `maner` | unul pe usa sau pe sertar | WARN |
+| `LEG` | `picior_reglabil` | 4, sau 6 daca latimea > 1000 sau la colt; varianta = inaltimea plintei (80 / 120) | WARN |
+| `LEG_SUPPORT`, `PLINTH_CLIP` | `suport_picior`, `clips_plinta` | un suport pe picior; clipsuri = picioare / 2 | SKIP |
+| `SHELF_SUPPORT` | `suport_polita` | 4 pe polita pe compartiment, 8 la colt | WARN |
+| `HANGING_RAIL`, `WALL_HANGER`, `COAT_HOOK` | `bara_haine`, `agatator_suspendat`, `agatatoare_cuier` | | WARN |
+| `SLIDING_DOOR_SET` | `glisante_set` | rezerva cand lipsesc articolele ÄDOOR | WARN |
+| `SLIDING_ROLLER`, `SLIDING_TRACK_TOP`, `SLIDING_TRACK_BOTTOM` | `adoor_role`, `adoor_sina_sus`, `adoor_sina_jos` | toate trei sau niciunul (grup) | SKIP (grup) |
+| `SLIDING_DAMPER`, `SLIDING_HANDLE_PROFILE` | `adoor_amortizor`, `adoor_profil_maner` | | SKIP |
+| `LIFT_PISTON`, `BOTTLE_PULLOUT`, `CAROUSEL`, `LED_KIT` | `pistoane_clapeta`, `flacon_jolly`, `polita_rotativa`, `kit_led` | | WARN |
+| `LED_STRIP`, `LED_DRIVER`, `LED_SWITCH` | `led_banda`, `led_driver`, `led_intrerupator` | elemente de camera | WARN |
+| `EDGE_BAND_THIN`, `EDGE_BAND_THICK` | `cant_04`, `cant_2` | grosimea e scrisa in cod | ZERO |
+| `CONNECTOR_CONFIRMAT`, `CONNECTOR_CAP` | `surub_confirmat`, `capac_surub` | dupa `imbinare = confirmat`; 8 (+ 4 daca H > 1500) | WARN |
+| `CONNECTOR_MINIFIX_CAM`, `CONNECTOR_MINIFIX_BOLT`, `CONNECTOR_MINIFIX_CAP` | `minifix_excentric`, `minifix_bolt`, `capac_minifix` | dupa `imbinare = demontabil` | WARN |
+| `WOOD_SCREW_4X16` | `holzsurub_4x16` | 4 pe balama, 8 pe set de glisiere, 6 pe tandembox, plus alte locuri (motor.js:282, 295, 340, 367, 437, 586, 594) | WARN |
+| `WOOD_SCREW_3X16` | `holzsurub_3x16` | unul la fiecare 150 mm din perimetrul spatelui | WARN |
+| `WOOD_DOWEL` | `diblu_lemn` | 4 sau 6 pe corp | WARN |
+| `PLINTH_PVC` | `plinta_pvc_${h}`, altfel `plinta_pvc` | varianta dupa inaltime, cu rezerva | WARN |
+| `WORKTOP_CUTOUT`, `WORKTOP_JOINT` | `decupaj_blat`, `imbinare_blat` | | WARN |
+| `CARCASS_SHEET`, `FRONT_MATERIAL`, `BACK_PANEL`, `DRAWER_BOTTOM`, `WORKTOP` | primul PAL / PFL / blat activ | pozitia in lista | FALLBACK |
+
+**Comportamentul la lipsa** e camp de date (`missingPolicy`):
+- `WARN_EXCLUDE`: avertizare, linia nu intra in pret;
+- `SKIP`: sarit in tacere;
+- `ZERO_PRICE`: pret 0, cu avertizare;
+- `FALLBACK_FIRST_ACTIVE`: primul articol activ, cu avertizare.
+
+**Rolurile noi din v2** (absente azi), toate in setul `v2`:
+- `EURO_SCREW` (6,3 × 13);
+- `M4_SCREW` (manere);
+- `LEG_SUPPORT_SCREW`;
+- `WALL_HANGING_RAIL`, `WALL_PLUG`, `WALL_SCREW`;
+- `ANTI_TIP_BRACKET`;
+- `CABINET_CONNECTOR` (intre corpuri);
+- `PLINTH_END_CAP`, `PLINTH_CORNER`, `PLINTH_SEAL`;
+- `WORKTOP_END_CAP`, `WORKTOP_JOINT_PROFILE`, `SILICONE`;
+- `DOOR_BUMPER`;
+- `GLUE`;
+- `PACKAGING`.
+
+Cantitatile exacte de azi nu se rescriu in acest document: se copiaza din `motor.js` in OR-2, iar testul de paritate le dovedeste.
+
+### 9.3 Articolul implicit pe rol si suprascrierile pe corp
+**Rezolvarea unui rol la un articol** (primul gasit castiga):
+1. suprascrierea pe front sau componenta (doar materialele, §9.6);
+2. suprascrierea pe corp;
+3. valoarea implicita pe camera;
+4. valoarea implicita pe proiect;
+5. `company_role_defaults`;
+6. regula de lipsa a liniei.
+
+**Suprascrierile pe corp** (campuri noi pe corp, toate optionale):
+- `handleItemId`;
+- `hingeItemId`;
+- `drawerSystem`: `BALL_SLIDE` / `BOX_SYSTEM`, plus `drawerSystemItemId`;
+- `legItemId`.
+
+Corpurile fara aceste campuri se comporta ca azi.
+
+### 9.4 Retetele
+```ts
+type Driver =
+  | 'CABINET' | 'DOOR' | 'HINGE' | 'DRAWER' | 'HANDLE' | 'SHELF'
+  | 'JOINT_POINT' | 'LINEAR_M' | 'AREA_M2' | 'ADJACENT_PAIR' | 'TALL_CABINET'
+  | 'LEG' | 'COMPARTMENT' | 'FILLER' | 'END_PANEL' | 'APPLIANCE_FRONT'
+  | 'WORKTOP_CUTOUT' | 'WORKTOP_JOINT' | 'LED_RUN' | 'SLIDING_DOOR' | 'ROOM';
+
+type RecipeLine = {
+  componentRole: string;          // rolul componentei, rezolvat ca in 9.3
+  qty: number;                    // pe unitatea de driver
+  driver: Driver;
+  measure?: 'EDGE_THIN' | 'EDGE_THICK' | 'BACK_PERIMETER' | 'PLINTH' | 'WORKTOP' | 'LED' | 'CORNICE' | 'FRONT_AREA' | 'GLASS_AREA';
+  step?: number;                  // ex. 150 (mm): ceil(masura / step)
+  rounding?: 'NONE' | 'CEIL' | 'FLOOR' | 'ROUND';
+  condition?: Condition;          // vezi lista de sub bloc
+  variantBy?: 'SLIDE_LENGTH_FROM_DEPTH' | 'PLINTH_HEIGHT' | 'DOOR_HEIGHT';
+  missingPolicy: 'WARN_EXCLUDE' | 'SKIP' | 'ZERO_PRICE' | 'FALLBACK_FIRST_ACTIVE';
+  group?: string;                 // toate liniile grupului sau niciuna (ÄDOOR)
+  fallbackRecipe?: string;        // ex. glisante_set cand grupul ÄDOOR lipseste
+};
+
+type Recipe = { code: string; appliesTo: string; recipeSet: 'v1' | 'v2'; lines: RecipeLine[] };
+```
+
+`Condition` poate cere:
+- forma corpului (`corner`, `tall`, `upper`);
+- o optiune (`opening = push`, `joinery = minifix`);
+- un prag de dimensiune (`heightMm > 1500`, `widthMm > 1000`);
+- tipul de corp.
+
+**Exemple:**
+- „Balama: 1 placuta + 2 euro 6,3 × 13” devine reteta `HINGE.standard` cu liniile:
+  - `HINGE_PLATE` × 1 / `HINGE`;
+  - `EURO_SCREW` × 2 / `HINGE` (setul `v2`).
+- In `v1`, aceeasi reteta pastreaza `WOOD_SCREW_4X16` × 4 / `HINGE`, ca azi.
+- „Maner bara: 2 × M4 × 25” devine reteta `HANDLE.bar` cu linia `M4_SCREW` × 2 / `HANDLE`.
+
+**Driverele se numara in motor**, din geometria corpului (aceleasi cifre ca `layoutCorp`) si din optiuni:
+- `ADJACENT_PAIR` = perechi de corpuri vecine pe acelasi perete (din ordinea pe perete);
+- `TALL_CABINET` = corpuri cu forma `tall`.
+
+### 9.5 Ce nu e driver
+Cateva reguli raman in motor, ca **reguli de firma** (`company_pricing_rules.advanced`), nu ca retete:
+- numarul de balamale pe usa dupa inaltime (tabel);
+- grosimea placii (din articolul `CARCASS_SHEET`, in locul constantei `G = 18`);
+- rosturile fronturilor;
+- jocul sertarelor;
+- inaltimea cutiei de sertar (150);
+- banda de cornisa (100);
+- reducerea de median ÄDOOR (50);
+- `compartimentMax` si celelalte reguli de constructie (§9.11).
+
+Datele migrate pastreaza valorile de azi.
+
+### 9.6 Fronturile: zone si componente
+- **Pe camera:** `carcass`, `frontLower` (jos), `frontUpper` (sus), `frontTall` (coloane), `worktop`.
+- **Zona unui corp** vine din tipul lui:
+  - `def.superior` → sus;
+  - tipurile inalte → coloane;
+  - restul → jos.
+- **Componentele de front:** `DOOR`, `DRAWER_FRONT`, `END_PANEL`, `FILLER`, `PLINTH`, `CORNICE`, `APPLIANCE_FRONT`.
+- **La coloane:** `DOOR_UPPER` ia implicit zona „sus”, `DOOR_LOWER` zona „jos”.
+
+**Ordinea de rezolvare a materialului unei piese** (primul definit castiga):
+1. suprascrierea pe frontul individual (`fronts[i].materialId`);
+2. suprascrierea pe componenta corpului (`frontMaterials.DOOR`, `.DRAWER_FRONT` …);
+3. `palFrontId` al corpului (campul de azi);
+4. zona camerei, pentru zona componentei;
+5. valoarea implicita a proiectului (`materialeImplicite.palFrontId`);
+6. `company_role_defaults[FRONT_MATERIAL]`;
+7. primul PAL activ, cu avertizare (comportamentul `R` de azi).
+
+**Plinta:**
+- `plintaAlteCamere = "front"` → materialul componentei `PLINTH`;
+- `"pvc"` → rolul `PLINTH_PVC`.
+
+**Paritatea.** Un corp de azi are doar `palFrontId`, deci toate componentele lui se rezolva la acelasi material, ca azi.
+
+**Fiecare piesa poarta `materialId`.** Pe material se calculeaza:
+- costul;
+- lista de debitare;
+- planul de taiere (grupat pe material si grosime);
+- taxarea pe placi intregi;
+- raportul PAL / MDF.
+
+**Inaltimile pe front.** `fronts: [{kind, heightMm?, materialId?}]`. Fara `heightMm`, impartirea ramane egala, ca azi.
+
+### 9.7 Manopera A: ore de om
+- **Doua surse de ore**, amandoua date, nu cod:
+  - **„pe tip de corp”**: `baseHours[tipCorp]` + cresteri `{driver, hoursPerUnit, condition}`. Migrate exact din cele 43 de valori `oreBaza` si cele ≈ 26 de cresteri de azi. **Testele de aur folosesc sursa asta** (`manoperaMod = "corp"`).
+  - **„pe operatii”**: minute pe operatie (`op*`), legate de activitati.
+- **Activitatile:** `CUTTING`, `EDGE_BANDING`, `DRILLING`, `ASSEMBLY`, `FINISHING`, `INSTALLATION`.
+- **Tarifele:** fiecare activitate are tariful ei (lei/ora sau EUR/ora). Implicit, toate = `manoperaOra` de azi, ca preturile sa nu se schimbe.
+- **Echipa** (pe proiect, cu valori implicite din reguli):
+  - `people`, `hoursPerDay`, `efficiency`;
+  - zile = ceil(ore / (oameni × ore pe zi × eficienta)).
+  - Suprascriere manuala `{people, days}`: daca e aleasa, orele de pret = oameni × zile × ore pe zi.
+- **Termenul:** zilele de lucru, plus `zileAprovizionare`, plus minimul `zileLucruMin`, numarate pe calendarul de lucru al platformei (invarianta 3.3), nu pe lista de sarbatori din motorul vechi.
+- **Elementele de camera** (imbinari de blat, cornisa, LED) raman in minute, ca azi.
+
+### 9.8 Manopera B: procent din costul fiecarei piese
+- **Categoriile** (procent pe categorie):
+  - `CARCASS_PAL`, `FRONT_PAL`, `FRONT_MDF`, `GLASS`, `WORKTOP`, `EDGE_BAND`, `HARDWARE`;
+  - de confirmat: PFL → `CARCASS_PAL`; consumabilele → `HARDWARE`.
+- **Baza** = costul piesei calculat de motor:
+  - **fara adaos**;
+  - **cu pierderile incluse** implicit;
+  - `excludeWaste: true` scoate pierderile;
+  - adaosul nu intra niciodata in baza.
+- **Optional:** un minim pe piesa si un minim pe corp.
+- **Adaosul pe manopera** (`adaosManopera`) se aplica si lui B, ca azi lui A (de confirmat).
+- **A si B se calculeaza mereu amandoua.**
+  - `labour.pricedBy = 'A' | 'B'` alege ce intra in pret.
+  - Ecranul arata diferenta si avertizeaza peste ±15 %.
+  - Termenul vine din A, oricare ar fi modul de pret.
+- **Fara dubla taxare:**
+  - debitarea sau cantuirea cumparate ca serviciu (roluri `SERVICE` in necesar) anuleaza minutele activitatii respective;
+  - montajul procentual si montajul pe ore nu pot fi active deodata (validare);
+  - baza lui B nu contine adaos.
+- **Calibrarea:**
+  - dupa o lucrare, firma introduce orele reale;
+  - aplicatia propune corectii, dar nu le aplica singura.
+
+### 9.9 Montaj si transport
+- **Montajul**, o singura metoda activa:
+  - `PERCENT` (procent din produse dupa discount, ca azi);
+  - `PER_CABINET` (lei / corp);
+  - `PER_ML` (lei / ml de front montat);
+  - `HOURS` (oameni × ore × tariful `INSTALLATION`).
+- **Transportul:** `fixed` + `perKm × km`, cu km pe proiect. Azi e doar suma fixa: `perKm = 0` da paritatea.
+- **Lantul ofertei ramane cel de azi** (`totaluriOferta`):
+  1. produse;
+  2. − discount (negativ refuzat, reparatia din OR-1);
+  3. + montaj;
+  4. + transport;
+  5. = net;
+  6. + TVA (0 la firma neplatitoare, §7.2);
+  7. = final.
+
+### 9.10 Articolele noi „de verificat”
+- Retetele `v2` adauga liniile care lipsesc azi (§9.2). **Se aplica automat doar proiectelor noi** (decizia PO):
+  - `quoting_projects.recipe_set = v2` pentru proiectele create dupa OR-2;
+  - proiectele migrate si testele de aur raman pe `v1`;
+  - trecerea unui proiect pe `v2` se face doar cu acordul firmei, cu diferenta afisata.
+- **Preturile:**
+  - articolele noi intra cu pret estimat si `price_status = ESTIMATED`;
+  - liniile cu pret estimat sunt marcate „de verificat” pe ecran si in calculul intern;
+  - pe documentul pentru client nu apar suruburi (PLAN §4).
+- Marcajul dispare cand firma (sau admin, in catalogul comun) confirma pretul.
+
+### 9.11 Constantele care devin reguli
+- **`simple`** („Preturi si procente”):
+  - adaosurile pe categorii: materiale, feronerie, consumabile (azi impreuna cu feroneria), manopera;
+  - tariful;
+  - montajul;
+  - TVA-ul;
+  - avansul;
+  - valabilitatea;
+  - rotunjirea.
+- **`advanced`:**
+  - grosimea placii pe material;
+  - rosturile;
+  - jocul sertarelor;
+  - balamalele pe inaltime;
+  - orele de baza pe tip;
+  - cresterile;
+  - `compartimentMax`, `traverseSubBlat`, `inaltimePlinta*`, `plintaAlteCamere`, `imbinare`, `inaltimeSertarCuUsi`, `adaosPanouCapat`, `latimeMaxUmplere`, `blatPePlacaIntreaga`;
+  - `pierderiPal`, `pierderiCant`, `kerf`, `margineNesting`, `restMinim`, `taxarePlaci`;
+  - `raportTinta*` (doar verificare);
+  - zilele de aprovizionare, minimul de zile, vechimea preturilor (`zileVechime`).
+- **Cursul EUR nu e regula de firma:** vine din platforma (`exchange-rate` dupa unirea ramurii BNR, altfel `eur_ron_rate`) si se ingheata in versiune.
+
+### 9.12 `layoutCorp`: iesirea pentru desen si 3D
+- `layoutCorp(cabinet, rules, catalog) → { panels: PanelLayout[] }`, in mm.
+- Un `PanelLayout` are:
+  - `role` (`SIDE`, `TOP`, `BOTTOM`, `BACK`, `SHELF`, `DOOR`, `DRAWER_FRONT`, `END_PANEL`, `FILLER`, `PLINTH`, `WORKTOP` …);
+  - `x / y / z`, `w / h / d`;
+  - `materialId`, `hinge`, `motion`.
+- Se poate converti direct in `Panel3d` (metri).
+- Din aceleasi cifre se fac desenul frontal din panoul lateral si 3D-ul.
+- **Test:** suprafata fronturilor desenate = suprafata de front platita.
+- **Conventia pe perete** („stanga” = capatul `wall.from`) se fixeaza printr-un test (OR-1).
+
+---
+
+## 10. Pachetul motorului: locul, JS → TS, testele de aur
+
+### 10.1 Locul: `packages/pricing` (D-OR-2)
+**De ce un pachet separat, nu in `packages/shared`:**
+- `shared` e un pachet CommonJS cu `export *`: motorul (~3200 de linii) ar ajunge in fiecare import al platformei;
+- testele de aur si fixturile lor stau separat;
+- motorul nu depinde de nimic din platforma (doar zod), iar `shared` nu depinde de el.
+
+**Ce costa:**
+- `pnpm-workspace` il vede deja (`packages/*`);
+- trebuie adaugat in `Dockerfile.app` (liniile cu `packages/shared`: 18, 21, 88, 117–119), in `apps/backend/Dockerfile` si in `apps/frontend/Dockerfile`;
+- in `transpilePackages` din Next;
+- in pasul `pnpm build:shared` din CI (`.github/workflows/ci.yml`), plus un script `build:pricing`;
+- `tsconfig` cu `module commonjs`, ca `shared`.
+
+### 10.2 JS → TS (D-OR-3)
+1. **Copia.** Fisierele motorului se copiaza **neschimbate**, de la `dff43fe`, in `packages/pricing/src/legacy/`:
+   - `motor.js`, `tipuri-corpuri.js`, `debitare.js`, `nesting.js`, `spec.js`, `rapid.js`, `schema-analiza.js`;
+   - cu `allowJs` si o conversie ESM → CJS facuta de build, nu de mana;
+   - numele interne raman romanesti.
+2. **Fatada.** `src/index.ts` expune API-ul in engleza, cu tipuri:
+   - `priceCabinet`, `priceRoom`, `priceOffer`, `cutList`, `nest`;
+   - `parseSeries`, `estimatePerMeter`, `specToOffer`;
+   - in OR-2: `layoutCabinet` si `resolveCatalog`.
+3. **Conversia.** Un fisier se converteste in TS doar sub testele de aur si de paritate, unul cate unul, cand e nevoie (nu o traducere in masa).
+4. **Oracolul.** Copia `legacy/` ramane ca oracol pentru testele de paritate si pentru migrare, chiar dupa ce motorul v2 o inlocuieste.
+5. **Copia nu se repara.** Reparatiile din PLAN-v3 se fac in afara ei:
+   - discountul negativ: refuzat de validarea fatadei (`priceOffer`), in OR-1;
+   - conventia stanga / dreapta pe perete: un test, in OR-1;
+   - bifa „Activ” la feronerie (singura care schimba necesarul, `motor.js:755`): in rezolvarea articolelor din motorul v2, in OR-2. Testul de paritate listeaza ca diferente asteptate doar articolele inactive din fotografia de catalog;
+   - textul de valabilitate (`firma.valabilitate`): e in interfata veche (`app.js`), nu in motor, deci intra la documente, in OR-4.
+
+### 10.3 Testele de aur (D-OR-4)
+- **Ce se muta** in `packages/pricing/test/fixtures/`:
+  - `kitchen-L.quote.json`;
+  - `galerie.json`;
+  - `catalog.snapshot.json`;
+  - `furniture-spec.v1.example.json` (sursa bucatariei);
+  - generatorul `genereaza-fixtures.mjs`, adaptat.
+- **Data fixa:** `azi = 2026-07-22`, injectata (fara `Date.now`).
+- **Testele citesc doar fotografia de catalog, niciodata date reale.** In aplicatia veche, `motor-harness.js` citeste catalogul live: e unul dintre defectele reparate.
+- **Tolerantele raman cele de azi:**
+  - galeria: 0,005 (faza1b.test.js:133);
+  - bucataria: 0,02 pe totaluri si pe cost; exact pe `vanzare` si pe repere; placile de blat si imbinarile pe camera (faza7.test.js:145).
+- **Calibrarile pastrate:**
+  - mediana modului pe operatii ≈ orele pe corp (faza4b.test.js:88);
+  - bucataria ≈ 30 de ore (faza8.test.js:161);
+  - optiunile pe care un tip nu le are nu schimba pretul (faza7c.test.js:163);
+  - placuta de balama se taxeaza doar daca e in catalog (faza8.test.js:170).
+- **Setul de aur acopera azi doar valorile implicite** (`corpDin(tip, {})`). OR-1 il extinde din motorul vechi, inainte de orice schimbare: optiuni, deschideri, imbinare, plinta, sertare, ÄDOOR, colt, inalt.
+- **Atentie:** `catalog.snapshot.json` **nu** e identic cu catalogul live (raportul vechi spunea ca e). Verificat cu `cmp`; valorile nu au fost afisate.
+- **Publicarea fotografiei de catalog = DECIZIE NECESARA** (D-OR-5).
+  - Fotografia contine preturile de cost si adaosurile reale ale unei firme, iar depozitul e public.
+  - Propunerea: o fotografie **anonimizata** (preturi inmultite cu un factor), cu valorile de aur regenerate din motorul vechi inghetat. Dovada de paritate ramane aceeasi: ambele motoare ruleaza pe aceeasi fotografie.
+
+---
+
+## 11. Invariantele atinse (`docs/02`)
+
+| invarianta | cum o respectam |
+|---|---|
+| 3.1 preluarea | Nu e atinsa. Trimiterea foloseste `createQuote` / `revise` / `reoffer` / `extra` existente. |
+| 3.2 idempotenta | `Idempotency-Key` + `idempotency_keys` pe inghetarea versiunii, trimitere, import din cerere, citire AI, import de catalog. |
+| 3.3 timp | `TIMESTAMPTZ` UTC; luna contorului AI si termenul in zile lucratoare, pe calendarul `Europe/Bucharest` al platformei. |
+| 3.4 fisiere | Documentele se genereaza pe server, se urca prin `StorageService.putObject` si se dau prin adresa presemnata; pozele cererii sunt referite, nu copiate. |
+| 3.5 evenimente | Doar `EventBusService.publish` (de ex. `quoting.ai_read.completed`, pentru progresul pe ecran); notificarile ofertelor raman cele existente. |
+| 3.6 starea | TanStack pentru server; Zustand doar pentru interfata (selectie, panou). Calculul pe loc din browser e de afisare; sursa de adevar e calculul pe server la inghetare si trimitere. |
+| 3.9 audit | `@Audit` pe: reguli, preturi in catalogul comun, trimitere, migrare, import de catalog. Fara continutul trimis la AI. |
+| 3.10 erori | Coduri noi (adaugate in `ERROR_CODES` in OR-3, nu acum): `QUOTING_PROJECT_NOT_FOUND`, `QUOTING_DRAFT_CONFLICT`, `QUOTING_VERSION_IMMUTABLE`, `QUOTING_REQUEST_NOT_CLAIMED`, `QUOTING_SEND_NOT_ALLOWED`, `QUOTING_ROOM_MAPPING_INCOMPLETE`, `PLAN_LIMIT_REACHED`, `CATALOG_ITEM_NOT_FOUND`, `CATALOG_IMPORT_INVALID`, `AI_PROVIDER_UNAVAILABLE`. |
+| 3.12 stergere logica | `quoting_projects`: `deleted_at` + `anonymized_at` (datele clientului din afara platformei). |
+
+---
+
+## 12. Riscuri si observatii in afara scopului
+
+1. **PDF-ul ofertei arata datele firmei inainte de acceptare.**
+   - PDF-ul de azi arata numele firmei, CUI-ul, nr. de la Registrul Comertului si adresa, si pentru client, inainte de acceptare.
+   - `docs/03` e1-1 spune ca „înainte de acceptare nu pleacă nimic din datele firmei”.
+   - Nu e atins in OR-6: e de lamurit separat (D-OR-14).
+2. **Ramura BNR necomisa.**
+   - OR-3 are nevoie de cursul din platforma: depinde de unirea ramurii `claude/curs-bnr-admin-2026-12-10`, sau foloseste `eur_ron_rate`.
+   - `docs/07` (D-E15-*) si `CHANGELOG.md` vor avea conflicte la unire; prefixul `D-OR-*` le evita pe cele de numerotare.
+3. **Furnizorul AI primeste date.**
+   - Primeste catalogul firmei (date de afaceri) si, la propunerea din cerere, pozele clientului.
+   - Politica de confidentialitate trebuie sa-l numeasca inainte de OR-5 (D-OR-13).
+4. **Clientii din afara platformei.**
+   - Firma introduce in platforma date personale ale propriilor clienti.
+   - Rolul platformei (persoana imputernicita) si retentia = **DECIZIE NECESARA** (D-OR-13).
+5. **Facturarea e o plata unica de 30 de zile.**
+   - Un abonament expirat taie accesul la unealta in mijlocul lucrului (D-OR-12).
+6. **Limita de consum e cod nou in `entitlements`.**
+   - `has()` ignora azi limita; `PlanFeatureGuard` nu e folosit pe nicio ruta.
+   - Primul utilizator real al garzii e unealta: testele de integrare trebuie sa acopere expirarea si planul fara cheie.
+7. **Datele de productie ale aplicatiei vechi** sunt pe volumul ei; migrarea se dimensioneaza doar din export (§8.1).
+8. **PDF-urile de azi sunt trimise direct de server.**
+   - PDF-urile generate azi (oferta, proforma, factura) se fac la cerere si pleaca direct din Nest (`StreamableFile`, `quotes.controller.ts:43`).
+   - Regula backend-ului („fisierele doar prin adrese presemnate”, invarianta 3.4) e scrisa pentru fisierele incarcate.
+   - Pentru documentele uneltei, propunerea respecta regula stricta: fisierul se genereaza, se pune in storage si se da prin adresa presemnata.
+   - Daca PO prefera precedentul PDF-urilor existente, se schimba doar `QuotingDocumentsService`.
+
+---
+
+## 13. Presupuneri
+- Firma care foloseste unealta e o firma aprobata in platforma (`CompanyApprovedGuard`), cu abonament activ.
+- Moneda de calcul e RON; EUR doar la conversia articolelor si, optional, la trimitere.
+- Un singur TVA pe firma (PLAN §4).
+- Calculul din browser si cel de pe server folosesc aceeasi versiune a pachetului; versiunea e scrisa in fiecare versiune de proiect.
+- Unealta nu schimba nimic in fluxul clientului inainte de OR-6.

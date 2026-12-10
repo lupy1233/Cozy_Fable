@@ -3512,6 +3512,273 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 - **PO, inainte de a rula `prisma/seed-inspiration.ts` pe productie**: scriptul creeaza firma direct `APPROVED`, cu CUI `N/A` si fara niciun cont. Ar aparea la „Firme partenere” („Firme de mobilier verificate”) fara inscriere, fara verificare si fara termeni acceptati, adica altfel decat orice alta firma. Drumul obisnuit: firma isi face cont cu numele „Mobila Unicat”, completeaza profilul si e aprobata; abia apoi se ruleaza scriptul, care gaseste firma dupa nume si ii ataseaza fotografiile, fara sa creeze alta. Scriptul nu a fost schimbat (`docs/08`, „Seed initial”).
 - **PO**: cele 8 fotografii de pe pagina de start nu arata a cui sunt (acordul de afisare a fost primit de PO in iulie 2026, Sprint R6). De hotarat daca apare sursa.
 
+### D-OR-1. Ofertare Rapida v3 traieste in Cozyhome (2026-12-10, PO)
+
+**Decizie: **Raspunsurile PO din 10.12.2026 (`PLAN-v3.md` §7, in depozitul aplicatiei vechi):
+- **Locul:** unealta de ofertare devine parte din Cozyhome, iar firmele o folosesc cu abonament platit.
+- **Interfata:** pagini Next.js in spatiul firmei, gandite intai pentru PC. Editorul e un panou lateral langa lista.
+- **Motorul:** devine pachet comun.
+- **Legaturile, toate:**
+  - cererea clientului → proiect de ofertare;
+  - proiect → oferta catre client (`Quote` / `QuoteVersion`);
+  - limite pe abonament;
+  - catalog comun de furnizori.
+- **Fronturile:** pe zone (jos / sus / coloane) si pe fiecare front; la coloane, usa de sus si usa de jos separat.
+- **Fiecare surub:** roluri si retete editabile. Elementele noi intra automat in ofertele noi, cu preturi estimative „de verificat”.
+- **Manopera, calculata mereu in ambele moduri:**
+  - A, „ore de om”: automat pe operatii, plus echipa pe oferta, cu suprascriere;
+  - B: procent din costul fiecarei piese, pe categorii.
+- **3D-ul:**
+  - vizualizare pentru client → planificator → chat AI;
+  - constructorul e determinist;
+  - AI-ul nu scrie cod;
+  - fara desen tehnic separat.
+- **Aplicatia veche nu se mai modifica.**
+
+**Rationale: **Hotararea PO: o singura platforma pentru firme, cu cont, abonament si cereri reale.
+
+**Impact: **
+- Documente noi: `docs/19-ofertare-rapida-v3-integrare.md` si `docs/20-ofertare-rapida-v3-sprinturi.md` (Sprinturile OR-1…OR-7).
+- Aplicatia veche ramane inghetata pana la mutarea primei firme (dupa OR-4 sau dupa OR-6), apoi se opreste.
+- D-OR-2, D-OR-3, D-OR-4, D-OR-6 si D-OR-7 sunt ale coordonatorului si raman de confirmat.
+- D-OR-5 si D-OR-8…D-OR-14 sunt DECIZII NECESARE. D-OR-5 blocheaza OR-1.
+
+### D-OR-2. Motorul sta in `packages/pricing` (`@marketplace/pricing`) (2026-12-10, coordonatorul; de confirmat de PO)
+
+**Decizie: **Motorul de ofertare e un pachet separat al spatiului de lucru, nu o parte din `packages/shared`.
+
+**Rationale: **
+- `packages/shared` e CommonJS cu `export *`: motorul (≈ 3200 de linii) ar intra in fiecare import al platformei.
+- Testele de aur si fixturile lor stau separat.
+- Motorul nu depinde de nimic din platforma (doar zod), iar `shared` nu depinde de el.
+
+**Impact: **In OR-1:
+- `Dockerfile.app` (liniile cu `packages/shared`), `apps/backend/Dockerfile`, `apps/frontend/Dockerfile`;
+- `transpilePackages` in Next;
+- un pas de build in CI si scriptul `build:pricing`.
+
+### D-OR-3. Motorul se muta neschimbat, cu API public in engleza (2026-12-10, coordonatorul, dupa PLAN-v3 §4; de confirmat de PO)
+
+**Decizie: **
+1. **Copia.** Fisierele motorului (`motor.js`, `tipuri-corpuri.js`, `debitare.js`, `nesting.js`, `spec.js`, `rapid.js`, `schema-analiza.js`) se copiaza **neschimbate**, de la commitul `dff43fe` al aplicatiei vechi, in `packages/pricing/src/legacy/`:
+   - numele interne raman romanesti;
+   - `allowJs`;
+   - conversia ESM → CJS o face build-ul.
+2. **Fatada.** `src/index.ts` expune, cu tipuri:
+   - `priceCabinet`, `priceRoom`, `priceOffer`, `cutList`, `nest`;
+   - plus `parseSeries`, `estimatePerMeter`, `specToOffer`;
+   - din OR-2: `layoutCabinet` si `resolveCatalog`.
+3. **Conversia.** Un fisier trece in TypeScript doar sub testele de aur si de paritate, unul cate unul.
+4. **Oracolul.** Copia `legacy/` ramane ca oracol pentru paritate si pentru migrare.
+5. **Copia nu se repara.** Reparatiile din PLAN-v3 se fac in afara ei:
+   - discountul negativ: in validarea fatadei (OR-1);
+   - conventia peretelui: printr-un test (OR-1);
+   - bifa „Activ”: in motorul v2 (OR-2);
+   - textul de valabilitate: in documente (OR-4), pentru ca e in interfata veche, nu in motor.
+
+**Rationale: **O traducere in masa risca preturile. Regula Cozyhome (cod in engleza) e respectata la granita publica a pachetului.
+
+**Impact: **OR-1, OR-2; `docs/19` §10.2.
+
+### D-OR-4. Testele de aur se muta cu motorul si trec la ban (2026-12-10, coordonatorul; de confirmat de PO)
+
+**Decizie: **
+- **Ce se muta** in `packages/pricing/test/fixtures/`:
+  - `kitchen-L.quote.json`, `galerie.json`, `catalog.snapshot.json`;
+  - sursa bucatariei (`furniture-spec.v1.example.json`);
+  - generatorul.
+- **Data testelor** e fixa (`2026-07-22`), injectata.
+- **Testele citesc doar fotografia de catalog,** niciodata date reale.
+- **Tolerantele raman cele de azi:**
+  - galeria: 0,005;
+  - bucataria: 0,02 pe totaluri si cost; exact pe pretul de vanzare si pe repere.
+- **Setul de aur se extinde din motorul vechi, inainte de mutare:**
+  - azi acopera doar valorile implicite ale fiecarui tip;
+  - se adauga combinatiile de optiuni si liniile de necesar, pentru paritatea din OR-2.
+- Orice schimbare intentionata a unei valori de aur se explica in `CHANGELOG.md`.
+
+**Rationale: **
+- Principiul 1 din PLAN-v3: preturile nu se schimba pe ascuns.
+- Raportul aplicatiei vechi spunea ca fotografia de catalog e identica cu catalogul live. Nu e: verificat cu `cmp`, fara afisarea valorilor.
+
+**Impact: **OR-1 (extinderea si mutarea), OR-2 (paritatea pe linii); `docs/19` §10.3.
+
+### D-OR-5. Fotografia de catalog din teste: publicata, anonimizata sau privata? (2026-12-10; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA. Fotografia de catalog (si valorile de aur calculate din ea) contine preturile de cost si adaosurile reale ale primei firme care foloseste unealta, iar depozitul Cozyhome e public. Variante:
+- **(a)** PO si firma accepta publicarea;
+- **(b)** o fotografie anonimizata (preturi inmultite cu un factor), cu valorile de aur regenerate din motorul vechi inghetat — **propunerea coordonatorului**;
+- **(c)** fixturi private, in afara depozitului (in CI ca secret), cu testele de aur sarite local.
+
+**Rationale: **Varianta (b) pastreaza dovada de paritate (ambele motoare ruleaza pe aceeasi fotografie), fara date reale publice.
+
+**Impact: **Blocheaza OR-1.
+
+### D-OR-6. Forma datelor: roluri, retete, fronturi, manopera, versiuni inghetate (2026-12-10, coordonatorul; de confirmat de PO)
+
+**Decizie: **Formele din `docs/19` §3 si §9:
+- **Rolurile:**
+  - fiecare articol are un rol (rolurile platformei, plus roluri proprii ale firmei);
+  - firma are un articol implicit pe fiecare rol (inlocuieste „primul articol activ din lista”);
+  - pe corp se pot suprascrie manerul, balamaua, sistemul de sertar si piciorul.
+- **Retetele:**
+  - o reteta are linii cu: rolul componentei, cantitatea, driverul, masura, pasul, rotunjirea, conditia, varianta, comportamentul la lipsa si grupul;
+  - driverele: corp, usa, balama, sertar, maner, polita, punct de imbinare, ml, m², pereche de corpuri vecine, coloana, plus cele cerute de lista de azi (picior, compartiment, umplere, panou de capat, front de electrocasnic, decupaj si imbinare de blat, LED, usa glisanta, camera).
+- **Seturile de retete:**
+  - lista de materiale de azi = setul `v1`, cu paritate la ban;
+  - suruburile noi = setul `v2`, aplicat doar proiectelor noi;
+  - proiectele migrate si testele de aur raman pe `v1`.
+- **Fronturile:**
+  - zone pe camera, material pe componenta si pe front, in ordinea de rezolvare din `docs/19` §9.6;
+  - fiecare piesa poarta materialul ei.
+- **Manopera:**
+  - **A** are doua surse de ore: „pe tip de corp”, ca date (sursa testelor de aur), si „pe operatii”; fiecare activitate are tariful ei; echipa are suprascriere;
+  - **B** e un procent pe categorie, cu baza fara adaos si cu pierderi, care se pot exclude;
+  - montajul: procent, pe corp, pe ml sau pe ore; transportul: fix + km.
+- **Proiectul:**
+  - ciorna se salveaza automat;
+  - versiunile inghetate se fac la „Salveaza versiunea”, la generarea unui document si la trimitere, **nu la fiecare salvare automata**;
+  - versiunile nu se modifica;
+  - legatura cu oferta trimisa e in `quoting_project_sends`, fara schimbari in tabelele ofertelor;
+  - trimiterea trece prin `QuotesService` (create / revise / reoffer / extra), fara ocoliri.
+- **Procentele** se pastreaza ca fractii.
+- **Implicitele din PLAN-v3 §4, preluate:**
+  - documentul pentru client nu listeaza suruburile;
+  - mostra decorului + eticheta colorata pe categorie;
+  - RON si EUR; un TVA pe firma; cursul EUR din platforma;
+  - cheia AI e a platformei;
+  - pretul firmei bate pretul de lista;
+  - ofertele salvate si trimise raman cu pretul inghetat.
+- **De confirmat separat:**
+  - sursa orelor pentru firmele noi;
+  - procentele B implicite;
+  - echipa implicita;
+  - daca adaosul pe manopera se aplica si lui B.
+
+**Rationale: **
+- PLAN-v3 §5: tabelele de catalog din Sprintul 3 depind de forma rolurilor si a retetelor, deci forma se fixeaza acum.
+- Datele de azi dau acelasi pret.
+- PLAN-v3 spune „fiecare salvare devine o versiune”. Cu salvarea automata, asta ar insemna o versiune la cateva secunde. Propunerea pastreaza intentia (pretul salvat ramane inghetat), fara zgomot.
+
+**Impact: **
+- `docs/19` §3 si §9; OR-2, OR-3.
+- Daca PO vrea „fiecare salvare = o versiune”, se schimba doar serviciul proiectelor.
+
+### D-OR-7. Chei de abonament si permisiuni noi pentru unealta (2026-12-10, coordonatorul; de confirmat de PO)
+
+**Decizie: **
+- **Cheile de abonament:**
+  - `QUOTING_TOOL` (acces) si `AI_SKETCH_READS` (contorizat lunar), ambele inchise implicit (`enabled: false`, limita 0);
+  - la cheile contorizate, `limit_value` e obligatoriu;
+  - luna = luna calendaristica la ora Bucurestiului;
+  - contorul e atomic (`company_feature_usage`), iar o citire esuata la furnizor se restituie.
+- **Permisiunile in firma:**
+  - `QUOTING_USE`: toate rolurile;
+  - `QUOTING_CATALOG_MANAGE`: OWNER, MANAGER;
+  - `QUOTING_COSTS_VIEW`: OWNER, MANAGER; pentru EMPLOYEE_TRUSTED, de confirmat.
+  - Cine nu are `QUOTING_COSTS_VIEW` primeste calculul facut pe server, fara preturi de cost.
+- **Trimiterea** urmeaza regulile existente: EMPLOYEE_MANAGED nu trimite oferte, plus permisiunile pe campuri.
+
+**Rationale: **
+- PLAN-v3 (Sprint 3) numea deja cheile.
+- Azi `EntitlementsService.has()` ignora `limit_value`, iar consumul nu e numarat nicaieri, deci contorul e cod nou.
+- Salvarea planurilor din Admin parcurge deja lista de chei (`admin.service.ts`). Interfata editorului are insa doar `MARKETPLACE_ACCESS`, scris de mana, deci campurile noi se adauga in OR-3.
+
+**Impact: **`packages/shared` (`plan-features.ts`, `company-permissions.ts`), modulul `entitlements`, OR-3.
+
+### D-OR-8. Ce plan include ofertarea, cate citiri AI pe luna si ce furnizor AI (2026-12-10; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA. Legata de punctul (4) al DECIZIEI NECESARE E-admin-platform-58 (`docs/03`): ce functii (Ofertare Rapida, citiri AI) intra in fiecare plan. Grila „Start 0 / Ofertare 299 / Prioritate 599” nu e finala, iar facturarea recurenta e tot deschisa. De hotarat:
+1. ce planuri includ `QUOTING_TOOL`;
+2. limita lunara `AI_SKETCH_READS` pe fiecare plan;
+3. daca chatul 3D (OR-7c) consuma din aceeasi limita sau dintr-o cheie separata;
+4. furnizorul AI (aplicatia veche: Gemini implicit, Anthropic optional) si bugetul cheii platformei.
+
+**Rationale: **Fara raspuns, cheile raman inchise in toate planurile. Codul se poate livra, dar unealta nu se poate porni.
+
+**Impact: **
+- Blocheaza pornirea pe productie a OR-5 si a OR-7c.
+- Nu blocheaza OR-1…OR-4.
+
+### D-OR-9. Clientul vede 3D-ul in oferta primita sau doar imagini? (2026-12-10; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA (PLAN-v3 §6, punctul 2). Variante:
+- **(a)** doar imagini, ca atasamente ale ofertei (in limita de 5 fisiere);
+- **(b)** vizualizare 3D interactiva pe pagina ofertei, din versiunea inghetata.
+
+Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
+
+**Rationale: **Varianta (a) incape in contractul de azi al ofertei. Varianta (b) cere o pagina noua pentru client si date 3D pastrate in versiune.
+
+**Impact: **OR-6 (atasamentele), OR-7a (pagina clientului).
+
+### D-OR-10. Cine actualizeaza preturile din catalogul comun si cat de des (2026-12-10; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA (PLAN-v3 §6, punctul 3). Implicitul din PLAN-v3 §4: PO administreaza catalogul comun, iar pretul firmei bate pretul de lista. De hotarat:
+- cine actualizeaza: PO manual, importuri de fisiere de la furnizori, sau un agent care citeste site-urile furnizorilor;
+- cat de des.
+
+Articolele noi intra cu pretul marcat „de verificat” pana la confirmare.
+
+**Rationale: **Avertizarea de pret vechi apare pe orice oferta cu un pret neactualizat. In aplicatia veche, avertizarea aparea pe fiecare oferta, pentru ca preturile nu fusesera actualizate de mult.
+
+**Impact: **OR-3 (Admin, import) si operarea de zi cu zi.
+
+### D-OR-11. Import sau estimare inainte de preluare? (2026-12-10; DECIZIE NECESARA PO, optional)
+
+**Decizie: **DECIZIE NECESARA.
+- **Propunerea:** importul din cerere intr-un proiect se face doar cu un loc de preluare activ.
+- **Optional:** importul sau o estimare si inainte de preluare, din aceleasi date pe care firma le vede deja in marketplace.
+- Varianta optionala nu e in sprinturi.
+
+**Rationale: **
+- **Nu e o regula de vizibilitate.** Inainte de preluare, detaliul din marketplace (`marketplace.service.ts`, `detail`) arata deja camerele cu dimensiuni si raspunsuri, articolele, atasamentele (cu nume neutre) si scenele din Studio 3D. Textele libere sunt mascate; contactele si adresa exacta lipsesc.
+- **E o alegere de produs:**
+  - oferta se poate trimite oricum doar dupa preluare;
+  - citirile AI din import costa;
+  - o estimare inainte de preluare ar ajuta firma sa decida daca preia.
+
+**Impact: **Niciunul pana la raspuns. Daca PO alege varianta optionala, importul foloseste aceleasi date mascate ca marketplace-ul, fara cod nou de vizibilitate.
+
+### D-OR-12. Ce se intampla cu unealta cand abonamentul expira (2026-12-10; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Propunerea:** proiectele raman vizibile si se pot exporta; editarea, versiunile noi, trimiterea si AI-ul se blocheaza pana la reinnoire.
+- Abonamentul e azi o plata unica de 30 de zile (D-L0-1, D-L0-2).
+
+**Rationale: **Firma nu-si pierde munca, iar platforma nu ofera unealta fara abonament.
+
+**Impact: **OR-3 (garda), OR-4 (ecranul).
+
+### D-OR-13. Date personale: furnizorul AI si clientii din afara platformei (2026-12-10; DECIZIE NECESARA PO si avocat)
+
+**Decizie: **DECIZIE NECESARA.
+1. **Furnizorul AI** primeste schitele firmei, catalogul ei si, la propunerea din cerere, pozele clientului.
+   - Politica de confidentialitate trebuie sa-l numeasca inainte de OR-5 (destinatar, tara, temei).
+   - De hotarat daca pozele clientului pleaca la AI.
+2. **Clientii din afara platformei.** Firma introduce date ale propriilor clienti (nume, telefon, e-mail, adresa) pentru ofertele facute in afara platformei. De lamurit:
+   - rolul platformei fata de aceste date (persoana imputernicita a firmei, cu acord de prelucrare in Termenii pentru firme?);
+   - cat timp se pastreaza;
+   - cum se sterg (invarianta 3.12).
+
+**Rationale: **Textele legale de azi nu acopera niciunul dintre cazuri.
+
+**Impact: **OR-3 (coloanele cu date personale si anonimizarea), pornirea pe productie a OR-5, textele legale.
+
+### D-OR-14. Observatie: PDF-ul ofertei arata datele firmei inainte de acceptare (2026-12-10, gasit in Sprint OR-0; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Ce am gasit.** PDF-ul generat de platforma (`quote-pdf.service.ts`) arata numele firmei, CUI-ul, nr. de la Registrul Comertului si adresa. Il primeste si clientul, inainte de acceptare.
+- **Regula.** `docs/03` (e1-1 / D-E5-6) spune ca inainte de acceptare nu pleaca nimic din datele firmei.
+- **De hotarat:**
+  - aceste date se scot din PDF-ul vazut de client inainte de acceptare;
+  - sau regula priveste doar persoana responsabila si contactele ei.
+- **Unealta nu adauga date ale firmei** in oferta trimisa (`docs/19` §7.2), oricare ar fi raspunsul.
+
+**Rationale: **Gasit la citirea codului pentru OR-6. Nu tine de unealta; nu s-a schimbat nimic.
+
+**Impact: **Niciun cod schimbat. Dupa raspuns, eventual un task separat.
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.

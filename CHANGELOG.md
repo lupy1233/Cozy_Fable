@@ -1,5 +1,51 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-0: pregatirea in platforma (doar documente) — 2026-12-10
+- **Obiectiv**: pregatirea mutarii uneltei de ofertare in Cozyhome (hotararile PO din 2026-12-10, `docs/07` D-OR-1), fara cod de produs:
+  - harta partilor platformei de care se leaga unealta;
+  - verificarea primei priviri din planul v3;
+  - forma datelor pentru motorul v2;
+  - tabelele, rutele si cheile de abonament propuse;
+  - sprinturile OR-1…OR-7.
+- **Pe scurt, pentru un om netehnic**:
+  - Exista acum un document care spune unde se leaga unealta de ofertare de platforma: firme, abonamente, cereri, oferte, fisiere, 3D. Spune si ce trebuie construit nou.
+  - Prima privire din plan avea cateva greseli:
+    - panoul firmei nu e `/company`;
+    - cursul BNR nu e pe `main`;
+    - limitele din abonament nu sunt verificate nicaieri;
+    - „configuratia 3D” exista doar la piesele ghidate, nu la bucatarii.
+  - O oferta trimisa clientului poarta un singur pret, o descriere si cel mult 5 fisiere. Detaliul pe corpuri pleaca intr-un PDF atasat.
+  - Propunerea: firma porneste un proiect dintr-o cerere dupa ce a preluat-o. E o alegere, nu o regula: inainte de preluare, firma vede deja camerele si pozele.
+  - Editorul de planuri din Admin trebuie extins pentru cheile noi: azi are in interfata doar accesul la marketplace.
+  - Reparatiile pe care planul le punea in primul sprint se impart pe OR-1, OR-2 si OR-4, ca motorul vechi copiat sa ramana reperul neschimbat.
+  - Motorul de calcul se muta neschimbat, cu aceleasi preturi la ban. Suruburile noi intra doar in proiectele noi, marcate „de verificat”.
+  - Au ramas 8 hotarari pentru PO (DECIZIE NECESARA). Una blocheaza primul sprint: testele de pret contin preturile reale ale unei firme, iar depozitul e public.
+- **Fisiere**:
+  - `docs/19-ofertare-rapida-v3-integrare.md` (nou): harta platformei, tabelul de verificare a planului, modulele, tabelele, cheile, permisiunile, rutele, importul din cerere, trimiterea ca oferta, migrarea, forma datelor motorului v2, pachetul si testele de aur, invariantele, riscurile;
+  - `docs/20-ofertare-rapida-v3-sprinturi.md` (nou): OR-1…OR-7, fiecare cu module, tabele, presupuneri, livrabile, test manual si checklist; ordinea si dependintele;
+  - `docs/07-decisions-log.md`: D-OR-1…D-OR-14, inainte de sectiunea 9.
+  - Fara cod, fara migratii; `docs/04`, `docs/05` si `docs/ERROR_CODES.md` neschimbate (se actualizeaza in OR-3).
+- **Teste**: niciunul; doar documente. Nicio comanda de build sau test nu a rulat.
+- **Surse**:
+  - codul Cozyhome la `a5cccc4`;
+  - aplicatia veche la `dff43fe`: planul v3, rapoartele de cercetare, motorul si testele de aur, doar citite.
+  - Datele de productie ale aplicatiei vechi si fisierul ei cu cheile AI nu au fost citite.
+- **Ce NU s-a putut verifica**:
+  - datele de productie ale aplicatiei vechi (sunt pe volumul ei). Copia locala nu e reprezentativa, deci migrarea nu e dimensionata;
+  - fotografia de catalog din testele vechi difera de catalogul live, desi raportul vechi spunea ca sunt identice (verificat cu `cmp`, fara afisarea valorilor);
+  - nicio forma propusa nu a fost probata in cod. Paritatea la ban o dovedesc testele din OR-1 / OR-2.
+- **Checklist de acceptare**:
+  - [x] documentul de integrare scris;
+  - [x] PLAN-v3 §1.2 verificat in cod, cu tabel de verdicte;
+  - [x] forma rolurilor, retetelor, fronturilor si manoperei A / B definita, cu maparea listei de azi;
+  - [x] locul pachetului, mutarea JS → TS si testele de aur hotarate (de confirmat de PO);
+  - [x] D-OR-1…D-OR-14 in `docs/07`;
+  - [x] sprinturile OR-1…OR-7 scrise;
+  - [ ] PO confirma D-OR-2…D-OR-7;
+  - [ ] PO raspunde la D-OR-5 (blocheaza OR-1) si la D-OR-8…D-OR-14.
+- **Atentie la unire**: ramura locala necomisa `claude/curs-bnr-admin-2026-12-10` scrie si ea in `docs/07` (D-E15-1…3, in acelasi loc, inainte de sectiunea 9) si in `CHANGELOG.md`. Unirea va avea conflicte de text; prefixul `D-OR-*` evita doar dublarea numerelor.
+- **Rollback**: se sterg cele doua documente noi, intrarile D-OR-* si aceasta intrare. Fara date de curatat.
+
 ## Buget: reperul estimarii are randul lui pe telefon — 2026-12-07
 - **Obiectiv**: pe telefon, sub glisorul de buget, eticheta minimului („1.500 lei”) se suprapunea cu reperul „Estimare: 5.000 lei”. Observat pe live la verificarea de dupa lansare; PO a cerut reparatia.
 - **Pe scurt, pentru un om netehnic**:
