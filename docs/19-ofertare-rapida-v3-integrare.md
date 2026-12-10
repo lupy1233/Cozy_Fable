@@ -836,25 +836,80 @@ Datele migrate pastreaza valorile de azi.
 ### 9.8 Manopera B: procent din costul fiecarei piese
 - **Categoriile** (procent pe categorie):
   - `CARCASS_PAL`, `FRONT_PAL`, `FRONT_MDF`, `GLASS`, `WORKTOP`, `EDGE_BAND`, `HARDWARE`;
-  - de confirmat: PFL → `CARCASS_PAL`; consumabilele → `HARDWARE`.
+  - PFL → `CARCASS_PAL`; consumabilele → `HARDWARE` (D-OR-6, confirmata pe 2026-12-10).
 - **Baza** = costul piesei calculat de motor:
   - **fara adaos**;
   - **cu pierderile incluse** implicit;
   - `excludeWaste: true` scoate pierderile;
   - adaosul nu intra niciodata in baza.
 - **Optional:** un minim pe piesa si un minim pe corp.
-- **Adaosul pe manopera** (`adaosManopera`) se aplica si lui B, ca azi lui A (de confirmat).
+- **Adaosul pe manopera** (`adaosManopera`) se aplica si lui B, ca azi lui A (confirmat de PO, D-OR-6).
 - **A si B se calculeaza mereu amandoua.**
   - `labour.pricedBy = 'A' | 'B'` alege ce intra in pret.
   - Ecranul arata diferenta si avertizeaza peste ±15 %.
   - Termenul vine din A, oricare ar fi modul de pret.
 - **Fara dubla taxare:**
-  - debitarea sau cantuirea cumparate ca serviciu (roluri `SERVICE` in necesar) anuleaza minutele activitatii respective;
+  - debitarea sau cantuirea cumparate ca serviciu se declara in regula firmei `purchasedServices` (`CUTTING`, `EDGE_BANDING`), nu prin roluri `SERVICE` in necesar; in modul „pe operatii” anuleaza minutele activitatii respective; in modul „pe tip de corp” (implicitul firmelor noi) nu scad nimic din A, pentru ca orele pe tip de corp nu se impart pe activitati;
   - montajul procentual si montajul pe ore nu pot fi active deodata (validare);
   - baza lui B nu contine adaos.
 - **Calibrarea:**
   - dupa o lucrare, firma introduce orele reale;
   - aplicatia propune corectii, dar nu le aplica singura.
+
+**Procentele implicite (OR-2, D-OR-6 „calibrate sa dea cat orele”) — punct de plecare aproximativ, de confirmat de PO:**
+- **Cum s-au obtinut** (`packages/pricing/scripts/calibreaza-b.mjs`, determinist; testul `v2-calibration` reface calculul):
+  - cele 631 de corpuri din setul de aur extins cu orele „pe tip de corp” (38 de tipuri), cu catalogul **anonimizat** din fixturi, nu cu preturile reale;
+  - tinta: B = manopera A a fiecarui corp; eroarea relativa, fiecare tip de corp cantareste la fel;
+  - cele mai mici patrate cu procente ≥ 0, apoi rotunjire la pasi de 5 % (combinatia jos / sus cu eroarea cea mai mica);
+  - FRONT_MDF nu apare in setul de aur: s-a calibrat pe aceleasi corpuri cu fronturile trecute pe primul MDF activ, cu celelalte procente fixate.
+- **Rezultatul:**
+
+| Categorie | Procent | Fara rotunjire | Corpuri cu baza | Parte din B |
+|---|---|---|---|---|
+| CARCASS_PAL | 155 % | 155,3 % | 617 | 43,6 % |
+| FRONT_PAL | 0 % | 0,0 % | 564 | 0 % |
+| FRONT_MDF | 15 % | 12,8 % | 0 (564 in proba MDF) | — |
+| GLASS | 65 % | 67,5 % | 22 | 2,2 % |
+| WORKTOP | 25 % | 24,9 % | 185 | 4,1 % |
+| EDGE_BAND | 1000 % | 1000,8 % | 631 | 38,8 % |
+| HARDWARE | 25 % | 22,8 % | 631 | 11,2 % |
+
+- **Eroarea** (B fata de A; eroarea medie e ponderata pe tip; „abaterea” are semn: minus = B sub A):
+
+| Grup | Corpuri | Eroare medie | Abatere medie | Mediana | In ±15 % |
+|---|---|---|---|---|---|
+| **Total** | 631 | 17,4 % | −4,2 % | 13,7 % | 53,7 % |
+| baie | 58 | 18,9 % | −18,8 % | 14,8 % | 51,7 % |
+| birou | 28 | 18,8 % | −18,8 % | 22,5 % | 7,1 % |
+| bucatarie | 314 | 17,8 % | −9,1 % | 12,4 % | 58,0 % |
+| dormitor | 93 | 23,2 % | +6,0 % | 22,8 % | 18,3 % |
+| dressing | 35 | 6,3 % | +5,7 % | 3,2 % | 94,3 % |
+| general | 26 | 10,2 % | −0,2 % | 6,4 % | 84,6 % |
+| hol | 31 | 24,8 % | +18,6 % | 8,1 % | 67,7 % |
+| living | 46 | 13,7 % | −0,5 % | 12,2 % | 69,6 % |
+| cu CARCASS_PAL | 617 | 17,8 % | −5,5 % | 13,7 % | 53,6 % |
+| cu FRONT_PAL | 564 | 15,9 % | −4,6 % | 13,4 % | 55,7 % |
+| cu GLASS | 22 | 25,7 % | −7,7 % | 24,2 % | 18,2 % |
+| cu WORKTOP | 185 | 17,1 % | −7,2 % | 11,2 % | 63,8 % |
+| cu EDGE_BAND / HARDWARE | 631 | 17,4 % | −4,2 % | 13,7 % | 53,7 % |
+| fronturi MDF (proba) | 564 | 29,1 % | −17,0 % | 22,9 % | 28,5 % |
+
+  - Eroarea „pe categorie” e eroarea corpurilor care au acea categorie: orele A nu se impart pe materiale, deci nu exista o eroare proprie a categoriei.
+- **De ce arata ciudat:** cantul ajunge la 1000 % si poarta 39 % din B, frontul PAL la 0 %. Orele pe tip de corp nu depind de pretul materialului, iar fitul se sprijina pe ce creste cu numarul de piese (cantul, carcasa). Nu e sigur ca preturile reale schimba forma.
+- **Variantele grupate** (procent comun pe grup), pe aceleasi date, au eroare mai mare:
+
+| Varianta | Procente | Eroare medie | In ±15 % |
+|---|---|---|---|
+| un singur procent pe tot | 90 % | 41,2 % | 13,9 % |
+| placi (carcasa + front + cant) / sticla / blat / feronerie | 195 / 65 / 30 / 35 % | 25,2 % | 42,3 % |
+| placi + sticla / blat / feronerie | 155 / 40 / 50 % | 30,1 % | 29,8 % |
+| pe categorii (ales) | vezi tabelul | 17,4 % | 53,7 % |
+
+- **Pe ofertele din setul de aur** (procentele de mai sus, manopera camerei e aceeasi in A si B):
+  - bucataria in L: A 2.660,45 lei, B 2.523,69 lei (−5,1 %); pe corp, de la −26,6 % (hota) la +24,1 % (coltul);
+  - dormitorul: A 2.566,84 lei, B 3.033,04 lei (+18,2 %, peste pragul de avertizare);
+  - oferta mixta (living, hol, baie): A 2.836,15 lei, B 2.760,98 lei (−2,7 %).
+- **Decizia PO:** pastreaza fitul pe categorii, alege o varianta grupata sau da procente proprii. Constanta e una (`DEFAULT_LABOUR_B_PERCENT`); scriptul o reface.
 
 ### 9.9 Montaj si transport
 - **Montajul**, o singura metoda activa:

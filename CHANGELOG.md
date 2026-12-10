@@ -1,5 +1,59 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-2: motorul v2 (fronturi, roluri si retete, manopera A / B, layoutCabinet) — 2026-12-10
+- **Obiectiv**: motorul calculeaza din date (roluri, retete, reguli), nu din id-uri scrise in cod; cu setul de retete `v1` rezultatul e identic cu motorul vechi (`docs/20` OR-2, D-OR-6 confirmata de PO).
+- **Pe scurt, pentru un om netehnic**:
+  - Preturile de azi raman exact aceleasi: peste o mie de corpuri si 36 de oferte dau rezultatul vechi, rand cu rand, la ban.
+  - Fronturile pot avea materiale diferite: usile pe MDF, sertarele pe PAL, sus altceva decat jos. Costul, lista de debitare si planul de taiere se fac pe fiecare material.
+  - Manopera se calculeaza in doua feluri deodata: din ore (ca azi) si ca procent din costul pieselor. Firma alege care intra in pret; ecranul va arata diferenta.
+  - Montajul poate fi procent, pe corp, pe metru sau pe ore (doar unul odata), iar transportul poate avea si lei pe km.
+  - Un articol bifat „inactiv” in catalog nu se mai taxeaza.
+  - Procentele implicite pentru manopera ca procent ies ciudat din calibrare (cantul 1000 %, frontul PAL 0 %): sunt in documente ca punct deschis pentru PO.
+- **Module / tabele**: doar `packages/pricing`; fara tabele, migratii, realtime sau audit.
+- **Fisiere**:
+  - `packages/pricing/src/v2/` (nou):
+    - `engine.js` (din `legacy/motor.js`): evenimente → retete → roluri; regulile firmei in loc de `setari`; fronturi pe zone si componente cu `materialId` pe fiecare piesa; inaltimi pe fronturile de sertar; manopera A (activitati cu tarif, echipa, termen) si B; montaj, transport; bifa „Activ”;
+    - `cut-list.js` (din `legacy/debitare.js`): debitarea si planul de taiere pe materialul fiecarei piese;
+    - `catalog-v1.ts` (rolurile, setul `v1` si adaugirile `v2`, cresterile de ore, regulile din setarile vechi, `NEW_FIRM_DEFAULTS`, procentele B calibrate), `recipes.ts` (rezolvarea pe rol si politicile `WARN_EXCLUDE` / `SKIP` / `ZERO_PRICE` / `FALLBACK_FIRST_ACTIVE`), `labour.ts` (B, ±15 %, echipa, montajul), `layout.ts` (`layoutCabinet`, `toPanel3d`), `types.ts`, `cabinet-types.ts` + `cabinet-types.data.ts` (generat);
+  - `packages/pricing/src/index.ts`: fatada v2 (`priceCabinetV2`, `priceRoomV2`, `priceOfferV2`, `cutListV2`, `layoutCabinet`, `resolveCatalog`), eroarea `INSTALL_METHOD_CONFLICT`; exporturile vechi neschimbate;
+  - `packages/pricing/scripts/`: `genereaza-tipuri-v2.mjs`, `calibreaza-b.mjs`;
+  - `packages/pricing/test/`: `v2-parity`, `v2-data`, `v2-features`, `v2-calibration`;
+  - testele de import din `apps/backend` si `apps/frontend` verifica si exporturile v2;
+  - `docs/07` (D-OR-6 confirmata, valorile implicite, presupunerile OR-2), `docs/19` §9.8 (calibrarea B), `docs/20` (starea D-OR-6).
+- **Teste**:
+  - `pnpm -F @marketplace/pricing test`: 8 fisiere, 69 de teste, toate trec (cele 4 fisiere OR-1, 28 de teste, neschimbate; noi: paritate 3, date 5, functii 30, calibrare 3);
+  - paritatea compara rezultatul vechi intreg (linii, costuri, repere cu muchii, avertizari) pe 1.032 de corpuri si 36 de oferte (debitare, totaluri, necesar), numerele la 1e-9 relativ; o schimbare de proba (0,3 → 0,31 ore la panoul de capat) a facut-o sa pice;
+  - testul bifei „Activ”: cu bifa veche rezultatul e identic; cu cea noua dispar doar liniile articolelor inactive, cu avertizare;
+  - pe toate cele 1.032 de corpuri: baza lui B = costurile motorului (fara adaos), iar aria fronturilor desenate de `layoutCabinet` = aria platita, pe fiecare material si la sticla; fronturile stau in fata corpului (fara colt);
+  - o oferta cu fronturi pe al doilea PAL si pe MDF, cu taxarea pe placi intregi: placile din nesting, necesarul si raportul MDF ies pe material;
+  - fotografia de catalog nu are articole inactive, deci paritatea iese fara diferente; bifa „Activ” e testata pe o varianta cu doua articole scoase din uz;
+  - `tsc --noEmit` pe pachet si pe backend: trec; eslint pe cele doua teste de import: trece; testele de import: backend 3/3, frontend 3/3;
+  - A fata de B pe bucataria in L: 2.660,45 fata de 2.523,69 lei (−5,1 %), detaliile in `docs/19` §9.8.
+- **Calibrarea B** (`node scripts/calibreaza-b.mjs`, catalog anonimizat): CARCASS_PAL 155 %, FRONT_PAL 0 %, FRONT_MDF 15 %, GLASS 65 %, WORKTOP 25 %, EDGE_BAND 1000 %, HARDWARE 25 %; eroarea medie 17,4 %, 53,7 % din corpuri in ±15 %; detaliile in `docs/19` §9.8. **Punct deschis pentru PO.**
+- **Ce NU s-a putut verifica**:
+  - rularea CI pe GitHub (nimic nu e impins);
+  - suita completa a frontendului si typecheck-ul frontendului (prea putina memorie libera; frontendul citeste tipurile din `dist/`, ca backendul, al carui typecheck trece);
+  - suita completa a backendului (calea worktree-ului strica `testMatch`, problema veche); testul de import a rulat cu un tipar explicit;
+  - imaginea Docker (pachetul se construieste la fel, cu fisierele noi);
+  - procentele B pe preturile reale (interzis: am folosit doar catalogul anonimizat);
+  - pozitiile pieselor de carcasa si ale cutiilor de sertar din `layoutCabinet` (asezare rezonabila, nevazuta intr-un desen), corpul de colt (marcat `approximate`) si desenul 3D (OR-4 / OR-7a).
+- **Abateri de la `docs/20`**:
+  - fara scheme zod pentru formele de date (doar tipuri TS; pachetul nu are inca dependinte; vin in OR-3, la granita API);
+  - serviciile cumparate sunt o regula (`purchasedServices`), nu roluri `SERVICE` in necesar, si scad minutele doar in modul pe operatii;
+  - calendarul platformei se da prin optiunea `workingDays`; fara ea ramane lista de sarbatori de azi.
+- **Checklist de acceptare** (`docs/20` OR-2):
+  - [x] paritate la ban pe tot setul de aur extins, cu `recipe_set = v1`
+  - [x] testele de aur din OR-1 trec neschimbate
+  - [x] un corp vechi (doar `palFrontId`) da acelasi pret ca in motorul vechi
+  - [x] fronturile pe zone si pe componenta schimba costul, debitarea si planul de taiere doar pe piesele vizate
+  - [x] A si B mereu calculate; B nu contine adaos; pierderile se pot exclude
+  - [x] montajul procentual si cel pe ore nu pot fi active deodata
+  - [x] `v2` adauga liniile noi marcate „de verificat”; `v1` nu se schimba (testat cu preturi inventate)
+  - [x] un articol de feronerie inactiv nu mai e taxat; diferentele fata de oracol sunt doar cele asteptate
+  - [x] suprafata din `layoutCabinet` = suprafata platita
+- **DECIZIE NECESARA**: forma procentelor B implicite (`docs/19` §9.8); id-urile si cantitatile rolurilor noi `v2` (la intrarea articolelor in catalog, OR-3).
+- **Rollback**: se revine la commitul dinaintea OR-2. Nimic din produs nu foloseste inca motorul v2.
+
 ## Ofertare Rapida v3 — Sprint OR-1: motorul ca pachet comun, aceleasi preturi — 2026-12-10
 - **Obiectiv**: motorul de pret al aplicatiei vechi devine pachetul `@marketplace/pricing` (`docs/20` OR-1), cu API in engleza, teste de aur si fara date reale ale unei firme in depozit (D-OR-5, decisa de PO: fotografie anonimizata).
 - **Pe scurt, pentru un om netehnic**:

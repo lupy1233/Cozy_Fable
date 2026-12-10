@@ -3540,7 +3540,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 **Impact: **
 - Documente noi: `docs/19-ofertare-rapida-v3-integrare.md` si `docs/20-ofertare-rapida-v3-sprinturi.md` (Sprinturile OR-1…OR-7).
 - Aplicatia veche ramane inghetata pana la mutarea primei firme (dupa OR-4 sau dupa OR-6), apoi se opreste.
-- D-OR-2, D-OR-3, D-OR-4, D-OR-6 si D-OR-7 sunt ale coordonatorului si raman de confirmat.
+- D-OR-2, D-OR-3, D-OR-4 si D-OR-7 sunt ale coordonatorului si raman de confirmat. D-OR-6 a fost confirmata de PO pe 2026-12-10 (OR-2).
 - D-OR-8…D-OR-14 sunt DECIZII NECESARE. D-OR-5 a fost decisa de PO pe 2026-12-10 (varianta b), deci OR-1 nu mai e blocat.
 
 ### D-OR-2. Motorul sta in `packages/pricing` (`@marketplace/pricing`) (2026-12-10, coordonatorul; de confirmat de PO)
@@ -3627,7 +3627,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 - Fisierele: `packages/pricing/test/fixtures/*` si generatorul lor.
 - Spec-urile scrise de aplicatia veche poarta id-ul vechi al schemei, deci copia nu le mai valideaza. Daca OR-3 sau OR-5 au nevoie de ele, traducerea id-ului se face in fatada, nu in copie.
 
-### D-OR-6. Forma datelor: roluri, retete, fronturi, manopera, versiuni inghetate (2026-12-10, coordonatorul; de confirmat de PO)
+### D-OR-6. Forma datelor: roluri, retete, fronturi, manopera, versiuni inghetate (2026-12-10, coordonatorul; CONFIRMATA de PO pe 2026-12-10)
 
 **Decizie: **Formele din `docs/19` §3 si §9:
 - **Rolurile:**
@@ -3662,11 +3662,34 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
   - cheia AI e a platformei;
   - pretul firmei bate pretul de lista;
   - ofertele salvate si trimise raman cu pretul inghetat.
-- **De confirmat separat:**
-  - sursa orelor pentru firmele noi;
-  - procentele B implicite;
-  - echipa implicita;
-  - daca adaosul pe manopera se aplica si lui B.
+- **Confirmarea PO (2026-12-10)**, cu raspunsurile la punctele lasate deschise:
+  - versiunile inghetate: la salvarea versiunii, la PDF si la trimitere (varianta propusa);
+  - sursa orelor pentru firmele noi: **pe tip de corp**;
+  - procentele B implicite: **calibrate sa dea cat orele**;
+  - adaosul pe manopera **se aplica si lui B**, ca lui A.
+- **Valorile implicite alese de coordonator** (in `NEW_FIRM_DEFAULTS`, `packages/pricing/src/v2/catalog-v1.ts`):
+  - echipa: 2 oameni × 8 ore, eficienta 1 (= cele 16 ore pe zi de azi);
+  - PFL → `CARCASS_PAL`; consumabilele → `HARDWARE`;
+  - pretul pleaca din A (`pricedBy = 'A'`); B se calculeaza mereu alaturi, iar termenul vine din A.
+- **Procentele B implicite (OR-2) — PUNCT DESCHIS, de confirmat de PO pe forma lor:**
+  - CARCASS_PAL 155 %, FRONT_PAL 0 %, FRONT_MDF 15 %, GLASS 65 %, WORKTOP 25 %, EDGE_BAND 1000 %, HARDWARE 25 %;
+  - sunt fitul cerut (pasi de 5 %), pe preturile anonimizate din fixturi: eroarea medie 17,4 %, 54 % din corpuri in ±15 %;
+  - forma e ciudata: cantul poarta 39 % din B, frontul PAL nimic. Orele pe tip de corp nu depind de pretul materialului, deci fitul se sprijina pe ce urmareste numarul de piese; nu e sigur ca preturile reale schimba asta;
+  - FRONT_MDF nu apare in setul de aur: procentul vine din aceleasi corpuri cu fronturile trecute pe un MDF (eroare 29 %);
+  - detaliile, erorile pe camera si pe categorie si variantele grupate sunt in `docs/19` §9.8.
+- **Presupunerile implementarii OR-2** (coordonatorul; nu schimba niciun pret de azi):
+  - zona unui corp: `def.superior` → sus; tipul cu inaltimea implicita peste 1500 mm → coloane; restul → jos;
+  - la coloane, usile suprapuse sunt `DOOR_UPPER` (prima) si `DOOR_LOWER` (restul);
+  - panoul de sine statator: cu cel putin 3 muchii vizibile = `END_PANEL`, cu mai putine = `FILLER`, fara muchii date = `APPLIANCE_FRONT`;
+  - zona componentei conteaza doar la un corp fara `palFrontId` si doar cand difera de zona corpului (un corp de azi ramane neschimbat);
+  - carcasa si blatul urmeaza aceeasi ordine: corp → zona camerei (`carcass`, `worktop`) → proiect → rolul firmei (`CARCASS_SHEET`, `WORKTOP`) → primul activ;
+  - cornisa: `frontMaterials.CORNICE` al primului corp ales, apoi al camerei, apoi materialul fronturilor acelui corp;
+  - echipa aleasa de mana `{people, days}`: o zi de om are orele pe zi ale echipei (8 cand firma nu are echipa); inlocuieste manopera A a proiectului (corpuri + elementele camerei) ca rand separat (`ajustareEchipa`); sub B pretul ramane B; minimul de zile se aplica si aici;
+  - serviciile cumparate (`purchasedServices`: debitare, cantuire) anuleaza minutele activitatii doar in modul pe operatii; orele pe tip de corp nu se pot imparti;
+  - montajul `PER_ML` = lei × latimea frontala a corpurilor; `HOURS` = oameni × ore × tariful `INSTALLATION` (implicit tariful de manopera);
+  - rolurile noi ale setului `v2`: id-urile si cantitatile sunt propuneri, de confirmat cand articolele intra in catalog (OR-3); fara articol in catalog, linia nu apare (`SKIP`);
+  - bifa „Activ” acopera feroneria si consumabilele (`inactiveNotCharged`, implicit da);
+  - rolurile de material (`FRONT_MATERIAL`, `CARCASS_SHEET`, `WORKTOP`) nu au articol implicit in catalogul vechi: firma le alege in OR-3.
 
 **Rationale: **
 - PLAN-v3 §5: tabelele de catalog din Sprintul 3 depind de forma rolurilor si a retetelor, deci forma se fixeaza acum.

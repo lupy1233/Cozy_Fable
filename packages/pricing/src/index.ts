@@ -8,6 +8,12 @@ import * as debitare from './legacy/debitare.js';
 import * as nestingLegacy from './legacy/nesting.js';
 import * as specLegacy from './legacy/spec.js';
 import * as rapid from './legacy/rapid.js';
+import * as motorV2 from './v2/engine';
+import * as debitareV2 from './v2/cut-list';
+import { resolveLegacyCatalog } from './v2/catalog-v1';
+import { installConflict, type InstallConfig, type Team } from './v2/labour';
+import { layoutFromResult, type CabinetLayout, type EngineCabinetResult } from './v2/layout';
+import type { PricingRules, ResolvedCatalog } from './v2/types';
 
 /* ---------- tipuri ---------- */
 
@@ -109,7 +115,7 @@ export type CabinetFactory = (type: string) => Cabinet;
 
 /* ---------- erori ---------- */
 
-export type PricingErrorCode = 'TODAY_REQUIRED' | 'NEGATIVE_DISCOUNT' | 'INVALID_DISCOUNT';
+export type PricingErrorCode = 'TODAY_REQUIRED' | 'NEGATIVE_DISCOUNT' | 'INVALID_DISCOUNT' | 'INSTALL_METHOD_CONFLICT';
 
 export class PricingInputError extends Error {
   readonly code: PricingErrorCode;
@@ -190,3 +196,104 @@ export const ROOM_TYPES = tipuri.CAMERE_TIPURI;
 export const DEFAULT_CABINET_OPTIONS = tipuri.OPTIUNI_IMPLICITE;
 export const FURNITURE_SPEC_SCHEMA = specLegacy.SPEC_SCHEMA;
 export const FURNITURE_SPEC_VERSION = specLegacy.SPEC_VERSIUNE;
+
+/* ======================================================================================
+   Motorul v2 (OR-2, docs/19 §9, D-OR-6): retete pe roluri, reguli de firma, fronturi pe zone si componente,
+   manopera A + B, montaj cu o singura metoda, transport pe km, layoutCabinet. Exporturile de mai sus raman pe
+   motorul vechi; produsul trece pe v2 in OR-3. Cu recipeSet = 'v1' rezultatele sunt cele vechi (paritate la ban).
+   ====================================================================================== */
+
+export type { PricingRules, ResolvedCatalog } from './v2/types';
+export type { CabinetLayout, PanelLayout, Panel3dLike, LayoutRole } from './v2/layout';
+export type { InstallConfig, InstallMethod, LabourBCategory, LabourBRules, Team } from './v2/labour';
+export { layoutFromResult, toPanel3d, faceArea } from './v2/layout';
+export { LABOUR_B_CATEGORIES, ACTIVITIES, labourB, compareAB, teamCapacity } from './v2/labour';
+export { PLATFORM_ROLES, RECIPES_V1, RECIPES_V2_ADDITIONS, HOUR_INCREMENTS_V1, DEFAULT_LABOUR_B_PERCENT, NEW_FIRM_DEFAULTS, newFirmRules, rulesFromLegacySettings } from './v2/catalog-v1';
+
+export interface ResolveCatalogOptions {
+  recipeSet?: 'v1' | 'v2';
+  /** OR-2: articolele inactive nu se taxeaza (implicit true); false = comportamentul vechi */
+  inactiveNotCharged?: boolean;
+  /** articolul implicit al firmei pe rol (company_role_defaults), inclusiv FRONT_MATERIAL / CARCASS_SHEET / WORKTOP */
+  roleDefaults?: Record<string, string>;
+  /** regulile firmei peste cele citite din setarile vechi */
+  rules?: Partial<PricingRules>;
+}
+
+export function resolveCatalog(catalog: Catalog, options: ResolveCatalogOptions = {}): ResolvedCatalog {
+  const r = resolveLegacyCatalog(catalog as never, options);
+  return options.rules ? { ...r, rules: { ...r.rules, ...options.rules } } : r;
+}
+
+export interface ZoneMaterials { carcass?: string; frontLower?: string; frontUpper?: string; frontTall?: string; worktop?: string }
+
+export interface PricingOptionsV2 extends PricingOptions, ResolveCatalogOptions {
+  /** catalogul deja rezolvat (altfel se rezolva la fiecare apel) */
+  resolved?: ResolvedCatalog;
+  /** materialele implicite ale proiectului */
+  projectMaterials?: { palId?: string; palFrontId?: string; blatId?: string };
+  /** materialele pe zone ale camerei (cand corpul e calculat singur; in oferta vin din camera.zoneMaterials) */
+  roomMaterials?: ZoneMaterials;
+  projectRoleOverrides?: Record<string, string>;
+  roomRoleOverrides?: Record<string, string>;
+  /** echipa proiectului (altfel cea din reguli) si echipa aleasa de mana */
+  team?: Team;
+  teamOverride?: { people: number; days: number };
+  /** km pana la client, pentru transportul pe km */
+  km?: number;
+  /** calendarul platformei: (azi, zile lucratoare, zile libere) → data livrarii */
+  workingDays?: (from: Date, days: number, holidays: string[]) => Date;
+}
+
+export interface OfferAdjustmentsV2 extends OfferAdjustments {
+  montaj?: InstallConfig | null;
+  transportPerKm?: number;
+  km?: number;
+}
+
+function v2Options(options: PricingOptionsV2): Record<string, unknown> {
+  const out = legacyOptions(options);
+  if (options.resolved) out.resolved = options.resolved;
+  if (options.recipeSet) out.recipeSet = options.recipeSet;
+  if (options.inactiveNotCharged !== undefined) out.inactiveNotCharged = options.inactiveNotCharged;
+  if (options.projectMaterials) out.projectMaterials = options.projectMaterials;
+  if (options.roomMaterials) out.roomMaterials = options.roomMaterials;
+  if (options.projectRoleOverrides) out.projectRoleOverrides = options.projectRoleOverrides;
+  if (options.roomRoleOverrides) out.roomRoleOverrides = options.roomRoleOverrides;
+  if (options.team) out.team = options.team;
+  if (options.teamOverride) out.teamOverride = options.teamOverride;
+  if (options.km !== undefined) out.km = options.km;
+  if (options.workingDays) out.calendarLucru = options.workingDays;
+  return out;
+}
+
+/* regulile si rolurile firmei se aplica printr-un catalog rezolvat; fara el, motorul rezolva singur catalogul vechi */
+function withResolved(catalog: Catalog, options: PricingOptionsV2): Record<string, unknown> {
+  const out = v2Options(options);
+  if (!out.resolved && (options.rules || options.roleDefaults)) out.resolved = resolveCatalog(catalog, options);
+  return out;
+}
+
+export function priceCabinetV2(cabinet: Cabinet, catalog: Catalog, options: PricingOptionsV2) {
+  return motorV2.calculeazaCorp(cabinet, catalog, withResolved(catalog, options));
+}
+
+export function priceRoomV2(room: Room, cabinets: Cabinet[], catalog: Catalog, options: PricingOptionsV2) {
+  return motorV2.calculeazaCamera(room, cabinets, catalog, withResolved(catalog, options));
+}
+
+export function priceOfferV2(offer: Offer & { ajustari?: OfferAdjustmentsV2 }, catalog: Catalog, options: PricingOptionsV2) {
+  validateOffer(offer);
+  const conflict = installConflict(offer.ajustari ?? {});
+  if (conflict) throw new PricingInputError('INSTALL_METHOD_CONFLICT', conflict);
+  return motorV2.totaluriOferta(offer, catalog, withResolved(catalog, options));
+}
+
+export function cutListV2(offer: Offer, catalog: Catalog, options: PricingOptionsV2) {
+  return debitareV2.listaDebitare(offer, catalog, withResolved(catalog, options));
+}
+
+/** Piesele corpului asezate in spatiu (mm), din aceleasi cifre ca pretul; convertibile in Panel3d cu toPanel3d. */
+export function layoutCabinet(cabinet: Cabinet, catalog: Catalog, options: PricingOptionsV2): CabinetLayout {
+  return layoutFromResult(priceCabinetV2(cabinet, catalog, options) as unknown as EngineCabinetResult);
+}
