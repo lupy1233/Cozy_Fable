@@ -208,13 +208,13 @@ export const OP_MINUTES_DEFAULTS: Record<string, number> = {
   opImbinareMin: 30, opCornisaMinMl: 9, opCornisaFixMin: 18, opLedMinMl: 12, opLedFixMin: 30
 };
 
-/* procentele implicite ale manoperei B (D-OR-6, „calibrate sa dea cat orele”): fitul pe orele A, in modul „corp”,
-   pe setul de aur extins, cu preturile ANONIMIZATE (scripts/calibreaza-b.mjs; testul v2-calibration le reface).
-   Punct de plecare aproximativ, DE CONFIRMAT de PO: forma e ciudata (cantul poarta mult, frontul PAL nimic), fiindca
-   orele pe tip de corp nu depind de pretul materialului; eroarea si alternativele sunt in docs/19 §9.8.
-   FRONT_MDF nu apare in setul de aur: e calibrat pe aceleasi corpuri cu fronturile trecute pe primul MDF activ. */
+/* procentele implicite ale manoperei B (D-OR-6): alese de PO pe 2026-12-10, varianta „cant cel mult 200 %”.
+   Fitul liber pe orele A (scripts/calibreaza-b.mjs, catalog ANONIMIZAT) dadea cantul 1000 % si frontul PAL 0 %;
+   setul ales e mai apropiat de cum se gandeste o firma, cu o eroare mai mare fata de ore. Scriptul raporteaza erorile
+   ambelor seturi pe aceleasi cazuri (docs/19 §9.8); testul v2-calibration le reface. Punct de plecare aproximativ:
+   firma isi pune procentele ei. */
 export const DEFAULT_LABOUR_B_PERCENT: Record<LabourBCategory, number> = {
-  CARCASS_PAL: 1.55, FRONT_PAL: 0, FRONT_MDF: 0.15, GLASS: 0.65, WORKTOP: 0.25, EDGE_BAND: 10, HARDWARE: 0.25
+  CARCASS_PAL: 2.0, FRONT_PAL: 1.75, FRONT_MDF: 0.1, GLASS: 0.6, WORKTOP: 0.3, EDGE_BAND: 2.0, HARDWARE: 0.35
 };
 
 /* ------------------------------ regulile din setarile vechi ------------------------------
@@ -323,7 +323,7 @@ export const NEW_FIRM_DEFAULTS = {
   hoursSource: 'corp' as const,                 // „Pe tip de corp” (PO)
   team: { people: 2, hoursPerDay: 8, efficiency: 1 },   // = cele 16 ore pe zi de azi (coordonator)
   labourPricedBy: 'A' as const,                 // A si B se calculeaza amandoua; pretul pleaca din A
-  labourBPercent: DEFAULT_LABOUR_B_PERCENT,     // calibrate sa dea cat orele (PO)
+  labourBPercent: DEFAULT_LABOUR_B_PERCENT,     // alese de PO (D-OR-6, „cant cel mult 200 %”); punct de plecare, nu fitul pe ore
   markupAppliesToLabourB: true,                 // adaosul pe manopera se aplica si lui B (PO)
   recipeSet: 'v2' as const                      // proiectele noi (§9.10)
 };

@@ -856,7 +856,45 @@ Datele migrate pastreaza valorile de azi.
   - dupa o lucrare, firma introduce orele reale;
   - aplicatia propune corectii, dar nu le aplica singura.
 
-**Procentele implicite (OR-2, D-OR-6 „calibrate sa dea cat orele”) — punct de plecare aproximativ, de confirmat de PO:**
+**Procentele implicite — hotarate de PO pe 2026-12-10, varianta „cant cel mult 200 %” (punct de plecare aproximativ, pe preturi anonimizate):**
+
+| Categorie | Procent ales | Fitul liber (referinta) | Parte din B (ales) |
+|---|---|---|---|
+| CARCASS_PAL | 200 % | 155 % | 57,4 % |
+| FRONT_PAL | 175 % | 0 % | 11,6 % |
+| FRONT_MDF | 10 % | 15 % | — (doar in proba MDF) |
+| GLASS | 60 % | 65 % | 2,1 % |
+| WORKTOP | 30 % | 25 % | 5,0 % |
+| EDGE_BAND | 200 % | 1000 % | 7,9 % |
+| HARDWARE | 35 % | 25 % | 16,0 % |
+
+- **Eroarea setului ales** (aceleasi 631 de corpuri, aceeasi metoda de masurare ca la fit):
+
+| Grup | Corpuri | Eroare medie | Abatere medie | Mediana | In ±15 % |
+|---|---|---|---|---|---|
+| **Total** | 631 | 25,1 % | −10,5 % | 18,8 % | 42,9 % |
+| baie | 58 | 27,2 % | −27,2 % | 26,8 % | 15,5 % |
+| birou | 28 | 26,3 % | −26,3 % | 33,3 % | 3,6 % |
+| bucatarie | 314 | 22,0 % | −17,8 % | 13,1 % | 53,8 % |
+| dormitor | 93 | 28,2 % | +3,2 % | 31,4 % | 25,8 % |
+| dressing | 35 | 14,7 % | +10,8 % | 13,0 % | 60,0 % |
+| general | 26 | 39,2 % | −16,7 % | 17,2 % | 30,8 % |
+| hol | 31 | 30,4 % | +20,3 % | 12,5 % | 71,0 % |
+| living | 46 | 20,8 % | −6,9 % | 23,5 % | 37,0 % |
+| cu CARCASS_PAL | 617 | 23,5 % | −9,2 % | 18,6 % | 43,3 % |
+| cu FRONT_PAL | 564 | 24,1 % | −13,3 % | 18,3 % | 44,3 % |
+| cu GLASS | 22 | 28,6 % | −9,3 % | 27,7 % | 18,2 % |
+| cu WORKTOP | 185 | 18,4 % | −9,6 % | 11,5 % | 54,6 % |
+| cu EDGE_BAND / HARDWARE | 631 | 25,1 % | −10,5 % | 18,8 % | 42,9 % |
+| fronturi MDF (proba) | 564 | 28,0 % | −19,2 % | 21,3 % | 35,6 % |
+
+- **Pe ofertele din setul de aur** (procentele alese; manopera camerei e aceeasi in A si B):
+  - bucataria in L: A 2.660,45 lei, B 2.325,48 lei (−12,6 %); pe corp, de la −40,5 % (hota) la +24,9 % (coltul);
+  - dormitorul: A 2.566,84 lei, B 3.088,41 lei (+20,3 %, peste pragul de avertizare);
+  - oferta mixta (living, hol, baie): A 2.836,15 lei, B 2.601,49 lei (−8,3 %).
+- **De ce nu fitul liber:** fitul minimizeaza exact eroarea fata de ore, dar ajunge la cant 1000 % si front PAL 0 %. PO a ales un set care seamana cu felul in care gandeste o firma (cantul cel mult 200 %), cu o eroare mai mare. Testul `v2-calibration` reface ambele seturi si verifica: procentele fitului liber si eroarea lui medie (17,4 %), plus eroarea, abaterea si partea in ±15 % a setului ales pe TOTAL (25,1 % / −10,5 % / 42,9 %). Randurile pe categorie, coloana „Parte din B” si cifrele pe oferta sunt doar orientative: le reface `scripts/calibreaza-b.mjs`, nu le verifica testul.
+
+**Fitul liber (OR-2, referinta):**
 - **Cum s-au obtinut** (`packages/pricing/scripts/calibreaza-b.mjs`, determinist; testul `v2-calibration` reface calculul):
   - cele 631 de corpuri din setul de aur extins cu orele „pe tip de corp” (38 de tipuri), cu catalogul **anonimizat** din fixturi, nu cu preturile reale;
   - tinta: B = manopera A a fiecarui corp; eroarea relativa, fiecare tip de corp cantareste la fel;
@@ -903,13 +941,11 @@ Datele migrate pastreaza valorile de azi.
 | un singur procent pe tot | 90 % | 41,2 % | 13,9 % |
 | placi (carcasa + front + cant) / sticla / blat / feronerie | 195 / 65 / 30 / 35 % | 25,2 % | 42,3 % |
 | placi + sticla / blat / feronerie | 155 / 40 / 50 % | 30,1 % | 29,8 % |
-| pe categorii (ales) | vezi tabelul | 17,4 % | 53,7 % |
+| pe categorii (fitul liber) | vezi tabelul | 17,4 % | 53,7 % |
+| cant cel mult 200 % (**ales de PO**) | 200 / 175 / 10 / 60 / 30 / 200 / 35 % | 25,1 % | 42,9 % |
 
-- **Pe ofertele din setul de aur** (procentele de mai sus, manopera camerei e aceeasi in A si B):
-  - bucataria in L: A 2.660,45 lei, B 2.523,69 lei (−5,1 %); pe corp, de la −26,6 % (hota) la +24,1 % (coltul);
-  - dormitorul: A 2.566,84 lei, B 3.033,04 lei (+18,2 %, peste pragul de avertizare);
-  - oferta mixta (living, hol, baie): A 2.836,15 lei, B 2.760,98 lei (−2,7 %).
-- **Decizia PO:** pastreaza fitul pe categorii, alege o varianta grupata sau da procente proprii. Constanta e una (`DEFAULT_LABOUR_B_PERCENT`); scriptul o reface.
+- **Pe ofertele din setul de aur, cu fitul liber:** bucataria in L −5,1 %, dormitorul +18,2 %, oferta mixta −2,7 % (B fata de A).
+- **Decizia PO (2026-12-10):** setul „cant cel mult 200 %” de mai sus. Constanta e una (`DEFAULT_LABOUR_B_PERCENT`); scriptul raporteaza erorile ei si ale fitului liber.
 
 ### 9.9 Montaj si transport
 - **Montajul**, o singura metoda activa:

@@ -3540,7 +3540,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 **Impact: **
 - Documente noi: `docs/19-ofertare-rapida-v3-integrare.md` si `docs/20-ofertare-rapida-v3-sprinturi.md` (Sprinturile OR-1…OR-7).
 - Aplicatia veche ramane inghetata pana la mutarea primei firme (dupa OR-4 sau dupa OR-6), apoi se opreste.
-- D-OR-2, D-OR-3, D-OR-4 si D-OR-7 sunt ale coordonatorului si raman de confirmat. D-OR-6 a fost confirmata de PO pe 2026-12-10 (OR-2).
+- D-OR-2, D-OR-3, D-OR-4 si D-OR-7 sunt ale coordonatorului si raman de confirmat. D-OR-6 a fost confirmata de PO pe 2026-12-10 (OR-2), cu procentele B implicite hotarate tot atunci, inainte de OR-3.
 - D-OR-8…D-OR-14 sunt DECIZII NECESARE. D-OR-5 a fost decisa de PO pe 2026-12-10 (varianta b), deci OR-1 nu mai e blocat.
 
 ### D-OR-2. Motorul sta in `packages/pricing` (`@marketplace/pricing`) (2026-12-10, coordonatorul; de confirmat de PO)
@@ -3671,12 +3671,11 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
   - echipa: 2 oameni × 8 ore, eficienta 1 (= cele 16 ore pe zi de azi);
   - PFL → `CARCASS_PAL`; consumabilele → `HARDWARE`;
   - pretul pleaca din A (`pricedBy = 'A'`); B se calculeaza mereu alaturi, iar termenul vine din A.
-- **Procentele B implicite (OR-2) — PUNCT DESCHIS, de confirmat de PO pe forma lor:**
-  - CARCASS_PAL 155 %, FRONT_PAL 0 %, FRONT_MDF 15 %, GLASS 65 %, WORKTOP 25 %, EDGE_BAND 1000 %, HARDWARE 25 %;
-  - sunt fitul cerut (pasi de 5 %), pe preturile anonimizate din fixturi: eroarea medie 17,4 %, 54 % din corpuri in ±15 %;
-  - forma e ciudata: cantul poarta 39 % din B, frontul PAL nimic. Orele pe tip de corp nu depind de pretul materialului, deci fitul se sprijina pe ce urmareste numarul de piese; nu e sigur ca preturile reale schimba asta;
-  - FRONT_MDF nu apare in setul de aur: procentul vine din aceleasi corpuri cu fronturile trecute pe un MDF (eroare 29 %);
-  - detaliile, erorile pe camera si pe categorie si variantele grupate sunt in `docs/19` §9.8.
+- **Procentele B implicite — HOTARATE de PO pe 2026-12-10 (inainte de OR-3), varianta „cant cel mult 200 %”:**
+  - CARCASS_PAL 200 %, FRONT_PAL 175 %, FRONT_MDF 10 %, GLASS 60 %, WORKTOP 30 %, EDGE_BAND 200 %, HARDWARE 35 %;
+  - pe aceleasi 631 de corpuri si acelasi catalog anonimizat: eroarea medie fata de ore 25,1 %, abaterea medie −10,5 % (B sub A), 42,9 % din corpuri in ±15 %;
+  - fitul liber din OR-2 (155 / 0 / 15 / 65 / 25 / 1000 / 25 %, eroare 17,4 %) ramane in `docs/19` §9.8 ca referinta; cantul la 1000 % si frontul PAL la 0 % nu seamana cu felul in care gandeste o firma;
+  - punct de plecare aproximativ (preturi anonimizate): firma isi pune procentele ei; `scripts/calibreaza-b.mjs` raporteaza erorile ambelor seturi.
 - **Presupunerile implementarii OR-2** (coordonatorul; nu schimba niciun pret de azi):
   - zona unui corp: `def.superior` → sus; tipul cu inaltimea implicita peste 1500 mm → coloane; restul → jos;
   - la coloane, usile suprapuse sunt `DOOR_UPPER` (prima) si `DOOR_LOWER` (restul);

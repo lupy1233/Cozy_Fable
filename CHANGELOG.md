@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — procentele B implicite hotarate de PO (D-OR-6) — 2026-12-10
+- **Obiectiv**: inchide punctul deschis din OR-2. PO a ales varianta „cant cel mult 200 %” pentru procentele implicite ale manoperei B.
+- **Pe scurt**: o firma noua porneste cu carcasa 200 %, front PAL 175 %, front MDF 10 %, sticla 60 %, blat 30 %, cant 200 %, feronerie 35 % din costul pieselor. Pretul pleaca tot din ore (A); B se arata alaturi.
+- **Fisiere**:
+  - `packages/pricing/src/v2/catalog-v1.ts`: `DEFAULT_LABOUR_B_PERCENT` = setul ales;
+  - `packages/pricing/scripts/calibreaza-b.mjs`: pastreaza fitul liber ca referinta si calculeaza erorile setului ales pe aceleasi corpuri;
+  - `packages/pricing/test/v2-calibration.test.ts`: verifica setul ales, reface fitul liber si cifrele de eroare din `docs/19`;
+  - `packages/pricing/vitest.config.mts`: limita de timp 60 s pe test (testele pe toate cele 1032 de corpuri depaseau 5 s pe un procesor ocupat);
+  - `docs/07` (D-OR-6: procentele hotarate, fara punct deschis), `docs/19` §9.8 (tabelele setului ales + fitul ca referinta), `docs/20`.
+- **Eroarea fata de ore** (631 de corpuri, catalog anonimizat): 25,1 % in medie, abaterea −10,5 %, 42,9 % din corpuri in ±15 % (fitul liber: 17,4 %, 53,7 %). Pe bucataria in L, B iese cu 12,6 % sub A.
+- **Teste**: `pnpm -F @marketplace/pricing test`: 8 fisiere, 71 de teste, toate trec; `tsc --noEmit` trece. Paritatea cu motorul vechi nu depinde de procentele B (pretul pleaca din A).
+- **Rollback**: se revine la constanta din OR-2 (`dd51e55`).
+
 ## Ofertare Rapida v3 — Sprint OR-2: motorul v2 (fronturi, roluri si retete, manopera A / B, layoutCabinet) — 2026-12-10
 - **Obiectiv**: motorul calculeaza din date (roluri, retete, reguli), nu din id-uri scrise in cod; cu setul de retete `v1` rezultatul e identic cu motorul vechi (`docs/20` OR-2, D-OR-6 confirmata de PO).
 - **Pe scurt, pentru un om netehnic**:

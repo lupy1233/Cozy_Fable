@@ -2,6 +2,11 @@
    Tinta: B sa dea cat manopera A in modul „corp” (ore pe tip de corp × tarif), pe setul de aur extins,
    cu catalogul anonimizat din test/fixtures. Determinist: aceleasi date → aceleasi procente.
 
+   Doua rezultate:
+   - potrivirea libera (fitul de mai jos): referinta, documentata in docs/19 §9.8; cantul iese la 1000 %;
+   - procentele alese de PO pe 2026-12-10 („cant cel mult 200 %”), din DEFAULT_LABOUR_B_PERCENT: aceleasi erori,
+     calculate pe aceleasi cazuri (`ales`). Constanta din catalog-v1.ts e cea aleasa, nu fitul.
+
    Eroarea se raporteaza pe total, pe camera (bucatarie, dormitor …) si pe categoria B (cazurile in care categoria are baza > 0).
 
    Metoda:
@@ -100,8 +105,20 @@ function erori(cazuri, pct) {
   return rezumat;
 }
 
-/* calculul intreg; primeste motorul si ajutoarele ca parametri (sursa in test, dist in linia de comanda) */
-export function calibreazaB({ calculeazaCorp, tipuri, corpDin, clona, aplicaVarianta, catalog, corpuri, azi }) {
+/* erorile, partea din B si erorile pe fronturi MDF pentru un set de procente */
+function evalueaza(cazuri, cazuriMdf, percent) {
+  const totalB = cazuri.reduce((s, c) => s + CATEGORII.reduce((t, k, i) => t + percent[k] * c.x[i], 0), 0);
+  const parteDinB = Object.fromEntries(CATEGORII.map((k, i) => [k, totalB > 0 ? cazuri.reduce((s, c) => s + percent[k] * c.x[i], 0) / totalB : 0]));
+  return {
+    percent, parteDinB,
+    erori: erori(cazuri, percent),
+    eroriMdf: cazuriMdf.length ? erori(cazuriMdf, percent).TOTAL : null
+  };
+}
+
+/* calculul intreg; primeste motorul si ajutoarele ca parametri (sursa in test, dist in linia de comanda).
+   `procente` (optional) = setul ales, evaluat pe aceleasi cazuri ca fitul. */
+export function calibreazaB({ calculeazaCorp, tipuri, corpDin, clona, aplicaVarianta, catalog, corpuri, azi, procente = null }) {
   const strange = (frontMdf) => {
     const cazuri = [];
     for (const c of corpuri.cazuri) {
@@ -139,17 +156,15 @@ export function calibreazaB({ calculeazaCorp, tipuri, corpDin, clona, aplicaVari
     Object.assign(rotunjit, rotunjeste(randuri(cazuriMdf), { ...fixe, FRONT_MDF: contMdf.FRONT_MDF }, ['FRONT_MDF']));
   }
   const percent = Object.fromEntries(CATEGORII.map(c => [c, Math.round((rotunjit[c] ?? 0) * 100) / 100]));
-
-  /* cat din B vine din fiecare categorie (pe cazurile principale) */
-  const totalB = cazuri.reduce((s, c) => s + CATEGORII.reduce((t, k, i) => t + percent[k] * c.x[i], 0), 0);
-  const parte = Object.fromEntries(CATEGORII.map((k, i) => [k, totalB > 0 ? cazuri.reduce((s, c) => s + percent[k] * c.x[i], 0) / totalB : 0]));
   const acoperire = Object.fromEntries(CATEGORII.map((k, i) => [k, cazuri.filter(c => c.x[i] > 0).length]));
+  const fit = evalueaza(cazuri, cazuriMdf, percent);
 
   return {
     percent, continuous: continuu, cazuri: cazuri.length, tipuri: new Set(cazuri.map(c => c.tip)).size,
-    acoperire, parteDinB: parte,
-    erori: erori(cazuri, percent), eroriMdf: cazuriMdf.length ? erori(cazuriMdf, percent).TOTAL : null, cazuriMdf: cazuriMdf.length,
-    materialMdf: mdf ? mdf.id : null
+    acoperire, parteDinB: fit.parteDinB,
+    erori: fit.erori, eroriMdf: fit.eroriMdf, cazuriMdf: cazuriMdf.length,
+    materialMdf: mdf ? mdf.id : null,
+    ales: procente ? evalueaza(cazuri, cazuriMdf, procente) : null
   };
 }
 
@@ -163,24 +178,33 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
   const { calculeazaCorp } = require(path.join(dist, 'v2', 'engine.js'));
+  const { DEFAULT_LABOUR_B_PERCENT } = require(path.join(dist, 'v2', 'catalog-v1.js'));
   const tipuri = require(path.join(dist, 'legacy', 'tipuri-corpuri.js'));
   const harness = await import(pathToFileURL(path.join(aici, '..', 'test', 'harness.mjs')).href);
   const citeste = f => JSON.parse(fs.readFileSync(path.join(aici, '..', 'test', 'fixtures', f), 'utf8'));
   const rez = calibreazaB({
     calculeazaCorp, tipuri, corpDin: harness.corpDin, clona: harness.clona, aplicaVarianta: harness.aplicaVarianta,
-    catalog: citeste('catalog.snapshot.json'), corpuri: citeste('corpuri-extins.json'), azi: harness.AZI
+    catalog: citeste('catalog.snapshot.json'), corpuri: citeste('corpuri-extins.json'), azi: harness.AZI,
+    procente: DEFAULT_LABOUR_B_PERCENT
   });
   const pr = v => `${(v * 100).toFixed(1)} %`;
-  console.log(`Cazuri: ${rez.cazuri} (${rez.tipuri} tipuri), FRONT_MDF pe ${rez.cazuriMdf} cazuri cu ${rez.materialMdf}\n`);
-  console.log('| Categorie | Procent | Continuu | Cazuri cu baza | Parte din B |');
-  console.log('|---|---|---|---|---|');
-  for (const c of CATEGORII) console.log(`| ${c} | ${Math.round(rez.percent[c] * 100)} % | ${pr(rez.continuous[c] ?? 0)} | ${rez.acoperire[c]} | ${pr(rez.parteDinB[c])} |`);
-  console.log('\n| Grup | Cazuri | Eroare medie | Abatere medie | Mediana | In ±15 % |');
-  console.log('|---|---|---|---|---|---|');
   const ordine = ([a], [b]) => (a === 'TOTAL' ? -1 : b === 'TOTAL' ? 1 : a.startsWith('B:') !== b.startsWith('B:') ? (a.startsWith('B:') ? 1 : -1) : a.localeCompare(b));
-  for (const [g, e] of Object.entries(rez.erori).sort(ordine)) {
-    console.log(`| ${g} | ${e.cazuri} | ${pr(e.eroareMedie)} | ${pr(e.abatereMedie)} | ${pr(e.mediana)} | ${pr(e.sub15)} |`);
-  }
-  if (rez.eroriMdf) { const e = rez.eroriMdf; console.log(`| fronturi MDF | ${e.cazuri} | ${pr(e.eroareMedie)} | ${pr(e.abatereMedie)} | ${pr(e.mediana)} | ${pr(e.sub15)} |`); }
-  console.log('\nJSON: ' + JSON.stringify(rez.percent));
+  const tabelErori = (er, mdfE) => {
+    console.log('| Grup | Cazuri | Eroare medie | Abatere medie | Mediana | In ±15 % |');
+    console.log('|---|---|---|---|---|---|');
+    for (const [g, e] of Object.entries(er).sort(ordine)) {
+      console.log(`| ${g} | ${e.cazuri} | ${pr(e.eroareMedie)} | ${pr(e.abatereMedie)} | ${pr(e.mediana)} | ${pr(e.sub15)} |`);
+    }
+    if (mdfE) console.log(`| fronturi MDF | ${mdfE.cazuri} | ${pr(mdfE.eroareMedie)} | ${pr(mdfE.abatereMedie)} | ${pr(mdfE.mediana)} | ${pr(mdfE.sub15)} |`);
+  };
+  console.log(`Cazuri: ${rez.cazuri} (${rez.tipuri} tipuri), FRONT_MDF pe ${rez.cazuriMdf} cazuri cu ${rez.materialMdf}\n`);
+  console.log('## Procentele alese (DEFAULT_LABOUR_B_PERCENT)\n');
+  console.log('| Categorie | Ales | Fit liber | Continuu | Cazuri cu baza | Parte din B (ales) |');
+  console.log('|---|---|---|---|---|---|');
+  for (const c of CATEGORII) console.log(`| ${c} | ${Math.round(rez.ales.percent[c] * 100)} % | ${Math.round(rez.percent[c] * 100)} % | ${pr(rez.continuous[c] ?? 0)} | ${rez.acoperire[c]} | ${pr(rez.ales.parteDinB[c])} |`);
+  console.log('');
+  tabelErori(rez.ales.erori, rez.ales.eroriMdf);
+  console.log('\n## Fitul liber (referinta)\n');
+  tabelErori(rez.erori, rez.eroriMdf);
+  console.log('\nJSON ales: ' + JSON.stringify(rez.ales.percent) + '\nJSON fit: ' + JSON.stringify(rez.percent));
 }

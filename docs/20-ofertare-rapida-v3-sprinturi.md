@@ -143,7 +143,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 
 **Presupuneri**
 - D-OR-6 e confirmat de PO.
-- Valorile implicite pentru firmele noi (confirmate odata cu D-OR-6, pe 2026-12-10): orele pe tip de corp, procentele B calibrate sa dea cat orele, echipa 2 × 8 h; forma procentelor calibrate ramane de confirmat (`docs/19` §9.8).
+- Valorile implicite pentru firmele noi (confirmate odata cu D-OR-6, pe 2026-12-10): orele pe tip de corp, procentele B „cant cel mult 200 %” (hotarate de PO, `docs/19` §9.8), echipa 2 × 8 h.
 
 **Livrabile**
 1. **Rolurile si setul de retete `v1`.** Cantitatile si comportamentele la lipsa sunt copiate din `motor.js` (`docs/19` §9.2).
@@ -203,7 +203,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - [ ] un articol de feronerie inactiv nu mai e taxat; diferentele fata de oracol sunt doar cele asteptate
 - [ ] suprafata din `layoutCabinet` = suprafata platita
 
-**D-OR-6:** confirmata de PO pe 2026-12-10, cu valorile implicite pentru firmele noi (`docs/07`). Ramane deschisa forma procentelor B calibrate (`docs/19` §9.8).
+**D-OR-6:** confirmata de PO pe 2026-12-10, cu valorile implicite pentru firmele noi si procentele B implicite (`docs/07`, `docs/19` §9.8).
 
 ---
 
