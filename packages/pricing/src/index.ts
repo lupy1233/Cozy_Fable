@@ -292,6 +292,10 @@ export const MAX_NESTED_PIECES: number = debitareV2.MAX_NESTED_PIECES;
 export const MAX_CABINET_COUNT: number = motorV2.MAX_CABINET_COUNT;
 /** Limita pe corp pentru intrarile din corp.fronts (runda 4); peste ea tot CABINET_COUNT_TOO_LARGE. */
 export const MAX_CABINET_FRONTS: number = motorV2.MAX_CABINET_FRONTS;
+/* OR-3 runda 5: limitele avertizarilor (pe corp / camera, pe listele ofertei) si a liniilor de reteta rezolvate */
+export const MAX_LIST_WARNINGS: number = motorV2.MAX_LIST_WARNINGS;
+export const MAX_OFFER_WARNINGS: number = motorV2.MAX_OFFER_WARNINGS;
+export { MAX_RECIPE_LINES, MAX_RECIPE_WARNINGS } from './v2/recipes';
 
 /** Cate piese ar intra la nesting (buc × cantitate, doar materialele cu placa), fara sa ruleze nesting-ul. */
 export function nestedPieceCountV2(offer: Offer, catalog: Catalog, options: PricingOptionsV2): number {

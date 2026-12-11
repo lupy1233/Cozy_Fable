@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { ForbiddenException } from '@nestjs/common';
-import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, MAX_NESTED_PIECES, nestedPieceCountV2, resolvedFromSnapshot } from '@marketplace/pricing';
-import { can } from '@marketplace/shared';
+import {
+  MAX_CABINET_COUNT, MAX_CABINET_FRONTS, MAX_NESTED_PIECES, MAX_RECIPE_LINES, nestedPieceCountV2, resolveRecipes, resolvedFromSnapshot,
+  type RecipeRow,
+} from '@marketplace/pricing';
+import { QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, can } from '@marketplace/shared';
 import type { CompanyMemberRole, Prisma } from '@prisma/client';
 import type { CompanyContext } from '../../common/company-context/company-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -1186,16 +1189,27 @@ const url = testDatabaseUrl();
       expect([Number(row.priceOverride), row.currencyOverride, row.isActive]).toEqual([200, 'EUR', false]);
     });
 
-    it('company-recipe-count-unbounded-per-cabinet (runda 4): cel mult 100 de coduri de reteta pe firma si set; un cod existent se rescrie oricand', async () => {
+    it('company-recipe-count-unbounded-per-cabinet (runda 4) + recipe-cap-per-set-v2-loads-both-sets (runda 5): cel mult 100 de coduri pe firma, numarate pe ambele seturi; un cod existent se rescrie oricand', async () => {
       const { f } = await migratedFirm();
       const owner = ctx(f, 'OWNER');
       const reteta = (i: number, qty = 1) => ({ code: `X${i}.r`, appliesTo: 'X', recipeSet: 'v2', lines: [{ componentRole: 'HINGE', qty, driver: 'CABINET', missingPolicy: 'WARN_EXCLUDE' }] });
       for (let i = 0; i < 100; i++) await catalog.upsertRecipe(owner, reteta(i));
       await expect(catalog.upsertRecipe(owner, reteta(100))).rejects.toMatchObject({ status: 409, response: { code: 'PLAN_LIMIT_REACHED', details: { limit: 100 } } });
-      // rescrierea unui cod existent si celalalt set nu se numara
+      // rescrierea unui cod existent
       await expect(catalog.upsertRecipe(owner, reteta(7, 2))).resolves.toMatchObject({ code: 'X7.r' });
-      await expect(catalog.upsertRecipe(owner, { ...reteta(100), recipeSet: 'v1' })).resolves.toMatchObject({ recipeSet: 'v1' });
-      expect(await prisma.quantityRecipe.count({ where: { companyId: f.companyId, recipeSet: 'v2' } })).toBe(100);
+      // runda 5: un proiect v2 incarca si setul v1 → un cod nou in v1 se numara si el …
+      await expect(catalog.upsertRecipe(owner, { ...reteta(100), recipeSet: 'v1' })).rejects.toMatchObject({ status: 409, response: { code: 'PLAN_LIMIT_REACHED', details: { limit: 100 } } });
+      // … dar acelasi cod in celalalt set nu e un cod nou (la un proiect v2 se incarca o singura data)
+      await expect(catalog.upsertRecipe(owner, { ...reteta(7), recipeSet: 'v1' })).resolves.toMatchObject({ recipeSet: 'v1' });
+      expect((await prisma.quantityRecipe.findMany({ where: { companyId: f.companyId }, distinct: ['code'], select: { code: true } })).length).toBe(100);
+      expect(await prisma.quantityRecipe.count({ where: { companyId: f.companyId } })).toBe(101);
+      // o firma care incepe cu v1: aceeasi limita, pe total
+      const g = await firm();
+      const gOwner = ctx(g, 'OWNER');
+      for (let i = 0; i < 60; i++) await catalog.upsertRecipe(gOwner, { ...reteta(i), recipeSet: 'v1' });
+      for (let i = 60; i < 100; i++) await catalog.upsertRecipe(gOwner, reteta(i));
+      await expect(catalog.upsertRecipe(gOwner, reteta(100))).rejects.toMatchObject({ status: 409 });
+      await expect(catalog.upsertRecipe(gOwner, { ...reteta(100), recipeSet: 'v1' })).rejects.toMatchObject({ status: 409 });
     });
 
     it('clearing-own-price-confirms-estimated-list-price: stergerea pretului propriu, moneda sau variantele singure nu confirma pretul de lista', async () => {
@@ -1465,6 +1479,141 @@ const url = testDatabaseUrl();
       // avertizarea nu are pretul articolului (nici cel vechi, nici cel nou)
       expect(after.warnings[0]).toContain('Sticla 6 Ronda');
       expect(after.warnings[0]).not.toMatch(/480|\b5 lei/);
+    });
+
+    it('recipe-cap-warning-amplification-oom (runda 5): o linie de reteta cu un rol pe care motorul nu il pune in pret → 400, la firma si la Admin', async () => {
+      const f = await firm();
+      const owner = ctx(f, 'OWNER');
+      const code = `ROL${tag.replace(/[^a-z0-9]/gi, '').toUpperCase()}.r`;
+      const line = (componentRole: string) => ({ componentRole, qty: 1, driver: 'CABINET', missingPolicy: 'WARN_EXCLUDE' });
+      // runda 6 (unknown-role-check-accepts-cant-roles-never-priced): si rolurile de cant, care nu intra niciodata in pret prin retete
+      for (const rol of ['ZZ_NOT_A_ROLE', 'CARCASS_SHEET', 'EDGE_BAND_THIN', 'EDGE_BAND_THICK']) {
+        const body = { code, appliesTo: 'X', recipeSet: 'v2', lines: [line('HINGE'), line(rol)] };
+        for (const call of [() => catalog.upsertRecipe(owner, body), () => supplierAdmin.upsertRecipe(body)]) {
+          const e = await errOf(call());
+          expect(e).toMatchObject({ status: 400, code: 'VALIDATION_ERROR', details: { field: 'lines.1.componentRole', reason: 'UNKNOWN_ROLE', allowed: expect.arrayContaining(['HINGE']) } });
+          expect((e as unknown as { details: { allowed: string[] } }).details.allowed).not.toEqual(expect.arrayContaining(['EDGE_BAND_THIN']));
+          expect((e as unknown as { details: { allowed: string[] } }).details.allowed).not.toContain('EDGE_BAND_THICK');
+        }
+      }
+      expect(await prisma.quantityRecipe.count({ where: { code } })).toBe(0);
+      // un rol cunoscut trece (doar la firma: Admin ar scrie un rand al platformei)
+      await expect(catalog.upsertRecipe(owner, { code, appliesTo: 'X', recipeSet: 'v2', lines: [line('HINGE'), line('PLINTH_CORNER')] })).resolves.toMatchObject({ code });
+    });
+
+    it('admin-platform-recipes-push-firms-over-max-recipe-lines (runda 6): Admin nu poate lasa retetele platformei fara loc pentru retetele unei firme → 409', async () => {
+      const prefix = `P6${tag.replace(/[^a-z0-9]/gi, '').toUpperCase()}`;
+      const body = (code: string, n: number, isActive = true) =>
+        ({ code, appliesTo: 'X', recipeSet: 'v2', isActive, lines: Array.from({ length: n }, () => ({ componentRole: 'HINGE', qty: 1, driver: 'CABINET', missingPolicy: 'WARN_EXCLUDE' })) });
+      const platformLines = async () => {
+        const rows = (await prisma.quantityRecipe.findMany({ where: { companyId: null } }))
+          .map((r) => ({ ...r, companyId: null, lines: r.lines as unknown as RecipeRow['lines'] }) as RecipeRow);
+        return Math.max(...(['v1', 'v2'] as const).map((set) => resolveRecipes(rows, set).reduce((s, r) => s + r.lines.length, 0)));
+      };
+      const loc = MAX_RECIPE_LINES - QUOTING_RECIPES_MAX * QUOTING_RECIPE_LINES_MAX;
+      try {
+        // umple platforma pana la limita exact: coduri de 50 de linii, apoi restul
+        let i = 0;
+        for (let rest = loc - (await platformLines()); rest > 0; rest -= Math.min(rest, QUOTING_RECIPE_LINES_MAX)) {
+          await expect(supplierAdmin.upsertRecipe(body(`${prefix}_${i++}.r`, Math.min(rest, QUOTING_RECIPE_LINES_MAX)))).resolves.toMatchObject({ status: 'ACTIVE' });
+        }
+        expect(await platformLines()).toBe(loc);
+        const n0 = await prisma.quantityRecipe.count({ where: { companyId: null } });
+        expect(await errOf(supplierAdmin.upsertRecipe(body(`${prefix}_PESTE.r`, 1)))).toMatchObject({
+          status: 409, code: 'PLAN_LIMIT_REACHED', details: { reason: 'PLATFORM_RECIPE_LINES', platformLines: loc + 1, limit: MAX_RECIPE_LINES },
+        });
+        expect(await prisma.quantityRecipe.count({ where: { companyId: null } })).toBe(n0);
+        // rescrierea unui cod existent se numara o singura data; dezactivarea face loc
+        const primul = (await prisma.quantityRecipe.findFirst({ where: { companyId: null, code: `${prefix}_0.r` } }))!;
+        const n = (primul.lines as unknown[]).length;
+        await expect(supplierAdmin.upsertRecipe(body(`${prefix}_0.r`, n))).resolves.toMatchObject({ status: 'ACTIVE' });
+        await expect(supplierAdmin.upsertRecipe(body(`${prefix}_0.r`, n, false))).resolves.toMatchObject({ status: 'INACTIVE' });
+        await expect(supplierAdmin.upsertRecipe(body(`${prefix}_PESTE.r`, 1))).resolves.toMatchObject({ status: 'ACTIVE' });
+        // doua scrieri Admin simultane care, fiecare singura, ar incapea: blocarea platformei lasa sa treaca doar una.
+        // Testul tine el blocarea, deci ambele trebuie sa astepte (fara blocare in serviciu ar trece amandoua cat o tine
+        // testul — determinist, nu doar cand ordinea le suprapune din intamplare); la eliberare trece una, cealalta 409.
+        const libere = loc - (await platformLines());
+        const a = Math.ceil((libere + 1) / 2);
+        const terminate: string[] = [];
+        let scrieri!: Promise<PromiseSettledResult<unknown>[]>;
+        await prisma.$transaction(async (t) => {
+          await t.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'quoting_recipes:platform'}, 0))::text`;
+          scrieri = Promise.allSettled(['X', 'Y'].map((k) => supplierAdmin.upsertRecipe(body(`${prefix}_${k}.r`, a)).finally(() => terminate.push(k))));
+          await new Promise((res) => setTimeout(res, 750));
+          expect(terminate).toEqual([]);
+        }, { timeout: 10_000 });
+        const r = await scrieri;
+        expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
+        const respins = r.find((x): x is PromiseRejectedResult => x.status === 'rejected')!;
+        expect(await errOf(Promise.reject(respins.reason))).toMatchObject({ status: 409, code: 'PLAN_LIMIT_REACHED', details: { reason: 'PLATFORM_RECIPE_LINES' } });
+        expect(await platformLines()).toBeLessThanOrEqual(loc);
+      } finally {
+        await prisma.quantityRecipe.deleteMany({ where: { companyId: null, code: { startsWith: prefix } } });
+      }
+    });
+
+    it('rename-currency-edit-vs-migration-rerun-deadlock (runda 5): rularea blocheaza intai articolele comune pe care le scrie, apoi selectiile (ordinea Admin / CSV)', async () => {
+      const admin = await user('ADMIN');
+      const L = 'suport_polita';
+      const name = `Furnizor de proba ${tag} ordine`;
+      const code = `OR3-${tag}-ORD`;
+      supplierCodes.push(code);
+      const data = exportWith((d) => {
+        const leg = (d.materiale as { feronerie: { id: string; furnizor?: string; cod?: string }[] }).feronerie.find((x) => x.id === L)!;
+        leg.furnizor = name;
+        leg.cod = code;
+      });
+      const s = await supplierAdmin.create(admin, { roleCode: 'SHELF_SUPPORT', group: 'HARDWARE', supplierName: name, supplierCode: code, nameRo: 'Suport ordine', unit: 'PIECE', listPrice: 3, currency: 'RON' });
+      const f = await firm();
+      const first = await run(f.companyId, data, false);
+      expect(first.legacy.matched).toContainEqual({ legacyId: L, supplierItemId: s.id });
+      const selWhere = { companyId_supplierItemId: { companyId: f.companyId, supplierItemId: s.id } };
+      expect(await prisma.companyRoleDefault.count({ where: { companyId: f.companyId, roleCode: 'SHELF_SUPPORT', supplierItemId: s.id } })).toBe(1);
+      // firma isi schimba pretul (selectia diverge) si sterge implicitul pe SHELF_SUPPORT: re-rularea le scrie pe amandoua
+      await prisma.companyCatalogSelection.update({ where: selWhere, data: { priceOverride: 99 } });
+      await prisma.companyRoleDefault.deleteMany({ where: { companyId: f.companyId, roleCode: 'SHELF_SUPPORT' } });
+
+      // ca editarea din Admin cu furnizor / cod: articolul comun blocat FOR UPDATE, inainte de rulare, tinut deschis
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let held!: (pid: number) => void;
+      const heldP = new Promise<number>((r) => (held = r));
+      const adminTx = prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "supplier_catalog_items" WHERE "id" = ${s.id} FOR UPDATE`;
+          const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+          held(pid);
+          await gate;
+        },
+        { timeout: 30_000 },
+      );
+      const adminPid = await heldP;
+      const rerun = run(f.companyId, data, true).catch((e: unknown) => e);
+      let blocked = false;
+      let selectionFree: unknown;
+      try {
+        // pana cand rularea chiar asteapta dupa tranzactia „Admin” (nu un timp fix)
+        for (let i = 0; i < 300 && !blocked; i++) {
+          const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE ${adminPid}::int = ANY(pg_blocking_pids(pid))`;
+          blocked = n > 0;
+          if (!blocked) await pause(50);
+        }
+        // rularea asteapta la articol, inainte sa scrie selectia: Admin isi poate lua selectia (fara blocaj reciproc)
+        selectionFree = await prisma.$queryRaw`SELECT "id" FROM "company_catalog_selections" WHERE "company_id" = ${f.companyId} AND "supplier_item_id" = ${s.id} FOR UPDATE NOWAIT`.catch((e: unknown) => e);
+      } finally {
+        release();
+        await adminTx;
+      }
+      expect(blocked).toBe(true);
+      expect(selectionFree).toHaveLength(1);
+      const dry = await rerun;
+      expect(dry).not.toBeInstanceOf(Error);
+      expect((dry as Awaited<ReturnType<typeof run>>).divergences).toEqual(
+        expect.arrayContaining([expect.stringMatching(new RegExp(`^selectie ${L}:`)), expect.stringMatching(/^articol implicit pe SHELF_SUPPORT/)]),
+      );
+      // proba nu a scris nimic
+      expect(Number((await prisma.companyCatalogSelection.findUniqueOrThrow({ where: selWhere })).priceOverride)).toBe(99);
+      expect(await prisma.companyRoleDefault.count({ where: { companyId: f.companyId, roleCode: 'SHELF_SUPPORT' } })).toBe(0);
     });
   });
 });

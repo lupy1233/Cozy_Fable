@@ -1,5 +1,9 @@
-import { MAX_CABINET_COUNT as ENGINE_MAX_CABINET_COUNT, MAX_CABINET_FRONTS as ENGINE_MAX_CABINET_FRONTS, PRICING_ERROR_CODES, PricingInputError } from '@marketplace/pricing';
-import { MAX_CABINET_COUNT as SCHEMA_MAX_CABINET_COUNT, MAX_CABINET_FRONTS as SCHEMA_MAX_CABINET_FRONTS, PRICING_INPUT_ERROR_CODES } from '@marketplace/shared';
+import {
+  MAX_CABINET_COUNT as ENGINE_MAX_CABINET_COUNT, MAX_CABINET_FRONTS as ENGINE_MAX_CABINET_FRONTS, MAX_RECIPE_LINES, PRICING_ERROR_CODES, PricingInputError, RECIPES_V1, RECIPES_V2_ADDITIONS,
+} from '@marketplace/pricing';
+import {
+  MAX_CABINET_COUNT as SCHEMA_MAX_CABINET_COUNT, MAX_CABINET_FRONTS as SCHEMA_MAX_CABINET_FRONTS, PRICING_INPUT_ERROR_CODES, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX,
+} from '@marketplace/shared';
 import { priceDraft } from './quoting-projects.service';
 
 // codurile din details.pricing ale unui 400 la calcul: lista din shared (contractul API) = lista motorului
@@ -21,6 +25,15 @@ describe('codurile de eroare ale motorului de pret', () => {
     // si limita pe corp.fronts e aceeasi in schema si in motor
     expect(SCHEMA_MAX_CABINET_FRONTS).toBe(ENGINE_MAX_CABINET_FRONTS);
     expect(ENGINE_MAX_CABINET_FRONTS).toBe(200);
+  });
+
+  it('limita de linii rezolvate a motorului acopera setul platformei plus codurile permise ale firmei (runda 5)', () => {
+    expect(PRICING_INPUT_ERROR_CODES).toContain('TOO_MANY_RECIPE_LINES');
+    expect(PRICING_ERROR_CODES).toContain('TOO_MANY_RECIPE_LINES');
+    const platforma = [...RECIPES_V1, ...RECIPES_V2_ADDITIONS].reduce((s, r) => s + r.lines.length, 0);
+    // o firma la limita de coduri (pe ambele seturi) poate calcula; loc ramas pentru cateva retete ale platformei din Admin
+    expect(MAX_RECIPE_LINES).toBeGreaterThanOrEqual(platforma + QUOTING_RECIPES_MAX * QUOTING_RECIPE_LINES_MAX);
+    expect([platforma, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, MAX_RECIPE_LINES]).toEqual([65, 100, 50, 6_000]);
   });
 
   it('PricingInputError devine 400 VALIDATION_ERROR cu codul in details.pricing', () => {

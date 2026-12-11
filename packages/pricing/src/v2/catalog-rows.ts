@@ -424,9 +424,12 @@ export function buildEngineCatalog(input: EngineCatalogInput): EngineCatalog {
       /* skipped-default-bypasses-firm-fallback-policy (runda 4): materialele si sticla le citeste motorul direct → articolul
          nu se mai foloseste. La celelalte roluri (feronerie, consumabile, cant …) ramane: nu e in lista rolului, deci decide
          politica liniei din reteta (primul activ / pret 0 / exclus), ca inainte de runda 3 */
-      const material = MATERIAL_DEFAULT_ROLES.has(d.roleCode);
-      warnings.push(`Articolul implicit pentru rolul ${d.roleCode} („${it.row.nameRo}”) nu mai e un articol pe care motorul îl caută pentru acest rol (${nepotrivit.reason}) — ${material ? 'ignorat' : 'rețeta aplică regula pentru articol lipsă'}; alegeți alt articol implicit.`);
-      if (material) continue;
+      /* kept-edge-band-default-priced-as-consumable (runda 5): si la cant articolul nu se mai foloseste. Cantul il citeste
+         motorul direct, doar din lista cant (pretul cantului ramane ca fara implicit); pastrat, o linie de reteta pe rolul de
+         cant l-ar fi taxat prin lista de consumabile, unde fusese mutat, chiar cu politica „exclus” / „pret 0” */
+      const ignorat = MATERIAL_DEFAULT_ROLES.has(d.roleCode) || PLATFORM_ROLES[d.roleCode]?.list === 'cant';
+      warnings.push(`Articolul implicit pentru rolul ${d.roleCode} („${it.row.nameRo}”) nu mai e un articol pe care motorul îl caută pentru acest rol (${nepotrivit.reason}) — ${ignorat ? 'ignorat' : 'rețeta aplică regula pentru articol lipsă'}; alegeți alt articol implicit.`);
+      if (ignorat) continue;
     }
     roleDefaults[d.roleCode] = it.engineId;
     roleItem[d.roleCode] = it;

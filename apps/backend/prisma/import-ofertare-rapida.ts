@@ -15,12 +15,14 @@
 // pe randul firmei o blocare de cheie straina (FOR KEY SHARE) pana la final, asa ca, cat ruleaza proba, asteapta
 // operatiile care iau FOR UPDATE pe randul firmei: salvarea regulilor de pret si crearea unui sablon in ofertare,
 // adaugarea unei lucrari in portofoliu, o penalizare pe firma si ridicarea suspendarii din Admin (peste 20 s de
-// asteptare → 503 DATABASE_BUSY). La fel pe articolele din catalogul comun pe care le potriveste (selectiile si
-// articolele implicite scrise au cheie straina spre ele, deci FOR KEY SHARE pe fiecare): asteapta aplicarea unui CSV al
-// platformei din Admin care atinge unul dintre ele (FOR UPDATE) si o redenumire din Admin a furnizorului sau a codului
-// unui astfel de articol (cheie unica). Randurile de catalog pe care le scrie raman si ele blocate cat ruleaza. Rulati-o
-// cand firma nu lucreaza in ofertare (reguli, sabloane, catalog), nu e in curs o actiune de Admin pe firma si nici un
-// import CSV al platformei sau o redenumire de articole comune.
+// asteptare → 503 DATABASE_BUSY). La fel pe articolele din catalogul comun spre care scrie: inainte de prima selectie,
+// rularea le blocheaza pe toate cu FOR KEY SHARE (in ordinea id-urilor; aceeasi ordine ca Adminul si CSV-ul platformei,
+// articol apoi selectii, deci fara blocaj reciproc). De atunci pana la final asteapta aplicarea unui CSV al platformei
+// din Admin care atinge unul dintre ele (FOR UPDATE), o editare din Admin a unui astfel de articol care trimite furnizorul
+// sau codul (FOR UPDATE) si o schimbare de moneda din Admin pe un articol a carui selectie a fost rescrisa (selectia e
+// blocata). Randurile de catalog pe care le scrie raman si ele blocate cat ruleaza. Rulati-o cand firma nu lucreaza in
+// ofertare (reguli, sabloane, catalog), nu e in curs o actiune de Admin pe firma si nici un import CSV al platformei, o
+// redenumire de articole comune sau o schimbare de moneda din Admin pe articole comune pe care firma le are in catalog.
 // O oferta cu prea multe piese de debitat (peste limita unui calcul, TOO_MANY_PIECES), cu un corp cu peste 50 de usi /
 // sertare / polite sau peste 200 de fronturi descrise (limitele pe corp) ori cu doua camere cu acelasi id e o eroare pe oferta.
 // Fara --dry-run: o singura tranzactie; refuza (nimic scris) daca raportul are erori — inclusiv o oferta cu diferente

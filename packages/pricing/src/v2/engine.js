@@ -16,7 +16,7 @@
    ===================================================================== */
 import { CABINET_TYPE_DEFS as TIPURI_CORPURI, DEFAULT_OPTIONS as OPTIUNI_IMPLICITE, ROOM_TYPE_DEFS as CAMERE_TIPURI, cabinetTypeDef as tipDef, allowedOptions as optiuniPermise } from "./cabinet-types";
 import { NEW_FIRM_DEFAULTS, resolveLegacyCatalog } from "./catalog-v1";
-import { createRecipeRunner } from "./recipes";
+import { createRecipeRunner, MAX_RECIPE_WARNINGS } from "./recipes";
 import { compareAB, installConflict, labourB, teamCapacity } from "./labour";
 import { PricingInputError } from "../errors";
 
@@ -49,6 +49,32 @@ export const MAX_CABINET_COUNT = 50;
    fiecare front al corpului; fara limita, un tablou de ~1 MB costa ~0,9 s pe calcul (masurat). 4 × 50 acopera orice corp
    real (usi, usi sus / jos, sertare, fronturi de electrocasnice); aceeasi limita e in @marketplace/shared (cabinetSchema). */
 export const MAX_CABINET_FRONTS = 4 * MAX_CABINET_COUNT;
+/* recipe-cap-warning-amplification-oom (OR-3 runda 5): limita dura pe fiecare lista de avertizari. Un corp sau o camera
+   pastreaza primele MAX_LIST_WARNINGS, listele ofertei (debitare, necesar) primele MAX_OFFER_WARNINGS; restul devine
+   un singur rand „… și încă N”. Sub limita lista ramane neatinsa (setul de aur are cel mult 3 pe corp). */
+export const MAX_LIST_WARNINGS = 100;
+export const MAX_OFFER_WARNINGS = 500;
+const coadaAvertizari = rest => `… și încă ${rest} ${rest === 1 ? "avertizare nu este afișată" : "avertizări nu sunt afișate"}.`;
+export function limiteazaAvertizari(lista, max) {
+  if (lista.length <= max) return lista;
+  const rest = lista.length - max;
+  lista.length = max;
+  lista.push(coadaAvertizari(rest));
+  return lista;
+}
+/* offer-warning-cap-drops-room-and-nesting-lines (runda 6): fiecare sursa a unei liste a ofertei (corpurile, camerele,
+   nesting-ul) are limita ei, aplicata in timp ce se aduna, si randul ei „… și încă N”, inainte sa se adauge sursa
+   urmatoare: liniile corpurilor nu mai pot scoate din lista liniile camerelor sau ale nesting-ului. Sub limita, sursa
+   ramane exact cum era (aceeasi ordine, acelasi text). */
+export function colectorAvertizari(max) {
+  const lista = [];
+  let rest = 0;
+  return {
+    push(a) { if (lista.length < max) lista.push(a); else rest++; },
+    /* lista sursei, cu randul de coada daca s-a oprit ceva */
+    gata() { return rest > 0 ? [...lista, coadaAvertizari(rest)] : lista; }
+  };
+}
 
 /* prețul unui articol în RON: articolele cu moneda EUR se convertesc la cursul din catalog (regula eurRate) */
 export function pretRon(valoare, articol, reguli) {
@@ -253,7 +279,19 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     ...(corp.roleOverrides || {})
   };
   const supra = { cabinet: supraCorp, room: optiuniCalcul.roomRoleOverrides, project: optiuniCalcul.projectRoleOverrides };
-  const retete = createRecipeRunner(R, { hardware: adF, consumable: adC, warn: t => avertizari.push(t) }, supra);
+  /* liniile cu pret 0 pentru articolele care nu sunt active in lista rolului lor (ex. cant), pe (id, rol) */
+  const zeroAltaLista = {};
+  const adZeroAltaLista = (id, n, rol, lista) => {
+    if (!(n > 0)) return;
+    const k = `${id}\u0000${rol}`;
+    const e = zeroAltaLista[k] || (zeroAltaLista[k] = { id, rol, lista, buc: 0 });
+    e.buc += n;
+  };
+  const retete = createRecipeRunner(R, {
+    hardware: adF, consumable: adC, zeroPriceLine: adZeroAltaLista,
+    warn: t => avertizari.push(t) - 1,
+    rewriteWarning: (i, t) => { avertizari[i] = t; }
+  }, supra);
   const inc = reguli.hourIncrements;
   /* Îmbinarea carcasei: „demontabil" (excentric + bolț + capac pe fiecare punct — cum lucrează atelierul la majoritatea
      mobilierului) sau „confirmat" (euroșurub + capac). Alegerea vine de pe corp (opțiunea imbinare) sau din catalog
@@ -877,7 +915,9 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   if (arii.sticla > 0 && !(pretSticlaSetat > 0)) avertizari.push("Prețul fronturilor de sticlă (Catalog → Parametri) lipsește — s-a folosit 482.92 RON/m².");
   const costSticla = arii.sticla * pretSticla;
 
-  const pretCant = id => {
+  const pretCant = (id, rol) => {
+    /* ignored-edge-band-default-null-warning (runda 6): rolul fara articol de cant se numeste pe nume, nu „null” */
+    if (id === null || id === undefined) { avertizari.push(`Rolul „${rol}" nu are articol de cant ales — s-a calculat cu 0 lei.`); return 0; }
     const c = cat.cant.find(x => x.id === id);
     if (!c) { avertizari.push(`Cantul „${id}" lipsește din catalog — s-a calculat cu 0 lei.`); return 0; }
     foloseste(c);
@@ -887,7 +927,7 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   };
   /* pierderile la cant (capete, reglaje) se aplică și în cost, la fel ca în necesarul de aprovizionare; prețul se caută doar dacă se folosește cantul */
   const pierderiCant = reguli.wasteEdge;
-  const costCant = ((cant04 > 0 ? cant04 * pretCant(retete.itemFor("EDGE_BAND_THIN")) : 0) + (cant2 > 0 ? cant2 * pretCant(retete.itemFor("EDGE_BAND_THICK")) : 0)) * (1 + pierderiCant);
+  const costCant = ((cant04 > 0 ? cant04 * pretCant(retete.itemFor("EDGE_BAND_THIN"), "EDGE_BAND_THIN") : 0) + (cant2 > 0 ? cant2 * pretCant(retete.itemFor("EDGE_BAND_THICK"), "EDGE_BAND_THICK") : 0)) * (1 + pierderiCant);
 
   /* liniile „de verificat” (§9.10): preț estimat în catalog sau rol nou din setul v2 */
   const deVerificat = (art, rol) => ((art.priceStatus === "ESTIMATED" || (rol && R.roles[rol] && R.roles[rol].newInV2)) ? { priceStatus: "ESTIMATED", toVerify: true } : {});
@@ -926,6 +966,12 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     const val = pret * buc;
     costConsumabile += val;
     liniiConsumabile.push({ id: art.id, nume: art.nume, cod: art.cod || "", furnizor: art.furnizor || "", buc, um: art.um, pret, val, role: rolCons[id] || null, ...deVerificat(art, rolCons[id]) });
+  }
+  /* cant-role-override-recipe-line-billed-as-consumable (runda 6): ZERO_PRICE pe un articol care nu e activ in lista
+     rolului lui (cautat in lista rolului, nu in consumabile) */
+  for (const e of Object.values(zeroAltaLista)) {
+    const art = (cat[e.lista] || []).find(x => x && x.id === e.id);
+    liniePretZero(liniiConsumabile, e.id, art, e.buc, e.rol, "buc");
   }
 
   const costMateriale = costPalCorp + costPalFront + costPfl + costCant + costSticla + costBlat + costContrablat;
@@ -1031,6 +1077,8 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     const nume = preturiVechi.slice(0, 3).map(p => p.nume).join(", ") + (preturiVechi.length > 3 ? "…" : "");
     avertizari.push(`${preturiVechi.length} ${preturiVechi.length === 1 ? "preț neactualizat" : "prețuri neactualizate"} de peste ${zileVechime} de zile (${nume}) — verificați catalogul înainte de a trimite oferta.`);
   }
+  retete.flushWarnings();
+  limiteazaAvertizari(avertizari, MAX_LIST_WARNINGS);
 
   return {
     panouri, arii, cant04, cant2, ore, oreCorp, oreOperatii, avertizari, forma, usiReale, sertareReale, compartimente, preturiVechi,
@@ -1135,19 +1183,37 @@ export function calculeazaCamera(camera, corpuri, cat, optiuniCalcul = {}) {
   let folositEur = false;
   const foloseste = art => { if (art && !art.lipsa) { folosite.add(art); if (art.moneda === "EUR") folositEur = true; } };
   const adauga = (l) => { l.val = round2(l.cant * l.pret); linii.push(l); };
-  /* articolele camerei vin din roluri (suprascrise pe cameră sau pe proiect); liniile din rețetele camerei (setul v2) se adaugă aici */
+  /* articolele camerei vin din roluri (suprascrise pe cameră sau pe proiect); liniile din rețetele camerei (setul v2) se adaugă aici.
+     recipe-cap-warning-amplification-oom (runda 6): ca adF / adC la corp, liniile retetelor camerei se aduna pe (fel, id, rol):
+     o linie pe articol, pe locul primei aparitii, cu cantitatea totala; un articol lipsa / inactiv avertizeaza o data pe
+     cheie, cel mult MAX_RECIPE_WARNINGS, restul doar se numara — chiar in timp ce camera se calculeaza, nu doar la sfarsit.
+     Valoarea liniei unite = suma valorilor rotunjite ale fiecarui eveniment, ca inainte (cand erau linii separate): pretul
+     camerei nu se schimba nici cu un ban, si nici la preturile in EUR (pret cu mai mult de doua zecimale). */
+  const dinReteta = new Map();
+  let avertizariReteta = 0, reteteAscunse = 0;
   const adaugaDinReteta = (lista, id, n, rol) => {
+    const cheie = `${lista}\u0000${id}\u0000${rol}`;
+    const e = dinReteta.get(cheie);
+    if (e) { if (e.linie) { e.linie.cant += n; e.linie.val = round2(e.linie.val + round2(n * e.linie.pret)); } return; }
     const art = (cat[lista] || []).find(x => x && x.id === id);
-    if (!art || !pretValid(art.pret)) { avertizari.push(`Articolul „${id}" (${rol}) lipsește din catalog sau nu are preț — NU a fost inclus.`); return; }
-    if (art.activ === false && R.inactiveNotCharged) { avertizari.push(`Articolul „${art.nume}" e inactiv în catalog — NU a fost inclus.`); return; }
+    const text = (!art || !pretValid(art.pret)) ? `Articolul „${id}" (${rol}) lipsește din catalog sau nu are preț — NU a fost inclus.`
+      : (art.activ === false && R.inactiveNotCharged) ? `Articolul „${art.nume}" e inactiv în catalog — NU a fost inclus.` : null;
+    if (text !== null) {
+      dinReteta.set(cheie, { linie: null });
+      if (avertizariReteta < MAX_RECIPE_WARNINGS) { avertizariReteta++; avertizari.push(text); } else reteteAscunse++;
+      return;
+    }
     foloseste(art);
     const deVerificat = art.priceStatus === "ESTIMATED" || (R.roles[rol] && R.roles[rol].newInV2);
-    adauga({ id: art.id, nume: art.nume, eticheta: deVerificat ? `${art.nume} (de verificat)` : "", cant: n, um: art.um || "buc", pret: pretRon(art.pret, art, reguli), fel: lista, furnizor: art.furnizor || "", cod: art.cod || "", role: rol, ...(deVerificat ? { priceStatus: "ESTIMATED", toVerify: true } : {}) });
+    const linie = { id: art.id, nume: art.nume, eticheta: deVerificat ? `${art.nume} (de verificat)` : "", cant: n, um: art.um || "buc", pret: pretRon(art.pret, art, reguli), fel: lista, furnizor: art.furnizor || "", cod: art.cod || "", role: rol, ...(deVerificat ? { priceStatus: "ESTIMATED", toVerify: true } : {}) };
+    adauga(linie);
+    dinReteta.set(cheie, { linie });
   };
   const reteteCamera = createRecipeRunner(R, {
     hardware: (id, n, _lungime, rol) => adaugaDinReteta("feronerie", id, n, rol),
     consumable: (id, n, rol) => adaugaDinReteta("consumabile", id, n, rol),
-    warn: t => avertizari.push(t)
+    warn: t => avertizari.push(t) - 1,
+    rewriteWarning: (i, t) => { avertizari[i] = t; }
   }, { room: (camera && camera.roleOverrides) || optiuniCalcul.roomRoleOverrides, project: optiuniCalcul.projectRoleOverrides });
   const idRol = rol => reteteCamera.itemFor(rol);
   const optCamera = camera && camera.tip ? optiuniCamera(camera, optiuniCalcul) : optiuniCalcul;
@@ -1267,6 +1333,9 @@ export function calculeazaCamera(camera, corpuri, cat, optiuniCalcul = {}) {
   const zileVechime = reguli.stalePriceDays;
   const preturiVechi = [];
   for (const a of folosite) { const z = zileDeLa(a.actualizat, azi); if (z !== null && z > zileVechime) preturiVechi.push({ id: a.id, nume: a.nume, zile: z }); }
+  if (reteteAscunse > 0) avertizari.push(`… și încă ${reteteAscunse} ${reteteAscunse === 1 ? "articol din rețetele camerei lipsește sau e inactiv" : "articole din rețetele camerei lipsesc sau sunt inactive"} (peste primele ${MAX_RECIPE_WARNINGS}) — NU au fost incluse.`);
+  reteteCamera.flushWarnings();
+  limiteazaAvertizari(avertizari, MAX_LIST_WARNINGS);
 
   const cost = { materiale: 0, feronerie: 0, consumabile: 0, manopera: round2(ore * Math.max(0, num(tarifManopera(reguli), 0))), total: 0 };
   for (const l of linii) cost[l.fel] += l.val;
@@ -1454,7 +1523,8 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
   let pflArie = 0, sticlaArie = 0, cant04 = 0, cant2 = 0;
   const ferTotal = {}, consTotal = {};
   const blaturiMl = {};   // idBlat -> {id, nume, cod, furnizor, ml, contrablatMl, placi, imbinari}
-  const avertizari = [];
+  /* offer-warning-cap-drops-room-and-nesting-lines (runda 6): corpurile si camerele, fiecare cu limita ei */
+  const avCorpuri = colectorAvertizari(MAX_OFFER_WARNINGS), avCamere = colectorAvertizari(MAX_OFFER_WARNINGS);
 
   /* agregare pe identitate (id + lungime), nu pe denumire — două articole cu același nume rămân linii separate */
   const agrega = (dest, l, q = 1) => {
@@ -1479,7 +1549,7 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
     const q = Math.max(1, Math.round(num(corp.cantitate, 1)));
     /* un corp fără nume (venit prin API) nu mai produce avertizări „undefined: ..." */
     const etichetaCorp = corp.nume || corp.id || (tipDef(corp.tip) || {}).nume || "Corp";
-    r.avertizari.forEach(a => avertizari.push(`${etichetaCorp}: ${a}`));
+    r.avertizari.forEach(a => avCorpuri.push(`${etichetaCorp}: ${a}`));
     const aduna = (mat, arie) => adunaMaterial(mat, arie, q);
     aduna(r.matCorp, r.arii.corp);
     for (const f of Object.values(r.frontPeMaterial)) aduna(f.material, f.arie);
@@ -1502,7 +1572,7 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
   (oferta.camere || []).forEach(cam => {
     const rc = calculeazaCamera(cam, (oferta.corpuri || []).filter(c => c.cameraId === cam.id), cat, optNecesar);
     const etichetaCamera = cam.nume || cam.id || "Cameră";
-    rc.avertizari.forEach(a => avertizari.push(`${etichetaCamera}: ${a}`));
+    rc.avertizari.forEach(a => avCamere.push(`${etichetaCamera}: ${a}`));
     rc.blat.detalii.forEach(d => { if (blaturiMl[d.id]) { blaturiMl[d.id].placi += d.placi; blaturiMl[d.id].imbinari += d.imbinari; } });
     rc.linii.forEach(l => {
       if (l.fel === "feronerie") agrega(ferTotal, { ...l, buc: l.cant });
@@ -1560,12 +1630,12 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
     placi: listaPlaci,
     mdf: Object.values(mdfM2),
     sticlaArie,
-    cant: { cant04, cant2, comanda04: Math.ceil(cant04 * fCant), comanda2: Math.ceil(cant2 * fCant), factor: fCant, articole: { [idCant04]: articolCant(idCant04), [idCant2]: articolCant(idCant2) } },
+    cant: { cant04, cant2, comanda04: Math.ceil(cant04 * fCant), comanda2: Math.ceil(cant2 * fCant), factor: fCant, articole: Object.fromEntries([idCant04, idCant2].filter(id => id !== null && id !== undefined).map(id => [id, articolCant(id)])) },
     blaturi: Object.values(blaturiMl),
     feronerie: peFurnizor(ferTotal),
     consumabile: peFurnizor(consTotal),
     extra: peFurnizor(extraTotal),
     camere,
-    pierderiPal, avertizari
+    pierderiPal, avertizari: [...avCorpuri.gata(), ...avCamere.gata()]
   };
 }

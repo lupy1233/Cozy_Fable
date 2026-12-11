@@ -1,11 +1,14 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { RECIPES_V1, RECIPES_V2_ADDITIONS, attributesNeedCurrency, stampAttributeCurrencies, type CatalogItemAttributes } from '@marketplace/pricing';
-import { ERROR_CODES, catalogItemInputSchema, recipeInputSchema } from '@marketplace/shared';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  MAX_RECIPE_LINES, RECIPES_V1, RECIPES_V2_ADDITIONS, attributesNeedCurrency, resolveRecipes, stampAttributeCurrencies,
+  type CatalogItemAttributes, type RecipeRow,
+} from '@marketplace/pricing';
+import { ERROR_CODES, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, catalogItemInputSchema } from '@marketplace/shared';
 import { Prisma, type SupplierCatalogItem } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { runTx } from '../../infra/prisma/tx';
-import { zodOrBadRequest } from '../quoting/quoting.helpers';
+import { recipeInputOrBadRequest, zodOrBadRequest } from '../quoting/quoting.helpers';
 import { assertCatalogItemShape } from './catalog-item-shape';
 import { stampSelectionsBeforeCurrencyChange } from './selection-currency';
 
@@ -200,9 +203,36 @@ export class SupplierCatalogService {
   }
 
   async upsertRecipe(raw: unknown) {
-    const input = zodOrBadRequest(recipeInputSchema, raw, 'recipe');
+    const input = recipeInputOrBadRequest(raw);
     // unicitatea randurilor platformei e un index partial (company_id NULL): fara upsert Prisma
     return runTx(this.prisma, 'write', async (tx) => {
+      // admin-platform-recipes-push-firms-over-max-recipe-lines (runda 6): fiecare firma poate adauga pana la
+      // QUOTING_RECIPES_MAX coduri × QUOTING_RECIPE_LINES_MAX linii peste retetele platformei; daca platforma, dupa scriere,
+      // nu mai lasa loc pentru ele, firmele la limita lor ar primi TOO_MANY_RECIPE_LINES la fiecare calcul. Scrierile Admin
+      // se serializeaza (doua scrieri simultane ar trece fiecare de numaratoare fara cealalta).
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'quoting_recipes:platform'}, 0))::text`;
+      const platforma = (await tx.quantityRecipe.findMany({
+        where: { companyId: null },
+        select: { code: true, appliesTo: true, recipeSet: true, lines: true, isActive: true },
+      })).map((r) => ({ ...r, companyId: null, lines: r.lines as unknown as RecipeRow['lines'] }) as RecipeRow);
+      const dupa: RecipeRow[] = [
+        ...platforma.filter((r) => !(r.code === input.code && r.recipeSet === input.recipeSet)),
+        { companyId: null, code: input.code, appliesTo: input.appliesTo, recipeSet: input.recipeSet, lines: input.lines as RecipeRow['lines'], isActive: input.isActive },
+      ];
+      const linii = (rows: RecipeRow[]) => Math.max(
+        ...(['v1', 'v2'] as const).map((set) => resolveRecipes(rows, set).reduce((s, r) => s + r.lines.length, 0)),
+      );
+      const rezerva = QUOTING_RECIPES_MAX * QUOTING_RECIPE_LINES_MAX;
+      const platformLines = linii(dupa);
+      // o scriere care nu creste numarul (dezactivare, mai putine linii) trece mereu: altfel o stare deja peste limita
+      // nu s-ar mai putea repara
+      if (platformLines + rezerva > MAX_RECIPE_LINES && platformLines > linii(platforma)) {
+        throw new ConflictException({
+          code: ERROR_CODES.PLAN_LIMIT_REACHED,
+          message: 'Platform recipe lines limit reached',
+          details: { reason: 'PLATFORM_RECIPE_LINES', platformLines, reserved: rezerva, limit: MAX_RECIPE_LINES },
+        });
+      }
       const cur = await tx.quantityRecipe.findFirst({ where: { companyId: null, code: input.code, recipeSet: input.recipeSet } });
       const data = { appliesTo: input.appliesTo, lines: json(input.lines), isActive: input.isActive };
       const row = cur

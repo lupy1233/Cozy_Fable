@@ -722,3 +722,46 @@ describe('runda 4 a review-ului OR-3', () => {
     }
   });
 });
+
+describe('runda 5 a review-ului OR-3', () => {
+  const rates = ratesFromLegacySettings(catalog.setari);
+  const grupe = { EDGE_BAND_THIN: 'EDGE_BAND' } as const;
+  const costCant = (t: any) => t.rezultate.reduce((s: number, x: any) => s + x.r.costuri.cant * x.q, 0);
+
+  it('kept-edge-band-default-priced-as-consumable: un cant implicit mutat pe consumabile se ignora; o linie de reteta pe rolul de cant nu-l mai taxeaza', () => {
+    const cat = clona(catalog);
+    const b = prinBaza(catalogRowsFromLegacy(cat as never, { newId }));
+    const cant = b.companyItems.find(ci => ci.legacyId === 'cant_04')!;
+    expect(b.roleDefaults.some(d => d.roleCode === 'EDGE_BAND_THIN' && d.companyItemId === cant.id)).toBe(true);
+    /* editare / CSV al firmei: articolul de cant devine consumabil (ML e permis la consumabile), implicitul ramane */
+    const mutat = { ...b, companyItems: b.companyItems.map(ci => (ci.legacyId === 'cant_04' ? { ...ci, roleCode: 'OTHER_CONSUMABLE', group: 'CONSUMABLE' as const } : ci)) };
+    const of = construiesteOferta(tipuri, oferte.oferte.bucatarie, cat, {});
+    const fara = buildEngineCatalog({ ...mutat, rates, recipeSet: 'v1', roleGroups: grupe });
+    const t0 = v2.totaluriOferta(clona(of), fara.catalog, { azi: AZI, resolved: fara.resolved });
+    for (const missingPolicy of ['WARN_EXCLUDE', 'ZERO_PRICE'] as const) {
+      const recipes = [{ companyId: 'c1', code: 'CANT_TEST.r', appliesTo: 'X', recipeSet: 'v1' as const, isActive: true, lines: [{ componentRole: 'EDGE_BAND_THIN', qty: 1, driver: 'CABINET' as const, missingPolicy }] }];
+      const eng = buildEngineCatalog({ ...mutat, recipes, rates, recipeSet: 'v1', roleGroups: grupe });
+      expect(eng.resolved.roleDefaults.EDGE_BAND_THIN).toBeUndefined();
+      expect(eng.warnings).toHaveLength(1);
+      expect(eng.warnings[0]).toMatch(/EDGE_BAND_THIN.*ROLE_GROUP_MISMATCH.*— ignorat;/);
+      const t = v2.totaluriOferta(clona(of), eng.catalog, { azi: AZI, resolved: eng.resolved });
+      /* linia exclusa / la pret 0 nu taxeaza articolul mutat pe consumabile; costul e cel fara reteta */
+      expect(t.rezultate.some((x: any) => x.r.liniiConsumabile.some((l: any) => l.id === 'cant_04' && l.val > 0))).toBe(false);
+      expect(t.cost).toBeCloseTo(t0.cost, 6);
+      /* cantul insusi: ca fara implicit (motorul il cauta doar in lista cant) */
+      expect(costCant(t)).toBeCloseTo(costCant(t0), 6);
+    }
+  });
+
+  it('kept-edge-band-default-priced-as-consumable: un cant implicit inactiv, dar inca din grupa rolului, ramane si se pretuieste cu avertizare', () => {
+    const cat = clona(catalog);
+    const b = prinBaza(catalogRowsFromLegacy(cat as never, { newId }));
+    const inactiv = { ...b, companyItems: b.companyItems.map(ci => (ci.legacyId === 'cant_04' ? { ...ci, isActive: false } : ci)) };
+    const eng = buildEngineCatalog({ ...inactiv, rates, recipeSet: 'v1', roleGroups: grupe });
+    expect(eng.resolved.roleDefaults.EDGE_BAND_THIN).toBe('cant_04');
+    expect(eng.warnings).toEqual([]);
+    const t = v2.totaluriOferta(clona(construiesteOferta(tipuri, oferte.oferte.bucatarie, cat, {})), eng.catalog, { azi: AZI, resolved: eng.resolved });
+    expect(t.rezultate.some((x: any) => x.r.avertizari.some((a: string) => /^Cantul .* este marcat inactiv/.test(a)))).toBe(true);
+    expect(costCant(t)).toBeGreaterThan(0);
+  });
+});

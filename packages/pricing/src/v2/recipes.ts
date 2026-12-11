@@ -2,6 +2,17 @@
    un perimetru de spate), retetele le transforma in cantitati pe rol, iar rolul se rezolva la un articol din catalog.
    Ordinea liniilor dintr-o reteta e ordinea in care apar in lista de materiale (paritatea cu motorul vechi o cere). */
 import type { CatalogItem, Condition, DriverContext, MissingPolicy, Recipe, RecipeLine, ResolvedCatalog, RoleDef } from './types';
+import { PricingInputError } from '../errors';
+
+/* recipe-cap-warning-amplification-oom (OR-3 runda 5): fiecare corp (si fiecare camera) parcurge TOATE liniile retetelor
+   rezolvate, la fiecare eveniment de driver. Limita de linii: setul platformei (65 de linii in v2) + QUOTING_RECIPES_MAX
+   (100) coduri ale firmei × 50 de linii = 5.065, cu loc pentru cateva retete ale platformei adaugate din Admin.
+   Peste ea → PricingInputError (un test din backend leaga limita de cele doua constante din @marketplace/shared). */
+export const MAX_RECIPE_LINES = 6_000;
+/* avertizarile retetelor, pe un corp (sau o camera): una pe (cod, rol, motiv), cel mult atatea, apoi un singur rand
+   „… și încă N”. Fara limita, o linie cu un rol fara articol avertiza o data pe linie si pe eveniment (milioane de texte).
+   recipe-warning-dedupe-drops-quantity (runda 6): cantitatea din textul pastrat e suma tuturor evenimentelor cheii. */
+export const MAX_RECIPE_WARNINGS = 20;
 
 /* suprascrierile de articol pe rol, de la cel mai specific la cel mai general (§9.3) */
 export interface RoleOverrides {
@@ -19,8 +30,18 @@ export interface EventContext extends DriverContext {
 export interface LineSinks {
   hardware(id: string, n: number, lungime: number | null, role: string, zeroPrice?: boolean): void;
   consumable(id: string, n: number, role: string, zeroPrice?: boolean): void;
-  warn(text: string): void;
+  /* intoarce pozitia textului in lista, daca lista o poate rescrie (rewriteWarning); altfel nimic */
+  warn(text: string): number | void;
+  /* rescrie textul de la pozitia data (la sfarsitul corpului / camerei, cu cantitatea totala a cheii) */
+  rewriteWarning?(index: number, text: string): void;
+  /* linia cu pret 0 (ZERO_PRICE) pentru un articol care nu e activ in lista rolului lui (ex. cant), fara sa treaca prin
+     lista altui fel de articole; fara ea, linia nu intra in pret si se avertizeaza */
+  zeroPriceLine?(id: string, n: number, role: string, list: string): void;
 }
+
+/* listele pe care le citesc sink-urile: feroneria (hardware) si consumabilele (consumable); cantul se pune in pret pe ml,
+   nu prin retete */
+const SINK_LISTS: ReadonlySet<string> = new Set(['feronerie', 'consumabile']);
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -45,6 +66,10 @@ export function matchesCondition(c: Condition | undefined, ctx: EventContext): b
 }
 
 export function createRecipeRunner(R: ResolvedCatalog, sinks: LineSinks, base: RoleOverrides = {}) {
+  const totalLinii = R.recipes.reduce((s, r) => s + (r.lines?.length ?? 0), 0);
+  if (totalLinii > MAX_RECIPE_LINES) {
+    throw new PricingInputError('TOO_MANY_RECIPE_LINES', `Retetele rezolvate au ${totalLinii} de linii; limita este ${MAX_RECIPE_LINES}.`);
+  }
   const byDriver = new Map<string, { recipe: Recipe; line: RecipeLine }[]>();
   for (const recipe of R.recipes) {
     for (const line of recipe.lines) {
@@ -52,6 +77,30 @@ export function createRecipeRunner(R: ResolvedCatalog, sinks: LineSinks, base: R
       l.push({ recipe, line });
       byDriver.set(line.driver, l);
     }
+  }
+  /* avertizarile retetelor: prima pe (cod, rol, motiv) intra in lista pe locul ei, cu cantitatea evenimentului; la
+     repetari cantitatea se aduna si, la flushWarnings, textul se rescrie pe acelasi loc cu totalul (o cheie cu un singur
+     eveniment ramane exact cum era). Cheile peste primele MAX_RECIPE_WARNINGS doar se numara. */
+  const vazute = new Map<string, { n: number; first: number; at: number | void; text: (n: number) => string }>();
+  const ascunse = new Set<string>();
+  const warn = (recipe: Recipe, line: RecipeLine, motiv: string, n: number, text: (n: number) => string) => {
+    const cheie = `${recipe.code}\u0000${line.componentRole}\u0000${motiv}`;
+    const v = vazute.get(cheie);
+    if (v) { v.n += n; return; }
+    if (vazute.size >= MAX_RECIPE_WARNINGS) { ascunse.add(cheie); return; }
+    vazute.set(cheie, { n, first: n, at: sinks.warn(text(n)), text });
+  };
+  /* la sfarsitul corpului / camerei: textele cu cantitatea totala, apoi un rand pentru cheile neafisate */
+  function flushWarnings() {
+    for (const v of vazute.values()) {
+      if (v.n === v.first || typeof v.at !== 'number' || !sinks.rewriteWarning) continue;
+      const nou = v.text(v.n);
+      if (nou !== v.text(v.first)) sinks.rewriteWarning(v.at, nou);
+    }
+    const k = ascunse.size;
+    if (k > 0) sinks.warn(`… și încă ${k} ${k === 1 ? 'avertizare' : 'avertizări'} de la rețete (peste primele ${MAX_RECIPE_WARNINGS}) nu ${k === 1 ? 'este afișată' : 'sunt afișate'}.`);
+    vazute.clear();
+    ascunse.clear();
   }
   const list = (role: RoleDef): CatalogItem[] => ((R.catalog as Record<string, unknown>)[role.list] as CatalogItem[]) || [];
   const activeItem = (role: RoleDef, id: string | null | undefined) =>
@@ -75,25 +124,33 @@ export function createRecipeRunner(R: ResolvedCatalog, sinks: LineSinks, base: R
     return linii.length > 0 && linii.every(l => roleAvailable(l.componentRole, ctx));
   }
 
-  function place(line: RecipeLine, n: number, ctx: EventContext) {
+  function place(recipe: Recipe, line: RecipeLine, n: number, ctx: EventContext) {
     const role = R.roles[line.componentRole];
     const policy: MissingPolicy = line.missingPolicy;
-    if (!role) { if (policy !== 'SKIP') sinks.warn(`Rolul „${line.componentRole}" nu e definit — ${n} NU au fost incluse în preț.`); return; }
+    if (!role) { if (policy !== 'SKIP') warn(recipe, line, 'rol', n, t => `Rolul „${line.componentRole}" nu e definit — ${t} NU au fost incluse în preț.`); return; }
     let id = itemFor(line.componentRole, ctx);
     /* varianta pe inaltimea plintei pentru articolele numite pe inaltime (ex. plinta de 120 mm) */
     if (role.variantIdPattern && line.variantBy === 'PLINTH_HEIGHT' && ctx.plinthHeightMm !== undefined) {
       const v = role.variantIdPattern.replace('{h}', String(ctx.plinthHeightMm));
       if (activeItem(role, v)) id = v;
     }
-    if (!id) { if (policy !== 'SKIP') sinks.warn(`Rolul „${line.componentRole}" nu are articol ales — ${n} NU au fost incluse în preț.`); return; }
+    if (!id) { if (policy !== 'SKIP') warn(recipe, line, 'articol', n, t => `Rolul „${line.componentRole}" nu are articol ales — ${t} NU au fost incluse în preț.`); return; }
     const activ = !!activeItem(role, id);
     if (policy === 'SKIP' && !activ) return;
     /* FALLBACK_FIRST_ACTIVE: primul articol activ din catalog marcat cu acelasi rol */
     if (policy === 'FALLBACK_FIRST_ACTIVE' && !activ) {
       const rezerva = list(role).find(f => f && f.activ !== false && f.role === role.role);
-      if (!rezerva) { sinks.warn(`Rolul „${role.role}": articolul „${id}" lipsește sau e inactiv și nu există altul activ cu același rol — ${n} NU au fost incluse în preț.`); return; }
-      sinks.warn(`Rolul „${role.role}": articolul „${id}" lipsește sau e inactiv — s-a folosit „${rezerva.nume ?? rezerva.id}".`);
+      if (!rezerva) { warn(recipe, line, 'rezerva-lipsa', n, t => `Rolul „${role.role}": articolul „${id}" lipsește sau e inactiv și nu există altul activ cu același rol — ${t} NU au fost incluse în preț.`); return; }
+      warn(recipe, line, 'rezerva', n, () => `Rolul „${role.role}": articolul „${id}" lipsește sau e inactiv — s-a folosit „${rezerva.nume ?? rezerva.id}".`);
       id = rezerva.id;
+    }
+    /* cant-role-override-recipe-line-billed-as-consumable (runda 6): un articol care nu e activ in lista rolului lui nu
+       ajunge la un sink care citeste alta lista (rolurile de cant merg la consumabile si acolo s-ar fi gasit, activ,
+       un consumabil cu acelasi id, pus in pret desi politica spunea „exclus” / „pret 0”) */
+    if (!activ && policy !== 'FALLBACK_FIRST_ACTIVE' && !SINK_LISTS.has(role.list)) {
+      if (policy === 'ZERO_PRICE' && sinks.zeroPriceLine) { sinks.zeroPriceLine(id, n, role.role, role.list); return; }
+      warn(recipe, line, 'lista', n, t => `Rolul „${role.role}": articolul „${id}" nu e activ în lista rolului (${role.list}) — ${t} NU au fost incluse în preț.`);
+      return;
     }
     /* ZERO_PRICE: linia intra in lista cu pret 0 cand articolul lipseste sau e inactiv */
     const zero = policy === 'ZERO_PRICE' && !activ;
@@ -107,7 +164,7 @@ export function createRecipeRunner(R: ResolvedCatalog, sinks: LineSinks, base: R
   /* un eveniment: `count` unitati de driver; `measures` da valorile liniilor cu masura (mm sau m, dupa masura) */
   function emit(driver: string, count: number, ctx: EventContext = {}, measures: Record<string, number> = {}) {
     if (!(count > 0)) return;
-    for (const { line } of byDriver.get(driver) ?? []) {
+    for (const { recipe, line } of byDriver.get(driver) ?? []) {
       if (!matchesCondition(line.condition, ctx)) continue;
       let baza = count;
       if (line.measure) {
@@ -116,9 +173,9 @@ export function createRecipeRunner(R: ResolvedCatalog, sinks: LineSinks, base: R
         baza = m;
       }
       const n = (ROUND[line.rounding ?? 'NONE'] ?? ROUND.NONE)(line.qty * baza / (line.step || 1));
-      if (n > 0) place(line, n, ctx);
+      if (n > 0) place(recipe, line, n, ctx);
     }
   }
 
-  return { emit, itemFor, roleAvailable, groupAvailable };
+  return { emit, itemFor, roleAvailable, groupAvailable, flushWarnings };
 }

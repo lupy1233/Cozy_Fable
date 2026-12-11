@@ -24,8 +24,11 @@ export const STALE_PRICE_DAYS_DEFAULT = 90;
 export const QUOTING_DRAFT_MAX_BYTES = 1_000_000;
 export const QUOTING_TEMPLATES_MAX = 100;
 /* company-recipe-count-unbounded-per-cabinet (OR-3 runda 4): fiecare cod de reteta al firmei adauga liniile lui la fiecare
-   corp calculat; cel mult atatea coduri pe firma si set (platforma are 16 in v1 si 26 in v2), ca la sabloane */
+   corp calculat; cel mult atatea coduri pe firma, numarate pe ambele seturi (runda 5: un proiect v2 incarca v1 + v2;
+   platforma are 16 coduri in v1 si 26 in v2), ca la sabloane */
 export const QUOTING_RECIPES_MAX = 100;
+/* liniile unui cod de reteta (recipeInputSchema); MAX_RECIPE_LINES din @marketplace/pricing le acopera pe toate */
+export const QUOTING_RECIPE_LINES_MAX = 50;
 export const CATALOG_IMPORT_MAX_ROWS = 5_000;
 
 /* ------------------------------ regulile firmei pe sectiuni (§3.7, §9.11) ------------------------------ */
@@ -285,7 +288,7 @@ export const recipeInputSchema = z
     code: z.string().trim().min(2).max(80).regex(/^[A-Z][A-Z0-9_]*\.[a-z0-9_]+$/),
     appliesTo: shortText(64).min(1),
     recipeSet: z.enum(['v1', 'v2']),
-    lines: z.array(recipeLineSchema).max(50),
+    lines: z.array(recipeLineSchema).max(QUOTING_RECIPE_LINES_MAX),
     isActive: z.boolean().default(true),
   })
   .strict();

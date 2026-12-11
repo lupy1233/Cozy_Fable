@@ -22,7 +22,6 @@ import {
   companyCatalogItemInputSchema,
   quotingRuleSectionsSchema,
   quotingTemplateInputSchema,
-  recipeInputSchema,
   roleDefaultInputSchema,
   type QuotingRuleSectionKey,
 } from '@marketplace/shared';
@@ -33,7 +32,7 @@ import { runTx } from '../../infra/prisma/tx';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { assertCatalogItemShape, roleDefaultProblem, roleGroups } from '../supplier-catalog/catalog-item-shape';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
-import { zodOrBadRequest } from './quoting.helpers';
+import { recipeInputOrBadRequest, zodOrBadRequest } from './quoting.helpers';
 
 const json = (x: unknown) => x as Prisma.InputJsonValue;
 
@@ -125,8 +124,10 @@ export class QuotingCatalogService {
     const input = zodOrBadRequest(catalogSelectionInputSchema, raw, 'selection');
     // upsert-selection-lost-update-null-currency (runda 4): citirea si scrierea intr-o tranzactie, cu randul articolului comun
     // blocat intai (FOR NO KEY UPDATE: aceeasi ordine ca importul CSV si Adminul — articol, apoi selectii). O alta salvare a
-    // firmei, un import CSV al firmei sau o schimbare de moneda din Admin pe acelasi articol asteapta; altfel o salvare
-    // calculata pe randul vechi ar putea lasa un pret propriu fara moneda. Inserarile cu cheie straina (FOR KEY SHARE) nu asteapta.
+    // firmei, o schimbare de moneda din Admin pe acelasi articol si aplicarea CSV-ului ORICAREI firme care are codul
+    // articolului in fisier (lockTargets: FOR SHARE dupa cod, pana la sfarsitul aplicarii; runda 5,
+    // upsert-selection-waits-on-other-firms-csv-import, docs/19) asteapta; altfel o salvare calculata pe randul vechi ar putea
+    // lasa un pret propriu fara moneda. Inserarile cu cheie straina (FOR KEY SHARE) nu asteapta.
     return runTx(this.prisma, 'write', async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "supplier_catalog_items" WHERE "id" = ${supplierItemId} FOR NO KEY UPDATE`;
       const item = await tx.supplierCatalogItem.findUnique({ where: { id: supplierItemId } });
@@ -308,15 +309,17 @@ export class QuotingCatalogService {
 
   // suprascrierea firmei pe acelasi cod + set (o reteta inactiva scoate reteta platformei)
   async upsertRecipe(ctx: CompanyContext, raw: unknown) {
-    const input = zodOrBadRequest(recipeInputSchema, raw, 'recipe');
-    // company-recipe-count-unbounded-per-cabinet (runda 4): cel mult QUOTING_RECIPES_MAX coduri pe firma si set (fiecare cod
+    const input = recipeInputOrBadRequest(raw);
+    // company-recipe-count-unbounded-per-cabinet (runda 4): cel mult QUOTING_RECIPES_MAX coduri pe firma (fiecare cod
     // adauga liniile lui la fiecare corp calculat); un cod existent se poate rescrie oricand. Blocare consultativa pe firma,
     // nu randul firmei: numararea si scrierea nu se intrepatrund, fara sa astepte dupa proba migrarii.
+    // recipe-cap-per-set-v2-loads-both-sets (runda 5): un proiect v2 incarca retetele firmei din ambele seturi (acelasi cod
+    // o singura data), deci se numara codurile distincte din v1 + v2; un cod salvat deja in celalalt set nu e nou.
     return runTx(this.prisma, 'write', async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`quoting_recipes:${ctx.companyId}`}, 0))::text`;
       const where = { companyId_code_recipeSet: { companyId: ctx.companyId, code: input.code, recipeSet: input.recipeSet } };
-      if (!(await tx.quantityRecipe.findUnique({ where, select: { id: true } }))) {
-        const n = await tx.quantityRecipe.count({ where: { companyId: ctx.companyId, recipeSet: input.recipeSet } });
+      if (!(await tx.quantityRecipe.findFirst({ where: { companyId: ctx.companyId, code: input.code }, select: { id: true } }))) {
+        const n = (await tx.quantityRecipe.findMany({ where: { companyId: ctx.companyId }, distinct: ['code'], select: { code: true } })).length;
         if (n >= QUOTING_RECIPES_MAX) {
           throw new ConflictException({ code: ERROR_CODES.PLAN_LIMIT_REACHED, message: 'Recipe limit reached', details: { limit: QUOTING_RECIPES_MAX } });
         }

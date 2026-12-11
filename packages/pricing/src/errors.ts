@@ -14,6 +14,8 @@ export const PRICING_ERROR_CODES = [
   'CABINET_COUNT_TOO_LARGE',
   /* OR-3 runda 4: doua camere cu acelasi id (corpurile s-ar calcula si costurile s-ar aduna o data pe fiecare intrare) */
   'DUPLICATE_ROOM_ID',
+  /* OR-3 runda 5: retetele rezolvate au peste MAX_RECIPE_LINES de linii (fiecare corp le parcurge pe toate) */
+  'TOO_MANY_RECIPE_LINES',
 ] as const;
 export type PricingErrorCode = (typeof PRICING_ERROR_CODES)[number];
 

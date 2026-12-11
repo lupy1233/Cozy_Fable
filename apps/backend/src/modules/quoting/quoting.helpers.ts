@@ -1,5 +1,6 @@
 import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
-import { ERROR_CODES } from '@marketplace/shared';
+import { PLATFORM_ROLES } from '@marketplace/pricing';
+import { ERROR_CODES, recipeInputSchema, type RecipeInput } from '@marketplace/shared';
 import type { ZodType, ZodTypeDef } from 'zod';
 
 // Invarianta 3.3: ziua de azi in calendarul Bucurestiului (motorul nu citeste ceasul: primeste data).
@@ -31,4 +32,25 @@ export function zodOrBadRequest<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw:
     });
   }
   return parsed.data;
+}
+
+// recipe-cap-warning-amplification-oom (OR-3 runda 5): fiecare linie de reteta trimite la un rol pe care motorul il poate
+// pune in pret (PLATFORM_ROLES). Un rol necunoscut nu pune nimic si avertiza o data pe linie si pe eveniment, la fiecare
+// corp. Folosit de firma (PUT /quoting/catalog/recipes) si de Admin (retetele platformei).
+// unknown-role-check-accepts-cant-roles-never-priced (runda 6): rolurile de cant (EDGE_BAND_*) sunt in PLATFORM_ROLES, dar
+// cantul se pune in pret din metri liniari, nu din retete: o linie pe ele nu ar intra niciodata in pret (sau, cu un articol
+// suprascris dintr-o alta lista, ar intra pe lista gresita). Niciuna dintre retetele platformei nu le foloseste.
+const RECIPE_ROLES: readonly string[] = Object.keys(PLATFORM_ROLES).filter((r) => PLATFORM_ROLES[r].list !== 'cant');
+const RECIPE_ROLE_SET: ReadonlySet<string> = new Set(RECIPE_ROLES);
+export function recipeInputOrBadRequest(raw: unknown): RecipeInput {
+  const input = zodOrBadRequest(recipeInputSchema, raw, 'recipe');
+  const i = input.lines.findIndex((l) => !RECIPE_ROLE_SET.has(l.componentRole));
+  if (i >= 0) {
+    throw new BadRequestException({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      message: `Unknown recipe role ${input.lines[i].componentRole}`,
+      details: { field: `lines.${i}.componentRole`, reason: 'UNKNOWN_ROLE', allowed: [...RECIPE_ROLES] },
+    });
+  }
+  return input;
 }

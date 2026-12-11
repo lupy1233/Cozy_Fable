@@ -13,7 +13,7 @@
    Convenții: l = lungimea reperului (l1 din motor = direcția fibrei), w = lățimea (l2). Dimensiunile l/w sunt cele FINITE
    (cu cant); lBrut/wBrut = dimensiunile de tăiere (fără cantul de 2 mm; cantul de 0,4 nu se scade). Nesting-ul folosește
    dimensiunile brute. muchii = { l1, l2, w1, w2 } cu "0.4" | "2" | "" (l1/l2 = muchiile lungi, w1/w2 = cele scurte). */
-import { calculeazaCorp, calculeazaCamera, gasesteMaterial, num, optiuniPeCamera, rezolva } from "./engine";
+import { calculeazaCorp, calculeazaCamera, colectorAvertizari, gasesteMaterial, MAX_OFFER_WARNINGS, num, optiuniPeCamera, rezolva } from "./engine";
 import { nesting } from "../legacy/nesting";
 import { PricingInputError } from "../errors";
 
@@ -44,9 +44,11 @@ function pregatesteDebitare(oferta, cat, opt = {}) {
   const camere = new Map((oferta.camere || []).map(c => [c.id, c.nume]));
   const repere = [];
   const peMaterial = {};
-  const avertizari = [];
+  /* offer-warning-cap-drops-room-and-nesting-lines (runda 6): blocul corpurilor are limita lui, aplicata in timp ce se
+     aduna; liniile nesting-ului se adauga dupa el, cu limita lor (listaDebitare) */
+  const avertizari = colectorAvertizari(MAX_OFFER_WARNINGS);
   /* doar ce descoperă debitarea (material lipsă, nesting); avertizările motorului pe corp le dă deja necesarul */
-  const avertizariDebitare = [];
+  const avertizariDebitare = colectorAvertizari(MAX_OFFER_WARNINGS);
   let contorReper = 0;
 
   const materialDe = (mat, fel) => {
@@ -112,7 +114,7 @@ function pregatesteDebitare(oferta, cat, opt = {}) {
     adaugaReper({ corpId: cam.id, corpNr: "CAM", corpNume: `Cornișă ${cam.nume}`, camera: cam.nume, reper: bucati > 1 ? `Fâșie cornișă (${bucati} bucăți, se îmbină)` : "Fâșie cornișă", l1: lung, l2: 100, buc: bucati, m, muchii: { l1: "2", l2: "2", w1: "", w2: "" }, rol: "front" });
   });
 
-  return { repere, peMaterial, avertizari, avertizariDebitare, reguli };
+  return { repere, peMaterial, avertizari: avertizari.gata(), avertizariDebitare: avertizariDebitare.gata(), reguli };
 }
 
 /* doar numarul de piese de la nesting, fara nesting (migrarea il verifica inainte de motorul vechi) */
@@ -128,6 +130,7 @@ export function listaDebitare(oferta, cat, opt = {}) {
   }
   const pierderi = reguli.wasteSheet;
   const kerf = reguli.kerfMm, margine = reguli.nestingMarginMm, restMinim = reguli.minOffcutMm;
+  const avNesting = colectorAvertizari(MAX_OFFER_WARNINGS);
   for (const g of Object.values(peMaterial)) {
     if (!g.placa) continue; // MDF la vopsitorie / sticlă: doar m²
     const ariePlaca = g.placa.latime * g.placa.inaltime / 1e6;
@@ -136,9 +139,11 @@ export function listaDebitare(oferta, cat, opt = {}) {
       placa: g.placa, kerf, margine, restMinim,
       repere: g.repere.map(rp => ({ id: rp.id, nr: rp.corpNr, eticheta: `${rp.corpNume.slice(0, 16)} · ${rp.reper.slice(0, 22)}`, l: rp.lBrut, w: rp.wBrut, buc: rp.buc, fibra: rp.fibra, rol: rp.rol }))
     });
-    if (g.nesting.neplasate.length) [avertizari, avertizariDebitare].forEach(l => l.push(`${g.nume}: ${g.nesting.neplasate.length} repere nu încap pe placa de ${g.placa.latime}×${g.placa.inaltime}${g.fibra ? " fără rotire (fibră)" : ""} (ex. ${g.nesting.neplasate[0].nr} ${g.nesting.neplasate[0].eticheta} ${g.nesting.neplasate[0].l}×${g.nesting.neplasate[0].w}).`));
+    if (g.nesting.neplasate.length) avNesting.push(`${g.nume}: ${g.nesting.neplasate.length} repere nu încap pe placa de ${g.placa.latime}×${g.placa.inaltime}${g.fibra ? " fără rotire (fibră)" : ""} (ex. ${g.nesting.neplasate[0].nr} ${g.nesting.neplasate[0].eticheta} ${g.nesting.neplasate[0].l}×${g.nesting.neplasate[0].w}).`);
   }
-  return { repere, peMaterial, avertizari, avertizariDebitare, proiect: oferta.proiect || "", client: oferta.client || "" };
+  /* nesting-ul dupa blocul corpurilor (deja limitat), cu limita lui: liniile „nu încap” raman in ambele liste */
+  const nest = avNesting.gata();
+  return { repere, peMaterial, avertizari: nest.length ? [...avertizari, ...nest] : avertizari, avertizariDebitare: nest.length ? [...avertizariDebitare, ...nest] : avertizariDebitare, proiect: oferta.proiect || "", client: oferta.client || "" };
 }
 
 /* CSV pentru fierăstrău / serviciul de debitare al furnizorului: separator „;", zecimale cu virgulă, BOM pentru Excel.

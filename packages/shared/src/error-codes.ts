@@ -13,6 +13,7 @@ export const PRICING_INPUT_ERROR_CODES = [
   'TOO_MANY_PIECES',
   'CABINET_COUNT_TOO_LARGE',
   'DUPLICATE_ROOM_ID',
+  'TOO_MANY_RECIPE_LINES',
 ] as const;
 export type PricingInputErrorCode = (typeof PRICING_INPUT_ERROR_CODES)[number];
 

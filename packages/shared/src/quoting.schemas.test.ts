@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema } from './quoting.schemas';
+import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema } from './quoting.schemas';
 
 // OR-3, reparatiile dupa review: schema-1 (data verificarii pretului) si schema-2 (limitele regulilor)
 describe('quoting.schemas', () => {
@@ -48,6 +48,11 @@ describe('quoting.schemas', () => {
   it('runda 4 (fronts-array-scan-per-front-unit): cel mult 200 de intrari in fronts pe corp; limita retetelor firmei = 100', () => {
     const ciorna = (fronts: unknown) => ({ camere: [], corpuri: [{ id: 'K1', tip: 'dor_dulap', latime: 900, inaltime: 2000, adancime: 600, fronts }], extra: [], ajustari: {} });
     expect([MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX]).toEqual([200, 100]);
+    // runda 5: liniile unui cod (MAX_RECIPE_LINES din motor le acopera, test in backend)
+    expect(QUOTING_RECIPE_LINES_MAX).toBe(50);
+    const reteta = (n: number) => ({ code: 'X.r', appliesTo: 'X', recipeSet: 'v2', lines: Array.from({ length: n }, () => ({ componentRole: 'HINGE', qty: 1, driver: 'CABINET', missingPolicy: 'WARN_EXCLUDE' })) });
+    expect(recipeInputSchema.safeParse(reteta(QUOTING_RECIPE_LINES_MAX)).success).toBe(true);
+    expect(recipeInputSchema.safeParse(reteta(QUOTING_RECIPE_LINES_MAX + 1)).success).toBe(false);
     expect(quotingDraftSchema.safeParse(ciorna(Array.from({ length: 200 }, () => ({ kind: 'DOOR' })))).success).toBe(true);
     expect(quotingDraftSchema.safeParse(ciorna(Array.from({ length: 201 }, () => ({})))).success).toBe(false);
   });

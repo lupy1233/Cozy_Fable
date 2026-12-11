@@ -544,6 +544,31 @@ export async function importOfertareRapida(
         // scrierea reala se refuza inainte de orice scriere; proba merge mai departe (anulata la final) ca raportul sa fie complet
         if (!dryRun && errors.length) throw new DryRunRollback();
 
+        // rename-currency-edit-vs-migration-rerun-deadlock (OR-3 runda 5): intai articolele comune la care trimit randurile
+        // pe care rularea le scrie (selectii scrise, retrase sau care isi elibereaza id-ul vechi, articole implicite), FOR KEY
+        // SHARE, in ordinea id-urilor; abia apoi selectiile. E ordinea editarii din Admin, a salvarii selectiei si a importului
+        // CSV (articol → selectii). Inainte, cheia straina a unui implicit lua articolul abia dupa ce selectia lui era scrisa,
+        // iar o redenumire din Admin (FOR UPDATE pe articol, apoi selectiile) se putea bloca reciproc cu rularea (40P01).
+        // Acum o redenumire (sau o schimbare de moneda dintr-un CSV al platformei) a unui articol atins asteapta rularea.
+        const newLegacyBySupplier = new Map(rows.selections.map((x) => [x.supplierItemId, x.legacyId ?? null]));
+        const releaseLegacy = existingSelections.filter(
+          (cur) => cur.legacyId && !retireSelections.has(cur.id) && newLegacyBySupplier.has(cur.supplierItemId) && newLegacyBySupplier.get(cur.supplierItemId) !== cur.legacyId,
+        );
+        const touchedSupplierItems = [
+          ...new Set(
+            [
+              ...selWrites.map((x) => x.supplierItemId),
+              ...[...retireSelections.values()].map((x) => x.supplierItemId),
+              ...releaseLegacy.map((x) => x.supplierItemId),
+              ...defaultWrites.map((d) => d.supplierItemId),
+              ...repointWrites.map((d) => d.supplierItemId),
+            ].filter((id): id is string => !!id),
+          ),
+        ].sort();
+        if (touchedSupplierItems.length) {
+          await tx.$queryRaw`SELECT "id" FROM "supplier_catalog_items" WHERE "id" = ANY(${touchedSupplierItems}) ORDER BY "id" FOR KEY SHARE`;
+        }
+
         const now = new Date();
         const batch = await tx.catalogImportBatch.create({
           data: {
@@ -565,11 +590,7 @@ export async function importOfertareRapida(
           await tx.companyCatalogItem.update({ where: { id: old.id }, data: { legacyId: null, isActive: false, archivedAt: now, lastImportBatchId: batch.id } });
           report.catalog.retired++;
         }
-        const newLegacyBySupplier = new Map(rows.selections.map((x) => [x.supplierItemId, x.legacyId ?? null]));
-        for (const cur of existingSelections) {
-          if (!cur.legacyId || retireSelections.has(cur.id) || !newLegacyBySupplier.has(cur.supplierItemId)) continue;
-          if (newLegacyBySupplier.get(cur.supplierItemId) !== cur.legacyId) await tx.companyCatalogSelection.update({ where: { id: cur.id }, data: { legacyId: null } });
-        }
+        for (const cur of releaseLegacy) await tx.companyCatalogSelection.update({ where: { id: cur.id }, data: { legacyId: null } });
         for (const r of itemWrites) {
           const d = itemData(r, batch.id);
           await tx.companyCatalogItem.upsert({
