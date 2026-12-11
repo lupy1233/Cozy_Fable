@@ -308,8 +308,10 @@ Unic pe `(company_id, code)`; `code` e unic si intre rolurile platformei.
 
 Ce poate tine `attributes`, pe grupa:
 - placi: `widthMm`, `heightMm`, `thicknessMm`;
-- blaturi: `sheetLengthMm` (0 = se vinde la ml) si `backsplashPricePerMl`;
-- articole cu lungimi: `variants` = `[{lengthMm, code, price}]`.
+- blaturi: `sheetLengthMm` (0 = se vinde la ml), `backsplashPricePerMl` si `backsplashCurrency`;
+- articole cu lungimi: `variants` = `[{lengthMm, code, price, currency}]`.
+
+**Moneda fiecarui pret (runda 2 a review-ului OR-3).** Pretul unei variante, al contrablatului si pretul firmei pe o varianta (§3.3) poarta moneda in care a fost scris (`currency` / `backsplashCurrency`). Cine scrie randul (Admin, firma, importul CSV, migrarea) completeaza moneda lipsa cu moneda in care a scris pretul: la un articol, moneda articolului de dupa scriere pentru ce trimite acum; la o schimbare de moneda fara atribute in cerere (sau din CSV, care nu poarta variantele), preturile pastrate primesc moneda de dinainte. Motorul converteste fiecare pret din moneda lui in moneda efectiva a articolului, la cursul platformei. Un rand scris inainte (fara moneda) se citeste in moneda articolului, ca pana acum. Asa, schimbarea monedei unui articol nu mai redenumeste in tacere variantele si contrablatul (un pret de 120 lei citit drept 120 EUR).
 
 Unic pe `(supplier_name, supplier_code)` cand codul exista.
 
@@ -320,7 +322,7 @@ Unic pe `(supplier_name, supplier_code)` cand codul exista.
 | is_active | bool | |
 | price_override | NUMERIC(12,4) null | pretul firmei bate pretul de lista |
 | currency_override | RON/EUR null | |
-| variant_price_overrides | jsonb null | `[{lengthMm, price}]` |
+| variant_price_overrides | jsonb null | `[{lengthMm, price, currency}]`; moneda lipsa = moneda efectiva (a pretului firmei, altfel a listei) |
 | price_status | `catalog_price_status` null | „de verificat” pana confirma firma |
 | price_updated_at | timestamptz null | |
 
@@ -379,6 +381,8 @@ Procentele se pastreaza peste tot ca fractii (de ex. 0,25 pentru 25 %) si se afi
 | claim_slot_id | uuid null | locul de preluare folosit la import si trimitere |
 | source_request_version | int null | versiunea cererii la import (vezi lista de sub tabel) |
 | client_name, client_email, client_phone, client_address_text | text null | **doar** pentru clientii din afara platformei (PII) |
+| legacy_status | text null | doar proiecte migrate: `trimisa` / `acceptata` / `refuzata` din aplicatia veche (CHECK; D-OR-17) |
+| legacy_total | numeric(12,2) null | doar proiecte migrate: totalul salvat in aplicatia veche |
 | draft | jsonb | ciorna editabila (camere, corpuri, extra, ajustari, note); se salveaza automat |
 | draft_revision | int | blocare optimista: `If-Match` la salvare |
 | recipe_set | text | `v1` sau `v2` (§9.10) |
@@ -640,9 +644,18 @@ Decorul exact nu vine niciodata din cerere: clientul alege o categorie, firma al
 4. **Sabloanele** (`sabloane.json`, azi gol) → `quoting_templates`.
 5. **Ofertele.**
    - Fiecare oferta → `quoting_projects` (`legacy_number` = `OF-YYYY-NNNN`, `recipe_set = v1`) + o versiune.
+   - **Statusul (D-OR-17):** `ciorna` → `DRAFT`; `trimisa` / `acceptata` / `refuzata` → `ARCHIVED`, cu statusul vechi in `legacy_status`. Pe toate: clientul (nume + `clientContact`), data ofertei ca `created_at`, totalul salvat in `legacy_total`. Un proiect arhivat se poate readuce la ciorna.
    - Versiunea are `price_snapshot` cu catalogul exportat si `result` recalculat.
    - **Acceptarea:** pentru fiecare oferta, totalurile din motorul nou, cu datele migrate, sunt egale la ban cu totalurile motorului vechi (copia inghetata din `packages/pricing/legacy`), cu catalogul exportat.
-   - Diferentele asteptate (reparatia bifei „Activ”) se listeaza pe oferta in raport.
+   - Diferentele asteptate (reparatia bifei „Activ”) se listeaza pe oferta in raport. O diferenta e „asteptata” doar daca dispare cand articolele inactive se taxeaza ca in aplicatia veche (recalcul); orice alta diferenta opreste scrierea (poarta de paritate).
+- **Proba si a doua rulare (review OR-3):** `--dry-run` ruleaza acelasi drum ca scrierea, intr-o tranzactie anulata la final. Daca firma a schimbat intre timp randuri deja migrate (pret, arhivare, reguli, articol implicit), rularea le listeaza si refuza; `--overwrite` le suprascrie cu exportul.
+- **Runda 2 a review-ului:**
+  - o oferta cu peste 5.000 de piese de debitat (limita unui calcul, `TOO_MANY_PIECES`) e o eroare pe oferta, verificata inainte de motorul vechi (care ar face nesting fara limita); rularea continua cu celelalte, scrierea se refuza;
+  - un articol vechi nu se potriveste cu un articol comun inactiv (adminul l-a oprit) si nici daca n-are pret de baza: ramane articol propriu, cu motivul in `notMatched`;
+  - un id vechi sta pe un singur rand: daca la a doua rulare articolul ar trece intre selectie si articol propriu, sau pe alt articol comun, e o divergenta; cu `--overwrite` randul vechi se retrage (fara id vechi, oprit; articolul propriu si arhivat) inainte de scriere;
+  - un articol implicit pe rol sters de firma e tot o divergenta (nu se readuce in tacere);
+  - diferenta „asteptata” acopera doar bifa „Activ” din export: un articol activ in export, dar inactiv in catalogul citit din baza, face diferenta neasteptata;
+  - proba nu mai blocheaza randul firmei (doar un lacat consultativ pe firma, comun cu scrierea): firma poate lucra cat ruleaza proba. Randurile pe care proba le scrie si le anuleaza raman blocate pana la final, deci proba se ruleaza cand firma nu lucreaza in catalog.
 6. **Blocul `firma`.**
    - `nume` si `cui` se compara cu `Company`, nu se suprascriu.
    - Sloganul, telefonul, e-mailul, adresa si conditiile → `company_pricing_rules.document`, doar pentru documentele din afara platformei.
@@ -973,6 +986,9 @@ Datele migrate pastreaza valorile de azi.
   - liniile cu pret estimat sunt marcate „de verificat” pe ecran si in calculul intern;
   - pe documentul pentru client nu apar suruburi (PLAN §4).
 - Marcajul dispare cand firma (sau admin, in catalogul comun) confirma pretul.
+- **Selectia firmei (runda 2):** doar confirmarea explicita (`confirmPrice`) sau un pret propriu confirma. Stergerea pretului propriu readuce selectia la „de verificat” (motorul arata statusul listei); moneda sau preturile pe variante, trimise singure, nu confirma pretul de lista.
+- **Articolul implicit pe rol (runda 2):** `PUT /quoting/catalog/role-defaults/:roleCode` primeste doar un rol cunoscut si un articol pe care motorul il cauta pentru rol: din grupa rolului (corpul si frontul si din `MDF_FINISHED`) si din lista in care se cauta rolul (spatele doar din pfl). Altfel 400 `VALIDATION_ERROR` (`docs/ERROR_CODES.md`).
+- **Exportul CSV al firmei (runda 2):** o cheie furnizor + cod pe un singur rand. Cand firma are aceeasi cheie si ca articol propriu, si ca selectie, exportul arata doar articolul propriu (pe care il tinteste importul: articolul propriu il bate pe cel comun); reimportat neschimbat nu schimba nimic, iar o schimbare pe acel rand schimba articolul propriu (selectia se schimba din aplicatie). Data verificarii din fisier e ziua de la Bucuresti (si in comparatia din previzualizare).
 
 ### 9.11 Constantele care devin reguli
 - **`simple`** („Preturi si procente”):
@@ -1109,6 +1125,33 @@ Datele migrate pastreaza valorile de azi.
    - Regula backend-ului („fisierele doar prin adrese presemnate”, invarianta 3.4) e scrisa pentru fisierele incarcate.
    - Pentru documentele uneltei, propunerea respecta regula stricta: fisierul se genereaza, se pune in storage si se da prin adresa presemnata.
    - Daca PO prefera precedentul PDF-urilor existente, se schimba doar `QuotingDocumentsService`.
+
+### Probleme cunoscute dupa OR-3
+
+Ramase dupa rundele 3 si 4 ale review-ului (2026-12-11), documentate, nereparate:
+
+1. **`dry-run-holds-company-lock` (rest).**
+   - Scenariu: proba migrarii scrie lotul de import (cheie straina spre firma), deci tine `FOR KEY SHARE` pe randul firmei pana la anulare; cat ruleaza, salvarea regulilor de pret, crearea unui sablon, adaugarea in portofoliu, o penalizare pe firma si ridicarea suspendarii din Admin (toate iau `FOR UPDATE` pe randul firmei) asteapta, iar peste 20 s raspund 503 `DATABASE_BUSY`.
+   - La fel pe catalogul comun (runda 4, `dry-run-supplier-fk-keyshare-blocks-platform-csv`): selectiile si articolele implicite pe care le scrie proba au cheie straina spre articolele comune potrivite, deci `FOR KEY SHARE` pe fiecare. Asteapta (si pica cu 503 peste 20 s) aplicarea unui CSV al platformei din Admin care atinge unul dintre ele (`FOR UPDATE`) si o redenumire din Admin a furnizorului sau a codului unui astfel de articol (cheie unica). Editarile din Admin care nu trimit furnizorul sau codul nu asteapta (`FOR NO KEY UPDATE`); una care le trimite, chiar neschimbate, ia `FOR UPDATE` de la inceput si asteapta — de aceea interfata de Admin a catalogului (inca neconstruita) trebuie sa trimita doar campurile schimbate.
+   - Antetul scriptului (`apps/backend/prisma/import-ofertare-rapida.ts`) spune ce asteapta. Fereastra linistita pentru proba: firma nu lucreaza in ofertare (reguli, sabloane, catalog), nu e in curs o actiune de Admin pe firma si nici un import CSV al platformei sau o redenumire de articole comune.
+   - Reparatia: blocarile acestor operatii pe randul firmei trec pe `FOR NO KEY UPDATE` (se serializeaza in continuare intre ele si cu `FOR UPDATE` al scrierii reale; `FOR KEY SHARE` nu le mai opreste); pe catalogul comun, CSV-ul platformei poate bloca articolele cu `FOR NO KEY UPDATE` cand nu schimba cheia.
+2. **`drawer-bottom-item-lands-in-pal-list`.**
+   - Scenariu: un articol cu rolul `DRAWER_BOTTOM` (grupa `SHEET`) ajunge in lista pal: apare ca material de corp / front si nu e folosit niciodata la fundul de sertar (motorul il ia din lista pfl). `PUT role-defaults/DRAWER_BOTTOM` cu un HDF da 400 `ROLE_LIST_MISMATCH`; cu un PAL trece, fara efect pe pret.
+   - Nu s-a refuzat rolul in `shapeProblem` / `roleDefaultProblem`: seedul OR-3 il scrie ca rol activ (migratia `20261210120000_ofertare_or3_data`), deci lista de roluri l-ar oferi si scrierea l-ar refuza.
+   - Reparatia: pana cand motorul cauta separat fundul de sertar, se opreste rolul in seed (migratie de date noua) si se refuza in `shapeProblem` / `roleDefaultProblem`. Nu se trimite rolul la pfl in `listFor`: un fund de sertar ar putea deveni primul activ din pfl si ar preta si spatele.
+3. **Calculul ruleaza in bucla de evenimente — CONDITIE INAINTE DE PRODUCTIE.**
+   - Scenariu: un calcul (debitare, nesting, pret) e sincron; in acest timp procesul Nest nu raspunde la nicio alta cerere, pentru nicio firma.
+   - Fiecare runda de review a gasit inca un drum prin care o ciorna sau catalogul unei firme face calculul sa dureze mult: nestingul (runda 2), numarul de usi / sertare / polite (runda 3), camerele cu acelasi id, tabloul `fronts` al unui corp si retetele firmei (runda 4). Limitele puse camp cu camp nu inchid aceasta clasa: o inchide doar calculul intr-un worker thread, cu un timp maxim pe cerere.
+   - Masurat in runda 4 (pachetul construit, un singur fir, PC-ul de dezvoltare):
+     - un proiect obisnuit la limita de piese (980 de corpuri de baza, ~4.900 de piese): ~0,76 s;
+     - un corp cu 50 de usi si un tablou `fronts` de ~1 MB (330.000 de intrari): ~0,9–0,95 s, fata de 1–3 ms cu 200 de intrari → acum cel mult 200 pe corp (`MAX_CABINET_FRONTS`, schema + motor);
+     - retetele firmei, cate 50 de linii pe corp, fara conditie, pe 1.000 de corpuri: 0 coduri 0,17–0,73 s; 26 de coduri 0,34 s; 100 de coduri 0,9 s (corpuri cu un front) pana la 5,9 s (corpuri de baza); 200 de coduri 1,6 s (corpuri cu un front) — creste liniar, ~50 ms pe cod pe un proiect greu → acum cel mult 100 de coduri pe firma si set (`QUOTING_RECIPES_MAX`); cu limitele de acum (1.000 de corpuri pe proiect, 100 de coduri, 50 de linii pe cod) s-au masurat ~6 s pe un proiect de corpuri de baza;
+     - 50 de camere cu acelasi id inmulteau calculele de ~25 de ori (si adunau costurile camerei de mai multe ori) → acum refuzat (`DUPLICATE_ROOM_ID`, schema + motor).
+   - Limitele de cereri: 20 de calcule si 20 de versiuni pe minut pe membru (separat pe ruta), deci un membru poate tine ~24–28 s de CPU pe minut la ~0,7 s pe calcul. Pe IP, 60 pe minut doar cand `TRUSTED_CLIENT_IP_HEADER` e setat (IP-ul real al clientului); fara el toti vizitatorii au IP-ul proxy-ului, iar contorul pe IP e unul pentru toata platforma, cu un plafon larg (300 pe minut), doar impotriva unui val de cereri.
+   - Reparatia, inainte de productie: `priceDraft` intr-o piscina `worker_threads` (1–2 workeri), cu coada limitata si un timp maxim pe cerere (calculul oprit peste el); coada plina sau timp depasit → 503. Pana atunci, `TRUSTED_CLIENT_IP_HEADER` setat pe productie face limita pe IP sa fie cea pe client.
+4. **Reincercarea unei inghetari peste limita de cereri.**
+   - Scenariu: un membru a facut 20 de versiuni intr-un minut; o reincercare a ultimei, cu acelasi `Idempotency-Key`, primeste 429 in loc de raspunsul salvat (limita ruleaza inaintea interceptorului de idempotenta). Dupa minut, aceeasi reincercare primeste raspunsul salvat.
+   - Reparatia, daca devine o problema: o reincercare cu o cheie deja folosita nu se numara (verificarea cheii inaintea limitei).
 
 ---
 

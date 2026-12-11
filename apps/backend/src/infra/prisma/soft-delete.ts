@@ -10,7 +10,7 @@ export function withDeletedRecords<T>(reason: HistoricalReadReason, read: () => 
   return historicalRead.run(reason, async () => await read());
 }
 
-const MODELS = new Set(['User', 'Company', 'Request', 'InspirationPhoto']);
+const MODELS = new Set(['User', 'Company', 'Request', 'InspirationPhoto', 'QuotingProject']);
 const READS = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy']);
 
 export const softDeleteReads: Prisma.Middleware = async (params, next) => {

@@ -325,11 +325,12 @@ export const NEW_FIRM_DEFAULTS = {
   labourPricedBy: 'A' as const,                 // A si B se calculeaza amandoua; pretul pleaca din A
   labourBPercent: DEFAULT_LABOUR_B_PERCENT,     // alese de PO (D-OR-6, „cant cel mult 200 %”); punct de plecare, nu fitul pe ore
   markupAppliesToLabourB: true,                 // adaosul pe manopera se aplica si lui B (PO)
+  stalePriceDays: 90,                           // avertizarea de pret vechi (D-OR-10, PO 2026-12-10)
   recipeSet: 'v2' as const                      // proiectele noi (§9.10)
 };
 
 /* regulile unei firme noi: regulile implicite plus valorile D-OR-6 */
 export function newFirmRules(): PricingRules {
   const r = rulesFromLegacySettings({});
-  return { ...r, team: { ...NEW_FIRM_DEFAULTS.team }, labourPricedBy: NEW_FIRM_DEFAULTS.labourPricedBy };
+  return { ...r, team: { ...NEW_FIRM_DEFAULTS.team }, labourPricedBy: NEW_FIRM_DEFAULTS.labourPricedBy, stalePriceDays: NEW_FIRM_DEFAULTS.stalePriceDays };
 }

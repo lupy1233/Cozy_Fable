@@ -884,7 +884,7 @@ describe('PaymentsService — planuri ca date (E-admin-platform-58)', () => {
     expect(plans[0]).toEqual({
       id: 'plan-free', tier: 'TEST_FREE', nameRo: 'Gratuit', nameEn: null, priceRon: 0, isFree: true,
       vatRate: 21, vatRon: 0, totalRon: 0, includedCredits: 0, gatingDelayMinutes: 60,
-      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null } },
+      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
     });
     expect(plans[1]).toMatchObject({ tier: 'SILVER', isFree: false, vatRon: 31.29, totalRon: 180.29, features: { MARKETPLACE_ACCESS: { enabled: true, limit: null } } });
     expect(plans[2]).toMatchObject({ tier: 'PLATINUM', vatRon: 188.79, totalRon: 1087.79 });

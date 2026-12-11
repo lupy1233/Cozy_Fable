@@ -14,6 +14,7 @@ import {
   MARKETPLACE_DISTANCE_DISPLAY_MODES,
   PLAN_CODE_RE,
   PLAN_FEATURE_KEYS,
+  isMeteredPlanFeature,
   resolvePlanFeatures,
   PRE_CLAIM_CONTACT_TEXT_POLICIES,
   SETTING_COMPANY_LOCATION_CHANGES_PER_DAY,
@@ -524,8 +525,16 @@ export class AdminService {
             isActive: dto.isActive ?? true,
           },
         });
+        const f = dto.features;
         await tx.subscriptionPlanFeature.createMany({
-          data: [{ planId: p.id, featureKey: 'MARKETPLACE_ACCESS', enabled: dto.features.MARKETPLACE_ACCESS.enabled }],
+          data: [
+            { planId: p.id, featureKey: 'MARKETPLACE_ACCESS', enabled: f.MARKETPLACE_ACCESS.enabled },
+            // OR-3: randurile uneltei se scriu doar cand adminul le alege (lipsa = inchise)
+            ...(f.QUOTING_TOOL ? [{ planId: p.id, featureKey: 'QUOTING_TOOL', enabled: f.QUOTING_TOOL.enabled }] : []),
+            ...(f.AI_SKETCH_READS
+              ? [{ planId: p.id, featureKey: 'AI_SKETCH_READS', enabled: f.AI_SKETCH_READS.enabled, limitValue: f.AI_SKETCH_READS.limit }]
+              : []),
+          ],
         });
         return tx.subscriptionPlan.findUniqueOrThrow({ where: { id: p.id }, include: { features: true } });
       });
@@ -554,6 +563,10 @@ export class AdminService {
       for (const key of PLAN_FEATURE_KEYS) {
         const f = dto.features?.[key];
         if (!f) continue;
+        // OR-3 (D-OR-7): o cheie contorizata nu se salveaza fara limita (si DTO-ul o cere)
+        if (isMeteredPlanFeature(key) && (f.limit === null || f.limit === undefined)) {
+          throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: `${key} requires a limit`, details: { feature: key } });
+        }
         await tx.subscriptionPlanFeature.upsert({
           where: { planId_featureKey: { planId: id, featureKey: key } },
           update: { enabled: f.enabled, ...(f.limit !== undefined ? { limitValue: f.limit } : {}) },

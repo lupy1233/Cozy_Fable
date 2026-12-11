@@ -1,0 +1,411 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  RULES_SCHEMA_VERSION,
+  catalogView,
+  effectiveSelectionCurrency,
+  overridesNeedCurrency,
+  resolveRecipes,
+  stampAttributeCurrencies,
+  attributesNeedCurrency,
+  stampOverrideCurrencies,
+  type CatalogItemAttributes,
+  type RecipeRow,
+  type VariantPriceOverride,
+} from '@marketplace/pricing';
+import {
+  ERROR_CODES,
+  QUOTING_RULE_SECTION_KEYS,
+  QUOTING_RECIPES_MAX,
+  QUOTING_TEMPLATES_MAX,
+  can,
+  catalogSelectionInputSchema,
+  companyCatalogItemInputSchema,
+  quotingRuleSectionsSchema,
+  quotingTemplateInputSchema,
+  recipeInputSchema,
+  roleDefaultInputSchema,
+  type QuotingRuleSectionKey,
+} from '@marketplace/shared';
+import { Prisma, type CatalogItemGroup } from '@prisma/client';
+import type { CompanyContext } from '../../common/company-context/company-context';
+import { PrismaService } from '../../infra/prisma/prisma.service';
+import { runTx } from '../../infra/prisma/tx';
+import { EntitlementsService } from '../entitlements/entitlements.service';
+import { assertCatalogItemShape, roleDefaultProblem, roleGroups } from '../supplier-catalog/catalog-item-shape';
+import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
+import { zodOrBadRequest } from './quoting.helpers';
+
+const json = (x: unknown) => x as Prisma.InputJsonValue;
+
+// idor-1: textura unui articol vine dintr-un fisier al firmei (attachments cu tipul CATALOG_ITEM, docs/19 §3.3), care nu exista
+// inca in OR-3 (incarcarea vine cu OR-4 / OR-7). Pana atunci nu se primeste niciun id: altfel firma ar putea pune id-ul
+// fisierului altei firme. null (stergerea) e permis.
+function rejectTexture(id: string | null | undefined) {
+  if (id) {
+    throw new BadRequestException({
+      code: ERROR_CODES.VALIDATION_ERROR,
+      message: 'Catalog item textures cannot be set yet (no catalog upload exists)',
+      details: { field: 'textureAttachmentId' },
+    });
+  }
+}
+
+@Injectable()
+export class QuotingCatalogService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly resolver: CatalogResolverService,
+    private readonly entitlements: EntitlementsService,
+  ) {}
+
+  private viewCosts(ctx: CompanyContext) {
+    return can(ctx.memberRole, 'QUOTING_COSTS_VIEW');
+  }
+
+  /* ------------------------------ catalogul rezolvat al firmei ------------------------------ */
+  // fara QUOTING_COSTS_VIEW: lista de campuri permise, fara niciun pret (catalogView)
+  async resolvedCatalog(ctx: CompanyContext, recipeSet: 'v1' | 'v2' = 'v2') {
+    const eng = await this.resolver.resolve(ctx.companyId, recipeSet);
+    return {
+      items: catalogView(eng, { viewCosts: this.viewCosts(ctx) }),
+      roleDefaults: eng.resolved.roleDefaults,
+      stalePriceDays: eng.resolved.rules.stalePriceDays,
+    };
+  }
+
+  // catalogul comun, pentru bifat (doar cine administreaza catalogul firmei: QUOTING_CATALOG_MANAGE)
+  async searchSupplier(q: { search?: string; group?: string; page?: number; pageSize?: number }) {
+    const pageSize = Math.min(Math.max(Number(q.pageSize) || 50, 1), 200);
+    const page = Math.max(Number(q.page) || 1, 1);
+    const where: Prisma.SupplierCatalogItemWhereInput = { isActive: true };
+    if (q.group) where.group = q.group as Prisma.EnumCatalogItemGroupFilter['equals'];
+    const s = q.search?.trim();
+    if (s) {
+      where.OR = [
+        { nameRo: { contains: s, mode: 'insensitive' } },
+        { supplierCode: { contains: s, mode: 'insensitive' } },
+        { supplierName: { contains: s, mode: 'insensitive' } },
+      ];
+    }
+    const [rows, total] = await Promise.all([
+      this.prisma.supplierCatalogItem.findMany({ where, orderBy: [{ group: 'asc' }, { nameRo: 'asc' }], skip: (page - 1) * pageSize, take: pageSize }),
+      this.prisma.supplierCatalogItem.count({ where }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        roleCode: r.roleCode,
+        group: r.group,
+        supplierName: r.supplierName,
+        supplierCode: r.supplierCode,
+        nameRo: r.nameRo,
+        nameEn: r.nameEn,
+        unit: r.unit,
+        listPrice: Number(r.listPrice),
+        currency: r.currency,
+        attributes: r.attributes,
+        priceStatus: r.priceStatus,
+        priceUpdatedAt: r.priceUpdatedAt.toISOString(),
+        priceCheckedAt: r.priceCheckedAt?.toISOString() ?? null,
+      })),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  // bifa + pretul firmei (bate pretul de lista). Fara pret propriu, pretul ramane „de verificat”
+  // pana confirma firma (D-OR-10); un pret propriu scris de firma e confirmat. Runda 2:
+  //  - clearing-own-price-confirms-estimated-list-price: doar confirmPrice sau un pret propriu ramas dupa scriere
+  //    confirma; stergerea pretului propriu readuce „de verificat” (ESTIMATED, fara data / sursa ale firmei): motorul
+  //    arata statusul listei pana confirma firma (D-OR-10, §9.10); moneda sau variantele singure nu confirma nimic;
+  //  - preturile firmei pe variante poarta moneda lor (variant-override-currency-redenominated): cele trimise acum
+  //    sunt in moneda efectiva de dupa scriere; cele pastrate si scrise fara moneda primesc moneda de dinainte.
+  async upsertSelection(ctx: CompanyContext, supplierItemId: string, raw: unknown) {
+    const input = zodOrBadRequest(catalogSelectionInputSchema, raw, 'selection');
+    // upsert-selection-lost-update-null-currency (runda 4): citirea si scrierea intr-o tranzactie, cu randul articolului comun
+    // blocat intai (FOR NO KEY UPDATE: aceeasi ordine ca importul CSV si Adminul — articol, apoi selectii). O alta salvare a
+    // firmei, un import CSV al firmei sau o schimbare de moneda din Admin pe acelasi articol asteapta; altfel o salvare
+    // calculata pe randul vechi ar putea lasa un pret propriu fara moneda. Inserarile cu cheie straina (FOR KEY SHARE) nu asteapta.
+    return runTx(this.prisma, 'write', async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "supplier_catalog_items" WHERE "id" = ${supplierItemId} FOR NO KEY UPDATE`;
+      const item = await tx.supplierCatalogItem.findUnique({ where: { id: supplierItemId } });
+      if (!item) throw new NotFoundException({ code: ERROR_CODES.CATALOG_ITEM_NOT_FOUND, message: 'Catalog item not found' });
+      const priceTouched = input.priceOverride !== undefined || input.variantPriceOverrides !== undefined || input.currencyOverride !== undefined;
+      // import-3: moneda firmei se aplica doar langa pretul ei (asa o citeste rezolvatorul); fara pret propriu nu ramane
+      // o moneda care ar face exportul / diff-ul sa arate pretul de lista in alta moneda
+      const existing = await tx.companyCatalogSelection.findUnique({ where: { companyId_supplierItemId: { companyId: ctx.companyId, supplierItemId } } });
+      const resultingOverride = input.priceOverride !== undefined ? input.priceOverride : (existing?.priceOverride ?? null);
+      const resultingCurrency = resultingOverride === null ? null : input.currencyOverride !== undefined ? input.currencyOverride : (existing?.currencyOverride ?? null);
+      const oldEff = effectiveSelectionCurrency(existing, item.currency);
+      const newEff = effectiveSelectionCurrency({ priceOverride: resultingOverride, currencyOverride: resultingCurrency }, item.currency);
+      const storedOverrides = (existing?.variantPriceOverrides ?? null) as VariantPriceOverride[] | null;
+      const data: Prisma.CompanyCatalogSelectionUncheckedUpdateInput = {};
+      if (input.isActive !== undefined) data.isActive = input.isActive;
+      if (input.priceOverride !== undefined) data.priceOverride = input.priceOverride;
+      if (input.currencyOverride !== undefined) data.currencyOverride = input.currencyOverride;
+      if (resultingOverride === null) data.currencyOverride = null;
+      // selection-own-price-null-currency-redenominated (runda 3): un pret propriu fara moneda primeste moneda efectiva de
+      // acum (a listei), altfel o schimbare de moneda a articolului comun l-ar reciti in moneda noua
+      else if (resultingCurrency === null) data.currencyOverride = newEff;
+      if (input.variantPriceOverrides !== undefined) {
+        data.variantPriceOverrides = input.variantPriceOverrides === null ? Prisma.JsonNull : json(stampOverrideCurrencies(input.variantPriceOverrides, newEff));
+      } else if (oldEff !== newEff && overridesNeedCurrency(storedOverrides)) {
+        data.variantPriceOverrides = json(stampOverrideCurrencies(storedOverrides, oldEff));
+      }
+      const ownPrice = resultingOverride !== null;
+      if (input.confirmPrice || (priceTouched && ownPrice)) {
+        data.priceStatus = 'CONFIRMED';
+        data.priceUpdatedAt = new Date();
+        data.priceSource = 'MANUAL';
+      } else if (priceTouched && existing?.priceOverride != null) {
+        data.priceStatus = 'ESTIMATED';
+        data.priceUpdatedAt = null;
+        data.priceSource = null;
+      }
+      const row = await tx.companyCatalogSelection.upsert({
+        where: { companyId_supplierItemId: { companyId: ctx.companyId, supplierItemId } },
+        create: {
+          companyId: ctx.companyId,
+          supplierItemId,
+          isActive: input.isActive ?? true,
+          priceOverride: input.priceOverride ?? null,
+          currencyOverride: input.priceOverride != null ? (input.currencyOverride ?? item.currency) : null,
+          variantPriceOverrides: input.variantPriceOverrides ? json(stampOverrideCurrencies(input.variantPriceOverrides, newEff)) : Prisma.JsonNull,
+          priceStatus: ownPrice || input.confirmPrice ? 'CONFIRMED' : 'ESTIMATED',
+          priceUpdatedAt: ownPrice || input.confirmPrice ? new Date() : null,
+          priceSource: ownPrice || input.confirmPrice ? 'MANUAL' : null,
+        },
+        update: data,
+      });
+      return { id: row.id, supplierItemId, isActive: row.isActive, priceStatus: row.priceStatus };
+    });
+  }
+
+  async createItem(ctx: CompanyContext, raw: unknown) {
+    const input = zodOrBadRequest(companyCatalogItemInputSchema, raw, 'catalog item');
+    rejectTexture(input.textureAttachmentId);
+    await assertCatalogItemShape(this.prisma, input, ctx.companyId);
+    const row = await this.prisma.companyCatalogItem.create({
+      data: {
+        companyId: ctx.companyId,
+        roleCode: input.roleCode,
+        group: input.group,
+        supplierName: input.supplierName ?? null,
+        supplierCode: input.supplierCode ?? null,
+        nameRo: input.nameRo,
+        nameEn: input.nameEn ?? null,
+        unit: input.unit,
+        listPrice: input.listPrice,
+        currency: input.currency,
+        attributes: json(stampAttributeCurrencies(input.attributes ?? {}, input.currency)),
+        colorHex: input.colorHex ?? null,
+        textureAttachmentId: input.textureAttachmentId ?? null,
+        gloss: input.gloss ?? null,
+        grain: input.grain ?? null,
+        priceStatus: input.priceStatus ?? 'CONFIRMED',
+        priceUpdatedAt: new Date(),
+        priceSource: 'MANUAL',
+        sourceUrl: input.sourceUrl ?? null,
+        isActive: input.isActive ?? true,
+      },
+    });
+    return { id: row.id };
+  }
+
+  async updateItem(ctx: CompanyContext, id: string, raw: unknown) {
+    const input = zodOrBadRequest(companyCatalogItemInputSchema.partial(), raw, 'catalog item');
+    const cur = await this.prisma.companyCatalogItem.findFirst({ where: { id, companyId: ctx.companyId } });
+    if (!cur) throw new NotFoundException({ code: ERROR_CODES.CATALOG_ITEM_NOT_FOUND, message: 'Catalog item not found' });
+    rejectTexture(input.textureAttachmentId);
+    if (input.roleCode !== undefined || input.group !== undefined || input.unit !== undefined) {
+      await assertCatalogItemShape(this.prisma, { roleCode: input.roleCode ?? cur.roleCode, group: input.group ?? cur.group, unit: input.unit ?? cur.unit }, ctx.companyId);
+    }
+    const { attributes, ...rest } = input;
+    const priceChanged = input.listPrice !== undefined || input.currency !== undefined;
+    const now = new Date();
+    // variantele si contrablatul poarta moneda lor: cele trimise acum sunt in moneda de dupa scriere; cele pastrate,
+    // scrise fara moneda, primesc moneda de dinainte (csv-currency-switch-leaves-variants)
+    const newCurrency = input.currency ?? cur.currency;
+    const storedAttrs = cur.attributes as CatalogItemAttributes | null;
+    const attrs =
+      attributes !== undefined ? stampAttributeCurrencies(attributes, newCurrency)
+      : newCurrency !== cur.currency && attributesNeedCurrency(storedAttrs) ? stampAttributeCurrencies(storedAttrs, cur.currency)
+      : undefined;
+    await this.prisma.companyCatalogItem.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(attrs !== undefined ? { attributes: json(attrs) } : {}),
+        // catalog-stale-1: un pret scris de mana e si verificat azi (altfel data verificarii din importul CSV ramane si
+        // articolul apare „pret neactualizat” la nesfarsit)
+        ...(priceChanged ? { priceUpdatedAt: now, priceCheckedAt: now, priceSource: 'MANUAL', priceStatus: input.priceStatus ?? 'CONFIRMED' } : {}),
+      },
+    });
+    return { id };
+  }
+
+  // articolele proprii nu se sterg fizic: ciornele le pot referi, versiunile au fotografia lor
+  async archiveItem(ctx: CompanyContext, id: string) {
+    const res = await this.prisma.companyCatalogItem.updateMany({ where: { id, companyId: ctx.companyId, archivedAt: null }, data: { archivedAt: new Date() } });
+    if (res.count === 0) throw new NotFoundException({ code: ERROR_CODES.CATALOG_ITEM_NOT_FOUND, message: 'Catalog item not found' });
+    return { id, archived: true };
+  }
+
+  async setRoleDefault(ctx: CompanyContext, roleCode: string, raw: unknown) {
+    const input = zodOrBadRequest(roleDefaultInputSchema, raw, 'role default');
+    let target: { roleCode: string; group: CatalogItemGroup };
+    if (input.companyItemId) {
+      const it = await this.prisma.companyCatalogItem.findFirst({ where: { id: input.companyItemId, companyId: ctx.companyId, archivedAt: null } });
+      if (!it) throw new NotFoundException({ code: ERROR_CODES.CATALOG_ITEM_NOT_FOUND, message: 'Catalog item not found' });
+      target = it;
+    } else {
+      const sel = await this.prisma.companyCatalogSelection.findUnique({
+        where: { companyId_supplierItemId: { companyId: ctx.companyId, supplierItemId: input.supplierItemId as string } },
+        include: { supplierItem: { select: { roleCode: true, group: true } } },
+      });
+      if (!sel) {
+        throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Select the catalog item before making it the default' });
+      }
+      target = sel.supplierItem;
+    }
+    // role-default-no-role-check: rol cunoscut, iar articolul e unul pe care motorul il cauta pentru rol
+    const problem = roleDefaultProblem(roleCode, target, await roleGroups(this.prisma, ctx.companyId));
+    if (problem) {
+      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: problem.message, details: { field: problem.field, reason: problem.reason, allowed: problem.allowed ?? null } });
+    }
+    const data = { supplierItemId: input.supplierItemId ?? null, companyItemId: input.companyItemId ?? null };
+    await this.prisma.companyRoleDefault.upsert({
+      where: { companyId_roleCode: { companyId: ctx.companyId, roleCode } },
+      create: { companyId: ctx.companyId, roleCode, ...data },
+      update: data,
+    });
+    return { roleCode, ...data };
+  }
+
+  async clearRoleDefault(ctx: CompanyContext, roleCode: string) {
+    await this.prisma.companyRoleDefault.deleteMany({ where: { companyId: ctx.companyId, roleCode } });
+    return { roleCode, cleared: true };
+  }
+
+  /* ------------------------------ retetele ------------------------------ */
+  async recipes(ctx: CompanyContext, recipeSet: 'v1' | 'v2' = 'v2') {
+    const rows = await this.prisma.quantityRecipe.findMany({ where: { OR: [{ companyId: null }, { companyId: ctx.companyId }] } });
+    const recipeRows: RecipeRow[] = rows.map((r) => ({
+      companyId: r.companyId,
+      code: r.code,
+      appliesTo: r.appliesTo,
+      recipeSet: r.recipeSet as 'v1' | 'v2',
+      lines: r.lines as unknown as RecipeRow['lines'],
+      isActive: r.isActive,
+    }));
+    const overridden = new Set(rows.filter((r) => r.companyId).map((r) => `${r.recipeSet}:${r.code}`));
+    return {
+      recipes: resolveRecipes(recipeRows, recipeSet).map((r) => ({ ...r, overridden: overridden.has(`${r.recipeSet}:${r.code}`) })),
+      companyOverrides: rows.filter((r) => r.companyId).map((r) => ({ code: r.code, recipeSet: r.recipeSet, isActive: r.isActive })),
+    };
+  }
+
+  // suprascrierea firmei pe acelasi cod + set (o reteta inactiva scoate reteta platformei)
+  async upsertRecipe(ctx: CompanyContext, raw: unknown) {
+    const input = zodOrBadRequest(recipeInputSchema, raw, 'recipe');
+    // company-recipe-count-unbounded-per-cabinet (runda 4): cel mult QUOTING_RECIPES_MAX coduri pe firma si set (fiecare cod
+    // adauga liniile lui la fiecare corp calculat); un cod existent se poate rescrie oricand. Blocare consultativa pe firma,
+    // nu randul firmei: numararea si scrierea nu se intrepatrund, fara sa astepte dupa proba migrarii.
+    return runTx(this.prisma, 'write', async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`quoting_recipes:${ctx.companyId}`}, 0))::text`;
+      const where = { companyId_code_recipeSet: { companyId: ctx.companyId, code: input.code, recipeSet: input.recipeSet } };
+      if (!(await tx.quantityRecipe.findUnique({ where, select: { id: true } }))) {
+        const n = await tx.quantityRecipe.count({ where: { companyId: ctx.companyId, recipeSet: input.recipeSet } });
+        if (n >= QUOTING_RECIPES_MAX) {
+          throw new ConflictException({ code: ERROR_CODES.PLAN_LIMIT_REACHED, message: 'Recipe limit reached', details: { limit: QUOTING_RECIPES_MAX } });
+        }
+      }
+      const row = await tx.quantityRecipe.upsert({
+        where,
+        create: { companyId: ctx.companyId, code: input.code, appliesTo: input.appliesTo, recipeSet: input.recipeSet, lines: json(input.lines), isActive: input.isActive },
+        update: { appliesTo: input.appliesTo, lines: json(input.lines), isActive: input.isActive },
+      });
+      return { id: row.id, code: row.code, recipeSet: row.recipeSet };
+    });
+  }
+
+  async removeRecipeOverride(ctx: CompanyContext, code: string, recipeSet: string) {
+    await this.prisma.quantityRecipe.deleteMany({ where: { companyId: ctx.companyId, code, recipeSet } });
+    return { code, recipeSet, removed: true };
+  }
+
+  /* ------------------------------ regulile firmei ------------------------------ */
+  async rules(ctx: CompanyContext) {
+    const row = await this.resolver.rulesRow(ctx.companyId);
+    return {
+      sections: sectionsFromRow(row),
+      schemaVersion: row?.schemaVersion ?? RULES_SCHEMA_VERSION,
+      updatedAt: row?.updatedAt.toISOString() ?? null,
+      isDefault: !row,
+      rates: await this.resolver.platformRates(),
+    };
+  }
+
+  // PUT pe o sectiune sau pe toate; fiecare sectiune e validata cu schema zod din shared
+  async updateRules(ctx: CompanyContext, userId: string, raw: unknown) {
+    const body = (raw ?? {}) as Record<string, unknown>;
+    const keys = Object.keys(body);
+    if (!keys.length || keys.some((k) => !(QUOTING_RULE_SECTION_KEYS as readonly string[]).includes(k))) {
+      throw new BadRequestException({ code: ERROR_CODES.QUOTING_RULES_INVALID, message: 'Unknown rule section', details: { allowed: QUOTING_RULE_SECTION_KEYS } });
+    }
+    // rules-lost-update: citire + imbinare + scriere sub blocarea randului firmei, ca doua salvari pe sectiuni diferite
+    // sa nu-si piarda una alteia schimbarea (ca la sabloane)
+    await runTx(this.prisma, 'write', async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "companies" WHERE "id" = ${ctx.companyId} FOR UPDATE`;
+      const current = sectionsFromRow(await this.resolver.rulesRow(ctx.companyId, tx));
+      const merged = { ...current, ...body } as Record<QuotingRuleSectionKey, unknown>;
+      const sections = zodOrBadRequest(quotingRuleSectionsSchema, merged, 'rules', ERROR_CODES.QUOTING_RULES_INVALID);
+      const data = {
+        simple: json(sections.simple),
+        advanced: json(sections.advanced),
+        labour: json(sections.labour),
+        installationTransport: json(sections.installationTransport),
+        document: json(sections.document),
+        schemaVersion: RULES_SCHEMA_VERSION,
+        updatedByUserId: userId,
+      };
+      await tx.companyPricingRules.upsert({ where: { companyId: ctx.companyId }, create: { companyId: ctx.companyId, ...data }, update: data });
+    });
+    return this.rules(ctx);
+  }
+
+  /* ------------------------------ sabloanele ------------------------------ */
+  async templates(ctx: CompanyContext) {
+    const rows = await this.prisma.quotingTemplate.findMany({ where: { companyId: ctx.companyId, archivedAt: null }, orderBy: { createdAt: 'desc' } });
+    return rows.map((t) => ({ id: t.id, name: t.name, roomType: t.roomType, roomOptions: t.roomOptions, cabinets: t.cabinets, createdAt: t.createdAt.toISOString() }));
+  }
+
+  async createTemplate(ctx: CompanyContext, userId: string, raw: unknown) {
+    const input = zodOrBadRequest(quotingTemplateInputSchema, raw, 'template');
+    // fara materiale (ca azi): sablonul se aplica peste materialele proiectului
+    const cabinets = input.cabinets.map(({ palId: _a, palFrontId: _b, blatId: _c, ...rest }) => rest);
+    return runTx(this.prisma, 'write', async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "companies" WHERE "id" = ${ctx.companyId} FOR UPDATE`;
+      const n = await tx.quotingTemplate.count({ where: { companyId: ctx.companyId, archivedAt: null } });
+      if (n >= QUOTING_TEMPLATES_MAX) {
+        throw new ConflictException({ code: ERROR_CODES.PLAN_LIMIT_REACHED, message: 'Template limit reached', details: { limit: QUOTING_TEMPLATES_MAX } });
+      }
+      const t = await tx.quotingTemplate.create({
+        data: { companyId: ctx.companyId, name: input.name, roomType: input.roomType, roomOptions: json(input.roomOptions), cabinets: json(cabinets), createdByUserId: userId },
+      });
+      return { id: t.id };
+    });
+  }
+
+  async archiveTemplate(ctx: CompanyContext, id: string) {
+    const res = await this.prisma.quotingTemplate.updateMany({ where: { id, companyId: ctx.companyId, archivedAt: null }, data: { archivedAt: new Date() } });
+    if (res.count === 0) throw new NotFoundException({ code: ERROR_CODES.NOT_FOUND, message: 'Template not found' });
+    return { id, archived: true };
+  }
+
+  /* ------------------------------ consumul ------------------------------ */
+  async usage(ctx: CompanyContext) {
+    return { aiSketchReads: await this.entitlements.usage(ctx.companyId, 'AI_SKETCH_READS') };
+  }
+}

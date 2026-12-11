@@ -321,6 +321,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 
 **Presupuneri**
 - Calculul pe loc ruleaza in browser cu `@marketplace/pricing`, doar pentru cine are `QUOTING_COSTS_VIEW`. Ceilalti folosesc `POST /calculate`.
+- Pretul pe loc prin `POST /calculate` (cine nu vede costurile) aduna modificarile: ciorna intreaga la fiecare apel, cel mult un apel in curs, cel putin 3 s intre apeluri, iar la 429 asteapta `Retry-After`. Altfel limitele din OR-3 (20 de calcule pe minut pe membru) se recalibreaza cand se construieste OR-4 (OR-3 runda 4).
 - Sursa de adevar e calculul de pe server la inghetare.
 
 **Livrabile**
@@ -547,6 +548,24 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - **Performanta:** verificata pe placa video.
 
 **DECIZIE NECESARA:** D-OR-9 (daca 3D-ul ajunge si la client), D-OR-8 (consumul chatului).
+
+---
+
+## Dupa OR-3: agentul care tine la zi preturile din catalogul comun (proiect separat, D-OR-10)
+
+Stare: **LOC REZERVAT** — proiect separat, nepornit.
+
+**Obiectiv:** un agent citeste site-urile furnizorilor si propune preturi noi pentru `supplier_catalog_items`.
+
+**Ce exista deja din OR-3:**
+- pe fiecare articol: sursa pretului (`MANUAL` / `FILE_IMPORT` / `AGENT`), adresa paginii furnizorului (`source_url`), data ultimei verificari (`price_checked_at`);
+- loturile de import (`catalog_import_batches`): agentul produce un lot cu sursa `AGENT`, cu aceeasi previzualizare a diferentelor si aceeasi aplicare ca importul de fisier;
+- importul manual (CSV / XLSX) ramane rezerva cand agentul nu merge.
+
+**Puncte deschise (DECIZIE NECESARA inainte de pornire):**
+- lotul agentului se aplica singur sau asteapta aprobarea PO;
+- respectarea termenilor fiecarui site si a `robots.txt`; unele site-uri interzic citirea automata;
+- preturile publice nu sunt preturi de distribuitor: cum se marcheaza diferenta (de ex. `ESTIMATED` pana la confirmare).
 
 ---
 

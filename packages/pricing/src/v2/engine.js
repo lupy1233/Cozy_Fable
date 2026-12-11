@@ -18,6 +18,7 @@ import { CABINET_TYPE_DEFS as TIPURI_CORPURI, DEFAULT_OPTIONS as OPTIUNI_IMPLICI
 import { NEW_FIRM_DEFAULTS, resolveLegacyCatalog } from "./catalog-v1";
 import { createRecipeRunner } from "./recipes";
 import { compareAB, installConflict, labourB, teamCapacity } from "./labour";
+import { PricingInputError } from "../errors";
 
 
 /* catalogul rezolvat (roluri, retete, reguli): dat de apelant (opt.resolved) sau facut din catalogul de azi prin adaptor */
@@ -40,6 +41,14 @@ export const num = (v, implicit = 0) => {
   return Number.isFinite(n) ? n : implicit;
 };
 const round2 = v => Math.round(v * 100) / 100;
+/* OR-3 runda 3 (usi-loop-before-piece-cap): usile, sertarele si politele unui corp pornesc bucle si alocari pe bucata
+   (panouriFront, sertarele pe randuri), inaintea limitei de piese din lista de debitare. Peste limita → PricingInputError.
+   Aceeasi limita e in @marketplace/shared (cabinetSchema); motorul o verifica si el, pentru ciornele stocate si migrare. */
+export const MAX_CABINET_COUNT = 50;
+/* fronts-array-scan-per-front-unit (runda 4): corp.fronts (o intrare pe front: usa k, sertarul k …) se parcurge o data pe
+   fiecare front al corpului; fara limita, un tablou de ~1 MB costa ~0,9 s pe calcul (masurat). 4 × 50 acopera orice corp
+   real (usi, usi sus / jos, sertare, fronturi de electrocasnice); aceeasi limita e in @marketplace/shared (cabinetSchema). */
+export const MAX_CABINET_FRONTS = 4 * MAX_CABINET_COUNT;
 
 /* prețul unui articol în RON: articolele cu moneda EUR se convertesc la cursul din catalog (regula eurRate) */
 export function pretRon(valoare, articol, reguli) {
@@ -91,6 +100,8 @@ export function gasesteMaterial(id, cat, reguli = rezolva(cat).rules) {
   if (mdf) return { ...mdf, fel: "mdf", pretM2: pretRon(mdf.pretM2, mdf, reguli) };
   /* id necunoscut (material șters/redenumit în catalog): calculăm cu primul PAL activ, dar marcăm `lipsa` ca să apară avertizare */
   const p0 = primulActiv(cat.pal);
+  /* OR-3: catalogul din baza poate fi gol (firmă nouă) — eroare de intrare clară, nu TypeError */
+  if (!p0) throw new PricingInputError("NO_SHEET_MATERIAL", `Catalogul firmei nu are nicio placă pentru corpuri (materialul „${id || "(nesetat)"}" lipsește) — adăugați o placă în catalog.`);
   return { ...p0, fel: "pal", pretM2: pretM2Pal(p0), lipsa: id || "(nesetat)" };
 }
 
@@ -127,7 +138,17 @@ export function inaltimePlintaPentru(reguli, tipCamera) {
 
 /* Opțiunile de calcul pentru un corp, completate cu tipul camerei lui (plinta depinde de cameră). */
 export function optiuniPeCamera(oferta, optiuniCalcul = {}) {
-  const camere = new Map((((oferta || {}).camere) || []).filter(c => c && c.id !== undefined).map(c => [c.id, c]));
+  const lista = (((oferta || {}).camere) || []).filter(c => c && c.id !== undefined);
+  /* duplicate-room-id (OR-3 runda 4): fiecare intrare din camere recalculeaza toate corpurile cu acel id si isi aduna
+     costurile in totaluri — doua camere cu acelasi id inseamna bani numarati de doua ori. Toate calculele pe oferta
+     (debitare, totaluri, necesar, blat) trec pe aici inaintea primului corp → PricingInputError. Aceeasi regula e in
+     @marketplace/shared (quotingDraftSchema); motorul o verifica si el, pentru ciornele stocate si migrare. */
+  const vazute = new Set();
+  for (const c of lista) {
+    if (vazute.has(c.id)) throw new PricingInputError("DUPLICATE_ROOM_ID", `Camera „${String(c.nume || c.id)}" apare de două ori în proiect (id „${String(c.id)}"); fiecare cameră trebuie să aibă un id unic.`);
+    vazute.add(c.id);
+  }
+  const camere = new Map(lista.map(c => [c.id, c]));
   return corp => (corp && camere.has(corp.cameraId) ? optiuniCamera(camere.get(corp.cameraId), optiuniCalcul) : optiuniCalcul);
 }
 
@@ -183,6 +204,14 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   const W2 = num(corp.latime2, def.dims.latime2 || 0);
   let P = Math.max(0, Math.round(num(corp.polite, 0)));
   const U = Math.max(0, Math.round(num(corp.usi, 0))), S = Math.max(0, Math.round(num(corp.sertare, 0)));
+  for (const [camp, v] of [["usi", U], ["sertare", S], ["polite", P]]) {
+    if (v > MAX_CABINET_COUNT) {
+      throw new PricingInputError("CABINET_COUNT_TOO_LARGE", `Corpul „${String(corp.nume || corp.id || def.nume)}" are ${camp} = ${v}; limita pe corp este ${MAX_CABINET_COUNT}.`);
+    }
+  }
+  if (Array.isArray(corp.fronts) && corp.fronts.length > MAX_CABINET_FRONTS) {
+    throw new PricingInputError("CABINET_COUNT_TOO_LARGE", `Corpul „${String(corp.nume || corp.id || def.nume)}" are ${corp.fronts.length} fronturi descrise (fronts); limita pe corp este ${MAX_CABINET_FRONTS}.`);
+  }
   const deschidere = def.deschidereFixa || o.deschidere;
   const areFronturi = deschidere !== "fara";
   /* uși suprapuse cu sistem glisant nu există: se calculează cu balamale (și se raportează așa) */

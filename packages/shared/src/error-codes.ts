@@ -1,6 +1,21 @@
 // Codurile de eroare canonice (docs/ERROR_CODES.md, invarianta 3.10).
 // Frontend mapeaza codul la mesaje localizate; `message` din raspuns e doar fallback.
 
+// Codurile din `details.pricing` ale unui 400 VALIDATION_ERROR la calculul unui proiect de ofertare
+// (POST /quoting/projects/:id/calculate, /versions): eroarea de intrare a motorului de pret. Aceeasi lista ca
+// PRICING_ERROR_CODES din @marketplace/pricing (un test din backend le compara).
+export const PRICING_INPUT_ERROR_CODES = [
+  'TODAY_REQUIRED',
+  'NEGATIVE_DISCOUNT',
+  'INVALID_DISCOUNT',
+  'INSTALL_METHOD_CONFLICT',
+  'NO_SHEET_MATERIAL',
+  'TOO_MANY_PIECES',
+  'CABINET_COUNT_TOO_LARGE',
+  'DUPLICATE_ROOM_ID',
+] as const;
+export type PricingInputErrorCode = (typeof PRICING_INPUT_ERROR_CODES)[number];
+
 export const ERROR_CODES = {
   // Generale
   VALIDATION_ERROR: 'VALIDATION_ERROR',
@@ -199,6 +214,30 @@ export const ERROR_CODES = {
   // a4 (2026-11-13) - refuz pe o oferta care nu mai e SENT (acceptata / retrasa / expirata /
   // inlocuita / deja refuzata) sau pe o cerere inchisa (409)
   QUOTE_NOT_DECLINABLE: 'QUOTE_NOT_DECLINABLE',
+
+  // OR-3 — Ofertare Rapida (docs/19 §11)
+  // proiect inexistent / sters / al altei firme (404)
+  QUOTING_PROJECT_NOT_FOUND: 'QUOTING_PROJECT_NOT_FOUND',
+  // salvarea ciornei cu If-Match vechi sau lipsa (409 / 428; details.currentRevision)
+  QUOTING_DRAFT_CONFLICT: 'QUOTING_DRAFT_CONFLICT',
+  // o versiune inghetata nu se modifica (409)
+  QUOTING_VERSION_IMMUTABLE: 'QUOTING_VERSION_IMMUTABLE',
+  // OR-5 / OR-6 (rezervate): import din cerere nepreluata / trimitere nepermisa / camere nemapate
+  QUOTING_REQUEST_NOT_CLAIMED: 'QUOTING_REQUEST_NOT_CLAIMED',
+  QUOTING_SEND_NOT_ALLOWED: 'QUOTING_SEND_NOT_ALLOWED',
+  QUOTING_ROOM_MAPPING_INCOMPLETE: 'QUOTING_ROOM_MAPPING_INCOMPLETE',
+  // regulile firmei nu trec validarea (400; details = problemele pe sectiune)
+  QUOTING_RULES_INVALID: 'QUOTING_RULES_INVALID',
+  // limita lunara a unei chei contorizate atinsa (403; details.feature, details.limit, details.used)
+  PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
+  // articol de catalog inexistent / arhivat / al altei firme (404)
+  CATALOG_ITEM_NOT_FOUND: 'CATALOG_ITEM_NOT_FOUND',
+  // fisier de import ilizibil sau cu randuri invalide (400; details = randurile cu probleme)
+  CATALOG_IMPORT_INVALID: 'CATALOG_IMPORT_INVALID',
+  // D-OR-10: lotul previzualizat nu mai corespunde catalogului (alt import / o editare intre timp) (409)
+  CATALOG_IMPORT_STALE: 'CATALOG_IMPORT_STALE',
+  // OR-5 (rezervat): furnizorul AI nu raspunde; citirea se restituie (503)
+  AI_PROVIDER_UNAVAILABLE: 'AI_PROVIDER_UNAVAILABLE',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

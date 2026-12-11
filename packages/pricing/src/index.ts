@@ -14,6 +14,7 @@ import { resolveLegacyCatalog } from './v2/catalog-v1';
 import { installConflict, type InstallConfig, type Team } from './v2/labour';
 import { layoutFromResult, type CabinetLayout, type EngineCabinetResult } from './v2/layout';
 import type { PricingRules, ResolvedCatalog } from './v2/types';
+import { PricingInputError } from './errors';
 
 /* ---------- tipuri ---------- */
 
@@ -115,17 +116,8 @@ export type CabinetFactory = (type: string) => Cabinet;
 
 /* ---------- erori ---------- */
 
-export type PricingErrorCode = 'TODAY_REQUIRED' | 'NEGATIVE_DISCOUNT' | 'INVALID_DISCOUNT' | 'INSTALL_METHOD_CONFLICT';
-
-export class PricingInputError extends Error {
-  readonly code: PricingErrorCode;
-
-  constructor(code: PricingErrorCode, message: string) {
-    super(message);
-    this.name = 'PricingInputError';
-    this.code = code;
-  }
-}
+export type { PricingErrorCode } from './errors';
+export { PricingInputError, PRICING_ERROR_CODES } from './errors';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -293,7 +285,55 @@ export function cutListV2(offer: Offer, catalog: Catalog, options: PricingOption
   return debitareV2.listaDebitare(offer, catalog, withResolved(catalog, options));
 }
 
+/** Limita de piese la nesting pe un calcul; peste ea cutListV2 arunca PricingInputError('TOO_MANY_PIECES'). */
+export const MAX_NESTED_PIECES: number = debitareV2.MAX_NESTED_PIECES;
+
+/** Limita pe corp pentru usi, sertare si polite; peste ea motorul arunca PricingInputError('CABINET_COUNT_TOO_LARGE'). */
+export const MAX_CABINET_COUNT: number = motorV2.MAX_CABINET_COUNT;
+/** Limita pe corp pentru intrarile din corp.fronts (runda 4); peste ea tot CABINET_COUNT_TOO_LARGE. */
+export const MAX_CABINET_FRONTS: number = motorV2.MAX_CABINET_FRONTS;
+
+/** Cate piese ar intra la nesting (buc × cantitate, doar materialele cu placa), fara sa ruleze nesting-ul. */
+export function nestedPieceCountV2(offer: Offer, catalog: Catalog, options: PricingOptionsV2): number {
+  return debitareV2.numarPieseNesting(offer, catalog, withResolved(catalog, options));
+}
+
 /** Piesele corpului asezate in spatiu (mm), din aceleasi cifre ca pretul; convertibile in Panel3d cu toPanel3d. */
 export function layoutCabinet(cabinet: Cabinet, catalog: Catalog, options: PricingOptionsV2): CabinetLayout {
   return layoutFromResult(priceCabinetV2(cabinet, catalog, options) as unknown as EngineCabinetResult);
 }
+
+/** Necesarul de aprovizionare (pe furnizor) cu motorul v2. */
+export function supplyNeedsV2(offer: Offer, catalog: Catalog, options: PricingOptionsV2) {
+  return motorV2.necesarAprovizionare(offer, catalog, withResolved(catalog, options));
+}
+
+/** Necesarul cu motorul vechi (oracolul migrarii). */
+export function supplyNeeds(offer: Offer, catalog: Catalog, options: PricingOptions) {
+  return motor.necesarAprovizionare(offer, catalog, legacyOptions(options));
+}
+
+/* ============================ OR-3: datele din platforma ============================ */
+/** Versiunea motorului scrisa in fiecare versiune de proiect (engine_version). */
+export const ENGINE_VERSION = '0.0.1+v2';
+export type {
+  RuleSections, SimpleRules, AdvancedRules, LabourRules, InstallationTransportRules, DocumentRules, PlatformRates
+} from './v2/rules-sections';
+export {
+  SIMPLE_RULE_KEYS, ADVANCED_RULE_KEYS, LABOUR_RULE_KEYS, RULES_SCHEMA_VERSION, DEFAULT_NUMBER_PREFIX, DEAD_LEGACY_SETTING_KEYS,
+  sectionsFromLegacySettings, ratesFromLegacySettings, newFirmSections, rulesFromSections
+} from './v2/rules-sections';
+export type {
+  CatalogItemGroup, CatalogItemUnit, CatalogPriceStatus, CatalogPriceSource, CatalogCurrency, CatalogGrain, Money, CatalogVariant,
+  CatalogItemAttributes, CatalogItemRow, CompanyItemRow, SelectionRow, RoleDefaultRow, RecipeRow, EngineCatalogInput, EngineItem,
+  EngineCatalog, CatalogItemView, SalesOfferView, PriceSnapshot, VariantPriceOverride
+} from './v2/catalog-rows';
+export {
+  MATERIAL_ROLES, buildEngineCatalog, engineItems, resolveRecipes, listFor, toNumber, catalogView, salesOfferView, priceSnapshot,
+  resolvedFromSnapshot, PRICE_SNAPSHOT_VERSION, UNITS_BY_GROUP, unitAllowed, convertCurrency, bucharestDay,
+  attributesNeedCurrency, stampAttributeCurrencies, overridesNeedCurrency, stampOverrideCurrencies, effectiveSelectionCurrency,
+  ROLE_EXTRA_GROUPS, acceptedGroups, roleDefaultMismatch
+} from './v2/catalog-rows';
+export type { RoleDefaultMismatch } from './v2/catalog-rows';
+export type { LegacyCatalogRows } from './v2/legacy-import';
+export { catalogRowsFromLegacy, itemRowFromLegacy, LEGACY_GLASS_ID, LEGACY_LISTS } from './v2/legacy-import';

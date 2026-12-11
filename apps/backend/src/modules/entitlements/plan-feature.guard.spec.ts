@@ -16,7 +16,7 @@ const entitlements = (enabled: boolean): CompanyEntitlements => ({
   isTrial: false,
   expiresAt: new Date('2026-10-01T00:00:00Z'),
   gatingDelayMinutes: 30,
-  features: { MARKETPLACE_ACCESS: { enabled, limit: null } },
+  features: { MARKETPLACE_ACCESS: { enabled, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
 });
 
 function setup(feature: string | undefined, ctx: CompanyContext | undefined, loaded: CompanyEntitlements) {

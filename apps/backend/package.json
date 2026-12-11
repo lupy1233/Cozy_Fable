@@ -14,6 +14,7 @@
     "seed:inspiration": "tsx prisma/seed-inspiration.ts",
     "seed:admin": "tsx prisma/seed-admin.ts",
     "cleanup:demo": "tsx prisma/cleanup-demo.ts",
+    "import:ofertare-rapida": "tsx prisma/import-ofertare-rapida.ts",
     "prisma": "prisma",
     "lint": "eslint \"src/**/*.ts\" \"prisma/**/*.ts\""
   },

@@ -9,12 +9,20 @@ import type { CompanyMemberRole } from './enums';
 // - CLAIMS_ASSIGN: ClaimsService.assign (reatribuire preluare) + la preluare: alegerea unui coleg
 //   sau "Atribui mai tarziu" (a5)
 // - CLAIMS_CREATE: ClaimsService.create (preluare); fara CLAIMS_ASSIGN preia doar pentru sine (a5)
+// OR-3 (D-OR-7, confirmata de PO 2026-12-10) — unealta de ofertare:
+// - QUOTING_USE: proiecte si editor (toate rolurile);
+// - QUOTING_CATALOG_MANAGE: catalogul, regulile si retetele firmei (OWNER, MANAGER);
+// - QUOTING_COSTS_VIEW: preturi de cost, adaosuri, marja (OWNER, MANAGER, EMPLOYEE_TRUSTED); fara ea,
+//   doar calculul facut pe server, fara preturi de cost si fara adaosuri.
 export const COMPANY_PERMISSIONS = [
   'BILLING_MANAGE',
   'MEMBERS_MANAGE',
   'COMPANY_PROFILE_EDIT',
   'CLAIMS_ASSIGN',
   'CLAIMS_CREATE',
+  'QUOTING_USE',
+  'QUOTING_CATALOG_MANAGE',
+  'QUOTING_COSTS_VIEW',
 ] as const;
 export type CompanyPermission = (typeof COMPANY_PERMISSIONS)[number];
 
@@ -24,8 +32,8 @@ export const COMPANY_ROLE_PERMISSIONS: Readonly<Record<CompanyMemberRole, readon
   Object.freeze({
     OWNER: LEADERSHIP,
     MANAGER: LEADERSHIP,
-    EMPLOYEE_TRUSTED: Object.freeze(['CLAIMS_CREATE'] as const),
-    EMPLOYEE_MANAGED: Object.freeze([]),
+    EMPLOYEE_TRUSTED: Object.freeze(['CLAIMS_CREATE', 'QUOTING_USE', 'QUOTING_COSTS_VIEW'] as const),
+    EMPLOYEE_MANAGED: Object.freeze(['QUOTING_USE'] as const),
   });
 
 export function can(role: CompanyMemberRole | null | undefined, permission: CompanyPermission): boolean {

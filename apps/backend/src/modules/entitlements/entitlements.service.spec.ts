@@ -55,7 +55,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       isTrial: false,
       expiresAt: null,
       gatingDelayMinutes: null,
-      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null } },
+      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
     });
     expect(service.has(e, 'MARKETPLACE_ACCESS')).toBe(false);
   });
@@ -71,7 +71,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       nameEn: 'Gold',
       isFree: false,
       gatingDelayMinutes: 30,
-      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null } },
+      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
     });
     expect(service.has(e, 'MARKETPLACE_ACCESS')).toBe(true);
     expect(findFirst).toHaveBeenCalledWith({
@@ -100,7 +100,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
   it('cheie de functie necunoscuta → ignorata', async () => {
     const { service } = setup(sub({ features: [{ featureKey: 'AI_READS', enabled: true, limitValue: 10 }] }));
     const e = await service.forCompany('c1');
-    expect(Object.keys(e.features)).toEqual(['MARKETPLACE_ACCESS']);
+    expect(Object.keys(e.features)).toEqual(['MARKETPLACE_ACCESS', 'QUOTING_TOOL', 'AI_SKETCH_READS']);
     expect(e.features.MARKETPLACE_ACCESS.enabled).toBe(false);
   });
 
@@ -117,7 +117,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       isTrial: true,
       expiresAt: '2026-09-20T10:00:00.000Z',
       gatingDelayMinutes: 30,
-      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null } },
+      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
       lastExpired: null,
     });
   });

@@ -33,6 +33,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { LegalModule } from './modules/legal/legal.module';
 import { PenaltiesModule } from './modules/penalties/penalties.module';
 import { QuotesModule } from './modules/quotes/quotes.module';
+import { QuotingModule } from './modules/quoting/quoting.module';
+import { SupplierCatalogModule } from './modules/supplier-catalog/supplier-catalog.module';
 import { RequestsModule } from './modules/requests/requests.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 
@@ -92,6 +94,9 @@ import { UploadsModule } from './modules/uploads/uploads.module';
     ClaimsModule,
     ChatModule,
     QuotesModule,
+    // OR-3: Ofertare Rapida (catalogul comun in Admin + spatiul de lucru al firmei)
+    SupplierCatalogModule,
+    QuotingModule,
     PenaltiesModule,
     FulfillmentModule,
     NotificationsModule,

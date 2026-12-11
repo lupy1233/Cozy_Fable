@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema } from './quoting.schemas';
+
+// OR-3, reparatiile dupa review: schema-1 (data verificarii pretului) si schema-2 (limitele regulilor)
+describe('quoting.schemas', () => {
+  const rand = { supplierName: 'Furnizor', supplierCode: 'A1', listPrice: 10, currency: 'RON' };
+
+  it('schema-1: priceCheckedAt = o data calendaristica reala, nu in viitor', () => {
+    const now = new Date('2026-12-10T12:00:00Z');
+    expect(isPastIsoDate('2026-12-10', now)).toBe(true);
+    expect(isPastIsoDate('2026-12-11', now)).toBe(true); // o zi de toleranta (fusul orar)
+    // exportul CSV scrie ziua de la Bucuresti (runda 2): la 00:00 ora Romaniei (21:00 UTC vara) ziua lui de maine trece
+    expect(isPastIsoDate('2026-07-11', new Date('2026-07-10T21:00:00Z'))).toBe(true);
+    expect(isPastIsoDate('2026-12-12', now)).toBe(false);
+    expect(isPastIsoDate('2026-13-01', now)).toBe(false);
+    expect(isPastIsoDate('2026-02-30', now)).toBe(false);
+    expect(isPastIsoDate('10.12.2026', now)).toBe(false);
+    expect(catalogImportRowSchema.safeParse({ ...rand, priceCheckedAt: '2026-13-01' }).success).toBe(false);
+    expect(catalogImportRowSchema.safeParse({ ...rand, priceCheckedAt: '2099-01-01' }).success).toBe(false);
+    expect(catalogImportRowSchema.safeParse({ ...rand, priceCheckedAt: '2026-06-01' }).success).toBe(true);
+  });
+
+  it('schema-2: 0 ore pe zi si sertarul sub usi sub 60 mm se refuza (ca adaptorul setarilor vechi)', () => {
+    expect(advancedRulesSchema.safeParse({ workshopHoursPerDay: 0 }).success).toBe(false);
+    expect(advancedRulesSchema.safeParse({ workshopHoursPerDay: 1 }).success).toBe(true);
+    expect(advancedRulesSchema.safeParse({ drawerHeightUnderDoorsMm: 0 }).success).toBe(false);
+    expect(advancedRulesSchema.safeParse({ drawerHeightUnderDoorsMm: 60 }).success).toBe(true);
+  });
+  it('runda 2: moneda langa preturile variantelor, contrablat si preturile firmei pe variante (optionala, doar RON / EUR)', () => {
+    expect(catalogItemAttributesSchema.safeParse({ variants: [{ lengthMm: 500, price: 50, currency: 'EUR' }], backsplashPricePerMl: 20, backsplashCurrency: 'RON' }).success).toBe(true);
+    expect(catalogItemAttributesSchema.safeParse({ variants: [{ lengthMm: 500, price: 50 }] }).success).toBe(true);
+    expect(catalogItemAttributesSchema.safeParse({ variants: [{ lengthMm: 500, price: 50, currency: 'USD' }] }).success).toBe(false);
+    expect(catalogSelectionInputSchema.safeParse({ variantPriceOverrides: [{ lengthMm: 500, price: 52, currency: 'EUR' }] }).success).toBe(true);
+    expect(catalogSelectionInputSchema.safeParse({ variantPriceOverrides: [{ lengthMm: 500, price: 52, currency: 'GBP' }] }).success).toBe(false);
+  });
+
+  it('runda 3 (usi-loop-before-piece-cap): usi / sertare / polite pe corp = intregi 0 … 50', () => {
+    const ciorna = (camp: string, v: unknown) => ({ camere: [], corpuri: [{ id: 'K1', tip: 'dor_dulap', latime: 900, inaltime: 2000, adancime: 600, [camp]: v }], extra: [], ajustari: {} });
+    expect(MAX_CABINET_COUNT).toBe(50);
+    for (const camp of ['usi', 'sertare', 'polite']) {
+      for (const ok of [0, 2, 50]) expect(quotingDraftSchema.safeParse(ciorna(camp, ok)).success).toBe(true);
+      for (const rau of [51, 1e9, -1, 2.5, '2', null]) expect([camp, rau, quotingDraftSchema.safeParse(ciorna(camp, rau)).success]).toEqual([camp, rau, false]);
+    }
+    // fara camp: ramane optional
+    expect(quotingDraftSchema.safeParse({ camere: [], corpuri: [{ id: 'K1', tip: 'dor_dulap', latime: 900, inaltime: 2000, adancime: 600 }], extra: [], ajustari: {} }).success).toBe(true);
+  });
+
+  it('runda 4 (fronts-array-scan-per-front-unit): cel mult 200 de intrari in fronts pe corp; limita retetelor firmei = 100', () => {
+    const ciorna = (fronts: unknown) => ({ camere: [], corpuri: [{ id: 'K1', tip: 'dor_dulap', latime: 900, inaltime: 2000, adancime: 600, fronts }], extra: [], ajustari: {} });
+    expect([MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX]).toEqual([200, 100]);
+    expect(quotingDraftSchema.safeParse(ciorna(Array.from({ length: 200 }, () => ({ kind: 'DOOR' })))).success).toBe(true);
+    expect(quotingDraftSchema.safeParse(ciorna(Array.from({ length: 201 }, () => ({})))).success).toBe(false);
+  });
+
+  it('runda 4 (duplicate-room-id): id-ul camerei e unic in ciorna', () => {
+    const ciorna = (ids: string[]) => ({ camere: ids.map((id) => ({ id, tip: 'bucatarie' })), corpuri: [], extra: [], ajustari: {} });
+    expect(quotingDraftSchema.safeParse(ciorna(['r1', 'r2', 'r3'])).success).toBe(true);
+    const rau = quotingDraftSchema.safeParse(ciorna(['r1', 'r2', 'r1']));
+    expect(rau.success).toBe(false);
+    expect(rau.error?.issues.map((i) => i.path.join('.'))).toEqual(['camere.2.id']);
+  });
+});

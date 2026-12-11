@@ -52,7 +52,8 @@ describe('datele motorului v2', () => {
 
   it('motorul nu citeste setarile vechi: doar regulile rezolvate de adaptor', () => {
     const gasite: string[] = [];
-    for (const f of surse().filter(x => !['catalog-v1.ts', 'types.ts'].includes(x))) {
+    /* adaptoarele (catalog-v1, iar din OR-3 regulile pe sectiuni si importul exportului vechi) citesc setarile; motorul nu */
+    for (const f of surse().filter(x => !['catalog-v1.ts', 'types.ts', 'rules-sections.ts', 'legacy-import.ts'].includes(x))) {
       if (/\bsetari\b|\.setari\b/.test(cod(f))) gasite.push(f);
     }
     expect(gasite).toEqual([]);

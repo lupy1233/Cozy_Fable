@@ -15,6 +15,15 @@
    dimensiunile brute. muchii = { l1, l2, w1, w2 } cu "0.4" | "2" | "" (l1/l2 = muchiile lungi, w1/w2 = cele scurte). */
 import { calculeazaCorp, calculeazaCamera, gasesteMaterial, num, optiuniPeCamera, rezolva } from "./engine";
 import { nesting } from "../legacy/nesting";
+import { PricingInputError } from "../errors";
+
+/* calculate-nesting-dos (runda 2 a review-ului OR-3): nesting-ul ruleaza sincron si e patratic in numarul de piese
+   (o piesa = un exemplar: buc × cantitatea corpului). Peste limita, lista de debitare se refuza INAINTE de nesting
+   (backendul raspunde 400 VALIDATION_ERROR cu details.pricing = TOO_MANY_PIECES). Cea mai mare oferta din setul de
+   aur are 76 de piese la nesting; masurat: 3.800 de piese ≈ 0,4 s, 7.600 ≈ 1,4 s, 15.200 ≈ 5 s. */
+export const MAX_NESTED_PIECES = 5000;
+/* piesele care ar intra la nesting: doar materialele cu dimensiuni de placa (MDF-ul vopsit si sticla nu se aseaza) */
+const piesePeGrupe = peMaterial => Object.values(peMaterial).reduce((n, g) => (g.placa ? n + g.repere.reduce((t, rp) => t + rp.buc, 0) : n), 0);
 
 const textMuchii = m => {
   const n04 = ["l1", "l2", "w1", "w2"].filter(k => m[k] === "0.4").length;
@@ -29,7 +38,7 @@ const grosimeCant = v => v === "2" ? 2 : 0; // doar cantul gros se scade din dim
 /* reperele ascunse se pot roti la nesting; spatele PAL VĂZUT nu (fibra lui trebuie să rămână verticală) */
 const faraFibra = nume => /cutie sertar|Traversă|Spate PFL|Spate sertar|Fund sertar|Poliță fixă/.test(nume);
 
-export function listaDebitare(oferta, cat, opt = {}) {
+function pregatesteDebitare(oferta, cat, opt = {}) {
   const optPeCamera = optiuniPeCamera(oferta, opt);   // plinta (deci panoul de capăt) depinde de tipul camerei
   const reguli = rezolva(cat, opt).rules;
   const camere = new Map((oferta.camere || []).map(c => [c.id, c.nume]));
@@ -103,6 +112,20 @@ export function listaDebitare(oferta, cat, opt = {}) {
     adaugaReper({ corpId: cam.id, corpNr: "CAM", corpNume: `Cornișă ${cam.nume}`, camera: cam.nume, reper: bucati > 1 ? `Fâșie cornișă (${bucati} bucăți, se îmbină)` : "Fâșie cornișă", l1: lung, l2: 100, buc: bucati, m, muchii: { l1: "2", l2: "2", w1: "", w2: "" }, rol: "front" });
   });
 
+  return { repere, peMaterial, avertizari, avertizariDebitare, reguli };
+}
+
+/* doar numarul de piese de la nesting, fara nesting (migrarea il verifica inainte de motorul vechi) */
+export function numarPieseNesting(oferta, cat, opt = {}) {
+  return piesePeGrupe(pregatesteDebitare(oferta, cat, opt).peMaterial);
+}
+
+export function listaDebitare(oferta, cat, opt = {}) {
+  const { repere, peMaterial, avertizari, avertizariDebitare, reguli } = pregatesteDebitare(oferta, cat, opt);
+  const piese = piesePeGrupe(peMaterial);
+  if (piese > MAX_NESTED_PIECES) {
+    throw new PricingInputError("TOO_MANY_PIECES", `Proiectul are ${piese} de piese de debitat; limita pentru un calcul este ${MAX_NESTED_PIECES}. Împărțiți proiectul sau micșorați cantitățile.`);
+  }
   const pierderi = reguli.wasteSheet;
   const kerf = reguli.kerfMm, margine = reguli.nestingMarginMm, restMinim = reguli.minOffcutMm;
   for (const g of Object.values(peMaterial)) {

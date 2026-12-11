@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -118,7 +118,7 @@ describe('AdminService — planuri (E-admin-platform-58)', () => {
       marketplaceGatingDelayMin: 60,
       isActive: true,
       isFree: true,
-      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null } },
+      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
     });
     expect(tx.subscriptionPlan.create.mock.calls[0][0].data).not.toHaveProperty('tier');
     expect(tx.subscriptionPlanFeature.createMany).toHaveBeenCalledWith({
@@ -159,6 +159,18 @@ describe('AdminService — planuri (E-admin-platform-58)', () => {
     expect(tx.subscriptionPlanFeature.upsert).not.toHaveBeenCalled();
   });
 
+  // OR-3: cheile noi intra oprite; cheia contorizata cere limita (limit_value obligatoriu)
+  it('AI_SKETCH_READS fara limita → 400; cu limita → scrisa; QUOTING_TOOL se scrie ca orice cheie', async () => {
+    const { service, tx } = makeService([GOLD]);
+    await expect(service.updatePlan('plan-gold', { features: { AI_SKETCH_READS: { enabled: true } } } as never)).rejects.toBeInstanceOf(BadRequestException);
+    const on = await service.updatePlan('plan-gold', { features: { AI_SKETCH_READS: { enabled: true, limit: 2 }, QUOTING_TOOL: { enabled: true } } });
+    expect(on.features.AI_SKETCH_READS).toEqual({ enabled: true, limit: 2 });
+    expect(on.features.QUOTING_TOOL).toEqual({ enabled: true, limit: null });
+    expect(tx.subscriptionPlanFeature.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      create: { planId: 'plan-gold', featureKey: 'AI_SKETCH_READS', enabled: true, limitValue: 2 },
+    }));
+  });
+
   it('plan inexistent → 404', async () => {
     const { service } = makeService([]);
     await expect(service.updatePlan('nope', { priceRon: 1 })).rejects.toBeInstanceOf(NotFoundException);
@@ -167,7 +179,7 @@ describe('AdminService — planuri (E-admin-platform-58)', () => {
   it('getPlans intoarce codul, isFree si functiile rezolvate', async () => {
     const { service } = makeService([GOLD]);
     await expect(service.getPlans()).resolves.toEqual([
-      expect.objectContaining({ code: 'GOLD', tier: 'GOLD', isFree: false, features: { MARKETPLACE_ACCESS: { enabled: true, limit: null } } }),
+      expect.objectContaining({ code: 'GOLD', tier: 'GOLD', isFree: false, features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } } }),
     ]);
   });
 });
@@ -201,6 +213,13 @@ describe('CreatePlanDto / UpdatePlanDto (E-admin-platform-58)', () => {
     await expect(errorsOf(UpdatePlanDto, { features: { MARKETPLACE_ACCESS: { enabled: true, limit: 2_147_483_648 } } })).resolves.toContain('features');
     await expect(errorsOf(UpdatePlanDto, { features: { MARKETPLACE_ACCESS: { enabled: true, limit: 5 } } })).resolves.toEqual([]);
     await expect(errorsOf(UpdatePlanDto, { includedCredits: 2_147_483_648, marketplaceGatingDelayMin: 2_147_483_648 })).resolves.toEqual(['includedCredits', 'marketplaceGatingDelayMin']);
+  });
+
+  it('OR-3: AI_SKETCH_READS cere limit intreg >= 0 (si la creare, si la update)', async () => {
+    await expect(errorsOf(UpdatePlanDto, { features: { AI_SKETCH_READS: { enabled: true } } })).resolves.toContain('features');
+    await expect(errorsOf(UpdatePlanDto, { features: { AI_SKETCH_READS: { enabled: true, limit: -1 } } })).resolves.toContain('features');
+    await expect(errorsOf(UpdatePlanDto, { features: { AI_SKETCH_READS: { enabled: false, limit: 0 }, QUOTING_TOOL: { enabled: false } } })).resolves.toEqual([]);
+    await expect(errorsOf(CreatePlanDto, { ...createInput, features: { ...createInput.features, AI_SKETCH_READS: { enabled: true } } })).resolves.toContain('features');
   });
 
   it('codul nu se poate schimba prin update (forbidNonWhitelisted)', async () => {

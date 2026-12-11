@@ -3,8 +3,19 @@
 // marketplace + preluarea unei cereri noi; h2: lucrul pe preluarile existente nu il cere). Functiile uneltelor (Ofertare Rapida, citiri AI) se adauga doar dupa
 // decizia PO; coloana limit_value e pregatita pentru cote.
 
-export const PLAN_FEATURE_KEYS = ['MARKETPLACE_ACCESS'] as const;
+// OR-3 (D-OR-7, confirmata de PO 2026-12-10): unealta de ofertare (acces) si citirile AI de schite
+// (contorizate lunar). Ambele intra inchise; ce plan le include = D-OR-8.
+export const PLAN_FEATURE_KEYS = ['MARKETPLACE_ACCESS', 'QUOTING_TOOL', 'AI_SKETCH_READS'] as const;
 export type PlanFeatureKey = (typeof PLAN_FEATURE_KEYS)[number];
+
+// Cheile contorizate lunar: limit_value e obligatoriu (>= 0), luna = luna calendaristica la ora
+// Bucurestiului; enabled false sau limita 0 = nicio folosire.
+export const METERED_PLAN_FEATURE_KEYS = ['AI_SKETCH_READS'] as const;
+export type MeteredPlanFeatureKey = (typeof METERED_PLAN_FEATURE_KEYS)[number];
+
+export function isMeteredPlanFeature(key: string): key is MeteredPlanFeatureKey {
+  return (METERED_PLAN_FEATURE_KEYS as readonly string[]).includes(key);
+}
 
 export interface PlanFeatureValue {
   enabled: boolean;
@@ -16,6 +27,8 @@ export type PlanFeaturesDto = Record<PlanFeatureKey, PlanFeatureValue>;
 // Rand lipsa = functie dezactivata (un plan nou nu primeste nimic implicit).
 export const PLAN_FEATURE_DEFAULTS: Readonly<PlanFeaturesDto> = Object.freeze({
   MARKETPLACE_ACCESS: Object.freeze({ enabled: false, limit: null }),
+  QUOTING_TOOL: Object.freeze({ enabled: false, limit: null }),
+  AI_SKETCH_READS: Object.freeze({ enabled: false, limit: 0 }),
 });
 
 // Codul planului (identitatea lui): majuscule, cifre, underscore; 2..32 caractere.
@@ -34,7 +47,9 @@ export function resolvePlanFeatures(
   for (const key of PLAN_FEATURE_KEYS) out[key] = { ...PLAN_FEATURE_DEFAULTS[key] };
   for (const row of rows) {
     if (!isPlanFeatureKey(row.featureKey)) continue;
-    out[row.featureKey] = { enabled: row.enabled, limit: row.limitValue ?? null };
+    // o cheie contorizata fara limita salvata se inchide (limita 0), nu devine nelimitata
+    const limit = row.limitValue ?? (isMeteredPlanFeature(row.featureKey) ? 0 : null);
+    out[row.featureKey] = { enabled: row.enabled, limit };
   }
   return out;
 }

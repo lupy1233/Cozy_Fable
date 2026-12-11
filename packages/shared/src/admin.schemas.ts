@@ -120,6 +120,9 @@ export const createPlanSchema = z.object({
   // obligatoriu: accesul la marketplace e o alegere explicita la crearea planului
   features: z.object({
     MARKETPLACE_ACCESS: z.object({ enabled: z.boolean() }),
+    // OR-3: unealta si citirile AI raman optionale la creare (lipsa = inchise, limita 0)
+    QUOTING_TOOL: z.object({ enabled: z.boolean() }).optional(),
+    AI_SKETCH_READS: z.object({ enabled: z.boolean(), limit: z.number().int().min(0).max(2_147_483_647) }).optional(),
   }),
 });
 export type CreatePlanInput = z.infer<typeof createPlanSchema>;
@@ -127,6 +130,12 @@ export type CreatePlanInput = z.infer<typeof createPlanSchema>;
 const planFeatureInputSchema = z.object({
   enabled: z.boolean(),
   limit: z.number().int().min(0).max(2_147_483_647).nullable().optional(),
+});
+
+// OR-3: la cheile contorizate limita e obligatorie (>= 0), niciodata null
+const meteredPlanFeatureInputSchema = z.object({
+  enabled: z.boolean(),
+  limit: z.number().int().min(0).max(2_147_483_647),
 });
 
 export const updatePlanSchema = z.object({
@@ -139,6 +148,8 @@ export const updatePlanSchema = z.object({
   features: z
     .object({
       MARKETPLACE_ACCESS: planFeatureInputSchema.optional(),
+      QUOTING_TOOL: planFeatureInputSchema.optional(),
+      AI_SKETCH_READS: meteredPlanFeatureInputSchema.optional(),
     })
     .optional(),
 });

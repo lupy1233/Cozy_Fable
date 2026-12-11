@@ -212,6 +212,11 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     const gating = textValue(drafts, f('gating'), String(p.marketplaceGatingDelayMin)).trim();
     const access = boolValue(drafts, f('access'), p.features.MARKETPLACE_ACCESS.enabled);
     const active = boolValue(drafts, f('isActive'), p.isActive);
+    // OR-3: Ofertare rapida + citirile AI (limita lunara obligatorie la cheia contorizata)
+    const quoting = boolValue(drafts, f('quoting'), p.features.QUOTING_TOOL.enabled);
+    const aiReads = boolValue(drafts, f('aiReads'), p.features.AI_SKETCH_READS.enabled);
+    const aiLimitServer = String(p.features.AI_SKETCH_READS.limit ?? 0);
+    const aiLimit = textValue(drafts, f('aiLimit'), aiLimitServer).trim();
     const items: ChangeItem[] = [];
     const tag = (label: string) => `${name} · ${label}`;
     if (nameRo !== (p.nameRo ?? '')) items.push({ label: tag(t('fields.nameRo')), from: text.shown(p.nameRo ?? ''), to: text.shown(nameRo) });
@@ -223,6 +228,13 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       items.push({ label: tag(t('fields.marketplaceAccess')), from: text.onOff(p.features.MARKETPLACE_ACCESS.enabled), to: text.onOff(access) });
     }
     if (active !== p.isActive) items.push({ label: tag(t('fields.active')), from: text.onOff(p.isActive), to: text.onOff(active) });
+    if (quoting !== p.features.QUOTING_TOOL.enabled) {
+      items.push({ label: tag(t('fields.quotingTool')), from: text.onOff(p.features.QUOTING_TOOL.enabled), to: text.onOff(quoting) });
+    }
+    if (aiReads !== p.features.AI_SKETCH_READS.enabled) {
+      items.push({ label: tag(t('fields.aiSketchReads')), from: text.onOff(p.features.AI_SKETCH_READS.enabled), to: text.onOff(aiReads) });
+    }
+    const okAiLimit = numeric(items, f('aiLimit'), tag(t('fields.aiSketchReadsLimit')), aiLimit, aiLimitServer, 0, INT4_MAX, null);
     if (items.length === 0) continue;
     ops.push({
       id: `plan.${p.id}`,
@@ -230,8 +242,8 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       title: name,
       code: p.code,
       items,
-      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive'] as const).map(f),
-      invalid: !(okPrice && okCredits && okGating),
+      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit'] as const).map(f),
+      invalid: !(okPrice && okCredits && okGating && okAiLimit),
       // acelasi corp ca inainte: planul intreg, numele gol = fara nume (se afiseaza codul)
       run: () =>
         updatePlan.mutateAsync({
@@ -242,7 +254,11 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
           includedCredits: Number(credits),
           marketplaceGatingDelayMin: Number(gating),
           isActive: active,
-          features: { MARKETPLACE_ACCESS: { enabled: access } },
+          features: {
+            MARKETPLACE_ACCESS: { enabled: access },
+            QUOTING_TOOL: { enabled: quoting },
+            AI_SKETCH_READS: { enabled: aiReads, limit: Number(aiLimit) },
+          },
         }),
     });
   }

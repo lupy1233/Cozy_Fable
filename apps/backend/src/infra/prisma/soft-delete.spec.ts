@@ -10,7 +10,7 @@ describe('soft-delete automatic read policy', () => {
     expect(next.mock.calls[0][0].args.where).toMatchObject({ id: 'u1', AND: [{ deletedAt: null }] });
   });
 
-  it.each(['User', 'Company', 'Request', 'InspirationPhoto'])('covers actual soft-deletable model %s', async (model) => {
+  it.each(['User', 'Company', 'Request', 'InspirationPhoto', 'QuotingProject'])('covers actual soft-deletable model %s', async (model) => {
     const next = jest.fn().mockResolvedValue([]);
     await softDeleteReads(params(model, 'findMany', undefined), next);
     expect(next.mock.calls[0][0].args.where.AND).toContainEqual({ deletedAt: null });

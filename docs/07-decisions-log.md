@@ -3699,7 +3699,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 - `docs/19` §3 si §9; OR-2, OR-3.
 - Daca PO vrea „fiecare salvare = o versiune”, se schimba doar serviciul proiectelor.
 
-### D-OR-7. Chei de abonament si permisiuni noi pentru unealta (2026-12-10, coordonatorul; de confirmat de PO)
+### D-OR-7. Chei de abonament si permisiuni noi pentru unealta (2026-12-10, coordonatorul; CONFIRMATA de PO pe 2026-12-10)
 
 **Decizie: **
 - **Cheile de abonament:**
@@ -3710,9 +3710,14 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 - **Permisiunile in firma:**
   - `QUOTING_USE`: toate rolurile;
   - `QUOTING_CATALOG_MANAGE`: OWNER, MANAGER;
-  - `QUOTING_COSTS_VIEW`: OWNER, MANAGER; pentru EMPLOYEE_TRUSTED, de confirmat.
-  - Cine nu are `QUOTING_COSTS_VIEW` primeste calculul facut pe server, fara preturi de cost.
+  - `QUOTING_COSTS_VIEW`: OWNER, MANAGER si EMPLOYEE_TRUSTED (PO, 2026-12-10).
+  - Cine nu are `QUOTING_COSTS_VIEW` (EMPLOYEE_MANAGED) primeste doar calculul facut pe server, fara preturi de cost si fara adaosuri.
 - **Trimiterea** urmeaza regulile existente: EMPLOYEE_MANAGED nu trimite oferte, plus permisiunile pe campuri.
+
+**Confirmarea PO (2026-12-10, inainte de OR-3):**
+- Intrebarea: „În ofertare, cine vede prețurile de cost și adaosurile?” → raspunsul: „Și angajatul de încredere”.
+- Restul propunerii (cheile, `QUOTING_USE`, `QUOTING_CATALOG_MANAGE`, cheile inchise cu limita 0, luna la ora Bucurestiului, restituirea citirii esuate) e confirmat odata cu raspunsul.
+- Ce plan include cheile ramane D-OR-8: pana atunci cheile raman inchise (`enabled: false`).
 
 **Rationale: **
 - PLAN-v3 (Sprint 3) numea deja cheile.
@@ -3747,13 +3752,17 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **OR-6 (atasamentele), OR-7a (pagina clientului).
 
-### D-OR-10. Cine actualizeaza preturile din catalogul comun si cat de des (2026-12-10; DECIZIE NECESARA PO)
+### D-OR-10. Cine actualizeaza preturile din catalogul comun si cat de des (2026-12-10; HOTARATA de PO pe 2026-12-10)
 
-**Decizie: **DECIZIE NECESARA (PLAN-v3 §6, punctul 3). Implicitul din PLAN-v3 §4: PO administreaza catalogul comun, iar pretul firmei bate pretul de lista. De hotarat:
-- cine actualizeaza: PO manual, importuri de fisiere de la furnizori, sau un agent care citeste site-urile furnizorilor;
-- cat de des.
-
-Articolele noi intra cu pretul marcat „de verificat” pana la confirmare.
+**Decizie (PO, 2026-12-10):** intrebarea „Cine ține la zi prețurile din catalogul comun de furnizori?” → raspunsul: „Un agent care citește site-urile”.
+- **Agentul e un proiect separat, dupa OR-3** (`docs/20`, „Dupa OR-3”). Varianta aleasa spunea deja: unele site-uri interzic citirea automata, iar preturile publice nu sunt preturi de distribuitor.
+- **In OR-3 ramane doar calea de import**, care e si rezerva cand agentul nu merge:
+  - editare manuala in Admin si import CSV / XLSX;
+  - importul arata intai diferentele (previzualizare), apoi se aplica; schimbarile de pret au `@Audit`;
+  - orice schimbare de pret, si cea manuala, trece pe acelasi drum „diferente → aplicare”, intr-un lot de import (`catalog_import_batches`), ca agentul sa produca mai tarziu acelasi fel de lot.
+- **Modelul de date e pregatit pentru o sursa automata:** pe fiecare articol, de unde vine pretul (`MANUAL` / `FILE_IMPORT` / `AGENT`), adresa paginii furnizorului si data ultimei verificari.
+- **Avertizarea de pret vechi: 90 de zile** (implicitul firmelor noi). Articolele noi intra „de verificat” (`ESTIMATED`) pana la confirmare.
+- **Puncte deschise pentru proiectul agentului:** aplicare automata sau cu aprobarea PO; respectarea termenilor site-urilor si a `robots.txt`.
 
 **Rationale: **Avertizarea de pret vechi apare pe orice oferta cu un pret neactualizat. In aplicatia veche, avertizarea aparea pe fiecare oferta, pentru ca preturile nu fusesera actualizate de mult.
 
@@ -3775,11 +3784,14 @@ Articolele noi intra cu pretul marcat „de verificat” pana la confirmare.
 
 **Impact: **Niciunul pana la raspuns. Daca PO alege varianta optionala, importul foloseste aceleasi date mascate ca marketplace-ul, fara cod nou de vizibilitate.
 
-### D-OR-12. Ce se intampla cu unealta cand abonamentul expira (2026-12-10; DECIZIE NECESARA PO)
+### D-OR-12. Ce se intampla cu unealta cand abonamentul expira (2026-12-10; HOTARATA de PO pe 2026-12-10)
 
-**Decizie: **DECIZIE NECESARA.
-- **Propunerea:** proiectele raman vizibile si se pot exporta; editarea, versiunile noi, trimiterea si AI-ul se blocheaza pana la reinnoire.
+**Decizie (PO, 2026-12-10): „Doar citire și export”.**
+- Proiectele raman vizibile si se pot exporta; editarea, versiunile noi, trimiterea si AI-ul se blocheaza pana la reinnoire.
+- In garda: fiecare ruta `/quoting/*` e clasificata citire sau scriere. O firma al carei ultim abonament expirat avea `QUOTING_TOOL` pastreaza rutele de citire; la scriere primeste 403 `SUBSCRIPTION_INACTIVE` (codul existent), cu `readOnly: true`. O firma care n-a avut niciodata unealta primeste 403 `PLAN_FEATURE_REQUIRED`.
 - Abonamentul e azi o plata unica de 30 de zile (D-L0-1, D-L0-2).
+- **Calculul dupa expirare (review OR-3, 2026-12-10):** `POST /quoting/projects/:id/calculate` ramane o ruta de citire, dar in modul doar-citire calculeaza numai ciorna salvata; o ciorna trimisa in cerere se ignora (altfel calculul ar fi editare fara salvare).
+- Firma care trece pe un plan activ fara `QUOTING_TOOL`: D-OR-16.
 
 **Rationale: **Firma nu-si pierde munca, iar platforma nu ofera unealta fara abonament.
 
@@ -3813,6 +3825,55 @@ Articolele noi intra cu pretul marcat „de verificat” pana la confirmare.
 **Rationale: **Gasit la citirea codului pentru OR-6. Nu tine de unealta; nu s-a schimbat nimic.
 
 **Impact: **Niciun cod schimbat. Dupa raspuns, eventual un task separat.
+
+### D-OR-15. Angajatul fara costuri: doar montajul pe ore e blocat (2026-12-10; HOTARATA de PO pe 2026-12-10)
+
+**Decizie (PO, 2026-12-10):** la intrebarea „Ce poate face cu montajul unei oferte un angajat obișnuit (cel care nu vede costurile)?”, raspunsul „Doar montajul pe ore e blocat (Recommended)”, cu textul optiunii: „Angajatul poate pune montaj ca procent, pe corp sau pe metru: sume pe care le scrie el și care nu arată tariful firmei. Montajul pe ore (oameni × ore × tariful firmei) îl setează doar cine vede costurile, iar angajatul vede doar totalul lui.”
+- **Istoric:** primul raspuns din aceeasi zi, „Angajatul nu schimbă montajul (Recommended)” („Montajul pe ore îl setează doar cine vede costurile. Angajatul obișnuit vede doar totalul montajului, fără oameni × ore. Prețurile nu se schimbă.”), se putea citi si ca „tot montajul e blocat”. Intrebarea de mai sus l-a lamurit; ramane o singura lectura: doar montajul pe ore e blocat.
+- **Ce face codul (OR-3):** pentru cine nu are `QUOTING_COSTS_VIEW` (EMPLOYEE_MANAGED), la creare, la salvarea ciornei si la calcul:
+  - daca montajul stocat **sau** cel trimis e pe ore, cheile montajului (`ajustari.montaj`, `montajActiv`, `montajProcent`) raman exact cele stocate (la un proiect nou: fara montaj);
+  - altfel trec valorile angajatului: procent, pe corp, pe metru, bifa veche `montajActiv` + `montajProcent` sau fara montaj;
+  - „pe ore” = orice metoda nevida in afara de `PERCENT` / `PER_CABINET` / `PER_ML`, pentru ca motorul calculeaza orice alta metoda ca oameni × ore × tarif;
+  - versiunea inghetata ia ciorna stocata, deci urmeaza aceeasi regula.
+- **Ce poate angajatul:** sa treaca un proiect de pe procent pe corp sau pe metru (si inapoi). Nu poate trece un proiect pe ore si nu poate schimba sau sterge un montaj pe ore pus de cine vede costurile.
+- **Ce vede:** metoda montajului si totalul lui, fara `people` / `hours` (ciorna, calculul, versiunile, exportul).
+- **Celelalte campuri din `ajustari`:** discountul, transportul si lei / km sunt sume scrise de om. Niciunul nu inmulteste un tarif al firmei, deci raman editabile.
+
+**Rationale: **Din „1 om × 1 ora” angajatul ar fi aflat tariful pe ora al firmei, adica un pret de cost. Procentul (din vanzare) si sumele pe corp / pe metru le scrie el si nu arata tariful.
+
+**Impact: **OR-3 (`isHoursInstall` / `pinForNonViewer` in serviciul de proiecte), OR-4 (editorul: angajatul alege procent / pe corp / pe metru; optiunea „pe ore” si un montaj pe ore existent sunt pentru el doar de citire, cu totalul).
+
+### D-OR-16. Plan activ fara `QUOTING_TOOL`: doar citire si export (2026-12-10; HOTARATA de PO pe 2026-12-10)
+
+**Decizie (PO, 2026-12-10):** raspunsul „Doar citire și export (Recommended)”, pentru firma cu abonament expirat care avea unealta si trece pe un plan activ fara `QUOTING_TOOL`.
+- **Regula exacta (garda, OR-3):**
+  - plan activ cu `QUOTING_TOOL` → acces complet;
+  - altfel, firma primeste **doar citire** daca ultimul ei abonament expirat avea `QUOTING_TOOL` **sau** are cel putin un proiect de ofertare nesters;
+  - altfel → 403 `PLAN_FEATURE_REQUIRED` (de exemplu firma care n-a avut niciodata unealta si nu are proiecte).
+- **Raspunsul la scriere in doar-citire:**
+  - fara abonament activ → 403 `SUBSCRIPTION_INACTIVE` cu `readOnly: true`, `reason: "NO_ACTIVE_SUBSCRIPTION"`;
+  - cu abonament activ, dar fara unealta in plan → 403 `PLAN_FEATURE_REQUIRED` cu `readOnly: true`, `reason: "PLAN_WITHOUT_FEATURE"`.
+- **De ce si proiectele:** schimbarea de plan rescrie acelasi rand de abonament, deci planul vechi nu ramane in istoric. Proiectele sunt urma sigura ca firma a lucrat in unealta.
+- **Consecinta:** o firma migrata din aplicatia veche (are proiecte) are doar citire chiar daca niciun plan nu include inca `QUOTING_TOOL` (D-OR-8 deschisa).
+
+**Rationale: **Firma nu-si pierde munca nici cand schimba planul (ca la D-OR-12).
+
+**Impact: **OR-3 (`EntitlementsService.featureAccess`, `QuotingAccessGuard`), OR-4 (bannerul doar-citire).
+
+### D-OR-17. Ofertele vechi trimise / acceptate / refuzate intra arhivate, cu statusul vechi pastrat (2026-12-10; HOTARATA de PO pe 2026-12-10)
+
+**Decizie (PO, 2026-12-10):** raspunsul „Arhivate, cu statusul vechi păstrat (Recommended)”.
+- **Migrarea (OR-3):**
+  - ciorna (`ciorna`) → proiect `DRAFT`;
+  - `trimisa` / `acceptata` / `refuzata` → proiect `ARCHIVED`, cu statusul vechi in `quoting_projects.legacy_status`;
+  - pe toate: clientul (nume, telefon, e-mail, adresa din `clientContact`), data ofertei ca `created_at` si totalul salvat in aplicatia veche (`legacy_total`, din `snapshot.final` sau `total`);
+  - raportul semnaleaza ofertele al caror total salvat difera de recalculul motorului vechi.
+- Un proiect arhivat se poate readuce la ciorna (`PUT /quoting/projects/:id` cu `status: DRAFT`); statusul vechi ramane vizibil.
+- Un status necunoscut sau o data invalida in export → eroare in raport, scrierea se refuza.
+
+**Rationale: **Istoricul firmei se pastreaza fara sa amestece ofertele vechi cu cele trimise prin platforma (`SENT`, OR-6).
+
+**Impact: **OR-3 (migrarea, `legacy_status` / `legacy_total`), OR-4 (eticheta in lista de proiecte).
 
 # 9. Checklist uman: ce faci acum
 

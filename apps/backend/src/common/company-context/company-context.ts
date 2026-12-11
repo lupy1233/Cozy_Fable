@@ -1,5 +1,5 @@
 import type { CompanyMemberRole, CompanyStatus } from '@prisma/client';
-import type { CompanyEntitlements } from '../../modules/entitlements/entitlements.service';
+import type { CompanyEntitlements, FeatureAccessMode } from '../../modules/entitlements/entitlements.service';
 
 // Context firma rezolvat de CompanyApprovedGuard si atasat pe request,
 // reutilizat de SubscriptionActiveGuard si de servicii (evita lookup dublu).
@@ -12,6 +12,8 @@ export interface CompanyContext {
   gatingDelayMinutes?: number;
   // E-admin-platform-58: planul activ + functiile lui (SubscriptionActiveGuard / PlanFeatureGuard)
   entitlements?: CompanyEntitlements;
+  // OR-3 (D-OR-12): FULL / READ_ONLY / NONE, setat de QuotingAccessGuard pe rutele /quoting
+  quotingAccess?: FeatureAccessMode;
 }
 
 // Augmentare request Express cu contextul firmei.

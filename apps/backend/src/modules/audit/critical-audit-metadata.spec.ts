@@ -19,6 +19,8 @@ import { AdminCalendarController } from '../admin/admin-calendar.controller';
 import { AdminSizingController } from '../admin/admin-sizing.controller';
 import { LegalController } from '../legal/legal.controller';
 import { CompaniesController } from '../companies/companies.controller';
+import { QuotingController } from '../quoting/quoting.controller';
+import { SupplierCatalogController } from '../supplier-catalog/supplier-catalog.controller';
 
 describe('Critical route audit wiring', () => {
   const routes = [
@@ -48,6 +50,9 @@ describe('Critical route audit wiring', () => {
     // E-admin-platform-25
     [AdminCalendarController, ['create', 'update', 'remove']],
     [AdminSizingController, ['updateWeights']],
+    // OR-3 (D-OR-10): orice schimbare de pret, regulile firmei, versiunile inghetate
+    [SupplierCatalogController, ['create', 'update', 'markChecked', 'upsertRecipe', 'applyImport']],
+    [QuotingController, ['upsertSelection', 'createItem', 'updateItem', 'applyImport', 'updateRules', 'createProject', 'removeProject', 'freeze']],
   ] as const;
   for (const [controller, methods] of routes) {
     it(`${controller.name} has an outer audit interceptor and metadata on every listed mutation`, () => {

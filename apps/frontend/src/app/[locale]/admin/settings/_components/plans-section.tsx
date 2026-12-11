@@ -19,6 +19,7 @@ const GRID = 'grid gap-x-4 gap-y-3 grid-cols-[repeat(auto-fit,minmax(min(190px,1
 
 // E-admin-platform-58: planul ca date — nume RO/EN, pret >= 0 (0 = gratuit, nu se cumpara online),
 // acces la marketplace (functia MARKETPLACE_ACCESS), activ. Codul e identitatea (nu se schimba).
+// OR-3: Ofertare rapida (QUOTING_TOOL) si citirile AI de schite (AI_SKETCH_READS, cu limita lunara obligatorie).
 export function PlanCard({ plan }: { plan: AdminPlan }) {
   const t = useTranslations('Admin.settings');
   const locale = useLocale();
@@ -32,10 +33,13 @@ export function PlanCard({ plan }: { plan: AdminPlan }) {
     priceRon: String(plan.priceRon),
     includedCredits: String(plan.includedCredits),
     gating: String(plan.marketplaceGatingDelayMin),
+    aiLimit: String(plan.features.AI_SKETCH_READS.limit ?? 0),
   };
   const value = (prop: keyof typeof server) => textValue(drafts, f(prop), server[prop]);
   const access = boolValue(drafts, f('access'), plan.features.MARKETPLACE_ACCESS.enabled);
   const active = boolValue(drafts, f('isActive'), plan.isActive);
+  const quoting = boolValue(drafts, f('quoting'), plan.features.QUOTING_TOOL.enabled);
+  const aiReads = boolValue(drafts, f('aiReads'), plan.features.AI_SKETCH_READS.enabled);
   const failure = failures[`plan.${plan.id}`];
 
   // camp text / numeric; valoarea salvata apare dedesubt cat timp campul e modificat
@@ -63,7 +67,7 @@ export function PlanCard({ plan }: { plan: AdminPlan }) {
     );
   };
 
-  const toggle = (prop: 'access' | 'isActive', label: string, checked: boolean, saved: boolean) => (
+  const toggle = (prop: 'access' | 'isActive' | 'quoting' | 'aiReads', label: string, checked: boolean, saved: boolean) => (
     <div className="flex items-center gap-2.5">
       <BigSwitch checked={checked} onChange={(v) => setField(f(prop), v, saved)} label={label} disabled={busy} />
       <span className={cn('text-sm', checked !== saved && 'font-medium text-amber')}>{label}</span>
@@ -94,6 +98,13 @@ export function PlanCard({ plan }: { plan: AdminPlan }) {
         {toggle('access', t('fields.marketplaceAccess'), access, plan.features.MARKETPLACE_ACCESS.enabled)}
         {toggle('isActive', t('fields.active'), active, plan.isActive)}
       </div>
+      <div className={GRID}>
+        <div className="flex flex-col gap-3">
+          {toggle('quoting', t('fields.quotingTool'), quoting, plan.features.QUOTING_TOOL.enabled)}
+          {toggle('aiReads', t('fields.aiSketchReads'), aiReads, plan.features.AI_SKETCH_READS.enabled)}
+        </div>
+        {box('aiLimit', t('fields.aiSketchReadsLimit'), { unit: t('fields.perMonth'), hint: t('fields.aiSketchReadsHint') })}
+      </div>
       {value('priceRon').trim() === '0' && <p className="text-xs text-muted-foreground">{t('freeHint')}</p>}
     </div>
   );
@@ -105,7 +116,7 @@ export function NewPlanForm() {
   const t = useTranslations('Admin');
   const text = useSettingText();
   const create = useCreatePlan();
-  const empty = { code: '', nameRo: '', nameEn: '', price: 0, credits: 0, gating: 60, access: false };
+  const empty = { code: '', nameRo: '', nameEn: '', price: 0, credits: 0, gating: 60, access: false, quoting: false, aiReads: false, aiLimit: 0 };
   const [v, setV] = useState(empty);
   const codeValid = PLAN_CODE_RE.test(v.code);
   const submit = () => {
@@ -118,7 +129,11 @@ export function NewPlanForm() {
         priceRon: v.price,
         includedCredits: v.credits,
         marketplaceGatingDelayMin: v.gating,
-        features: { MARKETPLACE_ACCESS: { enabled: v.access } },
+        features: {
+          MARKETPLACE_ACCESS: { enabled: v.access },
+          QUOTING_TOOL: { enabled: v.quoting },
+          AI_SKETCH_READS: { enabled: v.aiReads, limit: v.aiLimit },
+        },
       },
       {
         onSuccess: () => {
@@ -132,7 +147,7 @@ export function NewPlanForm() {
       },
     );
   };
-  const number = (key: 'price' | 'credits' | 'gating', label: string, unit: string) => (
+  const number = (key: 'price' | 'credits' | 'gating' | 'aiLimit', label: string, unit: string) => (
     <Field label={`${label} (${unit})`}>
       <Input
         type="number"
@@ -167,6 +182,7 @@ export function NewPlanForm() {
         {number('price', t('settings.fields.planPrice'), text.unit('ron'))}
         {number('credits', t('settings.fields.planCredits'), text.unit('credits'))}
         {number('gating', t('settings.fields.planGating'), text.unit('minutes'))}
+        {number('aiLimit', t('settings.fields.aiSketchReadsLimit'), t('settings.fields.perMonth'))}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="flex items-center gap-2.5">
@@ -177,6 +193,16 @@ export function NewPlanForm() {
           />
           <span className="text-sm">{t('settings.fields.marketplaceAccess')}</span>
         </div>
+        {(['quoting', 'aiReads'] as const).map((k) => (
+          <div key={k} className="flex items-center gap-2.5">
+            <BigSwitch
+              checked={v[k]}
+              onChange={(on) => setV({ ...v, [k]: on })}
+              label={t(k === 'quoting' ? 'settings.fields.quotingTool' : 'settings.fields.aiSketchReads')}
+            />
+            <span className="text-sm">{t(k === 'quoting' ? 'settings.fields.quotingTool' : 'settings.fields.aiSketchReads')}</span>
+          </div>
+        ))}
         <Button type="button" size="lg" className="h-11" onClick={submit} disabled={!codeValid || create.isPending}>
           {t('settings.newPlan.submit')}
         </Button>

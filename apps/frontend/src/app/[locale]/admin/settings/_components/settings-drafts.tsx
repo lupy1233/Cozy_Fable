@@ -76,7 +76,7 @@ export function boolValue(drafts: Drafts, field: string, server: boolean): boole
 }
 
 // Numele campurilor, intr-un singur loc (randurile si constructorul de operatii le folosesc pe aceleasi).
-export type PlanProp = 'nameRo' | 'nameEn' | 'priceRon' | 'includedCredits' | 'gating' | 'access' | 'isActive';
+export type PlanProp = 'nameRo' | 'nameEn' | 'priceRon' | 'includedCredits' | 'gating' | 'access' | 'isActive' | 'quoting' | 'aiReads' | 'aiLimit';
 export const FIELD = {
   setting: (key: string) => `setting.${key}`,
   rule: (id: string, prop: 'points' | 'isActive') => `rule.${id}.${prop}`,
