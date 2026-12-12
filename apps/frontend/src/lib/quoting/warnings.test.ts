@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, priceOfferV2 } from '@marketplace/pricing';
 import baseCatalog from '../../../../../packages/pricing/test/fixtures/catalog.snapshot.json';
-import { affectsPrice, sortWarnings } from './warnings';
+import { affectsPrice, plainWarning, sortWarnings } from './warnings';
 
 // R9: avertizarile care schimba pretul primele in rezumatul panoului — pe textele reale ale motorului
 type AnyRec = Record<string, unknown>;
@@ -367,5 +367,26 @@ describe('toate sabloanele motorului (R9)', () => {
     it('fiecare exemplu e textul unui sablon real (nu ramane un exemplu vechi dupa o schimbare de text)', () => {
       expect(samples.filter((w) => !templates.some((t) => matches(t.re, w)))).toEqual([]);
     });
+  });
+});
+
+describe('runda 1 2a (G): materialul neales, in cuvinte simple', () => {
+  it('motorul real: corpul fara materiale — „nu e ales”, cu acelasi inlocuitor; tot avertizare de pret', () => {
+    const raw = warningsOf('buc_baza', { palId: undefined, palFrontId: undefined });
+    const unset = raw.filter((w) => w.includes('(nesetat)'));
+    expect(unset.length).toBeGreaterThanOrEqual(2);
+    const shown = sortWarnings(raw);
+    expect(shown.filter((w) => w.includes('(nesetat)'))).toEqual([]);
+    const plain = shown.filter((w) => / nu e ales — s-a calculat cu /.test(w));
+    expect(plain).toHaveLength(unset.length);
+    for (const w of plain) expect([w, affectsPrice(w)]).toEqual([w, true]);
+  });
+
+  it('textele: fronturile, corpul, blatul; un id ales care lipseste ramane cu textul motorului', () => {
+    expect(plainWarning('Materialul fronturilor „(nesetat)" nu există în catalog — s-a calculat cu materialul corpului.')).toBe('Materialul fronturilor nu e ales — s-a calculat cu materialul corpului.');
+    expect(plainWarning('Materialul corpului „(nesetat)” nu există în catalog — s-a calculat cu „PAL alb”.')).toBe('Materialul corpului nu e ales — s-a calculat cu „PAL alb”.');
+    expect(plainWarning('Blatul „(nesetat)" nu există în catalog — s-a calculat cu „Blat X".')).toBe('Blatul nu e ales — s-a calculat cu „Blat X".');
+    const missing = 'Materialul corpului „m" nu există în catalog — s-a calculat cu „PAL alb".';
+    expect(plainWarning(missing)).toBe(missing);
   });
 });

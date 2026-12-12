@@ -9,7 +9,9 @@
 //  - 409 → conflict (altcineva a salvat): nu se mai trimite nimic pana la reincarcare; editarile raman in instanta;
 //  - 403 doar citire (abonamentul a expirat) → readonly: nu se mai trimite, editarile raman; se reia cand modul se
 //    citeste din nou FULL (resume) sau interfata iese din doar citire (setReadOnly(false));
-//  - 404 → proiectul nu mai exista (sters): eroare fara reincercare, instanta e „pierduta” (nu mai cere confirmare);
+//  - 404 cu QUOTING_PROJECT_NOT_FOUND → proiectul nu mai exista (sters, fara restaurare): eroare fara reincercare,
+//    instanta e „pierduta” (nu mai cere confirmare). Orice alt 404 (contul scos din firma si readaugat, un 404 al
+//    infrastructurii) e o eroare obisnuita fara reincercare singura: „Reincearca” merge, editarile raman de salvat;
 //  - eroare trecatoare (retea, 5xx, 429) → reincercare singura, cu pauza dubla (RETRY_BASE_MS … RETRY_MAX_MS);
 //  - 400 si celelalte → eroare cu motivul, fara reincercare singura (butonul „Reincearca”); o editare facuta in timpul
 //    PUT-ului respins pleaca la AUTOSAVE_DELAY_MS (corectura nu asteapta urmatoarea editare).
@@ -232,11 +234,16 @@ export class DraftSaver<D> {
   }
 
   // modul s-a citit din nou FULL (saver-stuck-readonly-when-access-reads-full): o instanta oprita doar de un 403 la
-  // salvare iese din doar citire, si cand proiectul nu mai e deschis. Una pusa in doar citire de pagina (readOnlyByAccess:
-  // accesul s-a citit doar citire cat proiectul era deschis) ramane oprita pana la redeschiderea proiectului
-  // (setReadOnly(false)) — docs/19, Probleme cunoscute dupa OR-4 punctul 1 (de reparat in CP2)
+  // salvare iese din doar citire, si cand proiectul nu mai e deschis. Una pusa in doar citire de pagina (readOnlyByAccess)
+  // ramane pe seama paginii cat proiectul e deschis (efectul ei cheama setReadOnly(false)); cu proiectul parasit (nicio
+  // componenta abonata) marcajul paginii nu mai are cine sa-l stearga, deci se sterge aici si editarile tinute pleaca
+  // (etapa 2a: held-edits-closed-project-not-resumed-on-full, docs/19 „Probleme cunoscute dupa OR-4, punctul 1”, 1)
   resume(): void {
-    if (this.disposed || this.state !== 'readonly' || this.readOnlyByAccess) return;
+    if (this.disposed || this.state !== 'readonly') return;
+    if (this.readOnlyByAccess) {
+      if (this.isMounted) return;
+      this.readOnlyByAccess = false;
+    }
     this.leaveReadOnly();
   }
 
@@ -374,7 +381,9 @@ export class DraftSaver<D> {
       return;
     }
     this.state = 'error';
-    if (x?.status === 404) {
+    // doar proiectul sters (etapa 2a, gone-saver-never-recovers-after-transient-404): un 404 care trece (membrul readaugat)
+    // lasa instanta vie — o editare sau „Reincearca” trimite din nou, cu revizia stiuta (alt membru intre timp → 409)
+    if (x?.status === 404 && x.code === 'QUOTING_PROJECT_NOT_FOUND') {
       this.gone = true;
       return;
     }

@@ -205,3 +205,14 @@ export interface QuotingEnginePayload {
   snapshot: unknown;
   catalogWarnings: string[];
 }
+
+// un sablon de camera al firmei (GET /quoting/templates, QuotingCatalogService.templates). roomOptions si cabinets sunt
+// jsonb scrise prin API: interfata le curata la aplicare (series-templates.ts, applyTemplate)
+export interface QuotingTemplateDto {
+  id: string;
+  name: string;
+  roomType: string;
+  roomOptions: unknown;
+  cabinets: unknown;
+  createdAt: string;
+}

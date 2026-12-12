@@ -361,13 +361,25 @@ const extraLineSchema = z
   .strict();
 
 /* ciorna editabila: camere, corpuri, extra, ajustari, materialele proiectului, note */
+/** Limitele ciornei (schema de mai jos); interfata se opreste inainte de ele (seria, sablonul, estimarea, dublarea). */
+export const MAX_DRAFT_CABINETS = 1_000;
+export const MAX_DRAFT_ROOMS = 50;
+
+/** Taie un text la cel mult `max` unitati UTF-16 fara sa rupa un caracter din doua unitati (un emoji): o jumatate singura
+ *  e refuzata de Postgres (jsonb) la salvare / inghetare. Folosit pentru id-uri si nume taiate (runda 1 2a). */
+export function cutAtCharBoundary(text: string, max: number): string {
+  let head = text.slice(0, Math.max(0, max));
+  if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);
+  return head;
+}
+
 export const quotingDraftSchema = z
   .object({
     // duplicate-room-id (OR-3 runda 4): id-ul camerei e unic — motorul calculeaza corpurile si aduna costurile o data pe
     // fiecare intrare; aceeasi regula e in @marketplace/pricing (DUPLICATE_ROOM_ID), pentru ciornele stocate si migrare
     camere: z
       .array(roomSchema)
-      .max(50)
+      .max(MAX_DRAFT_ROOMS)
       .superRefine((camere, ctx) => {
         const vazute = new Set<string>();
         camere.forEach((c, i) => {
@@ -375,7 +387,7 @@ export const quotingDraftSchema = z
           vazute.add(c.id);
         });
       }),
-    corpuri: z.array(cabinetSchema).max(1_000),
+    corpuri: z.array(cabinetSchema).max(MAX_DRAFT_CABINETS),
     extra: z.array(extraLineSchema).max(200).default([]),
     ajustari: looseObject.default({}),
     materiale: z.object({ palId: z.string().max(64).optional(), palFrontId: z.string().max(64).optional(), blatId: z.string().max(64).optional() }).strict().optional(),
@@ -396,11 +408,7 @@ export type QuotingDraft = z.infer<typeof quotingDraftSchema>;
 const CABINET_ID_MAX = 64;
 const ROOM_MEMBER_LISTS = ['cornisaMembri', 'ledMembri'] as const;
 
-function cutId(id: string, room: number): string {
-  let head = id.slice(0, room);
-  if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);
-  return head;
-}
+const cutId = (id: string, room: number): string => cutAtCharBoundary(id, room);
 
 function withRenamedMembers(camere: unknown, renamed: Map<string, string[]>): unknown {
   if (!Array.isArray(camere) || !renamed.size) return camere;

@@ -17,7 +17,7 @@ import { CsvImportDto } from '../supplier-catalog/dto/csv-import.dto';
 import { QuotingAccess, QuotingAccessGuard } from './quoting-access.guard';
 import { QuotingCatalogService } from './quoting-catalog.service';
 import { QuotingProjectsService } from './quoting-projects.service';
-import { QuotingMemberThrottle, quotingDraftSaveLimit, quotingPricingLimit, quotingProjectReadLimit } from './quoting-throttle';
+import { QUOTING_PRICING_BUCKET, QuotingMemberThrottle, quotingDraftSaveLimit, quotingPricingLimit, quotingProjectReadLimit } from './quoting-throttle';
 
 const recipeSetOf = (v?: string) => (v === 'v1' ? 'v1' : 'v2');
 
@@ -246,9 +246,19 @@ export class QuotingController {
   // POST care nu schimba nimic (corpul poate aduce o ciorna nesalvata): READ
   @Post('projects/:id/calculate')
   @QuotingAccess('READ')
-  @QuotingMemberThrottle(quotingPricingLimit)
+  @QuotingMemberThrottle(quotingPricingLimit, QUOTING_PRICING_BUCKET)
   calculate(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
     return this.projects.calculate(ctx, id, body);
+  }
+
+  // OR-4 etapa 2a, runda 1 — estimarea pe metru (docs/19 §10.4): ciorna estimarii calculata fara liniile extra si fara
+  // ajustarile proiectului. WRITE: e un calcul nou, nu al ciornei salvate (D-OR-12: dupa expirare se calculeaza doar ciorna
+  // salvata). Acelasi contor pe membru ca /calculate (QUOTING_PRICING_BUCKET); OR-8 o poate relua.
+  @Post('projects/:id/estimate')
+  @QuotingAccess('WRITE')
+  @QuotingMemberThrottle(quotingPricingLimit, QUOTING_PRICING_BUCKET)
+  estimate(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.projects.estimate(ctx, id, body);
   }
 
   @Get('projects/:id/versions')

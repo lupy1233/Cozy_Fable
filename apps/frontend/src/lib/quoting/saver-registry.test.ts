@@ -59,6 +59,35 @@ describe('saver-registry', () => {
     expect(s.hasUnsaved()).toBe(false);
   });
 
+  // etapa 2a (held-edits-closed-project-not-resumed-on-full, docs/19 „Probleme cunoscute dupa OR-4, punctul 1”, 1):
+  // abonamentul expira cu proiectul deschis (pagina pune doar citire), omul iese din proiect si reinnoieste
+  it('resumeAllSavers: editarile tinute ale unui proiect parasit in doar citire pleaca la citirea FULL; cu proiectul deschis decide pagina', async () => {
+    let calls = 0;
+    const s = saver(async () => {
+      calls += 1;
+      return { draftRevision: 2 };
+    });
+    registerSaver('u:p', s);
+    s.load(draftOf([corp('a')]), 1);
+    const unsubscribe = s.subscribe(() => undefined);
+    s.setReadOnly(true);
+    s.edit(draftOf([corp('a', 650)]));
+    // proiectul inca deschis: reluarea e a paginii (setReadOnly(false)), nu a registrului
+    resumeAllSavers();
+    s.flush();
+    await s.settled();
+    expect(s.currentState).toBe('readonly');
+    expect(calls).toBe(0);
+    // proiectul parasit (fara componenta), apoi citirea FULL
+    unsubscribe();
+    resumeAllSavers();
+    expect(s.currentState).toBe('dirty');
+    s.flush();
+    await s.settled();
+    expect(calls).toBe(1);
+    expect(s.hasUnsaved()).toBe(false);
+  });
+
   it('dropSaver: proiectul sters nu mai conteaza la deconectare', () => {
     const s = saver(() => new Promise(() => undefined));
     registerSaver('u:gone', s);

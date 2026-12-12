@@ -33,6 +33,7 @@ export const QUOTING_ROUTES: Record<string, { access: QuotingAccessKind; permiss
   updateProject: { access: 'WRITE', permission: 'QUOTING_USE' },
   removeProject: { access: 'WRITE', permission: 'QUOTING_USE' },
   calculate: { access: 'READ', permission: 'QUOTING_USE' },
+  estimate: { access: 'WRITE', permission: 'QUOTING_USE' },
   listVersions: { access: 'READ', permission: 'QUOTING_USE' },
   freeze: { access: 'WRITE', permission: 'QUOTING_USE' },
   getVersion: { access: 'READ', permission: 'QUOTING_USE' },

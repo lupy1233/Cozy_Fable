@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema, uniqueCabinetIds } from './quoting.schemas';
+import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema, uniqueCabinetIds, cutAtCharBoundary, MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from './quoting.schemas';
 
 // OR-3, reparatiile dupa review: schema-1 (data verificarii pretului) si schema-2 (limitele regulilor)
 describe('quoting.schemas', () => {
@@ -129,5 +129,24 @@ describe('uniqueCabinetIds (runda 3, R3-5)', () => {
     }
     expect(ids[1]).toBe('a'.repeat(61) + '~2');
     expect(quotingDraftSchema.safeParse(out).success).toBe(true);
+  });
+});
+
+describe('runda 1 2a: taierea textelor si limitele ciornei', () => {
+  it('cutAtCharBoundary nu lasa jumatatea unui emoji la capat; restul taie ca slice', () => {
+    const name = 'a'.repeat(119) + '😀' + 'b';
+    expect(name.slice(0, 120)).toMatch(/[\uD800-\uDBFF]$/);
+    expect(cutAtCharBoundary(name, 120)).toBe('a'.repeat(119));
+    expect(cutAtCharBoundary(name, 121)).toBe('a'.repeat(119) + '😀');
+    expect(cutAtCharBoundary('abc', 2)).toBe('ab');
+    expect(cutAtCharBoundary('abc', 0)).toBe('');
+  });
+
+  it('limitele exportate sunt cele ale schemei', () => {
+    const room = (i: number) => ({ id: 'r' + i, tip: 'bucatarie' });
+    const base = { corpuri: [], extra: [], ajustari: {} };
+    expect(quotingDraftSchema.safeParse({ ...base, camere: Array.from({ length: MAX_DRAFT_ROOMS }, (_, i) => room(i)) }).success).toBe(true);
+    expect(quotingDraftSchema.safeParse({ ...base, camere: Array.from({ length: MAX_DRAFT_ROOMS + 1 }, (_, i) => room(i)) }).success).toBe(false);
+    expect(MAX_DRAFT_CABINETS).toBe(1_000);
   });
 });

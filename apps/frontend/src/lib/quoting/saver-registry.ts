@@ -104,8 +104,9 @@ export function registeredDisposable<T extends { dispose: () => void }>(key: str
   return s;
 }
 
-// modul citit FULL: salvarile oprite de un 403 de pe pagina proiectului se reiau (ale membrului de acum). Cele oprite
-// cand proiectul era inchis (doar citire venita din pagina) raman oprite: vezi DraftSaver.resume
+// modul citit FULL: se reiau salvarile membrului de acum oprite de doar citire — cele oprite doar de un 403 la salvare
+// (si cu proiectul inchis) si cele puse in doar citire de pagina, daca proiectul nu mai e deschis. Cu proiectul deschis,
+// pagina insasi iese din doar citire (setReadOnly(false)): vezi DraftSaver.resume
 export function resumeAllSavers(): void {
   for (const s of ownSavers()) s.resume();
 }

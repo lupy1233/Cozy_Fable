@@ -1,11 +1,13 @@
 import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, ROOM_TYPES } from '@marketplace/pricing';
-import { uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
+import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS, uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
 import type { CabinetZone, MaterialKind, QuotingCatalogItem, WorkspaceCabinetLayout, WorkspaceCabinetView } from './types';
 
 // OR-4 — modelul spatiului de lucru: tipurile de corp (registrul motorului), zonele listei, operatiile pe ciorna
 // (un corp, mai multe corpuri selectate) si gruparea pe material de front. Functii pure, testate separat.
 
 export type DraftCabinet = QuotingDraft['corpuri'][number] & {
+  // numele scris de om (sau venit din sablon); fara el, lista arata numele tipului
+  nume?: string;
   optiuni?: Record<string, unknown>;
   palId?: string;
   palFrontId?: string;
@@ -183,6 +185,7 @@ function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: R
 // Panoul de capat si umplerea (laterala vazuta, umplere) sunt ale corpului si iau materialul nou; plinta si cornisa sunt
 // elemente ale camerei (materialul lor ramane, ca in aplicatia veche)
 const FRONT_COMPONENTS = ['DOOR', 'DOOR_UPPER', 'DOOR_LOWER', 'DRAWER_FRONT', 'APPLIANCE_FRONT', 'SLIDING_DOOR', 'END_PANEL', 'FILLER'];
+const KEEP_ROOM_COMPONENTS = new Set(['PLINTH', 'CORNICE']);
 
 /* „Front” ales pentru corp (rand, panou sau in bloc): materialul nou e al TUTUROR fronturilor corpului, deci suprascrierile
    pe front (fronts[i].materialId) si pe componenta (frontMaterials.DOOR …) se sterg — altfel ar castiga ele in pret, iar
@@ -199,6 +202,9 @@ export function clearFrontOverrides(c: DraftCabinet): DraftCabinet {
   if (Array.isArray(c.fronts)) {
     out.fronts = c.fronts.map((f) => {
       if (!f || typeof f !== 'object' || !('materialId' in f)) return f;
+      // plinta si cornisa sunt ale camerei: materialul lor ramane si in fronts[] (etapa 2a,
+      // plinth-fronts-entry-cleared-contradicts-keep-rule; acelasi lucru ca frontMaterials.PLINTH / CORNICE)
+      if (KEEP_ROOM_COMPONENTS.has(String((f as Record<string, unknown>).kind))) return f;
       const copy = { ...(f as Record<string, unknown>) };
       delete copy.materialId;
       return copy;
@@ -224,7 +230,9 @@ function applyPatch(c: DraftCabinet, patch: CabinetPatch): DraftCabinet {
 }
 
 export function updateCabinet(draft: QuotingDraft, id: string, patch: CabinetPatch): QuotingDraft {
-  return { ...draft, corpuri: draft.corpuri.map((c) => (c.id === id ? applyPatch(c as DraftCabinet, patch) : c)) };
+  const corpuri = draft.corpuri.map((c) => (c.id === id ? applyPatch(c as DraftCabinet, patch) : c));
+  // mutat in alta camera (selectul „Camera” din panou): camera ramasa fara corpuri urmeaza regula camerelor golite
+  return { ...draft, camere: 'cameraId' in patch ? pruneEmptiedRooms(draft, corpuri) : draft.camere, corpuri };
 }
 
 // editarea in bloc: DOAR corpurile selectate se schimba (restul raman aceleasi obiecte). Optiunile se scriu doar pe
@@ -232,16 +240,14 @@ export function updateCabinet(draft: QuotingDraft, id: string, patch: CabinetPat
 export function bulkUpdate(draft: QuotingDraft, ids: ReadonlySet<string>, patch: CabinetPatch): QuotingDraft {
   if (!ids.size) return draft;
   const { optiuni, ...rest } = patch;
-  return {
-    ...draft,
-    corpuri: draft.corpuri.map((c) => {
-      if (!ids.has(c.id)) return c;
-      const own = optiuni ? Object.fromEntries(Object.entries(optiuni).filter(([k]) => allowedOptions(c.tip).includes(k))) : undefined;
-      const hasOwn = own && Object.keys(own).length > 0;
-      if (!Object.keys(rest).length && !hasOwn) return c;
-      return applyPatch(c as DraftCabinet, { ...rest, ...(hasOwn ? { optiuni: own } : {}) });
-    }),
-  };
+  const corpuri = draft.corpuri.map((c) => {
+    if (!ids.has(c.id)) return c;
+    const own = optiuni ? Object.fromEntries(Object.entries(optiuni).filter(([k]) => allowedOptions(c.tip).includes(k))) : undefined;
+    const hasOwn = own && Object.keys(own).length > 0;
+    if (!Object.keys(rest).length && !hasOwn) return c;
+    return applyPatch(c as DraftCabinet, { ...rest, ...(hasOwn ? { optiuni: own } : {}) });
+  });
+  return { ...draft, camere: 'cameraId' in rest ? pruneEmptiedRooms(draft, corpuri) : draft.camere, corpuri };
 }
 
 // id-uri de corp duplicate (proiecte vechi, clienti API): lista, desenul si editarile ar lovi doua corpuri deodata. Al
@@ -251,32 +257,121 @@ export function dedupeCabinetIds(draft: QuotingDraft): QuotingDraft {
   return uniqueCabinetIds(draft);
 }
 
-export function removeCabinets(draft: QuotingDraft, ids: ReadonlySet<string>): QuotingDraft {
-  return { ...draft, corpuri: draft.corpuri.filter((c) => !ids.has(c.id)) };
+/* ------------------------------ camerele golite ------------------------------
+   Runda 2 2a (r1-remove-prunes-any-emptied-room). O camera iese singura din ciorna DOAR cand a creat-o un sablon sau o
+   estimare pe metru (semnul ROOM_ORIGIN_KEY, pus de applyTemplate), a ramas exact cum a pus-o acolo (acelasi nume, aceleasi
+   optiuni simple, fara materiale proprii) si ultimul ei corp pleaca: sters (unul sau mai multe) sau mutat in alta camera.
+   Altfel optiunile ei (cornisa, banda LED), nevazute in interfata, s-ar plati de corpurile adaugate apoi in ea. Orice alta
+   camera (cu nume sau setari puse de om, importata dintr-o oferta veche, creata odata cu primul ei corp) ramane si goala;
+   camerele deja goale nu se ating. O singura functie (pruneEmptiedRooms) pe toate drumurile care pot goli o camera. */
+
+// semnul camerei facute de un sablon / o estimare: de unde vine si ce a pus acolo (numele si optiunile simple); schema
+// ciornei pastreaza campul (roomSchema e passthrough), serverul il salveaza si il intoarce neschimbat
+export const ROOM_ORIGIN_KEY = 'origine';
+export interface RoomOrigin {
+  sursa: 'sablon' | 'estimare';
+  nume?: string;
+  optiuni: Record<string, unknown>;
 }
 
-// adauga un corp in camera data (sau in prima camera de tipul lui; fara camera → se creeaza una)
-export function addCabinet(draft: QuotingDraft, tip: string, roomId?: string): { draft: QuotingDraft; id: string } {
-  const def = typeDef(tip);
-  let camere = draft.camere;
-  let cameraId = roomId && camere.some((r) => r.id === roomId) ? roomId : undefined;
-  if (!cameraId) {
-    const roomType = def.camera && def.camera !== '*' ? def.camera : (camere[0]?.tip ?? 'bucatarie');
-    const existing = camere.find((r) => r.tip === roomType) ?? camere[0];
-    if (existing) cameraId = existing.id;
-    else {
-      cameraId = newId('r');
-      // fara nume: interfata arata numele tipului in limba paginii (hardcoded-ui-strings-and-ro-data)
-      camere = [...camere, { id: cameraId, tip: roomType }];
-    }
-  }
-  const c = { ...newCabinet(tip), cameraId };
+// setarile proprii ale unei camere (materialele pe zone / roluri / fronturi): cu oricare din ele, camera nu mai e „a sablonului”
+const ROOM_OWN_SETTINGS = ['zoneMaterials', 'roleOverrides', 'frontMaterials'] as const;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const hasContent = (v: unknown) => v !== undefined && v !== null && !(isRecord(v) && Object.keys(v).length === 0) && !(Array.isArray(v) && v.length === 0);
+
+// optiunile simple ale camerei (da/nu, numere, texte). Listele de corpuri (cornisa / LED pe o parte din suspendate) nu
+// intra: se golesc singure cand corpurile pleaca, deci nu spun nimic despre ce a schimbat omul
+export function scalarRoomOptions(optiuni: unknown): Record<string, unknown> {
+  if (!isRecord(optiuni)) return {};
+  return Object.fromEntries(Object.entries(optiuni).filter(([, v]) => v === null || typeof v !== 'object'));
+}
+
+const sameScalars = (a: Record<string, unknown>, b: Record<string, unknown>) => {
+  const ka = Object.keys(a).sort();
+  const kb = Object.keys(b).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]);
+};
+
+// camera fara identitate proprie: facuta de un sablon / o estimare si neschimbata de atunci
+export function disposableRoom(room: QuotingDraft['camere'][number]): boolean {
+  const r = room as Record<string, unknown>;
+  const origin = r[ROOM_ORIGIN_KEY];
+  if (!isRecord(origin) || (origin.sursa !== 'sablon' && origin.sursa !== 'estimare') || !isRecord(origin.optiuni)) return false;
+  const nume = typeof r.nume === 'string' && r.nume ? r.nume : undefined;
+  const applied = typeof origin.nume === 'string' && origin.nume ? origin.nume : undefined;
+  if (nume !== applied) return false;
+  if (ROOM_OWN_SETTINGS.some((k) => hasContent(r[k]))) return false;
+  return sameScalars(scalarRoomOptions(r.optiuni), origin.optiuni);
+}
+
+// camerele golite de aceasta schimbare (aveau corpuri in draft, nu mai au niciunul in corpuri) si fara identitate proprie
+// ies; nimic de scos → acelasi tablou de camere
+function pruneEmptiedRooms(draft: QuotingDraft, corpuri: QuotingDraft['corpuri']): QuotingDraft['camere'] {
+  const had = new Set(draft.corpuri.map((c) => c.cameraId));
+  const has = new Set(corpuri.map((c) => c.cameraId));
+  const camere = draft.camere.filter((r) => !had.has(r.id) || has.has(r.id) || !disposableRoom(r));
+  return camere.length === draft.camere.length ? draft.camere : camere;
+}
+
+// stergerea (din panou sau in bloc): corpurile ies, camerele golite urmeaza regula de mai sus
+export function removeCabinets(draft: QuotingDraft, ids: ReadonlySet<string>): QuotingDraft {
+  const corpuri = draft.corpuri.filter((c) => !ids.has(c.id));
+  return { ...draft, camere: pruneEmptiedRooms(draft, corpuri), corpuri };
+}
+
+// camera primeste un corp de tipul dat: are tipul corpului, corpul merge in orice camera ('*' / fara tip) sau camera e de
+// un tip din afara listei (de ex. „general” dintr-un sablon vechi; acolo orice corp e la locul lui). Runda 2 2a
+export function roomAccepts(room: { tip: string }, tip: string): boolean {
+  const want = typeDef(tip).camera;
+  return !want || want === '*' || room.tip === want || !ROOM_TYPE_DEFS.some((r) => r.tip === room.tip);
+}
+
+// camera in care intra un corp nou adaugat din lista: a corpului deschis, cand o primeste (roomAccepts); altfel nimic
+// (addCabinet cauta camera tipului). Runda 1 2a (adds-after-template-go-to-first-room-of-type): dupa un sablon / o estimare,
+// corpurile adaugate langa corpul deschis nu mai sar in prima camera de acelasi tip
+export function preferredRoom(draft: QuotingDraft, tip: string, activeId: string | null | undefined): string | undefined {
+  const active = activeId ? draft.corpuri.find((c) => c.id === activeId) : undefined;
+  const room = active ? draft.camere.find((r) => r.id === active.cameraId) : undefined;
+  return room && roomAccepts(room, tip) ? room.id : undefined;
+}
+
+// unde ar intra un corp nou: camera data (daca il primeste), prima camera a tipului lui sau — pentru un corp fara tip de
+// camera — prima camera a proiectului; fara ea, o camera noua (null = ar trebui una noua, dar ciorna are deja 50)
+function roomForNewCabinet(draft: QuotingDraft, tip: string, roomId?: string): { id: string; isNew: boolean } | null {
+  const given = roomId ? draft.camere.find((r) => r.id === roomId) : undefined;
+  if (given && roomAccepts(given, tip)) return { id: given.id, isNew: false };
+  const want = typeDef(tip).camera;
+  const existing = want && want !== '*' ? draft.camere.find((r) => r.tip === want) : draft.camere[0];
+  if (existing) return { id: existing.id, isNew: false };
+  return draft.camere.length >= MAX_DRAFT_ROOMS ? null : { id: newId('r'), isNew: true };
+}
+
+// corpul de acest tip nu mai are loc: i-ar trebui o camera noua, iar ciorna are deja cele 50 (acelasi refuz ca la sablon)
+export function cabinetNeedsRoomOverLimit(draft: QuotingDraft, tip: string, roomId?: string): boolean {
+  return roomForNewCabinet(draft, tip, roomId) === null;
+}
+
+/* adauga un corp in camera data (sau in prima camera de tipul lui; fara ea se creeaza una a tipului — runda 2 2a: un corp
+   de bucatarie nu mai intra niciodata in dormitor). Prima camera a proiectului ramane doar pentru corpurile fara tip de
+   camera. Peste limita de camere: nimic (id null), ciorna ramane aceeasi. */
+export function addCabinet(draft: QuotingDraft, tip: string, roomId?: string): { draft: QuotingDraft; id: string | null } {
+  const room = roomForNewCabinet(draft, tip, roomId);
+  if (!room) return { draft, id: null };
+  const want = typeDef(tip).camera;
+  // fara nume: interfata arata numele tipului in limba paginii (hardcoded-ui-strings-and-ro-data)
+  const camere = room.isNew ? [...draft.camere, { id: room.id, tip: want && want !== '*' ? want : 'bucatarie' }] : draft.camere;
+  const c = { ...newCabinet(tip), cameraId: room.id };
   return { draft: { ...draft, camere, corpuri: [...draft.corpuri, c] }, id: c.id };
 }
 
+// limitele ciornei vin din schema (@marketplace/shared, runda 1 2a: o singura sursa); peste ele salvarea e refuzata, deci
+// adaugarile se opresc inainte
+export { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS };
+
 export function duplicateCabinet(draft: QuotingDraft, id: string): { draft: QuotingDraft; id: string | null } {
   const i = draft.corpuri.findIndex((c) => c.id === id);
-  if (i < 0) return { draft, id: null };
+  if (i < 0 || draft.corpuri.length >= MAX_DRAFT_CABINETS) return { draft, id: null };
   const copy = { ...(JSON.parse(JSON.stringify(draft.corpuri[i])) as DraftCabinet), id: newId() };
   const corpuri = [...draft.corpuri.slice(0, i + 1), copy, ...draft.corpuri.slice(i + 1)];
   return { draft: { ...draft, corpuri }, id: copy.id };
@@ -341,7 +436,7 @@ export interface CabinetGroup {
 }
 
 const unitsOf = (c: DraftCabinet, view: WorkspaceCabinetView | undefined) => view?.quantity || c.cantitate || 1;
-const saleOf = (c: DraftCabinet, view: WorkspaceCabinetView | undefined) => (view && view.sale !== null ? view.sale * unitsOf(c, view) : null);
+export const saleOf = (c: DraftCabinet, view: WorkspaceCabinetView | undefined) => (view && view.sale !== null ? view.sale * unitsOf(c, view) : null);
 
 function addSale(acc: number | null, v: number | null): number | null {
   return acc === null || v === null ? null : Math.round((acc + v) * 100) / 100;

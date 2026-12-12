@@ -66,12 +66,21 @@ async function parseError(res: Response): Promise<ApiError> {
 
 const NO_RETRY_PATHS = ['/auth/login', '/auth/refresh', '/auth/register', '/auth/logout'];
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+// beforeRetry (etapa 2a, api-refresh-retry-resends-under-new-member): cookie-urile sunt ale browserului, deci sesiunea
+// reimprospatata poate fi a ALTUI membru conectat intre timp in alta fila. Cine trimite date ale unui membru anume (ciorna
+// ofertarii) spune aici daca cererea mai e a lui; fals → nu se retrimite, eroarea e raspunsul 401 de la prima incercare.
+// Argument separat: rawFetch intinde init in fetch.
+export interface ApiOptions {
+  beforeRetry?: () => boolean;
+}
+
+export async function api<T>(path: string, init?: RequestInit, opts?: ApiOptions): Promise<T> {
   let res = await rawFetch(path, init);
 
   // 401 → o singura incercare de refresh + retry (rotation invarianta 3.13)
   if (res.status === 401 && !NO_RETRY_PATHS.includes(path)) {
     const refreshed = await refreshSession();
+    if (refreshed && opts?.beforeRetry && !opts.beforeRetry()) throw await parseError(res);
     if (refreshed) res = await rawFetch(path, init);
     // f3: sesiunea s-a pierdut (refresh esuat, sau cererea reluata primeste tot 401) → semnal
     // global (o singura actiune); eroarea merge mai departe

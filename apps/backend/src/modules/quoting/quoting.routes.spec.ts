@@ -71,7 +71,7 @@ describe('QuotingController — lista rutelor (OR-3)', () => {
     expect(Reflect.getMetadata(ROLES_KEY, QuotingController)).toEqual([UserRole.COMPANY_USER]);
     // pe metoda: doar limita per membru, dupa garzile clasei: calculul si inghetarea (OR-3 runda 3), salvarea ciornei si
     // citirea proiectului (OR-4 punctul 1, runda 2)
-    const throttled = new Set(['calculate', 'freeze', 'updateProject', 'getProject']);
+    const throttled = new Set(['calculate', 'estimate', 'freeze', 'updateProject', 'getProject']);
     for (const name of handlers) {
       expect([name, Reflect.getMetadata(GUARDS_METADATA, handlerOf(name))]).toEqual([name, throttled.has(name) ? [UserThrottlerGuard] : undefined]);
     }
@@ -107,7 +107,8 @@ describe('QuotingAccessGuard pe toate rutele (D-OR-12)', () => {
     }
     // exportul si versiunile raman deschise (cerinta explicita D-OR-12)
     for (const name of ['exportProject', 'getVersion', 'listVersions', 'getProject', 'listProjects']) expect(ROUTES[name].access).toBe('READ');
-    for (const name of ['updateProject', 'freeze', 'createProject']) expect(ROUTES[name].access).toBe('WRITE');
+    // estimarea pe metru e un calcul nou (runda 1 2a): dupa expirare se refuza, ca salvarea
+    for (const name of ['updateProject', 'freeze', 'createProject', 'estimate']) expect(ROUTES[name].access).toBe('WRITE');
   });
 
   it('PO 2026-12-10: plan activ fara QUOTING_TOOL, firma cu proiecte → doar citire; WRITE → 403 PLAN_FEATURE_REQUIRED readOnly', async () => {

@@ -345,6 +345,29 @@ export class QuotingProjectsService {
       : { engineVersion: ENGINE_VERSION, sales: salesOfferView(totals), ...workspaceProjectView(totals), ...flag };
   }
 
+  // OR-4 etapa 2a, runda 1 — estimarea pe metru (docs/19 §10.4). Se calculeaza ciorna trimisa (camera si corpurile
+  // estimarii, materialele proiectului) cu `extra: []` si `ajustari: {}` puse de server, pentru toti membrii:
+  //  - liniile extra si montajul proiectului nu intra (nu se restaureaza si nu se fixeaza ca la /calculate: estimarea nu are
+  //    ce pastra din proiect), deci angajatul vede acelasi pret de vanzare ca proprietarul in browser (estimatePerMeterV2);
+  //  - un montaj trimis nu se calculeaza: din oameni × ore nu se poate afla tariful firmei (D-OR-15);
+  //  - materialele n-au campuri ascunse celor fara costuri (draftForViewer ascunde doar pretul liniilor extra si oamenii ×
+  //    orele montajului), deci se iau din cerere, ca la /calculate; aceleasi limite (marimea ciornei, schema, motorul).
+  // Raspunsul e cel de la /calculate pentru acelasi membru: totalurile pentru cine vede costurile, altfel vederea de vanzare.
+  async estimate(ctx: CompanyContext, id: string, raw?: unknown) {
+    const p = await this.requireProject(ctx, id);
+    const body = raw && typeof raw === 'object' ? (raw as AnyRec).draft : undefined;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'The estimate draft is required' });
+    }
+    const draft = this.parseDraft({ ...(body as AnyRec), extra: [], ajustari: {} });
+    const viewCosts = this.viewCosts(ctx);
+    const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2');
+    const totals = priceDraft(draft, eng, bucharestToday());
+    return viewCosts
+      ? { engineVersion: ENGINE_VERSION, totals }
+      : { engineVersion: ENGINE_VERSION, sales: salesOfferView(totals), ...workspaceProjectView(totals) };
+  }
+
   // OR-4 (engine-snapshot-never-refreshed) — amprenta a tot ce citeste CatalogResolverService.resolve pentru firma:
   // selectiile si articolele furnizorilor din ele, articolele proprii, implicitele pe rol, retetele (platforma + firma),
   // regulile, cursul EUR. Numarul de randuri intra si el, ca o stergere sa schimbe amprenta. O singura interogare, ieftina

@@ -20,11 +20,21 @@ const PRICE_PATTERNS: RegExp[] = [
   /s-a(u)?\s+canturit/i,
 ];
 
+// runda 1 2a (G): materialul neales apare in textul motorului ca „(nesetat)” („Materialul fronturilor „(nesetat)” nu
+// există în catalog”), ca si cum ar fi un articol lipsa. In interfata se spune simplu ca nu e ales; textul motorului (si
+// paritatea cu aplicatia veche) ramane neschimbat. Un id ales care lipseste din catalog ramane cu textul motorului
+const UNSET = /^(Materialul corpului|Materialul fronturilor|Blatul) „\(nesetat\)["”] nu există în catalog — (s-a calculat cu .+)$/;
+
+export function plainWarning(warning: string): string {
+  const m = UNSET.exec(warning);
+  return m ? `${m[1]} nu e ales — ${m[2]}` : warning;
+}
+
 export function affectsPrice(warning: string): boolean {
   return PRICE_PATTERNS.some((re) => re.test(warning));
 }
 
 // ordinea din rezumat: cele care schimba pretul primele; in rest, ordinea motorului (sortare stabila)
 export function sortWarnings(warnings: readonly string[]): string[] {
-  return [...warnings].map((w, i) => ({ w, i, p: affectsPrice(w) })).sort((a, b) => Number(b.p) - Number(a.p) || a.i - b.i).map((x) => x.w);
+  return warnings.map(plainWarning).map((w, i) => ({ w, i, p: affectsPrice(w) })).sort((a, b) => Number(b.p) - Number(a.p) || a.i - b.i).map((x) => x.w);
 }

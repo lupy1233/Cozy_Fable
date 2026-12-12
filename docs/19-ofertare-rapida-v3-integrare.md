@@ -222,7 +222,9 @@ Terminologie (`docs/glosar.md`):
   - lista de debitare (CSV);
   - planul de taiere;
   - etichetele;
-  - necesarul pe furnizor.
+  - necesarul pe furnizor: cu preturile de achizitie pentru cine are `QUOTING_COSTS_VIEW` (dupa setarea firmei, D-OR-26), altfel doar cantitatile si codurile (lectura coordonatorului, de confirmat cu PO: D-OR-26 (b)).
+  - In modul doar citire (abonament expirat; plan fara `QUOTING_TOOL` (D-OR-16): DECIZIE NECESARA, vezi §4.1): documentele generate deja se descarca, iar cele noi se genereaza doar din versiuni inghetate inainte de expirare (D-OR-27).
+  - Cel mult 50 de fisiere pe proiect (schite, poze si documente impreuna); regenerarea aceluiasi tip din aceeasi versiune inlocuieste fisierul vechi (D-OR-28).
   - Fisierele se genereaza pe server, se urca prin `StorageService.putObject` si se descarca prin adresa presemnata (invarianta 3.4).
 - **`QuotingTemplatesService`:** sabloane de camera.
 - **`QuotingAiService`** (din OR-5): citirea schitei si propunerea din cerere, cu cheia platformei si cu limita din abonament.
@@ -447,7 +449,7 @@ Tabelele ofertelor (`quotes`, `quote_versions`) raman neschimbate.
   - **Nu** se pastreaza textul trimis, imaginile sau raspunsul brut: doar id-urile atasamentelor.
 
 ### 3.12 Atasamente
-- **`QUOTING_PROJECT`:** schite, poze si documentele generate ale proiectului. Maximul (de ex. 20) e de confirmat.
+- **`QUOTING_PROJECT`:** schite, poze si documentele generate ale proiectului: cel mult 50 pe proiect, numarate impreuna; regenerarea unui document de acelasi tip din aceeasi versiune il inlocuieste pe cel vechi (D-OR-28, confirmata de PO 2026-12-12; se implementeaza cu documentele).
 - **`CATALOG_ITEM`:** mostrele de decor, urcate de admin sau de firma.
 - Cererea si atasamentele ei **nu se copiaza**; proiectul le refera dupa id (§6).
 
@@ -465,18 +467,21 @@ Tabelele ofertelor (`quotes`, `quote_versions`) raman neschimbate.
   - `limit_value` e obligatoriu (≥ 0); NULL e refuzat la salvare in Admin;
   - `enabled: false` sau `limit 0` = nicio citire.
 - **Ce plan include unealta si cate citiri pe luna** = **DECIZIE NECESARA** (D-OR-8, legata de E-admin-platform-58).
-- **Abonament expirat** = **DECIZIE NECESARA** (D-OR-12). Propunerea:
+- **Abonament expirat** (D-OR-12, hotarata de PO 2026-12-10):
   - proiectele raman vizibile si se pot exporta;
-  - editarea, versiunile noi, trimiterea si AI-ul se blocheaza.
+  - editarea, versiunile noi, trimiterea si AI-ul se blocheaza;
+  - documentele (D-OR-27, confirmata de PO 2026-12-12): cele generate deja se descarca; documente noi se genereaza doar din versiunile inghetate inainte de expirare; din ciorna curenta nimic pana la reinnoire.
+- **DECIZIE NECESARA (PO, inainte de 2b):** regula documentelor de mai sus se aplica si modului doar citire din D-OR-16 (plan activ fara `QUOTING_TOOL`)? (docs/07 D-OR-27)
 
 ### 4.2 Permisiuni noi in firma (in `COMPANY_PERMISSIONS`)
 | permisiune | OWNER | MANAGER | TRUSTED | MANAGED |
 |---|---|---|---|---|
 | `QUOTING_USE` (proiecte, editor) | da | da | da | da |
 | `QUOTING_CATALOG_MANAGE` (catalog, reguli, retete) | da | da | nu | nu |
-| `QUOTING_COSTS_VIEW` (preturi de cost, adaosuri, marja) | da | da | de confirmat | nu |
+| `QUOTING_COSTS_VIEW` (preturi de cost, adaosuri, marja) | da | da | da | setarea firmei, implicit da (D-OR-26) |
 
-- Valorile implicite sunt de confirmat de PO (D-OR-7).
+- Valorile: D-OR-7 (confirmata de PO 2026-12-10), modificata de D-OR-26 (confirmata de PO 2026-12-12): pentru `EMPLOYEE_MANAGED` permisiunea vine dintr-o setare a firmei („angajatii obisnuiti vad costurile”), pornita implicit; firma care vrea sa ascunda adaosurile o opreste. `QUOTING_CATALOG_MANAGE` nu se schimba. Lectura coordonatorului, de confirmat cu PO (D-OR-26): setarea o schimba doar OWNER si MANAGER; documentele urmeaza aceeasi regula; cu setarea pornita, D-OR-15 nu-l mai opreste pe angajatul obisnuit. DECIZIE NECESARA (PO, inainte de 2b): firmele existente / migrate o primesc pornita la lansarea 2b sau oprita la migrare. Pana la felia 2b a OR-4 (prima ei parte) codul aplica regula D-OR-7: `EMPLOYEE_MANAGED` fara costuri.
+- D-OR-15 (montajul pe ore) si D-OR-18 (orele fara lei) raman pentru membrii fara permisiune, adica in firmele care opresc setarea (lectura coordonatorului, de confirmat cu PO: D-OR-26 (c)).
 - Trimiterea ca oferta urmeaza regulile existente: `EMPLOYEE_MANAGED` nu poate, plus `CompanyOfferFieldPermission`.
 - **Consecinta pentru `QUOTING_COSTS_VIEW`.**
   - Calculul pe loc din browser are nevoie de preturile de cost.
@@ -498,6 +503,7 @@ Toate rutele `/quoting/*` au:
 | GET / POST `/quoting/projects` | lista / proiect nou | |
 | GET / PUT / DELETE `/quoting/projects/:id` | citire / salvarea ciornei / stergere logica | PUT cu `If-Match: "<draft_revision>"` → 409 `QUOTING_DRAFT_CONFLICT` |
 | POST `/quoting/projects/:id/calculate` | calculul ciornei pe server | pentru cine nu are `QUOTING_COSTS_VIEW` si pentru verificare |
+| POST `/quoting/projects/:id/estimate` | estimarea pe metru pe server (OR-4 2a, runda 1) | WRITE (refuzata in doar citire: 403 cu `readOnly`); `QUOTING_USE`; corpul `{draft}`; serverul pune `extra: []` si `ajustari: {}` pentru oricine; raspunsul = vederea `/calculate` a membrului |
 | GET `/quoting/access` | modul uneltei pentru firma si membru (OR-4) | fara garda de acces (merge si fara `QUOTING_TOOL`); `QUOTING_USE`; `{mode: FULL / READ_ONLY / NONE, readOnlyReason, lastExpired, permissions {viewCosts, manageCatalog}, engineVersion, today, catalogStamp}` |
 | GET `/quoting/projects/:id/engine` | datele pentru calculul in browser (OR-4) | WRITE (refuzata in modul doar citire); `QUOTING_COSTS_VIEW`; `{engineVersion, today, recipeSet, catalogStamp, snapshot, catalogWarnings}` |
 | POST `/quoting/projects/:id/versions` | ingheata o versiune | `Idempotency-Key` |
@@ -535,15 +541,17 @@ Migrarea nu are ruta HTTP: e un script rulat de operator (§8).
   - `workHours`: totalul orelor de manopera al proiectului (D-OR-18);
   - fara pret, cost, furnizor, tarif sau lei de manopera (lista de campuri permise; teste: `quoting-workspace.view.spec.ts`, `quoting-workspace.integration.spec.ts`).
 - In modul doar citire, `/calculate` cu o ciorna in cerere calculeaza tot ciorna salvata (D-OR-12) si spune asta: `usedSavedDraft: true`.
+- `POST /quoting/projects/:id/estimate` (etapa 2a, runda 1): estimarea pe metru a celui care nu vede costurile. Calculeaza ciorna trimisa (corpurile si camera estimarii, cu materialele proiectului) cu `extra: []` si `ajustari: {}` puse de server, pentru oricine: nici liniile extra, nici montajul (pe ore sau procent), nici discountul proiectului sau din cerere nu intra. Fara punerea la loc a campurilor ascunse si fara fixarea lor (`restoreHiddenForNonViewer` / `pinForNonViewer` de la `/calculate`, care adaugau extra-urile si montajul pe ore ale proiectului salvat). Raspunsul are forma `/calculate` pentru acel membru; preturile de vanzare = `estimatePerMeterV2` al proprietarului din browser (test pe baza reala). Ruta de scriere: in doar citire 403 cu `readOnly` (`SUBSCRIPTION_INACTIVE` sau `PLAN_FEATURE_REQUIRED`), deci nu exista un raspuns `usedSavedDraft` (fereastra l-ar trata oricum ca eroare).
 - Ciorna salvata cu doua corpuri cu acelasi id (date vechi) se citeste cu id-uri unice (`uniqueCabinetIds` din `packages/shared`: `k1`, `k1~2`, determinist), deci citirea nu scrie nimic, iar doi membri care deschid acelasi proiect vad aceleasi id-uri; ciorna se rescrie doar la urmatoarea editare. Listele de corpuri ale camerei care tin id-ul vechi (`cornisaMembri`, `ledMembri`) primesc si id-ul nou, deci cornisa si banda LED acopera aceleasi corpuri si pretul ramane acelasi; taierea la 64 de caractere nu rupe un caracter din doua unitati UTF-16 (un emoji), pe care baza de date l-ar refuza (runda 3).
 - CORS expune `Retry-After` (`common/http/cors-options.ts`): browserul poate respecta un 429 venit de pe alta origine.
 
 #### Limitele spatiului de lucru (OR-4, `quoting-throttle.ts`)
-Rutele chemate des de spatiul de lucru au limita pe **membru** (cheia = utilizatorul, dupa autentificare), pe minut, separat pe fiecare ruta. Interfata ramane sub ele:
+Rutele chemate des de spatiul de lucru au limita pe **membru** (cheia = utilizatorul, dupa autentificare), pe minut, separat pe fiecare ruta; exceptie: `/calculate` si `/estimate` impart acelasi contor (`QUOTING_PRICING_BUCKET`), altfel estimarea ar dubla calculele pe minut. Interfata ramane sub ele:
 
 | ruta | limita pe membru / minut | ce trimite interfata |
 |---|---|---|
-| `POST /quoting/projects/:id/calculate`, `POST /quoting/projects/:id/versions` | 20 | cel mult 15 calcule in orice 60 s, cel putin 3 s intre porniri, bugetul comun tuturor filelor |
+| `POST /quoting/projects/:id/calculate` si `POST /quoting/projects/:id/estimate` (un singur contor) | 20 impreuna | cel mult 15 calcule in orice 60 s, cel putin 3 s intre porniri, bugetul comun tuturor filelor si estimarii |
+| `POST /quoting/projects/:id/versions` | 20 | inghetarea la cerere |
 | `PUT /quoting/projects/:id` (ciorna) | 60 | salvarea automata la 1,5 s dupa ultima editare: cel mult ~40 pe minut |
 | `GET /quoting/access` | 30 | o citire pe minut pe fila, plus la revenirea in fereastra |
 | `GET /quoting/projects/:id` | 30 | la deschidere, la revenirea in fereastra, dupa un conflict |
@@ -570,13 +578,16 @@ Textele (RO + EN): spatii de nume noi `Quoting`, `QuotingCatalog`, `QuotingRules
 #### Spatiul de lucru (OR-4)
 - `/quoting`: proiectele firmei + „Proiect nou”; `NONE` → ce include planul; doar citire → banner. Erorile de incarcare si de creare se arata pe cod (`Quoting.apiErrors`), nu cu un mesaj generic.
 - `/quoting/[projectId]`:
-  - Bara de sus, pe un singur rand si la 1366 px: starea salvarii, calea pretului (browser / server / asteptare cu secunde ramase), totalurile (inclusiv orele, pentru toti membrii), „Ajustări”, „Exportă” (la esec: mesaj cu motivul); sub 1440 px cele doua butoane sunt doar iconite, cu eticheta la trecerea mouse-ului.
+  - Bara de sus, pe un singur rand la orice latime de PC: starea salvarii, calea pretului (browser / server / asteptare cu secunde ramase), totalurile (inclusiv orele, pentru toti membrii), „Ajustări”, „Prezentare”, „Exportă” (la esec: mesaj cu motivul); sub 1440 px butoanele „Ajustări”, „Prezentare” si „Exportă” sunt doar iconite, cu eticheta la trecerea mouse-ului.
+    - Cand nu incape totul (etapa 2a, R8): butoanele nu cedeaza niciodata loc — „Exportă” e singura actiune si in doar citire. Intai se scurteaza titlul proiectului (pana la 5rem; intreg la trecerea mouse-ului), apoi totalurile se ascund de la cel mai putin important: produsele, discountul, montajul, orele. Totalul cu TVA ramane mereu.
+    - Produsele, discountul si montajul se vad si in modul de prezentare; montajul si in „Ajustări”.
+    - Masurat in browser (Chrome, GTX 1070) la 960–1440 px, ca proprietar si in doar citire, RO si EN, cu sume de 7 cifre si cel mai lung text de asteptare: exportul in ecran, fara derulare orizontala, bara de 32 px. Cu marcajul de dinainte (HEAD `55fe9d0`, emulat in aceeasi pagina: totalurile toate pe rand, fara butonul „Prezentare”) si aceleasi date, exportul iesea din ecran de la 1280 px in jos in EN si de la 1150 px in jos in RO.
   - Bannerul doar citire, conflictul de salvare si celelalte anunturi stau deasupra listei, in coloana ei, ca panoul sa pastreze toata inaltimea.
   - Lista corpurilor + panoul lateral, pe toata inaltimea ferestrei, fara `max-w-6xl` (nu incape panoul la 1366 px).
   - Panoul: zona derulata (desenul, filele, campurile) si, fix dedesubt, rezumatul: pretul, orele, avertizarile corpului si „ce intra” (buton, accesibil de la tastatura).
-  - Avertizarile corpului in rezumat: numarul lor mereu la vedere; cele care schimba pretul (ceva NU a fost inclus, s-a calculat cu 0, s-a folosit alt material / alta balama) primele, marcate; prima intreaga, restul dupa „+N” (buton). Desenul ramane de cel putin 110 px la 1366 × 650; doar cu lista de avertizari deschisa (la cererea omului) se strange, ca sa ramana campurile la vedere. Ca sa incapa, campurile si filele panoului sunt mai joase decat cele din lista (28 px, filele 36 px).
-  - Desenul urmeaza ciorna, nu ultimul pret. Cat pretul asteapta (calcul in zbor, 429, calcul renuntat, fara retea): la schimbarea tipului sau a numarului de usi / sertare / polite desenul vechi nu se mai arata, desenul asteapta pretul („Se calculează desenul…”); orice alta schimbare a corpului (cotele, deschiderea, sticla, inaltimea usilor, fronturile, materialele) pastreaza desenul calculat, scalat la cote si marcat „Desen aproximativ” (runda 3). Numele si cantitatea nu schimba desenul.
-  - Pretul si orele calculate pentru o ciorna mai veche decat cea afisata (aceleasi asteptari) nu stau langa valorile noi ca pret curent: pe rand si in panou se estompeaza, cu „se recalculează…” (in panou pe randul etichetei, ca rezumatul sa nu creasca la 1366 × 650; pe rand pentru cititorul de ecran si la trecerea mouse-ului), ca randul de final. Marcajul apare dupa 300 ms, ca pretul calculat in browser (120 ms) sa nu clipeasca la fiecare editare (runda 3).
+  - Avertizarile corpului in rezumat: numarul lor mereu la vedere; cele care schimba pretul (ceva NU a fost inclus, s-a calculat cu 0, s-a folosit alt material / alta balama) primele, marcate; prima intreaga, restul dupa „+N” (buton). Desenul ramane de cel putin 110 px la 1366 × 650; doar cu lista de avertizari deschisa (la cererea omului) se strange, ca sa ramana campurile la vedere. Ca sa incapa, campurile si filele panoului sunt mai joase decat cele din lista (28 px, filele 36 px). Materialul neales (al corpului, al fronturilor, blatul) se spune simplu, „Materialul fronturilor nu e ales — s-a calculat cu materialul corpului”, nu ca un articol „(nesetat)” lipsa din catalog; textul motorului (si paritatea) raman neschimbate (runda 1 a etapei 2a). Textul simplu e in romana, ca toate avertizarile motorului, si il vede si cine foloseste interfata in engleza (runda 2 a corectat descrierea; traducerea avertizarilor motorului e alta lucrare).
+  - Desenul urmeaza ciorna, nu ultimul pret. Cat pretul asteapta (calcul in zbor, 429, calcul renuntat, fara retea): la schimbarea tipului sau a numarului de usi / sertare / polite desenul vechi nu se mai arata, desenul asteapta pretul („Se calculează desenul…”); orice alta schimbare a corpului (cotele, deschiderea, sticla, inaltimea usilor, fronturile, materialele) pastreaza desenul calculat, scalat la cote si marcat „Desen aproximativ” (runda 3). Numele si cantitatea nu schimba desenul. Pe calea din browser (etapa 2a, punctul 1) desenul exact de dinainte ramane 300 ms (pretul vine in ~120 ms) si abia apoi trece pe „Se calculează desenul…” / „Desen aproximativ”, ca sa nu clipeasca la fiecare editare; pe calea prin server marcajul apare imediat, ca inainte. Din runda 1 asteptarea e a spatiului de lucru: nu reporneste cand panoul se redeschide pe alt corp sau dupa prezentare; reporneste la fiecare editare (o rafala de editari nu mai clipeste), dar cel mult 1,2 s de la prima; copia proaspata (Dublează, Ctrl+Enter), inca fara pret, se deseneaza din corpul din care s-a facut cat tine asteptarea.
+  - Pretul si orele calculate pentru o ciorna mai veche decat cea afisata (aceleasi asteptari) nu stau langa valorile noi ca pret curent: pe rand si in panou se estompeaza, cu „se recalculează…” (in panou pe randul etichetei, ca rezumatul sa nu creasca la 1366 × 650; pe rand pentru cititorul de ecran si la trecerea mouse-ului), ca randul de final. Marcajul apare dupa 300 ms, ca pretul calculat in browser (120 ms) sa nu clipeasca la fiecare editare (runda 3). Din etapa 2a la fel si totalurile din bara de sus (produse, discount, montaj, ore, total cu TVA), suma fiecarei grupe din lista si totalul montajului din „Ajustări” (punctul 0). Runda 1: o grupa aparuta cat pretul e vechi (corpul trecut in alta zona) se estompeaza si ea abia dupa 300 ms; „Ce intră” si avertizarile din rezumatul panoului se estompeaza ca pretul, iar lista „Ce intră” spune „se recalculează…”.
   - Avertizarile proiectului (preturi vechi, curs EUR) stau o data, intr-o banda deasupra listei, nu pe fiecare rand. Preturile vechi: cine poate edita catalogul vede „Verifică catalogul”; ceilalti sunt trimisi la proprietar sau manager.
   - Randul: marginea stanga colorata dupa categoria frontului (PAL / MDF / Sticla), eticheta categoriei, mostra de culoare doar daca materialul are culoare in catalog; numele corpului e un buton (Enter / Space deschide panoul).
   - In modul doar citire toate campurile (lista si panou) sunt dezactivate, si de la tastatura, cu acelasi aspect.
@@ -596,14 +607,53 @@ Textele (RO + EN): spatii de nume noi `Quoting`, `QuotingCatalog`, `QuotingRules
   - o revenire in proiect (sau o montare din nou) reia ciorna nesalvata, nu o inlocuieste cu cea de pe server; o citire esuata sau mai veche (revizie mai mica) nu inlocuieste ciorna; daca citirea esueaza fara ciorna, apare eroarea cu „Reîncearcă”, nu un ecran gol;
   - un esec arata motivul; o eroare trecatoare (retea, 5xx, 429) se reia singura, cu pauza crescatoare; un 400 (si celelalte raspunsuri care nu se schimba la reincercare) asteapta butonul „Reîncearcă” sau urmatoarea editare;
   - `409 QUOTING_DRAFT_CONFLICT` opreste salvarea si cere reincarcarea; o reincarcare care nu reuseste lasa conflictul (nu se incarca o versiune veche din cache) si spune de ce;
-  - un 403 cu `readOnly` (abonamentul a expirat in timpul lucrului) reincarca accesul: apare bannerul doar citire, iar modificarile nesalvate raman in fila, marcate „nesalvate”; linkul de reinnoire se deschide in alta fila; cand accesul se citeste din nou `FULL` (cel tarziu la 60 s; la revenirea in fereastra, daca ultima citire are peste 30 s), salvarea porneste singura in proiectul deschis. Un proiect parasit cat era doar citire isi salveaza modificarile abia cand e redeschis in aceeasi fila (bannerul spune „ține proiectul deschis”; de reparat in CP2, vezi Probleme cunoscute); pana atunci inchiderea filei intreaba, iar deconectarea le numara in confirmare. Un PUT in zbor cand accesul trece pe doar citire nu mai e urmat de alt PUT: starea ramane doar citire (runda 3);
-  - un 404 (proiect sters de alt membru) opreste salvarea fara reincercari; daca proiectul dispare cat e deschis (o recitire primeste 404), spatiul de lucru arata „nu exista / fara acces” in locul listei, deci nu se mai editeaza in tacere intr-o salvare oprita; proiectul iese din salvarile pastrate la iesirea din pagina (runda 3).
+  - un 403 cu `readOnly` (abonamentul a expirat in timpul lucrului) reincarca accesul: apare bannerul doar citire, iar modificarile nesalvate raman in fila, marcate „nesalvate”; linkul de reinnoire se deschide in alta fila (din runda 2, pe orice pagina Ofertare — lista sau orice proiect — cat fila are editari pastrate ale oricarui proiect); cand accesul se citeste din nou `FULL` (cel tarziu la 60 s; la revenirea in fereastra, daca ultima citire are peste 30 s), salvarea porneste singura in proiectul deschis, iar din etapa 2a si intr-un proiect parasit cat era doar citire, cat fila ramane pe o pagina Ofertare (cea care citeste accesul); pana atunci inchiderea filei intreaba, iar deconectarea le numara in confirmare (vezi „Probleme cunoscute dupa OR-4, punctul 1”, 1). Un PUT in zbor cand accesul trece pe doar citire nu mai e urmat de alt PUT: starea ramane doar citire (runda 3);
+  - un 404 cu `QUOTING_PROJECT_NOT_FOUND` (proiect sters de alt membru) opreste salvarea fara reincercari; orice alt 404 (membrul scos din firma si readaugat, infrastructura) e, din etapa 2a, o eroare obisnuita: editarile raman de salvat, „Reîncearcă” trimite din nou (vezi „Probleme cunoscute dupa OR-4, punctul 1”, 6); daca proiectul dispare cat e deschis (o recitire primeste 404), spatiul de lucru arata „nu exista / fara acces” in locul listei, deci nu se mai editeaza in tacere intr-o salvare oprita; proiectul iese din salvarile pastrate la iesirea din pagina (runda 3).
 - Deconectarea: intai se trimite ce e nesalvat in ofertare (cel mult ~2 s); daca tot ramane ceva, se cere confirmarea, cu cate proiecte si corpuri s-ar pierde, iar „Anulează” pastreaza sesiunea.
-- Sesiunea altui membru (runda 3, R3-2): o ciorna nu pleaca sub sesiunea altui membru decat cel care a facut editarea (exceptia ramasa: o fereastra de cateva milisecunde, vezi „Probleme cunoscute dupa OR-4, punctul 1”, punctul 5). Fiecare salvare (si calcul programat) are proprietarul ei; sesiunea browserului, comuna filelor, e cheia `mm_local_owner` (login o scrie, deconectarea o sterge; o fila cu sesiune refacuta o scrie la deschiderea spatiului de lucru, daca lipseste).
+- Sesiunea altui membru (runda 3, R3-2): o ciorna nu pleaca sub sesiunea altui membru decat cel care a facut editarea (exceptia ramasa: fereastra dintre raspunsul la login si scrierea cheii de catre fila care se conecteaza, vezi „Probleme cunoscute dupa OR-4, punctul 1”, punctul 5; reincercarea dupa refresh din `api()` intreaba si ea cheia, din etapa 2a). Fiecare salvare (si calcul programat) are proprietarul ei; sesiunea browserului, comuna filelor, e cheia `mm_local_owner` (login o scrie, deconectarea o sterge; o fila cu sesiune refacuta o scrie la deschiderea spatiului de lucru, daca lipseste).
   - O deconectare din alta fila (cheia stearsa) sau conectarea altui membru in alta fila (cheia rescrisa): fila aceasta uita, FARA sa trimita, salvarile si calculele membrului de dinainte — editarile lui nesalvate de aici se pierd, nu se poate intreba din alta fila — si duce omul la login.
   - Inainte de fiecare salvare sau calcul cheia se reciteste (evenimentul altei file vine dupa scriere); inchiderea filei, confirmarea la deconectare si reluarea dupa reinnoire vad doar salvarile membrului de acum.
   - Expirarea sesiunii fara deconectare nu sterge nimic: dupa reconectarea aceluiasi membru salvarea continua (la urmatoarea editare sau cu „Reîncearcă”); conectarea altui membru, in orice fila, le uita.
 - Angajatul fara `QUOTING_COSTS_VIEW` vede orele de manopera pe corp si in total, niciodata leii manoperei (D-OR-18).
+
+#### Ce se pastreaza din aplicatia veche (OR-4 etapa 2a, livrabilul 3)
+Portat din codul aplicatiei vechi (`rapid.js`, `app.js`), pe ciorna v3. Fiecare actiune de mai jos e o singura editare a ciornei (o salvare, un calcul).
+- **Seria de latimi** (`lib/quoting/series-templates.ts`, `quick-add.tsx`): campul de langa „Adaugă” primeste „600 600 800”, „3x600” sau „2×450 800 900” (intre latimi: spatiu, virgula, punct si virgula sau plus) si adauga corpurile tipului ales, in camera corpului deschis cand e de tipul potrivit (runda 1; la fel „Adaugă”), altfel in prima camera a tipului, altfel intr-o camera noua a tipului (runda 2, vezi „Camera corpului nou” mai jos), cu latimea din serie si restul din tipul corpului.
+  - Limitele vechi: latimea intre 100 si 3.000 mm, cel mult 40 de corpuri intr-o serie. Enter adauga; Esc goleste campul.
+  - O eroare (text care nu e latime, latime sau multiplicator in afara limitelor, serie prea lunga, ciorna plina) se arata sub camp, pe cod si in limba paginii; nu se adauga nimic, iar textul ramane de corectat.
+  - Ciorna are cel mult 1.000 de corpuri si 50 de camere (schema); seria, sablonul, estimarea si dublarea se opresc inainte, cu motivul.
+- **Sabloanele de camera** (meniul „Șabloane”): lista firmei se citeste la deschiderea meniului (`GET /quoting/templates`); un sablon se adauga ca o camera noua, cu id-uri noi pentru camera si corpuri.
+  - Corpurile iau materialele proiectului (ca in aplicatia veche); un tip necunoscut devine corp personalizat; optiunile care nu sunt ale tipului sau au valori necunoscute se scot; legaturile cornisei si ale LED-ului se refac pe id-urile noi.
+  - Crearea si editarea sabloanelor e pagina din livrabilul 5; pana atunci sabloanele vin prin API.
+  - Runda 1: tipul camerei din sablon ramane si cand nu e in lista (ca in aplicatia veche; lipsa lui se completeaza din corpuri, apoi „bucatarie”); un id de corp repetat in sablon pastreaza fiecare copie in lista cornisei / LED-ului; numele taiate la 120 de caractere nu rup un caracter (emoji) in doua.
+  - Runda 1: optiunile camerei sablonului (cornisa, bandoul LED, blatul pe placa intreaga) se vad pe randul meniului, inainte de adaugare; Comutatoarele optiunilor unei camere vin cu pagina sabloanelor (livrabilul 5).
+  - **Camerele golite (runda 2, `r1-remove-prunes-any-emptied-room`).** O camera iese singura din ciorna doar cand a creat-o un sablon sau o estimare pe metru si a ramas exact cum a pus-o acolo, iar ultimul ei corp pleaca: sters (din panou sau in bloc) sau mutat in alta camera (selectul „Cameră” din panou, sau o editare in bloc a camerei). O singura functie face asta pe toate drumurile (`pruneEmptiedRooms` in `workspace-model.ts`).
+    - Semnul: `applyTemplate` pune pe camera campul `origine` = `{ sursa: 'sablon' | 'estimare', nume?, optiuni }`, cu numele si optiunile simple (da/nu, numere, texte) pe care le-a pus. Schema ciornei pastreaza campul (camera e `passthrough`), serverul il salveaza si il intoarce neschimbat, si pentru angajat (test de integrare).
+    - „Neschimbata”: acelasi nume, aceleasi optiuni simple, fara `zoneMaterials` / `roleOverrides` / `frontMaterials`. Listele de corpuri ale cornisei si LED-ului nu conteaza (se golesc singure cand corpurile pleaca). In 2a nicio parte a interfetei nu schimba o camera; regula verifica totusi, pentru clientii API si pentru pagina din livrabilul 5.
+    - Ramane, si goala, orice alta camera: cu nume sau setari puse de om, importata dintr-o oferta veche (fara semn), creata odata cu primul ei corp (fara nume si fara optiuni) sau schimbata dupa sablon. Camerele deja goale nu se ating.
+    - O camera goala pastrata nu apare in prezentare (acolo sunt doar camerele cu corpuri) si ramane in selectul „Cameră” din panou (fila „Avansat”). Daca are cornisa sau bandoul LED bifate, motorul lasa la proiect avertizarea „Cornișa e bifată, dar camera nu are corpuri superioare…” pana cand primeste un corp suspendat; in 2a interfata nu are un buton care scoate o camera.
+  - **Camera corpului nou (runda 2).** Un corp cu tip de camera (de ex. orice „buc_*”) nu intra niciodata intr-o camera de alt tip: intra in camera corpului deschis cand aceasta il primeste (acelasi tip sau un tip din afara listei, de ex. „general” dintr-un sablon), altfel in prima camera a tipului lui, altfel intr-o camera noua a tipului, fara nume. Prima camera a proiectului ramane doar pentru corpurile fara tip de camera (panouri, corpuri personalizate). Cu toate cele 50 de camere ocupate si fara camera a tipului, „Adaugă” e oprit (cu motivul in titlu), iar seria spune „Proiectul are deja 50 de camere, cât se poate salva.”, ca sablonul si estimarea.
+- **Estimarea pe metru** (butonul „Pe metru”, `per-meter.tsx`, `lib/quoting/per-meter-estimate.ts`): tipul camerei si lungimea in metri (virgula sau punct) → totalul cu TVA, produsele, TVA-ul, pretul pe metru (fara si cu TVA), orele, metrii construiti fata de cei ceruti; cine vede costurile vede si costul si raportul pret / materiale fata de tinta.
+  - Pretul vine din acelasi motor ca ciorna (§10.4), cu materialele proiectului. Cine vede costurile calculeaza in browser (fara apel); ceilalti prin `POST /quoting/projects/:id/estimate` (runda 1; ruta de scriere) cu ciorna estimarii, in bugetul lor de calcule (acelasi contor pe server ca `/calculate`), fara cost in raspuns. Serverul calculeaza doar corpurile estimarii: liniile extra si montajul proiectului nu intra, pentru nimeni. In 2a cererea mergea la `/calculate`, care le punea la loc din ciorna salvata pentru cine nu vede costurile, deci estimarea angajatului iesea mai mare decat a proprietarului.
+  - Pauza scurta a bugetului (de ex. cele 3 s dupa calculul ciornei) se asteapta singura, cu „Se calculează…”, cel mult 15 s; o asteptare mai lunga sau un 429 se spun, cu secundele. Schimbarea intrarii sau orice inchidere a ferestrei (Esc, fundalul, „Închide”, dupa „Adaugă în proiect”, iesirea din proiect) opreste calculul in asteptare (nu consuma bugetul); fereastra redeschisa e goala.
+  - In doar citire nu se calculeaza: butonul „Pe metru” e oprit, iar daca abonamentul expira cu fereastra deschisa rezultatul se sterge si fereastra spune ca estimarea nu e disponibila in doar citire (la fel la refuzul serverului).
+  - Avertizarile repetate de motor pe fiecare corp nu se repeta in estimare: preturile vechi ale corpurilor ei stau intr-o singura linie (cu pragul firmei; si cele ale articolelor pe care proiectul nu le foloseste, deci nu apar deasupra listei). Cursul EUR lipsa apare o singura data pentru cine vede costurile; celorlalti serverul nu-l trimite (textul se termina in „0 lei”, deci e scos ca suma), iar in practica nu apare (cursul are o valoare implicita, `DEFAULT_EUR_RON_RATE`) — runda 2 a corectat aceasta fraza.
+  - Runda 2: si cine nu vede costurile primeste in estimare avertizarile corpurilor (materialul neales, un pret lipsa, un blat prea lung), o data fiecare, ca pe drumul local; serverul le trimite deja fara sume (`cabinets[].warnings`).
+  - „Adaugă în proiect” (sau Ctrl+Enter) pune compozitia ca o camera noua, cu id-uri noi; pretul ei in proiect e cel din estimare.
+- **Modul de prezentare** (butonul „Prezentare”, `presentation.tsx`, `lib/quoting/presentation.ts`): ecranul pentru client, in locul spatiului de lucru: titlul proiectului, numele clientului si data; pe fiecare camera corpurile cu cotele, cantitatea si pretul de vanzare, subtotalul camerei; corpurile fara camera la sfarsit; „alte elemente”; totalurile (produse, discount, montaj, transport, TVA, total cu TVA — randurile zero lipsesc).
+  - Fara contactul clientului, ore, cost, avertizari sau materiale. Cat pretul asteapta, sumele se estompeaza cu „se recalculează…”, ca in spatiul de lucru. Runda 1: cantitatea e a ciornei (un pret calculat pe alta cantitate se arata „…” pana vine cel nou); un calcul esuat se spune neutru („Prețul nu s-a putut actualiza.”, fara motivul tehnic) cu „Recalculează”; iesirea din proiect inchide prezentarea (proiectul redeschis porneste in spatiul de lucru).
+  - Esc sau „Ieși din prezentare” revine; focusul trece pe butonul de iesire la intrare si inapoi pe „Prezentare” la iesire.
+- **Scurtaturile:**
+  - Enter: aplica campul (ca inainte), adauga seria, calculeaza estimarea.
+  - Ctrl+Enter (Cmd+Enter pe Mac) in panou: aplica valoarea scrisa, dubleaza corpul deschis si deschide copia cu latimea selectata, gata de scris („adauga si inca unul” din configuratorul vechi). In doar citire sau cu ciorna plina nu face nimic (butonul de dublare e oprit, cu motivul). Un text refuzat in camp (in afara limitelor) opreste si dublarea: campul ramane marcat, cu motivul. Runda 1: tasta tinuta apasata face o singura copie; copia se deschide pe fila principala (cu latimea), si cand Ctrl+Enter vine din fila Poziție sau Avansat.
+  - Esc, in ordine: in prezentare → iesire; intr-o fereastra (dialog, meniu) → o inchide; intr-un camp cu text schimbat → anuleaza textul; in panou → focusul pe randul corpului din lista; altfel → goleste selectia.
+- **Numele tipurilor de corpuri** in limba paginii (`Quoting.cabinetTypes`, RO = registrul motorului, EN tradus), in lista, panou si prezentare; un tip fara cheie se arata cu numele din registru.
+- **Abateri fata de aplicatia veche** (voite):
+  - seria nu are „capete” (corpurile de capat se pun din panou sau in bloc) si nu scrie nume in ciorna (lista arata numele tipului in limba paginii; aplicatia veche scria „<tip> <latime>” in romana);
+  - estimarea nu preia suprascrierea optiunilor camerei (`opt.optiuniCamera`): camera primeste optiunile compozitiei (§10.4);
+  - prezentarea nu are numele, logo-ul si sloganul firmei: datele firmei nu sunt in raspunsul proiectului; antetul firmei vine cu documentele (livrabilul 4);
+  - Ctrl+Enter dubleaza corpul deschis (nu deschide un configurator gol); Shift+Enter nu e scurtatura;
+  - corpul 1.001 nu se mai poate dubla: inainte copia se facea si salvarea era respinsa de schema.
 
 ---
 
@@ -1150,6 +1200,196 @@ Datele migrate pastreaza valorile de azi.
   - Fotografia contine preturile de cost si adaosurile reale ale unei firme, iar depozitul e public.
   - Propunerea: o fotografie **anonimizata** (preturi inmultite cu un factor), cu valorile de aur regenerate din motorul vechi inghetat. Dovada de paritate ramane aceeasi: ambele motoare ruleaza pe aceeasi fotografie.
 
+### 10.4 Estimarea pe metru (v2, OR-4 etapa 2a)
+
+Estimarea „la telefon” a aplicatiei vechi (cati lei costa N metri liniari dintr-un tip de camera), mutata pe motorul v2 ca
+functie pura in `@marketplace/pricing`. Serverul o reia in OR-8 (tip de camera + metri). Din etapa 2a, runda 1, estimarea celui care nu vede costurile trece deja prin server, dar altfel: `POST /quoting/projects/:id/estimate` (§5.1) primeste ciorna compusa in browser (`composePerMeter`) si o calculeaza ca orice ciorna, fara extra si ajustari; aceleasi cifre ca `estimatePerMeterV2`, verificat pe baza reala. Interfata (spatiul de lucru, §5.2 „Ce se pastreaza din aplicatia veche”) o foloseste din etapa 2a. `estimatePerMeter` (motorul vechi) ramane neschimbat,
+ca oracol.
+
+Doua functii:
+
+- `composePerMeter(roomType, metres)` — doar compozitia (corpurile), fara catalog si fara pret;
+- `estimatePerMeterV2(roomType, metres, catalog, options)` — compozitia plus pretul ofertei cu o singura camera.
+
+#### Intrari
+
+| Camp | Ce primeste |
+|---|---|
+| `roomType` | o cheie din `PER_METER_ROOM_TYPES`: `bucatarie`, `dormitor`, `dressing`, `living`, `hol`, `baie`, `birou`. Interfata traduce cheia; tabelul nu are nume afisate. |
+| `metres` | un numar finit intre `PER_METER_MIN_METRES` = 0,6 si `PER_METER_MAX_METRES` = 30, cu capete incluse. Un text (de ex. `"3"`), `null`, `NaN` sau infinit sunt refuzate. |
+| `catalog` | catalogul motorului, ca la `priceOfferV2`. |
+| `options` | `PricingOptionsV2`, ca la `priceOfferV2`. `today` e obligatoriu. Setul de retete vine din `options.recipeSet` sau din `options.resolved`; fara ele se foloseste `v1`, implicitul fatadei. |
+
+Intrarea e stricta. v2 nu mai are trei comportamente ale estimarii vechi: primele doua sunt trecute ca defecte in docs/20 (OR-8), al treilea s-a gasit la port:
+
+- un tip de camera necunoscut devenea bucatarie;
+- o lungime lipsa devenea 3 m;
+- o lungime sub 0,6 m era ridicata, fara niciun semn, la 0,6 m.
+
+Corpurile compozitiei nu au materiale: nu au `palId`, `palFrontId` sau `blatId`. Materialul se alege pe lantul obisnuit al
+motorului, in aceasta ordine:
+
+1. corpul;
+2. zona camerei;
+3. `options.projectMaterials`;
+4. implicitul firmei pe rol (`roleDefaults` din `options.resolved`).
+
+Daca nu se da nimic, motorul calculeaza cu prima placa si primul blat activ si adauga avertizarile „Materialul … (nesetat)”.
+Apelantul trimite deci materialele proiectului (sau catalogul rezolvat al firmei).
+
+#### Compozitiile (`PER_METER_COMPOSITIONS`)
+
+Tabelul e acelasi cu `COMPOZITII` din aplicatia veche: aceleasi module, latimi, ponderi si maxime. Un test il compara cu
+copia veche. Tabelul e inghetat (`Object.freeze`).
+
+| Camera | Module (tip, latime mm, pondere, maxim bucati) | Optiunile camerei |
+|---|---|---|
+| bucatarie | `buc_baza` 600 · 0,75; `buc_sertare` 600 · 0,25; `buc_suspendat` 600 · 1 | `cornisa: false`, `bandouLed: false` |
+| dormitor | `dor_dulap` 1000 · 1 | — |
+| dressing | `dre_modul_polite` 600 · 0,5; `dre_modul_bara` 1000 · 0,35; `dre_modul_sertare` 600 · 0,15 | — |
+| living | `liv_comoda_tv` 1600 · 0,45 · max 1; `liv_biblioteca` 900 · 0,55 | — |
+| hol | `hol_dulap` 600 · 0,7; `hol_pantofar` 800 · 0,3 | — |
+| baie | `bai_masca` 600 · 0,7; `bai_coloana` 350 · 0,3 | — |
+| birou | `bir_birou` 1400 · 0,45 · max 1; `bir_corp_sertare` 400 · 0,2 · max 2; `bir_etajera` 800 · 0,35 | — |
+
+#### Cum se construieste compozitia
+
+1. **Randurile.** Modulele se impart pe randuri. Un modul cu `rand` merge pe acel rand. Altfel, un tip `superior` merge sus
+   (`upper`), iar restul jos (`lower`). Randurile se pastreaza in ordinea primei aparitii. Fiecare rand acopera singur toata
+   lungimea: la bucatarie, suspendatele stau deasupra bazei.
+2. **Distribuirea pe rand.** `distributeModules(modules, lengthMm, tol = 0.08)` e portul exact al lui `distribuieModule`,
+   verificat pe toata grila 0,6–12 m si pe 400 de seturi generate. Regulile:
+   - Se adauga mereu modulul cel mai ramas in urma fata de ponderea lui. Un modul intra doar daca randul nu trece de
+     lungime cu mai mult de 8 %. Un modul cu `maxBuc` nu trece de el.
+   - Modulul principal (ponderea cea mai mare) exista mereu. Cand nu incape la latimea lui standard, se face la lungimea
+     ceruta.
+   - Un rest neacoperit de cel putin 200 mm devine un corp la masura din modulul principal.
+   - **Abaterea voita (etapa 2a, runda 1; doar in compunerea estimarii, `fillRespectsMax`):** cand modulul principal e deja la
+     `maxBuc`, restul nu mai devine inca un principal la masura. In aplicatia veche biroul primea al doilea birou (400 mm la
+     4,2 m, 5–16,6 m de la 12 m in sus). Restul se umple cu modulul fara maxim cu ponderea cea mai mare, la latimea lui
+     standard, plus un rest la masura; un rest sub 200 mm intra in ultimul corp. Lungimea construita ramane cea veche.
+     Azi atinge doar biroul (82 de lungimi din grila 0,6–12 m, pretul lor e altul); `distributeModules` fara optiune ramane
+     portul exact.
+3. **Corpurile.** Fiecare corp e facut de `newCabinetFromType(tip, id, cameraId)`, ca `newCabinet` din spatiul de lucru
+   (`corpNouDinTip` din aplicatia veche): cotele tipului, bucatile implicite (`usi`, `sertare`, `polite`, `bara`,
+   `inaltimeUsi`), `latime2` cand tipul o are, `cantitate: 1` si optiunile `DEFAULT_OPTIONS` peste care vin implicitele
+   tipului. Corpul nu are materiale si nici nume. Un tip necunoscut da `TypeError`; nu se mai cade pe „custom”.
+4. **Id-urile.** Corpurile primesc `est1`, `est2` … in ordine, iar camera primeste id-ul `PER_METER_ROOM_ID` = `estimate`.
+   Id-urile sunt ale unui singur apel. Cine insereaza estimarea intr-o ciorna existenta le redenumeste. `uniqueCabinetIds`
+   rezolva doar corpurile duble; o camera cu un id deja folosit da `DUPLICATE_ROOM_ID`.
+
+#### Iesiri
+
+`composePerMeter` intoarce:
+
+```ts
+| { ok: false; error: 'UNKNOWN_ROOM_TYPE' | 'INVALID_LENGTH' }
+| {
+    ok: true;
+    roomType: PerMeterRoomType;
+    requestedMetres: number;                  // lungimea ceruta, neschimbata
+    builtMetres: number;                      // randul cel mai lung, in metri (precizie de 1 mm)
+    rows: { lower: number; upper: number };   // metrii construiti pe fiecare rand
+    room: { id: 'estimate'; tip: PerMeterRoomType; optiuni: Record<string, unknown> };
+    cabinets: EstimateCabinet[];              // est1, est2 …
+    warnings: PerMeterWarning[];
+  }
+```
+
+`estimatePerMeterV2` intoarce refuzul `{ ok: false, … }` neschimbat, fara sa atinga motorul. Pentru o intrare valida
+intoarce compozitia de mai sus, plus:
+
+```ts
+totals: { products: number; net: number; vat: number; final: number; hours: number };
+perMetre: { net: number; final: number };
+engineWarnings: string[];
+costs: { cost: number; materialsRatio: number; targetRatio: number; warnings: string[] };
+```
+
+- **Pretul.** Se calculeaza exact ca ciorna din spatiul de lucru (`priceDraftLocal`). Intai `cutListV2`, din care se iau
+  placile din nesting pe material (`nestedSheets`). Apoi `priceOfferV2` cu `{ ...options, nestedSheets }`, `ajustari: {}`
+  si `extra: []`. Fara ajustari, `net` e egal cu `products`.
+- **`totals`.** `products` si `net` sunt rotunjite la ban. `vat`, `final` si `hours` vin asa cum le da motorul.
+- **`perMetre`.** Lei pe metru CONSTRUIT, rotunjiti la leu, ca in aplicatia veche (`net / builtMetres`,
+  `final / builtMetres`). Daca nu s-a construit nimic, se imparte la metrii ceruti.
+- **`engineWarnings`.** Avertizarile camerei si ale corpurilor, fiecare text o singura data, neschimbate (texte in romana
+  ale motorului). Estimarea veche le dadea doar pe ale camerei. Acum apar si cele ale corpurilor. Exemplu: dormitorul la
+  4,2 m are un dulap de rest de 200 mm care pastreaza cele doua usi ale tipului, deci primeste avertizarea „Usi inguste”.
+- **Erorile motorului.** Un `PricingInputError` (de ex. `TODAY_REQUIRED`, `NO_SHEET_MATERIAL`, `TOO_MANY_PIECES`) nu e
+  prins aici: trece la apelant.
+
+#### Coduri
+
+| Cod | Fel | Cand |
+|---|---|---|
+| `UNKNOWN_ROOM_TYPE` | eroare (`ok: false`) | tipul de camera nu e in `PER_METER_ROOM_TYPES`. Include `constructor`, `__proto__` si orice valoare care nu e text. Se verifica inaintea lungimii. |
+| `INVALID_LENGTH` | eroare (`ok: false`) | lungimea nu e un numar finit intre 0,6 si 30 m, sau compozitia ar trece de `PER_METER_MAX_CABINETS`. |
+| `COVERAGE_DIFFERS` | avertizare `{ code, builtMetres, requestedMetres }` | \|construit − cerut\| / cerut > 8 % (`PER_METER_COVERAGE_TOLERANCE`). Corpurile au latimi fixe, iar pretul e pentru lungimea construita. |
+| `NO_MODULES` | avertizare `{ code }` | compozitia nu are niciun modul cu latime si pondere. Cu tabelul de azi nu se poate intampla. |
+
+Erorile nu sunt `PricingInputError`: lista acelor coduri cere o mapare in backend, verificata de un test, si nu s-a
+schimbat. In OR-8, backendul traduce `ok: false` in raspunsul lui (de ex. 400 `VALIDATION_ERROR`). Avertizarile sunt
+coduri; textul il scrie interfata.
+
+#### Intervalul de lungime si plafoanele
+
+- **Intervalul de lungime.** Intre 0,6 m (minimul aplicatiei vechi) si 30 m. Estimarea e pentru telefon, nu un proiect.
+- **Ce inseamna 30 m.** Bucataria, compozitia cea mai densa, are atunci 102 corpuri (cate doua randuri de 30,6 m) si 996
+  piese la nesting. Limita nesting-ului e `MAX_NESTED_PIECES` = 5.000. Pretul se calculeaza in sub 0,2 s.
+- **`PER_METER_MAX_CABINETS` = 200.** E o plasa de siguranta pentru o compozitie schimbata. Ciorna accepta cel mult 1.000
+  de corpuri. Cu tabelul de azi plafonul nu se atinge.
+- **Latimea corpurilor.** Toate latimile raman in schema ciornei (> 0 si ≤ 20.000 mm). Un test verifica asta pe toata
+  grila si la 30 m.
+
+#### Ce e date de cost
+
+Sub-obiectul `costs` contine doar date de cost:
+
+- `cost`: costul de productie in lei, adica materiale, feronerie si manopera;
+- `materialsRatio`: pretul produselor impartit la costul materialelor;
+- `targetRatio`: tinta acestui raport, dupa fronturile PAL / MDF;
+- `warnings`: avertizarile ofertei, care compara netul cu costul si contin sume.
+
+Pentru un membru fara `QUOTING_COSTS_VIEW`:
+
+1. Se scoate intreg `costs`.
+2. Din `engineWarnings` se scot textele cu sume. Unele avertizari ale corpurilor contin „… s-a calculat cu 0 lei”. Se aplica
+   aceeasi regula ca `salesOfferView` (`CU_BANI`) si `quoting-workspace.view.ts` (`WITH_MONEY`).
+3. `products`, `net`, `vat`, `final` si `perMetre` raman. Sunt preturi de vanzare, nu costuri.
+4. Orele sunt vizibile dupa D-OR-18, dar nu sub cheia `hours`. Testele backendului (`quoting-workspace.view.spec.ts`,
+   `quoting-workspace.integration.spec.ts`, `quoting.integration.spec.ts`) interzic cheile `hours`, `ore` si `cost.*` in
+   raspunsurile angajatului. Raspunsul OR-8 pentru acesti membri muta deci `totals.hours` in `workHours`, ca spatiul de lucru.
+   Pachetul pastreaza `totals.hours`, ca totalurile celui care vede costurile.
+
+#### Paritate cu estimarea veche
+
+Conditii: `recipeSet: 'v1'` si aceleasi materiale ca fabrica veche, adica prima placa si primul blat din catalog, date prin
+`projectMaterials`.
+
+Rezultat: v2 reproduce la ban `net`, `final`, produsele, orele, pretul pe metru, costul si tinta raportului. S-a verificat:
+
+- pentru bucatarie la 3 m si 4,2 m (plus 1,19 m si 7,77 m);
+- pentru celelalte camere la 1,19 m, 3 m si 4,2 m;
+- pe catalogul de baza si pe varianta cu taxare pe placi intregi.
+
+Raportul materialelor iese egal pana la 1e-9.
+
+Corpurile compozitiei sunt identice ca tip si latime, in ordine, pe toata grila 0,6–12 m, pentru toate camerele.
+`COVERAGE_DIFFERS` apare exact unde estimarea veche scria „Compozitia acopera … ml din … ml”.
+
+Diferente voite fata de estimarea veche:
+
+- intrarea e stricta;
+- avertizarile sunt coduri;
+- corpurile nu mai au nume si materiale;
+- `builtMetres` are precizie de 1 mm, nu e rotunjit la doua zecimale (pretul pe metru se imparte, ca inainte, la valoarea
+  nerotunjita);
+- avertizarile corpurilor apar in `engineWarnings`;
+- avertizarile ofertei (netul fata de cost) stau in `costs.warnings`, nu langa celelalte;
+- suprascrierea optiunilor camerei (`opt.optiuniCamera` din estimarea veche) nu s-a preluat: camera primeste doar optiunile
+  compozitiei;
+- lista de debitare se face mereu, ca la ciorna; nesting-ul conteaza doar la taxarea pe placi intregi.
+
 ---
 
 ## 11. Invariantele atinse (`docs/02`)
@@ -1228,26 +1468,49 @@ Ramase dupa rundele 3, 4 si 5 ale review-ului (2026-12-11), documentate, nerepar
    - Scenariu: un membru a facut 20 de versiuni intr-un minut; o reincercare a ultimei, cu acelasi `Idempotency-Key`, primeste 429 in loc de raspunsul salvat (limita ruleaza inaintea interceptorului de idempotenta). Dupa minut, aceeasi reincercare primeste raspunsul salvat.
    - Reparatia, daca devine o problema: o reincercare cu o cheie deja folosita nu se numara (verificarea cheii inaintea limitei).
 
-### Probleme cunoscute dupa OR-4, punctul 1 (de reparat in CP2)
-Gasite la revizia punctului 1 (runda 3), lasate pentru punctul 2.
-1. **Editarile tinute ale unui proiect parasit in doar citire nu se salveaza singure dupa reinnoire** (`held-edits-closed-project-not-resumed-on-full`).
-   - Scenariu: abonamentul expira in timpul lucrului, bannerul spune ca modificarile sunt pastrate; omul revine la lista proiectelor (sau deschide alt proiect) in aceeasi fila si reinnoieste. Citirea `FULL` reia salvarile (`resumeAllSavers`), dar instanta proiectului parasit tine `readOnlyByAccess` (pus de efectul `setReadOnly` cat proiectul era deschis; efectul nu are curatare), deci `resume()` iese devreme. Modificarile se salveaza abia la redeschiderea proiectului in aceeasi fila; pana atunci inchiderea filei intreaba, iar deconectarea le numara in confirmare.
-   - Runda 3 a corectat doar textele (bannerul: „ține proiectul deschis”, docs, CHANGELOG, comentariile din `draft-saver.ts` / `saver-registry.ts`).
-   - Reparatia: `resume()` ignora si sterge `readOnlyByAccess` cand instanta nu are componenta montata (sau curatarea efectului sterge doar marcajul, nu si starea); NU `setReadOnly(false)` la iesire (ar trimite PUT-uri cu abonamentul inca expirat). Test in registru cu `setReadOnly(true)` inainte de `resumeAllSavers()`.
-2. **Materialul plintei din `fronts[]` se sterge la schimbarea frontului** (`plinth-fronts-entry-cleared-contradicts-keep-rule`).
-   - Scenariu: regula spune ca plinta si cornisa isi pastreaza materialul la schimbarea frontului; `clearFrontOverrides` pastreaza `frontMaterials.PLINTH`, dar sterge `materialId` din toate intrarile `fronts[]`, oricare le-ar fi felul. O ciorna venita prin API sau sablon cu `fronts: [{ kind: 'PLINTH', materialId }]` (cu regula firmei „plinta din front” in alte camere) isi pierde plinta speciala si se pretuieste cu frontul nou. Interfata nu scrie astfel de intrari.
-   - Reparatia: `clearFrontOverrides` lasa neatinse intrarile `fronts[]` cu felul `PLINTH` / `CORNICE`; test cu `fronts: [{ kind: 'PLINTH', materialId }]`.
-3. **Randul listei arata prima avertizare a motorului, nu pe cea sortata** (`list-row-first-warning-unsorted`).
-   - Scenariu: un sfat de geometrie (ex. „Uși late de 696 mm…”) pus de motor inaintea unei avertizari care schimba pretul (ex. blatul nesetat, „s-a calculat cu …”): randul arata sfatul si „+1”; doar panoul corpului deschis le sorteaza (`sortWarnings`).
-   - Reparatia: randul foloseste `sortWarnings` (si marcheaza avertizarea de pret ca panoul).
-4. **Bugetul de calcul pastrat cu momente din viitor dupa o corectura a ceasului** (`persisted-budget-future-timestamps-survive-reload`).
-   - Scenariu: cu ceasul PC-ului inainte (ex. 15 minute), apelurile `/calculate` se scriu in `mm-quoting-calc:<utilizator>` cu momente din viitor; dupa corectura ceasului, si dupa reincarcarea filei, bugetul le pastreaza (nu are limita de sus), iar pretul de pe server asteapta pana la ~15 minute („preț nou în ~900 s”). Iese doar la deconectare sau asteptand.
-   - Reparatia: la incarcare se arunca momentele de dupa acum (cu o toleranta de cateva secunde) si `blockedUntil` se taie la cel mult acum + 120 s; la fel, optional, in `prune` / `nextAt`.
-5. **Sesiunea altui membru (R3-2) — ce ramane dupa runda 3.**
-   - O fereastra de cateva milisecunde: la o conectare peste o sesiune expirata (nu deconectata), cookie-ul noului membru exista inainte ca fila care se conecteaza sa scrie cheia de proprietar; o salvare care porneste exact atunci in alta fila pleaca sub noul membru. O inchide doar o verificare pe server (ex. antetul cu membrul asteptat la PUT / calcul, respins daca difera).
+### Probleme cunoscute dupa OR-4, punctul 1
+Gasite la revizia punctului 1 (runda 3). Etapa 2a a punctului 2 a reparat 1–4 si o parte din 5; ce ramane e scris la 5.
+1. **Reparat in 2a: editarile tinute ale unui proiect parasit in doar citire se salveaza dupa reinnoire** (`held-edits-closed-project-not-resumed-on-full`).
+   - Era: instanta proiectului parasit tinea marcajul paginii (`readOnlyByAccess`), iar `resume()` iesea devreme; editarile plecau abia la redeschiderea proiectului.
+   - Acum: `resume()` sterge marcajul paginii cand instanta nu are nicio componenta abonata (proiectul nu mai e deschis) si reia salvarea; cu proiectul deschis, iesirea din doar citire ramane a paginii (`setReadOnly(false)`). Nimic nu pleaca cat accesul se citeste doar citire: reluarea vine doar dintr-o citire `FULL` a `/quoting/access` (pe paginile Ofertare: la 60 s si la revenirea in fila).
+   - Bannerul („Modificările tale nesalvate sunt păstrate”) spune acum: se salveaza singure dupa reactivare cat fila ramane in Ofertare, si cu proiectul parasit; se pierd la inchiderea filei, la deconectare sau cand altcineva se conecteaza in acest browser. Runda 1: si reinnoirea din lista de proiecte se deschide in alta fila cat sunt editari pastrate, deci plata cu cardul nu paraseste fila. Runda 2: la fel din spatiul de lucru al altui proiect (fara editari ale lui, dar cu ale unui proiect parasit), pe orice pagina Ofertare.
+   - Teste: `saver-registry.test.ts` (proiect deschis → nimic; parasit → salvarea pleaca), `quoting-ui.test.tsx` (textul RO si EN).
+2. **Reparat in 2a: materialul plintei si al cornisei din `fronts[]` ramane la schimbarea frontului** (`plinth-fronts-entry-cleared-contradicts-keep-rule`). `clearFrontOverrides` lasa neatinse intrarile `fronts[]` cu felul `PLINTH` / `CORNICE` (ca `frontMaterials.PLINTH` / `CORNICE`). Test: `workspace-model.test.ts`.
+3. **Reparat in 2a: randul listei arata intai avertizarea care schimba pretul** (`list-row-first-warning-unsorted`). Randul foloseste `sortWarnings` (ca panoul); cand prima avertizare schimba pretul, randul e rosu, are `data-price` si, pentru cititorul de ecran, „Schimbă prețul:” in fata. Test: `quoting-ui.test.tsx`.
+4. **Reparat in 2a: bugetul de calcul nu mai pastreaza momente din viitor** (`persisted-budget-future-timestamps-survive-reload`).
+   - La incarcare si la fiecare `nextAt` (deci si cu fila deschisa), pornirile de dupa acum + 5 s (`CLOCK_SKEW_TOLERANCE_MS`) se arunca, iar asteptarea dupa 429 se taie la cel mult acum + 120 s (`MAX_BLOCK_MS`).
+   - Taiata, nu stearsa: limitele de pe server au fereastra de un minut, deci un `Retry-After` corect nu e atins; un refuz neasteptat mai lung lasa cel mult o cerere la 120 s.
+   - Teste: `calculate-scheduler.test.ts` (ceasul cu 15 minute inainte, apoi corectat: cu reincarcare si cu fila deschisa).
+   - Runda 1 (`scheduler-retryat-clock-back`): si pauza unei reincercari dupa o eroare trecatoare (retea, 5xx) se taie la `RETRY_MAX_MS` (30 s) cand ceasul e dat inapoi in timpul ei; inainte calculul statea pe loc cat saltul ceasului. Test: `calculate-scheduler.test.ts`.
+5. **Sesiunea altui membru (R3-2) — ce ramane dupa 2a.**
+   - **Reparat in 2a:** reincercarea dupa refresh din `api()`. La un 401, `api()` reimprospata sesiunea si retrimitea cererea; cookie-urile sunt ale browserului, deci daca intre timp se conectase alt membru (in alta fila), ciorna pleca sub el. Fereastra nu era de milisecunde: tinea cat cererea in zbor plus refresh-ul. Acum `api()` are un al treilea argument optional, `{ beforeRetry }`; salvarea si calculul ofertarii trimit `() => quotingOwnerActive(membru)`, iar daca cheia spune alt membru cererea nu se retrimite (eroarea e 401-ul primei incercari, instantele membrului vechi se uita ca la orice schimbare de membru). Teste: `api.test.ts`, `use-quoting.test.tsx`.
+   - **Ramane:** fereastra dintre sosirea raspunsului la login (cookie-ul noului membru e deja pus) si scrierea cheii `mm_local_owner` de catre fila care se conecteaza, in `onSuccess` al `useLogin` (dupa citirea corpului raspunsului). O salvare care porneste exact atunci, in alta fila, pleaca sub noul membru. O inchide doar o verificare pe server (ex. antetul cu membrul asteptat la PUT / calcul, respins daca difera): tine de munca pe autentificare, nu de spatiul de lucru.
    - Presupunerea pe care sta verificarea: doar `POST /auth/login` (din `useLogin`, care scrie cheia) da sesiunea unui alt membru; `change-password` si `refresh` reinnoiesc sesiunea aceluiasi membru. Un drum nou de conectare (ex. invitatie, SSO) trebuie sa scrie cheia ca `useLogin`; altfel fila cu cheia veche ar refuza salvarile membrului nou (si l-ar trimite la login).
    - Expirarea sesiunii fara deconectare nu uita salvarile membrului (se reiau dupa reconectarea lui; conectarea altui membru le uita) — spre deosebire de deconectare, care le uita.
    - Fara `localStorage` (storage blocat) verificarea nu se poate face si nu opreste nimic.
+6. **Reparat in 2a: o salvare refuzata cu un 404 care trece nu mai ramane blocata** (`gone-saver-never-recovers-after-transient-404`, revizia rundei 3).
+   - Era: orice 404 la salvare facea instanta „pierduta” (fara trimitere, fara „Reîncearcă”, fara intrebare la inchiderea filei), iar doar o reincarcare a paginii o scotea. Un 404 care trece: membrul scos din firma si readaugat (garda firmei raspunde `NOT_FOUND`), sau un 404 al infrastructurii (fara corp JSON).
+   - Acum doar `QUOTING_PROJECT_NOT_FOUND` (proiectul sters; nu exista restaurare) face instanta pierduta, la salvare si la iesirea din proiect. Orice alt 404 e o eroare obisnuita fara reincercare singura: editarile raman de salvat (inchiderea filei si deconectarea intreaba), iar „Reîncearcă” sau urmatoarea editare trimite din nou cu revizia stiuta (alt membru intre timp → 409, conflictul obisnuit).
+   - Teste: `use-quoting.test.tsx` (PUT cu 404 `NOT_FOUND`, apoi citirea reuseste: editarea tinuta si una noua se salveaza; iesirea dupa alt 404 nu uita instanta).
+
+### Probleme cunoscute dupa OR-4, bucata 2a
+Gasite la revizia independenta a rundei 2 de reparatii a bucatii 2a (2026-12-12), confirmate de verificatori sceptici, toate mici. Nicio problema medie sau grava nu a ramas. Raman pentru bucatile urmatoare (2b–2d).
+1. **Corpul nou ocoleste camera „general”** (`r2-typed-add-skips-general-room`, din runda 2).
+   - Scenariu: o oferta veche importata are doar camera implicita a aplicatiei vechi, `{ tip: 'general', nume: 'General' }` (importul copiaza camerele neschimbate). Fara un corp deschis in ea, „Adaugă” sau o serie de bucatarie face o camera noua `bucatarie`, fara nume, in loc sa foloseasca „General”. Inainte de runda 2 corpul intra in prima camera.
+   - Reparatia propusa: in `roomForNewCabinet` (`workspace-model.ts`), cand nu exista nicio camera a tipului, prima camera cu tip din afara listei (aceeasi regula ca `roomAccepts`), inainte de a crea una noua; test pe o ciorna importata cu doar „General”.
+2. **Listele de corpuri ale cornisei si LED-ului nu se golesc singure** (`r2-docs19-kept-room-member-list-claims`, documente).
+   - Mai sus (sabloanele, „Camerele golite (runda 2)”) si comentariile din `workspace-model.ts` (`disposableRoom`) si `series-templates.test.ts` spun ca listele `cornisaMembri` / `ledMembri` „se golesc singure cand corpurile pleaca”. Nu e asa: id-urile corpurilor sterse raman in liste, iar corpurile suspendate noi nu se adauga. O cornisa limitata la o lista acopera in continuare doar corpurile din lista.
+   - Pentru o camera pastrata cu lista, avertizarea „Cornișa e bifată, dar camera nu are corpuri superioare…” dispare doar cand revine un corp suspendat din lista sau cand lista e scoasa, nu la orice corp suspendat nou.
+   - Regula de stergere a camerelor nu e atinsa (o camera stearsa nu mai are corpuri). De corectat textele; o curatare a listelor la stergerea corpurilor ar fi o schimbare de comportament separata.
+3. **„Ce intră” se deschide estompat o clipa** (`r2-contents-popover-dims-instantly-on-open`, dinainte de runda 2).
+   - Scenariu (proprietar, calcul in browser): scrie o dimensiune si apasa direct pe „Ce intră”, fara Enter. Pretul e vechi cateva zeci de milisecunde, iar fereastra se deschide estompata, cu „se recalculează…”, apoi revine. Panoul nu mai clipeste (regula de 300 ms din runda 1), dar fereastra deschisa atunci nu are tranzitia.
+   - Reparatia propusa: aceeasi regula bazata pe timp ca la panou (estompat doar dupa ce pretul e vechi de 300 ms), nu doar o intarziere CSS.
+4. **Eroarea veche reapare cand editarea e anulata** (`r2-error-reshown-when-reverting-to-failed-draft`, dinainte de runda 2).
+   - Scenariu (drumul serverului): calculul ciornei A esueaza (de ex. 400); utilizatorul editeaza (B), apoi anuleaza editarea si revine la A. Cat cererea noua pentru A asteapta, se arata din nou eroarea veche si „Recalculează”, desi o cerere e deja pe drum. Dispare la raspuns.
+   - Reparatia propusa: eroarea se uita cand pleaca o cerere pentru alta ciorna decat ultima ceruta (`use-quoting.ts`, efectul serverului).
+5. **Amanate cu motiv de rundele 1–2** (raportul rundei 1, §2):
+   - butoanele pentru optiunile unei camere si scoaterea unei camere goale din interfata vin cu pagina sabloanelor / camerelor (livrabilul 5, bucata 2c); pana atunci o camera goala pastrata ramane in ciorna;
+   - desenul imediat al unui corp nou din corpul sursa acopera doar copia (Dublează, Ctrl+Enter); corpurile puse de serie, sablon sau estimare asteapta pretul, ca orice corp nou.
 
 ---
 

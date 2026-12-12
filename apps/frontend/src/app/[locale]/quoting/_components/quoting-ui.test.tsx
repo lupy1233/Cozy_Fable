@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,9 +12,11 @@ import { addCabinet, type DraftCabinet } from '@/lib/quoting/workspace-model';
 import type { WorkspaceCabinetView } from '@/lib/quoting/types';
 import { NumField } from './fields';
 import { MaterialTag } from './material-tag';
-import { PricingNotice, ProjectWarnings, loadErrorFallback } from './notices';
-import { SidePanel } from './side-panel';
+import { HeldEditsNotice, PricingNotice, ProjectWarnings, loadErrorFallback } from './notices';
+import en from '../../../../messages/en.json';
+import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag } from './side-panel';
 import { CabinetList } from './cabinet-list';
+import { TotalsBar } from './totals-bar';
 
 vi.mock('@/i18n/routing', () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
@@ -414,10 +416,11 @@ describe('runda 3 — pretul in asteptare (R3-7b)', () => {
       />,
     );
 
-  it('panoul: pretul vechi estompat, cu „se recalculează…” pe acelasi rand; orele la fel; pretul curent fara marcaj', () => {
+  it('panoul: pretul vechi estompat, cu „se recalculează…” pe acelasi rand; orele la fel; pretul curent fara marcaj', async () => {
     const stale = panel(false);
     expect(screen.getByTestId('panel-price').getAttribute('data-stale')).toBe('true');
-    expect(screen.getByTestId('panel-price').className).toMatch(/opacity-40/);
+    // runda 2 2a: deschis cu pretul vechi, estomparea vine dupa DRAWING_WAIT_MS (fara clipire la un calcul scurt)
+    await waitFor(() => expect(screen.getByTestId('panel-price').className).toMatch(/opacity-40/));
     expect(screen.getByTestId('panel-price-stale').textContent).toBe('se recalculează…');
     expect(screen.getByTestId('panel-hours-row').getAttribute('data-stale')).toBe('true');
     stale.unmount();
@@ -445,6 +448,358 @@ describe('runda 3 — pretul in asteptare (R3-7b)', () => {
   });
 });
 
+// etapa 2a, punctul 0: aceeasi regula si pe sume — suma grupei, totalurile din bara de sus si totalul montajului din
+// „Ajustări” calculate pentru o ciorna mai veche se estompeaza (niciun pret salvat aratat ca actual langa editari)
+describe('etapa 2a — totalurile cat pretul asteapta (punctul 0)', () => {
+  const d = addCabinet({ camere: [], corpuri: [], extra: [], ajustari: {} } as unknown as QuotingDraft, 'buc_baza');
+  const cabinet = d.draft.corpuri[0] as DraftCabinet;
+  const view = {
+    cabinetId: cabinet.id,
+    quantity: 1,
+    zone: 'base',
+    carcass: null,
+    front: null,
+    layout: null,
+    warnings: [],
+    workHours: 2,
+    sale: 942,
+    contents: { pieces: [], hardware: [], consumables: [] },
+  } as unknown as WorkspaceCabinetView;
+  const totals = { products: 942, discount: 50, installation: 120, transport: 0, vat: 192.28, final: 1204.28, hours: 2 } as never;
+
+  it('runda 1 2a (new-zone-group-subtotal-dims-instantly): o grupa aparuta cat pretul e vechi se estompeaza abia dupa 300 ms', () => {
+    vi.useFakeTimers();
+    try {
+      const props = (draft: QuotingDraft, views: Map<string, WorkspaceCabinetView>, pricingCurrent: boolean) => ({
+        draft,
+        views,
+        catalog: new Map(),
+        catalogItems: [],
+        viewCosts: false,
+        readOnly: false,
+        onPatch: vi.fn(),
+        onBulk: vi.fn(),
+        onRemove: vi.fn(),
+        onAdd: vi.fn(),
+        productsTotal: 942,
+        pricingCurrent,
+      });
+      const r = ui(<CabinetList {...props(d.draft, new Map([[cabinet.id, view]]), true)} />);
+      // corpul trece intr-o zona fara corpuri (sus): grupa noua, inca cu pretul vechi
+      const wall = { ...d.draft, corpuri: [{ ...cabinet, tip: 'buc_suspendat' }] } as QuotingDraft;
+      r.rerender(<CabinetList {...props(wall, new Map([[cabinet.id, { ...view, zone: 'wall' } as WorkspaceCabinetView]]), false)} />);
+      const sub = () => screen.getByTestId('group-subtotal');
+      expect(sub().closest('[data-group]')?.getAttribute('data-group')).toBe('wall');
+      expect(sub().getAttribute('data-stale')).toBe('true');
+      expect(sub().className).not.toMatch(/opacity-40/);
+      act(() => void vi.advanceTimersByTime(350));
+      expect(sub().className).toMatch(/opacity-40/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('suma grupei: estompata, cu „se recalculează…” pentru cititorul de ecran; curenta fara marcaj', () => {
+    const list = (pricingCurrent: boolean) =>
+      ui(
+        <CabinetList
+          draft={d.draft}
+          views={new Map([[cabinet.id, view]])}
+          catalog={new Map()}
+          catalogItems={[]}
+          viewCosts={false}
+          readOnly={false}
+          onPatch={vi.fn()}
+          onBulk={vi.fn()}
+          onRemove={vi.fn()}
+          onAdd={vi.fn()}
+          productsTotal={942}
+          pricingCurrent={pricingCurrent}
+        />,
+      );
+    const stale = list(false);
+    const sub = screen.getByTestId('group-subtotal');
+    expect(sub.getAttribute('data-stale')).toBe('true');
+    expect(sub.className).toMatch(/opacity-40/);
+    expect(sub.className).toMatch(/(^|\s)relative(\s|$)/);
+    expect(sub.querySelector('.sr-only')?.textContent).toContain('se recalculează…');
+    stale.unmount();
+    list(true);
+    expect(screen.getByTestId('group-subtotal').getAttribute('data-stale')).toBeNull();
+    expect(screen.getByTestId('group-subtotal').textContent).not.toContain('recalculează');
+  });
+
+  it('bara de sus: produsele, discountul, montajul, orele si totalul estompate; curente fara marcaj', () => {
+    const stale = ui(<TotalsBar totals={totals} workHours={2} current={false} />);
+    for (const id of ['total-products', 'total-discount', 'total-installation', 'total-hours', 'total-final']) {
+      const el = screen.getByTestId(id);
+      expect(el.getAttribute('data-stale'), id).toBe('true');
+      expect(el.className, id).toMatch(/opacity-40/);
+      expect(el.getAttribute('title'), id).toBe('se recalculează…');
+    }
+    expect(screen.getByTestId('total-final').querySelector('.sr-only')?.textContent).toContain('se recalculează…');
+    stale.unmount();
+    ui(<TotalsBar totals={totals} workHours={2} current />);
+    for (const id of ['total-products', 'total-discount', 'total-installation', 'total-hours', 'total-final']) expect(screen.getByTestId(id).getAttribute('data-stale'), id).toBeNull();
+  });
+
+  it('„Ajustări”: totalul montajului estompat cat pretul asteapta', () => {
+    const draft = { camere: [], corpuri: [], extra: [], ajustari: {} } as unknown as QuotingDraft;
+    const { rerender } = ui(<AdjustmentsButton draft={draft} viewCosts readOnly={false} installTotal={120} installStale onChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('adjustments-open'));
+    expect(screen.getByTestId('install-total').getAttribute('data-stale')).toBe('true');
+    expect(screen.getByTestId('install-total').className).toMatch(/opacity-40/);
+    rerender(<AdjustmentsButton draft={draft} viewCosts readOnly={false} installTotal={120} onChange={vi.fn()} />);
+    expect(screen.getByTestId('install-total').getAttribute('data-stale')).toBeNull();
+  });
+});
+
+// etapa 2a, punctul 1 (local-path-drawing-flicker-on-count-option-edit): pe calea locala (proprietar / manager) pretul
+// vine in ~120 ms; desenul exact ramane cat asteptarea e scurta si se schimba doar daca trece de 300 ms. Calea prin
+// server (angajatul) ramane ca in runda 3: desenul urmeaza imediat ciorna
+describe('etapa 2a — desenul cat calculul local e in zbor (punctul 1)', () => {
+  const layout = {
+    width: 650,
+    height: 720,
+    base: 100,
+    depth: 560,
+    approximate: false,
+    panels: [
+      { role: 'SIDE', name: 'L', component: null, kind: 'corp', materialId: null, x: -316.5, y: 460, z: 0, w: 18, h: 720, d: 560, normal: 'x', hinge: null },
+      { role: 'DOOR', name: 'U', component: 'DOOR', kind: 'front', materialId: null, x: 0, y: 460, z: 290, w: 646, h: 716, d: 18, normal: 'z', hinge: 'LEFT' },
+    ],
+  };
+  const priced = { id: 'a', tip: 'buc_baza', latime: 650, inaltime: 720, adancime: 560, usi: 1, sertare: 0, polite: 1, optiuni: {} } as DraftCabinet;
+  const view = { cabinetId: 'a', quantity: 1, zone: 'base', carcass: null, front: null, layout, warnings: [], workHours: 2, sale: 942, contents: { pieces: [], hardware: [], consumables: [] } } as unknown as WorkspaceCabinetView;
+  const draft = { camere: [], corpuri: [priced], extra: [], ajustari: {} } as unknown as QuotingDraft;
+  const panel = (cabinet: DraftCabinet, localPricing: boolean) =>
+    ui(
+      <SidePanel
+        cabinet={cabinet}
+        pricedCabinet={priced}
+        draft={draft}
+        view={view}
+        catalog={new Map()}
+        catalogItems={[]}
+        viewCosts
+        readOnly={false}
+        pricingPending
+        pricingCurrent={false}
+        localPricing={localPricing}
+        onPatch={vi.fn()}
+        onDuplicate={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+  const svg = () => screen.queryByTestId('front-drawing-empty') === null && !!document.querySelector('[data-testid="side-panel"] svg');
+
+  it('usile 1 → 2 pe calea locala: la 100 ms desenul exact e tot acolo; dupa 300 ms fara pret, „Se calculează desenul…”', () => {
+    vi.useFakeTimers();
+    try {
+      panel({ ...priced, usi: 2 }, true);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(svg()).toBe(true);
+      expect(screen.queryByText('Desen aproximativ')).toBeNull();
+      act(() => void vi.advanceTimersByTime(250));
+      expect(screen.getByTestId('front-drawing-empty').textContent).toBe('Se calculează desenul…');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('deschiderea schimbata pe calea locala: fara „Desen aproximativ” in primele 300 ms, apoi marcat', () => {
+    vi.useFakeTimers();
+    try {
+      panel({ ...priced, optiuni: { deschidere: 'push' } }, true);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(svg()).toBe(true);
+      expect(screen.queryByText('Desen aproximativ')).toBeNull();
+      act(() => void vi.advanceTimersByTime(250));
+      expect(screen.getByText('Desen aproximativ')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('calea prin server: neschimbata — usile 1 → 2 arata imediat „Se calculează desenul…”', () => {
+    panel({ ...priced, usi: 2 }, false);
+    expect(screen.getByTestId('front-drawing-empty').textContent).toBe('Se calculează desenul…');
+  });
+
+  it('runda 1 2a (drawing-placeholder-blink-on-rapid-edits): editarile dese repornesc asteptarea, dar cel mult DRAWING_WAIT_MAX_MS', () => {
+    vi.useFakeTimers();
+    try {
+      const { result, rerender } = renderHook(({ k }) => useDelayedFlag(true, DRAWING_WAIT_MS, k, DRAWING_WAIT_MAX_MS), { initialProps: { k: 0 } });
+      for (let i = 1; i <= 5; i++) {
+        act(() => void vi.advanceTimersByTime(200));
+        rerender({ k: i });
+        expect(result.current, `editarea ${i}`).toBe(false);
+      }
+      act(() => void vi.advanceTimersByTime(250));
+      expect(result.current).toBe(true);
+      // odata trecuta, o editare noua nu o mai ascunde
+      rerender({ k: 6 });
+      expect(result.current).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('runda 1 2a (new-cabinet-drawing-placeholder-on-ctrl-enter): copia fara pret se deseneaza din sursa cat tine asteptarea', () => {
+    const copy = { ...priced, id: 'b' };
+    const one = (waited: boolean) =>
+      ui(
+        <SidePanel
+          cabinet={copy}
+          pricedCabinet={undefined}
+          draft={draft}
+          view={undefined}
+          catalog={new Map()}
+          catalogItems={[]}
+          viewCosts
+          readOnly={false}
+          pricingPending
+          pricingCurrent={false}
+          localPricing
+          drawingWaitedLong={waited}
+          sourceLayout={layout}
+          onPatch={vi.fn()}
+          onDuplicate={vi.fn()}
+          onRemove={vi.fn()}
+        />,
+      );
+    const r = one(false);
+    expect(svg()).toBe(true);
+    r.unmount();
+    one(true);
+    expect(screen.getByTestId('front-drawing-empty').textContent).toBe('Se calculează desenul…');
+  });
+
+  it('runda 2 2a (panel-contents-warnings-dim-instantly-on-mount): deschis cu pretul vechi, „ce intră”, avertizarile si pretul se estompeaza dupa 300 ms; vazute curente, imediat', async () => {
+    const withWarn = { ...view, warnings: ['Avertizare veche'], contents: { pieces: [{ name: 'Lateral', count: 2, length: 720, width: 560 }], hardware: [], consumables: [] } } as unknown as WorkspaceCabinetView;
+    const el = (current: boolean, path: 'local' | 'server') => (
+      <SidePanel
+        cabinet={priced}
+        pricedCabinet={priced}
+        draft={draft}
+        view={withWarn}
+        catalog={new Map()}
+        catalogItems={[]}
+        viewCosts={path === 'local'}
+        readOnly={false}
+        pricingPending={!current}
+        pricingCurrent={current}
+        localPricing={path === 'local'}
+        drawingWaitedLong={path === 'server' ? !current : undefined}
+        onPatch={vi.fn()}
+        onDuplicate={vi.fn()}
+        onRemove={vi.fn()}
+      />
+    );
+    const ids = ['panel-contents', 'panel-warnings', 'panel-price', 'panel-hours-row'];
+    for (const path of ['local', 'server'] as const) {
+      // montat cu pretul vechi (alt corp deschis in timpul calculului): marcat imediat, estompat abia dupa asteptare
+      const r = ui(el(false, path));
+      for (const id of ids) {
+        expect(screen.getByTestId(id).getAttribute('data-stale'), id).toBe('true');
+        expect(screen.getByTestId(id).className, `${path} ${id}`).not.toMatch(/opacity-40/);
+      }
+      await waitFor(() => expect(screen.getByTestId('panel-contents').className).toMatch(/opacity-40/));
+      for (const id of ids) expect(screen.getByTestId(id).className, `${path} ${id}`).toMatch(/opacity-40/);
+      r.unmount();
+      // vazut curent, apoi editat: estomparea (tranzitia cu intarziere) porneste imediat
+      const c = ui(el(true, path));
+      c.rerender(el(false, path));
+      for (const id of ids) expect(screen.getByTestId(id).className, `${path} ${id}`).toMatch(/opacity-40/);
+      c.unmount();
+    }
+  });
+
+  it('runda 1 2a (contents-popover-not-marked-stale): „Ce intră” si avertizarile corpului calculat se estompeaza; lista spune ca se recalculeaza', async () => {
+    const withWarn = { ...view, warnings: ['Avertizare veche'], contents: { pieces: [{ name: 'Lateral', count: 2, length: 720, width: 560 }], hardware: [], consumables: [] } } as unknown as WorkspaceCabinetView;
+    const render1 = (current: boolean) =>
+      ui(
+        <SidePanel
+          cabinet={priced}
+          pricedCabinet={priced}
+          draft={draft}
+          view={withWarn}
+          catalog={new Map()}
+          catalogItems={[]}
+          viewCosts
+          readOnly={false}
+          pricingPending={false}
+          pricingCurrent={current}
+          localPricing
+          onPatch={vi.fn()}
+          onDuplicate={vi.fn()}
+          onRemove={vi.fn()}
+        />,
+      );
+    const r = render1(false);
+    expect(screen.getByTestId('panel-contents').getAttribute('data-stale')).toBe('true');
+    expect(screen.getByTestId('panel-warnings').getAttribute('data-stale')).toBe('true');
+    await userEvent.click(screen.getByTestId('contents-open'));
+    expect(screen.getByTestId('contents-stale').textContent).toBe('se recalculează…');
+    expect(screen.getByTestId('contents-list').getAttribute('data-stale')).toBe('true');
+    r.unmount();
+    render1(true);
+    expect(screen.getByTestId('panel-contents').getAttribute('data-stale')).toBeNull();
+    await userEvent.click(screen.getByTestId('contents-open'));
+    expect(screen.queryByTestId('contents-stale')).toBeNull();
+  });
+});
+
+// etapa 2a, punctul 4 (held-body-promise-broken-by-other-login) si docs/19 punctul 1: editarile tinute se salveaza la
+// reactivare si cu proiectul parasit; se pierd si cand altcineva se conecteaza in acest browser (R3-2)
+describe('etapa 2a — mesajul editarilor tinute', () => {
+  it('RO: fara promisiunea „se salvează când îl redeschizi”; spune ca se pierd si la conectarea altcuiva', () => {
+    ui(<HeldEditsNotice />);
+    const text = screen.getByTestId('held-edits').textContent ?? '';
+    expect(text).toContain('altcineva se conectează în acest browser');
+    expect(text).toContain('chiar dacă între timp ai ieșit din proiect');
+    expect(text).not.toContain('când îl redeschizi');
+  });
+  it('EN: aceeasi promisiune', () => {
+    const body = (en as { Quoting: { save: { heldBody: string } } }).Quoting.save.heldBody;
+    expect(body).toContain('someone else logs in on this browser');
+    expect(body).toContain('even if you have left the project');
+    expect(body).not.toContain('when you reopen it');
+  });
+});
+
+// etapa 2a, docs/19 „Probleme cunoscute dupa OR-4, punctul 1”, 3 (list-row-first-warning-unsorted)
+describe('etapa 2a — avertizarea de pe rand', () => {
+  it('randul arata prima avertizarea care schimba pretul (sortata ca in panou), marcata ca atare', () => {
+    const d = addCabinet({ camere: [], corpuri: [], extra: [], ajustari: {} } as unknown as QuotingDraft, 'buc_baza');
+    const c = d.draft.corpuri[0] as DraftCabinet;
+    const advice = 'Uși late de 696 mm — peste 600 mm se recomandă două uși.';
+    const price = 'Corp prea îngust (150 mm) pentru 3 uși — ușile NU au fost incluse în preț.';
+    const v = { cabinetId: c.id, quantity: 1, zone: 'base', carcass: null, front: null, layout: null, warnings: [advice, price], workHours: 1, sale: 100, contents: { pieces: [], hardware: [], consumables: [] } } as unknown as WorkspaceCabinetView;
+    ui(
+      <CabinetList
+        draft={d.draft}
+        views={new Map([[c.id, v]])}
+        catalog={new Map()}
+        catalogItems={[]}
+        viewCosts={false}
+        readOnly={false}
+        onPatch={vi.fn()}
+        onBulk={vi.fn()}
+        onRemove={vi.fn()}
+        onAdd={vi.fn()}
+        productsTotal={100}
+        pricingCurrent
+      />,
+    );
+    const row = screen.getByTestId('row-warning');
+    expect(row.textContent).toContain(price);
+    expect(row.textContent).not.toContain(advice);
+    expect(row.getAttribute('data-price')).toBe('true');
+    expect(row.textContent).toContain('+1');
+  });
+});
+
 describe('runda 2 — mesajele spatiului de lucru', () => {
   it('preturi vechi, cine nu poate edita catalogul: trimis la proprietar / manager, nu „Verifică catalogul”', () => {
     ui(<ProjectWarnings warnings={[]} stale={[{ id: 'a', name: 'PAL alb', days: 200 }] as never} stalePriceDays={180} canEditCatalog={false} />);
@@ -469,5 +824,20 @@ describe('runda 2 — mesajele spatiului de lucru', () => {
     const project = loadErrorFallback(new ApiError('QUOTING_PROJECT_NOT_FOUND' as never, 404, 'x'), () => undefined, true);
     ui(<>{project}</>);
     expect(screen.getByTestId('project-not-found')).toBeInTheDocument();
+  });
+});
+
+// etapa 2a, R8 (masurat in browser la 960–1440 px, sume de 7 cifre, RO si EN): totalurile cedeaza loc, butoanele niciodata.
+// Randul de totaluri e de un singur rand vizibil, asezat de la dreapta in ordinea importantei: ce nu incape trece pe randul
+// ascuns, de la produse spre total. Masuratorile (latimi reale) sunt in raportul etapei; aici se pazeste regula din marcaj
+describe('R8 — bara de totaluri la latimi mici', () => {
+  it('un singur rand vizibil, in ordinea importantei: totalul cu TVA ultimul care dispare', () => {
+    const totals = { products: 1_037_452.01, discount: 10, afterDiscount: 1_037_442.01, installation: 543, transport: 0, net: 1_037_985.01, vat: 197_217.15, final: 1_235_202.16 };
+    ui(<TotalsBar totals={totals} workHours={21} current />);
+    const dl = screen.getByTestId('totals');
+    for (const cls of ['flex-row-reverse', 'flex-wrap', 'overflow-hidden', 'h-6', 'min-w-0']) expect(dl.className, cls).toContain(cls);
+    const order = [...dl.children].map((c) => c.querySelector('dd')?.getAttribute('data-testid'));
+    expect(order).toEqual(['total-final', 'total-hours', 'total-installation', 'total-discount', 'total-products']);
+    for (const c of dl.children) expect(c.className).toContain('shrink-0');
   });
 });

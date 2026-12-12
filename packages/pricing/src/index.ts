@@ -13,6 +13,7 @@ import * as debitareV2 from './v2/cut-list';
 import { resolveLegacyCatalog } from './v2/catalog-v1';
 import { installConflict, type InstallConfig, type Team } from './v2/labour';
 import { layoutFromResult, type CabinetLayout, type EngineCabinetResult } from './v2/layout';
+import { composePerMeter, perMeterEstimateFromTotals, perMeterOffer, type EstimatePerMeterV2Result, type PerMeterEngineTotals } from './v2/per-meter';
 import type { PricingRules, ResolvedCatalog } from './v2/types';
 import { PricingInputError } from './errors';
 
@@ -341,3 +342,27 @@ export {
 export type { RoleDefaultMismatch } from './v2/catalog-rows';
 export type { LegacyCatalogRows } from './v2/legacy-import';
 export { catalogRowsFromLegacy, itemRowFromLegacy, LEGACY_GLASS_ID, LEGACY_LISTS } from './v2/legacy-import';
+
+/* ============================ OR-4: estimarea pe metru liniar (v2) ============================ */
+export type {
+  PerMeterRow, PerMeterModule, PerMeterComposition, PerMeterRoomType, ModuleAllocation, EstimateCabinet, PerMeterErrorCode,
+  PerMeterFailure, PerMeterWarning, PerMeterRoom, PerMeterComposed, ComposePerMeterResult, PerMeterTotals, PerMeterCosts,
+  PerMeterEstimateV2, EstimatePerMeterV2Result, PerMeterStalePrice
+} from './v2/per-meter';
+export {
+  PER_METER_ROOM_TYPES, PER_METER_COMPOSITIONS, PER_METER_MIN_METRES, PER_METER_MAX_METRES, PER_METER_MAX_CABINETS,
+  PER_METER_COVERAGE_TOLERANCE, PER_METER_ROOM_ID, distributeModules, newCabinetFromType, composePerMeter
+} from './v2/per-meter';
+
+/** Estimarea pe metru liniar cu motorul v2: compozitia (composePerMeter), apoi pretul ofertei cu o camera exact ca ciorna
+ *  din spatiul de lucru (priceDraftLocal): lista de debitare pentru placile din nesting, apoi totalurile, fara ajustari si
+ *  fara extra. O intrare invalida intoarce { ok: false } neschimbat; erorile motorului (PricingInputError) trec mai departe. */
+export function estimatePerMeterV2(roomType: string, metres: number, catalog: Catalog, options: PricingOptionsV2): EstimatePerMeterV2Result {
+  const composed = composePerMeter(roomType, metres);
+  if (!composed.ok) return composed;
+  const cut = cutListV2(perMeterOffer(composed), catalog, options) as unknown as { peMaterial?: Record<string, { id: string; nesting?: { nrPlaci: number } | null }> };
+  const nestedSheets: Record<string, { nrPlaci: number }> = {};
+  for (const g of Object.values(cut.peMaterial ?? {})) if (g.nesting) nestedSheets[g.id] = { nrPlaci: g.nesting.nrPlaci };
+  const totals = priceOfferV2(perMeterOffer(composed), catalog, { ...options, nestedSheets });
+  return perMeterEstimateFromTotals(composed, totals as unknown as PerMeterEngineTotals);
+}

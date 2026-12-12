@@ -6,14 +6,18 @@ import { Link } from '@/i18n/routing';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { unsavedSummary } from '@/lib/quoting/saver-registry';
 import type { QuotingAccessDto } from '@/lib/quoting/types';
 
 // OR-4 (D-OR-12) — abonament expirat sau plan fara unealta: proiectele raman de citit si de exportat, editarea se opreste.
 // Cu editari pastrate (expirat in timpul lucrului), linkul se deschide in alta fila: fila aceasta tine editarile si le
-// salveaza singura dupa reactivare (held-edits-lost-on-banner-renew-path)
+// salveaza singura dupa reactivare (held-edits-lost-on-banner-renew-path). Pe orice pagina Ofertare (lista sau un proiect),
+// editarile pastrate ale ORICARUI proiect din fila conteaza: plata cu cardul ar parasi fila si s-ar pierde (runda 1 2a in
+// lista: heldbody-left-project-renew-same-tab; runda 2 2a in alt proiect: renew-from-other-project-workspace-same-tab)
 export function ReadOnlyBanner({ access, newTab = false }: { access: QuotingAccessDto; newTab?: boolean }) {
   const t = useTranslations('Quoting.access');
   const renew = access.readOnlyReason !== 'PLAN_WITHOUT_FEATURE';
+  const openNew = newTab || unsavedSummary().projects > 0;
   return (
     <Alert
       tone="amber"
@@ -21,7 +25,7 @@ export function ReadOnlyBanner({ access, newTab = false }: { access: QuotingAcce
       title={t(renew ? 'readOnlyExpiredTitle' : 'readOnlyPlanTitle')}
       action={
         <Button asChild size="sm" variant="outline">
-          <Link href="/marketplace/wallet#subscription" {...(newTab ? { target: '_blank', rel: 'noopener' } : {})} data-testid="quoting-renew">
+          <Link href="/marketplace/wallet#subscription" {...(openNew ? { target: '_blank', rel: 'noopener' } : {})} data-testid="quoting-renew">
             {t(renew ? 'renew' : 'changePlan')}
           </Link>
         </Button>

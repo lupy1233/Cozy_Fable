@@ -22,6 +22,12 @@ export const FAIR_RECHECK_MS = 50;
 // dupa release() (componenta demontata), rezultatul pastrat se uita dupa atat: montarea dubla din StrictMode il
 // reia imediat, o intoarcere mai tarziu pe pagina calculeaza din nou
 export const RELEASE_MS = 1_000;
+// etapa 2a (persisted-budget-future-timestamps-survive-reload): un ceas dat inapoi (corectura) lasa porniri „din viitor”
+// in bugetul pastrat. Peste aceasta toleranta ele se arunca; o asteptare dupa 429 se taie la cel mult MAX_BLOCK_MS de acum
+// (ferestrele limitelor de pe server au un minut, deci un Retry-After corect nu e atins; taiat, nu sters: un refuz lung
+// neasteptat lasa cel mult o cerere la MAX_BLOCK_MS, nu una la 3 s)
+export const CLOCK_SKEW_TOLERANCE_MS = 5_000;
+export const MAX_BLOCK_MS = 120_000;
 
 export interface SchedulerError {
   status?: number;
@@ -57,9 +63,11 @@ export class CallBudget {
   constructor(private readonly opts: { max?: number; windowMs?: number; minGapMs?: number; channel?: BudgetChannel | null; store?: BudgetStore | null; now?: () => number } = {}) {
     const saved = opts.store?.load();
     if (saved) {
-      const since = (opts.now ?? Date.now)() - (opts.windowMs ?? BUDGET_WINDOW_MS);
+      const now = (opts.now ?? Date.now)();
+      const since = now - (opts.windowMs ?? BUDGET_WINDOW_MS);
       this.starts = saved.starts.filter((t) => Number.isFinite(t) && t > since).sort((a, b) => a - b);
       if (Number.isFinite(saved.blockedUntil)) this.blockedUntil = saved.blockedUntil;
+      this.dropFuture(now);
     }
     // pornirile si asteptarile celorlalte taburi ale aceluiasi membru intra in acelasi buget
     this.unlisten =
@@ -83,6 +91,13 @@ export class CallBudget {
     while (this.starts.length && this.starts[0] <= now - this.windowMs) this.starts.shift();
   }
 
+  // pornirile „din viitor” si asteptarea prea lunga (ceasul dat inapoi): la incarcare si la fiecare nextAt, deci si
+  // cu fila deschisa ceasul corectat nu tine calculul pe loc minute intregi
+  private dropFuture(now: number) {
+    while (this.starts.length && this.starts[this.starts.length - 1] > now + CLOCK_SKEW_TOLERANCE_MS) this.starts.pop();
+    if (this.blockedUntil > now + MAX_BLOCK_MS) this.blockedUntil = now + MAX_BLOCK_MS;
+  }
+
   // pornirile din ultimul minut
   used(now: number): number {
     this.prune(now);
@@ -91,6 +106,7 @@ export class CallBudget {
 
   // momentul cel mai devreme la care poate porni urmatoarea cerere
   nextAt(now: number): number {
+    this.dropFuture(now);
     this.prune(now);
     const n = this.starts.length;
     const last = n ? this.starts[n - 1] : -Infinity;
@@ -281,6 +297,9 @@ export class CalculateScheduler<D, R> {
   private pump(): void {
     if (this.disposed || this.inFlight || !this.pending) return;
     const now = this.now();
+    // runda 1 2a (scheduler-retryat-clock-back): ceasul dat inapoi in pauza unei reincercari nu o lungeste peste
+    // RETRY_MAX_MS (momentul e din ceasul de perete, temporizatorul nu): reincercarea pleaca acum
+    if (this.retryAt > now + RETRY_MAX_MS) this.retryAt = now;
     // in pauza unei reincercari proiectul nu tine randul la buget
     let at: number;
     if (this.retryAt > now) {

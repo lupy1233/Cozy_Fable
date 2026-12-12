@@ -3718,6 +3718,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 - Intrebarea: „În ofertare, cine vede prețurile de cost și adaosurile?” → raspunsul: „Și angajatul de încredere”.
 - Restul propunerii (cheile, `QUOTING_USE`, `QUOTING_CATALOG_MANAGE`, cheile inchise cu limita 0, luna la ora Bucurestiului, restituirea citirii esuate) e confirmat odata cu raspunsul.
 - Ce plan include cheile ramane D-OR-8: pana atunci cheile raman inchise (`enabled: false`).
+- **Modificata de D-OR-26 (CONFIRMATA de PO 2026-12-12):** pentru `EMPLOYEE_MANAGED`, `QUOTING_COSTS_VIEW` devine o setare a firmei („angajatii obisnuiti vad costurile”), pornita implicit; oprita, ramane regula de mai sus. `QUOTING_CATALOG_MANAGE` nu se schimba (catalogul, regulile si procentele raman la OWNER si MANAGER). Cine schimba setarea (OWNER si MANAGER), documentele si D-OR-15 cu setarea pornita sunt lectura coordonatorului, de confirmat cu PO (D-OR-26). Implementarea: OR-4 felia 2b.
 
 **Rationale: **
 - PLAN-v3 (Sprint 3) numea deja cheile.
@@ -3968,6 +3969,63 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
   - (c) bucataria se adauga in Studio 3D pentru clienti (proiect mare, separat).
 - **Recomandare:** (a) dupa OR-8; (c) doar daca o cer clientii. Propunerea din raspunsuri se construieste oricum pentru estimare, iar AI-ul din OR-5 o poate imbunatati.
 - **Impact:** OR-8, OR-5.
+
+### D-OR-26. Cine vede preturile de cost: o setare a firmei, pornita implicit (2026-12-12; CONFIRMATA de PO 2026-12-12; modifica D-OR-7)
+
+**Decizie (PO, 2026-12-12), cu cuvintele PO:**
+- Primul raspuns al PO, dat la intrebarea despre documente („Ce documente poate genera un angajat obișnuit…”): „angajatul obisnuit poare vedea preturile doar nu le poate modifica asta este diferenta”.
+- Rugat sa lamureasca, PO a ales optiunea „Fiecare firmă alege, implicit vede (Recommended)”, al carei text era: „O setări a firmei: „angajații obișnuiți văd costurile”, pornită implicit. Firmele care vor să ascundă adaosurile o pot opri. Modificarea catalogului, a regulilor și a procentelor rămâne doar la proprietar și manager.”
+- **Ce spune optiunea aleasa:**
+  - o setare a firmei, „angajatii obisnuiti vad costurile”, pornita implicit; firma care vrea sa ascunda adaosurile o opreste;
+  - pornita: si `EMPLOYEE_MANAGED` primeste `QUOTING_COSTS_VIEW`; oprita: ramane regula de azi (D-OR-7: OWNER, MANAGER, EMPLOYEE_TRUSTED);
+  - catalogul, regulile si procentele raman editabile doar de OWNER si MANAGER (`QUOTING_CATALOG_MANAGE` nu se schimba).
+
+**Lectura coordonatorului (de confirmat cu PO):** punctele de mai jos nu sunt in raspunsul PO; sunt citirea noastra, de confirmat inainte de 2b.
+- (a) setarea o schimba doar OWNER si MANAGER;
+- (b) documentele urmeaza aceeasi regula: cine are `QUOTING_COSTS_VIEW` dupa aplicarea setarii firmei primeste necesarul pe furnizor cu preturile de achizitie; cine nu o are primeste doar cantitatile si codurile;
+- (c) cu setarea pornita, angajatul obisnuit vede costurile, deci D-OR-15 (montajul pe ore il pune doar cine vede costurile) nu-l mai opreste; D-OR-15 si D-OR-18 (orele fara lei) raman pentru membrii fara permisiune, adica in firmele care opresc setarea.
+
+**DECIZIE NECESARA (PO, inainte de 2b):** firmele care exista cand se lanseaza 2b (in practica cele migrate din aplicatia veche: azi niciun plan nu include `QUOTING_TOOL`, D-OR-8 deschisa) primesc setarea pornita, ca valoarea implicita, sau oprita la migrare?
+- pornita: angajatii lor obisnuiti incep sa vada costurile de la lansare, pana cand cineva o opreste;
+- oprita la migrare: raman cum sunt azi, iar firma o porneste daca vrea; firmele noi o primesc pornita.
+
+**Planul pentru felia 2b a OR-4 (prima ei parte; nimic implementat in 2a):**
+- setarea, stocata pe firma (o migratie mica);
+- un singur loc care hotaraste permisiunea, folosit peste tot unde azi se verifica `QUOTING_COSTS_VIEW`: garzile backendului, vederile si catalogul, permisiunile din `/quoting/access`, documentele;
+- frontendul urmeaza `/quoting/access`;
+- teste pentru ambele valori ale setarii, inclusiv verificarea in retea ca, cu setarea oprita, niciun camp de cost nu pleaca de pe server.
+
+**Rationale: **Raspunsul PO: angajatul obisnuit poate vedea preturile, dar nu le poate modifica; asta e diferenta. Firma care vrea sa le ascunda opreste setarea.
+
+**Impact: **OR-4 felia 2b (backend, `/quoting/access`, frontend), documentele (livrabilul 4), `packages/shared` (`company-permissions.ts`); D-OR-7.
+
+### D-OR-27. Documentele cand abonamentul a expirat (doar citire si export) (2026-12-12; CONFIRMATA de PO 2026-12-12)
+
+**Decizie (PO, 2026-12-12):** PO a ales „Din versiunile deja înghețate (Recommended)”.
+- documentele generate deja se pot descarca;
+- documente noi se pot genera din versiunile inghetate inainte de expirare;
+- din ciorna curenta nu se genereaza nimic pana la reinnoire, pentru ca nu se poate ingheta o versiune noua (D-OR-12).
+
+**Rationale: **Firma isi pastreaza munca facuta (ca la D-OR-12), iar un document nou e tot din cifre inghetate, nu dintr-o ciorna care nu se mai poate salva.
+
+**DECIZIE NECESARA (PO, inainte de 2b):** regula se aplica si modului doar citire din D-OR-16 (abonament activ, dar planul nu include `QUOTING_TOOL`)? Intrebarea si raspunsul PO vorbesc de abonamentul expirat; garda trateaza ambele cazuri la fel (doar citire si export), dar PO nu a spus-o.
+
+**Impact: **OR-4 livrabilul 4 (`QuotingDocumentsService`, garda modului doar citire); D-OR-12.
+
+### D-OR-28. Fisierele pe proiect: cel mult 50 (2026-12-12; CONFIRMATA de PO 2026-12-12)
+
+**Decizie (PO, 2026-12-12):** PO a ales „50 pe proiect”.
+- schitele, pozele si documentele generate se numara impreuna (atasamentele `QUOTING_PROJECT`);
+- regenerarea unui document de acelasi tip din aceeasi versiune il inlocuieste pe cel vechi (nu ocupa un loc nou).
+
+**Impact: **`docs/19` §3.12, OR-4 livrabilul 4 (documentele), incarcarile pe proiect.
+
+### D-OR-29. Tinta asistentului de pornire: 15 minute (2026-12-12; CONFIRMATA de PO 2026-12-12)
+
+**Decizie (PO, 2026-12-12):** „15 minute este perfect”.
+- O firma noua ajunge singura, fara ajutor, la o bucatarie exemplu cu pret in cel mult 15 minute.
+
+**Impact: **OR-4 livrabilul 6 (asistentul de pornire), planul de test manual din `docs/20`.
 
 # 9. Checklist uman: ce faci acum
 

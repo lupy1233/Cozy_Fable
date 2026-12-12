@@ -5,8 +5,10 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
-import type { QuotingCatalogItem, WorkspaceCabinetView } from '@/lib/quoting/types';
+import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from '@/lib/quoting/series-templates';
+import type { QuotingCatalogItem, QuotingTemplateDto, WorkspaceCabinetView } from '@/lib/quoting/types';
 import {
+  cabinetNeedsRoomOverLimit,
   carcassOf,
   frontOf,
   groupByFront,
@@ -14,11 +16,13 @@ import {
   isKnownType,
   mainHardware,
   otherLinesSale,
+  preferredRoom,
   typeDef,
   type CabinetGroup,
   type CabinetPatch,
   type DraftCabinet,
 } from '@/lib/quoting/workspace-model';
+import { affectsPrice, sortWarnings } from '@/lib/quoting/warnings';
 import { cn } from '@/lib/utils';
 import { useQuotingWorkspace } from '@/stores/quoting-workspace-store';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
@@ -26,7 +30,9 @@ import { MM_MAX, MM_MIN, NumField, STALE_VALUE, SelectField } from './fields';
 import { useQuotingFormat } from './format';
 import { MaterialOptions, useCatalogName } from './material-options';
 import { FRONT_EDGE, MaterialTag } from './material-tag';
-import { OPTION_VALUES, typeGroups } from './side-panel';
+import { DRAWING_WAIT_MS, OPTION_VALUES, typeGroups, useDelayedFlag } from './side-panel';
+import { SeriesInput, TemplatesMenu } from './quick-add';
+import { useCabinetTypeName } from './type-names';
 
 // OR-4 — lista corpurilor (docs/20 OR-4, livrabilul 1): grupe (Jos / Sus / Coloane / Panouri sau pe front, cu subtotal),
 // eticheta de material colorata (si marginea randului pe categoria frontului), materialul carcasei, feroneria principala,
@@ -55,8 +61,9 @@ function GroupCheckbox({ ids, disabled, label }: { ids: string[]; disabled: bool
   );
 }
 
-export function cabinetName(c: DraftCabinet, unknown: (tip: string) => string): string {
-  return isKnownType(c.tip) ? typeDef(c.tip).nume : unknown(c.tip);
+// typeName: numele tipului in limba interfetei (useCabinetTypeName)
+export function cabinetName(c: DraftCabinet, unknown: (tip: string) => string, typeName: (tip: string) => string = (tip) => typeDef(tip).nume): string {
+  return isKnownType(c.tip) ? typeName(c.tip) : unknown(c.tip);
 }
 
 export function CabinetList({
@@ -70,6 +77,9 @@ export function CabinetList({
   onBulk,
   onRemove,
   onAdd,
+  onAddSeries,
+  onApplyTemplate,
+  quickActions,
   productsTotal,
   pricingCurrent,
   notices,
@@ -87,6 +97,11 @@ export function CabinetList({
   onBulk: (patch: CabinetPatch) => void;
   onRemove: (ids: ReadonlySet<string>) => void;
   onAdd: (tip: string) => void;
+  // etapa 2a: seria de latimi (tipul ales) si sablonul de camera; fara ele, campurile nu apar
+  onAddSeries?: (tip: string, widths: number[]) => void;
+  onApplyTemplate?: (template: QuotingTemplateDto) => void;
+  // alte actiuni de adaugare (estimarea pe metru), puse de spatiul de lucru langa sabloane
+  quickActions?: ReactNode;
   notices?: ReactNode;
 }) {
   const t = useTranslations('Quoting');
@@ -105,10 +120,24 @@ export function CabinetList({
   const byId = new Map((draft.corpuri as DraftCabinet[]).map((c) => [c.id, c]));
   const index = new Map(draft.corpuri.map((c, i) => [c.id, i + 1]));
   const groups: CabinetGroup[] = groupBy === 'zone' ? groupByZone(draft, views) : groupByFront(draft, views, catalog);
+  // runda 1 2a (new-zone-group-subtotal-dims-instantly): estomparea STALE_VALUE e o tranzitie, deci un grup montat cat pretul
+  // e vechi (corpul trecut in alta zona) pornea direct la 40% si clipea pana la calculul local (~120 ms). Grupurile aparute
+  // dupa ultimul pret curent se estompeaza doar dupa DRAWING_WAIT_MS, ca restul
+  const knownGroups = useRef<Set<string> | null>(null);
+  if (knownGroups.current === null || pricingCurrent) knownGroups.current = new Set(groups.map((g) => g.key));
+  const staleLong = useDelayedFlag(!pricingCurrent, DRAWING_WAIT_MS);
+  const dimGroup = (key: string) => staleLong || !!knownGroups.current?.has(key);
   const other = otherLinesSale(productsTotal, groups);
   const unknownType = (tip: string) => t('list.unknownType', { tip });
+  // etapa 2a: ciorna plina (limita schemei) — un corp in plus n-ar mai putea fi salvat
+  const full = draft.corpuri.length >= MAX_DRAFT_CABINETS;
+  // runda 2 2a: camera in care ar intra corpul nou (ca in workspace.onAdd); fara camera a tipului si cu toate cele 50 de
+  // camere ocupate, adaugarea se refuza (acelasi mesaj ca la sablon)
+  const addRoom = preferredRoom(draft, newType, activeId);
+  const roomsFull = cabinetNeedsRoomOverLimit(draft, newType, addRoom);
+  const typeName = useCabinetTypeName();
   // „Nr. Nume” in etichetele de pe rand: cititorul de ecran deosebeste randurile
-  const rowName = (c: DraftCabinet) => `${index.get(c.id)}. ${cabinetName(c, unknownType)}`;
+  const rowName = (c: DraftCabinet) => `${index.get(c.id)}. ${cabinetName(c, unknownType, typeName)}`;
 
   const groupName = (g: CabinetGroup): string =>
     g.zone ? t(`zones.${g.zone}`) : g.front!.kind === 'NONE' ? t('list.noFrontGroup') : (name(g.front!.id, g.front!.name) ?? t('panel.projectDefault'));
@@ -137,16 +166,27 @@ export function CabinetList({
               <optgroup key={g.room} label={t.has(`rooms.${g.room}`) ? t(`rooms.${g.room}`) : g.room}>
                 {g.keys.map((k) => (
                   <option key={k} value={k}>
-                    {typeDef(k).nume}
+                    {typeName(k)}
                   </option>
                 ))}
               </optgroup>
             ))}
           </SelectField>
-          <Button type="button" size="sm" variant="walnut" onClick={() => onAdd(newType)} disabled={readOnly} data-testid="add-cabinet">
+          <Button
+            type="button"
+            size="sm"
+            variant="walnut"
+            onClick={() => onAdd(newType)}
+            disabled={readOnly || full || roomsFull}
+            title={full ? t('quickAdd.draftFullTitle', { max: MAX_DRAFT_CABINETS }) : roomsFull ? t('quickAdd.errors.ROOMS_FULL', { max: MAX_DRAFT_ROOMS }) : undefined}
+            data-testid="add-cabinet"
+          >
             <Plus className="h-4 w-4" />
             {t('list.add')}
           </Button>
+          {onAddSeries && <SeriesInput draft={draft} tip={newType} roomId={addRoom} disabled={readOnly} onAdd={(widths) => onAddSeries(newType, widths)} />}
+          {onApplyTemplate && <TemplatesMenu draft={draft} disabled={readOnly} onApply={onApplyTemplate} />}
+          {quickActions}
         </div>
         <div className="ml-auto flex items-center gap-1 text-meta" role="group" aria-label={t('list.groupBy')}>
           <span className="text-muted-foreground">{t('list.groupBy')}</span>
@@ -222,8 +262,15 @@ export function CabinetList({
               <GroupCheckbox ids={g.ids} disabled={readOnly} label={t('list.selectGroupNamed', { name: groupName(g) })} />
               <div className="min-w-0 flex-1 truncate">{groupTitle(g)}</div>
               <span className="text-meta text-muted-foreground">{t('list.count', { n: g.ids.length })}</span>
-              <span className="w-32 text-right font-mono tabular-nums" data-testid="group-subtotal">
+              {/* etapa 2a, punctul 0: suma grupei calculata pentru alta ciorna se estompeaza ca preturile randurilor */}
+              <span
+                className={cn('relative w-32 text-right font-mono tabular-nums', !pricingCurrent && g.subtotal !== null && dimGroup(g.key) && STALE_VALUE)}
+                data-testid="group-subtotal"
+                data-stale={(!pricingCurrent && g.subtotal !== null) || undefined}
+                title={!pricingCurrent && g.subtotal !== null ? t('panel.recalculating') : undefined}
+              >
                 {g.subtotal === null ? '…' : f.money(g.subtotal)}
+                {!pricingCurrent && g.subtotal !== null && <span className="sr-only"> ({t('panel.recalculating')})</span>}
               </span>
             </div>
             {g.ids.map((id) => {
@@ -234,7 +281,9 @@ export function CabinetList({
               const hw = mainHardware(v);
               const qty = c.cantitate ?? 1;
               const label = rowName(c);
-              const warnings = v?.warnings ?? [];
+              // etapa 2a (list-row-first-warning-unsorted): aceeasi ordine ca in panou — cele care schimba pretul primele
+              const warnings = sortWarnings(v?.warnings ?? []);
+              const firstChangesPrice = warnings.length > 0 && affectsPrice(warnings[0]);
               return (
                 <div
                   key={id}
@@ -264,7 +313,7 @@ export function CabinetList({
                         aria-label={t('list.openRow', { name: label })}
                         data-testid="row-open"
                       >
-                        {cabinetName(c, unknownType)}
+                        {cabinetName(c, unknownType, typeName)}
                       </button>
                       {front.kind !== 'NONE' && <MaterialTag kind={front.kind} color={front.colorHex} />}
                     </div>
@@ -284,9 +333,13 @@ export function CabinetList({
                       )}
                     </div>
                     {warnings.length > 0 && (
-                      <div className="flex min-w-0 items-center gap-1 text-meta text-amber" data-testid="row-warning">
+                      <div className={cn('flex min-w-0 items-center gap-1 text-meta', firstChangesPrice ? 'text-crimson' : 'text-amber')} data-testid="row-warning" data-price={firstChangesPrice || undefined}>
                         <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden />
-                        <span className="truncate">{warnings[0]}</span>
+                        {/* relative: textul ascuns ramane in lista derulata (nu lungeste pagina) */}
+                        <span className="relative truncate" title={firstChangesPrice ? t('panel.warningPrice') : undefined}>
+                          {firstChangesPrice && <span className="sr-only">{t('panel.warningPrice')} </span>}
+                          {warnings[0]}
+                        </span>
                         {warnings.length > 1 && (
                           // lista intreaga e in panou (deschis cu un clic sau cu Enter pe nume)
                           <span className="shrink-0 font-mono" aria-label={t('list.moreWarnings', { n: warnings.length - 1 })}>

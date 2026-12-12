@@ -2,16 +2,18 @@
 
 import { Copy, Trash2, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_CABINET_COUNT, type QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs } from '@/components/ui/tabs';
-import type { QuotingCatalogItem, WorkspaceCabinetView } from '@/lib/quoting/types';
-import { affectsPrice, sortWarnings } from '@/lib/quoting/warnings';
+import type { QuotingCatalogItem, WorkspaceCabinetLayout, WorkspaceCabinetView } from '@/lib/quoting/types';
+import { OPTION_VALUES as TEMPLATE_OPTION_VALUES } from '@/lib/quoting/series-templates';
+import { affectsPrice, plainWarning, sortWarnings } from '@/lib/quoting/warnings';
 import { cn } from '@/lib/utils';
 import {
   CABINET_TYPE_DEFS,
+  MAX_DRAFT_CABINETS,
   POSITION_OPTIONS,
   ROOM_TYPE_DEFS,
   allowedOptions,
@@ -29,6 +31,7 @@ import { useQuotingFormat } from './format';
 import { FrontDrawing } from './front-drawing';
 import { MaterialOptions, useCatalogName } from './material-options';
 import { MaterialTag } from './material-tag';
+import { useCabinetTypeName, useRoomName } from './type-names';
 
 // OR-4 — panoul lateral al corpului deschis (docs/20 OR-4, livrabilul 2): desenul frontului, campurile in ordinea de
 // lucru, filele „Pozitie” si „Avansat”. Pretul, orele, avertizarile si „ce intra” stau FIXE sub zona care se deruleaza
@@ -37,12 +40,8 @@ import { MaterialTag } from './material-tag';
 // „Ce intra” raman (doar se citesc). Avertizarile (R9): numarul mereu la vedere, cele care schimba pretul primele, prima
 // intreaga, restul dupa „+N”. Desenul urmeaza cotele ciornei cat pretul asteapta (layoutForDraft).
 
-export const OPTION_VALUES: Record<string, string[]> = {
-  deschidere: ['balamale', 'push', 'glisante', 'fara'],
-  tipSertar: ['bile', 'tandembox'],
-  soclu: ['picioare', 'plinta', 'fara'],
-  imbinare: ['', 'demontabil', 'confirmat'],
-};
+// valorile optiunilor cu lista: aceleasi la aplicarea unui sablon (series-templates.ts)
+export const OPTION_VALUES = TEMPLATE_OPTION_VALUES;
 const MAIN_OPTIONS = ['deschidere', 'soclu', 'tipSertar'];
 const BOOL_OPTIONS = new Set(['subBlat', 'contrablat', 'led', 'sticla', 'spateVazut', 'flacon', 'politaRotativa', 'lateralaVazutaSt', 'lateralaVazutaDr', 'usiStivuite']);
 const MM_OPTIONS = new Set(['umplereSt', 'umplereDr', 'nisa']);
@@ -50,6 +49,33 @@ const COUNT_LIMIT = MAX_CABINET_COUNT;
 // cuierul: numarul de agatatori (stocat in `polite`, ca in motor)
 const HOOKS_MIN = 1;
 const HOOKS_MAX = 12;
+
+// etapa 2a, punctul 1: aceeasi intarziere ca estomparea pretului (STALE_VALUE, delay-300)
+export const DRAWING_WAIT_MS = 300;
+// runda 1 2a (drawing-placeholder-blink-on-rapid-edits): in timpul editarilor repetate asteptarea reporneste la fiecare
+// editare (un calcul local de ~120 ms nu mai apuca sa schimbe desenul intre doua taste), dar cel mult atat de la prima
+export const DRAWING_WAIT_MAX_MS = 1_200;
+
+// adevarat doar dupa ce flag a stat adevarat ms milisecunde neintrerupt; fals imediat ce flag cade (ms 0 = fara intarziere).
+// resetKey (optional): la fiecare schimbare asteptarea reporneste, dar nu trece de maxMs de la inceputul seriei; odata
+// trecuta, ramane trecuta pana cade flag
+export function useDelayedFlag(flag: boolean, ms: number, resetKey?: unknown, maxMs = ms): boolean {
+  const [late, setLate] = useState(false);
+  const burstStart = useRef<number | null>(null);
+  useEffect(() => {
+    if (!flag || ms <= 0) {
+      burstStart.current = null;
+      setLate(false);
+      return;
+    }
+    const now = Date.now();
+    if (burstStart.current === null) burstStart.current = now;
+    const left = Math.min(ms, Math.max(0, burstStart.current + Math.max(ms, maxMs) - now));
+    const t = setTimeout(() => setLate(true), left);
+    return () => clearTimeout(t);
+  }, [flag, ms, resetKey, maxMs]);
+  return flag && (ms <= 0 || late);
+}
 
 // tipurile, grupate pe camera (registrul motorului)
 export function typeGroups() {
@@ -71,9 +97,15 @@ export function SidePanel({
   readOnly,
   pricingPending,
   pricingCurrent = true,
+  localPricing = false,
   pricedCabinet,
   onPatch,
   onDuplicate,
+  onAddAnother,
+  canDuplicate = true,
+  autoFocusWidth = false,
+  drawingWaitedLong,
+  sourceLayout = null,
   onRemove,
 }: {
   cabinet: DraftCabinet | undefined;
@@ -88,17 +120,54 @@ export function SidePanel({
   pricingPending: boolean;
   // rezultatul de pret e al ciornei afisate; altfel pretul si orele de aici sunt ale unei ciorne mai vechi (R3-7)
   pricingCurrent?: boolean;
+  // pretul se calculeaza in browser (proprietar / manager): rezultatul vine in ~120 ms, deci desenul nu se schimba decat
+  // daca asteptarea trece de DRAWING_WAIT_MS (etapa 2a, punctul 1)
+  localPricing?: boolean;
   onPatch: (patch: CabinetPatch) => void;
   onDuplicate: () => void;
+  // etapa 2a, Ctrl+Enter (aplicatia veche: „adauga si inca unul”): copia corpului deschis, deschisa in panou
+  onAddAnother?: () => void;
+  // ciorna are deja cele 1.000 de corpuri pe care le poate salva
+  canDuplicate?: boolean;
+  // panoul deschis de Ctrl+Enter: latimea primeste focusul (ca in configuratorul vechi), gata de scris
+  autoFocusWidth?: boolean;
+  // runda 1 2a (drawing-hold-resets-on-panel-remount): asteptarea desenului, tinuta de spatiul de lucru (ramane montat cand
+  // panoul se remonteaza pe alt corp sau dupa prezentare); fara ea, panoul o tine singur
+  drawingWaitedLong?: boolean;
+  // runda 1 2a (new-cabinet-drawing-placeholder-on-ctrl-enter): copia proaspata (Dublează / Ctrl+Enter), inca fara pret, e
+  // identica cu corpul din care s-a facut: cat tine asteptarea se deseneaza din el, nu „Se calculează desenul…”
+  sourceLayout?: WorkspaceCabinetLayout | null;
   onRemove: () => void;
 }) {
   const t = useTranslations('Quoting');
   const f = useQuotingFormat();
   const name = useCatalogName(catalog);
+  const typeName = useCabinetTypeName();
+  const roomName = useRoomName();
   const tab = useQuotingWorkspace((s) => s.panelTab);
   const setTab = useQuotingWorkspace((s) => s.setPanelTab);
   // lista intreaga a avertizarilor (panoul se remonteaza pe fiecare corp: se inchide la schimbarea corpului)
   const [warningsOpen, setWarningsOpen] = useState(false);
+  // etapa 2a, punctul 1 (local-path-drawing-flicker-on-count-option-edit): pe calea locala desenul exact ramane cat
+  // asteptarea e scurta; daca pretul nu vine in DRAWING_WAIT_MS (calcul lent sau esuat), desenul urmeaza regula R3-7
+  const ownWait = useDelayedFlag(!pricingCurrent, localPricing ? DRAWING_WAIT_MS : 0);
+  const waitedLong = drawingWaitedLong ?? ownWait;
+  // runda 2 2a (panel-contents-warnings-dim-instantly-on-mount): estomparea e o tranzitie (STALE_VALUE), deci un bloc montat
+  // cat pretul e vechi (alt corp deschis in timpul calculului) pornea direct la 40% si clipea pana la pretul nou. Ca in lista:
+  // clasa doar daca acest corp a fost vazut cu pretul curent sau dupa DRAWING_WAIT_MS, pe orice cale; data-stale ramane imediat
+  const staleLong = useDelayedFlag(!pricingCurrent, DRAWING_WAIT_MS);
+  const sawCurrentFor = useRef<string | null>(pricingCurrent ? (cabinet?.id ?? null) : null);
+  if (pricingCurrent && cabinet) sawCurrentFor.current = cabinet.id;
+  const dimNow = (!!cabinet && sawCurrentFor.current === cabinet.id) || staleLong;
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!autoFocusWidth) return;
+    const el = root.current?.querySelector<HTMLInputElement>('[data-testid="panel-width"]');
+    el?.focus();
+    el?.select();
+    // doar la deschiderea panoului (panoul se remonteaza pe fiecare corp)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!cabinet) {
     return (
@@ -117,12 +186,6 @@ export function SidePanel({
   const qty = cabinet.cantitate ?? 1;
   const mm = (label: string) => t('units.withMm', { label });
   const colorOf = (id: string) => catalog.get(id)?.colorHex ?? null;
-  // camera creata automat poarta (in proiectele mai vechi) numele romanesc al tipului: se arata numele tradus
-  const roomName = (r: QuotingDraft['camere'][number]) => {
-    const registry = ROOM_TYPE_DEFS.find((x) => x.tip === r.tip)?.nume;
-    if (r.nume && r.nume !== registry) return r.nume;
-    return t.has(`rooms.${r.tip}`) ? t(`rooms.${r.tip}`) : (r.nume ?? r.tip);
-  };
   const advanced = allowed.filter((k) => !MAIN_OPTIONS.includes(k) && !(POSITION_OPTIONS as readonly string[]).includes(k));
   const showCount = (k: 'usi' | 'sertare' | 'polite') => def.campuri.includes(k);
   const optionLabel = (k: string) => (t.has(`options.${k}`) ? t(`options.${k}`) : k);
@@ -158,14 +221,30 @@ export function SidePanel({
   const hardware = view?.contents.hardware ?? [];
   const warnings = sortWarnings(view?.warnings ?? []);
   const stalePrice = !pricingCurrent && view?.sale != null;
-  const drawing = layoutForDraft(view?.layout, cabinet, pricedCabinet);
+  // runda 1 2a (contents-popover-not-marked-stale): avertizarile, piesele si feroneria sunt ale corpului calculat, nu ale
+  // celui afisat: se estompeaza ca pretul, iar lista „Ce intră” spune ca se recalculeaza
+  const staleContents = !pricingCurrent && !!view;
+  const drawing = waitedLong || pricingCurrent ? layoutForDraft(view?.layout, cabinet, pricedCabinet) : { layout: view?.layout ?? sourceLayout ?? null, stale: false };
 
   const typeKnown = isKnownType(cabinet.tip);
   const hooks = def.campuri.includes('agatatori');
 
   return (
     <CompactFields.Provider value>
-      <aside className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface" data-testid="side-panel" aria-label={t('panel.title')}>
+      <aside
+        ref={root}
+        className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface"
+        data-testid="side-panel"
+        aria-label={t('panel.title')}
+        onKeyDown={(e) => {
+          // Ctrl+Enter (Cmd+Enter): campul din care vine s-a salvat deja la Enter (NumField); apoi copia corpului
+          if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          // tasta tinuta apasata: o singura copie (repetarile se inghit)
+          if (e.repeat) return;
+          if (!readOnly && canDuplicate) onAddAnother?.();
+        }}
+      >
         {/* antetul: tipul, cantitatea, actiuni */}
         <fieldset disabled={readOnly} className="m-0 flex min-w-0 shrink-0 items-end gap-2 border-0 px-3 pt-1.5" data-testid="panel-head">
           <FieldBox label={t('panel.type')} className="flex-1">
@@ -176,7 +255,7 @@ export function SidePanel({
                 <optgroup key={g.room} label={t.has(`rooms.${g.room}`) ? t(`rooms.${g.room}`) : g.room}>
                   {g.keys.map((k) => (
                     <option key={k} value={k}>
-                      {CABINET_TYPE_DEFS[k].nume}
+                      {typeName(k)}
                     </option>
                   ))}
                 </optgroup>
@@ -186,7 +265,7 @@ export function SidePanel({
           <FieldBox label={t('panel.quantity')} className="w-16">
             <NumField ariaLabel={t('panel.quantity')} value={qty} min={1} max={1_000} onCommit={(v) => onPatch({ cantitate: v })} disabled={readOnly} testId="panel-qty" />
           </FieldBox>
-          <Button type="button" size="icon-sm" variant="ghost" onClick={onDuplicate} disabled={readOnly} aria-label={t('panel.duplicate')} title={t('panel.duplicate')}>
+          <Button type="button" size="icon-sm" variant="ghost" onClick={onDuplicate} disabled={readOnly || !canDuplicate} aria-label={t('panel.duplicate')} title={canDuplicate ? t('panel.duplicateHint') : t('quickAdd.draftFullTitle', { max: MAX_DRAFT_CABINETS })}>
             <Copy className="h-4 w-4" />
           </Button>
           <Button type="button" size="icon-sm" variant="ghost" onClick={onRemove} disabled={readOnly} aria-label={t('panel.remove')} title={t('panel.remove')}>
@@ -198,7 +277,7 @@ export function SidePanel({
             ca la 1366 × 650 corpul de baza cu usi sa incapa fara derulare), apoi filele si campurile */}
         <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-1" data-testid="panel-scroll">
           <FrontDrawing
-            view={view ? { ...view, layout: drawing.layout } : undefined}
+            view={view ? { ...view, layout: drawing.layout } : drawing.layout ? ({ layout: drawing.layout } as WorkspaceCabinetView) : undefined}
             carcassColor={carcass.colorHex}
             frontColor={front.colorHex}
             colorOf={colorOf}
@@ -319,11 +398,11 @@ export function SidePanel({
                 </span>
               )}
             </div>
-            <div className={cn('font-mono text-lead font-semibold tabular-nums', stalePrice && STALE_VALUE)} data-testid="panel-price" data-sale={view?.sale ?? ''} data-stale={stalePrice || undefined}>
+            <div className={cn('font-mono text-lead font-semibold tabular-nums', stalePrice && dimNow && STALE_VALUE)} data-testid="panel-price" data-sale={view?.sale ?? ''} data-stale={stalePrice || undefined}>
               {view?.sale != null ? f.money(view.sale * qty) : pricingPending ? '…' : '—'}
             </div>
           </div>
-          <div className={cn('flex items-center justify-between gap-2 text-ui', stalePrice && STALE_VALUE)} data-testid="panel-hours-row" data-stale={stalePrice || undefined}>
+          <div className={cn('flex items-center justify-between gap-2 text-ui', stalePrice && dimNow && STALE_VALUE)} data-testid="panel-hours-row" data-stale={stalePrice || undefined}>
             <span className="text-meta text-muted-foreground">{t('panel.hours')}</span>
             {viewCosts && view?.hours ? (
               <span className="font-mono text-meta tabular-nums" data-testid="panel-hours">
@@ -342,7 +421,14 @@ export function SidePanel({
           </div>
           {warnings.length ? (
             // numarul mereu la vedere; prima avertizare intreaga (cele care schimba pretul primele); restul dupa „+N”
-            <div className="text-meta" data-testid="panel-warnings" data-count={warnings.length} role="group" aria-label={t('panel.warningsLabel', { n: warnings.length })}>
+            <div
+              className={cn('text-meta', staleContents && dimNow && STALE_VALUE)}
+              data-testid="panel-warnings"
+              data-count={warnings.length}
+              data-stale={staleContents || undefined}
+              role="group"
+              aria-label={t('panel.warningsLabel', { n: warnings.length })}
+            >
               <div className="flex items-start gap-1.5">
                 <p className="min-w-0 flex-1">
                   <span className="mr-1 font-semibold text-amber" data-testid="panel-warnings-count">
@@ -381,7 +467,7 @@ export function SidePanel({
           )}
           <div className="flex items-center justify-between gap-2 text-meta">
             {front.kind !== 'NONE' ? <MaterialTag kind={front.kind} color={front.colorHex} /> : <span className="text-muted-foreground">{t('material.NONE')}</span>}
-            <span className="min-w-0 flex-1 truncate text-muted-foreground" data-testid="panel-contents">
+            <span className={cn('min-w-0 flex-1 truncate text-muted-foreground', staleContents && dimNow && STALE_VALUE)} data-testid="panel-contents" data-stale={staleContents || undefined}>
               {view ? `${name(front.id, front.name) ?? ''}${front.name ? ' · ' : ''}${t('panel.contentsShort', { pieces: view.contents.pieces.reduce((s, p) => s + p.count, 0), hardware: hardware.reduce((s, h) => s + h.count, 0) })}` : '—'}
             </span>
             <Popover>
@@ -391,7 +477,7 @@ export function SidePanel({
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="max-h-[60vh] w-96 overflow-y-auto p-3 text-meta">
-                {view && <ContentsList view={view} qty={qty} viewCosts={viewCosts} />}
+                {view && <ContentsList view={view} qty={qty} viewCosts={viewCosts} stale={staleContents} />}
               </PopoverContent>
             </Popover>
           </div>
@@ -412,7 +498,7 @@ function WarningText({ text, priceLabel }: { text: string; priceLabel: string })
   );
 }
 
-function ContentsList({ view, qty, viewCosts }: { view: WorkspaceCabinetView; qty: number; viewCosts: boolean }) {
+function ContentsList({ view, qty, viewCosts, stale = false }: { view: WorkspaceCabinetView; qty: number; viewCosts: boolean; stale?: boolean }) {
   const t = useTranslations('Quoting.panel');
   const f = useQuotingFormat();
   const section = (title: string, rows: { name: string; detail: string; value?: string }[]) =>
@@ -433,30 +519,37 @@ function ContentsList({ view, qty, viewCosts }: { view: WorkspaceCabinetView; qt
       </div>
     ) : null;
   return (
-    <div data-testid="contents-list">
-      <div className="mb-2 text-muted-foreground">{t('contentsPerPiece', { qty })}</div>
-      {view.warnings.length > 0 && (
-        <div className="mb-2">
-          <div className="kicker mb-1">{t('contentsWarnings')}</div>
-          <ul className="space-y-0.5 text-amber">
-            {view.warnings.map((w, i) => (
-              <li key={i}>{w}</li>
-            ))}
-          </ul>
-        </div>
+    <div data-testid="contents-list" data-stale={stale || undefined}>
+      {stale && (
+        <p role="status" className="mb-2 italic text-muted-foreground" data-testid="contents-stale">
+          {t('recalculating')}
+        </p>
       )}
-      {section(
-        t('contentsPieces'),
-        view.contents.pieces.map((p) => ({ name: p.name, detail: `${p.count} × ${Math.round(p.length)}×${Math.round(p.width)}` })),
-      )}
-      {section(
-        t('contentsHardware'),
-        view.contents.hardware.map((h) => ({ name: h.name, detail: `${h.count} ${h.unit ?? ''}`.trim(), value: viewCosts && h.value != null ? f.money2(h.value) : undefined })),
-      )}
-      {section(
-        t('contentsConsumables'),
-        view.contents.consumables.map((h) => ({ name: h.name, detail: `${h.count} ${h.unit ?? ''}`.trim(), value: viewCosts && h.value != null ? f.money2(h.value) : undefined })),
-      )}
+      <div className={cn(stale && 'opacity-40')}>
+        <div className="mb-2 text-muted-foreground">{t('contentsPerPiece', { qty })}</div>
+        {view.warnings.length > 0 && (
+          <div className="mb-2">
+            <div className="kicker mb-1">{t('contentsWarnings')}</div>
+            <ul className="space-y-0.5 text-amber">
+              {view.warnings.map((w, i) => (
+                <li key={i}>{plainWarning(w)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {section(
+          t('contentsPieces'),
+          view.contents.pieces.map((p) => ({ name: p.name, detail: `${p.count} × ${Math.round(p.length)}×${Math.round(p.width)}` })),
+        )}
+        {section(
+          t('contentsHardware'),
+          view.contents.hardware.map((h) => ({ name: h.name, detail: `${h.count} ${h.unit ?? ''}`.trim(), value: viewCosts && h.value != null ? f.money2(h.value) : undefined })),
+        )}
+        {section(
+          t('contentsConsumables'),
+          view.contents.consumables.map((h) => ({ name: h.name, detail: `${h.count} ${h.unit ?? ''}`.trim(), value: viewCosts && h.value != null ? f.money2(h.value) : undefined })),
+        )}
+      </div>
     </div>
   );
 }

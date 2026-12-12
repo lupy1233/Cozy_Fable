@@ -5,10 +5,12 @@ import {
   CallBudget,
   CalculateScheduler,
   FALLBACK_429_MS,
+  MAX_BLOCK_MS,
   MIN_GAP_MS,
   RELEASE_MS,
   RETRY_BASE_MS,
   RETRY_MAX_ATTEMPTS,
+  RETRY_MAX_MS,
   type BudgetMessage,
 } from './calculate-scheduler';
 
@@ -231,6 +233,11 @@ function clock() {
       if (i >= 0) timers.splice(i, 1);
     },
     flush,
+    // ceasul de perete mutat (corectura); temporizatoarele sunt relative, deci se muta cu el
+    shift(ms: number) {
+      t += ms;
+      for (const x of timers) x.at += ms;
+    },
     async advance(ms: number) {
       const end = t + ms;
       for (;;) {
@@ -513,5 +520,63 @@ describe('runda 2 — programatorul eliberat si bugetul pastrat', () => {
     t = 200_000;
     const later = new CallBudget({ store, now: () => t });
     expect(later.used(200_000)).toBe(0);
+  });
+});
+
+// etapa 2a, docs/19 „Probleme cunoscute dupa OR-4, punctul 1”, 4 (persisted-budget-future-timestamps-survive-reload)
+describe('etapa 2a — bugetul pastrat dupa corectura ceasului', () => {
+  it('ceasul era cu 15 minute inainte: dupa corectura si reincarcare, pornirile „din viitor” se uita, asteptarea se taie la MAX_BLOCK_MS', () => {
+    let stored: { starts: number[]; blockedUntil: number } | null = null;
+    const store = { load: () => stored, save: (s: { starts: number[]; blockedUntil: number }) => (stored = s) };
+    const ahead = 15 * 60_000;
+    let t = 1_000_000 + ahead;
+    const before = new CallBudget({ store, now: () => t });
+    for (let i = 0; i < 15; i++) before.record(t + i * MIN_GAP_MS);
+    before.block(t + 15 * MIN_GAP_MS + 60_000);
+    // ceasul corectat (15 minute inapoi), fila reincarcata
+    t = 1_000_000;
+    const after = new CallBudget({ store, now: () => t });
+    expect(after.used(t)).toBe(0);
+    expect(after.nextAt(t)).toBe(t + MAX_BLOCK_MS);
+    // cu ceasul bun, un minut obisnuit de asteptare dupa 429 (fereastra limitelor de pe server) ramane intreg
+    expect(MAX_BLOCK_MS).toBeGreaterThan(60_000);
+    const fresh = new CallBudget({ now: () => t });
+    fresh.block(t + 60_000);
+    expect(fresh.nextAt(t)).toBe(t + 60_000);
+  });
+
+  it('runda 1 2a: ceasul dat inapoi in pauza unei reincercari: cererea pleaca tot in cel mult RETRY_MAX_MS', async () => {
+    const c = clock();
+    const starts: number[] = [];
+    let fail = true;
+    const s = new CalculateScheduler<{ v: number }, string>({
+      send: () => {
+        starts.push(c.now());
+        if (!fail) return Promise.resolve('ok');
+        fail = false;
+        return Promise.reject(new TypeError('Failed to fetch'));
+      },
+      keyOf: (d) => JSON.stringify(d),
+      onResult: () => undefined,
+      onError: () => undefined,
+      budget: new CallBudget({ minGapMs: 0 }),
+      now: c.now,
+      setTimer: c.setTimer,
+      clearTimer: c.clearTimer,
+    });
+    s.request({ v: 1 });
+    await c.flush();
+    expect(starts).toHaveLength(1);
+    c.shift(-10 * 60_000);
+    await c.advance(RETRY_MAX_MS);
+    expect(starts).toHaveLength(2);
+  });
+
+  it('cu fila deschisa: ceasul dat inapoi nu tine calculul pe loc', () => {
+    let t = 2_000_000;
+    const b = new CallBudget({ now: () => t });
+    for (let i = 0; i < 15; i++) b.record(t + i * MIN_GAP_MS);
+    t -= 10 * 60_000;
+    expect(b.nextAt(t)).toBe(-Infinity);
   });
 });

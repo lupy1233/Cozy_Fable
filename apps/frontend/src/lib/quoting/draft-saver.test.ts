@@ -295,7 +295,9 @@ describe('DraftSaver (OR-4, salvarea automata)', () => {
     expect(h.calls).toHaveLength(2);
     await h.ok(1);
     expect(h.saver.getSnapshot()).toMatchObject({ state: 'saved', unsaved: false });
-    // cu doar citire ceruta de interfata, resume nu face nimic
+    // cu doar citire ceruta de interfata si proiectul deschis (o componenta abonata), resume nu face nimic: iesirea e a
+    // paginii (etapa 2a: fara componenta, resume o reia — saver-registry.test.ts)
+    h.saver.subscribe(() => undefined);
     h.saver.setReadOnly(true);
     h.saver.edit({ v: 2 });
     h.saver.resume();

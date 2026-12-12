@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryR
 import { uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ApiError, api } from '@/lib/api';
-import { CalculateScheduler, budgetFor } from '@/lib/quoting/calculate-scheduler';
+import { CalculateScheduler, FALLBACK_429_MS, budgetFor } from '@/lib/quoting/calculate-scheduler';
 import { DraftSaver, isAccessRefusal, type SaverSnapshot } from '@/lib/quoting/draft-saver';
 import {
   bindQuotingClient,
@@ -27,6 +27,7 @@ import type {
   QuotingEnginePayload,
   QuotingProjectDto,
   QuotingProjectList,
+  QuotingTemplateDto,
   WorkspacePricing,
 } from '@/lib/quoting/types';
 
@@ -41,6 +42,7 @@ export const QUOTING_KEYS = {
   project: (id: string) => ['quoting', 'project', id] as const,
   catalog: (recipeSet: string) => ['quoting', 'catalog', recipeSet] as const,
   engine: (userId: string, projectId: string) => ['quoting', 'engine', userId, projectId] as const,
+  templates: ['quoting', 'templates'] as const,
 };
 
 // modul se reciteste la revenirea in fereastra si o data pe minut: expirarea abonamentului (doar citire) si schimbarile de
@@ -102,6 +104,17 @@ export function useQuotingCatalog(recipeSet: string, enabled = true) {
   });
 }
 
+// etapa 2a: sabloanele de camera ale firmei (doar citire aici; pagina lor e in etapa 2c). Se cer cand meniul se deschide
+export function useQuotingTemplates(enabled: boolean) {
+  return useQuery({
+    queryKey: QUOTING_KEYS.templates,
+    queryFn: () => api<QuotingTemplateDto[]>('/quoting/templates'),
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
 export function useQuotingEngine(projectId: string, userId: string | undefined, enabled: boolean) {
   return useQuery({
     queryKey: QUOTING_KEYS.engine(userId ?? '-', projectId),
@@ -153,7 +166,7 @@ function saverFor(qc: QueryClient, userId: string, projectId: string): DraftSave
           headers: { 'If-Match': `"${revision}"` },
           body: JSON.stringify({ draft }),
           keepalive,
-        }),
+        }, { beforeRetry: () => quotingOwnerActive(userId) }),
       keyOf: draftKeyOf,
       // cache-ul tine ciorna locala salvata (nu cea filtrata de server pentru angajat: ar parea „nesalvata”)
       onSaved: (draft, res) =>
@@ -181,6 +194,9 @@ export function clearQuotingMemory(): void {
 }
 
 const isNotFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.code === 'QUOTING_PROJECT_NOT_FOUND');
+// proiectul sters (fara restaurare): singurul 404 dupa care instanta se uita la iesire; alt 404 (contul scos din firma, un
+// 404 al infrastructurii) poate trece, deci editarile raman de salvat (etapa 2a, gone-saver-never-recovers-after-transient-404)
+const isProjectDeleted = (e: unknown) => e instanceof ApiError && e.code === 'QUOTING_PROJECT_NOT_FOUND';
 
 // starea ecranului spatiului de lucru (runda 3, project-404-refetch-drops-saver-workspace-stays): spatiul de lucru are
 // nevoie de ciorna SI de proiect; o citire esuata fara ele arata eroarea (cu „Reincearca”), nu un ecran gol. O reincarcare
@@ -233,8 +249,9 @@ export function useProjectDraft(opts: { projectId: string; userId: string; proje
   // Inchiderea / ascunderea filei: paza unica din saver-registry (pentru toate instantele).
   // Proiectul sters / inexistent (404 la citire): instanta NU se arunca cat pagina e montata (runda 3: o instanta aruncata
   // inghitea tacut editarile, iar o citire reusita de dupa nu o mai invia) — ecranul arata „proiectul nu exista”
-  // (projectViewState); la demontare instanta se uita (nu mai cere confirmare la inchidere / deconectare)
-  const notFound = isNotFound(project.error);
+  // (projectViewState); la demontare instanta proiectului sters se uita (nu mai cere confirmare la inchidere /
+  // deconectare). Dupa un alt 404 (care poate trece) iesirea trimite ca de obicei, iar editarile raman de salvat
+  const notFound = isProjectDeleted(project.error);
   const notFoundRef = useRef(notFound);
   notFoundRef.current = notFound;
   useEffect(
@@ -296,7 +313,7 @@ function schedulerFor(userId: string, projectId: string) {
       // runda 3 (R3-2): nici calculul nu trimite ciorna sub sesiunea altui membru (instanta se uita, raspunsul nu conteaza)
       send: (req) =>
         quotingOwnerActive(userId)
-          ? api<CalculateResponse>(`/quoting/projects/${projectId}/calculate`, { method: 'POST', body: JSON.stringify(req?.body ? { draft: req.body } : {}) })
+          ? api<CalculateResponse>(`/quoting/projects/${projectId}/calculate`, { method: 'POST', body: JSON.stringify(req?.body ? { draft: req.body } : {}) }, { beforeRetry: () => quotingOwnerActive(userId) })
           : Promise.reject(new Error('QUOTING_OWNER_CHANGED')),
       keyOf: (req) => req?.key ?? '',
       onResult: () => undefined,
@@ -304,6 +321,68 @@ function schedulerFor(userId: string, projectId: string) {
       budget: budgetFor(userId),
     }),
   );
+}
+
+// etapa 2a: estimarea pe metru pe server (cine nu vede costurile), la cererea omului. Runda 1: ruta ei (POST
+// /quoting/projects/:id/estimate, acces de scriere): serverul calculeaza doar corpurile estimarii, fara liniile extra si
+// montajul proiectului (la /calculate le punea la loc din ciorna salvata pentru cine nu vede costurile). Intra in bugetul
+// membrului ca orice calcul (acelasi contor pe server, comun cu /calculate). O asteptare scurta a bugetului (pauza de 3 s dupa calculul ciornei, ritmul adaptiv) se
+// asteapta, cu „Se calculeaza…”; una lunga (bugetul plin, Retry-After) se spune. Nu pleaca daca omul a renuntat intre timp
+// (signal) si nici sub sesiunea altui membru (R3-2)
+export const ESTIMATE_MAX_WAIT_MS = 15_000;
+export class EstimateWaitError extends Error {
+  constructor(public readonly until: number) {
+    super('QUOTING_ESTIMATE_WAIT');
+    this.name = 'EstimateWaitError';
+  }
+}
+// asteptarea bugetului se opreste odata cu cererea (dialogul inchis): nu mai tine un temporizator degeaba
+const sleepMs = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException('Aborted', 'AbortError'));
+    const onAbort = () => {
+      clearTimeout(id);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const id = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+export async function calculateEstimateOnServer(
+  projectId: string,
+  userId: string,
+  draft: QuotingDraft,
+  opts: { signal?: AbortSignal; maxWaitMs?: number; sleep?: (ms: number, signal?: AbortSignal) => Promise<void> } = {},
+): Promise<CalculateResponse> {
+  const { signal, maxWaitMs = ESTIMATE_MAX_WAIT_MS, sleep = sleepMs } = opts;
+  const budget = budgetFor(userId);
+  for (;;) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (!quotingOwnerActive(userId)) throw new Error('QUOTING_OWNER_CHANGED');
+    const now = Date.now();
+    const at = budget.nextAt(now);
+    if (at <= now) {
+      budget.record(now);
+      break;
+    }
+    if (at - now > maxWaitMs) throw new EstimateWaitError(at);
+    await sleep(at - now, signal);
+  }
+  try {
+    return await api<CalculateResponse>(`/quoting/projects/${projectId}/estimate`, { method: 'POST', body: JSON.stringify({ draft }), signal }, { beforeRetry: () => quotingOwnerActive(userId) });
+  } catch (e) {
+    // abonamentul a expirat intre timp: pagina afla de la server ca e doar citire (dialogul spune de ce nu se poate)
+    if (quotingClient.current) refreshAccessOnRefusal(quotingClient.current, e);
+    if (e instanceof ApiError && e.status === 429) {
+      const sec = Number(e.retryAfterSec);
+      const until = Date.now() + (Number.isFinite(sec) && sec > 0 ? sec * 1000 : FALLBACK_429_MS);
+      budget.block(until);
+      throw new EstimateWaitError(until);
+    }
+    throw e;
+  }
 }
 
 export const LOCAL_PRICING_DEBOUNCE_MS = 120;
@@ -325,6 +404,8 @@ export interface LivePricing {
   path: 'local' | 'server';
   // ultimul calcul local a durat (ms) — pentru masuratori
   lastMs: number | null;
+  // etapa 2a: datele motorului din pagina (doar pe drumul local: cine vede costurile, acces complet), pentru estimarea pe metru
+  engine: LocalEngine | null;
 }
 
 // cine vede costurile si are unealta activa: calculul in browser (datele motorului de la server);
@@ -356,6 +437,9 @@ export function useLivePricing(opts: {
   const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // runda 2 2a (presentation-failed-while-newer-calc-queued): cheia ciornei care a esuat. Eroarea (si reincercarea) se arata
+  // doar cat ciorna afisata e chiar aceea; o editare mai noua, la coada sau in zbor, inseamna „se recalculeaza”
+  const [errorKey, setErrorKey] = useState<string | null>(null);
   const [retryAt, setRetryAt] = useState<number | null>(null);
   const [waitUntil, setWaitUntil] = useState<number | null>(null);
   const [lastMs, setLastMs] = useState<number | null>(null);
@@ -391,6 +475,7 @@ export function useLivePricing(opts: {
         setRetryAt(null);
       } catch (e) {
         setError(e);
+        setErrorKey(draftKeyOf(draft));
       } finally {
         setLastMs(Math.round(performance.now() - t0));
         setBusy(false);
@@ -416,8 +501,9 @@ export function useLivePricing(opts: {
         // ciorna trimisa a fost ignorata: abonamentul a expirat intre timp
         if (p.usedSavedDraft && !readOnly) void qc.invalidateQueries({ queryKey: QUOTING_KEYS.access });
       },
-      onError: (e, _d, info) => {
+      onError: (e, req, info) => {
         setError(e);
+        setErrorKey(req?.key ?? null);
         setRetryAt(info.retryAt);
         refreshAccessOnRefusal(qc, e);
       },
@@ -432,6 +518,8 @@ export function useLivePricing(opts: {
     return () => s.release();
   }, [path, userId, projectId, draft, readOnly, wantsLocal, engineQuery.isPending, freshness, qc]);
 
-  const current = !!pricing && !!draft && pricing.draftKey === (path === 'local' ? draftKeyOf(draft) : pricingKeyFor(draft, readOnly));
-  return { pricing, current, pricedDraft, retry, busy, error, retryAt, waitUntil, path, lastMs };
+  const shownKey = draft ? (path === 'local' ? draftKeyOf(draft) : pricingKeyFor(draft, readOnly)) : null;
+  const current = !!pricing && shownKey !== null && pricing.draftKey === shownKey;
+  const shownError = error && errorKey !== null && errorKey === shownKey ? error : null;
+  return { pricing, current, pricedDraft, retry, busy, error: shownError, retryAt: shownError ? retryAt : null, waitUntil, path, lastMs, engine: path === 'local' ? engine : null };
 }

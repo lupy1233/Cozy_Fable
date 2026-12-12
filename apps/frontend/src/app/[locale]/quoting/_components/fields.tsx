@@ -96,27 +96,29 @@ export function NumField({
   };
   // textul e chiar valoarea (sau numarul tocmai aplicat): nimic de scris
   const untouched = (s: string) => !bulk && (s === shown || s === applied.current);
-  const commit = () => {
+  // false = textul a fost refuzat (in afara limitelor): campul ramane marcat
+  const commit = (): boolean => {
     if (untouched(text)) {
       if (invalid) setInvalid(false);
-      return;
+      return true;
     }
     const n = parseNumber(text);
     if (n === null) {
       if (onClear && !bulk && text.trim() === '' && shown !== '') {
         setInvalid(false);
         onClear();
-        return;
+        return true;
       }
       reset();
-      return;
+      return true;
     }
     const v = normalize(n);
     if (!inRange(v)) {
       setInvalid(true);
-      return;
+      return false;
     }
     apply(v);
+    return true;
   };
   const nudge = (dir: 1 | -1) => {
     const n = parseNumber(text);
@@ -194,8 +196,12 @@ export function NumField({
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            commit();
+            // etapa 2a: un text refuzat opreste si Ctrl+Enter din panou (copia s-ar deschide, iar motivul ar disparea)
+            if (!commit()) e.stopPropagation();
           } else if (e.key === 'Escape') {
+            // etapa 2a: un Esc care anuleaza textul scris se opreste aici; urmatorul Esc (camp curat) e al spatiului de
+            // lucru (iesirea din panou)
+            if (text !== shown || invalid) e.preventDefault();
             reset();
           } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();

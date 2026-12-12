@@ -20,6 +20,7 @@ import {
 // (20 de membri ai unui birou cu IP-ul din antetul de incredere; 100 cand IP-ul e al proxy-ului, comun platformei).
 const routes = [
   { name: 'calculate', cls: QuotingController, handler: QuotingController.prototype.calculate, limit: quotingPricingLimit, perMember: 20 },
+  { name: 'estimate', cls: QuotingController, handler: QuotingController.prototype.estimate, limit: quotingPricingLimit, perMember: 20 },
   { name: 'freeze', cls: QuotingController, handler: QuotingController.prototype.freeze, limit: quotingPricingLimit, perMember: 20 },
   { name: 'updateProject', cls: QuotingController, handler: QuotingController.prototype.updateProject, limit: quotingDraftSaveLimit, perMember: 60 },
   { name: 'getProject', cls: QuotingController, handler: QuotingController.prototype.getProject, limit: quotingProjectReadLimit, perMember: 30 },
@@ -82,12 +83,23 @@ describe('Ofertare: limitele pe membru si plafonul pe IP', () => {
     await accepted(g, calc, req, 400);
     await expect(g.canActivate(ctxFor(calc, req))).rejects.toBeInstanceOf(ThrottlerException);
     // fiecare ruta are contorul ei
-    await accepted(g, routes[2], req, 1);
+    await accepted(g, routes.find((r) => r.name === 'updateProject')!, req, 1);
+  });
+
+  it('runda 1 2a: estimarea si calculul impart contorul membrului (20 pe minut impreuna); inghetarea are contorul ei', async () => {
+    const g = await guard(UserThrottlerGuard);
+    const [calc, estimate, freeze] = ['calculate', 'estimate', 'freeze'].map((n) => routes.find((r) => r.name === n)!);
+    const req = { clientIp: '198.51.100.30', user: { sub: 'membru-comun' } };
+    await accepted(g, calc, req, 15);
+    await accepted(g, estimate, req, 5);
+    await expect(g.canActivate(ctxFor(estimate, req))).rejects.toBeInstanceOf(ThrottlerException);
+    await expect(g.canActivate(ctxFor(calc, req))).rejects.toBeInstanceOf(ThrottlerException);
+    await accepted(g, freeze, req, 1);
   });
 
   it('garda globala fara antet (IP-ul proxy-ului, comun): plafonul e de 100 × limita membrului', async () => {
     const g = await guard(ClientIpThrottlerGuard);
-    const access = routes[4];
+    const access = routes.find((r) => r.name === 'access')!;
     const req = { clientIp: '100.64.0.9', clientIpSource: 'socket' };
     await accepted(g, access, req, 3_000);
     await expect(g.canActivate(ctxFor(access, req))).rejects.toBeInstanceOf(ThrottlerException);

@@ -719,6 +719,8 @@ const url = testDatabaseUrl();
       },
       removeProject: async (r) => [ctx(f, r), (await projects.create(ctx(f, 'OWNER'), f.users.OWNER, { title: `X ${r}` })).id],
       calculate: (r) => [ctx(f, r), ids.project, {}],
+      // estimarea pe metru (runda 1 2a): trimite chiar ciorna proiectului, cu liniile extra (canarul); serverul le scoate
+      estimate: async (r) => [ctx(f, r), ids.project, { draft: (await prisma.quotingProject.findUniqueOrThrow({ where: { id: ids.project } })).draft }],
       listVersions: (r) => [ctx(f, r), ids.project],
       freeze: (r) => [ctx(f, r), who(f, r), ids.project],
       getVersion: (r) => [ctx(f, r), ids.project, 2],

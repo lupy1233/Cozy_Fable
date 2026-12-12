@@ -327,7 +327,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 **Tabele:** niciuna noua.
 
 **Presupuneri**
-- Calculul pe loc ruleaza in browser cu `@marketplace/pricing`, doar pentru cine are `QUOTING_COSTS_VIEW`. Ceilalti folosesc `POST /calculate`.
+- Calculul pe loc ruleaza in browser cu `@marketplace/pricing`, doar pentru cine are `QUOTING_COSTS_VIEW` (din felia 2b dupa setarea firmei, D-OR-26). Ceilalti folosesc `POST /calculate`.
 - Pretul pe loc prin `POST /calculate` (cine nu vede costurile) aduna modificarile: ciorna intreaga la fiecare apel, cel mult un apel in curs, cel putin 3 s intre apeluri, iar la 429 asteapta `Retry-After`. Altfel limitele din OR-3 (20 de calcule pe minut pe membru) se recalibreaza cand se construieste OR-4 (OR-3 runda 4). Recalibrat la punctul 1: limite pe membru pe fiecare ruta a spatiului de lucru, cu plafon pe IP pentru un birou (`docs/19` §5.1, „Limitele spatiului de lucru”).
 - Sursa de adevar e calculul de pe server la inghetare.
 
@@ -351,7 +351,9 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 4. **Documentele:**
    - oferta PDF pentru clientul din afara platformei, cu antetul firmei;
    - lista de debitare CSV, planul de taiere, etichetele;
-   - necesarul pe furnizor, cu coduri.
+   - necesarul pe furnizor, cu coduri; preturile de achizitie doar pentru cine are `QUOTING_COSTS_VIEW` dupa setarea firmei (D-OR-26), ceilalti primesc cantitatile si codurile (lectura coordonatorului, de confirmat cu PO: D-OR-26 (b)).
+   - Abonament expirat (doar citire): documentele generate deja se descarca; documente noi doar din versiunile inghetate inainte de expirare (D-OR-27).
+   - Cel mult 50 de fisiere pe proiect (schite, poze si documente impreuna); regenerarea aceluiasi tip din aceeasi versiune inlocuieste fisierul vechi (D-OR-28).
    - Toate generate pe server si date prin adrese presemnate.
    - Textul de valabilitate din regulile documentului apare pe oferta (reparatia mutata din OR-1; in aplicatia veche `firma.valabilitate` nu ajungea pe document).
 5. **Paginile:** catalogul, regulile („Preturi si procente” + „Avansat”), sabloanele.
@@ -367,13 +369,13 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - **Frontend:** majoritatea.
 - **Backend:** documentele.
 - **Securitate:**
-  - preturile de cost ascunse in interfata si in retea, dupa permisiune;
+  - preturile de cost ascunse in interfata si in retea, dupa permisiune (din felia 2b: permisiunea dupa setarea firmei, D-OR-26; testat cu setarea pornita si oprita);
   - fara date de contact ale clientilor din platforma.
 
 **Plan de test manual**
 - La 1366 × 768: un corp de baza cu usi se editeaza complet fara scroll in panou.
 - Modificarea in bloc: fronturile corpurilor de sus trec pe MDF → doar acele piese isi schimba materialul si pretul.
-- Asistentul: o firma noua ajunge la o bucatarie exemplu cu pret, fara ajutor (tinta de timp de confirmat de PO).
+- Asistentul: o firma noua ajunge la o bucatarie exemplu cu pret, fara ajutor, in cel mult 15 minute (D-OR-29, confirmata de PO 2026-12-12).
 
 **Checklist de acceptare**
 - [ ] niciun scroll in panou la 1366 × 768, pentru corpul de baza cu usi
@@ -397,7 +399,19 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
   - un angajat fara `QUOTING_COSTS_VIEW` nu vede costuri sau lei de manopera nici in interfata, nici in retea; vede orele (D-OR-18).
 - Raman pentru punctele urmatoare: telefonul, seriile / sabloanele / modul de prezentare / scurtaturile (livrabilul 3), documentele (4), paginile catalogului / regulilor / sabloanelor (5), asistentul (6), traducerea EN revizuita.
 
-**DECIZIE NECESARA:** niciuna noua.
+**Unde s-a ajuns dupa felia 2a a punctului 2 (2026-12-12, necomisa la scriere)**
+- Livrabilul 3 facut pentru PC: seria de latimi, sabloanele de camera (aplicarea; pagina sabloanelor ramane la livrabilul 5), estimarea pe metru (pe motorul v2, `packages/pricing`), modul de prezentare, scurtaturile Enter / Ctrl+Enter / Esc. Descrierea si abaterile voite: `docs/19` §5.2 „Ce se pastreaza din aplicatia veche” si §10.4.
+- Reparatiile ramase din runda 3 a punctului 1 (punctele 0–5) si „Probleme cunoscute dupa OR-4, punctul 1” 1–4 si 6: `docs/19` §12. Ramane deschisa doar fereastra de la conectarea altui membru (5), care tine de autentificare.
+- Numele tipurilor de corpuri in limba paginii (RO + EN).
+- Bara de sus (R8): exportul ramane in ecran la orice latime de PC si in doar citire; masurat in browser la 960–1440 px.
+- Din checklist, verificat in plus (acceptarea ramane a PO): „scurtaturile functioneaza” (in browser, ca proprietar: Enter si Esc in serie, Ctrl+Enter in panou si in estimare, Esc din panou si din prezentare; restul in testele componentelor); un angajat fara `QUOTING_COSTS_VIEW` nu vede costuri nici in estimarea pe metru si nici in prezentare, in interfata si in retea.
+- Raman: telefonul (livrabilul 2), documentele (4), paginile (5), asistentul (6), traducerea EN revizuita (2b–2d).
+- D-OR-26…D-OR-29 confirmate de PO pe 2026-12-12 (`docs/07`): costurile vazute dupa o setare a firmei, documentele dupa expirare, 50 de fisiere pe proiect, asistentul in 15 minute. Nimic implementat in 2a; D-OR-26 e prima parte a feliei 2b. La D-OR-26, cine schimba setarea, documentele si D-OR-15 cu setarea pornita sunt lectura coordonatorului, de confirmat cu PO.
+- Runda 1 de reparatii a feliei 2a (2026-12-12, necomisa la scriere): estimarea pe metru a angajatului are ruta ei, `POST /quoting/projects/:id/estimate` (fara liniile extra si montajul proiectului; acces de scriere; acelasi contor ca `/calculate`); fereastra estimarii in doar citire, la inchidere si cu preturile vechi; biroul cu un singur birou la orice lungime; cele 18 puncte mici ale reviziei (13 din 2a, 5 dinainte: desenul si estomparea cat pretul asteapta, sabloanele si camerele lor, Ctrl+Enter, prezentarea, banda din lista, reincercarea cu ceasul dat inapoi); materialul neales spus simplu in interfata. Detalii: `docs/19` §5.1, §5.2 si §10 (estimarea pe metru).
+
+**DECIZIE NECESARA (PO, inainte de 2b):**
+- D-OR-26: firmele existente / migrate primesc setarea pornita la lansarea 2b, sau oprita la migrare?
+- D-OR-27: se aplica si modului doar citire din D-OR-16 (plan activ fara `QUOTING_TOOL`)?
 
 ---
 
@@ -719,7 +733,7 @@ Stare: **PROPUNERE** (cererea PO din 2026-12-11). Locul: dupa OR-5a; poate merge
 **Module**
 - Backend:
   - `quoting/estimate` (nou), cu `requestToDraft` (pur, versionat);
-  - compozitia bucatariei: portul pe v2 al `distribuieModule` / `COMPOZITII` din `legacy/rapid.js`; acelasi port serveste estimarea pe metru promisa in OR-4, livrabil 3 (nu exista inca in cod);
+  - compozitia bucatariei: portul pe v2 al `distribuieModule` / `COMPOZITII` din `legacy/rapid.js`; acelasi port serveste estimarea pe metru din OR-4, livrabilul 3 (exista din OR-4 felia 2a: `packages/pricing/src/v2/per-meter.ts`, `composePerMeter` / `distributeModules` / `estimatePerMeterV2`; backendul OR-8 il reia);
   - tabelele de latimi pe flux si versiune.
 - `quotes` (fisa de lucru), `quoting` (spatiul de lucru), `admin` (raportul).
 - Frontend: fisa de lucru, spatiul de lucru, Admin.

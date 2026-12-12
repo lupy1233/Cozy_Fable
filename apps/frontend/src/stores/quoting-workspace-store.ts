@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 // OR-4 — starea de interfata a spatiului de lucru (doar in memorie, fara date din API si fara preturi):
-// corpurile selectate (editare in bloc), corpul deschis in panou, gruparea listei si fila panoului.
+// corpurile selectate (editare in bloc), corpul deschis in panou, gruparea listei, fila panoului si modul de prezentare.
 export type GroupBy = 'zone' | 'front';
 export type PanelTab = 'main' | 'position' | 'advanced';
 
@@ -11,6 +11,8 @@ interface QuotingWorkspaceState {
   activeId: string | null;
   groupBy: GroupBy;
   panelTab: PanelTab;
+  // etapa 2a: oferta aratata clientului (doar preturi de vanzare), in locul listei si al panoului
+  presenting: boolean;
   open: (projectId: string) => void;
   setActive: (id: string | null) => void;
   toggle: (id: string) => void;
@@ -19,6 +21,7 @@ interface QuotingWorkspaceState {
   clearSelection: () => void;
   setGroupBy: (g: GroupBy) => void;
   setPanelTab: (t: PanelTab) => void;
+  setPresenting: (on: boolean) => void;
 }
 
 export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
@@ -27,9 +30,10 @@ export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
   activeId: null,
   groupBy: 'zone',
   panelTab: 'main',
+  presenting: false,
   // alt proiect: selectia si corpul deschis nu trec dintr-un proiect in altul
   open: (projectId) =>
-    set((s) => (s.projectId === projectId ? s : { projectId, selected: new Set(), activeId: null, panelTab: 'main' })),
+    set((s) => (s.projectId === projectId ? s : { projectId, selected: new Set(), activeId: null, panelTab: 'main', presenting: false })),
   setActive: (activeId) => set({ activeId }),
   toggle: (id) =>
     set((s) => {
@@ -51,4 +55,5 @@ export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
   clearSelection: () => set({ selected: new Set() }),
   setGroupBy: (groupBy) => set({ groupBy }),
   setPanelTab: (panelTab) => set({ panelTab }),
+  setPresenting: (presenting) => set({ presenting }),
 }));

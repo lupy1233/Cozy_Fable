@@ -4,7 +4,7 @@ import { Injectable, type CanActivate, type ExecutionContext, type INestApplicat
 import { APP_GUARD } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { resolvedFromSnapshot, type EngineCatalog, type PriceSnapshot } from '@marketplace/pricing';
+import { composePerMeter, estimatePerMeterV2, resolvedFromSnapshot, type EngineCatalog, type PriceSnapshot } from '@marketplace/pricing';
 import type { CompanyMemberRole } from '@prisma/client';
 import type { CompanyContext } from '../../common/company-context/company-context';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -297,6 +297,76 @@ const ORIGIN = 'http://localhost:3000';
       for (const v of lei) expect([v, emp.text.includes(String(v))]).toEqual([v, false]);
       expect(emp.text).not.toMatch(/"people"|"hours"/);
     });
+
+    // OR-4 etapa 2a, runda 1 (A): estimarea pe metru a angajatului mergea prin /calculate, care pune la loc liniile extra si
+    // montajul pe ore ale proiectului (restoreHiddenForNonViewer / pinForNonViewer) → pretul pe metru umflat. Ruta ei
+    // (/estimate) calculeaza doar estimarea, cu `extra: []` si `ajustari: {}` puse de server.
+    it('runda 1 2a: /estimate da angajatului pretul de vanzare al estimarii proprietarului din browser; extra si montajul pe ore ale proiectului nu intra, un montaj trimis nu conteaza', async () => {
+      // montajul pe ore al proiectului, pus de proprietar (D-OR-15), langa linia extra cu pret din beforeAll
+      const p0 = await prisma.quotingProject.findUniqueOrThrow({ where: { id: projectId } });
+      const stored = p0.draft as { ajustari?: Record<string, unknown>; materiale?: unknown; extra?: unknown[] };
+      await projects.update(ctx(f, 'OWNER'), projectId, `"${p0.draftRevision}"`, {
+        draft: { ...stored, ajustari: { ...(stored.ajustari ?? {}), montaj: { method: 'HOURS', people: 2, hours: 6 }, montajActiv: false } } as never,
+      });
+      expect((stored.extra ?? []).length).toBeGreaterThan(0);
+      const composed = composePerMeter('bucatarie', 3);
+      if (!composed.ok) throw new Error(composed.error);
+      // ce trimite dialogul (estimateDraft), plus un montaj pe ore scris de mana: nu trebuie sa conteze
+      const draft = {
+        camere: [{ ...composed.room }],
+        corpuri: composed.cabinets.map((x) => ({ ...x })),
+        extra: [{ nume: 'Linie extra de mana', cant: 1, pret: 5000 }],
+        ajustari: { montaj: { method: 'HOURS', people: 1, hours: 1 }, discountTip: 'procent', discountVal: 10 },
+        ...(stored.materiale ? { materiale: stored.materiale } : {}),
+      };
+      // referinta: estimarea proprietarului in browser = datele motorului prin retea + estimatePerMeterV2 (ca estimateLocal)
+      const eng = (await http('GET', `/projects/${projectId}/engine`, f.users.OWNER)).json as { snapshot: PriceSnapshot; today: string };
+      const snap = resolvedFromSnapshot(eng.snapshot);
+      const ref = estimatePerMeterV2('bucatarie', 3, snap.catalog as never, { today: eng.today, resolved: snap.resolved, projectMaterials: stored.materiale } as never);
+      if (!ref.ok) throw new Error(ref.error);
+
+      const est = await http('POST', `/projects/${projectId}/estimate`, f.users[M], { draft });
+      expect(est.status).toBe(201);
+      expect(costKeys(est.json)).toEqual([]);
+      for (const c of CANARIES) expect([c, est.text.includes(c)]).toEqual([c, false]);
+      const t = (est.json as { sales: { totals: { products: number; net: number; vat: number; final: number; installation: number; discount: number } } }).sales.totals;
+      expect({ products: t.products, net: t.net, vat: t.vat, final: t.final }).toEqual({ products: ref.totals.products, net: ref.totals.net, vat: ref.totals.vat, final: ref.totals.final });
+      expect([t.installation, t.discount]).toEqual([0, 0]);
+      expect(t.net).toBe(t.products);
+
+      // control pozitiv: aceeasi ciorna prin /calculate (drumul de dinainte) ia linia extra si montajul pe ore ale proiectului
+      // (fara discountul scris de mana, pe care /calculate il aplica: controlul compara totalurile)
+      const calc = await http('POST', `/projects/${projectId}/calculate`, f.users[M], { draft: { ...draft, ajustari: {} } });
+      expect([calc.status, calc.status === 201 ? '' : calc.text]).toEqual([201, '']);
+      const c =(calc.json as { sales: { totals: { products: number; final: number; installation: number } } }).sales.totals;
+      expect(c.installation).toBeGreaterThan(0);
+      expect(c.products).toBeGreaterThan(t.products);
+      expect(c.final).toBeGreaterThan(t.final);
+
+      // proprietarul pe aceeasi ruta: totalurile motorului, tot fara extra si fara montaj
+      const own = (await http('POST', `/projects/${projectId}/estimate`, f.users.OWNER, { draft })).json as { totals: { final: number; montaj: number; produse: number } };
+      expect([own.totals.final, own.totals.montaj]).toEqual([ref.totals.final, 0]);
+      // fara ciorna → 400 (nu ciorna salvata)
+      expect((await http('POST', `/projects/${projectId}/estimate`, f.users[M], {})).json).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+    });
+
+    // runda 2 2a (r1-remove-prunes-any-emptied-room): regula camerelor golite se sprijina pe semnul camerei facute de un
+    // sablon / o estimare. Daca serverul l-ar pierde, camerele sabloanelor n-ar mai iesi niciodata dupa o reincarcare
+    it('runda 2 2a: semnul camerei de sablon („origine”) ramane la salvare si la recitire — salvat de proprietar si de angajat', async () => {
+      for (const who of ['OWNER', M] as const) {
+        const p = await prisma.quotingProject.findUniqueOrThrow({ where: { id: projectId } });
+        const draft = p.draft as { camere: Record<string, unknown>[] };
+        const origine = { sursa: who === 'OWNER' ? 'sablon' : 'estimare', nume: `Sablon ${who}`, optiuni: { cornisa: true, bandouLed: false } };
+        const camere = draft.camere.map((r, i) => (i === 0 ? { ...r, origine } : r));
+        await projects.update(ctx(f, who), projectId, `"${p.draftRevision}"`, { draft: { ...draft, camere } } as never);
+        for (const reader of ['OWNER', M] as const) {
+          const got = await http('GET', `/projects/${projectId}`, f.users[reader]);
+          expect([who, reader, got.status]).toEqual([who, reader, 200]);
+          const room = (got.json as { draft: { camere: Record<string, unknown>[] } }).draft.camere[0];
+          expect([who, reader, room.origine]).toEqual([who, reader, origine]);
+        }
+      }
+    });
   });
 
   /* ------------------------------ calculul din browser = calculul serverului ------------------------------ */
@@ -364,6 +434,29 @@ const ORIGIN = 'http://localhost:3000';
     }
     const ownerBody = (await http('POST', `/projects/${m.projects[0].id}/calculate`, owner, { draft: edited })).json as { totals: { final: number } };
     expect(ownerBody.totals.final).toBe((savedCalc.json as { totals: { final: number } }).totals.final);
+  });
+
+  // runda 1 2a (B): estimarea e un calcul nou → in doar citire se refuza (nu se calculeaza ciorna salvata in locul ei), cu
+  // codul pe care dialogul il arata; ambele feluri de doar citire (abonament expirat, plan fara QUOTING_TOOL — D-OR-16)
+  it('runda 1 2a: /estimate in doar citire → 403 cu readOnly (expirat: SUBSCRIPTION_INACTIVE; plan fara functie: PLAN_FEATURE_REQUIRED)', async () => {
+    const composed = composePerMeter('dormitor', 3);
+    if (!composed.ok) throw new Error(composed.error);
+    const draft = { camere: [{ ...composed.room }], corpuri: composed.cabinets, extra: [], ajustari: {} };
+    const expired = await migratedFirm();
+    await subscribe(expired.f.companyId, await plan(true), true);
+    const noFeature = await migratedFirm();
+    await subscribe(noFeature.f.companyId, await plan(false));
+    for (const [m, code, reason] of [
+      [expired, 'SUBSCRIPTION_INACTIVE', 'NO_ACTIVE_SUBSCRIPTION'],
+      [noFeature, 'PLAN_FEATURE_REQUIRED', 'PLAN_WITHOUT_FEATURE'],
+    ] as const) {
+      expect((await http('GET', '/access', m.f.users.OWNER)).json).toMatchObject({ mode: 'READ_ONLY', readOnlyReason: reason });
+      for (const who of [m.f.users.OWNER, m.f.users.EMPLOYEE_MANAGED]) {
+        const r = await http('POST', `/projects/${m.projects[0].id}/estimate`, who, { draft });
+        expect([code, r.status]).toEqual([code, 403]);
+        expect(r.json).toMatchObject({ error: { code, details: { readOnly: true, reason } } });
+      }
+    }
   });
 
   it('runda 2 (G5): id-uri de corp duplicate in ciorna salvata → citite unice si deterministe, fara nicio scriere; pretul ciornei salvate are aceleasi chei', async () => {

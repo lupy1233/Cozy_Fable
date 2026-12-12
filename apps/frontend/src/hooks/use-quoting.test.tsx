@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ENGINE_VERSION } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import { ApiError } from '@/lib/api';
 
@@ -22,7 +23,8 @@ vi.mock('@/lib/api', async (orig) => {
   };
 });
 
-import { clearQuotingMemory, projectViewState, useLivePricing, useProjectDraft, useQuotingProject } from './use-quoting';
+import { EstimateWaitError, calculateEstimateOnServer, clearQuotingMemory, projectViewState, useLivePricing, useProjectDraft, useQuotingProject } from './use-quoting';
+import { BUDGET_PER_WINDOW, budgetFor } from '@/lib/quoting/calculate-scheduler';
 import { savedSaver, unsavedSummary } from '@/lib/quoting/saver-registry';
 import { onSessionLost } from '@/lib/session-lost';
 
@@ -192,6 +194,24 @@ describe('alt membru in alta fila (R3-2)', () => {
   };
   const putsWith = (latime: number) => server.calls.filter((c) => c.method === 'PUT' && (c.body ?? '').includes(`"latime":${latime}`)).length;
 
+  // etapa 2a (api-refresh-retry-resends-under-new-member): salvarea cere api() sa nu retrimita dupa refresh daca intre
+  // timp cheia spune alt membru (api.test.ts verifica ce face api() cu raspunsul)
+  it('salvarea trimite cu beforeRetry legat de membru: B conectat intre timp → retrimiterea dupa refresh nu pleaca', async () => {
+    const { api } = await import('@/lib/api');
+    fakeServer(draftOf([corp('k1')]));
+    otherTab('u1');
+    const h = mountDraft(newClient());
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    act(() => h.result.current.edit((d) => widen(d, 640)));
+    await waitFor(() => expect(putsWith(640)).toBe(1), { timeout: 4_000 });
+    const put = vi.mocked(api).mock.calls.find(([path, init]) => path === '/quoting/projects/p1' && init?.method === 'PUT')!;
+    const opts = put[2] as { beforeRetry?: () => boolean } | undefined;
+    expect(opts?.beforeRetry?.()).toBe(true);
+    otherTab('u2');
+    expect(opts?.beforeRetry?.()).toBe(false);
+    h.unmount();
+  });
+
   it('deconectare in alta fila, apoi B se conecteaza: editarea lui A se uita fara sa plece; fila afla de schimbare', async () => {
     const s = fakeServer(draftOf([corp('k1')]));
     const lost = vi.fn();
@@ -323,6 +343,52 @@ describe('proiectul sters cat e deschis (R3-3)', () => {
     h.unmount();
   });
 
+  // etapa 2a (gone-saver-never-recovers-after-transient-404): contul scos din firma si readaugat cat se editeaza — un PUT
+  // pleaca in fereastra de 404 (garda firmei: NOT_FOUND), citirea trece apoi; editarile tinute si cele noi se salveaza
+  it('PUT cu 404 care trece (NOT_FOUND al garzii firmei): instanta nu e „pierduta”; dupa recitire editarile se salveaza', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    const h = mountDraft(newClient());
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    s.putFails = new ApiError('NOT_FOUND' as never, 404, 'fara firma');
+    s.getFails = new ApiError('NOT_FOUND' as never, 404, 'fara firma');
+    act(() => h.result.current.edit((d) => widen(d, 640)));
+    await waitFor(() => expect(s.puts).toBe(1), { timeout: 4_000 });
+    await waitFor(() => expect(h.result.current.save.state).toBe('error'));
+    expect(savedSaver('u1:p1')!.isGone).toBe(false);
+    // editarile se pot pierde: inchiderea filei si deconectarea intreaba
+    expect(unsavedSummary().projects).toBe(1);
+    // contul readaugat: citirea reuseste, „Reincearca” trimite editarea tinuta (cu revizia stiuta), apoi una noua
+    s.putFails = null;
+    s.getFails = null;
+    await act(async () => {
+      await h.result.current.project.refetch();
+    });
+    await waitFor(() => expect(h.result.current.project.isSuccess && !h.result.current.project.error).toBe(true));
+    act(() => h.result.current.save.retry());
+    await waitFor(() => expect(h.result.current.save.state).toBe('saved'), { timeout: 4_000 });
+    expect(s.draft.corpuri[0].latime).toBe(640);
+    act(() => h.result.current.edit((d) => widen(d, 650)));
+    await waitFor(() => expect(s.draft.corpuri[0].latime).toBe(650), { timeout: 4_000 });
+    h.unmount();
+  });
+
+  it('iesirea din proiectul sters (QUOTING_PROJECT_NOT_FOUND): instanta se uita; dupa un alt 404 ramane (editarile de salvat)', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    s.putFails = new ApiError('INTERNAL' as never, 400, 'respins');
+    const h = mountDraft(newClient());
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    act(() => h.result.current.edit((d) => widen(d, 640)));
+    await waitFor(() => expect(h.result.current.save.state).toBe('error'), { timeout: 4_000 });
+    s.getFails = new ApiError('NOT_FOUND' as never, 404, 'fara firma');
+    await act(async () => {
+      await h.result.current.project.refetch();
+    });
+    await waitFor(() => expect(h.result.current.project.isError).toBe(true));
+    h.unmount();
+    expect(savedSaver('u1:p1')).toBeDefined();
+    expect(unsavedSummary().projects).toBe(1);
+  });
+
   it('iesirea din proiectul cu 404: instanta se uita (nu mai cere confirmare la inchidere / deconectare)', async () => {
     const s = fakeServer(draftOf([corp('k1')]));
     s.putFails = new ApiError('INTERNAL' as never, 400, 'respins');
@@ -339,6 +405,93 @@ describe('proiectul sters cat e deschis (R3-3)', () => {
     h.unmount();
     expect(savedSaver('u1:p1')).toBeUndefined();
     expect(unsavedSummary().projects).toBe(0);
+  });
+});
+
+// etapa 2a — estimarea pe metru pe server (cine nu vede costurile): in bugetul membrului, fara sesiunea altui membru
+describe('calculateEstimateOnServer', () => {
+  const est = draftOf([corp('est1')]);
+  it('trimite ciorna estimarii la /estimate (runda 1: ruta ei, acces de scriere), cu verificarea membrului la retrimitere; porneste in bugetul membrului', async () => {
+    server.handler = (path: string) => (path === '/quoting/projects/p1/estimate' ? { engineVersion: 'x', totals: {} } : null);
+    const before = budgetFor('u1').used(Date.now());
+    await calculateEstimateOnServer('p1', 'u1', est);
+    const call = server.calls.find((c) => c.path === '/quoting/projects/p1/estimate')!;
+    expect(call.method).toBe('POST');
+    expect(JSON.parse(call.body!)).toEqual({ draft: est });
+    const { api } = await import('@/lib/api');
+    const opts = vi.mocked(api).mock.calls.at(-1)![2] as { beforeRetry?: () => boolean };
+    expect(typeof opts.beforeRetry).toBe('function');
+    expect(budgetFor('u1').used(Date.now())).toBe(before + 1);
+  });
+
+  it('bugetul plin: nu pleaca, spune pana cand; 429: bugetul asteapta cat cere serverul', async () => {
+    server.handler = () => {
+      throw new ApiError('RATE_LIMITED' as never, 429, 'prea multe', undefined, 30);
+    };
+    const t0 = Date.now();
+    const err = await calculateEstimateOnServer('p1', 'u2', est).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(EstimateWaitError);
+    expect((err as EstimateWaitError).until).toBeGreaterThanOrEqual(t0 + 30_000);
+    expect(budgetFor('u2').nextAt(Date.now())).toBeGreaterThanOrEqual(t0 + 30_000);
+    const n = server.calls.length;
+    await expect(calculateEstimateOnServer('p1', 'u2', est)).rejects.toBeInstanceOf(EstimateWaitError);
+    expect(server.calls.length).toBe(n);
+    // bugetul plin fara 429 (alt proiect / alta fila au folosit minutul)
+    const b = budgetFor('u3');
+    for (let i = 0; i < BUDGET_PER_WINDOW; i++) b.record(Date.now() - 1_000);
+    await expect(calculateEstimateOnServer('p1', 'u3', est)).rejects.toBeInstanceOf(EstimateWaitError);
+    expect(server.calls.length).toBe(n);
+  });
+
+  it('pauza scurta a bugetului (3 s dupa calculul ciornei) se asteapta, nu se spune; renuntarea in asteptare nu trimite', async () => {
+    server.handler = (path: string) => (path === '/quoting/projects/p1/estimate' ? { engineVersion: 'x', totals: {} } : null);
+    budgetFor('u4').record(Date.now());
+    const waits: number[] = [];
+    const sleep = async (ms: number) => {
+      waits.push(ms);
+      vi.setSystemTime(Date.now() + ms);
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await calculateEstimateOnServer('p1', 'u4', est, { sleep });
+      expect(waits).toHaveLength(1);
+      expect(waits[0]).toBeGreaterThan(0);
+      expect(waits[0]).toBeLessThanOrEqual(3_000);
+      expect(server.calls.filter((c) => c.path === '/quoting/projects/p1/estimate')).toHaveLength(1);
+      // renuntare (alta intrare / dialog inchis) in timpul asteptarii: nimic nu pleaca, bugetul ramane neatins
+      const ctl = new AbortController();
+      const n = server.calls.length;
+      const used = budgetFor('u4').used(Date.now());
+      const stop = async () => ctl.abort();
+      await expect(calculateEstimateOnServer('p1', 'u4', est, { signal: ctl.signal, sleep: stop })).rejects.toMatchObject({ name: 'AbortError' });
+      expect(server.calls.length).toBe(n);
+      expect(budgetFor('u4').used(Date.now())).toBe(used);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('runda 1 2a: dialogul inchis in asteptarea bugetului (temporizatorul real): asteptarea se opreste, nimic nu pleaca', async () => {
+    server.handler = () => ({ engineVersion: 'x', totals: {} });
+    budgetFor('u5').record(Date.now());
+    const ctl = new AbortController();
+    const used = budgetFor('u5').used(Date.now());
+    const t0 = Date.now();
+    const p = calculateEstimateOnServer('p1', 'u5', est, { signal: ctl.signal });
+    setTimeout(() => ctl.abort(), 20);
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+    // fara oprire ar fi asteptat pauza de 3 s a bugetului si ar fi trimis cererea dupa ea
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    await new Promise((r) => setTimeout(r, 3_200));
+    expect(server.calls).toHaveLength(0);
+    expect(budgetFor('u5').used(Date.now())).toBe(used);
+  }, 8_000);
+
+  it('cheia browserului spune alt membru: nimic nu pleaca', async () => {
+    localStorage.setItem('mm_local_owner', 'altul');
+    server.handler = () => ({});
+    await expect(calculateEstimateOnServer('p1', 'u1', est)).rejects.toThrow('QUOTING_OWNER_CHANGED');
+    expect(server.calls).toHaveLength(0);
   });
 });
 
@@ -370,6 +523,63 @@ describe('useLivePricing', () => {
     await waitFor(() => expect(server.calls.filter((c) => c.path.endsWith('/calculate')).length).toBe(2), { timeout: 6_000 });
     await waitFor(() => expect(h.result.current.pricing?.totals.final).toBe(101));
     expect((h.result.current as unknown as { current: boolean }).current).toBe(true);
+    h.unmount();
+  }, 10_000);
+
+  it('runda 2 2a: calculul unei ciorne a esuat, dar o editare mai noua asteapta — fara eroare si fara „Reîncearcă” (se recalculeaza)', async () => {
+    let calls = 0;
+    let release: (v: unknown) => void = () => undefined;
+    server.handler = ((path: string) => {
+      if (path !== '/quoting/projects/p1/calculate') throw new Error(path);
+      calls += 1;
+      if (calls === 1) throw new ApiError('VALIDATION_FAILED' as never, 400, 'ciorna refuzata');
+      return new Promise((r) => (release = r));
+    }) as never;
+    const a = draftOf([corp('k1', 600)]);
+    const qc = newClient();
+    const h = renderHook(({ draft }) => useLivePricing({ projectId: 'p1', userId: 'u-e2', draft, viewCosts: false, readOnly: false }), {
+      wrapper: wrapperFor(qc),
+      initialProps: { draft: a },
+    });
+    await waitFor(() => expect(h.result.current.error).not.toBeNull());
+    expect(h.result.current.current).toBe(false);
+    // o editare mai noua: inca necalculata (la coada / in zbor) — eroarea ciornei vechi nu se mai arata
+    h.rerender({ draft: draftOf([corp('k1', 900)]) });
+    expect(h.result.current.error).toBeNull();
+    expect(h.result.current.retryAt).toBeNull();
+    expect(h.result.current.current).toBe(false);
+    await waitFor(() => expect(calls).toBe(2), { timeout: 6_000 });
+    expect(h.result.current.error).toBeNull();
+    act(() => release(sales(300)));
+    await waitFor(() => expect(h.result.current.current).toBe(true));
+    expect(h.result.current.pricing?.totals.final).toBe(300);
+    h.unmount();
+  }, 10_000);
+
+    it('runda 1 2a: datele motorului raman in pagina doar pe drumul local — cine nu vede costurile si doar citire primesc engine === null', async () => {
+    const enginePayload = { engineVersion: ENGINE_VERSION, snapshot: { catalog: { pal: [], blaturi: [] }, rules: {} }, catalogWarnings: [], today: '2026-07-22' };
+    server.handler = ((path: string) => {
+      if (path === '/quoting/projects/p1/engine') return enginePayload;
+      if (path === '/quoting/projects/p1/calculate') return sales(100);
+      throw new Error(path);
+    }) as never;
+    const a = draftOf([corp('k1', 600)]);
+    const qc = newClient();
+    const h = renderHook(({ viewCosts, readOnly }) => useLivePricing({ projectId: 'p1', userId: 'u-e1', draft: a, viewCosts, readOnly }), {
+      wrapper: wrapperFor(qc),
+      initialProps: { viewCosts: true, readOnly: false },
+    });
+    // proprietarul in acces complet: datele motorului sunt in pagina (drumul local)
+    await waitFor(() => expect(h.result.current.engine).not.toBeNull());
+    expect(h.result.current.path).toBe('local');
+    // abonamentul expira cu pagina deschisa: datele raman in cache, dar nu mai ajung la dialog / la calcul
+    h.rerender({ viewCosts: true, readOnly: true });
+    expect(h.result.current.path).toBe('server');
+    expect(h.result.current.engine).toBeNull();
+    // angajatul fara costuri (D-OR-26 oprit): la fel
+    h.rerender({ viewCosts: false, readOnly: false });
+    expect(h.result.current.path).toBe('server');
+    expect(h.result.current.engine).toBeNull();
     h.unmount();
   }, 10_000);
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { applyDecorators, UseGuards, type ExecutionContext } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { clientIpSourceOf, type ClientIpSource } from '../../common/http/client-ip';
@@ -39,7 +40,16 @@ export const quotingAccessLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.acces
 export const quotingProjectReadLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.projectRead);
 export const quotingEngineReadLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.engineRead);
 
-// Limita pe membru + plafonul pe IP pe o ruta. Garda per membru se adauga DUPA garzile rutei / clasei.
-export function QuotingMemberThrottle(limit: QuotingLimit) {
-  return applyDecorators(Throttle({ default: { limit, ttl: QUOTING_THROTTLE_TTL_MS } }), UseGuards(UserThrottlerGuard));
+// OR-4 etapa 2a, runda 1: estimarea pe metru (POST /projects/:id/estimate) e acelasi calcul al motorului ca /calculate,
+// deci acelasi buget: cele doua rute numara in acelasi contor (pe membru si in plafonul pe IP). Fara un contor comun,
+// cheia limitatorului contine numele rutei si fiecare ruta ar avea limita ei (40 de calcule pe minut in loc de 20).
+export const QUOTING_PRICING_BUCKET = 'quoting-pricing';
+
+// Limita pe membru + plafonul pe IP pe o ruta. Garda per membru se adauga DUPA garzile rutei / clasei. Cu `bucket`, rutele
+// care il dau impart acelasi contor (cheia: contorul, numele limitei si membrul / IP-ul — fara clasa si metoda).
+export function QuotingMemberThrottle(limit: QuotingLimit, bucket?: string) {
+  const generateKey = bucket
+    ? (_context: ExecutionContext, tracker: string, name: string) => createHash('sha256').update(`${bucket}-${name}-${tracker}`).digest('hex')
+    : undefined;
+  return applyDecorators(Throttle({ default: { limit, ttl: QUOTING_THROTTLE_TTL_MS, ...(generateKey ? { generateKey } : {}) } }), UseGuards(UserThrottlerGuard));
 }

@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ApiError } from '@/lib/api';
 import type { SaverSnapshot } from '@/lib/quoting/draft-saver';
 import type { StalePrice } from '@/lib/quoting/types';
+import { plainWarning } from '@/lib/quoting/warnings';
 import { AccessBlocked, isAccessBlocked } from '../../marketplace/_components/access-blocked';
 
 // OR-4 — mesajele spatiului de lucru: salvarea (motivul + reincercarea), calculul (eroarea + reluarea), avertizarile
@@ -122,7 +123,7 @@ export function ProjectWarnings({
     const names = stale.slice(0, 3).map((s) => s.name).join(', ') + (stale.length > 3 ? '…' : '');
     lines.push(t(canEditCatalog ? 'stale' : 'staleAskOwner', { n: stale.length, days, names }));
   }
-  lines.push(...warnings);
+  lines.push(...warnings.map(plainWarning));
   if (!lines.length) return null;
   const shown = open ? lines : lines.slice(0, 1);
   return (

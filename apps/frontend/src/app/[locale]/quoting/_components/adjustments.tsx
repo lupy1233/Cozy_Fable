@@ -6,7 +6,8 @@ import type { QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { installOf, num, withInstall, type AnyRec, type InstallMethod } from '@/lib/quoting/install';
-import { FieldBox, NumField, SelectField } from './fields';
+import { cn } from '@/lib/utils';
+import { FieldBox, NumField, STALE_VALUE, SelectField } from './fields';
 import { useQuotingFormat } from './format';
 
 // OR-4 — ajustarile proiectului: montajul (D-OR-15, regulile in lib/quoting/install.ts), transportul, discountul.
@@ -15,15 +16,19 @@ export function AdjustmentsButton({
   viewCosts,
   readOnly,
   installTotal,
+  installStale = false,
   onChange,
 }: {
   draft: QuotingDraft;
   viewCosts: boolean;
   readOnly: boolean;
   installTotal: number | null;
+  // etapa 2a, punctul 0: totalul montajului e al altei ciorne (pretul se recalculeaza)
+  installStale?: boolean;
   onChange: (ajustari: AnyRec) => void;
 }) {
   const t = useTranslations('Quoting.adjust');
+  const tq = useTranslations('Quoting');
   const f = useQuotingFormat();
   const aj = (draft.ajustari ?? {}) as AnyRec;
   const inst = installOf(aj);
@@ -59,7 +64,10 @@ export function AdjustmentsButton({
               <div className="font-medium">{t('installHoursLocked')}</div>
               <div className="mt-0.5 flex justify-between text-meta text-muted-foreground">
                 <span>{t('installTotal')}</span>
-                <span className="font-mono">{f.money(installTotal)}</span>
+                <span className={cn('relative font-mono', installStale && STALE_VALUE)} data-testid="install-total" data-stale={installStale || undefined} title={installStale ? tq('panel.recalculating') : undefined}>
+                  {f.money(installTotal)}
+                  {installStale && <span className="sr-only"> ({tq('panel.recalculating')})</span>}
+                </span>
               </div>
             </div>
           ) : (
@@ -102,7 +110,10 @@ export function AdjustmentsButton({
               )}
               <div className="flex justify-between text-meta text-muted-foreground">
                 <span>{t('installTotal')}</span>
-                <span className="font-mono">{f.money(installTotal)}</span>
+                <span className={cn('relative font-mono', installStale && STALE_VALUE)} data-testid="install-total" data-stale={installStale || undefined} title={installStale ? tq('panel.recalculating') : undefined}>
+                  {f.money(installTotal)}
+                  {installStale && <span className="sr-only"> ({tq('panel.recalculating')})</span>}
+                </span>
               </div>
             </>
           )}

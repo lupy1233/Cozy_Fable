@@ -183,7 +183,7 @@ describe('modelul spatiului de lucru (OR-4)', () => {
 
   it('colt: a doua latime se poate schimba si ramane la schimbarea cotelor', () => {
     const d = addCabinet(empty, 'buc_colt');
-    const id = d.id;
+    const id = d.id as string;
     const wide = updateCabinet(d.draft, id, { latime2: 1100 });
     expect(wide.corpuri[0]).toMatchObject({ latime: 900, latime2: 1100 });
     expect(updateCabinet(wide, id, { latime: 1000 }).corpuri[0]).toMatchObject({ latime: 1000, latime2: 1100 });
@@ -318,7 +318,7 @@ describe('modelul spatiului de lucru (OR-4)', () => {
 describe('runda 2 (G9, G10, partiale)', () => {
   const one = (tip: string, extra: Partial<DraftCabinet> = {}): QuotingDraft => {
     const out = addCabinet(empty, tip);
-    return updateCabinet(out.draft, out.id, extra as never);
+    return updateCabinet(out.draft, out.id as string, extra as never);
   };
   const first = (d: QuotingDraft) => d.corpuri[0] as DraftCabinet;
 
@@ -437,5 +437,21 @@ describe('runda 2 — desenul cat asteapta pretul', () => {
   it('doar cantitatea sau numele schimbate: desenul ramane exact', () => {
     expect(layoutForDraft(layout, cab({ cantitate: 3 }), cab())).toEqual({ layout, stale: false });
     expect(layoutForDraft(layout, cab({ nume: 'Altul' } as Partial<DraftCabinet>), cab())).toEqual({ layout, stale: false });
+  });
+});
+
+describe('etapa 2a — docs/19 „Probleme cunoscute dupa OR-4, punctul 1”', () => {
+  // 2: plinth-fronts-entry-cleared-contradicts-keep-rule — o ciorna venita prin API / sablon cu plinta in fronts[]
+  it('frontul nou sterge materialul fronturilor corpului din fronts[], dar nu al plintei si al cornisei', () => {
+    let d = kitchen();
+    const id = d.corpuri[0].id;
+    const fronts = [
+      { kind: 'DOOR', materialId: 'mdf_x', heightMm: 700 },
+      { kind: 'PLINTH', materialId: 'pal_p' },
+      { kind: 'CORNICE', materialId: 'pal_c' },
+    ];
+    d = { ...d, corpuri: d.corpuri.map((c) => (c.id === id ? { ...c, fronts } : c)) };
+    d = updateCabinet(d, id, { palFrontId: 'pal_alb' });
+    expect((d.corpuri[0] as DraftCabinet).fronts).toEqual([{ kind: 'DOOR', heightMm: 700 }, { kind: 'PLINTH', materialId: 'pal_p' }, { kind: 'CORNICE', materialId: 'pal_c' }]);
   });
 });

@@ -3,7 +3,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { PerMeterComposed } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import { Link } from '@/i18n/routing';
 import { Alert } from '@/components/ui/alert';
@@ -14,23 +15,26 @@ import { toast } from '@/components/ui/toaster';
 import { projectViewState, refreshAccessOnRefusal, useLivePricing, useProjectDraft, useQuotingCatalog, useQuotingProject } from '@/hooks/use-quoting';
 import { apiBlob } from '@/lib/api';
 import { saveBlob } from '@/lib/download';
-import type { QuotingAccessDto, QuotingCatalogItem } from '@/lib/quoting/types';
-import { addCabinet, bulkUpdate, duplicateCabinet, removeCabinets, updateCabinet, viewsForDraft, type CabinetPatch, type DraftCabinet } from '@/lib/quoting/workspace-model';
+import { insertEstimate } from '@/lib/quoting/per-meter-estimate';
+import { addSeries, applyTemplate } from '@/lib/quoting/series-templates';
+import type { QuotingAccessDto, QuotingCatalogItem, QuotingTemplateDto } from '@/lib/quoting/types';
+import { MAX_DRAFT_CABINETS, addCabinet, bulkUpdate, duplicateCabinet, preferredRoom, removeCabinets, updateCabinet, viewsForDraft, type CabinetPatch, type DraftCabinet } from '@/lib/quoting/workspace-model';
 import { useQuotingWorkspace } from '@/stores/quoting-workspace-store';
 import { ReadOnlyBanner } from './access-notice';
 import { AdjustmentsButton } from './adjustments';
 import { CabinetList } from './cabinet-list';
 import { useQuotingErrorText } from './error-text';
-import { useQuotingFormat } from './format';
 import { HeldEditsNotice, PricingNotice, ProjectWarnings, SaveBadge, SaveErrorNotice, loadErrorFallback, useCountdown } from './notices';
-import { SidePanel } from './side-panel';
+import { PerMeterButton } from './per-meter';
+import { PresentationButton, PresentationView } from './presentation';
+import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag } from './side-panel';
+import { TotalsBar } from './totals-bar';
 
 // OR-4 — spatiul de lucru al unui proiect: bara de sus (proiect, salvare, totaluri, ajustari, export), lista corpurilor
 // si panoul lateral. Ciorna o tine salvarea automata (DraftSaver, in afara React: nimic nu se pierde la iesirea din
 // pagina sau la revenire); pretul vine din useLivePricing (bugetul membrului, datele motorului reimprospatate).
 export function Workspace({ projectId, userId, access }: { projectId: string; userId: string; access: QuotingAccessDto }) {
   const t = useTranslations('Quoting');
-  const f = useQuotingFormat();
   const errText = useQuotingErrorText();
   const qc = useQueryClient();
   const readOnly = access.mode !== 'FULL';
@@ -42,6 +46,8 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const setActive = useQuotingWorkspace((s) => s.setActive);
   const selected = useQuotingWorkspace((s) => s.selected);
   const setSelected = useQuotingWorkspace((s) => s.setSelected);
+  const presenting = useQuotingWorkspace((s) => s.presenting);
+  const setPresenting = useQuotingWorkspace((s) => s.setPresenting);
 
   useEffect(() => open(projectId), [open, projectId]);
   const { draft, edit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly });
@@ -64,6 +70,13 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const catalogMap = useMemo(() => new Map(catalogItems.map((i) => [i.id, i] as [string, QuotingCatalogItem])), [catalogItems]);
   // rezultatul e al ciornei afisate (in doar citire: al ciornei salvate afisate; readonly-closing-row-never-resolves)
   const pricingCurrent = live.current;
+  // asteptarea desenului pe calea locala (etapa 2a, punctul 1), aici si nu in panou: panoul se remonteaza pe fiecare corp si
+  // dupa prezentare, iar asteptarea ar reporni de la zero (runda 1: drawing-hold-resets-on-panel-remount); reporneste la
+  // fiecare editare, cu plafon (drawing-placeholder-blink-on-rapid-edits)
+  const drawingWaitedLong = useDelayedFlag(!pricingCurrent, live.path === 'local' ? DRAWING_WAIT_MS : 0, draft, DRAWING_WAIT_MAX_MS);
+  // runda 1 2a (presenting-flag-survives-leaving-page): iesirea din proiect inchide prezentarea (altfel proiectul redeschis
+  // pornea in prezentare)
+  useEffect(() => () => useQuotingWorkspace.getState().setPresenting(false), []);
 
   const onPatch = useCallback((id: string, patch: CabinetPatch) => edit((d) => updateCabinet(d, id, patch)), [edit]);
   const onBulk = useCallback((patch: CabinetPatch) => edit((d) => bulkUpdate(d, selected, patch)), [edit, selected]);
@@ -80,7 +93,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     (tip: string) => {
       let added: string | null = null;
       edit((d) => {
-        const out = addCabinet(d, tip);
+        const out = addCabinet(d, tip, preferredRoom(d, tip, useQuotingWorkspace.getState().activeId));
         added = out.id;
         return out.draft;
       });
@@ -88,16 +101,107 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     },
     [edit, setActive],
   );
-  const onDuplicate = useCallback(() => {
-    if (!activeId) return;
+  // etapa 2a: seria de latimi si sablonul de camera, fiecare o singura editare; primul corp nou se deschide in panou
+  const onAddSeries = useCallback(
+    (tip: string, widths: number[]) => {
+      let first: string | null = null;
+      edit((d) => {
+        const out = addSeries(d, tip, widths, preferredRoom(d, tip, useQuotingWorkspace.getState().activeId));
+        first = out.ids[0] ?? null;
+        return out.draft;
+      });
+      if (first) setActive(first);
+    },
+    [edit, setActive],
+  );
+  const onApplyTemplate = useCallback(
+    (template: QuotingTemplateDto) => {
+      let first: string | null = null;
+      edit((d) => {
+        const out = applyTemplate(d, template);
+        first = out.ids[0] ?? null;
+        return out.draft;
+      });
+      if (first) setActive(first);
+    },
+    [edit, setActive],
+  );
+  const onInsertEstimate = useCallback(
+    (composed: PerMeterComposed) => {
+      let first: string | null = null;
+      edit((d) => {
+        const out = insertEstimate(d, composed);
+        first = out.ids[0] ?? null;
+        return out.draft;
+      });
+      if (first) setActive(first);
+    },
+    [edit, setActive],
+  );
+  // copia facuta ultima data si corpul ei sursa: desenul copiei, cat n-are inca pret (new-cabinet-drawing-placeholder-on-ctrl-enter)
+  const [copySource, setCopySource] = useState<{ copy: string; source: string } | null>(null);
+  const duplicateActive = useCallback((): string | null => {
+    if (!activeId) return null;
     let copy: string | null = null;
     edit((d) => {
       const out = duplicateCabinet(d, activeId);
       copy = out.id ?? null;
       return out.draft;
     });
-    if (copy) setActive(copy);
+    if (copy) {
+      setCopySource({ copy, source: activeId });
+      setActive(copy);
+    }
+    return copy;
   }, [edit, activeId, setActive]);
+  const onDuplicate = useCallback(() => void duplicateActive(), [duplicateActive]);
+  // Ctrl+Enter in panou: copia se deschide cu latimea gata de scris (configuratorul vechi: „adauga si inca unul”)
+  const [focusWidthOf, setFocusWidthOf] = useState<string | null>(null);
+  // runda 1 2a (ctrl-enter-from-position-advanced-tab-loses-focus): copia se deschide pe fila principala, unde e latimea
+  const onAddAnother = useCallback(() => {
+    useQuotingWorkspace.getState().setPanelTab('main');
+    setFocusWidthOf(duplicateActive());
+  }, [duplicateActive]);
+  // o singura data: efectul panoului (copilul) a rulat deja; altfel panoul remontat mai tarziu (iesirea din prezentare,
+  // revenirea pe acelasi corp) ar fura iar focusul
+  useEffect(() => {
+    if (focusWidthOf) setFocusWidthOf(null);
+  }, [focusWidthOf]);
+
+  // etapa 2a — Esc (aplicatia veche: iese din prezentare, inchide configuratorul). Doar ce n-a consumat altcineva: un
+  // dialog / meniu (Radix), campul care isi anuleaza textul, seria care se goleste. In prezentare: iesirea; in panou:
+  // focusul inapoi pe randul corpului din lista; altfel: selectia se goleste
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+      const s = useQuotingWorkspace.getState();
+      if (s.presenting) {
+        e.preventDefault();
+        s.setPresenting(false);
+        return;
+      }
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('[role="dialog"]')) return;
+      if (target?.closest('[data-testid="side-panel"]')) {
+        e.preventDefault();
+        document.querySelector<HTMLElement>('[data-testid="row-open"][aria-current="true"]')?.focus();
+        return;
+      }
+      if (s.selected.size > 0) {
+        e.preventDefault();
+        s.clearSelection();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+  // iesirea din prezentare intoarce focusul pe butonul care a deschis-o
+  const presentButton = useRef<HTMLButtonElement>(null);
+  const wasPresenting = useRef(presenting);
+  useEffect(() => {
+    if (wasPresenting.current && !presenting) presentButton.current?.focus();
+    wasPresenting.current = presenting;
+  }, [presenting]);
 
   // exportul e singura actiune ramasa in doar-citire: un esec se spune (pe cod), nu dispare (export-failure-silent)
   const [exporting, setExporting] = useState(false);
@@ -172,99 +276,108 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     >
       {draft && project.data && !viewState.error && (
         <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="quoting-workspace" data-pricing-path={live.path} data-pricing-source={live.pricing?.source ?? ''}>
-          {/* bara de sus: un singur rand si la 1366 px (cu discount si montaj), altfel panoul pierde un rand de inaltime;
-              titlul se scurteaza primul (intreg in title) */}
-          <div className="flex shrink-0 flex-nowrap items-center gap-x-3 whitespace-nowrap">
-            <Link href="/quoting" className="shrink-0 text-ui text-walnut hover:underline">
-              ← {t('projects.back')}
-            </Link>
-            <h1 className="min-w-0 max-w-[22rem] truncate font-serif text-lg" title={project.data.title}>
-              {project.data.title}
-            </h1>
-            <span className="shrink-0 font-mono text-meta text-muted-foreground">{project.data.number}</span>
-            {!readOnly && <SaveBadge save={save} reason={saveReason} />}
-            <span className="shrink-0 text-micro uppercase text-muted-foreground" title={t(`pricing.${live.path}Hint`)} data-testid="pricing-path">
-              {/* asteptarea (pauza bugetului sau Retry-After dupa 429) are prioritate: altfel ar sta „Se calculeaza…” un minut */}
-              {waitS ? t('pricing.waitIn', { s: waitS }) : live.busy ? t('pricing.busy') : t(`pricing.${live.path}`)}
-            </span>
-            <div className="ml-auto flex shrink-0 items-center gap-3">
-              <dl className="flex items-baseline gap-3 text-meta" data-testid="totals">
-                <div className="flex items-baseline gap-1">
-                  <dt className="text-muted-foreground">{t('totals.products')}</dt>
-                  <dd className="font-mono tabular-nums" data-testid="total-products" data-products={totals?.products ?? ''}>
-                    {f.money(totals?.products)}
-                  </dd>
-                </div>
-                {totals?.discount ? (
-                  <div className="flex items-baseline gap-1">
-                    <dt className="text-muted-foreground">{t('totals.discount')}</dt>
-                    <dd className="font-mono tabular-nums" data-testid="total-discount">
-                      −{f.money(totals.discount)}
-                    </dd>
-                  </div>
-                ) : null}
-                <div className="flex items-baseline gap-1">
-                  <dt className="text-muted-foreground">{t('totals.installation')}</dt>
-                  <dd className="font-mono tabular-nums">{f.money(totals?.installation)}</dd>
-                </div>
-                {/* D-OR-18: orele de manopera pentru toti membrii (fara lei pentru cine nu vede costurile) */}
-                {workHours != null && (
-                  <div className="flex items-baseline gap-1">
-                    <dt className="text-muted-foreground">{t('totals.hours')}</dt>
-                    <dd className="font-mono tabular-nums" data-testid="total-hours">
-                      {f.hours(workHours)}
-                    </dd>
-                  </div>
-                )}
-                <div className="flex items-baseline gap-1">
-                  <dt className="text-muted-foreground">{t('totals.final')}</dt>
-                  <dd className="font-mono text-ui font-semibold tabular-nums" data-testid="total-final" data-final={totals?.final ?? ''}>
-                    {f.money(totals?.final)}
-                  </dd>
-                </div>
-              </dl>
-              <AdjustmentsButton draft={draft} viewCosts={viewCosts} readOnly={readOnly} installTotal={totals?.installation ?? null} onChange={(ajustari) => edit((d) => ({ ...d, ajustari: ajustari as QuotingDraft['ajustari'] }))} />
-              <Button type="button" size="sm" variant="outline" onClick={() => void exportProject()} disabled={exporting} aria-label={t('export')} title={t('export')} data-testid="export-project">
-                <Download className="h-4 w-4" />
-                <span className="hidden min-[1440px]:inline">{t('export')}</span>
-              </Button>
-            </div>
-          </div>
-
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-3">
-            <CabinetList
+          {presenting ? (
+            <PresentationView
+              title={project.data.title}
+              clientName={project.data.client.name}
+              today={access.today}
               draft={draft}
               views={views}
-              catalog={catalogMap}
-              catalogItems={catalogItems}
-              viewCosts={viewCosts}
-              readOnly={readOnly}
-              onPatch={onPatch}
-              onBulk={onBulk}
-              onRemove={onRemove}
-              onAdd={onAdd}
-              productsTotal={live.pricing?.totals.products ?? null}
-              pricingCurrent={pricingCurrent}
-              notices={notices}
+              totals={totals}
+              current={pricingCurrent}
+              failed={!!live.error}
+              retryAt={live.retryAt}
+              onRetry={live.retry}
+              onExit={() => setPresenting(false)}
             />
-            <SidePanel
-              // un panou pe corp: textul scris si respins intr-un camp nu trece la corpul urmator (numfield-panel-across-cabinets)
-              key={active?.id ?? 'none'}
-              cabinet={active}
-              pricedCabinet={pricedActive}
-              draft={draft}
-              view={active ? views.get(active.id) : undefined}
-              catalog={catalogMap}
-              catalogItems={catalogItems}
-              viewCosts={viewCosts}
-              readOnly={readOnly}
-              pricingPending={live.busy || !live.pricing}
-              pricingCurrent={pricingCurrent}
-              onPatch={(patch) => active && onPatch(active.id, patch)}
-              onDuplicate={onDuplicate}
-              onRemove={() => active && onRemove(new Set([active.id]))}
-            />
-          </div>
+          ) : (
+            <>
+            {/* bara de sus: un singur rand si la 1366 px (cu discount si montaj), altfel panoul pierde un rand de inaltime;
+                titlul se scurteaza primul (intreg in title) */}
+            <div className="flex shrink-0 flex-nowrap items-center gap-x-3 whitespace-nowrap">
+              <Link href="/quoting" className="shrink-0 text-ui text-walnut hover:underline">
+                ← {t('projects.back')}
+              </Link>
+              {/* R8: titlul ia ce ramane dupa totaluri (baza 0, creste pana la lungimea lui, cel mult 22rem), cel putin 5rem; abia
+                  cand e la 5rem totalurile isi ascund randurile mai putin importante. Un flex-shrink mare nu ajunge: totalurile ar
+                  pierde o fractiune de pixel si „Produse” ar trece pe randul ascuns */}
+              <h1 className="min-w-[5rem] max-w-max flex-1 overflow-hidden font-serif text-lg" title={project.data.title}>
+                <span className="block max-w-[22rem] truncate">{project.data.title}</span>
+              </h1>
+              <span className="shrink-0 font-mono text-meta text-muted-foreground">{project.data.number}</span>
+              {!readOnly && <SaveBadge save={save} reason={saveReason} />}
+              <span className="shrink-0 text-micro uppercase text-muted-foreground" title={t(`pricing.${live.path}Hint`)} data-testid="pricing-path">
+                {/* asteptarea (pauza bugetului sau Retry-After dupa 429) are prioritate: altfel ar sta „Se calculeaza…” un minut */}
+                {waitS ? t('pricing.waitIn', { s: waitS }) : live.busy ? t('pricing.busy') : t(`pricing.${live.path}`)}
+              </span>
+              {/* R8: totalurile cedeaza loc (se ascund de la cel mai putin important), butoanele niciodata: exportul ramane
+                  in ecran si in doar citire, la orice latime si orice suma */}
+              {/* fara min-w-0: cel mai lat element (totalul cu TVA) ramane */}
+              <div className="ml-auto flex items-center justify-end">
+                <TotalsBar totals={totals} workHours={workHours} current={pricingCurrent} />
+              </div>
+              <div className="flex shrink-0 items-center gap-3">
+                <AdjustmentsButton
+                  draft={draft}
+                  viewCosts={viewCosts}
+                  readOnly={readOnly}
+                  installTotal={totals?.installation ?? null}
+                  installStale={!pricingCurrent && !!totals}
+                  onChange={(ajustari) => edit((d) => ({ ...d, ajustari: ajustari as QuotingDraft['ajustari'] }))}
+                />
+                <PresentationButton ref={presentButton} onClick={() => setPresenting(true)} />
+                <Button type="button" size="sm" variant="outline" onClick={() => void exportProject()} disabled={exporting} aria-label={t('export')} title={t('export')} data-testid="export-project">
+                  <Download className="h-4 w-4" />
+                  <span className="hidden min-[1440px]:inline">{t('export')}</span>
+                </Button>
+              </div>
+            </div>
+
+            <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-3">
+              <CabinetList
+                draft={draft}
+                views={views}
+                catalog={catalogMap}
+                catalogItems={catalogItems}
+                viewCosts={viewCosts}
+                readOnly={readOnly}
+                onPatch={onPatch}
+                onBulk={onBulk}
+                onRemove={onRemove}
+                onAdd={onAdd}
+                onAddSeries={onAddSeries}
+                onApplyTemplate={onApplyTemplate}
+                quickActions={<PerMeterButton draft={draft} readOnly={readOnly} engine={live.engine} projectId={projectId} userId={userId} onInsert={onInsertEstimate} stalePriceDays={catalog.data?.stalePriceDays} canEditCatalog={access.permissions.manageCatalog} />}
+                productsTotal={live.pricing?.totals.products ?? null}
+                pricingCurrent={pricingCurrent}
+                notices={notices}
+              />
+              <SidePanel
+                // un panou pe corp: textul scris si respins intr-un camp nu trece la corpul urmator (numfield-panel-across-cabinets)
+                key={active?.id ?? 'none'}
+                cabinet={active}
+                pricedCabinet={pricedActive}
+                draft={draft}
+                view={active ? views.get(active.id) : undefined}
+                catalog={catalogMap}
+                catalogItems={catalogItems}
+                viewCosts={viewCosts}
+                readOnly={readOnly}
+                pricingPending={live.busy || !live.pricing}
+                pricingCurrent={pricingCurrent}
+                localPricing={live.path === 'local'}
+                onPatch={(patch) => active && onPatch(active.id, patch)}
+                onDuplicate={onDuplicate}
+                onAddAnother={onAddAnother}
+                canDuplicate={draft.corpuri.length < MAX_DRAFT_CABINETS}
+                autoFocusWidth={!!active && focusWidthOf === active.id}
+                drawingWaitedLong={drawingWaitedLong}
+                sourceLayout={active && copySource?.copy === active.id ? (views.get(copySource.source)?.layout ?? null) : null}
+                onRemove={() => active && onRemove(new Set([active.id]))}
+              />
+            </div>
+            </>
+          )}
         </div>
       )}
     </QueryState>
