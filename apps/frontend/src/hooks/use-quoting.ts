@@ -1,0 +1,412 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query';
+import { uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ApiError, api } from '@/lib/api';
+import { CalculateScheduler, budgetFor } from '@/lib/quoting/calculate-scheduler';
+import { DraftSaver, isAccessRefusal, type SaverSnapshot } from '@/lib/quoting/draft-saver';
+import {
+  bindQuotingClient,
+  clearQuotingMemory as clearRegistry,
+  dropSaver,
+  quotingClient,
+  registerSaver,
+  registeredDisposable,
+  resumeAllSavers,
+  savedSaver,
+  saversOfProject,
+} from '@/lib/quoting/saver-registry';
+import { draftKeyOf, engineFromPayload, engineMatches, priceDraftLocal, pricingFromResponse, pricingFromTotals, type LocalEngine } from '@/lib/quoting/price-local';
+import type {
+  CalculateResponse,
+  QuotingAccessDto,
+  QuotingCatalogDto,
+  QuotingEnginePayload,
+  QuotingProjectDto,
+  QuotingProjectList,
+  WorkspacePricing,
+} from '@/lib/quoting/types';
+
+// OR-4 — datele spatiului de lucru (TanStack Query). Datele motorului (preturile de cost) se cer DOAR pentru cine are
+// QUOTING_COSTS_VIEW, nu se pastreaza in stocarea browserului (nici in cache-ul HTTP: cache 'no-store' + antetul
+// serverului) si au utilizatorul in cheie (la deconectare qc.clear() + clearQuotingMemory()).
+
+export const QUOTING_KEYS = {
+  all: ['quoting'] as const,
+  access: ['quoting', 'access'] as const,
+  projects: (page: number) => ['quoting', 'projects', page] as const,
+  project: (id: string) => ['quoting', 'project', id] as const,
+  catalog: (recipeSet: string) => ['quoting', 'catalog', recipeSet] as const,
+  engine: (userId: string, projectId: string) => ['quoting', 'engine', userId, projectId] as const,
+};
+
+// modul se reciteste la revenirea in fereastra si o data pe minut: expirarea abonamentului (doar citire) si schimbarile de
+// catalog (catalogStamp) se vad fara reincarcarea paginii
+export const ACCESS_REFRESH_MS = 60_000;
+export const ENGINE_REFRESH_MS = 10 * 60_000;
+
+export function useQuotingAccess(enabled = true) {
+  return useQuery({
+    queryKey: QUOTING_KEYS.access,
+    queryFn: async () => {
+      const a = await api<QuotingAccessDto>('/quoting/access');
+      // citit FULL: salvarile oprite de un 403 se reiau, si cand obiectul raspunsului ramane acelasi (structural sharing)
+      if (a.mode === 'FULL') resumeAllSavers();
+      return a;
+    },
+    enabled,
+    retry: false,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: ACCESS_REFRESH_MS,
+  });
+}
+
+export function useQuotingProjects(page: number, enabled = true) {
+  return useQuery({
+    queryKey: QUOTING_KEYS.projects(page),
+    queryFn: () => api<QuotingProjectList>(`/quoting/projects?page=${page}&pageSize=25`),
+    enabled,
+    retry: false,
+    staleTime: 15_000,
+  });
+}
+
+// proiectul se citeste proaspat la fiecare intrare (o versiune veche din cache nu ajunge peste editari: ciorna afisata e a
+// salvarii automate, vezi useProjectDraft) si dupa salvarile aflate in zbor, ca revizia citita sa fie cea de dupa ele
+export function useQuotingProject(id: string, enabled = true) {
+  return useQuery({
+    queryKey: QUOTING_KEYS.project(id),
+    queryFn: async () => {
+      await settleSavesFor(id);
+      return api<QuotingProjectDto>(`/quoting/projects/${id}`);
+    },
+    enabled: enabled && !!id,
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useQuotingCatalog(recipeSet: string, enabled = true) {
+  return useQuery({
+    queryKey: QUOTING_KEYS.catalog(recipeSet),
+    queryFn: () => api<QuotingCatalogDto>(`/quoting/catalog?recipeSet=${encodeURIComponent(recipeSet)}`),
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
+export function useQuotingEngine(projectId: string, userId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: QUOTING_KEYS.engine(userId ?? '-', projectId),
+    // fotografia de pret nu intra in cache-ul HTTP al browserului (engine-snapshot-http-disk-cache)
+    queryFn: () => api<QuotingEnginePayload>(`/quoting/projects/${projectId}/engine`, { cache: 'no-store' }),
+    enabled: enabled && !!userId && !!projectId,
+    retry: false,
+    staleTime: 5 * 60_000,
+    // scoase din memorie imediat ce pagina nu le mai foloseste
+    gcTime: 0,
+    // preturi proaspete: la revenirea in fereastra, periodic si cand /access anunta alt catalog (useLivePricing)
+    refetchOnWindowFocus: true,
+    refetchInterval: ENGINE_REFRESH_MS,
+  });
+}
+
+export function useCreateQuotingProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { title: string; clientName?: string | null }) => api<QuotingProjectDto>('/quoting/projects', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: (p) => {
+      qc.setQueryData(QUOTING_KEYS.project(p.id), p);
+      void qc.invalidateQueries({ queryKey: ['quoting', 'projects'] });
+    },
+  });
+}
+
+// 403 al garzii de abonament pe orice cerere /quoting: modul se reciteste (doar citire / fara acces)
+export function refreshAccessOnRefusal(qc: QueryClient, e: unknown): boolean {
+  if (!isAccessRefusal(e)) return false;
+  void qc.invalidateQueries({ queryKey: QUOTING_KEYS.access });
+  return true;
+}
+
+/* ------------------------------ salvarea automata a ciornei ------------------------------ */
+// o instanta pe membru + proiect, in afara React (lib/quoting/draft-saver.ts, tinuta de saver-registry): traieste mai mult
+// decat pagina. Clientul de date e cel curent (quotingClient), nu cel de la crearea instantei (schimbarea limbii).
+function saverFor(qc: QueryClient, userId: string, projectId: string): DraftSaver<QuotingDraft> {
+  bindQuotingClient(qc);
+  const key = `${userId}:${projectId}`;
+  let s = savedSaver(key);
+  if (!s) {
+    s = new DraftSaver<QuotingDraft>({
+      send: (draft, revision, { keepalive }) =>
+        api<QuotingProjectDto>(`/quoting/projects/${projectId}`, {
+          method: 'PUT',
+          headers: { 'If-Match': `"${revision}"` },
+          body: JSON.stringify({ draft }),
+          keepalive,
+        }),
+      keyOf: draftKeyOf,
+      // cache-ul tine ciorna locala salvata (nu cea filtrata de server pentru angajat: ar parea „nesalvata”)
+      onSaved: (draft, res) =>
+        quotingClient.current?.setQueryData(QUOTING_KEYS.project(projectId), (old: QuotingProjectDto | undefined) =>
+          old ? { ...old, draft, draftRevision: res.draftRevision, updatedAt: res.updatedAt ?? old.updatedAt } : old,
+        ),
+      onAccessRefused: (e) => {
+        if (quotingClient.current) refreshAccessOnRefusal(quotingClient.current, e);
+      },
+    });
+    registerSaver(key, s);
+  }
+  return s;
+}
+
+async function settleSavesFor(projectId: string): Promise<void> {
+  await Promise.all(saversOfProject(projectId).map((s) => s.settled()));
+}
+
+// la deconectare: nimic din ciornele si bugetul membrului nu ramane in memoria paginii (session-cleanup cheama direct
+// registrul, fara sa incarce aceasta pagina)
+export function clearQuotingMemory(): void {
+  clearRegistry();
+}
+
+const isNotFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.code === 'QUOTING_PROJECT_NOT_FOUND');
+
+export interface ProjectDraft {
+  // ciorna afisata (undefined = inca se incarca); id-urile de corp sunt unice (uniqueCabinetIds)
+  draft: QuotingDraft | undefined;
+  edit: (fn: (d: QuotingDraft) => QuotingDraft) => void;
+  save: SaverSnapshot & { retry: () => void };
+  // doar citire cu editari nesalvate (abonamentul a expirat intre timp): se arata ciorna salvata, editarile raman pastrate
+  heldEdits: boolean;
+  // conflict: reincarca proiectul de pe server (editarile locale se renunta, la cererea utilizatorului); false = citirea
+  // a esuat (conflictul ramane, nu se incarca o versiune veche din cache)
+  reloadFromServer: () => Promise<boolean>;
+}
+
+// Ciorna afisata = a salvarii automate. Regula la montare: daca instanta are ceva nesalvat (editare, salvare in zbor,
+// eroare, conflict), ramane ciorna ei; altfel se asteapta o citire REUSITA a proiectului dupa montare si se porneste din
+// ea (o citire esuata nu arata versiunea din cache ca proaspata). O revizie mai mica decat cea stiuta (o citire pornita
+// inainte de ultima salvare) nu intoarce nimic. Deschiderea nu scrie nimic: id-urile duplicate se fac unice la afisare
+// (si de server, la citire), iar prima editare le salveaza.
+export function useProjectDraft(opts: { projectId: string; userId: string; project: UseQueryResult<QuotingProjectDto>; readOnly: boolean }): ProjectDraft {
+  const { projectId, userId, project, readOnly } = opts;
+  const qc = useQueryClient();
+  const saver = useMemo(() => saverFor(qc, userId, projectId), [qc, userId, projectId]);
+  useEffect(() => bindQuotingClient(qc), [qc]);
+  const snap = useSyncExternalStore(saver.subscribe, saver.getSnapshot, saver.getSnapshot);
+  const data = project.data;
+  // citire reusita dupa montare: momentul datelor se muta (o eroare nu il muta; salvarea proprie da, cu revizia ei).
+  // isFetchedAfterMount numara si erorile (errored-project-fetch-treated-as-fresh)
+  const [mountUpdatedAt] = useState(() => project.dataUpdatedAt);
+  const fresh = project.dataUpdatedAt > mountUpdatedAt;
+  const known = saver.knownRevision;
+  const newer = !!data && (known === null || data.draftRevision > known);
+
+  useEffect(() => {
+    if (!data || !fresh || saver.hasUnsaved() || !newer) return;
+    saver.load(data.draft, data.draftRevision);
+  }, [data, fresh, newer, saver]);
+
+  useEffect(() => saver.setReadOnly(readOnly), [saver, readOnly]);
+
+  // proiectul sters / inexistent: instanta se uita (nu mai cere confirmare la inchidere)
+  useEffect(() => {
+    if (isNotFound(project.error)) dropSaver(`${userId}:${projectId}`);
+  }, [project.error, userId, projectId]);
+
+  // demontarea (alt proiect, alta pagina): ultima editare pleaca imediat; salvarea continua in instanta, fara componenta.
+  // Inchiderea / ascunderea filei: paza unica din saver-registry (pentru toate instantele)
+  useEffect(() => () => saver.flush(false), [saver]);
+
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const edit = useCallback(
+    (fn: (d: QuotingDraft) => QuotingDraft) => {
+      if (readOnlyRef.current) return;
+      const cur = saver.current();
+      // pe ciorna afisata (id-uri unice): corpul editat e cel din lista
+      if (cur) saver.edit(fn(uniqueCabinetIds(cur)));
+    },
+    [saver],
+  );
+
+  const reloadFromServer = useCallback(async () => {
+    const r = await project.refetch();
+    if (!r.isSuccess || !r.data) return false;
+    saver.load(r.data.draft, r.data.draftRevision);
+    return true;
+  }, [project, saver]);
+
+  // fara nimic nesalvat, se asteapta citirea reusita de dupa montare (o ciorna mai veche din instanta nu se arata nici o
+  // clipa); pana ruleaza efectul de incarcare, se arata direct proiectul citit
+  const ready = fresh || snap.unsaved;
+  const current = !ready ? undefined : newer && !snap.unsaved && data ? data.draft : saver.current();
+  const heldEdits = readOnly && snap.unsaved;
+  const shown = heldEdits ? (data?.draft ?? current) : current;
+  const draft = useMemo(() => (shown ? uniqueCabinetIds(shown) : undefined), [shown]);
+  return { draft, edit, save: { ...snap, retry: () => saver.retry() }, heldEdits, reloadFromServer };
+}
+
+/* ------------------------------ pretul in timp real ------------------------------ */
+// o cerere de calcul: ciorna trimisa (nimic in doar citire: serverul calculeaza ciorna salvata), cheia ei si ciorna
+// afisata cand a fost ceruta (rezultatul e „al ei”)
+interface CalcRequest {
+  body: QuotingDraft | undefined;
+  key: string;
+  shown: QuotingDraft;
+}
+
+// cheia rezultatului pentru ciorna afisata: in doar citire e ciorna salvata, cu continutul ei (o revizie salvata noua =
+// alta cheie = alt calcul, nu rezultatul vechi reluat din memorie: readonly-closing-row-never-resolves)
+export function pricingKeyFor(draft: QuotingDraft | undefined, readOnly: boolean): string {
+  if (!draft) return '';
+  return readOnly ? `saved@${draftKeyOf(draft)}` : draftKeyOf(draft);
+}
+
+function schedulerFor(userId: string, projectId: string) {
+  return registeredDisposable(`calc:${userId}:${projectId}`, () =>
+    new CalculateScheduler<CalcRequest, CalculateResponse>({
+      send: (req) => api<CalculateResponse>(`/quoting/projects/${projectId}/calculate`, { method: 'POST', body: JSON.stringify(req?.body ? { draft: req.body } : {}) }),
+      keyOf: (req) => req?.key ?? '',
+      onResult: () => undefined,
+      // bugetul e al membrului: comun tuturor proiectelor si taburilor lui
+      budget: budgetFor(userId),
+    }),
+  );
+}
+
+export const LOCAL_PRICING_DEBOUNCE_MS = 120;
+
+export interface LivePricing {
+  pricing: WorkspacePricing | null;
+  // rezultatul e al ciornei afisate (randul de final, zonele, desenul se bazeaza pe el)
+  current: boolean;
+  // ciorna din care a iesit rezultatul (pentru corpurile schimbate intre timp: zona, desenul)
+  pricedDraft: QuotingDraft | null;
+  // calculul a renuntat (eroare definitiva / dupa reincercari): il cere din nou
+  retry: () => void;
+  busy: boolean;
+  error: unknown;
+  // eroare trecatoare: calculul se reia singur la acest moment (Date.now)
+  retryAt: number | null;
+  // calculul urmator asteapta bugetul membrului pana la acest moment (Date.now)
+  waitUntil: number | null;
+  path: 'local' | 'server';
+  // ultimul calcul local a durat (ms) — pentru masuratori
+  lastMs: number | null;
+}
+
+// cine vede costurile si are unealta activa: calculul in browser (datele motorului de la server);
+// altfel (sau daca datele motorului lipsesc / alt motor): /calculate prin CalculateScheduler
+export function useLivePricing(opts: {
+  projectId: string;
+  userId: string | undefined;
+  draft: QuotingDraft | undefined;
+  viewCosts: boolean;
+  readOnly: boolean;
+  // din /quoting/access: alt catalog sau alta zi → datele motorului (si calculul pe server) se refac
+  catalogStamp?: string | null;
+  today?: string;
+}): LivePricing {
+  const { projectId, userId, draft, viewCosts, readOnly, catalogStamp = null, today = '' } = opts;
+  const qc = useQueryClient();
+  const wantsLocal = viewCosts && !readOnly;
+  const engineQuery = useQuotingEngine(projectId, userId, wantsLocal);
+  const engine: LocalEngine | null = useMemo(() => {
+    if (!engineQuery.data || !engineMatches(engineQuery.data)) return null;
+    return engineFromPayload(engineQuery.data);
+  }, [engineQuery.data]);
+  const localFailed = wantsLocal && (engineQuery.isError || (!!engineQuery.data && !engine));
+  const path: 'local' | 'server' = wantsLocal && !localFailed ? 'local' : 'server';
+
+  const [pricing, setPricing] = useState<WorkspacePricing | null>(null);
+  const [pricedDraft, setPricedDraft] = useState<QuotingDraft | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const retry = useCallback(() => setRetryNonce((n) => n + 1), []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  const [waitUntil, setWaitUntil] = useState<number | null>(null);
+  const [lastMs, setLastMs] = useState<number | null>(null);
+
+  // datele motorului refuzate (abonament expirat intre timp) → modul se reciteste
+  useEffect(() => {
+    if (engineQuery.error) refreshAccessOnRefusal(qc, engineQuery.error);
+  }, [engineQuery.error, qc]);
+
+  // prospetimea datelor motorului: /access anunta alt catalog sau alta zi decat cele din care au fost luate → o
+  // singura reincarcare pe amprenta noua (nu in bucla, daca /engine are deja o amprenta mai noua decat /access)
+  const refreshedFor = useRef('');
+  useEffect(() => {
+    const e = engineQuery.data;
+    if (!wantsLocal || !e || !userId || !catalogStamp) return;
+    const want = `${catalogStamp}|${today}`;
+    if (want === `${e.catalogStamp ?? ''}|${e.today}` || refreshedFor.current === want) return;
+    refreshedFor.current = want;
+    void qc.invalidateQueries({ queryKey: QUOTING_KEYS.engine(userId, projectId) });
+  }, [wantsLocal, engineQuery.data, catalogStamp, today, qc, userId, projectId]);
+
+  // calea locala
+  useEffect(() => {
+    if (path !== 'local' || !engine || !draft) return;
+    setBusy(true);
+    const t = setTimeout(() => {
+      const t0 = performance.now();
+      try {
+        const totals = priceDraftLocal(draft, engine);
+        setPricing(pricingFromTotals(totals, 'local', engine.engineVersion, draftKeyOf(draft)));
+        setPricedDraft(draft);
+        setError(null);
+        setRetryAt(null);
+      } catch (e) {
+        setError(e);
+      } finally {
+        setLastMs(Math.round(performance.now() - t0));
+        setBusy(false);
+      }
+    }, LOCAL_PRICING_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [path, engine, draft, retryNonce]);
+
+  // calea prin server
+  const freshness = `${catalogStamp ?? ''}|${today}|${retryNonce}`;
+  const lastFreshness = useRef(freshness);
+  useEffect(() => {
+    if (path !== 'server' || !userId || !draft) return;
+    if (wantsLocal && engineQuery.isPending) return;
+    const s = schedulerFor(userId, projectId);
+    s.bind({
+      onResult: (res, req) => {
+        const p = pricingFromResponse(res, req?.key ?? '');
+        setPricing(p);
+        setPricedDraft(p.usedSavedDraft ? null : (req?.shown ?? null));
+        setError(null);
+        setRetryAt(null);
+        // ciorna trimisa a fost ignorata: abonamentul a expirat intre timp
+        if (p.usedSavedDraft && !readOnly) void qc.invalidateQueries({ queryKey: QUOTING_KEYS.access });
+      },
+      onError: (e, _d, info) => {
+        setError(e);
+        setRetryAt(info.retryAt);
+        refreshAccessOnRefusal(qc, e);
+      },
+      onBusy: setBusy,
+      onWait: setWaitUntil,
+    });
+    if (lastFreshness.current !== freshness) {
+      lastFreshness.current = freshness;
+      s.invalidate();
+    }
+    s.request({ body: readOnly ? undefined : draft, key: pricingKeyFor(draft, readOnly), shown: draft });
+    return () => s.release();
+  }, [path, userId, projectId, draft, readOnly, wantsLocal, engineQuery.isPending, freshness, qc]);
+
+  const current = !!pricing && !!draft && pricing.draftKey === (path === 'local' ? draftKeyOf(draft) : pricingKeyFor(draft, readOnly));
+  return { pricing, current, pricedDraft, retry, busy, error, retryAt, waitUntil, path, lastMs };
+}

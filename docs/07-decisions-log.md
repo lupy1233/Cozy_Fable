@@ -3774,6 +3774,7 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Propunerea:** importul din cerere intr-un proiect se face doar cu un loc de preluare activ.
 - **Optional:** importul sau o estimare si inainte de preluare, din aceleasi date pe care firma le vede deja in marketplace.
 - Varianta optionala nu e in sprinturi.
+- **2026-12-11:** inlocuita de D-OR-21 (cine vede estimarea marimii si cand), dupa cererea PO pentru OR-8.
 
 **Rationale: **
 - **Nu e o regula de vizibilitate.** Inainte de preluare, detaliul din marketplace (`marketplace.service.ts`, `detail`) arata deja camerele cu dimensiuni si raspunsuri, articolele, atasamentele (cu nume neutre) si scenele din Studio 3D. Textele libere sunt mascate; contactele si adresa exacta lipsesc.
@@ -3874,6 +3875,99 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 **Rationale: **Istoricul firmei se pastreaza fara sa amestece ofertele vechi cu cele trimise prin platforma (`SENT`, OR-6).
 
 **Impact: **OR-3 (migrarea, `legacy_status` / `legacy_total`), OR-4 (eticheta in lista de proiecte).
+
+### D-OR-18. Angajatul fara costuri vede orele de manopera, fara lei (2026-12-11; HOTARATA de PO pe 2026-12-11)
+
+**Decizie (PO, 2026-12-11, transmisa de coordonatorul OR-4):** la intrebarea „Un angajat obișnuit, care nu vede costurile, vede orele de manoperă pe fiecare corp (de exemplu „2,4 h” pe rând și în panou)? Orele înmulțite cu tariful firmei arată costul manoperei. Acum sunt ascunse; angajatul vede „vizibile doar cu acces la costuri”.”, raspunsul „Vizibile, fără lei”, cu textul optiunii: „Angajatul vede orele (de exemplu „2,4 h”), dar nu și suma în lei a manoperei. Îl ajută să planifice lucrul, însă cu prețul de vânzare poate aproxima tariful.” Cealalta optiune era „Ascunse (Recommended)”.
+- **Ce vede EMPLOYEE_MANAGED:** orele de manopera pe fiecare corp si totalul orelor proiectului, in interfata (lista, panoul, bara de sus) si in raspunsul `/calculate` (cheile `workHours` pe corp si pe proiect, rotunjite la 2 zecimale).
+- **Ce nu vede niciodata:** nicio suma in lei a manoperei (nici modelul A, nici modelul B), niciun cost si niciun tarif.
+- **Orele sunt ale modelului A** (`r.ore` / `totals.ore` din motor). Modelul B e doar o valoare in lei, fara ore, deci nu are ore de aratat.
+- **Montajul pe ore ramane ca la D-OR-15:** angajatul vede doar totalul montajului, fara oameni × ore.
+- **Consecinta:** constatarea „workdays-reveal-hours-defeats-d-or-18” din revizia OR-4 (orele deductibile din `delivery.workDays`) devine fara obiect: orele sunt acum vizibile oricum.
+- **Confirmare PO (2026-12-11):** revizia rundei de reparatii a aratat ca orele pe corp langa pretul de vanzare pe corp lasa angajatul sa afle tariful orar al manoperei (inmultit cu 1 + adaosul pe manopera) din doua calcule, cu o modificare care schimba doar orele (de exemplu un corp suspendat ridicat de la 1800 la 1801 mm: +0,3 h). La o firma noua adaosul pe manopera e 0, deci rezulta chiar tariful intern, care e si tariful implicit al montajului pe ore ascuns de D-OR-15. Intrebat, PO a raspuns „Păstrez orele pe fiecare corp (Recommended)”, cu textul optiunii: „Rămâne cum ai hotărât. Notez în decizie că tariful orar se poate afla din două calcule și că asta slăbește protecția de la montajul pe ore.” Constatarea d-or-18-hours-plus-sale-reveal-labour-rate e deci acceptata, nu reparata.
+
+**Rationale (nota implementarii, nu cuvintele PO): **Orele ajuta angajatul sa planifice si sa explice oferta. Orele singure nu arata costul firmei, dar impreuna cu pretul de vanzare pe corp permit aflarea tarifului orar (vezi confirmarea PO de mai sus).
+
+**Impact: **OR-4 (vederea pe lista alba `workspaceProjectView` / `workspaceCabinetView`: `workHours`; lista, panoul si totalurile din spatiul de lucru). Testele verifica orele prezente si lipsa oricarei valori in lei a manoperei in raspunsul angajatului.
+
+### D-OR-19. Piesele 3D ale clientului intra in oferta firmei dintr-un clic? (2026-12-11; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Cererea PO (2026-12-11):** „vreau sa pot sa iau camere facute in 3D de catre clienti si cand vine o oferta cu astfel de corpuri sa putem sa le dam firmelor posibilitatea de a le adauga in oferta dintr-un singur click”.
+- **Ce schimba:** `docs/19` §6.2 spune azi ca `answers.config3d` e doar intrare pentru propunere, nu corpuri, si ca Studio 3D da doar peretii si golurile.
+- **Variante:**
+  - (a) da, direct: apasarea butonului e confirmarea; firma vede apoi un rezumat, semnele „de verificat” si „alege” si poate anula tot importul;
+  - (b) in doi pasi: o lista cu ce s-ar adauga, firma bifeaza, apoi apasa „Adauga”;
+  - (c) nu: piesele raman doar informatie pentru firma (regula de azi).
+- **Recomandare:** (a). Maparea e determinista, fara AI: aceeasi cerere da mereu aceleasi corpuri. Rezumatul si „Anuleaza importul” lasa firma in control; (b) adauga un pas fara informatie noua.
+- **Impact:** sprintul nou OR-5a (`docs/20`), `docs/19` §6.2 si §7.2, dependentele OR-5 si OR-6.
+
+### D-OR-20. Estimarea din motor schimba creditele, marimea S/M/L sau termenul de raspuns? (2026-12-11; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Cererea PO (2026-12-11):** „sa facem un calcul de o estimare a marimii proiectului folosind raspunsurile la formular si calculele din ofertarea rapida”.
+- **Ce exista azi:** `SizingService.computeSizing` aduna puncte din raspunsuri (ponderi din Admin). Scorul de baza da costul in credite al preluarii (fara plafon), glisorul de buget al clientului si „Estimare din raspunsuri” a firmei; scorul total da S/M/L si zilele de raspuns. Costul e inghetat la publicare si la preluare, iar Termenii firmelor promit ca suma aratata inainte de preluare e cea platita.
+- **Variante:**
+  - (a) nu, deocamdata: estimarea e o cifra separata; creditele, marimea si termenul raman pe punctajul de azi;
+  - (b) mai tarziu, partial: doar punctele provizorii ale pieselor (canapea, bufet, mobilier de baie etc.) se inlocuiesc cu cifre din motor, cu previzualizare in Admin;
+  - (c) da, complet: creditele si marimea vin din estimarea motorului.
+- **Recomandare:** (a) acum; (b) ca decizie separata, dupa cateva saptamani de comparatie in raportul din Admin (ultimele 200 de cereri, cele doua cifre una langa alta).
+- **Impact:** OR-8. Cu (a), `computeSizing`, `credit_cost`, pragurile si testele de invarianta raman neschimbate.
+
+### D-OR-21. Cine vede estimarea marimii si cand? (2026-12-11; DECIZIE NECESARA PO; inlocuieste D-OR-11)
+
+**Decizie: **DECIZIE NECESARA.
+- **Variante:**
+  - (a) doar firma, dupa preluare: volumul si intervalul in lei calculat cu preturile ei; inainte de preluare nu apare nimic nou;
+  - (b) ca (a), plus volumul fara lei (numar de corpuri, metri de mobilier) si inainte de preluare, pe pagina cererii;
+  - (c) ca (b), plus un interval in lei aratat clientului. Cere un catalog de preturi al platformei, care azi nu exista.
+- **Recomandare:** (a) acum, (b) dupa ce raportul de comparatie arata cifre bune. Importul ramane doar dupa preluare.
+- **De ce:** firma vede deja datele cererii inainte de preluare, deci volumul nu dezvaluie nimic nou; dar o cifra gresita inainte de preluare ar influenta o decizie platita cu credite. Un pret in lei pentru client ar cere catalogul platformei si ar putea fi luat drept promisiune de pret.
+- **Impact:** OR-8; inchide D-OR-11.
+
+### D-OR-22. Dulapul clientului cu coloane diferite: cate corpuri devine? (2026-12-11; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Problema:** in Studio 3D o piesa poate avea coloane diferite (bara de haine intr-una, rafturi sau sertare in alta). Motorul face un corp cu compartimente identice.
+- **Variante:**
+  - (a) un corp pentru fiecare grup de coloane identice alaturate: dulapul uniform ramane un corp, cel amestecat devine 2-3 corpuri;
+  - (b) mereu un singur corp pe piesa: simplu, dar numara gresit rafturile si barele cand coloanele difera;
+  - (c) mereu un corp pe fiecare coloana: continutul e exact, dar apar mai multe laterale si mai multe ore.
+- **Recomandare:** (a), verificata pe 3-5 dulapuri reale ale primei firme inainte de lansare. Fiecare piesa impartita primeste semnul „impartit in N corpuri”.
+- **Impact:** OR-5a (maparea si testele de aur).
+
+### D-OR-23. Piesele fara corp (pat, masa, banca, canapea, fotoliu, taburet, oglinda, lavoar) (2026-12-11; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Problema:** clientul le poate pune in camera 3D, dar motorul nu are corpuri pentru ele.
+- **Variante:**
+  - (a) linii separate la 0 lei, cu „pret de completat” si o avertizare la inghetarea versiunii;
+  - (b) nu se adauga; apar doar in rezumat;
+  - (c) devin corpuri „personalizate” din placi.
+- **Recomandare:** (a). Nimic din cerere nu se pierde, iar avertizarea impiedica trimiterea unei oferte prea ieftine; (c) ar da un pret fara sens pentru o canapea.
+- **Impact:** OR-5a.
+
+### D-OR-24. Firmele fara unealta de ofertare in abonament, la o cerere cu piese 3D (2026-12-11; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Context:** azi niciun plan nu include `QUOTING_TOOL` (D-OR-8 deschisa).
+- **Variante:**
+  - (a) butonul apare inactiv, cu mesajul „Disponibil cu Ofertare”;
+  - (b) butonul nu apare deloc;
+  - (c) o previzualizare fara preturi a corpurilor care s-ar adauga.
+- **Recomandare:** (a). Arata valoarea uneltei exact cand conteaza, fara o a doua cale de import; (c) ar da gratuit o mare parte din unealta.
+- **Impact:** OR-5a (fisa de lucru a preluarii).
+
+### D-OR-25. Bucataria intra si ea in acelasi clic? (2026-12-11; DECIZIE NECESARA PO)
+
+**Decizie: **DECIZIE NECESARA.
+- **Problema:** Studio 3D are doar 17 tipuri de mobilier independent; clientul nu poate desena o bucatarie in 3D, doar raspunde la intrebari (laturi, colt, corpuri suspendate, electrocasnice).
+- **Variante:**
+  - (a) da, dupa OR-8: corpurile propuse din raspunsuri, marcate clar „propunere — de verificat”;
+  - (b) nu; se asteapta propunerile AI din OR-5;
+  - (c) bucataria se adauga in Studio 3D pentru clienti (proiect mare, separat).
+- **Recomandare:** (a) dupa OR-8; (c) doar daca o cer clientii. Propunerea din raspunsuri se construieste oricum pentru estimare, iar AI-ul din OR-5 o poate imbunatati.
+- **Impact:** OR-8, OR-5.
 
 # 9. Checklist uman: ce faci acum
 

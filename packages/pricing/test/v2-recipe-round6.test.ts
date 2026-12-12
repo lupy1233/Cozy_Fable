@@ -250,3 +250,32 @@ describe('7. rolul de cant cu suprascriere pe un consumabil activ: linia retetei
     expect(rc.avertizari).toContain('Rolul „EDGE_BAND_THIN": articolul „surub_confirmat" nu e activ în lista rolului (cant) — 1 NU au fost incluse în preț.');
   });
 });
+
+/* OR-3 runda 7 (resturile din review-ul rundei 6, pe motor) */
+describe('runda 7: linia cu pret 0 din alta lista si cantitatile fractionare', () => {
+  it('necesarul: linia cu pret 0 (rol de cant pe un consumabil) nu ia intrarea consumabilului folosit normal', () => {
+    /* corpul A (primul): fara surub de confirmat (imbinare demontabila), rolul EDGE_BAND_THIN suprascris pe surub_confirmat si
+       o linie ZERO_PRICE pe el; corpul B: imbinare confirmat, surubul pus normal, cu pret */
+    const A = { ...corp('buc_baza', { optiuni: { soclu: 'plinta', imbinare: 'demontabil' }, roleOverrides: { EDGE_BAND_THIN: 'surub_confirmat' } }), id: 'A', cameraId: 'K', nume: 'A' };
+    const B = { ...corp('buc_baza', { optiuni: { soclu: 'plinta', imbinare: 'confirmat' } }), id: 'B', cameraId: 'K', nume: 'B' };
+    const oferta = { camere: [{ id: 'K', tip: 'bucatarie', nume: 'Bucatarie', optiuni: {} }], corpuri: [A, B], extra: [], ajustari: {} } as never;
+    const opts = { today: AZI, resolved: rezolvat([reteta('CANT_Z.r', [linie('EDGE_BAND_THIN', 'CABINET', 'ZERO_PRICE')])]) };
+    const pretB = priceCabinetV2(clona(B), catalog, opts);
+    const surubB = (pretB.liniiConsumabile as Linie[]).filter(l => l.id === 'surub_confirmat' && l.val > 0);
+    expect(surubB.length).toBe(1);
+    const n = supplyNeedsV2(oferta, catalog, opts);
+    const toate = Object.entries(n.consumabile as Record<string, (Linie & { furnizor: string; sourceList?: string })[]>)
+      .flatMap(([f, l]) => l.filter(x => x.id === 'surub_confirmat').map(x => ({ f, ...x })));
+    const real = catalog.consumabile.find((x: { id: string }) => x.id === 'surub_confirmat');
+    expect(toate.filter(x => !x.sourceList)).toEqual([expect.objectContaining({ f: real.furnizor || 'Fără furnizor', furnizor: real.furnizor || '', buc: surubB[0].buc, pret: surubB[0].pret })]);
+    expect(toate.filter(x => x.sourceList)).toEqual([expect.objectContaining({ f: 'Fără furnizor', sourceList: 'cant', pret: 0, val: 0 })]);
+  });
+
+  it('avertizarea cu cantitate fractionara: 0,2 + 0,1 → „0.3”, fara zgomot de virgula mobila', () => {
+    const c = corp('buc_baza', { usi: 2, sertare: 1 });
+    const zecime = { componentRole: 'PLINTH_CORNER', qty: 0.1, driver: 'HANDLE', missingPolicy: 'WARN_EXCLUDE' };
+    const r = priceCabinetV2(clona(c), catalog, { today: AZI, resolved: rezolvat([reteta('TEST_F.r', [zecime])]) });
+    expect((r.avertizari as string[]).filter(a => a.startsWith('Rolul „PLINTH_CORNER"')))
+      .toEqual(['Rolul „PLINTH_CORNER" nu are articol ales — 0.3 NU au fost incluse în preț.']);
+  });
+});

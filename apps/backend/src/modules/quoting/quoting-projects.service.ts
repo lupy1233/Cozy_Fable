@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   DEFAULT_NUMBER_PREFIX,
   ENGINE_VERSION,
@@ -16,6 +16,7 @@ import {
   quotingDraftSchema,
   quotingProjectCreateSchema,
   quotingProjectUpdateSchema,
+  uniqueCabinetIds,
   type QuotingDraft,
 } from '@marketplace/shared';
 import { Prisma, type QuotingProject, type QuotingProjectVersion } from '@prisma/client';
@@ -25,6 +26,8 @@ import { PrismaService } from '../../infra/prisma/prisma.service';
 import { runTx } from '../../infra/prisma/tx';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
 import { bucharestToday, parseIfMatch, zodOrBadRequest } from './quoting.helpers';
+import { workspaceProjectView } from './quoting-workspace.view';
+import { SETTING_EUR_RON_RATE } from '../quotes/quotes.constants';
 
 type Db = PrismaService | Prisma.TransactionClient;
 type AnyRec = Record<string, unknown>;
@@ -154,9 +157,12 @@ export class QuotingProjectsService {
     return zodOrBadRequest(quotingDraftSchema, raw ?? EMPTY_DRAFT, 'draft');
   }
 
+  // OR-4 runda 2 (G5): id-urile de corp duplicate (proiecte vechi, clienti API) se fac unice la fiecare citire, determinist
+  // (uniqueCabinetIds): toti membrii vad aceleasi id-uri, pretul ciornei salvate (doar citire) are cheile listei, iar
+  // deschiderea unui proiect nu mai scrie nimic (nici in doar citire, nici doi membri deodata → 409)
   private storedDraft(p: QuotingProject): QuotingDraft {
     const parsed = quotingDraftSchema.safeParse(p.draft);
-    return parsed.success ? parsed.data : (p.draft as unknown as QuotingDraft);
+    return uniqueCabinetIds(parsed.success ? parsed.data : (p.draft as unknown as QuotingDraft));
   }
 
   projectDto(p: QuotingProject, viewCosts: boolean, withDraft = true) {
@@ -324,12 +330,52 @@ export class QuotingProjectsService {
     const p = await this.requireProject(ctx, id);
     const bodyDraft = raw && typeof raw === 'object' ? (raw as AnyRec).draft : undefined;
     const readOnly = ctx.quotingAccess === 'READ_ONLY';
+    // OR-4: ciorna trimisa s-a ignorat (doar citire) → raspunsul o spune, ca interfata sa nu arate pretul ciornei salvate
+    // langa editarile locale (trece in modul doar citire si reincarca ciorna salvata)
+    const usedSavedDraft = Boolean(bodyDraft) && readOnly;
     const viewCosts = this.viewCosts(ctx);
     let draft = bodyDraft && !readOnly ? this.parseDraft(viewCosts ? bodyDraft : restoreHiddenForNonViewer(bodyDraft, this.storedDraft(p))) : this.storedDraft(p);
     if (!viewCosts) draft = pinForNonViewer(draft, this.storedDraft(p));
     const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2');
     const totals = priceDraft(draft, eng, bucharestToday());
-    return viewCosts ? { engineVersion: ENGINE_VERSION, totals } : { engineVersion: ENGINE_VERSION, sales: salesOfferView(totals) };
+    // OR-4: angajatul primeste si detaliile pe corp pentru spatiul de lucru (desen, avertizari, „ce intra”), fara costuri
+    const flag = usedSavedDraft ? { usedSavedDraft: true as const } : {};
+    return viewCosts
+      ? { engineVersion: ENGINE_VERSION, totals, ...flag }
+      : { engineVersion: ENGINE_VERSION, sales: salesOfferView(totals), ...workspaceProjectView(totals), ...flag };
+  }
+
+  // OR-4 (engine-snapshot-never-refreshed) — amprenta a tot ce citeste CatalogResolverService.resolve pentru firma:
+  // selectiile si articolele furnizorilor din ele, articolele proprii, implicitele pe rol, retetele (platforma + firma),
+  // regulile, cursul EUR. Numarul de randuri intra si el, ca o stergere sa schimbe amprenta. O singura interogare, ieftina
+  // (indecsii pe company_id); /quoting/access o intoarce, interfata reincarca datele motorului cand se schimba.
+  async catalogStamp(companyId: string): Promise<string> {
+    const rows = await this.prisma.$queryRaw<{ stamp: string }[]>`
+      SELECT md5(concat_ws('|',
+        (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM company_catalog_selections WHERE company_id = ${companyId}),
+        (SELECT coalesce(max(s.updated_at)::text, '') FROM supplier_catalog_items s JOIN company_catalog_selections c ON c.supplier_item_id = s.id WHERE c.company_id = ${companyId}),
+        (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM company_catalog_items WHERE company_id = ${companyId}),
+        (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM company_role_defaults WHERE company_id = ${companyId}),
+        (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM quantity_recipes WHERE company_id = ${companyId} OR company_id IS NULL),
+        (SELECT count(*) || ':' || coalesce(max(updated_at)::text, '') FROM company_pricing_rules WHERE company_id = ${companyId}),
+        (SELECT coalesce(max(updated_at)::text, '') FROM system_settings WHERE key = ${SETTING_EUR_RON_RATE})
+      )) AS stamp`;
+    return rows[0]?.stamp ?? '';
+  }
+
+  // OR-4 — datele motorului pentru calculul pe loc din browser (doar QUOTING_COSTS_VIEW, docs/19 §4.2): aceeasi
+  // fotografie de pret ca la inghetare (priceSnapshot, JSON fara NaN pierdut) plus ziua de azi a serverului, ca
+  // browserul sa calculeze cu exact aceleasi date ca /calculate. Garda de permisiune e pe ruta; aici e a doua plasa.
+  async engine(ctx: CompanyContext, id: string) {
+    if (!this.viewCosts(ctx)) {
+      throw new ForbiddenException({ code: ERROR_CODES.FORBIDDEN, message: 'Your role in the company does not allow this action', details: { permission: 'QUOTING_COSTS_VIEW' } });
+    }
+    const p = await this.requireProject(ctx, id);
+    // amprenta INAINTEA datelor: o schimbare intre cele doua citiri lasa amprenta mai veche decat datele, deci /access
+    // (amprenta noua) cere inca o reincarcare — niciodata invers (date vechi sub o amprenta noua)
+    const catalogStamp = await this.catalogStamp(ctx.companyId);
+    const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2');
+    return { engineVersion: ENGINE_VERSION, today: bucharestToday(), recipeSet: p.recipeSet, catalogStamp, snapshot: priceSnapshot(eng), catalogWarnings: [...(eng.warnings ?? [])] };
   }
 
   // inghetarea: versiunea poarta datele, fotografia de pret, rezultatul si totalurile; nu se mai modifica

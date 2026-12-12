@@ -9,6 +9,8 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly details?: unknown,
+    // OR-4: secundele din antetul Retry-After (429 / 503), cand serverul il trimite
+    public readonly retryAfterSec?: number,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -46,12 +48,19 @@ export function refreshSession(): Promise<boolean> {
   return refreshInFlight;
 }
 
+function retryAfterOf(res: Response): number | undefined {
+  const raw = res.headers?.get?.('Retry-After');
+  const sec = raw == null ? NaN : Number(raw);
+  return Number.isFinite(sec) && sec >= 0 ? sec : undefined;
+}
+
 async function parseError(res: Response): Promise<ApiError> {
+  const retryAfterSec = retryAfterOf(res);
   try {
     const body = (await res.json()) as ApiErrorBody;
-    return new ApiError(body.error.code, res.status, body.error.message, body.error.details);
+    return new ApiError(body.error.code, res.status, body.error.message, body.error.details, retryAfterSec);
   } catch {
-    return new ApiError('INTERNAL_ERROR', res.status, res.statusText);
+    return new ApiError('INTERNAL_ERROR', res.status, res.statusText, undefined, retryAfterSec);
   }
 }
 

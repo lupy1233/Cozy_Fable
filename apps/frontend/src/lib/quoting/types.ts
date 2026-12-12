@@ -1,0 +1,207 @@
+import type { QuotingDraft } from '@marketplace/shared';
+
+// OR-4 — tipurile raspunsurilor /quoting folosite de spatiul de lucru (oglinda backendului, fara costuri unde nu e cazul).
+
+export type QuotingAccessMode = 'FULL' | 'READ_ONLY' | 'NONE';
+export type QuotingReadOnlyReason = 'NO_ACTIVE_SUBSCRIPTION' | 'PLAN_WITHOUT_FEATURE';
+
+export interface QuotingAccessDto {
+  mode: QuotingAccessMode;
+  readOnlyReason: QuotingReadOnlyReason | null;
+  lastExpired: { planCode?: string; expiresAt?: string } | null;
+  permissions: { viewCosts: boolean; manageCatalog: boolean };
+  engineVersion: string;
+  today: string;
+  // amprenta catalogului (ce citeste motorul); schimbata → datele motorului se reincarca. null fara unealta (NONE)
+  catalogStamp: string | null;
+}
+
+export interface QuotingProjectSummary {
+  id: string;
+  number: string;
+  legacyNumber: string | null;
+  title: string;
+  status: 'DRAFT' | 'SENT' | 'ARCHIVED';
+  client: { name: string | null; email: string | null; phone: string | null; addressText: string | null };
+  legacyStatus: string | null;
+  legacyTotal: number | null;
+  recipeSet: string;
+  draftRevision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuotingProjectDto extends QuotingProjectSummary {
+  draft: QuotingDraft;
+}
+
+export interface QuotingProjectList {
+  items: QuotingProjectSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+// catalogul firmei (GET /quoting/catalog); price / currency doar pentru cine vede costurile
+export interface QuotingCatalogItem {
+  id: string;
+  rowId: string;
+  source: string;
+  group: string;
+  roleCode: string;
+  name: string;
+  nameEn: string | null;
+  supplierName: string | null;
+  supplierCode: string | null;
+  unit: string;
+  thicknessMm: number | null;
+  colorHex: string | null;
+  gloss: string | null;
+  grain: string | null;
+  priceStatus: string;
+  stale: boolean;
+  active: boolean;
+  price?: number;
+  currency?: string;
+}
+
+export interface QuotingCatalogDto {
+  items: QuotingCatalogItem[];
+  roleDefaults: Record<string, string>;
+  stalePriceDays: number;
+}
+
+/* ------------------------------ vederea pe corp (aceeasi forma pentru ambele cai) ------------------------------ */
+export type MaterialKind = 'PAL' | 'MDF' | 'GLASS';
+// zona listei = zona motorului (superior → sus, tip mai inalt de 1500 mm → coloane), plus panourile
+export type CabinetZone = 'base' | 'wall' | 'tall' | 'panel';
+export interface StalePrice {
+  id: string;
+  name: string;
+  days: number;
+}
+
+export interface WorkspacePanel {
+  role: string;
+  name: string;
+  component: string | null;
+  kind: string;
+  materialId: string | null;
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  h: number;
+  d: number;
+  normal: string;
+  hinge: string | null;
+}
+
+export interface WorkspaceLine {
+  name: string;
+  code: string | null;
+  role: string | null;
+  count: number;
+  unit: string | null;
+  length: number | null;
+  // doar pe calea celor care vad costurile (calculul din browser)
+  unitPrice?: number;
+  value?: number;
+}
+
+export interface WorkspaceCabinetLayout {
+  width: number;
+  // inaltimea carcasei (campul „Inaltime”); soclul / picioarele de sub ea in `base`
+  height: number;
+  base: number;
+  depth: number;
+  approximate: boolean;
+  panels: WorkspacePanel[];
+}
+
+export interface WorkspaceCabinetView {
+  cabinetId: string;
+  quantity: number;
+  zone: CabinetZone;
+  carcass: { id: string; name: string; kind: MaterialKind } | null;
+  // frontul cu cea mai mare arie (cu suprascrierile pe front aplicate); null = corp fara fronturi
+  front: { id: string; name: string; kind: MaterialKind } | null;
+  layout: WorkspaceCabinetLayout | null;
+  // doar avertizarile corpului; cele de catalog (preturi vechi, curs EUR) stau o data la proiect
+  warnings: string[];
+  // orele modelului A pe o bucata — ambele cai (D-OR-18: angajatul vede orele, nu lei)
+  workHours: number;
+  contents: {
+    pieces: { name: string; role: string | null; kind: string; materialId: string | null; length: number; width: number; count: number; edges: Record<string, string> | null }[];
+    hardware: WorkspaceLine[];
+    consumables: WorkspaceLine[];
+  };
+  // vanzarea pe bucata x cantitate (ambele cai); costul si manopera in lei doar pentru cine vede costurile
+  sale: number | null;
+  cost?: { total: number; materials: number; hardware: number; labour: number };
+  hours?: { a: number; bValue: number; aValue: number; pricedBy: string };
+}
+
+export interface WorkspaceTotals {
+  products: number;
+  discount: number;
+  afterDiscount: number;
+  installation: number;
+  transport: number;
+  net: number;
+  vat: number;
+  final: number;
+  // doar pentru cine vede costurile
+  cost?: number;
+  hours?: number;
+}
+
+// rezultatul unui calcul, pe oricare cale (browser sau server)
+export interface WorkspacePricing {
+  source: 'local' | 'server';
+  engineVersion: string;
+  totals: WorkspaceTotals;
+  cabinets: WorkspaceCabinetView[];
+  warnings: string[];
+  // pentru verificare: draftul (serializat) din care a iesit
+  draftKey: string;
+  // avertizarile proiectului (oferta, catalog, camere), fiecare o data; fara textul preturilor vechi (vezi stalePrices)
+  projectWarnings: string[];
+  // articolele cu pret mai vechi decat pragul catalogului, folosite in proiect
+  stalePrices: StalePrice[];
+  // orele modelului A pe tot proiectul (D-OR-18)
+  workHours: number;
+  // serverul a ignorat ciorna trimisa (doar citire) si a calculat ciorna salvata
+  usedSavedDraft: boolean;
+}
+
+// raspunsurile /calculate
+export interface CalculateViewerResponse {
+  engineVersion: string;
+  totals: Record<string, unknown>;
+  usedSavedDraft?: boolean;
+}
+export interface CalculateSalesResponse {
+  engineVersion: string;
+  sales: {
+    totals: WorkspaceTotals;
+    cabinets: { cabinetId: string; type: string; quantity: number; sale: number }[];
+    warnings: string[];
+    stalePrices?: StalePrice[];
+  };
+  cabinets: Omit<WorkspaceCabinetView, 'sale' | 'cost' | 'hours'>[];
+  projectWarnings?: string[];
+  workHours?: number;
+  usedSavedDraft?: boolean;
+}
+export type CalculateResponse = CalculateViewerResponse | CalculateSalesResponse;
+
+// datele motorului (GET /quoting/projects/:id/engine), doar cine vede costurile
+export interface QuotingEnginePayload {
+  engineVersion: string;
+  today: string;
+  recipeSet: string;
+  catalogStamp?: string;
+  snapshot: unknown;
+  catalogWarnings: string[];
+}

@@ -496,8 +496,10 @@ Toate rutele `/quoting/*` au:
 | metoda si ruta | ce face | note |
 |---|---|---|
 | GET / POST `/quoting/projects` | lista / proiect nou | |
-| GET / PATCH / DELETE `/quoting/projects/:id` | citire / salvarea ciornei / stergere logica | PATCH cu `If-Match: <draft_revision>` → 409 `QUOTING_DRAFT_CONFLICT` |
+| GET / PUT / DELETE `/quoting/projects/:id` | citire / salvarea ciornei / stergere logica | PUT cu `If-Match: "<draft_revision>"` → 409 `QUOTING_DRAFT_CONFLICT` |
 | POST `/quoting/projects/:id/calculate` | calculul ciornei pe server | pentru cine nu are `QUOTING_COSTS_VIEW` si pentru verificare |
+| GET `/quoting/access` | modul uneltei pentru firma si membru (OR-4) | fara garda de acces (merge si fara `QUOTING_TOOL`); `QUOTING_USE`; `{mode: FULL / READ_ONLY / NONE, readOnlyReason, lastExpired, permissions {viewCosts, manageCatalog}, engineVersion, today, catalogStamp}` |
+| GET `/quoting/projects/:id/engine` | datele pentru calculul in browser (OR-4) | WRITE (refuzata in modul doar citire); `QUOTING_COSTS_VIEW`; `{engineVersion, today, recipeSet, catalogStamp, snapshot, catalogWarnings}` |
 | POST `/quoting/projects/:id/versions` | ingheata o versiune | `Idempotency-Key` |
 | GET `/quoting/projects/:id/versions/:versionId` | versiunea inghetata | |
 | POST `/quoting/projects/:id/versions/:versionId/documents` | genereaza documentele: `offer_pdf`, `cut_list_csv`, `cutting_plan`, `labels`, `supplier_needs` | raspunde cu adrese presemnate (3.4) |
@@ -521,9 +523,38 @@ Toate rutele `/quoting/*` au:
 
 Migrarea nu are ruta HTTP: e un script rulat de operator (§8).
 
+#### Spatiul de lucru pe server (OR-4)
+- `GET /quoting/access`: interfata il cere prima, apoi la 60 s si la revenirea in fereastra. La `NONE` arata ce include planul, nu un 403 gol. Un cont care nu mai e membru al unei firme primeste 404 (`CompanyApprovedGuard`): interfata arata „Contul nu mai face parte dintr-o firmă”, fara „Reîncearcă”.
+- `GET /quoting/projects/:id/engine`: doar cine vede costurile; datele stau doar in memoria paginii (fara persistare; cheia interogarii are utilizatorul; la deconectare se sterg).
+- **Fara cache HTTP:** toate raspunsurile celor doua controlere `/quoting` (`QuotingController`, `QuotingWorkspaceController`) poarta `Cache-Control: no-store` si `Pragma: no-cache` (`common/http/no-store.interceptor.ts`), si erorile din servicii. Exceptie: refuzurile din garzi (autentificare, rol, acces) se dau inainte de interceptor si nu poarta antetul; nu contin date.
+- **Amprenta catalogului (`catalogStamp`):** md5 peste numarul si ultima modificare a selectiilor din catalogul firmei, a articolelor furnizorilor selectate, a articolelor proprii, a rolurilor implicite, a retetelor (ale firmei si ale platformei), a regulilor de pret si a cursului EUR. Se schimba la orice modificare de pret sau de reguli si la o stergere; interfata reincarca datele motorului cand amprenta din `/access` difera de cea din `/engine`.
+- `POST /quoting/projects/:id/calculate`, pentru cine nu vede costurile, intoarce in plus:
+  - `cabinets[]`, cate unul pe corp: zona (ca motorul: `superior` → sus, tip mai inalt de 1500 mm → coloane, front / panou → panouri, altfel jos), carcasa si frontul `{id, name, kind PAL / MDF / GLASS}`, `layout` (inaltimea = a carcasei, plus soclul separat), avertizarile proprii corpului, fara sume, „ce intra” (piesele cu dimensiuni si canturi; feroneria / consumabilele cu nume, cod, rol, cantitate, unitate) si `workHours` (orele de manopera, modelul A, D-OR-18);
+  - frontul = materialul cu cea mai mare suprafata de front a corpului; un corp cu usa de sticla e „Sticla” cat timp sticla e cel putin cat cel mai mare front propriu (panourile laterale vizibile, fillerele, soclul si cornisa nu intra in comparatie); aceeasi regula in browser (`price-local.ts`);
+  - `projectWarnings[]`: avertizarile valabile pe tot catalogul (preturi vechi, curs EUR), o singura data, nu pe fiecare corp;
+  - `workHours`: totalul orelor de manopera al proiectului (D-OR-18);
+  - fara pret, cost, furnizor, tarif sau lei de manopera (lista de campuri permise; teste: `quoting-workspace.view.spec.ts`, `quoting-workspace.integration.spec.ts`).
+- In modul doar citire, `/calculate` cu o ciorna in cerere calculeaza tot ciorna salvata (D-OR-12) si spune asta: `usedSavedDraft: true`.
+- Ciorna salvata cu doua corpuri cu acelasi id (date vechi) se citeste cu id-uri unice (`uniqueCabinetIds` din `packages/shared`: `k1`, `k1~2`, determinist), deci citirea nu scrie nimic, iar doi membri care deschid acelasi proiect vad aceleasi id-uri; ciorna se rescrie doar la urmatoarea editare.
+- CORS expune `Retry-After` (`common/http/cors-options.ts`): browserul poate respecta un 429 venit de pe alta origine.
+
+#### Limitele spatiului de lucru (OR-4, `quoting-throttle.ts`)
+Rutele chemate des de spatiul de lucru au limita pe **membru** (cheia = utilizatorul, dupa autentificare), pe minut, separat pe fiecare ruta. Interfata ramane sub ele:
+
+| ruta | limita pe membru / minut | ce trimite interfata |
+|---|---|---|
+| `POST /quoting/projects/:id/calculate`, `POST /quoting/projects/:id/versions` | 20 | cel mult 15 calcule in orice 60 s, cel putin 3 s intre porniri, bugetul comun tuturor filelor |
+| `PUT /quoting/projects/:id` (ciorna) | 60 | salvarea automata la 1,5 s dupa ultima editare: cel mult ~40 pe minut |
+| `GET /quoting/access` | 30 | o citire pe minut pe fila, plus la revenirea in fereastra |
+| `GET /quoting/projects/:id` | 30 | la deschidere, la revenirea in fereastra, dupa un conflict |
+| `GET /quoting/projects/:id/engine` | 20 | la schimbarea amprentei sau a zilei, la revenirea in fereastra, la 10 minute |
+
+- Garda globala (inainte de autentificare, fara membru) numara pe IP doar ca plafon de siguranta: cu IP-ul din antetul de incredere (`TRUSTED_CLIENT_IP_HEADER`) plafonul e limita × 20 (un birou cu ~20 de membri in spatele aceluiasi IP, fiecare la limita lui, trece); fara antet, IP-ul proxy-ului e al tuturor vizitatorilor, deci plafonul e limita × 100 (doar impotriva unui val de cereri).
+- Test: 8 membri ai aceleiasi firme, acelasi IP, fiecare la bugetul interfetei intr-un minut (15 calcule, 40 de salvari, citirile periodice) → niciun 429; al 21-lea calcul al aceluiasi membru → 429 cu `Retry-After` (`quoting-workspace.integration.spec.ts`).
+
 ### 5.2 Frontend (sub `app/[locale]/`)
 - `/quoting`: lista proiectelor;
-- `/quoting/[projectId]`: spatiul de lucru (lista + panoul lateral);
+- `/quoting/[projectId]`: spatiul de lucru (lista + panoul lateral; detaliile mai jos);
 - `/quoting/catalog`;
 - `/quoting/rules`: „Preturi si procente” + „Avansat”;
 - `/quoting/templates`;
@@ -535,6 +566,39 @@ Meniul:
 - fara `QUOTING_TOOL`, pagina arata ce include planul, nu un 403 gol.
 
 Textele (RO + EN): spatii de nume noi `Quoting`, `QuotingCatalog`, `QuotingRules`, `QuotingTemplates`, `QuotingOnboarding`, `AdminSupplierCatalog`.
+
+#### Spatiul de lucru (OR-4)
+- `/quoting`: proiectele firmei + „Proiect nou”; `NONE` → ce include planul; doar citire → banner. Erorile de incarcare si de creare se arata pe cod (`Quoting.apiErrors`), nu cu un mesaj generic.
+- `/quoting/[projectId]`:
+  - Bara de sus, pe un singur rand si la 1366 px: starea salvarii, calea pretului (browser / server / asteptare cu secunde ramase), totalurile (inclusiv orele, pentru toti membrii), „Ajustări”, „Exportă” (la esec: mesaj cu motivul); sub 1440 px cele doua butoane sunt doar iconite, cu eticheta la trecerea mouse-ului.
+  - Bannerul doar citire, conflictul de salvare si celelalte anunturi stau deasupra listei, in coloana ei, ca panoul sa pastreze toata inaltimea.
+  - Lista corpurilor + panoul lateral, pe toata inaltimea ferestrei, fara `max-w-6xl` (nu incape panoul la 1366 px).
+  - Panoul: zona derulata (desenul, filele, campurile) si, fix dedesubt, rezumatul: pretul, orele, avertizarile corpului si „ce intra” (buton, accesibil de la tastatura).
+  - Avertizarile corpului in rezumat: numarul lor mereu la vedere; cele care schimba pretul (ceva NU a fost inclus, s-a calculat cu 0, s-a folosit alt material / alta balama) primele, marcate; prima intreaga, restul dupa „+N” (buton). Desenul ramane de cel putin 110 px la 1366 × 650; doar cu lista de avertizari deschisa (la cererea omului) se strange, ca sa ramana campurile la vedere. Ca sa incapa, campurile si filele panoului sunt mai joase decat cele din lista (28 px, filele 36 px).
+  - Desenul urmeaza ciorna, nu ultimul pret: cat pretul asteapta (calcul in zbor, 429), dimensiunile schimbate se vad imediat (desenul calculat se scaleaza, marcat „Desen aproximativ”); doar la schimbarea tipului sau a numarului de usi / sertare desenul asteapta pretul („Se calculează desenul…”).
+  - Avertizarile proiectului (preturi vechi, curs EUR) stau o data, intr-o banda deasupra listei, nu pe fiecare rand. Preturile vechi: cine poate edita catalogul vede „Verifică catalogul”; ceilalti sunt trimisi la proprietar sau manager.
+  - Randul: marginea stanga colorata dupa categoria frontului (PAL / MDF / Sticla), eticheta categoriei, mostra de culoare doar daca materialul are culoare in catalog; numele corpului e un buton (Enter / Space deschide panoul).
+  - In modul doar citire toate campurile (lista si panou) sunt dezactivate, si de la tastatura, cu acelasi aspect.
+  - Campurile numerice: un text respins (in afara limitelor) ramane afisat si marcat, nu devine valoarea; daca limitele se schimba (ex. discountul trece din % in lei), textul se verifica din nou si se aplica daca acum e bun. Sagetile nu taie un text respins la limita. Inaltimea usilor golita revine la toata inaltimea.
+- Pretul pe loc:
+  - cine vede costurile, cu unealta activa (`mode FULL`) → `@marketplace/pricing` in browser (aceeasi compunere ca `priceDraft`), la 120 ms dupa ultima modificare; in modul doar citire calculul din browser se opreste;
+  - datele motorului se reincarca: cand se schimba amprenta catalogului sau ziua, la revenirea in fereastra si la 10 minute; pretul la inghetare vine mereu de la server;
+  - ceilalti (sau datele motorului lipsesc / alt motor) → `POST /calculate` prin `CalculateScheduler`:
+    - ciorna intreaga la fiecare apel, cel mult un apel in zbor, ultima ciorna castiga;
+    - un buget pe membru: cel mult 15 apeluri in orice 60 s (serverul permite 20), cel putin 3 s intre porniri, cu pauza care creste cand bugetul se apropie de capat; bugetul e comun tuturor proiectelor din pagina si tuturor filelor deschise (BroadcastChannel) si se pastreaza la reincarcarea filei (`localStorage`, cheia `mm-quoting-calc:<utilizator>`: doar momentele apelurilor, fara date; se sterge la deconectare);
+    - la 429 asteapta `Retry-After` (10 s fara antet) si arata secundele ramase; erorile trecatoare (retea, 5xx) se reiau cu pauza crescatoare; dupa ce renunta, „Recalculează”;
+    - la iesirea din proiect, calculul in asteptare se arunca (nu mai consuma bugetul); blocarea dupa un 429 ramane;
+    - in modul doar citire randul de inchidere si totalurile se rezolva pe ciorna salvata afisata (`usedSavedDraft`), nu raman „…”.
+- Salvarea automata (`DraftSaver`, in afara React, una pe utilizator + proiect, tinuta in `saver-registry.ts` impreuna cu clientul TanStack curent, reluat si dupa schimbarea limbii):
+  - `PUT` cu `If-Match: "<draftRevision>"` la 1,5 s dupa ultima editare; o editare facuta cat un PUT e in zbor pleaca intr-un PUT urmator, tot la 1,5 s (si dupa un 400);
+  - la parasirea paginii, ce n-a plecat se trimite cu `keepalive` (pana la 60 KB; browserul nu primeste mai mult de 64 KB); cat exista modificari nesalvate, browserul intreaba inainte de inchidere (`beforeunload`), deci si o ciorna prea mare pentru `keepalive` e aparata;
+  - o revenire in proiect (sau o montare din nou) reia ciorna nesalvata, nu o inlocuieste cu cea de pe server; o citire esuata sau mai veche (revizie mai mica) nu inlocuieste ciorna; daca citirea esueaza fara ciorna, apare eroarea cu „Reîncearcă”, nu un ecran gol;
+  - un esec arata motivul si se reia singur, cu pauza crescatoare (si buton „Reîncearcă”);
+  - `409 QUOTING_DRAFT_CONFLICT` opreste salvarea si cere reincarcarea; o reincarcare care nu reuseste lasa conflictul (nu se incarca o versiune veche din cache) si spune de ce;
+  - un 403 cu `readOnly` (abonamentul a expirat in timpul lucrului) reincarca accesul: apare bannerul doar citire, iar modificarile nesalvate raman in fila, marcate „nesalvate”; linkul de reinnoire se deschide in alta fila; cand accesul se citeste din nou `FULL` (cel tarziu la 60 s; la revenirea in fereastra, daca ultima citire are peste 30 s), salvarea porneste singura;
+  - un 404 (proiect sters de alt membru) opreste salvarea fara reincercari si scoate proiectul din salvarile pastrate.
+- Deconectarea: intai se trimite ce e nesalvat in ofertare (cel mult ~2 s); daca tot ramane ceva, se cere confirmarea, cu cate proiecte si corpuri s-ar pierde, iar „Anulează” pastreaza sesiunea. O deconectare din alta fila (sau expirarea sesiunii) nu poate intreba in fila aceasta: curatenia sterge editarile nesalvate de acolo.
+- Angajatul fara `QUOTING_COSTS_VIEW` vede orele de manopera pe corp si in total, niciodata leii manoperei (D-OR-18).
 
 ---
 
@@ -710,7 +774,7 @@ Fiecare articol are un rol. Rolurile platformei, cu sursa lor de azi (`motor.js`
 **Comportamentul la lipsa** e camp de date (`missingPolicy`):
 - `WARN_EXCLUDE`: avertizare, linia nu intra in pret;
 - `SKIP`: sarit in tacere;
-- `ZERO_PRICE`: pret 0, cu avertizare;
+- `ZERO_PRICE`: pret 0, cu avertizare (la corp, linie cu pret 0; intr-o camera doar avertizarea, fara linie);
 - `FALLBACK_FIRST_ACTIVE`: primul articol activ, cu avertizare.
 
 **Rolurile noi din v2** (absente azi), toate in setul `v2`:
@@ -1151,7 +1215,7 @@ Ramase dupa rundele 3, 4 si 5 ale review-ului (2026-12-11), documentate, nerepar
      - un corp cu 50 de usi si un tablou `fronts` de ~1 MB (330.000 de intrari): ~0,9–0,95 s, fata de 1–3 ms cu 200 de intrari → acum cel mult 200 pe corp (`MAX_CABINET_FRONTS`, schema + motor);
      - retetele firmei, cate 50 de linii pe corp, fara conditie, pe 1.000 de corpuri: 0 coduri 0,17–0,73 s; 26 de coduri 0,34 s; 100 de coduri 0,9 s (corpuri cu un front) pana la 5,9 s (corpuri de baza); 200 de coduri 1,6 s (corpuri cu un front) — creste liniar, ~50 ms pe cod pe un proiect greu → acum cel mult 100 de coduri pe firma, numarate pe ambele seturi (`QUOTING_RECIPES_MAX`; runda 5, `recipe-cap-per-set-v2-loads-both-sets`: limita pe set lasa 200 de coduri unui proiect v2, care incarca retetele v1 si v2), cel mult 50 de linii pe cod (`QUOTING_RECIPE_LINES_MAX`) si cel mult 6.000 de linii rezolvate pe proiect in motor (`MAX_RECIPE_LINES`, cod `TOO_MANY_RECIPE_LINES`);
      - cu limitele de acum, masurat in runda 5 (pachetul construit, un fir, 100 de coduri × 50 de linii, corpuri de baza cu plinta, 9 piese pe corp): 550 de corpuri (~4.950 de piese, sub limita de 5.000) — pret + debitare + necesar ~18–19 s, la fel inainte (18,9 s) si dupa (19,1 s) runda 5; doar pretul, pe 1.000 de corpuri (peste limita de piese, deci un proiect pe care ruta de calcul il refuza): ~9,3 s inainte si dupa;
-     - avertizarile retetelor (runda 5, `recipe-cap-warning-amplification-oom`): inainte, o linie cu un rol fara articol sau necunoscut avertiza la fiecare corp, pe fiecare linie si eveniment — 50 de corpuri cu 100 × 50 de linii dadeau 10.000 de avertizari pe corp si ~300 MB, iar 1.000 de corpuri ar fi depasit memoria procesului. Acum: o avertizare pe (cod, rol, motiv) pe corp / camera, cel mult 20 pe corp sau camera (plus un rand „… și încă N”), cel mult 100 pe lista unui corp / unei camere si 500 pe listele ofertei; acelasi scenariu se termina sub `--max-old-space-size=512` (heap masurat dupa fiecare apel: ~35–60 MB), cu 21 de avertizari pe corp si 501 pe listele ofertei. Rolul necunoscut e refuzat si la salvare (400 `UNKNOWN_ROLE`, la firma si in Admin). Runda 6: textul pastrat al unei chei arata totalul cantitatilor tuturor evenimentelor ei (inainte, doar pe al primului), iar coada numara doar cheile de peste primele 20; liniile retetelor camerei se aduna pe (fel, articol, rol) — valoarea liniei unite e suma valorilor rotunjite ale evenimentelor, deci pretul camerei ramane acelasi la ban — si avertizeaza o data pe articol, cel mult 20 pe camera, in timp ce camera se calculeaza (inainte, o linie si o avertizare pe linie × eveniment, taiate abia la sfarsit); listele ofertei au limita pe fiecare sursa (corpurile, apoi camerele / nesting-ul, fiecare cu „… și încă N”), deci liniile camerelor si ale nesting-ului nu mai dispar dupa un bloc mare de corpuri; rolurile de cant (`EDGE_BAND_THIN` / `EDGE_BAND_THICK`) sunt refuzate in retete (cantul se pune in pret din metri liniari, nu din retete), iar un articol care nu e activ in lista rolului lui nu mai ajunge in alta lista (`WARN_EXCLUDE` → avertizare, `ZERO_PRICE` → linie cu pret 0); Admin nu poate duce retetele platformei peste 6.000 − 100 × 50 = 1.000 de linii rezolvate (409 `PLAN_LIMIT_REACHED`, `reason: 'PLATFORM_RECIPE_LINES'`; o scriere care nu creste numarul trece mereu);
+     - avertizarile retetelor (runda 5, `recipe-cap-warning-amplification-oom`): inainte, o linie cu un rol fara articol sau necunoscut avertiza la fiecare corp, pe fiecare linie si eveniment — 50 de corpuri cu 100 × 50 de linii dadeau 10.000 de avertizari pe corp si ~300 MB, iar 1.000 de corpuri ar fi depasit memoria procesului. Acum: o avertizare pe (cod, rol, motiv) pe corp / camera, cel mult 20 pe corp sau camera (plus un rand „… și încă N”), cel mult 100 pe lista unui corp / unei camere si 500 pe listele ofertei; acelasi scenariu se termina sub `--max-old-space-size=512` (heap masurat dupa fiecare apel: ~35–60 MB), cu 21 de avertizari pe corp si 501 pe listele ofertei. Rolul necunoscut e refuzat si la salvare (400 `UNKNOWN_ROLE`, la firma si in Admin). Runda 6: textul pastrat al unei chei arata totalul cantitatilor tuturor evenimentelor ei (inainte, doar pe al primului), iar coada numara doar cheile de peste primele 20; liniile retetelor camerei se aduna pe (fel, articol, rol) — valoarea liniei unite e suma valorilor rotunjite ale evenimentelor, deci pretul camerei ramane acelasi la ban — si avertizeaza o data pe articol, cel mult 20 pe camera, in timp ce camera se calculeaza (inainte, o linie si o avertizare pe linie × eveniment, taiate abia la sfarsit); listele ofertei au limita pe fiecare sursa (corpurile, apoi camerele / nesting-ul, fiecare cu „… și încă N”), deci liniile camerelor si ale nesting-ului nu mai dispar dupa un bloc mare de corpuri; rolurile de cant (`EDGE_BAND_THIN` / `EDGE_BAND_THICK`) sunt refuzate in retete (cantul se pune in pret din metri liniari, nu din retete), iar un articol care nu e activ in lista rolului lui nu mai ajunge in alta lista (`WARN_EXCLUDE` → avertizare, `ZERO_PRICE` → la corp, linie cu pret 0; intr-o camera doar avertizare, fara linie: camera nu are linii cu pret 0); Admin nu poate duce retetele platformei peste 6.000 − 100 × 50 = 1.000 de linii rezolvate (409 `PLAN_LIMIT_REACHED`, `reason: 'PLATFORM_RECIPE_LINES'`, cu setul `recipeSet`; din runda 7 fiecare set, v1 si v2, se numara separat: e refuzat un set care dupa scriere trece de limita si a crescut; o scriere care nu creste niciun set trece mereu);
      - 50 de camere cu acelasi id inmulteau calculele de ~25 de ori (si adunau costurile camerei de mai multe ori) → acum refuzat (`DUPLICATE_ROOM_ID`, schema + motor).
    - Limitele de cereri: 20 de calcule si 20 de versiuni pe minut pe membru (separat pe ruta), deci un membru poate tine ~24–28 s de CPU pe minut la ~0,7 s pe calcul. Pe IP, 60 pe minut doar cand `TRUSTED_CLIENT_IP_HEADER` e setat (IP-ul real al clientului); fara el toti vizitatorii au IP-ul proxy-ului, iar contorul pe IP e unul pentru toata platforma, cu un plafon larg (300 pe minut), doar impotriva unui val de cereri.
    - Reparatia, inainte de productie: `priceDraft` intr-o piscina `worker_threads` (1–2 workeri), cu coada limitata si un timp maxim pe cerere (calculul oprit peste el); coada plina sau timp depasit → 503. Pana atunci, `TRUSTED_CLIENT_IP_HEADER` setat pe productie face limita pe IP sa fie cea pe client.

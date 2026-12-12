@@ -142,3 +142,20 @@ describe('apiBlob (E-company-19: descarcare factura prin sesiune)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Retry-After pe ApiError (OR-4, calculul ofertarii la 429)', () => {
+  it('429 cu Retry-After → retryAfterSec in secunde; fara antet → undefined', async () => {
+    const body = JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(body, { status: 429, headers: { 'Retry-After': '17' } }))
+        .mockResolvedValueOnce(new Response(body, { status: 429 })),
+    );
+    await expect(api('/quoting/projects/p/calculate', { method: 'POST' })).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED', retryAfterSec: 17 });
+    const second = await api('/quoting/projects/p/calculate', { method: 'POST' }).catch((e: unknown) => e);
+    expect(second).toBeInstanceOf(ApiError);
+    expect((second as ApiError).retryAfterSec).toBeUndefined();
+  });
+});

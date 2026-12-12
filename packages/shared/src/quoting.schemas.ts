@@ -384,6 +384,34 @@ export const quotingDraftSchema = z
   .strict();
 export type QuotingDraft = z.infer<typeof quotingDraftSchema>;
 
+/* OR-4 runda 2 (G5): id-uri de corp duplicate (proiecte vechi, clienti API). Lista, desenul si editarile ar lovi doua corpuri
+   deodata. Al doilea (si urmatoarele) primeste „<id>~2”, „<id>~3” … (taiat la 64 de caractere, fara sa loveasca alt id al
+   ciornei). Determinist: serverul il aplica la fiecare citire a ciornei salvate (GET, calculul ciornei salvate, versiuni,
+   export), deci toti membrii vad aceleasi id-uri, iar pretul ciornei salvate are aceleasi chei ca lista; deschiderea nu
+   scrie nimic. Ciorna fara duplicate ramane acelasi obiect. */
+export function uniqueCabinetIds<D extends { corpuri: { id: string }[] }>(draft: D): D {
+  const ids = draft.corpuri.map((c) => c.id);
+  if (new Set(ids).size === ids.length) return draft;
+  const taken = new Set(ids);
+  const seen = new Set<string>();
+  const corpuri = draft.corpuri.map((c) => {
+    if (!seen.has(c.id)) {
+      seen.add(c.id);
+      return c;
+    }
+    let k = 2;
+    let id = c.id;
+    do {
+      const suffix = `~${k++}`;
+      id = c.id.slice(0, 64 - suffix.length) + suffix;
+    } while (taken.has(id));
+    taken.add(id);
+    seen.add(id);
+    return { ...c, id };
+  });
+  return { ...draft, corpuri };
+}
+
 export const quotingProjectCreateSchema = z
   .object({
     title: shortText(200).min(1),

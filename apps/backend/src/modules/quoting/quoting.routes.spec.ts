@@ -69,8 +69,9 @@ describe('QuotingController — lista rutelor (OR-3)', () => {
   it('garzile clasei, in ordine: firma aprobata → abonament (D-OR-12) → permisiune (D-OR-7); doar COMPANY_USER', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, QuotingController)).toEqual([CompanyApprovedGuard, QuotingAccessGuard, CompanyPermissionGuard]);
     expect(Reflect.getMetadata(ROLES_KEY, QuotingController)).toEqual([UserRole.COMPANY_USER]);
-    // pe metoda: doar limita per membru pe calcul si pe inghetare (runda 3), dupa garzile clasei
-    const throttled = new Set(['calculate', 'freeze']);
+    // pe metoda: doar limita per membru, dupa garzile clasei: calculul si inghetarea (OR-3 runda 3), salvarea ciornei si
+    // citirea proiectului (OR-4 punctul 1, runda 2)
+    const throttled = new Set(['calculate', 'freeze', 'updateProject', 'getProject']);
     for (const name of handlers) {
       expect([name, Reflect.getMetadata(GUARDS_METADATA, handlerOf(name))]).toEqual([name, throttled.has(name) ? [UserThrottlerGuard] : undefined]);
     }

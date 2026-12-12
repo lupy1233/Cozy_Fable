@@ -10,6 +10,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { clientIpMiddleware } from './common/http/client-ip';
 import { RedisIoAdapter } from './infra/socket/redis-io.adapter';
 import { initErrorTracking } from './infra/monitoring/error-tracking';
+import { corsOptions } from './common/http/cors-options';
 
 async function bootstrap() {
   // rawBody: webhook-ul Stripe verifica semnatura pe corpul brut (req.rawBody)
@@ -47,13 +48,7 @@ async function bootstrap() {
     new URL(config.getOrThrow<string>('FRONTEND_ORIGIN')).origin,
     ...config.get<string[]>('FRONTEND_PREVIEW_ORIGINS', []),
   ]);
-  app.enableCors({
-    origin: (origin, callback) => {
-      if (!origin || allowedOrigins.has(origin)) callback(null, true);
-      else callback(new Error('CORS origin denied'));
-    },
-    credentials: true,
-  });
+  app.enableCors(corsOptions(allowedOrigins));
 
   // ValidationPipe global (whitelist + transform) — cerut din Sprint 2, montat de acum
   app.useGlobalPipes(

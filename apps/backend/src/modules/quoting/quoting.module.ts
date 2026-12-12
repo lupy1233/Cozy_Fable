@@ -10,11 +10,12 @@ import { QuotingAccessGuard } from './quoting-access.guard';
 import { QuotingCatalogService } from './quoting-catalog.service';
 import { QuotingProjectsService } from './quoting-projects.service';
 import { QuotingController } from './quoting.controller';
+import { QuotingWorkspaceController } from './quoting-workspace.controller';
 
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
   imports: [AuthModule, EntitlementsModule, SupplierCatalogModule],
-  controllers: [QuotingController],
+  controllers: [QuotingController, QuotingWorkspaceController],
   providers: [
     CatalogResolverService,
     QuotingCatalogService,

@@ -1,8 +1,8 @@
-# 20. Ofertare Rapida v3 — sprinturile OR-1…OR-7
+# 20. Ofertare Rapida v3 — sprinturile OR-1…OR-8 (cu OR-5a)
 
 Data: 2026-12-10. Stare: **PROPUNERE** (Sprint OR-0).
 - Documentul de integrare: `docs/19-ofertare-rapida-v3-integrare.md`.
-- Deciziile: `docs/07`, D-OR-1…D-OR-14.
+- Deciziile: `docs/07`, D-OR-1…D-OR-25.
 
 Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua, cu prefixul `OR`, peste platforma livrata.
 
@@ -37,11 +37,13 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 | OR-2 | Motorul v2: fronturi, roluri si retete, manopera A / B, `layoutCorp` | OR-1 | D-OR-6 confirmat |
 | OR-3 | Datele in platforma: catalog, reguli, proiecte, drepturi, migrare | D-OR-6; migrarea ofertelor: OR-2 | cursul: ramura BNR unita sau `eur_ron_rate` |
 | OR-4 | Spatiul de lucru al firmei | OR-2, OR-3 | — |
-| OR-5 | AI (schita) + import din cerere | OR-3, OR-4 | D-OR-8 (plan, citiri, furnizor), D-OR-13 (confidentialitate) |
-| OR-6 | Oferta trimisa clientului | OR-5 (importul) | D-OR-9 (3D sau imagini) doar pentru atasamentele 3D |
-| OR-7a | 3D: vizualizare | OR-2 (`layoutCorp`), OR-4 | — |
+| OR-5a | Piesele 3D ale clientului in oferta, dintr-un clic (import determinist, fara AI) — PROPUNERE | OR-4 | D-OR-19, D-OR-22…D-OR-24; pornirea pe productie: D-OR-8 |
+| OR-5 | AI (schita) + import din cerere (bucatariile; piesele 3D vin din OR-5a daca D-OR-19 = da) | OR-3, OR-4, OR-5a | D-OR-8 (plan, citiri, furnizor), D-OR-13 (confidentialitate) |
+| OR-6 | Oferta trimisa clientului | OR-5a (importul si legatura cu camerele cererii); OR-5 daca D-OR-19 = nu | D-OR-9 (3D sau imagini) doar pentru atasamentele 3D |
+| OR-7a | 3D: vizualizare | OR-2 (`layoutCorp`), OR-4; pozitiile din Studio: OR-5a | — |
 | OR-7b | 3D: planificator | OR-7a | — |
 | OR-7c | 3D: chat AI | OR-7b, OR-5 | D-OR-8 |
+| OR-8 | Estimarea marimii proiectului din raspunsuri si din motor, langa scorul de azi — PROPUNERE | OR-5a; estimarea pe metru din OR-4, portata pe v2 | D-OR-20, D-OR-21, D-OR-25; partea stocata la publicare: pool-ul de calcul (`docs/19`) |
 
 **Schimbari fata de ordinea din PLAN-v3:**
 1. **OR-1 are o etapa noua, inainte de mutare.** Setul de aur se extinde din motorul vechi: azi acopera doar valorile implicite.
@@ -57,6 +59,11 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
    - discountul negativ si conventia peretelui raman in OR-1;
    - bifa „Activ” trece in OR-2;
    - textul de valabilitate trece in OR-4.
+8. **Cererile PO din 2026-12-11 (propuneri, in asteptarea deciziilor D-OR-19…D-OR-25):**
+   - importul fara AI se separa din OR-5 intr-un sprint nou, OR-5a: piesele desenate de client in Studio 3D intra in oferta dintr-un clic;
+   - OR-6 depinde de OR-5a, nu de tot OR-5;
+   - estimarea marimii proiectului din raspunsuri si din motor e un sprint nou, OR-8, si nu schimba creditele (D-OR-20);
+   - Studio 3D nu are corpuri de bucatarie: bucatariile vin din raspunsuri (OR-8, D-OR-25) sau din AI (OR-5).
 
 ---
 
@@ -321,7 +328,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 
 **Presupuneri**
 - Calculul pe loc ruleaza in browser cu `@marketplace/pricing`, doar pentru cine are `QUOTING_COSTS_VIEW`. Ceilalti folosesc `POST /calculate`.
-- Pretul pe loc prin `POST /calculate` (cine nu vede costurile) aduna modificarile: ciorna intreaga la fiecare apel, cel mult un apel in curs, cel putin 3 s intre apeluri, iar la 429 asteapta `Retry-After`. Altfel limitele din OR-3 (20 de calcule pe minut pe membru) se recalibreaza cand se construieste OR-4 (OR-3 runda 4).
+- Pretul pe loc prin `POST /calculate` (cine nu vede costurile) aduna modificarile: ciorna intreaga la fiecare apel, cel mult un apel in curs, cel putin 3 s intre apeluri, iar la 429 asteapta `Retry-After`. Altfel limitele din OR-3 (20 de calcule pe minut pe membru) se recalibreaza cand se construieste OR-4 (OR-3 runda 4). Recalibrat la punctul 1: limite pe membru pe fiecare ruta a spatiului de lucru, cu plafon pe IP pentru un birou (`docs/19` §5.1, „Limitele spatiului de lucru”).
 - Sursa de adevar e calculul de pe server la inghetare.
 
 **Livrabile**
@@ -377,7 +384,153 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - [ ] RO + EN complete; scurtaturile functioneaza
 - [ ] un angajat fara `QUOTING_COSTS_VIEW` nu vede costuri nici in interfata, nici in retea
 
+**Unde s-a ajuns dupa punctul 1 si rundele de reparatii 1 si 2 (2026-12-11)**
+- Livrabilele 1 (lista) si 2 (panoul lateral): gata pentru PC. „Pe telefon, pe tot ecranul” (livrabilul 2) nu e facut → punctul 2.
+- Presupunerea confirmata: `@marketplace/pricing` (CJS, `dist`) intra in bundle-ul Next prin `transpilePackages`.
+- D-OR-18 hotarata de PO: orele de manopera vizibile pentru toti membrii, fara lei; orele raman pe fiecare corp.
+- Din checklistul de mai sus, verificate (acceptarea ramane a PO):
+  - niciun scroll in panou pentru corpul de baza cu usi, la 1366 × 768 si la 1366 × 650 (fereastra reala a unui laptop de 1366 × 768); verificat in browser: proprietar, angajat, doar citire, un proiect cu discount + montaj;
+  - pretul, orele, avertizarile si „ce intra” stau mereu la vedere (rezumat fix sub zona derulata); avertizarile: numarul la vedere, cele care schimba pretul primele, restul dupa „+N”;
+  - lista arata materialul, eticheta de categorie, feroneria, orele si avertizarea ca text;
+  - modificarea in bloc atinge doar selectia (si respecta optiunile permise fiecarui tip; frontul in bloc trece si panourile laterale vizibile si fillerele, nu soclul si cornisa);
+  - desenul frontal si pretul vin din aceleasi cifre (`layoutCabinet`); cat pretul asteapta, desenul urmeaza dimensiunile ciornei;
+  - un angajat fara `QUOTING_COSTS_VIEW` nu vede costuri sau lei de manopera nici in interfata, nici in retea; vede orele (D-OR-18).
+- Raman pentru punctele urmatoare: telefonul, seriile / sabloanele / modul de prezentare / scurtaturile (livrabilul 3), documentele (4), paginile catalogului / regulilor / sabloanelor (5), asistentul (6), traducerea EN revizuita.
+
 **DECIZIE NECESARA:** niciuna noua.
+
+---
+
+## Sprint OR-5a — piesele 3D ale clientului in oferta firmei, dintr-un clic (import determinist, fara AI)
+
+Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara AI (livrabilele 3-5, partea `config3d` si Studio 3D).
+
+**Obiectiv**
+- Pe fisa de lucru a unei cereri preluate, un buton adauga in proiectul de ofertare al preluarii toate piesele configurate de client in 3D: Studio 3D si piesele ghidate cu `config3d`.
+- Pretul apare pe loc, din catalogul firmei.
+- Ce clientul nu alege (decor, feronerie, soclu) vine din implicitele firmei, marcat „de verificat” sau „alege”.
+- Fara AI: aceeasi cerere da mereu aceleasi corpuri.
+- Bucatariile nu intra aici: clientul nu le poate desena in 3D (vezi OR-8 si D-OR-25).
+
+**Module**
+- `quoting`:
+  - `QuotingImportService` (nou);
+  - maparea piesa 3D → corpuri (nou), in backend: foloseste `@marketplace/shared` (`resolvePieceLayout`, `pieceConfigTotals`, `pieceBaseHeight`, `studioFootprint`) si registrul de tipuri din `@marketplace/pricing`, care nu are dependente.
+- Frontend:
+  - fisa de lucru `marketplace/claims/[claimSlotId]`;
+  - `RoomSpecCard`, `RoomViewer3dDialog`;
+  - spatiul de lucru `quoting/[projectId]`.
+- `packages/shared`: `quoting.schemas.ts`.
+
+**Tabele**
+- `quoting_import_sources` (nou), unic pe (proiect, cheie). Coloane: proiectul, cheia sursei, versiunea cererii, amprenta config-ului si a pozitiei, corpurile si liniile create, lotul, starea (`ADDED` / `DISMISSED` / `REMOVED`).
+- `quoting_projects`: index unic partial pe `claim_slot_id`, doar pentru proiectele nesterse (daca se confirma presupunerea 1).
+
+**Presupuneri**
+1. Un singur proiect nesters pe loc de preluare. `docs/19` §3.8 nu o spune; se confirma la inceputul sprintului.
+2. Importul se face doar cu un loc de preluare activ (propunerea D-OR-11).
+3. **Sursa si cheia:**
+   - sursa = camera cererii `PIECE_<tip>` cu `answers.config3d`;
+   - cheia = `room:<requestRoomId>`, plus partea, la piesele impartite;
+   - `RequestStudioScene.id` nu e cheie: randurile se sterg si se recreeaza la fiecare editare a clientului.
+4. **Inaltimea:** se pastreaza inaltimea totala a piesei clientului; carcasa = inaltimea clientului minus soclul firmei. Semn „de verificat” cand soclul firmei difera de al clientului: 6 cm la soclu, 12 cm la picioare.
+5. **Scenele vechi** fara `requestEntryIds` nu se importa singure (ar dubla piesele). Se listeaza, cu adaugare manuala pe piesa.
+6. **Piesele fara `config3d`** nu se importa: piesele ghidate cu ajutor la proiectare au raspunsurile aruncate.
+7. **Cererea schimbata dupa import:** ca in `docs/19` §6.4, nimic nu se rescrie singur.
+
+**Livrabile**
+1. **Butonul** „Adauga in oferta piesele 3D ale clientului (N)”:
+   - pe fisa de lucru: in fila Oferta, deasupra `OfferBuilder`, si in fila Proiect, langa „Vezi camera 3D”;
+   - pentru o singura piesa: in `RoomSpecCard` (doar `audience === 'company'`) si in antetul `RoomViewer3dDialog` (proprietate noua, doar pentru firma).
+2. **Rutele:**
+   - `POST /quoting/claims/:claimSlotId/import` (nou), cu `Idempotency-Key`:
+     - garzile `/quoting` plus locul activ; altfel 403 `QUOTING_REQUEST_NOT_CLAIMED`;
+     - citeste cererea doar prin vederea fisei de lucru (`getClaimContext`): numele sunt mascate cand membrul nu vede contactele; la preluare limitata (REDACTED / TOMBSTONE) nu importa nimic;
+     - gaseste sau creeaza proiectul preluarii si scrie `requestId`, `claimSlotId` si `sourceRequestVersion`; schema de creare ramane stricta;
+     - o singura tranzactie, totul sau nimic; creste `draftRevision`; intoarce sumarul si lotul.
+   - `GET /quoting/projects/:id/request-sources` (nou): starea fiecarei surse (noua, adaugata, modificata, scoasa, refuzata de firma, veche fara legatura).
+   - `POST /quoting/projects/:id/import/:batchId/undo` (nou).
+3. **Maparea** (functie pura, cu teste de aur pe fiecare tip):
+   - **Camerele:**
+     - una pe scena Studio, cu numele scenei cum il vede membrul, plus „Piese din cerere” pentru piesele fara scena;
+     - tipul camerei se deduce din piese, marcat „de verificat”.
+   - **Dimensiunile,** in mm:
+     - carcasa = inaltimea clientului minus soclul firmei;
+     - adancimea carcasei = adancimea clientului minus frontul, cand piesa are fronturi (gabaritul clientului include fronturile; adancimea exacta a lateralelor se fixeaza la testele de aur).
+   - **Impartirea:**
+     - coloanele vecine identice formeaza un corp;
+     - coloanele diferite dau corpuri separate, cu suma latimilor = latimea piesei ± 1 mm si semnul „impartit in N corpuri”;
+     - dulapul glisant ramane un corp.
+   - **Bucatile:**
+     - se scriu mereu explicit, inclusiv zerourile;
+     - politele = politele grupului ÷ compartimentele motorului (dupa `compartmentMaxMm` al firmei), cu semn cand ramane rest;
+     - `bara` = exista o zona cu bara; bara dubla primeste semn;
+     - sertarele aflate sub o zona deschisa primesc `inaltimeUsi` = inaltimea zonei de sertare. Altfel motorul le intinde pe toata inaltimea.
+   - **Tipul:**
+     - tipul piesei, daca are in `campuri` toate campurile nenule;
+     - altfel `custom` („Corp personalizat”), doar la piesele pe podea; piesele suspendate nu cad pe `custom`;
+     - tabelul exact il fixeaza testele de aur.
+     - `custom` schimba orele de baza (1,2 h fata de 2 h la `dor_dulap`) si zona de front („Jos”). Alternativa: `inaltimeUsi` adaugat in `campuri` la `dor_dulap`. Motorul il citeste deja, deci niciun pret nu se schimba.
+   - **Deschiderea:**
+     - PUSH → `push`; HANDLE → `balamale` plus manerul implicit al firmei;
+     - pistoanele cerute dau `buc_suspendat_clapeta` sau semnul „pistoane cerute”.
+   - **Materialul:**
+     - corpul = implicitul firmei;
+     - frontul = categoria din raspunsul camerei (`answers.material`, nu din `request_items`). Daca implicitul firmei e in acea categorie, se foloseste; altfel „alege”;
+     - culoarea aleasa in 3D apare doar ca nota.
+   - **Piesele fara carcasa:** patul, masa, banca, canapeaua, fotoliul si taburetul, plus oglinda, lavoarul si bateria, devin linii extra la 0 lei, cu „pret de completat”.
+4. **Schema ciornei** (`quoting.schemas.ts`):
+   - `sursa` optionala si validata pe corp: cheia, lotul, semnele, pozitia dedusa (perete, ordine, inaltimea de montaj);
+   - `sursa` si `id` pe linia extra (azi `.strict()`);
+   - `studio` optional pe camera: dimensiunile camerei si golurile, pentru OR-7a; nu intra in pret.
+5. **Spatiul de lucru:**
+   - panoul „Din cerere”: sumarul lotului, semnele pe corp, „Anuleaza importul”, „Reimporta piesa”;
+   - alegerea frontului acolo unde scrie „alege”;
+   - bannerul „cererea s-a schimbat (v N → v M)”, cu „Actualizeaza din cerere” pe fiecare piesa; pastreaza decorul, feroneria si optiunile alese de firma;
+   - `duplicateCabinet` nu copiaza `sursa`;
+   - la inghetare: avertizare cat timp raman „alege” sau linii la 0 lei.
+6. **Optional:** eticheta „3D” pe cardul din „Cereri disponibile”; numarul pieselor se calculeaza in interogarea listei.
+
+**Impact**
+- **Backend:** `QuotingImportService`, trei rute noi, o migratie (tabelul si indexul), schema ciornei.
+- **Frontend:** fisa de lucru, `RoomSpecCard`, viewerul 3D, spatiul de lucru; textele RO + EN (fara „click”, „live”, „draft”, „custom” in texte).
+- **Securitate si confidentialitate:**
+  - nicio data de contact in proiect: campurile `client*` raman goale;
+  - textele apar exact cum le vede membrul;
+  - membrul fara `QUOTING_COSTS_VIEW` vede preturile de vanzare si orele, fara costuri, adaosuri sau leii manoperei (D-OR-18);
+  - `@Audit` fara continut.
+- **Bani:**
+  - niciun efect asupra creditelor, marimii S/M/L sau termenului de raspuns;
+  - pretul ofertei ramane al firmei.
+- **Docs:**
+  - `docs/19`: §6.2 (randurile `answers.config3d` si `RequestStudioScene.data`) si §7.2 (`roomPrices` din legatura pe corp, fiindca fiecare piesa din Studio e o camera a cererii);
+  - `docs/20`: OR-5, OR-6;
+  - `docs/04`, `docs/ERROR_CODES.md`.
+
+**Plan de test manual**
+- Cerere preluata cu o scena Studio de 5 piese → un clic → proiectul se deschide cu corpurile si pretul pe loc, fara date de contact.
+- Al doilea clic → „0 adaugate · 5 deja in oferta”.
+- Clientul schimba o piesa si republica → doar randul ei e marcat; „Actualizeaza din cerere” pastreaza decorul ales de firma.
+
+**Checklist de acceptare**
+- [ ] fara loc activ → 403 `QUOTING_REQUEST_NOT_CLAIMED`; la preluare limitata nu se scrie nimic
+- [ ] dublu clic, aceeasi cheie sau doua cereri simultane → un singur proiect si un singur lot
+- [ ] teste de aur pe cele 11 tipuri cu carcasa (tipul, mm, bucatile, semnele)
+- [ ] dulapul implicit din Studio (3 coloane „bara + 2 sertare”) da 6 sertare doar in zona de jos, bara, 0 usi si semnul „fara usi”
+- [ ] latimile corpurilor unei piese = latimea piesei ± 1 mm
+- [ ] politele nu se inmultesc cu compartimentele motorului
+- [ ] fiecare camp nenul e in `campuri` ale tipului ales
+- [ ] piesele suspendate nu ajung `custom`
+- [ ] frontul e potrivit din categorie sau marcat „alege”; culoarea din 3D apare doar ca nota
+- [ ] piesele fara carcasa → linii la 0 lei, cu avertizare la inghetare
+- [ ] o schimbare a clientului marcheaza doar piesa ei; nimic nu se schimba fara firma
+- [ ] un rand sters de firma nu revine la al doilea clic
+- [ ] „Anuleaza importul” sterge doar lotul
+- [ ] import cu proiectul deschis in alt tab → 409 `QUOTING_DRAFT_CONFLICT` acolo, fara pierderi
+- [ ] angajatul fara `QUOTING_COSTS_VIEW` poate importa si nu vede lei de cost, nici in retea
+- [ ] RO + EN complete; `glossary.test.ts` trece
+
+**DECIZIE NECESARA:** D-OR-19 (clicul adauga corpuri direct), D-OR-22 (coloanele diferite), D-OR-23 (piesele fara carcasa), D-OR-24 (firmele fara unealta). Pornirea pe productie: D-OR-8.
 
 ---
 
@@ -410,6 +563,7 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
    - un decor necunoscut apare marcat „nu e in catalog — alege”.
 3. **Confirmarea.** Nimic nu intra in proiect fara confirmarea firmei. „Adauga in oferta” e idempotent: a doua apasare nu dubleaza corpurile.
 4. **Importul din cerere** (`docs/19` §6):
+   - *Daca D-OR-19 = da:* `config3d` si Studio 3D intra deja din OR-5a (dintr-un clic); aici raman bucatariile si regresia pe importul OR-5a.
    - camerele, dimensiunile in mm, materialele pe zone ca **categorie**, laturile si electrocasnicele bucatariei;
    - `config3d` al pieselor ghidate ca intrare;
    - pozele ca referinte;
@@ -548,6 +702,105 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - **Performanta:** verificata pe placa video.
 
 **DECIZIE NECESARA:** D-OR-9 (daca 3D-ul ajunge si la client), D-OR-8 (consumul chatului).
+
+---
+
+## Sprint OR-8 — estimarea marimii proiectului din raspunsuri si din motor
+
+Stare: **PROPUNERE** (cererea PO din 2026-12-11). Locul: dupa OR-5a; poate merge in paralel cu OR-5 si OR-6.
+
+**Obiectiv**
+- Din raspunsurile formularului si din `config3d` se face o propunere determinista de corpuri, calculata cu motorul.
+- Rezulta doua cifre, puse **langa** scorul de azi, nu in locul lui:
+  - **„Volum estimat”**, fara lei: corpuri, metri liniari de mobilier, fronturi si acoperirea (ce camere au intrat in calcul);
+  - **„Estimare cu preturile tale”**: un interval in lei, din catalogul si regulile firmei, dupa preluare.
+- Scorul de azi ramane neschimbat (D-OR-20): creditele, marimea S/M/L, termenul de raspuns si glisorul clientului.
+
+**Module**
+- Backend:
+  - `quoting/estimate` (nou), cu `requestToDraft` (pur, versionat);
+  - compozitia bucatariei: portul pe v2 al `distribuieModule` / `COMPOZITII` din `legacy/rapid.js`; acelasi port serveste estimarea pe metru promisa in OR-4, livrabil 3 (nu exista inca in cod);
+  - tabelele de latimi pe flux si versiune.
+- `quotes` (fisa de lucru), `quoting` (spatiul de lucru), `admin` (raportul).
+- Frontend: fisa de lucru, spatiul de lucru, Admin.
+
+**Tabele:** `request_size_estimates` (nou). Fara coloane noi pe `requests`. Contine:
+- cererea si versiunea ei;
+- versiunea maparii, a motorului si a regulilor;
+- corpurile, metrii liniari (jos / sus / coloane), fronturile si orele de referinta (doar daca trece verificarea de la Presupuneri);
+- acoperirea, semnele, starea (`OK` / `PARTIAL` / `FAILED`) si data.
+
+**Presupuneri**
+- **Nu exista catalog de preturi al platformei:** articolele comune nu sunt populate, platforma nu are implicite pe rol, iar agentul de preturi nu a pornit. Deci la nivel de platforma estimarea nu are lei.
+- **Orele fara catalogul unei firme cer o verificare.** Motorul refuza sa calculeze fara o placa (`NO_SHEET_MATERIAL`). De verificat: un catalog sintetic doar cu placa, plus `NEW_FIRM_DEFAULTS`.
+- **Se citesc raspunsurile brute, nu `request_items`:** acolo „decide firma” si cuartul devin `ALTUL`.
+- **Camerele fara masuri se exclud si se listeaza:** ajutor la proiectare, proiect propriu fara lungime, versiuni de flux necunoscute. Nu primesc 3 m si nu devin bucatarie, cum face azi `estimarePeMetru`.
+
+**Livrabile**
+1. **Propunerea de corpuri:**
+   - **Piesele `PIECE_*`:** maparea din OR-5a.
+   - **Bucataria** (v5 si versiunile vechi):
+     - laturile A / B / C ca lungimi de front;
+     - un corp de colt la L, doua la U; coltul se scade o singura data (semn);
+     - randul de sus doar daca nu e „Fara corpuri suspendate” (compozitia veche il pune mereu);
+     - insula;
+     - chiuveta, cuptorul, masina de vase, frigiderul incorporat si hota → corpurile lor;
+     - inaltimea coloanelor din inaltimea tavanului.
+   - **Celelalte camere:** fiecare latime ceruta → tipul ei, in module de cel mult 900 mm.
+   - **Camara, spalatoria, balconul:** camera cea mai apropiata, cu semnul „tip apropiat”.
+2. **„Estimare cu preturile tale”** (dupa preluare) — `GET /quoting/claims/:claimSlotId/estimate` (nou):
+   - garzile `/quoting`, plus locul activ;
+   - propunerea se calculeaza cu `priceDraft`, pe catalogul firmei;
+   - intervalul:
+     - capatul de jos = cel mai ieftin articol al firmei din categoria ceruta;
+     - capatul de sus = cel mai scump; la „decide firma” sau `ALTUL`, cea mai scumpa categorie din catalogul firmei;
+   - intervalul se largeste cand increderea e mica; se rotunjeste la 500 lei;
+   - se memoreaza pe (preluare, versiunea cererii, revizia catalogului);
+   - intervalul e in preturi de vanzare, ca totalul din spatiul de lucru, deci il vede orice membru cu unealta; costurile, adaosurile si leii manoperei raman doar pentru cine are `QUOTING_COSTS_VIEW` (D-OR-18).
+3. **„Volum estimat” stocat:**
+   - se calculeaza dupa publicare si dupa fiecare editare, printr-un eveniment, in afara tranzactiei;
+   - nu se calculeaza in `POST /requests/estimate`, care e public si e apelat la fiecare schimbare din formular;
+   - aceeasi versiune a cererii da mereu aceleasi cifre.
+4. **Afisarea:**
+   - fisa de lucru (langa buget);
+   - spatiul de lucru: „Estimare initiala”, langa totalul pe loc, pana la importul din OR-5a;
+   - tabelul „Preluari”;
+   - inainte de preluare doar dupa D-OR-21.
+5. **Raportul din Admin:** volumul si estimarea fata de scorul de azi, pe ultimele 200 de cereri publicate, ca previzualizarea din `admin-sizing.service.ts`. E dovada pentru o decizie ulterioara (D-OR-20, D-E5-3).
+
+**Ordine:**
+- **8a:** livrabilele 1, 2, 4 (fisa de lucru) si 5.
+- **8b:** livrabilul 3 si afisarea inainte de preluare. Cere pool-ul de calcul (`docs/19`, conditie inainte de productie) si verificarea orelor.
+
+**Impact**
+- **Backend:** un modul nou, doua rute noi, tabelul nou, jobul de dupa publicare. `SizingService`, `ClaimsService` si `MarketplaceBudgetEstimator` nu se schimba.
+- **Frontend:** celula de pe fisa de lucru, cu „Pe ce se bazeaza” (camerele acoperite, cele excluse, presupunerile), estimarea initiala si raportul din Admin. Etichetele noi nu refolosesc „Marime”; fara „atelier” sau „lucrare” in texte.
+- **Securitate si confidentialitate:**
+  - leii vin doar din catalogul firmei care cere si nu ajung la alta firma sau la client;
+  - volumul nu are preturi;
+  - calculul se face doar pe server.
+- **Bani:** nimic nu se schimba.
+  - Raman identice: `computeSizing`, `baseScore`, `credit_cost`, pragurile S/M/L, zilele de raspuns, glisorul clientului, `claim_cost_credits_snapshot` si rezerva din registru.
+  - Estimarea nu emite intrari de scor.
+  - Orice folosire pentru credite e o decizie separata (D-OR-20), cu inghetare la publicare.
+
+**Plan de test manual**
+- Bucatarie in L, 4,2 m, „Fara corpuri suspendate”, preluata → pe fisa de lucru: un singur corp de colt, fara rand de sus, interval in lei si increderea.
+- Cerere cu o camera cu ajutor la proiectare → camera apare „neacoperita”, nu calculata.
+- Angajat fara costuri → vede intervalul in preturi de vanzare si orele, fara costuri si fara leii manoperei.
+
+**Checklist de acceptare**
+- [ ] `size_score`, `project_size`, `credit_cost` si `POST /requests/estimate` sunt identice cu estimarea pornita sau oprita; instantaneele `score-invariance*` si testele `score-v6` / `score-v7` sunt neschimbate
+- [ ] bucatarii drepte PAL de 3,0 / 3,9 / 12 m → corpuri, metri si ore strict crescatoare (azi 3,0 m si 3,9 m au acelasi scor)
+- [ ] „Fara corpuri suspendate” → fara rand de sus; L → un singur corp de colt
+- [ ] camera fara masuri → „neacoperita”, niciodata 3 m sau bucatarie
+- [ ] nicio suma in lei in raspunsurile pentru client, in „Cereri disponibile” sau catre alta firma
+- [ ] angajatul fara `QUOTING_COSTS_VIEW` primeste intervalul de vanzare si orele, fara costuri, adaosuri sau leii manoperei, nici in retea
+- [ ] importul OR-5a fara modificari da un total in intervalul aratat inainte
+- [ ] publicarea nu devine mai lenta; un esec lasa `FAILED` si nu blocheaza publicarea
+- [ ] RO + EN; `glossary.test.ts` trece
+
+**DECIZIE NECESARA:** D-OR-20 (estimarea si creditele), D-OR-21 (cine vede estimarea; inchide si D-OR-11), D-OR-25 (bucatariile in acelasi clic).
 
 ---
 

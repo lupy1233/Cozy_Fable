@@ -1,10 +1,8 @@
-import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards, UseInterceptors, type ExecutionContext } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { Body, Controller, Delete, Get, Headers, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Put, Query, UseGuards, UseInterceptors } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { CompanyApprovedGuard } from '../../common/guards/company-approved.guard';
 import { CompanyPermissionGuard, RequireCompanyPermission } from '../../common/guards/company-permission.guard';
-import { clientIpSourceOf, type ClientIpSource } from '../../common/http/client-ip';
-import { UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.guard';
+import { NoStoreInterceptor } from '../../common/http/no-store.interceptor';
 import { CurrentCompany } from '../../common/company-context/current-company.decorator';
 import type { CompanyContext } from '../../common/company-context/company-context';
 import { Idempotent } from '../../common/idempotency/idempotent.decorator';
@@ -19,25 +17,14 @@ import { CsvImportDto } from '../supplier-catalog/dto/csv-import.dto';
 import { QuotingAccess, QuotingAccessGuard } from './quoting-access.guard';
 import { QuotingCatalogService } from './quoting-catalog.service';
 import { QuotingProjectsService } from './quoting-projects.service';
+import { QuotingMemberThrottle, quotingDraftSaveLimit, quotingPricingLimit, quotingProjectReadLimit } from './quoting-throttle';
 
 const recipeSetOf = (v?: string) => (v === 'v1' ? 'v1' : 'v2');
 
 // OR-3 runde 3–4: calculul este sincron (bucla de evenimente); la limita de piese un calcul obisnuit dureaza ~0,6–0,7 s.
-// Calculul si inghetarea au fiecare limita lor, pe minut si separat pe ruta. Limita reala e cea pe membru: 20
-// (UserThrottlerGuard, dupa JWT), adica un calcul la 3 s; cu ambele rute, un membru poate tine ~24–28 s de CPU pe minut.
-// Garda globala (inaintea JWT, fara membru) numara pe IP, cu aceeasi regula ca draftCreateLimit (revizie M2):
-// - 60 / min doar cand IP-ul clientului vine din antetul de incredere (TRUSTED_CLIENT_IP_HEADER setat si prezent);
-// - fara antet, toti vizitatorii au IP-ul proxy-ului, deci contorul e unul pentru toata platforma: un plafon larg
-//   (300 / min), doar impotriva unui val de cereri, ca sa nu blocheze calculul tuturor firmelor.
-// Calculul intr-un worker thread, cu timp maxim pe cerere, e conditie inainte de productie (docs/19, Probleme cunoscute dupa OR-3).
-export const QUOTING_PRICING_LIMIT_PER_USER = 20;
-export const QUOTING_PRICING_LIMIT_PER_CLIENT_IP = 60;
-export const QUOTING_PRICING_LIMIT_SHARED_IP = 300;
-export function quotingPricingLimit(context: ExecutionContext): number {
-  const req = context.switchToHttp().getRequest<{ user?: { sub?: string }; clientIpSource?: ClientIpSource }>();
-  if (req.user?.sub) return QUOTING_PRICING_LIMIT_PER_USER;
-  return clientIpSourceOf(req) === 'header' ? QUOTING_PRICING_LIMIT_PER_CLIENT_IP : QUOTING_PRICING_LIMIT_SHARED_IP;
-}
+// Calculul in worker thread, cu timp maxim pe cerere, e conditie inainte de productie (docs/19, Probleme cunoscute dupa OR-3).
+// Limitele: pe membru (cheie pe id-ul utilizatorului) pe rutele chemate des de spatiul de lucru, cu un plafon pe IP
+// (quoting-throttle.ts; OR-4 punctul 1, runda 2). Restul rutelor raman pe limita globala (100 / min pe IP).
 
 // OR-3 — spatiul de lucru al firmei (docs/19 §5.1). Garzi, in ordine: firma aprobata → QuotingAccessGuard
 // (D-OR-12: plan cu QUOTING_TOOL; expirat → doar rutele READ) → permisiunea din firma (D-OR-7).
@@ -47,7 +34,8 @@ export function quotingPricingLimit(context: ExecutionContext): number {
 @Roles(UserRole.COMPANY_USER)
 @UseGuards(CompanyApprovedGuard, QuotingAccessGuard, CompanyPermissionGuard)
 @RequireCompanyPermission('QUOTING_USE')
-@UseInterceptors(AuditInterceptor)
+// OR-4: niciun raspuns /quoting nu ramane in cache-ul HTTP al browserului (costurile firmei)
+@UseInterceptors(NoStoreInterceptor, AuditInterceptor)
 export class QuotingController {
   constructor(
     private readonly projects: QuotingProjectsService,
@@ -230,6 +218,7 @@ export class QuotingController {
 
   @Get('projects/:id')
   @QuotingAccess('READ')
+  @QuotingMemberThrottle(quotingProjectReadLimit)
   getProject(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.projects.get(ctx, id);
   }
@@ -237,6 +226,7 @@ export class QuotingController {
   // ciorna: blocare optimista cu If-Match = draftRevision (salvare automata din OR-4)
   @Put('projects/:id')
   @QuotingAccess('WRITE')
+  @QuotingMemberThrottle(quotingDraftSaveLimit)
   updateProject(
     @CurrentCompany() ctx: CompanyContext,
     @Param('id', ParseUUIDPipe) id: string,
@@ -256,8 +246,7 @@ export class QuotingController {
   // POST care nu schimba nimic (corpul poate aduce o ciorna nesalvata): READ
   @Post('projects/:id/calculate')
   @QuotingAccess('READ')
-  @Throttle({ default: { limit: quotingPricingLimit, ttl: 60_000 } })
-  @UseGuards(UserThrottlerGuard)
+  @QuotingMemberThrottle(quotingPricingLimit)
   calculate(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
     return this.projects.calculate(ctx, id, body);
   }
@@ -271,8 +260,7 @@ export class QuotingController {
   // inghetarea unei versiuni: Idempotency-Key (invarianta 3.2), numerotare si scriere in aceeasi tranzactie
   @Post('projects/:id/versions')
   @QuotingAccess('WRITE')
-  @Throttle({ default: { limit: quotingPricingLimit, ttl: 60_000 } })
-  @UseGuards(UserThrottlerGuard)
+  @QuotingMemberThrottle(quotingPricingLimit)
   @Audit('QUOTING_VERSION_CREATED', 'quoting_project_version')
   @Idempotent({ transactional: true })
   @UseInterceptors(IdempotencyInterceptor)

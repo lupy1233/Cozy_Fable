@@ -265,9 +265,11 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   };
   const adC = (id, n, rol, zero) => { if (!(n > 0)) return; cons[id] = (cons[id] || 0) + n; if (rol && !rolCons[id]) rolCons[id] = rol; if (zero) zeroCons[id] = true; };
   /* linia cu preț 0 (politica ZERO_PRICE), când articolul lipsește sau e inactiv */
-  const liniePretZero = (lista, id, art, buc, rol, um) => {
+  /* altaLista (OR-3 runda 7, cross-list-zero-line-hijacks-supply-aggregate): linia cu pret 0 a unui articol cautat in lista
+     rolului lui (ex. cant), nu in consumabile; necesarul o tine separat de articolul cu acelasi id folosit normal */
+  const liniePretZero = (lista, id, art, buc, rol, um, altaLista) => {
     avertizari.push(`„${art ? art.nume : id}" ${art ? "e inactiv" : "lipsește din catalog"} — inclus cu preț 0 (de verificat).`);
-    lista.push({ id, nume: art ? art.nume : id, cod: (art && art.cod) || "", furnizor: (art && art.furnizor) || "", buc, um: (art && art.um) || um, pret: 0, val: 0, role: rol || null, priceStatus: "ESTIMATED", toVerify: true });
+    lista.push({ id, nume: art ? art.nume : id, cod: (art && art.cod) || "", furnizor: (art && art.furnizor) || "", buc, um: (art && art.um) || um, pret: 0, val: 0, role: rol || null, priceStatus: "ESTIMATED", toVerify: true, ...(altaLista ? { sourceList: altaLista } : {}) });
   };
   /* retetele (docs/19 §9.4): geometria emite evenimente, reteta da rolurile, rolul da articolul (cu suprascrierile corp → camera → proiect) */
   /* suprascrierile pe corp (§9.3): câmpurile dedicate, apoi harta generală pe rol */
@@ -971,7 +973,7 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
      rolului lui (cautat in lista rolului, nu in consumabile) */
   for (const e of Object.values(zeroAltaLista)) {
     const art = (cat[e.lista] || []).find(x => x && x.id === e.id);
-    liniePretZero(liniiConsumabile, e.id, art, e.buc, e.rol, "buc");
+    liniePretZero(liniiConsumabile, e.id, art, e.buc, e.rol, "buc", e.lista);
   }
 
   const costMateriale = costPalCorp + costPalFront + costPfl + costCant + costSticla + costBlat + costContrablat;
@@ -1194,7 +1196,9 @@ export function calculeazaCamera(camera, corpuri, cat, optiuniCalcul = {}) {
   const adaugaDinReteta = (lista, id, n, rol) => {
     const cheie = `${lista}\u0000${id}\u0000${rol}`;
     const e = dinReteta.get(cheie);
-    if (e) { if (e.linie) { e.linie.cant += n; e.linie.val = round2(e.linie.val + round2(n * e.linie.pret)); } return; }
+    /* cantitatea unita se rotunjeste la 4 zecimale doar pentru afisare (0,1 + 0,2 → 0,3, nu 0,30000000000000004); valoarea
+       ramane suma valorilor rotunjite ale fiecarui eveniment (runda 7) */
+    if (e) { if (e.linie) { e.linie.cant = Math.round((e.linie.cant + n) * 1e4) / 1e4; e.linie.val = round2(e.linie.val + round2(n * e.linie.pret)); } return; }
     const art = (cat[lista] || []).find(x => x && x.id === id);
     const text = (!art || !pretValid(art.pret)) ? `Articolul „${id}" (${rol}) lipsește din catalog sau nu are preț — NU a fost inclus.`
       : (art.activ === false && R.inactiveNotCharged) ? `Articolul „${art.nume}" e inactiv în catalog — NU a fost inclus.` : null;
@@ -1527,9 +1531,11 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
   const avCorpuri = colectorAvertizari(MAX_OFFER_WARNINGS), avCamere = colectorAvertizari(MAX_OFFER_WARNINGS);
 
   /* agregare pe identitate (id + lungime), nu pe denumire — două articole cu același nume rămân linii separate */
+  /* o linie cu pret 0 din alta lista (sourceList) are intrarea ei: altfel, ajunsa prima, ar lua furnizorul si pretul
+     articolului cu acelasi id folosit normal (runda 7) */
   const agrega = (dest, l, q = 1) => {
-    const k = `${l.id}@${l.lungime || ""}`;
-    if (!dest[k]) dest[k] = { id: l.id, lungime: l.lungime || null, nume: l.nume, cod: l.cod || "", furnizor: l.furnizor || "", buc: 0, um: l.um, pret: l.pret };
+    const k = `${l.id}@${l.lungime || ""}${l.sourceList ? `@${l.sourceList}` : ""}`;
+    if (!dest[k]) dest[k] = { id: l.id, lungime: l.lungime || null, nume: l.nume, cod: l.cod || "", furnizor: l.furnizor || "", buc: 0, um: l.um, pret: l.pret, ...(l.sourceList ? { sourceList: l.sourceList } : {}) };
     dest[k].buc += (l.buc !== undefined ? l.buc : l.cant) * q;
   };
 

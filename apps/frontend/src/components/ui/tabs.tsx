@@ -12,6 +12,7 @@ export function Tabs({
   panelId,
   label,
   scrollable = false,
+  compact = false,
 }: {
   tabs: { value: string; label: React.ReactNode }[];
   current: string;
@@ -21,6 +22,8 @@ export function Tabs({
   label: string;
   // etapa 8 (40): filele pe un singur rand, derulabil in lateral (telefon); fara prop — ca azi
   scrollable?: boolean;
+  // OR-4: filele panoului lateral al ofertarii (PC), mai joase: 36 px in loc de 44
+  compact?: boolean;
 }) {
   const buttons = React.useRef<(HTMLButtonElement | null)[]>([]);
   const selectAt = (index: number) => {
@@ -81,7 +84,8 @@ export function Tabs({
             }}
             onClick={() => onChange(t.value)}
             className={cn(
-              '-mb-px min-h-11 border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut',
+              '-mb-px border-b-2 px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut',
+              compact ? 'min-h-9 py-2' : 'min-h-11 py-2.5',
               // in randul derulabil (overflow) suprapunerea -1px peste chenar s-ar taia
               scrollable && 'mb-0 shrink-0 whitespace-nowrap',
               active

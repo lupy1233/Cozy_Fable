@@ -1,0 +1,45 @@
+import { applyDecorators, UseGuards, type ExecutionContext } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { clientIpSourceOf, type ClientIpSource } from '../../common/http/client-ip';
+import { UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.guard';
+
+// OR-4 punctul 1, runda 2 (R6, hotarat de coordonator): rutele pe care spatiul de lucru le cheama des au limita pe
+// MEMBRU (cheie pe id-ul utilizatorului, UserThrottlerGuard dupa JWT), pe minut si separat pe ruta. Garda globala
+// (ClientIpThrottlerGuard, inaintea JWT, fara membru) numara pe IP doar ca plafon de siguranta:
+// - cu IP-ul din antetul de incredere (TRUSTED_CLIENT_IP_HEADER): un birou cu ~20 de membri in spatele aceluiasi IP,
+//   fiecare la limita lui, trece;
+// - fara antet, IP-ul proxy-ului e al tuturor vizitatorilor (contorul e al platformei): plafonul e doar impotriva unui
+//   val de cereri (100 de membri la limita lor), limita reala ramane cea pe membru.
+// Limitele pe membru stau peste ce trimite interfata (docs/19, „Limitele spatiului de lucru”):
+// - calculul si inghetarea: 20 (interfata: cel mult 15 calcule pe minut, cu 3 s intre ele);
+// - salvarea ciornei: 60 (salvarea automata pleaca la 1,5 s dupa ultima editare, cel mult ~40 pe minut);
+// - accesul: 30 (o citire pe minut pe fila si la revenirea in fereastra);
+// - proiectul si datele motorului: 30 / 20 (la deschidere, la revenirea in fereastra, dupa un conflict, la 10 min).
+export const QUOTING_MEMBER_LIMITS = { pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20 } as const;
+export const QUOTING_OFFICE_IP_MEMBERS = 20;
+export const QUOTING_SHARED_IP_MEMBERS = 100;
+export const QUOTING_THROTTLE_TTL_MS = 60_000;
+
+type LimitRequest = { user?: { sub?: string }; clientIpSource?: ClientIpSource };
+export type QuotingLimit = ((context: ExecutionContext) => number) & { perMember: number };
+
+// Limita pe cerere: membrul (dupa JWT) are limita lui; fara membru (garda globala) plafonul pe IP.
+export function quotingMemberLimit(perMember: number): QuotingLimit {
+  const fn = (context: ExecutionContext): number => {
+    const req = context.switchToHttp().getRequest<LimitRequest>();
+    if (req.user?.sub) return perMember;
+    return perMember * (clientIpSourceOf(req) === 'header' ? QUOTING_OFFICE_IP_MEMBERS : QUOTING_SHARED_IP_MEMBERS);
+  };
+  return Object.assign(fn, { perMember });
+}
+
+export const quotingPricingLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.pricing);
+export const quotingDraftSaveLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.draftSave);
+export const quotingAccessLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.access);
+export const quotingProjectReadLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.projectRead);
+export const quotingEngineReadLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.engineRead);
+
+// Limita pe membru + plafonul pe IP pe o ruta. Garda per membru se adauga DUPA garzile rutei / clasei.
+export function QuotingMemberThrottle(limit: QuotingLimit) {
+  return applyDecorators(Throttle({ default: { limit, ttl: QUOTING_THROTTLE_TTL_MS } }), UseGuards(UserThrottlerGuard));
+}

@@ -219,18 +219,19 @@ export class SupplierCatalogService {
         ...platforma.filter((r) => !(r.code === input.code && r.recipeSet === input.recipeSet)),
         { companyId: null, code: input.code, appliesTo: input.appliesTo, recipeSet: input.recipeSet, lines: input.lines as RecipeRow['lines'], isActive: input.isActive },
       ];
-      const linii = (rows: RecipeRow[]) => Math.max(
-        ...(['v1', 'v2'] as const).map((set) => resolveRecipes(rows, set).reduce((s, r) => s + r.lines.length, 0)),
-      );
+      const linii = (rows: RecipeRow[], set: 'v1' | 'v2') => resolveRecipes(rows, set).reduce((s, r) => s + r.lines.length, 0);
       const rezerva = QUOTING_RECIPES_MAX * QUOTING_RECIPE_LINES_MAX;
-      const platformLines = linii(dupa);
-      // o scriere care nu creste numarul (dezactivare, mai putine linii) trece mereu: altfel o stare deja peste limita
-      // nu s-ar mai putea repara
-      if (platformLines + rezerva > MAX_RECIPE_LINES && platformLines > linii(platforma)) {
+      // fiecare set separat (OR-3 runda 7): o comparatie pe maximul dintre seturi lasa setul mai mic sa creasca peste limita
+      // cand celalalt e deja peste. Refuzat: un set care, dupa scriere, e peste limita SI a crescut. O scriere care nu creste
+      // niciun set (dezactivare, mai putine linii) trece mereu: altfel o stare deja peste limita nu s-ar mai putea repara.
+      const peste = (['v1', 'v2'] as const)
+        .map((set) => ({ set, dupa: linii(dupa, set), inainte: linii(platforma, set) }))
+        .find((x) => x.dupa + rezerva > MAX_RECIPE_LINES && x.dupa > x.inainte);
+      if (peste) {
         throw new ConflictException({
           code: ERROR_CODES.PLAN_LIMIT_REACHED,
           message: 'Platform recipe lines limit reached',
-          details: { reason: 'PLATFORM_RECIPE_LINES', platformLines, reserved: rezerva, limit: MAX_RECIPE_LINES },
+          details: { reason: 'PLATFORM_RECIPE_LINES', recipeSet: peste.set, platformLines: peste.dupa, reserved: rezerva, limit: MAX_RECIPE_LINES },
         });
       }
       const cur = await tx.quantityRecipe.findFirst({ where: { companyId: null, code: input.code, recipeSet: input.recipeSet } });

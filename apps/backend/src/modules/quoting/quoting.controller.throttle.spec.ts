@@ -3,19 +3,37 @@ import { Reflector } from '@nestjs/core';
 import { ThrottlerException, ThrottlerGuard, ThrottlerStorageService } from '@nestjs/throttler';
 import { THROTTLER_LIMIT, THROTTLER_TTL } from '@nestjs/throttler/dist/throttler.constants';
 import { ClientIpThrottlerGuard, UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.guard';
-import { QUOTING_PRICING_LIMIT_PER_CLIENT_IP, QUOTING_PRICING_LIMIT_PER_USER, QUOTING_PRICING_LIMIT_SHARED_IP, QuotingController, quotingPricingLimit } from './quoting.controller';
+import { QuotingWorkspaceController } from './quoting-workspace.controller';
+import { QuotingController } from './quoting.controller';
+import {
+  QUOTING_MEMBER_LIMITS,
+  QUOTING_OFFICE_IP_MEMBERS,
+  QUOTING_SHARED_IP_MEMBERS,
+  quotingAccessLimit,
+  quotingDraftSaveLimit,
+  quotingEngineReadLimit,
+  quotingPricingLimit,
+  quotingProjectReadLimit,
+} from './quoting-throttle';
 
-// OR-3 runde 3–4: calculul si inghetarea au limita lor, separat pe ruta — 20 / min pe membru; pe IP 60 / min doar cu
-// antetul de incredere (clientIpSource = 'header'), altfel un plafon comun larg (300 / min, IP-ul proxy-ului e al tuturor)
-const handlers = { calculate: QuotingController.prototype.calculate, freeze: QuotingController.prototype.freeze };
-const ctxFor = (handler: unknown, req: Record<string, unknown>) =>
+// Limitele spatiului de lucru (OR-4 punctul 1, runda 2, R6): pe membru, separat pe ruta, pe minut; pe IP doar un plafon
+// (20 de membri ai unui birou cu IP-ul din antetul de incredere; 100 cand IP-ul e al proxy-ului, comun platformei).
+const routes = [
+  { name: 'calculate', cls: QuotingController, handler: QuotingController.prototype.calculate, limit: quotingPricingLimit, perMember: 20 },
+  { name: 'freeze', cls: QuotingController, handler: QuotingController.prototype.freeze, limit: quotingPricingLimit, perMember: 20 },
+  { name: 'updateProject', cls: QuotingController, handler: QuotingController.prototype.updateProject, limit: quotingDraftSaveLimit, perMember: 60 },
+  { name: 'getProject', cls: QuotingController, handler: QuotingController.prototype.getProject, limit: quotingProjectReadLimit, perMember: 30 },
+  { name: 'access', cls: QuotingWorkspaceController, handler: QuotingWorkspaceController.prototype.access, limit: quotingAccessLimit, perMember: 30 },
+  { name: 'engine', cls: QuotingWorkspaceController, handler: QuotingWorkspaceController.prototype.engine, limit: quotingEngineReadLimit, perMember: 20 },
+] as const;
+const ctxFor = (r: { handler: unknown; cls: unknown }, req: Record<string, unknown>) =>
   ({
-    getHandler: () => handler,
-    getClass: () => QuotingController,
+    getHandler: () => r.handler,
+    getClass: () => r.cls,
     switchToHttp: () => ({ getRequest: () => req, getResponse: () => ({ header: () => undefined }) }),
   }) as never;
 
-describe('QuotingController: limita pe calcul si pe inghetare', () => {
+describe('Ofertare: limitele pe membru si plafonul pe IP', () => {
   const storage = new ThrottlerStorageService();
   afterAll(() => storage.onApplicationShutdown());
   const guard = async <T extends ClientIpThrottlerGuard | UserThrottlerGuard>(G: new (...a: never[]) => T) => {
@@ -23,52 +41,55 @@ describe('QuotingController: limita pe calcul si pe inghetare', () => {
     await g.onModuleInit();
     return g;
   };
-  const accepted = async (g: ThrottlerGuard, handler: unknown, req: Record<string, unknown>, n: number) => {
-    for (let i = 0; i < n; i++) await expect(g.canActivate(ctxFor(handler, req))).resolves.toBe(true);
+  const accepted = async (g: ThrottlerGuard, r: (typeof routes)[number], req: Record<string, unknown>, n: number) => {
+    for (let i = 0; i < n; i++) await expect(g.canActivate(ctxFor(r, req))).resolves.toBe(true);
   };
 
-  it('ambele rute: limita se decide pe cerere, fereastra de un minut, cu garda per membru', () => {
-    for (const h of Object.values(handlers)) {
-      expect(Reflect.getMetadata(`${THROTTLER_LIMIT}default`, h)).toBe(quotingPricingLimit);
-      expect(Reflect.getMetadata(`${THROTTLER_TTL}default`, h)).toBe(60_000);
-      expect(Reflect.getMetadata('__guards__', h)).toContain(UserThrottlerGuard);
+  it('fiecare ruta: limita decisa pe cerere, fereastra de un minut, garda per membru dupa garzile rutei', () => {
+    expect(QUOTING_MEMBER_LIMITS).toEqual({ pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20 });
+    expect([QUOTING_OFFICE_IP_MEMBERS, QUOTING_SHARED_IP_MEMBERS]).toEqual([20, 100]);
+    for (const r of routes) {
+      expect([r.name, Reflect.getMetadata(`${THROTTLER_LIMIT}default`, r.handler)]).toEqual([r.name, r.limit]);
+      expect([r.name, Reflect.getMetadata(`${THROTTLER_TTL}default`, r.handler)]).toEqual([r.name, 60_000]);
+      const guards = Reflect.getMetadata('__guards__', r.handler) as unknown[];
+      expect([r.name, guards.at(-1)]).toEqual([r.name, UserThrottlerGuard]);
     }
-    expect([QUOTING_PRICING_LIMIT_PER_USER, QUOTING_PRICING_LIMIT_PER_CLIENT_IP, QUOTING_PRICING_LIMIT_SHARED_IP]).toEqual([20, 60, 300]);
   });
 
-  it('quoting-pricing-ip-limit-platform-wide: fara membru, 60 doar cu IP-ul din antet; altfel plafonul comun', () => {
-    const limit = (req: Record<string, unknown>) => quotingPricingLimit(ctxFor(handlers.calculate, req));
-    expect(limit({ clientIpSource: 'header', clientIp: '203.0.113.7' })).toBe(60);
-    expect(limit({ clientIpSource: 'socket', clientIp: '100.64.0.2' })).toBe(300);
-    expect(limit({})).toBe(300);
-    // membrul are 20 indiferent de sursa IP-ului
-    expect(limit({ clientIpSource: 'socket', user: { sub: 'm' } })).toBe(20);
-    expect(limit({ clientIpSource: 'header', user: { sub: 'm' } })).toBe(20);
+  it('limita: membrul are limita lui; fara membru, plafonul pe IP (20 de membri cu antet, 100 fara)', () => {
+    for (const r of routes) {
+      const limit = (req: Record<string, unknown>) => r.limit(ctxFor(r, req));
+      expect([r.name, limit({ clientIpSource: 'header', user: { sub: 'm' } }), limit({ clientIpSource: 'socket', user: { sub: 'm' } })]).toEqual([r.name, r.perMember, r.perMember]);
+      expect([r.name, limit({ clientIpSource: 'header', clientIp: '203.0.113.7' })]).toEqual([r.name, r.perMember * 20]);
+      expect([r.name, limit({ clientIpSource: 'socket', clientIp: '100.64.0.2' }), limit({})]).toEqual([r.name, r.perMember * 100, r.perMember * 100]);
+    }
   });
 
-  it('garda per membru (dupa JWT): 20 pe minut pe fiecare ruta, alt membru are bugetul lui', async () => {
+  it('garda per membru (dupa JWT): limita pe ruta, alt membru (acelasi IP) are bugetul lui', async () => {
     const g = await guard(UserThrottlerGuard);
-    for (const h of Object.values(handlers)) {
-      const req = { clientIp: '198.51.100.10', user: { sub: `membru-${h.name}` } };
-      await accepted(g, h, req, 20);
-      await expect(g.canActivate(ctxFor(h, req))).rejects.toBeInstanceOf(ThrottlerException);
-      await accepted(g, h, { clientIp: '198.51.100.10', user: { sub: `alt-${h.name}` } }, 1);
+    for (const r of routes) {
+      const req = { clientIp: '198.51.100.10', user: { sub: `membru-${r.name}` } };
+      await accepted(g, r, req, r.perMember);
+      await expect(g.canActivate(ctxFor(r, req))).rejects.toBeInstanceOf(ThrottlerException);
+      await accepted(g, r, { clientIp: '198.51.100.10', user: { sub: `alt-${r.name}` } }, 1);
     }
   });
 
-  it('garda globala per IP (inaintea JWT, fara req.user): 60 pe minut cu IP-ul din antet', async () => {
+  it('garda globala (inaintea JWT, fara req.user), IP din antet: plafonul de birou (20 × limita membrului), apoi 429', async () => {
     const g = await guard(ClientIpThrottlerGuard);
+    const calc = routes[0];
     const req = { clientIp: '198.51.100.20', clientIpSource: 'header' };
-    await accepted(g, handlers.calculate, req, 60);
-    await expect(g.canActivate(ctxFor(handlers.calculate, req))).rejects.toBeInstanceOf(ThrottlerException);
-    // inghetarea are contorul ei
-    await accepted(g, handlers.freeze, req, 1);
+    await accepted(g, calc, req, 400);
+    await expect(g.canActivate(ctxFor(calc, req))).rejects.toBeInstanceOf(ThrottlerException);
+    // fiecare ruta are contorul ei
+    await accepted(g, routes[2], req, 1);
   });
 
-  it('garda globala fara antet (IP-ul proxy-ului, comun): 300 pe minut, nu 60', async () => {
+  it('garda globala fara antet (IP-ul proxy-ului, comun): plafonul e de 100 × limita membrului', async () => {
     const g = await guard(ClientIpThrottlerGuard);
+    const access = routes[4];
     const req = { clientIp: '100.64.0.9', clientIpSource: 'socket' };
-    await accepted(g, handlers.calculate, req, 300);
-    await expect(g.canActivate(ctxFor(handlers.calculate, req))).rejects.toBeInstanceOf(ThrottlerException);
+    await accepted(g, access, req, 3_000);
+    await expect(g.canActivate(ctxFor(access, req))).rejects.toBeInstanceOf(ThrottlerException);
   });
 });

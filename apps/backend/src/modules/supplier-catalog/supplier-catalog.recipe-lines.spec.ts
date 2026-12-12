@@ -61,7 +61,7 @@ describe('admin-platform-recipes-push-firms-over-max-recipe-lines (runda 6)', ()
     expect(e).toBeInstanceOf(ConflictException);
     expect((e as ConflictException).getResponse()).toEqual({
       code: 'PLAN_LIMIT_REACHED', message: 'Platform recipe lines limit reached',
-      details: { reason: 'PLATFORM_RECIPE_LINES', platformLines: COD_V2 + LOC + 1, reserved: REZERVA, limit: MAX_RECIPE_LINES },
+      details: { reason: 'PLATFORM_RECIPE_LINES', recipeSet: 'v2', platformLines: COD_V2 + LOC + 1, reserved: REZERVA, limit: MAX_RECIPE_LINES },
     });
     expect(h.scrieri).toEqual(['create B.r']);
     /* fiecare scriere a luat blocarea platformei */
@@ -96,7 +96,23 @@ describe('admin-platform-recipes-push-firms-over-max-recipe-lines (runda 6)', ()
     /* B.r pe v1 cu 50 de linii: la v2 tot randul v2 (1 linie) conteaza, la v1 cele 50 → v1 peste limita */
     const e = await err(h.svc.upsertRecipe(body('B.r', 50, 'v1')));
     expect(e).toBeInstanceOf(ConflictException);
-    expect(((e as ConflictException).getResponse() as { details: { platformLines: number } }).details.platformLines).toBe(COD_V1 + LOC - 1 + 50);
+    expect(((e as ConflictException).getResponse() as { details: { platformLines: number; recipeSet: string } }).details).toMatchObject({ recipeSet: 'v1', platformLines: COD_V1 + LOC - 1 + 50 });
+  });
+
+  it('runda 7: fiecare set separat — cu v2 deja peste limita, setul v1 nu mai poate creste peste ea', async () => {
+    /* stare veche, peste limita pe v2: v1 = 960 de linii rezolvate, v2 = 1.100 (randuri scrise inainte de garda) */
+    const V1 = 960 - COD_V1;
+    const h = harness([rand('V1.r', V1, 'v1'), rand('V2.r', 1_100 - COD_V2 - V1 - 1, 'v2'), rand('C.r', 1, 'v2')]);
+    /* C.r pe v1 cu 50 de linii: la v2 tot geamanul lui (1 linie) conteaza, deci maximul (1.100) nu creste — dar v1 trece de
+       la 960 la 1.010, peste limita (1.000): refuzat */
+    const e = await err(h.svc.upsertRecipe(body('C.r', 50, 'v1')));
+    expect(e).toBeInstanceOf(ConflictException);
+    expect(((e as ConflictException).getResponse() as { details: unknown }).details).toMatchObject({ recipeSet: 'v1', platformLines: 1_010 });
+    expect(h.scrieri).toEqual([]);
+    /* pana la limita, v1 poate creste (1.000); v2, peste limita, poate doar scadea */
+    await expect(h.svc.upsertRecipe(body('C.r', 40, 'v1'))).resolves.toMatchObject({ code: 'C.r' });
+    expect(await err(h.svc.upsertRecipe(body('C.r', 2, 'v2')))).toBeInstanceOf(ConflictException);
+    await expect(h.svc.upsertRecipe(body('V2.r', 10, 'v2'))).resolves.toMatchObject({ code: 'V2.r' });
   });
 
   it('un rand inactiv scoate liniile; o stare deja peste limita se poate repara (scrierea care nu creste trece)', async () => {

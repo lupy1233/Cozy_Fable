@@ -83,11 +83,14 @@ export function createRecipeRunner(R: ResolvedCatalog, sinks: LineSinks, base: R
      eveniment ramane exact cum era). Cheile peste primele MAX_RECIPE_WARNINGS doar se numara. */
   const vazute = new Map<string, { n: number; first: number; at: number | void; text: (n: number) => string }>();
   const ascunse = new Set<string>();
-  const warn = (recipe: Recipe, line: RecipeLine, motiv: string, n: number, text: (n: number) => string) => {
+  // cantitatea din text e rotunjita la 4 zecimale (runda 7: 0,2 + 0,1 → „0.3”, nu „0.30000000000000004”); suma pastrata
+  // si cantitatile trimise mai departe raman nerotunjite
+  const warn = (recipe: Recipe, line: RecipeLine, motiv: string, n: number, raw: (n: number) => string) => {
     const cheie = `${recipe.code}\u0000${line.componentRole}\u0000${motiv}`;
     const v = vazute.get(cheie);
     if (v) { v.n += n; return; }
     if (vazute.size >= MAX_RECIPE_WARNINGS) { ascunse.add(cheie); return; }
+    const text = (x: number) => raw(Math.round(x * 1e4) / 1e4);
     vazute.set(cheie, { n, first: n, at: sinks.warn(text(n)), text });
   };
   /* la sfarsitul corpului / camerei: textele cu cantitatea totala, apoi un rand pentru cheile neafisate */

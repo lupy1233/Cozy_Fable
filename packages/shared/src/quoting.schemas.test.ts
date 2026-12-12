@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema } from './quoting.schemas';
+import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema, uniqueCabinetIds } from './quoting.schemas';
 
 // OR-3, reparatiile dupa review: schema-1 (data verificarii pretului) si schema-2 (limitele regulilor)
 describe('quoting.schemas', () => {
@@ -63,5 +63,26 @@ describe('quoting.schemas', () => {
     const rau = quotingDraftSchema.safeParse(ciorna(['r1', 'r2', 'r1']));
     expect(rau.success).toBe(false);
     expect(rau.error?.issues.map((i) => i.path.join('.'))).toEqual(['camere.2.id']);
+  });
+});
+
+describe('uniqueCabinetIds (OR-4 runda 2, G5)', () => {
+  const corp = (id: string, latime = 600) => ({ id, tip: 'buc_baza', latime, inaltime: 720, adancime: 560 });
+  it('fara duplicate: acelasi obiect', () => {
+    const d = { corpuri: [corp('a'), corp('b')] };
+    expect(uniqueCabinetIds(d)).toBe(d);
+  });
+  it('duplicatele primesc ~2, ~3, fara sa loveasca un id existent; primul ramane; determinist', () => {
+    const d = { corpuri: [corp('a', 1), corp('a', 2), corp('a~2', 3), corp('a', 4)] };
+    const out = uniqueCabinetIds(d);
+    expect(out.corpuri.map((c) => [c.id, c.latime])).toEqual([['a', 1], ['a~3', 2], ['a~2', 3], ['a~4', 4]]);
+    expect(uniqueCabinetIds(d)).toEqual(out);
+    expect(uniqueCabinetIds(out)).toBe(out);
+  });
+  it('id-ul lung se taie la 64 de caractere; rezultatul trece schema', () => {
+    const lung = 'x'.repeat(64);
+    const out = uniqueCabinetIds({ camere: [], corpuri: [corp(lung), corp(lung)], extra: [], ajustari: {} });
+    expect(out.corpuri[1].id).toBe('x'.repeat(62) + '~2');
+    expect(quotingDraftSchema.safeParse(out).success).toBe(true);
   });
 });

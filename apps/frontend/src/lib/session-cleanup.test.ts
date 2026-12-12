@@ -3,6 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const disconnect = vi.fn();
 vi.mock('@/hooks/use-socket', () => ({ disconnectRealtime: () => disconnect() }));
+const clearQuoting = vi.fn();
+vi.mock('@/lib/quoting/saver-registry', () => ({ clearQuotingMemory: () => clearQuoting() }));
+// runda 2: curatenia nu mai incarca pagina de ofertare (un import esuat ar fi oprit resetarea Studio)
+const quotingPageImported = vi.fn();
+vi.mock('@/hooks/use-quoting', () => {
+  quotingPageImported();
+  return { clearQuotingMemory: () => clearQuoting() };
+});
 
 import { enterEditSession, leaveEditSession, useConfiguratorStore } from '@/stores/configurator-store';
 import { useStudioStore } from '@/stores/studio-store';
@@ -53,6 +61,19 @@ describe('clearUserLocalData', () => {
     expect(useConfiguratorStore.getState().roomInstances).toEqual([]);
     expect(useStudioStore.getState().accountDraft).toBeNull();
     expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('OR-4: drops the quoting drafts, schedulers and call budget of the previous account', async () => {
+    clearQuoting.mockClear();
+    await clearUserLocalData(seed());
+    expect(clearQuoting).toHaveBeenCalledTimes(1);
+  });
+
+  it('runda 2: ofertarea se goleste sincron, fara importul paginii de ofertare (inainte de primul await)', () => {
+    clearQuoting.mockClear();
+    void clearUserLocalData(seed());
+    expect(clearQuoting).toHaveBeenCalledTimes(1);
+    expect(quotingPageImported).not.toHaveBeenCalled();
   });
 });
 

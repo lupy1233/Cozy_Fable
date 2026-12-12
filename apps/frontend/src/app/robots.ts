@@ -10,6 +10,7 @@ const PRIVATE_PREFIXES = [
   '/marketplace',
   '/requests',
   '/company',
+  '/quoting',
   '/dev',
   '/unsubscribe',
   '/api',
