@@ -358,4 +358,80 @@ describe('DraftSaver (OR-4, salvarea automata)', () => {
     expect(h.calls).toHaveLength(0);
     expect(h.saver.getSnapshot()).toMatchObject({ unsaved: false });
   });
+  // runda 3 (R3-4): modul doar citire citit cat un PUT era in zbor; continuarea nu suprascrie „doar citire”
+  describe('doar citire venit in timpul unui PUT (R3-4, follow-up-put-overrides-readonly-state)', () => {
+    it('PUT reusit cu o editare facuta in zbor: starea ramane „doar citire”, nu pleaca niciun PUT; dupa iesire pleaca ultima ciorna o data', async () => {
+      const h = harness();
+      h.saver.load({ v: 0 }, 1);
+      h.saver.edit({ v: 1 });
+      await h.advance(AUTOSAVE_DELAY_MS);
+      expect(h.calls).toHaveLength(1);
+      h.saver.edit({ v: 2 });
+      h.saver.setReadOnly(true);
+      await h.ok(0);
+      expect(h.saver.getSnapshot()).toMatchObject({ state: 'readonly', unsaved: true });
+      await h.advance(AUTOSAVE_DELAY_MS * 4);
+      expect(h.calls).toHaveLength(1);
+      expect(h.saver.getSnapshot().state).toBe('readonly');
+      // keepalive la ascunderea filei: tot nimic
+      h.saver.flush(true);
+      await h.flush();
+      expect(h.calls).toHaveLength(1);
+      h.saver.setReadOnly(false);
+      await h.advance(AUTOSAVE_DELAY_MS * 4);
+      expect(h.calls.map((c) => [c.draft.v, c.revision])).toEqual([[1, 1], [2, 2]]);
+      await h.ok(1);
+      expect(h.saver.getSnapshot()).toMatchObject({ state: 'saved', unsaved: false });
+    });
+
+    it('400 cu o editare facuta in zbor: corectura nu pleaca in doar citire; starea ramane „doar citire”', async () => {
+      const h = harness();
+      h.saver.load({ v: 0 }, 1);
+      h.saver.edit({ v: -1 });
+      await h.advance(AUTOSAVE_DELAY_MS);
+      h.saver.edit({ v: 5 });
+      h.saver.setReadOnly(true);
+      h.calls[0].reject({ status: 400, code: 'VALIDATION_ERROR' });
+      await h.flush();
+      expect(h.saver.getSnapshot().state).toBe('readonly');
+      await h.advance(AUTOSAVE_DELAY_MS * 4);
+      expect(h.calls).toHaveLength(1);
+      h.saver.setReadOnly(false);
+      await h.advance(AUTOSAVE_DELAY_MS * 4);
+      expect(h.calls.map((c) => c.draft.v)).toEqual([-1, 5]);
+    });
+
+    it('eroare trecatoare in doar citire: reincercarea armata de fail se anuleaza', async () => {
+      const h = harness();
+      h.saver.load({ v: 0 }, 1);
+      h.saver.edit({ v: 1 });
+      await h.advance(AUTOSAVE_DELAY_MS);
+      h.saver.setReadOnly(true);
+      h.calls[0].reject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+      await h.flush();
+      expect(h.saver.getSnapshot()).toMatchObject({ state: 'readonly', retryAt: null });
+      await h.advance(SAVE_RETRY_BASE_MS * 8);
+      expect(h.calls).toHaveLength(1);
+    });
+
+    it('conflict sau proiect sters raman ce sunt, si in doar citire', async () => {
+      const c = harness();
+      c.saver.load({ v: 0 }, 1);
+      c.saver.edit({ v: 1 });
+      await c.advance(AUTOSAVE_DELAY_MS);
+      c.saver.setReadOnly(true);
+      c.calls[0].reject({ status: 409, code: 'QUOTING_DRAFT_CONFLICT' });
+      await c.flush();
+      expect(c.saver.getSnapshot().state).toBe('conflict');
+      const g = harness();
+      g.saver.load({ v: 0 }, 1);
+      g.saver.edit({ v: 1 });
+      await g.advance(AUTOSAVE_DELAY_MS);
+      g.saver.setReadOnly(true);
+      g.calls[0].reject({ status: 404, code: 'QUOTING_PROJECT_NOT_FOUND' });
+      await g.flush();
+      expect(g.saver.getSnapshot().state).toBe('error');
+      expect(g.saver.atRisk()).toBe(false);
+    });
+  });
 });

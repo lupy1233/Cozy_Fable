@@ -8860,7 +8860,7 @@
       "retryIn": "retrying in {s} s",
       "errorTitle": "Not saved:",
       "heldTitle": "Your unsaved changes are kept",
-      "heldBody": "Your subscription expired while you were working, so you see the last saved version. Later changes stay in this tab: keep it open and renew the subscription (it opens in another tab), then they save themselves. If you close the tab or log out, they are lost.",
+      "heldBody": "Your subscription expired while you were working, so you see the last saved version. Later changes stay in this tab: keep the project open and renew the subscription (it opens in another tab), then they save themselves. If you leave the project, they save when you reopen it in this tab. If you close the tab or log out, they are lost.",
       "reloadFailed": "We could not reload the project. Check your connection and try again."
     },
     "pricing": {
@@ -8986,7 +8986,8 @@
       "contentsWarnings": "Warnings",
       "warningsCount": "{n, plural, one {# warning} other {# warnings}}:",
       "warningsMore": "+{n}",
-      "warningPrice": "Changes the price:"
+      "warningPrice": "Changes the price:",
+      "recalculating": "recalculating…"
     },
     "options": {
       "deschidere": "Opening",

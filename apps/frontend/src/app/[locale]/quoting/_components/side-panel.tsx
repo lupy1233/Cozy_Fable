@@ -24,7 +24,7 @@ import {
   type DraftCabinet,
 } from '@/lib/quoting/workspace-model';
 import { useQuotingWorkspace, type PanelTab } from '@/stores/quoting-workspace-store';
-import { CheckField, CompactFields, FieldBox, MM_MAX, MM_MIN, NumField, SelectField } from './fields';
+import { CheckField, CompactFields, FieldBox, MM_MAX, MM_MIN, NumField, STALE_VALUE, SelectField } from './fields';
 import { useQuotingFormat } from './format';
 import { FrontDrawing } from './front-drawing';
 import { MaterialOptions, useCatalogName } from './material-options';
@@ -70,6 +70,7 @@ export function SidePanel({
   viewCosts,
   readOnly,
   pricingPending,
+  pricingCurrent = true,
   pricedCabinet,
   onPatch,
   onDuplicate,
@@ -85,6 +86,8 @@ export function SidePanel({
   viewCosts: boolean;
   readOnly: boolean;
   pricingPending: boolean;
+  // rezultatul de pret e al ciornei afisate; altfel pretul si orele de aici sunt ale unei ciorne mai vechi (R3-7)
+  pricingCurrent?: boolean;
   onPatch: (patch: CabinetPatch) => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -154,6 +157,7 @@ export function SidePanel({
   ];
   const hardware = view?.contents.hardware ?? [];
   const warnings = sortWarnings(view?.warnings ?? []);
+  const stalePrice = !pricingCurrent && view?.sale != null;
   const drawing = layoutForDraft(view?.layout, cabinet, pricedCabinet);
 
   const typeKnown = isKnownType(cabinet.tip);
@@ -308,12 +312,18 @@ export function SidePanel({
             <div className="text-meta text-muted-foreground">
               {t('panel.price')}
               {qty > 1 && <span className="ml-1 font-mono">× {qty}</span>}
+              {/* pe acelasi rand: la 1366 × 650 rezumatul nu are loc de inca un rand */}
+              {stalePrice && (
+                <span className="ml-1.5 animate-in fade-in fill-mode-both delay-300 duration-200 text-micro italic" data-testid="panel-price-stale">
+                  {t('panel.recalculating')}
+                </span>
+              )}
             </div>
-            <div className="font-mono text-lead font-semibold tabular-nums" data-testid="panel-price" data-sale={view?.sale ?? ''}>
+            <div className={cn('font-mono text-lead font-semibold tabular-nums', stalePrice && STALE_VALUE)} data-testid="panel-price" data-sale={view?.sale ?? ''} data-stale={stalePrice || undefined}>
               {view?.sale != null ? f.money(view.sale * qty) : pricingPending ? '…' : '—'}
             </div>
           </div>
-          <div className="flex items-center justify-between gap-2 text-ui">
+          <div className={cn('flex items-center justify-between gap-2 text-ui', stalePrice && STALE_VALUE)} data-testid="panel-hours-row" data-stale={stalePrice || undefined}>
             <span className="text-meta text-muted-foreground">{t('panel.hours')}</span>
             {viewCosts && view?.hours ? (
               <span className="font-mono text-meta tabular-nums" data-testid="panel-hours">

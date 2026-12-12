@@ -389,17 +389,34 @@ export function groupByFront(draft: QuotingDraft, views: Map<string, WorkspaceCa
 /* ------------------------------ desenul cat asteapta pretul ------------------------------ */
 // Desenul vine din calcul. Cat calculul asteapta (pauza bugetului, Retry-After dupa 429), cotele din ciorna se schimba
 // deja: desenul ultimului calcul se intinde la cotele ciornei (latime, inaltimea carcasei, adancime) si se marcheaza
-// aproximativ — doar pretul asteapta (drawing-lags-draft-during-wait). Soclul / picioarele raman. Alt tip decat cel
-// calculat → fara desen (ar fi alt corp) pana vine calculul; alt numar de usi / sertare se vede abia dupa calcul.
+// aproximativ — doar pretul asteapta (drawing-lags-draft-during-wait). Soclul / picioarele raman. Runda 3 (R3-7,
+// drawing-count-change-shown-as-exact), ca in docs/19:
+//  - alt tip sau alt numar de usi / sertare / polite decat la calcul → fara desen („Se calculează desenul…”) pana vine
+//    calculul (desenul vechi ar arata alt corp);
+//  - orice alta schimbare a corpului (deschiderea, sticla, inaltimea usilor, fronturile, materialele…) sau doar cotele →
+//    desenul vechi (intins la cote), marcat „Desen aproximativ”. Marcajul in plus e inofensiv; lipsa lui era greseala.
+// Nu schimba desenul: id-ul, numele si cantitatea.
 export type DrawingState = { layout: WorkspaceCabinetLayout | null; stale: boolean };
+const DRAWING_NEUTRAL = new Set(['id', 'nume', 'cantitate', 'latime', 'inaltime', 'adancime']);
+function otherChanges(priced: DraftCabinet, cabinet: DraftCabinet): boolean {
+  const a = priced as unknown as Record<string, unknown>;
+  const b = cabinet as unknown as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (DRAWING_NEUTRAL.has(k)) continue;
+    if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return true;
+  }
+  return false;
+}
 export function layoutForDraft(layout: WorkspaceCabinetLayout | null | undefined, cabinet: DraftCabinet, priced: DraftCabinet | undefined): DrawingState {
   if (!layout) return { layout: null, stale: false };
   if (priced && priced.tip !== cabinet.tip) return { layout: null, stale: true };
   const w = Number(cabinet.latime) > 0 ? Number(cabinet.latime) : layout.width;
   const h = Number(cabinet.inaltime) > 0 ? Number(cabinet.inaltime) : layout.height;
   const d = Number(cabinet.adancime) > 0 ? Number(cabinet.adancime) : layout.depth;
-  const counts = priced ? COUNT_FIELDS.some((k) => Number(priced[k] ?? 0) !== Number(cabinet[k] ?? 0)) : false;
-  if (Math.abs(w - layout.width) < 0.5 && Math.abs(h - layout.height) < 0.5 && Math.abs(d - layout.depth) < 0.5) return { layout, stale: counts };
+  if (priced && COUNT_FIELDS.some((k) => Number(priced[k] ?? 0) !== Number(cabinet[k] ?? 0))) return { layout: null, stale: true };
+  const other = priced ? otherChanges(priced, cabinet) : false;
+  if (Math.abs(w - layout.width) < 0.5 && Math.abs(h - layout.height) < 0.5 && Math.abs(d - layout.depth) < 0.5)
+    return other ? { layout: { ...layout, approximate: true }, stale: true } : { layout, stale: false };
   if (!(layout.width > 0 && layout.height > 0 && layout.depth > 0)) return { layout, stale: true };
   const sx = w / layout.width;
   const sy = h / layout.height;

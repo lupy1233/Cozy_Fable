@@ -16,6 +16,8 @@ const PRICE_PATTERNS: RegExp[] = [
   /cu\s+preț\s+0\b/i,
   // optiunile alese care nu se aplica tipului nu intra in calcul
   /—\s+ignorate:/i,
+  // runda 3 (R3-6): ce lipseste din catalog e inlocuit in pret (profilul ÄDOOR lipsa → usile canturite pe 4 laturi)
+  /s-a(u)?\s+canturit/i,
 ];
 
 export function affectsPrice(warning: string): boolean {

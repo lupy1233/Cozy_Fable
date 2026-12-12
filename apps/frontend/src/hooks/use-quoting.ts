@@ -8,9 +8,11 @@ import { CalculateScheduler, budgetFor } from '@/lib/quoting/calculate-scheduler
 import { DraftSaver, isAccessRefusal, type SaverSnapshot } from '@/lib/quoting/draft-saver';
 import {
   bindQuotingClient,
+  claimQuotingOwner,
   clearQuotingMemory as clearRegistry,
   dropSaver,
   quotingClient,
+  quotingOwnerActive,
   registerSaver,
   registeredDisposable,
   resumeAllSavers,
@@ -139,6 +141,8 @@ export function refreshAccessOnRefusal(qc: QueryClient, e: unknown): boolean {
 // decat pagina. Clientul de date e cel curent (quotingClient), nu cel de la crearea instantei (schimbarea limbii).
 function saverFor(qc: QueryClient, userId: string, projectId: string): DraftSaver<QuotingDraft> {
   bindQuotingClient(qc);
+  // runda 3 (R3-2): instanta e a lui userId; nu trimite nimic sub sesiunea altui membru (saver-registry)
+  claimQuotingOwner(userId);
   const key = `${userId}:${projectId}`;
   let s = savedSaver(key);
   if (!s) {
@@ -159,6 +163,7 @@ function saverFor(qc: QueryClient, userId: string, projectId: string): DraftSave
       onAccessRefused: (e) => {
         if (quotingClient.current) refreshAccessOnRefusal(quotingClient.current, e);
       },
+      isOwnerSession: () => quotingOwnerActive(userId),
     });
     registerSaver(key, s);
   }
@@ -176,6 +181,15 @@ export function clearQuotingMemory(): void {
 }
 
 const isNotFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.code === 'QUOTING_PROJECT_NOT_FOUND');
+
+// starea ecranului spatiului de lucru (runda 3, project-404-refetch-drops-saver-workspace-stays): spatiul de lucru are
+// nevoie de ciorna SI de proiect; o citire esuata fara ele arata eroarea (cu „Reincearca”), nu un ecran gol. O reincarcare
+// esuata nu ascunde un proiect deja incarcat (load-error-blank-workspace) — cu exceptia lui 404: proiectul sters (sau
+// contul scos din firma) inlocuieste spatiul de lucru cu mesajul lui, nu lasa pe ecran un spatiu care nu mai poate salva
+export function projectViewState(error: unknown, ready: boolean): { pending: boolean; error: unknown } {
+  if (isNotFound(error)) return { pending: false, error };
+  return { pending: !error && !ready, error: ready ? null : error };
+}
 
 export interface ProjectDraft {
   // ciorna afisata (undefined = inca se incarca); id-urile de corp sunt unice (uniqueCabinetIds)
@@ -215,14 +229,21 @@ export function useProjectDraft(opts: { projectId: string; userId: string; proje
 
   useEffect(() => saver.setReadOnly(readOnly), [saver, readOnly]);
 
-  // proiectul sters / inexistent: instanta se uita (nu mai cere confirmare la inchidere)
-  useEffect(() => {
-    if (isNotFound(project.error)) dropSaver(`${userId}:${projectId}`);
-  }, [project.error, userId, projectId]);
-
   // demontarea (alt proiect, alta pagina): ultima editare pleaca imediat; salvarea continua in instanta, fara componenta.
-  // Inchiderea / ascunderea filei: paza unica din saver-registry (pentru toate instantele)
-  useEffect(() => () => saver.flush(false), [saver]);
+  // Inchiderea / ascunderea filei: paza unica din saver-registry (pentru toate instantele).
+  // Proiectul sters / inexistent (404 la citire): instanta NU se arunca cat pagina e montata (runda 3: o instanta aruncata
+  // inghitea tacut editarile, iar o citire reusita de dupa nu o mai invia) — ecranul arata „proiectul nu exista”
+  // (projectViewState); la demontare instanta se uita (nu mai cere confirmare la inchidere / deconectare)
+  const notFound = isNotFound(project.error);
+  const notFoundRef = useRef(notFound);
+  notFoundRef.current = notFound;
+  useEffect(
+    () => () => {
+      if (notFoundRef.current) dropSaver(`${userId}:${projectId}`);
+      else saver.flush(false);
+    },
+    [saver, userId, projectId],
+  );
 
   const readOnlyRef = useRef(readOnly);
   readOnlyRef.current = readOnly;
@@ -272,7 +293,11 @@ export function pricingKeyFor(draft: QuotingDraft | undefined, readOnly: boolean
 function schedulerFor(userId: string, projectId: string) {
   return registeredDisposable(`calc:${userId}:${projectId}`, () =>
     new CalculateScheduler<CalcRequest, CalculateResponse>({
-      send: (req) => api<CalculateResponse>(`/quoting/projects/${projectId}/calculate`, { method: 'POST', body: JSON.stringify(req?.body ? { draft: req.body } : {}) }),
+      // runda 3 (R3-2): nici calculul nu trimite ciorna sub sesiunea altui membru (instanta se uita, raspunsul nu conteaza)
+      send: (req) =>
+        quotingOwnerActive(userId)
+          ? api<CalculateResponse>(`/quoting/projects/${projectId}/calculate`, { method: 'POST', body: JSON.stringify(req?.body ? { draft: req.body } : {}) })
+          : Promise.reject(new Error('QUOTING_OWNER_CHANGED')),
       keyOf: (req) => req?.key ?? '',
       onResult: () => undefined,
       // bugetul e al membrului: comun tuturor proiectelor si taburilor lui

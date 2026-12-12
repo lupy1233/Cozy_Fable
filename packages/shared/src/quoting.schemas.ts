@@ -388,12 +388,47 @@ export type QuotingDraft = z.infer<typeof quotingDraftSchema>;
    deodata. Al doilea (si urmatoarele) primeste „<id>~2”, „<id>~3” … (taiat la 64 de caractere, fara sa loveasca alt id al
    ciornei). Determinist: serverul il aplica la fiecare citire a ciornei salvate (GET, calculul ciornei salvate, versiuni,
    export), deci toti membrii vad aceleasi id-uri, iar pretul ciornei salvate are aceleasi chei ca lista; deschiderea nu
-   scrie nimic. Ciorna fara duplicate ramane acelasi obiect. */
+   scrie nimic. Ciorna fara duplicate ramane acelasi obiect.
+   Runda 3 (R3-5): pretul nu se schimba la redenumire. Listele de corpuri ale camerei (optiuni.cornisaMembri / ledMembri:
+   cornisa si banda LED doar pe o parte din suspendate) care tin id-ul vechi primesc si id-ul nou, deci acopera aceleasi
+   corpuri ca inainte. Taierea la 64 nu rupe un caracter din doua unitati UTF-16 (un emoji): o jumatate singura e refuzata
+   de Postgres (jsonb) la salvare / inghetare. */
+const CABINET_ID_MAX = 64;
+const ROOM_MEMBER_LISTS = ['cornisaMembri', 'ledMembri'] as const;
+
+function cutId(id: string, room: number): string {
+  let head = id.slice(0, room);
+  if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);
+  return head;
+}
+
+function withRenamedMembers(camere: unknown, renamed: Map<string, string[]>): unknown {
+  if (!Array.isArray(camere) || !renamed.size) return camere;
+  let changed = false;
+  const next = camere.map((cam: unknown) => {
+    const optiuni = cam && typeof cam === 'object' ? (cam as { optiuni?: unknown }).optiuni : undefined;
+    if (!optiuni || typeof optiuni !== 'object') return cam;
+    let opt = optiuni as Record<string, unknown>;
+    for (const key of ROOM_MEMBER_LISTS) {
+      const list = opt[key];
+      if (!Array.isArray(list)) continue;
+      const add = list.flatMap((m) => (typeof m === 'string' ? (renamed.get(m) ?? []) : [])).filter((id) => !list.includes(id));
+      if (!add.length) continue;
+      opt = { ...opt, [key]: [...list, ...add] };
+    }
+    if (opt === optiuni) return cam;
+    changed = true;
+    return { ...(cam as Record<string, unknown>), optiuni: opt };
+  });
+  return changed ? next : camere;
+}
+
 export function uniqueCabinetIds<D extends { corpuri: { id: string }[] }>(draft: D): D {
   const ids = draft.corpuri.map((c) => c.id);
   if (new Set(ids).size === ids.length) return draft;
   const taken = new Set(ids);
   const seen = new Set<string>();
+  const renamed = new Map<string, string[]>();
   const corpuri = draft.corpuri.map((c) => {
     if (!seen.has(c.id)) {
       seen.add(c.id);
@@ -403,13 +438,16 @@ export function uniqueCabinetIds<D extends { corpuri: { id: string }[] }>(draft:
     let id = c.id;
     do {
       const suffix = `~${k++}`;
-      id = c.id.slice(0, 64 - suffix.length) + suffix;
+      id = cutId(c.id, CABINET_ID_MAX - suffix.length) + suffix;
     } while (taken.has(id));
     taken.add(id);
     seen.add(id);
+    renamed.set(c.id, [...(renamed.get(c.id) ?? []), id]);
     return { ...c, id };
   });
-  return { ...draft, corpuri };
+  const camereBefore = (draft as { camere?: unknown }).camere;
+  const camere = withRenamedMembers(camereBefore, renamed);
+  return camere === camereBefore ? { ...draft, corpuri } : { ...draft, corpuri, camere };
 }
 
 export const quotingProjectCreateSchema = z

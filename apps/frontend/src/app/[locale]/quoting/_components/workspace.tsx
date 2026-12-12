@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { QueryState } from '@/components/ui/query-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
-import { refreshAccessOnRefusal, useLivePricing, useProjectDraft, useQuotingCatalog, useQuotingProject } from '@/hooks/use-quoting';
+import { projectViewState, refreshAccessOnRefusal, useLivePricing, useProjectDraft, useQuotingCatalog, useQuotingProject } from '@/hooks/use-quoting';
 import { apiBlob } from '@/lib/api';
 import { saveBlob } from '@/lib/download';
 import type { QuotingAccessDto, QuotingCatalogItem } from '@/lib/quoting/types';
@@ -160,18 +160,17 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     </div>
   );
 
+  // ciorna SI proiectul; un 404 inlocuieste oricum spatiul de lucru (projectViewState)
+  const viewState = projectViewState(project.error, !!draft && !!project.data);
   return (
     <QueryState
-      // spatiul de lucru are nevoie de ciorna SI de proiect; o citire esuata fara ele arata eroarea (cu „Reincearca”), nu un
-      // ecran gol (o ciorna nesalvata din fila ramane pastrata in salvarea automata). O reincarcare esuata nu ascunde un
-      // proiect deja incarcat (load-error-blank-workspace)
-      pending={!project.error && (!draft || !project.data)}
-      error={draft && project.data ? null : project.error}
+      pending={viewState.pending}
+      error={viewState.error}
       onRetry={() => void project.refetch()}
       errorFallback={loadErrorFallback(project.error, () => void project.refetch(), true)}
       skeleton={<WorkspaceSkeleton />}
     >
-      {draft && project.data && (
+      {draft && project.data && !viewState.error && (
         <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="quoting-workspace" data-pricing-path={live.path} data-pricing-source={live.pricing?.source ?? ''}>
           {/* bara de sus: un singur rand si la 1366 px (cu discount si montaj), altfel panoul pierde un rand de inaltime;
               titlul se scurteaza primul (intreg in title) */}
@@ -260,6 +259,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               viewCosts={viewCosts}
               readOnly={readOnly}
               pricingPending={live.busy || !live.pricing}
+              pricingCurrent={pricingCurrent}
               onPatch={(patch) => active && onPatch(active.id, patch)}
               onDuplicate={onDuplicate}
               onRemove={() => active && onRemove(new Set([active.id]))}

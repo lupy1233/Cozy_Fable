@@ -14,6 +14,11 @@ export const DISABLED_FIELD = 'disabled:cursor-not-allowed disabled:border-borde
 // panoul lateral foloseste campuri mai joase (28 px): la 1366 × 650 desenul de 110 px si toate campurile corpului de baza
 // cu usi incap fara derulare. Lista si „Ajustări” raman la 32 px.
 export const CompactFields = createContext(false);
+
+// runda 3 (R3-7): un pret (sau ore) calculat pentru o ciorna mai veche decat cea afisata — asteptarea dupa un 429, calculul
+// renuntat, fara retea, calculul in zbor — nu se arata ca pret curent langa valorile noi: se estompeaza. Cu o intarziere
+// de 300 ms, ca pe calculul local al proprietarului (120 ms) randul sa nu clipeasca la fiecare editare; revenirea e imediata
+export const STALE_VALUE = 'opacity-40 transition-opacity delay-300 duration-200';
 const useFieldHeight = () => (useContext(CompactFields) ? 'h-7' : 'h-8');
 
 // textul scris → numar (virgula zecimala acceptata); null = gol sau nu e numar
@@ -71,11 +76,6 @@ export function NumField({
   const applied = useRef<string | null>(null);
   const focused = useRef(false);
   const msgId = useId();
-  useEffect(() => {
-    setText(shown);
-    setInvalid(false);
-    applied.current = null;
-  }, [shown]);
   const integer = step >= 1;
   const normalize = (n: number) => (integer ? Math.round(n) : Math.round(n * 1000) / 1000);
   const inRange = (v: number) => v >= min && v <= max;
@@ -134,14 +134,27 @@ export function NumField({
     }
     apply(v);
   };
-  // limitele s-au schimbat (discount % → lei, montaj % → lei): textul scris se verifica din nou. Bun si campul nu e in
-  // lucru → se aplica (altfel ar ramane afisat un numar care nu e valoarea); in lucru → se aplica la Enter / iesire.
-  // Campul in bloc doar se marcheaza (aplicarea ar scrie pe toate corpurile selectate)
+  // Un singur efect pentru valoare si limite (runda 3, numfield-limits-effect-applies-stale-text):
+  //  - valoarea s-a schimbat (si odata cu ea limitele: montaj % 10 → pe corp 0): campul arata valoarea noua, nimic vechi
+  //    nu se aplica;
+  //  - doar limitele s-au schimbat (discount % → lei cu 500 respins): textul scris se verifica din nou. Bun si campul nu e
+  //    in lucru → se aplica (altfel ar ramane afisat un numar care nu e valoarea); in lucru → se aplica la Enter / iesire.
+  //    Campul in bloc doar se marcheaza (aplicarea ar scrie pe toate corpurile selectate)
   const limits = `${min}|${max}`;
+  const lastShown = useRef(shown);
   const lastLimits = useRef(limits);
   useEffect(() => {
-    if (lastLimits.current === limits) return;
+    const shownChanged = lastShown.current !== shown;
+    const limitsChanged = lastLimits.current !== limits;
+    lastShown.current = shown;
     lastLimits.current = limits;
+    if (shownChanged) {
+      setText(shown);
+      setInvalid(false);
+      applied.current = null;
+      return;
+    }
+    if (!limitsChanged) return;
     if (untouched(text) || text.trim() === '') {
       setInvalid(false);
       return;
@@ -155,8 +168,8 @@ export function NumField({
     }
     setInvalid(false);
     if (!bulk && !focused.current) apply(v);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- doar la schimbarea limitelor
-  }, [limits]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- doar la schimbarea valorii sau a limitelor
+  }, [shown, limits]);
   return (
     <span className="relative block w-full">
       <input

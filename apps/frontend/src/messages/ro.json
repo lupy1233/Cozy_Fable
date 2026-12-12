@@ -8860,7 +8860,7 @@
       "retryIn": "se reîncearcă în {s} s",
       "errorTitle": "Nu s-a salvat:",
       "heldTitle": "Modificările tale nesalvate sunt păstrate",
-      "heldBody": "Abonamentul a expirat cât lucrai, așa că vezi ultima variantă salvată. Modificările de după rămân în această filă: ține-o deschisă și reactivează abonamentul (se deschide în altă filă), apoi se salvează singure. Dacă închizi fila sau te deconectezi, se pierd.",
+      "heldBody": "Abonamentul a expirat cât lucrai, așa că vezi ultima variantă salvată. Modificările de după rămân în această filă: ține proiectul deschis și reactivează abonamentul (se deschide în altă filă), apoi se salvează singure. Dacă ieși din proiect, se salvează când îl redeschizi în această filă. Dacă închizi fila sau te deconectezi, se pierd.",
       "reloadFailed": "Nu am putut reîncărca proiectul. Verifică conexiunea și încearcă din nou."
     },
     "pricing": {
@@ -8986,7 +8986,8 @@
       "contentsWarnings": "Avertizări",
       "warningsCount": "{n, plural, one {# avertizare} few {# avertizări} other {# de avertizări}}:",
       "warningsMore": "+{n}",
-      "warningPrice": "Schimbă prețul:"
+      "warningPrice": "Schimbă prețul:",
+      "recalculating": "se recalculează…"
     },
     "options": {
       "deschidere": "Deschidere",

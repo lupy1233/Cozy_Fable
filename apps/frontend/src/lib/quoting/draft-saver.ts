@@ -60,6 +60,9 @@ export interface DraftSaverDeps<D> {
   onSaved?: (draft: D, result: SaveResult) => void;
   // 403 de abonament: interfata reciteste modul (doar citire / fara acces)
   onAccessRefused?: (error: unknown) => void;
+  // runda 3 (R3-2): sesiunea browserului e tot a membrului care a facut editarile? Nu → nimic nu pleaca (registrul uita
+  // instanta). Lipsa = fara verificare
+  isOwnerSession?: () => boolean;
   byteLength?: (s: string) => number;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -228,8 +231,10 @@ export class DraftSaver<D> {
     if (this.state === 'readonly') this.leaveReadOnly();
   }
 
-  // modul s-a citit din nou FULL (saver-stuck-readonly-when-access-reads-full): un 403 primit la salvare nu mai tine
-  // instanta in doar citire — si nici pe cele ale proiectelor inchise (editarile pastrate se salveaza dupa reinnoire)
+  // modul s-a citit din nou FULL (saver-stuck-readonly-when-access-reads-full): o instanta oprita doar de un 403 la
+  // salvare iese din doar citire, si cand proiectul nu mai e deschis. Una pusa in doar citire de pagina (readOnlyByAccess:
+  // accesul s-a citit doar citire cat proiectul era deschis) ramane oprita pana la redeschiderea proiectului
+  // (setReadOnly(false)) — docs/19, Probleme cunoscute dupa OR-4 punctul 1 (de reparat in CP2)
   resume(): void {
     if (this.disposed || this.state !== 'readonly' || this.readOnlyByAccess) return;
     this.leaveReadOnly();
@@ -277,6 +282,7 @@ export class DraftSaver<D> {
     const d = this.latest;
     if (this.disposed || this.gone || d === undefined || this.revision === null || this.inFlight) return;
     if (this.state === 'conflict' || this.state === 'readonly') return;
+    if (this.deps.isOwnerSession && !this.deps.isOwnerSession()) return;
     const key = this.latestKey;
     if (key === this.savedKey) {
       this.cancelRetry();
@@ -311,6 +317,16 @@ export class DraftSaver<D> {
         if (this.disposed) return;
         const after = this.flushAfter;
         this.flushAfter = null;
+        // doar citire venit cat salvarea era in zbor (runda 3, follow-up-put-overrides-readonly-state): nimic nu mai pleaca
+        // (nici continuarea editarii, nici corectura dupa un 400, nici o reincercare armata de fail) si starea ramane
+        // „doar citire”; editarile raman in instanta si pleaca la iesirea din doar citire. Conflictul si proiectul sters
+        // isi pastreaza starea (mesajul lor e cel util)
+        if (this.readOnlyByAccess && this.state !== 'conflict' && !this.gone) {
+          this.cancelTimers();
+          this.state = 'readonly';
+          this.emit();
+          return;
+        }
         const changed = this.latestKey !== key;
         if (ok) {
           if (this.latestKey !== this.savedKey) {

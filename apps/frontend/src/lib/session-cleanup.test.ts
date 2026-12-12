@@ -78,6 +78,11 @@ describe('clearUserLocalData', () => {
 });
 
 describe('adoptLocalOwner', () => {
+  // runda 3 (R3-2): salvarile ofertarii citesc aceeasi cheie ca sa stie al cui e browserul
+  it('the quoting saver registry watches the same owner key', async () => {
+    const real = await vi.importActual<typeof import('@/lib/quoting/saver-registry')>('@/lib/quoting/saver-registry');
+    expect(real.OWNER_STORAGE_KEY).toBe(LOCAL_OWNER_KEY);
+  });
   it('keeps anonymous work when no owner was recorded', async () => {
     const qc = seed();
     await adoptLocalOwner(qc, 'ana');

@@ -86,3 +86,48 @@ describe('uniqueCabinetIds (OR-4 runda 2, G5)', () => {
     expect(quotingDraftSchema.safeParse(out).success).toBe(true);
   });
 });
+
+// runda 3 (R3-5): redenumirea nu schimba pretul si nu rupe un caracter
+describe('uniqueCabinetIds (runda 3, R3-5)', () => {
+  const corp = (id: string, latime = 600, cameraId = 'r1') => ({ id, tip: 'buc_suspendat', cameraId, latime, inaltime: 720, adancime: 320 });
+  const room = (id: string, optiuni: Record<string, unknown>) => ({ id, tip: 'bucatarie', nume: id, optiuni });
+
+  it('listele de cornisa / LED care tin id-ul vechi primesc si id-ul nou; restul camerelor raman aceleasi obiecte', () => {
+    const r1 = room('r1', { cornisa: true, cornisaMembri: ['k1', 'k9'], bandouLed: true, ledMembri: ['k1'] });
+    const r2 = room('r2', { cornisa: true, cornisaMembri: ['k9'] });
+    const r3 = room('r3', { cornisa: true });
+    const d = { camere: [r1, r2, r3], corpuri: [corp('k1', 600), corp('k1', 800), corp('k1', 900), corp('k9', 500)], extra: [], ajustari: {} };
+    const before = JSON.stringify(d);
+    const out = uniqueCabinetIds(d);
+    expect(out.corpuri.map((c) => c.id)).toEqual(['k1', 'k1~2', 'k1~3', 'k9']);
+    expect(out.camere[0].optiuni).toEqual({ cornisa: true, cornisaMembri: ['k1', 'k9', 'k1~2', 'k1~3'], bandouLed: true, ledMembri: ['k1', 'k1~2', 'k1~3'] });
+    expect(out.camere[1]).toBe(r2);
+    expect(out.camere[2]).toBe(r3);
+    // nu modifica ciorna primita; o a doua trecere nu mai schimba nimic
+    expect(JSON.stringify(d)).toBe(before);
+    expect(uniqueCabinetIds(out)).toBe(out);
+    expect(quotingDraftSchema.safeParse(out).success).toBe(true);
+  });
+
+  it('fara liste de membri (cornisa pe toate suspendatele): camerele raman aceleasi', () => {
+    const camere = [room('r1', { cornisa: true })];
+    const out = uniqueCabinetIds({ camere, corpuri: [corp('k1'), corp('k1')], extra: [], ajustari: {} });
+    expect(out.camere).toBe(camere);
+  });
+
+  it('id cu emoji la capat: taierea nu lasa o jumatate de caracter (Postgres jsonb ar refuza salvarea / inghetarea)', () => {
+    const id = 'a'.repeat(61) + '😀';
+    expect(id.length).toBe(63);
+    const out = uniqueCabinetIds({ camere: [], corpuri: [corp(id), corp(id), corp(id)], extra: [], ajustari: {} });
+    const ids = out.corpuri.map((c) => c.id);
+    expect(new Set(ids).size).toBe(3);
+    for (const x of ids) {
+      expect(x.length).toBeLessThanOrEqual(64);
+      // o jumatate de pereche (surogat singur) arunca URIError la encodeURIComponent
+      expect(() => encodeURIComponent(x)).not.toThrow();
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(x)).toBe(false);
+    }
+    expect(ids[1]).toBe('a'.repeat(61) + '~2');
+    expect(quotingDraftSchema.safeParse(out).success).toBe(true);
+  });
+});

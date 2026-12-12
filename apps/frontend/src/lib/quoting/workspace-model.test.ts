@@ -405,9 +405,37 @@ describe('runda 2 — desenul cat asteapta pretul', () => {
     expect(out.layout?.height).toBe(900);
   });
 
-  it('aceleasi cote: desenul calculului, neschimbat; alt tip: fara desen pana la calcul; alt numar de usi: marcat', () => {
+  it('aceleasi cote: desenul calculului, neschimbat; alt tip: fara desen pana la calcul', () => {
     expect(layoutForDraft(layout, cab(), cab())).toEqual({ layout, stale: false });
     expect(layoutForDraft(layout, cab({ tip: 'buc_suspendat' }), cab())).toEqual({ layout: null, stale: true });
-    expect(layoutForDraft(layout, cab({ usi: 2 }), cab())).toEqual({ layout, stale: true });
+  });
+
+  // runda 3 (R3-7, drawing-count-change-shown-as-exact): ca in docs/19 — numarul de usi / sertare / polite asteapta
+  // calculul („Se calculează desenul…”); orice alta schimbare → desenul vechi, marcat „Desen aproximativ”
+  it('alt numar de usi, sertare sau polite (cu sau fara cote schimbate): fara desen vechi pana la calcul', () => {
+    for (const extra of [{ usi: 2 }, { sertare: 3 }, { polite: 2 }, { usi: 2, latime: 900 }]) {
+      expect(layoutForDraft(layout, cab(extra), cab())).toEqual({ layout: null, stale: true });
+    }
+  });
+
+  it('optiunile schimbate cu aceleasi cote (balamale pe dreapta, sticla, inaltimea usilor, fronturi): desenul vechi, marcat aproximativ', () => {
+    const opts = (o: Record<string, unknown>) => cab({ optiuni: o } as Partial<DraftCabinet>);
+    const before = opts({ deschidere: 'balamale', balamaleDreapta: false });
+    for (const after of [
+      opts({ deschidere: 'balamale', balamaleDreapta: true }),
+      opts({ deschidere: 'balamale', balamaleDreapta: false, sticla: true }),
+      opts({ deschidere: 'balamale', balamaleDreapta: false, inaltimeUsi: 500 }),
+      { ...before, fronts: [{ kind: 'DOOR', materialId: 'mdf_alb' }] } as DraftCabinet,
+    ]) {
+      const out = layoutForDraft(layout, after, before);
+      expect(out.stale).toBe(true);
+      expect(out.layout?.approximate).toBe(true);
+      expect(out.layout?.panels).toEqual(layout.panels);
+    }
+  });
+
+  it('doar cantitatea sau numele schimbate: desenul ramane exact', () => {
+    expect(layoutForDraft(layout, cab({ cantitate: 3 }), cab())).toEqual({ layout, stale: false });
+    expect(layoutForDraft(layout, cab({ nume: 'Altul' } as Partial<DraftCabinet>), cab())).toEqual({ layout, stale: false });
   });
 });

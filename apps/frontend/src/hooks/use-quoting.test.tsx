@@ -22,7 +22,9 @@ vi.mock('@/lib/api', async (orig) => {
   };
 });
 
-import { clearQuotingMemory, useLivePricing, useProjectDraft, useQuotingProject } from './use-quoting';
+import { clearQuotingMemory, projectViewState, useLivePricing, useProjectDraft, useQuotingProject } from './use-quoting';
+import { savedSaver, unsavedSummary } from '@/lib/quoting/saver-registry';
+import { onSessionLost } from '@/lib/session-lost';
 
 const corp = (id: string, latime = 600) => ({ id, tip: 'buc_baza', latime, inaltime: 720, adancime: 560 });
 const draftOf = (corpuri: ReturnType<typeof corp>[]): QuotingDraft => ({ camere: [], corpuri, extra: [], ajustari: {} }) as unknown as QuotingDraft;
@@ -173,6 +175,170 @@ describe('useProjectDraft', () => {
     await sleep(50);
     expect(h.result.current.draft!.corpuri[0].latime).toBe(700);
     h.unmount();
+  });
+});
+
+// runda 3 (R3-3): 404 la o recitire in fundal, cu proiectul deja incarcat
+// runda 3 (R3-2, saver-cross-user-after-other-tab-logout): A are o editare nesalvata in fila asta; in alta fila A se
+// deconecteaza si B se conecteaza (cookie-ul e comun filelor). Nicio cerere PUT nu duce ciorna lui A sub sesiunea lui B.
+describe('alt membru in alta fila (R3-2)', () => {
+  // = LOCAL_OWNER_KEY / OWNER_STORAGE_KEY (egalitatea e fixata in session-cleanup.test.ts)
+  const OWNER_STORAGE_KEY = 'mm_local_owner';
+  const otherTab = (owner: string | null) => {
+    const oldValue = localStorage.getItem(OWNER_STORAGE_KEY);
+    if (owner === null) localStorage.removeItem(OWNER_STORAGE_KEY);
+    else localStorage.setItem(OWNER_STORAGE_KEY, owner);
+    return { oldValue, newValue: owner };
+  };
+  const putsWith = (latime: number) => server.calls.filter((c) => c.method === 'PUT' && (c.body ?? '').includes(`"latime":${latime}`)).length;
+
+  it('deconectare in alta fila, apoi B se conecteaza: editarea lui A se uita fara sa plece; fila afla de schimbare', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    const lost = vi.fn();
+    // false: semnalul se numara, fara sa porneasca fereastra de 5 s a ascultatorului
+    const off = onSessionLost(() => {
+      lost();
+      return false;
+    });
+    // A s-a conectat (login scrie cheia)
+    localStorage.setItem(OWNER_STORAGE_KEY, 'u1');
+    const h = mountDraft(newClient(), false, 'u1');
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    act(() => h.result.current.edit((d) => widen(d, 640)));
+    expect(unsavedSummary().projects).toBe(1);
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: OWNER_STORAGE_KEY, ...otherTab(null) }));
+    });
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: OWNER_STORAGE_KEY, ...otherTab('u2') }));
+    });
+    // inchiderea / ascunderea filei si intarzierea salvarii automate: nimic nu pleaca
+    window.dispatchEvent(new Event('pagehide'));
+    await sleep(2_200);
+    expect(putsWith(640)).toBe(0);
+    expect(s.puts).toBe(0);
+    expect(savedSaver('u1:p1')).toBeUndefined();
+    expect(unsavedSummary().projects).toBe(0);
+    expect(lost).toHaveBeenCalled();
+    off();
+    h.unmount();
+    // B lucreaza normal: o singura salvare, cu editarea lui, nimic din a lui A
+    const b = mountDraft(newClient(), false, 'u2');
+    await waitFor(() => expect(b.result.current.draft).toBeDefined());
+    expect(b.result.current.draft!.corpuri[0].latime).toBe(600);
+    act(() => b.result.current.edit((d) => widen(d, 700)));
+    await waitFor(() => expect(s.puts).toBe(1), { timeout: 4_000 });
+    expect(putsWith(700)).toBe(1);
+    expect(putsWith(640)).toBe(0);
+    b.unmount();
+  });
+
+  it('cheia spune deja alt membru cand fila (cu „cine sunt eu” vechi) deschide proiectul: nu se scrie peste ea, nimic nu pleaca, fila afla', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    const lost = vi.fn();
+    const off = onSessionLost(() => {
+      lost();
+      return false;
+    });
+    localStorage.setItem(OWNER_STORAGE_KEY, 'u2');
+    const h = mountDraft(newClient(), false, 'u1');
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    expect(localStorage.getItem(OWNER_STORAGE_KEY)).toBe('u2');
+    act(() => h.result.current.edit((d) => widen(d, 670)));
+    await sleep(2_200);
+    expect(s.puts).toBe(0);
+    expect(savedSaver('u1:p1')).toBeUndefined();
+    expect(lost).toHaveBeenCalled();
+    off();
+    h.unmount();
+  });
+
+  it('alta fila a scris deja cheia lui B, evenimentul n-a sosit: inainte de trimitere cheia se reciteste; inchiderea filei nu intreaba de A', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    const h = mountDraft(newClient(), false, 'u1');
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    act(() => h.result.current.edit((d) => widen(d, 650)));
+    otherTab('u2');
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
+    window.dispatchEvent(new Event('pagehide'));
+    await sleep(2_200);
+    expect(putsWith(650)).toBe(0);
+    expect(s.puts).toBe(0);
+    expect(savedSaver('u1:p1')).toBeUndefined();
+    h.unmount();
+  });
+
+  it('sesiune refacuta (fara login in fila asta, fara cheie): deschiderea scrie proprietarul; salvarea merge ca inainte', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    expect(localStorage.getItem(OWNER_STORAGE_KEY)).toBeNull();
+    const h = mountDraft(newClient(), false, 'u1');
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    expect(localStorage.getItem(OWNER_STORAGE_KEY)).toBe('u1');
+    act(() => h.result.current.edit((d) => widen(d, 660)));
+    await waitFor(() => expect(s.puts).toBe(1), { timeout: 4_000 });
+    expect(putsWith(660)).toBe(1);
+    h.unmount();
+  });
+});
+
+describe('proiectul sters cat e deschis (R3-3)', () => {
+  const notFound = () => new ApiError('QUOTING_PROJECT_NOT_FOUND' as never, 404, 'nu exista');
+
+  it('ecranul: 404 inlocuieste spatiul de lucru si cand ciorna e incarcata; alte erori nu ascund un proiect incarcat', () => {
+    expect(projectViewState(notFound(), true)).toEqual({ pending: false, error: expect.any(ApiError) });
+    expect(projectViewState(new ApiError('NOT_FOUND' as never, 404, 'fara firma'), true).error).toBeInstanceOf(ApiError);
+    expect(projectViewState(new ApiError('RATE_LIMITED' as never, 429, 'x'), true)).toEqual({ pending: false, error: null });
+    expect(projectViewState(null, false)).toEqual({ pending: true, error: null });
+    expect(projectViewState(null, true)).toEqual({ pending: false, error: null });
+  });
+
+  it('404 la recitire: instanta nu se arunca (editarea nu se pierde tacut); o citire reusita dupa aceea si o editare → se salveaza', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    const h = mountDraft(newClient());
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    s.getFails = notFound();
+    await act(async () => {
+      await h.result.current.project.refetch();
+    });
+    await waitFor(() => expect(h.result.current.project.isError).toBe(true));
+    // instanta e tot cea inregistrata si primeste editarea (nu e aruncata)
+    expect(savedSaver('u1:p1')).toBeDefined();
+    act(() => h.result.current.edit((d) => widen(d, 640)));
+    expect(h.result.current.save.unsaved).toBe(true);
+    expect(h.result.current.draft!.corpuri[0].latime).toBe(640);
+    expect(projectViewState(h.result.current.project.error, true).error).toBeInstanceOf(ApiError);
+    // proiectul exista din nou (contul readaugat in firma): citirea reuseste, ecranul revine si salvarea pleaca
+    s.getFails = null;
+    await act(async () => {
+      await h.result.current.project.refetch();
+    });
+    await waitFor(() => expect(h.result.current.project.isSuccess && !h.result.current.project.error).toBe(true));
+    expect(projectViewState(h.result.current.project.error, true).error).toBeNull();
+    act(() => h.result.current.edit((d) => widen(d, 650)));
+    await waitFor(() => expect(s.puts).toBeGreaterThan(0), { timeout: 4_000 });
+    await waitFor(() => expect(h.result.current.save.state).toBe('saved'), { timeout: 4_000 });
+    expect(s.draft.corpuri[0].latime).toBe(650);
+    h.unmount();
+  });
+
+  it('iesirea din proiectul cu 404: instanta se uita (nu mai cere confirmare la inchidere / deconectare)', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    s.putFails = new ApiError('INTERNAL' as never, 400, 'respins');
+    const h = mountDraft(newClient());
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    act(() => h.result.current.edit((d) => widen(d, 640)));
+    await waitFor(() => expect(h.result.current.save.state).toBe('error'), { timeout: 4_000 });
+    expect(unsavedSummary().projects).toBe(1);
+    s.getFails = notFound();
+    await act(async () => {
+      await h.result.current.project.refetch();
+    });
+    await waitFor(() => expect(h.result.current.project.isError).toBe(true));
+    h.unmount();
+    expect(savedSaver('u1:p1')).toBeUndefined();
+    expect(unsavedSummary().projects).toBe(0);
   });
 });
 

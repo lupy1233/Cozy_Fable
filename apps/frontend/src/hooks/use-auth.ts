@@ -86,7 +86,9 @@ export function useRegister() {
 
 // OR-4 c1 runda 2 (R2): deconectarea goleste ciornele de ofertare din fila. Intai se trimite ce e nesalvat (cel mult
 // LOGOUT_FLUSH_MS); daca tot ramane ceva, se cere confirmarea, cu cate proiecte si corpuri s-ar pierde („Anulează”
-// pastreaza sesiunea). O deconectare din ALTA fila nu poate intreba aici: fila asta pierde editarile la curatenie.
+// pastreaza sesiunea). O deconectare din ALTA fila nu poate intreba aici: registrul ofertarii (saver-registry) vede cheia
+// de proprietar stearsa si uita editarile nesalvate din fila asta FARA sa le trimita, apoi fila ajunge la login (runda 3,
+// R3-2; la fel la conectarea altui membru in alta fila).
 export const LOGOUT_FLUSH_MS = 2_000;
 
 export function useLogout() {

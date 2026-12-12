@@ -39,7 +39,7 @@ describe('saver-registry', () => {
     expect(Date.now() - t0).toBeLessThan(1_000);
   });
 
-  it('resumeAllSavers: o salvare oprita de un 403 se reia cand accesul se citeste FULL (si pentru proiectul inchis)', async () => {
+  it('resumeAllSavers: o salvare oprita doar de un 403 (accesul inca necitit doar citire) se reia cand accesul se citeste FULL, si cu proiectul inchis', async () => {
     let calls = 0;
     const s = saver(async () => {
       calls += 1;

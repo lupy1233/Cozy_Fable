@@ -22,7 +22,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useQuotingWorkspace } from '@/stores/quoting-workspace-store';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
-import { MM_MAX, MM_MIN, NumField, SelectField } from './fields';
+import { MM_MAX, MM_MIN, NumField, STALE_VALUE, SelectField } from './fields';
 import { useQuotingFormat } from './format';
 import { MaterialOptions, useCatalogName } from './material-options';
 import { FRONT_EDGE, MaterialTag } from './material-tag';
@@ -303,11 +303,24 @@ export function CabinetList({
                     <MaterialOptions items={catalogItems} current={c.palFrontId} catalog={catalog} groups={['SHEET', 'MDF_FINISHED']} />
                   </SelectField>
                   {/* D-OR-18: orele de manopera le vad toti membrii (fara lei pentru cine nu vede costurile) */}
-                  <span className="text-right font-mono text-meta tabular-nums text-muted-foreground" data-testid="row-hours" title={viewCosts ? undefined : t('panel.hoursNoLei')}>
+                  <span
+                    className={cn('text-right font-mono text-meta tabular-nums text-muted-foreground', !pricingCurrent && v && STALE_VALUE)}
+                    data-testid="row-hours"
+                    data-stale={(!pricingCurrent && !!v) || undefined}
+                    title={!pricingCurrent && v ? t('panel.recalculating') : viewCosts ? undefined : t('panel.hoursNoLei')}
+                  >
                     {v ? f.hours(v.workHours * qty) : '—'}
                   </span>
-                  <span className="text-right font-mono text-ui tabular-nums" data-testid="row-sale">
+                  {/* runda 3 (R3-7): pretul calculat pentru alta ciorna decat cea afisata se estompeaza, ca randul de final;
+                      relative: textul ascuns (sr-only, pozitionat absolut) ramane in lista derulata, nu lungeste pagina */}
+                  <span
+                    className={cn('relative text-right font-mono text-ui tabular-nums', !pricingCurrent && v?.sale != null && STALE_VALUE)}
+                    data-testid="row-sale"
+                    data-stale={(!pricingCurrent && v?.sale != null) || undefined}
+                    title={!pricingCurrent && v?.sale != null ? t('panel.recalculating') : undefined}
+                  >
                     {v?.sale != null ? f.money(v.sale * qty) : '…'}
+                    {!pricingCurrent && v?.sale != null && <span className="sr-only"> ({t('panel.recalculating')})</span>}
                   </span>
                 </div>
               );
