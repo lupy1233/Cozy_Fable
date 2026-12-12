@@ -15,8 +15,9 @@ import { UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.g
 // - calculul si inghetarea: 20 (interfata: cel mult 15 calcule pe minut, cu 3 s intre ele);
 // - salvarea ciornei: 60 (salvarea automata pleaca la 1,5 s dupa ultima editare, cel mult ~40 pe minut);
 // - accesul: 30 (o citire pe minut pe fila si la revenirea in fereastra);
-// - proiectul si datele motorului: 30 / 20 (la deschidere, la revenirea in fereastra, dupa un conflict, la 10 min).
-export const QUOTING_MEMBER_LIMITS = { pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20 } as const;
+// - proiectul si datele motorului: 30 / 20 (la deschidere, la revenirea in fereastra, dupa un conflict, la 10 min);
+// - documentele (OR-4 2b): 10 generari pe minut (fiecare porneste Chrome pentru PDF sau recalculeaza debitarea).
+export const QUOTING_MEMBER_LIMITS = { pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20, documents: 10 } as const;
 export const QUOTING_OFFICE_IP_MEMBERS = 20;
 export const QUOTING_SHARED_IP_MEMBERS = 100;
 export const QUOTING_THROTTLE_TTL_MS = 60_000;
@@ -53,3 +54,6 @@ export function QuotingMemberThrottle(limit: QuotingLimit, bucket?: string) {
     : undefined;
   return applyDecorators(Throttle({ default: { limit, ttl: QUOTING_THROTTLE_TTL_MS, ...(generateKey ? { generateKey } : {}) } }), UseGuards(UserThrottlerGuard));
 }
+// OR-4 2b: generarea documentelor (Chrome pentru PDF, motorul pentru debitare / necesar) — 10 pe minut pe membru; interfata
+// genereaza un document la un clic
+export const quotingDocumentsLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.documents);

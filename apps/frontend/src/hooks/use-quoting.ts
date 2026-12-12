@@ -50,11 +50,22 @@ export const QUOTING_KEYS = {
 export const ACCESS_REFRESH_MS = 60_000;
 export const ENGINE_REFRESH_MS = 10 * 60_000;
 
+// OR-4 2b (D-OR-26): permisiunea de a vedea costurile se poate schimba din setarea firmei cat pagina e deschisa. Cand
+// dispare, datele motorului (fotografia de pret) se scot din memorie, iar proiectul, versiunile, documentele si catalogul
+// se recitesc (serverul le da acum fara costuri); cand apare, se recitesc ca sa vina cu costurile.
+export function applyCostsPermissionChange(qc: QueryClient, previous: QuotingAccessDto | undefined, next: QuotingAccessDto): void {
+  if (!previous || previous.permissions.viewCosts === next.permissions.viewCosts) return;
+  if (!next.permissions.viewCosts) qc.removeQueries({ queryKey: ['quoting', 'engine'] });
+  void qc.invalidateQueries({ queryKey: QUOTING_KEYS.all, predicate: (q) => q.queryKey[1] !== 'access' && q.queryKey[1] !== 'engine' });
+}
+
 export function useQuotingAccess(enabled = true) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: QUOTING_KEYS.access,
     queryFn: async () => {
       const a = await api<QuotingAccessDto>('/quoting/access');
+      applyCostsPermissionChange(qc, qc.getQueryData<QuotingAccessDto>(QUOTING_KEYS.access), a);
       // citit FULL: salvarile oprite de un 403 se reiau, si cand obiectul raspunsului ramane acelasi (structural sharing)
       if (a.mode === 'FULL') resumeAllSavers();
       return a;
@@ -424,10 +435,11 @@ export function useLivePricing(opts: {
   const qc = useQueryClient();
   const wantsLocal = viewCosts && !readOnly;
   const engineQuery = useQuotingEngine(projectId, userId, wantsLocal);
+  // OR-4 2b: fara drumul local (costurile ascunse intre timp, D-OR-26) nimic din datele motorului nu ramane in pagina
   const engine: LocalEngine | null = useMemo(() => {
-    if (!engineQuery.data || !engineMatches(engineQuery.data)) return null;
+    if (!wantsLocal || !engineQuery.data || !engineMatches(engineQuery.data)) return null;
     return engineFromPayload(engineQuery.data);
-  }, [engineQuery.data]);
+  }, [wantsLocal, engineQuery.data]);
   const localFailed = wantsLocal && (engineQuery.isError || (!!engineQuery.data && !engine));
   const path: 'local' | 'server' = wantsLocal && !localFailed ? 'local' : 'server';
 

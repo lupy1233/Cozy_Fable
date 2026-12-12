@@ -7,7 +7,7 @@ import {
   type OfferFieldPermissionEntry,
 } from '@marketplace/shared';
 import { useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
@@ -15,7 +15,7 @@ import { useUpdateOfferPermissions } from '@/hooks/use-company';
 import { apiErrorKey } from '@/lib/error-messages';
 import { CompanySection } from './company-section';
 
-export function OfferPermissionsSection({ company, isOwner }: { company: CompanyDto; isOwner: boolean }) {
+export function OfferPermissionsSection({ company, isOwner, children }: { company: CompanyDto; isOwner: boolean; children?: ReactNode }) {
   const t = useTranslations('Company');
   const update = useUpdateOfferPermissions();
 
@@ -136,6 +136,8 @@ export function OfferPermissionsSection({ company, isOwner }: { company: Company
           </Button>
         </div>
       )}
+      {/* OR-4 2b: setarea costurilor din Ofertare (D-OR-26) sta langa permisiunile angajatilor */}
+      {children}
     </CompanySection>
   );
 }

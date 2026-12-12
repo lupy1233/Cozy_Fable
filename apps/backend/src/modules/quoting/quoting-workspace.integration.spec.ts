@@ -102,9 +102,9 @@ const ORIGIN = 'http://localhost:3000';
     users.push(u.id);
     return u.id;
   }
-  async function firm() {
+  async function firm(managedSeeCosts = false) {
     const c = await prisma.company.create({
-      data: { name: `OR-4 ${tag}`, cui: randomUUID(), regComNumber: 'test', addressText: 'test', county: 'test', city: 'test', lat: 44.4, lng: 26.1, status: 'APPROVED' },
+      data: { name: `OR-4 ${tag}`, cui: randomUUID(), regComNumber: 'test', addressText: 'test', county: 'test', city: 'test', lat: 44.4, lng: 26.1, status: 'APPROVED', quotingManagedSeeCosts: managedSeeCosts },
     });
     companies.push(c.id);
     const ids: Record<CompanyMemberRole, string> = { OWNER: '', MANAGER: '', EMPLOYEE_TRUSTED: '', EMPLOYEE_MANAGED: '' };
@@ -272,6 +272,67 @@ const ORIGIN = 'http://localhost:3000';
         expect(res.json).toMatchObject({ error: { code: 'QUOTING_PROJECT_NOT_FOUND' } });
         for (const c of CANARIES) expect(res.text.includes(c)).toBe(false);
       }
+    });
+
+    it('D-OR-26 pornita: angajatul supravegheat vede costurile (calcul, motor, /access); catalogul si regulile raman ale managerilor; oprita din nou → ascunse', async () => {
+      await prisma.company.update({ where: { id: f.companyId }, data: { quotingManagedSeeCosts: true } });
+      try {
+        const calc = await http('POST', `/projects/${projectId}/calculate`, f.users[M], {});
+        expect(calc.status).toBe(201);
+        expect(calc.text).toContain('987.6543');
+        const eng = await http('GET', `/projects/${projectId}/engine`, f.users[M]);
+        expect(eng.status).toBe(200);
+        expect(eng.text).toContain('987.6543');
+        expect((await http('GET', '/access', f.users[M])).json).toMatchObject({
+          permissions: { viewCosts: true, manageCatalog: false },
+          settings: { managedSeeCosts: true },
+        });
+        const cat = await http('GET', '/catalog?recipeSet=v1', f.users[M]);
+        expect(cat.text).toContain('987.6543');
+        // QUOTING_CATALOG_MANAGE nu se schimba: alegerile din catalog raman refuzate
+        const denied = await http('GET', '/catalog/supplier', f.users[M]);
+        expect(denied.status).toBe(403);
+        expect(denied.json).toMatchObject({ error: { details: { permission: 'QUOTING_CATALOG_MANAGE' } } });
+        expect((await http('GET', '/rules', f.users[M])).status).toBe(200);
+      } finally {
+        await prisma.company.update({ where: { id: f.companyId }, data: { quotingManagedSeeCosts: false } });
+      }
+      const again = await http('POST', `/projects/${projectId}/calculate`, f.users[M], {});
+      expect(costKeys(again.json)).toEqual([]);
+      for (const c of CANARIES) expect(again.text.includes(c)).toBe(false);
+      expect((await http('GET', `/projects/${projectId}/engine`, f.users[M])).status).toBe(403);
+      expect((await http('GET', '/access', f.users[M])).json).toMatchObject({ permissions: { viewCosts: false }, settings: { managedSeeCosts: false } });
+    });
+
+    it('D-OR-26 pornita in timpul editarii: ciorna ascunsa a angajatului (extra fara pret, montaj fara oameni × ore) se salveaza si se calculeaza cu campurile stocate', async () => {
+      const own = ctx(f, 'OWNER');
+      const base = (await projects.get(own, projectId)) as unknown as { draft: Record<string, unknown>; draftRevision: number };
+      const p = (await projects.create(own, f.users.OWNER, { title: 'D-OR-26 tranzitie', recipeSet: 'v1', draft: base.draft as never })) as unknown as { id: string };
+      const full = {
+        ...base.draft,
+        extra: [{ nume: 'Transport special', cant: 1, pret: 321.5 }],
+        ajustari: { ...((base.draft.ajustari as object) ?? {}), montaj: { method: 'HOURS', people: 2, hours: 6 }, montajActiv: false },
+      };
+      const r0 = (await projects.get(own, p.id)) as unknown as { draftRevision: number };
+      await projects.update(own, p.id, String(r0.draftRevision), { draft: full });
+      const managedOff = { ...ctx(f, M), permissionSettings: { managedSeeQuotingCosts: false } } as CompanyContext;
+      const seen = (await projects.get(managedOff, p.id)) as unknown as { draft: { extra: Record<string, unknown>[]; ajustari: { montaj: Record<string, unknown> } }; draftRevision: number };
+      expect(seen.draft.extra[0]).not.toHaveProperty('pret');
+      expect(seen.draft.ajustari.montaj).not.toHaveProperty('people');
+      // setarea porneste; angajatul trimite ciorna din fila lui (cea ascunsa), cu o editare
+      const managedOn = { ...ctx(f, M), permissionSettings: { managedSeeQuotingCosts: true } } as CompanyContext;
+      const edited = { ...seen.draft, materiale: { ...((seen.draft as Record<string, unknown>).materiale as object) } };
+      const calc = (await projects.calculate(managedOn, p.id, { draft: edited })) as unknown as { totals: { montaj: number; final: number } };
+      const ownCalc = (await projects.calculate(own, p.id, {})) as unknown as { totals: { montaj: number; final: number } };
+      expect([calc.totals.montaj, calc.totals.final]).toEqual([ownCalc.totals.montaj, ownCalc.totals.final]);
+      await projects.update(managedOn, p.id, String(seen.draftRevision), { draft: edited });
+      const after = (await projects.get(own, p.id)) as unknown as { draft: { extra: Record<string, unknown>[]; ajustari: { montaj: Record<string, unknown> } } };
+      expect(after.draft.extra).toEqual([{ nume: 'Transport special', cant: 1, pret: 321.5 }]);
+      expect(after.draft.ajustari.montaj).toMatchObject({ method: 'HOURS', people: 2, hours: 6 });
+      // cine trimite ciorna intreaga isi schimba liniile extra si montajul, ca inainte
+      const r2 = (await projects.get(own, p.id)) as unknown as { draftRevision: number };
+      await projects.update(managedOn, p.id, String(r2.draftRevision), { draft: { ...full, extra: [{ nume: 'Transport special', cant: 2, pret: 300 }] } });
+      expect(((await projects.get(own, p.id)) as unknown as { draft: { extra: unknown[] } }).draft.extra).toEqual([{ nume: 'Transport special', cant: 2, pret: 300 }]);
     });
 
     it('/access: angajatul supravegheat nu vede costurile; proprietarul da; modul FULL', async () => {

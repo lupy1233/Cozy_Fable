@@ -14,10 +14,11 @@ import type Redis from 'ioredis';
 import { REDIS_CLIENT } from '../../infra/redis/redis.module';
 import { safeErrorSummary } from '../../common/logging/safe-error';
 import {
-  COMPANY_ROLE_PERMISSIONS,
+  COMPANY_PERMISSIONS,
   ERROR_CODES,
   SETTING_COMPANY_LOCATION_CHANGES_PER_DAY,
   can,
+  canInCompany,
   type CompanyPermission,
   SETTING_COMPANY_LOCATIONS_MAX,
   sortDashboardActions,
@@ -64,6 +65,7 @@ import type {
   RejectCompanyDto,
   UpdateCompanyDto,
   UpdateOfferPermissionsDto,
+  UpdateQuotingSettingsDto,
 } from './dto/company.dto';
 
 // h1 (revizuire M1): cel mult atatea geocodari esuate pe firma intr-o ora, apoi refuz fara
@@ -494,7 +496,9 @@ export class CompaniesService {
       suspendedUntil: company.suspendedUntil?.toISOString() ?? null,
       createdAt: company.createdAt.toISOString(),
       myRole,
-      permissions: [...COMPANY_ROLE_PERMISSIONS[myRole]],
+      // OR-4 2b (D-OR-26): dupa setarile firmei (acelasi loc ca garzile: canInCompany)
+      permissions: COMPANY_PERMISSIONS.filter((p) => canInCompany(myRole, p, { managedSeeQuotingCosts: company.quotingManagedSeeCosts })),
+      quotingManagedSeeCosts: company.quotingManagedSeeCosts,
       members: company.members.map((m) => ({
         id: m.id,
         userId: m.userId,
@@ -950,6 +954,16 @@ export class CompaniesService {
     });
     // fara fisiere orfane: poza lucrarii sterse dispare si din storage
     if (this.portfolioImages) await this.portfolioImages.deleteObjects(removedKeys);
+    return this.getMyCompany(userId);
+  }
+
+  // --- OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” — doar OWNER si MANAGER (PO 2026-12-12) ---
+  async updateQuotingSettings(userId: string, dto: UpdateQuotingSettingsDto): Promise<CompanyDto> {
+    const member = await this.requireManager(userId, 'QUOTING_CATALOG_MANAGE');
+    await this.prisma.company.update({
+      where: { id: member.companyId },
+      data: { quotingManagedSeeCosts: dto.managedSeeCosts },
+    });
     return this.getMyCompany(userId);
   }
 

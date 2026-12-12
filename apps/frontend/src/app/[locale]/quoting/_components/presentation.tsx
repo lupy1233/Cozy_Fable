@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { forwardRef, useEffect, useMemo, useRef } from 'react';
 import type { QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
+import { useDocumentHeader } from '@/hooks/use-quoting-documents';
 import { presentationModel } from '@/lib/quoting/presentation';
 import type { WorkspaceCabinetView, WorkspaceTotals } from '@/lib/quoting/types';
 import { cn } from '@/lib/utils';
@@ -62,6 +63,9 @@ export function PresentationView({
   const typeName = useCabinetTypeName();
   const roomName = useRoomName();
   const model = useMemo(() => presentationModel(draft, views, totals), [draft, views, totals]);
+  // OR-4 2b: antetul firmei, din aceleasi date ca oferta PDF (numele firmei si regulile documentului)
+  const header = useDocumentHeader().data;
+  const contact = header ? [header.phone, header.email, header.address].filter(Boolean).join(' · ') : '';
   const exitRef = useRef<HTMLButtonElement>(null);
   // intrarea muta focusul pe iesire: tastatura nu ramane pe un buton ascuns al spatiului de lucru
   useEffect(() => exitRef.current?.focus(), []);
@@ -81,6 +85,13 @@ export function PresentationView({
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-6">
         <header className="flex items-start justify-between gap-4 border-b border-border pb-4">
           <div className="min-w-0">
+            {header?.companyName && (
+              <div className="mb-2" data-testid="presentation-company">
+                <p className="font-serif text-lg leading-tight text-walnut">{header.companyName}</p>
+                {header.slogan && <p className="text-meta text-muted-foreground">{header.slogan}</p>}
+                {contact && <p className="text-meta text-muted-foreground">{contact}</p>}
+              </div>
+            )}
             <h1 className="font-serif text-2xl leading-tight" data-testid="presentation-title">
               {title}
             </h1>

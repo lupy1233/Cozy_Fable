@@ -1,14 +1,13 @@
 import { Controller, Get, Param, ParseUUIDPipe, UseGuards, UseInterceptors } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ENGINE_VERSION } from '@marketplace/pricing';
-import { can } from '@marketplace/shared';
 import { UserRole } from '@prisma/client';
 import { CompanyApprovedGuard } from '../../common/guards/company-approved.guard';
 import { CompanyPermissionGuard, RequireCompanyPermission } from '../../common/guards/company-permission.guard';
 import { NoStoreInterceptor } from '../../common/http/no-store.interceptor';
 import { UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.guard';
 import { CurrentCompany } from '../../common/company-context/current-company.decorator';
-import type { CompanyContext } from '../../common/company-context/company-context';
+import { companyCan, type CompanyContext } from '../../common/company-context/company-context';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { QuotingAccess, QuotingAccessGuard } from './quoting-access.guard';
@@ -47,10 +46,13 @@ export class QuotingWorkspaceController {
       mode: a.mode,
       readOnlyReason: a.readOnlyReason ?? null,
       lastExpired: a.lastExpired,
+      // OR-4 2b (D-OR-26): dupa setarile firmei, din acelasi loc ca garzile (companyCan). Interfata urmeaza acest raspuns:
+      // cand viewCosts trece pe false, uita datele motorului si trece pe calculul de pe server.
       permissions: {
-        viewCosts: can(ctx.memberRole, 'QUOTING_COSTS_VIEW'),
-        manageCatalog: can(ctx.memberRole, 'QUOTING_CATALOG_MANAGE'),
+        viewCosts: companyCan(ctx, 'QUOTING_COSTS_VIEW'),
+        manageCatalog: companyCan(ctx, 'QUOTING_CATALOG_MANAGE'),
       },
+      settings: { managedSeeCosts: ctx.permissionSettings?.managedSeeQuotingCosts === true },
       engineVersion: ENGINE_VERSION,
       today: bucharestToday(),
     };

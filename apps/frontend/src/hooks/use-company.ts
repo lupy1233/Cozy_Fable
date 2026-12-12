@@ -12,6 +12,7 @@ import type {
   CompanyOnboardingInput,
   CompanyProfileUpdateInput,
   OfferFieldPermissionsUpdateInput,
+  QuotingSettingsUpdateInput,
   AttachmentDto,
   PresignUploadResultDto,
 } from '@marketplace/shared';
@@ -204,6 +205,19 @@ export function useUpdateOfferPermissions() {
       body: JSON.stringify(input),
     }),
   );
+}
+
+// OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” — dupa salvare, Ofertare isi reciteste permisiunile
+export function useUpdateQuotingSettings() {
+  const qc = useQueryClient();
+  const m = useCompanyMutation((input: QuotingSettingsUpdateInput) =>
+    api<CompanyDto>('/companies/me/quoting-settings', { method: 'PUT', body: JSON.stringify(input) }),
+  );
+  return {
+    ...m,
+    mutate: (input: QuotingSettingsUpdateInput) =>
+      m.mutate(input, { onSuccess: () => void qc.invalidateQueries({ queryKey: ['quoting'] }) }),
+  };
 }
 
 // --- Admin ---

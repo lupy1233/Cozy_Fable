@@ -40,3 +40,22 @@ export function can(role: CompanyMemberRole | null | undefined, permission: Comp
   if (!role) return false;
   return COMPANY_ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
 }
+
+// OR-4 2b (D-OR-26, PO 2026-12-12): setarile firmei care schimba matricea de mai sus.
+// - managedSeeQuotingCosts: „angajatii obisnuiti vad costurile” (implicit pornita). Pornita, EMPLOYEE_MANAGED primeste si
+//   QUOTING_COSTS_VIEW; oprita sau necunoscuta (context construit fara setari), ramane regula D-OR-7.
+// Nicio alta permisiune nu se schimba: catalogul, regulile si procentele raman la OWNER si MANAGER (QUOTING_CATALOG_MANAGE).
+export interface CompanyPermissionSettings {
+  managedSeeQuotingCosts?: boolean;
+}
+
+// Singurul loc care hotaraste o permisiune in firma tinand cont de setarile ei. Garzile, serviciile si /quoting/access
+// il folosesc pe acesta, nu `can` direct, pentru QUOTING_COSTS_VIEW.
+export function canInCompany(
+  role: CompanyMemberRole | null | undefined,
+  permission: CompanyPermission,
+  settings?: CompanyPermissionSettings | null,
+): boolean {
+  if (can(role, permission)) return true;
+  return permission === 'QUOTING_COSTS_VIEW' && role === 'EMPLOYEE_MANAGED' && settings?.managedSeeQuotingCosts === true;
+}

@@ -840,6 +840,12 @@
     "unsavedChanges": "Unsaved changes",
     "discardChanges": "Discard",
     "permissionsSaved": "Saved.",
+    "quotingCostsTitle": "Quoting: cost prices",
+    "quotingCostsLabel": "Regular employees see costs",
+    "quotingCostsHintOn": "On: employees with the limited role see cost prices, markups and labour in lei, but cannot change the catalogue, the rules or the percentages.",
+    "quotingCostsHintOff": "Off: employees with the limited role see only sale prices and working hours.",
+    "quotingCostsOnlyManagers": "Only the owner and the manager can change this setting.",
+    "quotingCostsSaved": "The setting has been saved.",
     "roleValue": {
       "OWNER": "Owner",
       "MANAGER": "Manager",
@@ -9181,7 +9187,9 @@
       "INTERNAL_ERROR": "A server error occurred. Please try again.",
       "NOT_FOUND": "We could not find what you asked for.",
       "FORBIDDEN": "You do not have permission for this action.",
-      "UNAUTHORIZED": "Your session has expired. Please sign in again."
+      "UNAUTHORIZED": "Your session has expired. Please sign in again.",
+      "QUOTING_PROJECT_FILES_LIMIT": "The project already has 50 files. Regenerating an existing document works; a new one needs a file to be removed first.",
+      "DOCUMENT_RENDER_FAILED": "The PDF document could not be generated right now. Try again in a few minutes."
     },
     "errors": {
       "network": "No connection to the server. Check your internet connection.",
@@ -9224,6 +9232,39 @@
     },
     "logout": {
       "unsaved": "{projects, plural, one {A quoting project has} other {# quoting projects have}} unsaved changes ({cabinets, plural, =0 {project adjustments} one {# cabinet} other {# cabinets}}). If you log out now, they are lost. Log out anyway?"
+    },
+    "documents": {
+      "open": "Documents",
+      "openHint": "Frozen versions and documents: quote PDF, cut list, cutting plan, labels, supplier needs",
+      "title": "Versions and documents",
+      "description": "Documents are generated from a frozen version, so they carry exactly its price. The current draft has no documents until you freeze it.",
+      "freeze": "Freeze version",
+      "freezeHint": "Save the current price as a new version (from the saved draft)",
+      "freezeUnsaved": "Wait for the draft to be saved before freezing.",
+      "freezeReadOnly": "Read-only: no new versions, but documents can still be generated from existing versions.",
+      "frozen": "Version {n} was frozen.",
+      "noVersions": "No frozen version yet.",
+      "version": "Version {n}",
+      "versionMeta": "{date} · total {total}",
+      "generate": "Generate",
+      "generated": "The document was generated.",
+      "replaced": "The document was regenerated (it replaced the old one).",
+      "listTitle": "Generated documents",
+      "empty": "No document generated yet.",
+      "used": "{used} of {limit} project files",
+      "download": "Download",
+      "delete": "Delete",
+      "deleted": "The document was deleted.",
+      "deleteConfirm": "Delete the document “{name}”? This frees up a place for another file.",
+      "failed": "It did not work: {reason}",
+      "kinds": {
+        "offer_pdf": "Quote PDF (for the client)",
+        "cut_list_csv": "Cut list (CSV)",
+        "cutting_plan_pdf": "Cutting plan (PDF)",
+        "labels_pdf": "Labels (PDF)",
+        "supplier_needs_csv": "Supplier needs (CSV, quantities and codes)",
+        "supplier_needs_priced_csv": "Supplier needs with purchase prices (CSV)"
+      }
     }
   }
 }

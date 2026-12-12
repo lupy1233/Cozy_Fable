@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COMPANY_PERMISSIONS, COMPANY_ROLE_PERMISSIONS, can } from './company-permissions';
+import { COMPANY_PERMISSIONS, COMPANY_ROLE_PERMISSIONS, can, canInCompany } from './company-permissions';
 import { COMPANY_MEMBER_ROLES } from './enums';
 
 // Matricea e o copie a verificarilor din backend — orice schimbare aici e o schimbare de permisiuni.
@@ -40,6 +40,26 @@ describe('company permissions (E-admin-platform-58)', () => {
     expect(can('EMPLOYEE_TRUSTED', 'QUOTING_COSTS_VIEW')).toBe(true);
     expect(can('EMPLOYEE_MANAGED', 'QUOTING_COSTS_VIEW')).toBe(false);
     expect(can('EMPLOYEE_TRUSTED', 'QUOTING_CATALOG_MANAGE')).toBe(false);
+  });
+
+  // OR-4 2b (D-OR-26): setarea firmei „angajatii obisnuiti vad costurile” schimba doar QUOTING_COSTS_VIEW pentru EMPLOYEE_MANAGED
+  it('canInCompany: the setting grants QUOTING_COSTS_VIEW to EMPLOYEE_MANAGED only, nothing else', () => {
+    const on = { managedSeeQuotingCosts: true };
+    const off = { managedSeeQuotingCosts: false };
+    expect(canInCompany('EMPLOYEE_MANAGED', 'QUOTING_COSTS_VIEW', on)).toBe(true);
+    expect(canInCompany('EMPLOYEE_MANAGED', 'QUOTING_COSTS_VIEW', off)).toBe(false);
+    // fara setari (context construit de mana): regula D-OR-7, adica fara costuri
+    expect(canInCompany('EMPLOYEE_MANAGED', 'QUOTING_COSTS_VIEW')).toBe(false);
+    expect(canInCompany('EMPLOYEE_MANAGED', 'QUOTING_COSTS_VIEW', null)).toBe(false);
+    for (const settings of [on, off, undefined]) {
+      for (const role of COMPANY_MEMBER_ROLES) {
+        for (const permission of COMPANY_PERMISSIONS) {
+          if (permission === 'QUOTING_COSTS_VIEW' && role === 'EMPLOYEE_MANAGED') continue;
+          expect(canInCompany(role, permission, settings)).toBe(can(role, permission));
+        }
+      }
+    }
+    expect(canInCompany(null, 'QUOTING_COSTS_VIEW', on)).toBe(false);
   });
 
   it('no role → no permission', () => {

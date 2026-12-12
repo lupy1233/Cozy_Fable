@@ -9,7 +9,9 @@ export interface QuotingAccessDto {
   mode: QuotingAccessMode;
   readOnlyReason: QuotingReadOnlyReason | null;
   lastExpired: { planCode?: string; expiresAt?: string } | null;
+  // OR-4 2b (D-OR-26): viewCosts tine cont de setarea firmei „angajatii obisnuiti vad costurile”
   permissions: { viewCosts: boolean; manageCatalog: boolean };
+  settings?: { managedSeeCosts: boolean };
   engineVersion: string;
   today: string;
   // amprenta catalogului (ce citeste motorul); schimbata → datele motorului se reincarca. null fara unealta (NONE)

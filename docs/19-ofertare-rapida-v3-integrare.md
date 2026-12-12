@@ -421,6 +421,13 @@ Note:
 
 Nicio coloana nu se actualizeaza dupa scriere (eventual un trigger `BEFORE UPDATE`, ca la `audit_logs`).
 
+### 3.9.1 `quoting_documents`: documentele generate (OR-4 2b)
+- Un document = o versiune inghetata + un fel; fisierul e un atasament `QUOTING_PROJECT` (SAFE), cheia `quoting_project/{projectId}/{attachmentId}/{filename}`, dat doar prin adresa presemnata. Unic pe `(version_id, kind)`: regenerarea inlocuieste atasamentul (fisierul vechi se sterge dupa commit). Generarea si numararea locurilor (cel mult 50 de atasamente pe proiect, D-OR-28) se fac sub `FOR UPDATE` pe proiect si sub lacatul consultativ `QUOTING_PROJECT:{id}`. Azi documentele sunt singurele atasamente `QUOTING_PROJECT`; incarcarea schitelor si pozelor (OR-5) trebuie sa ia acelasi lacat si sa numere la fel.
+- Serviciul: `QuotingDocumentsService` (`modules/quoting/documents`); paginile HTML sunt functii pure (`quoting-documents.html.ts`), PDF-ul prin Chrome (`PdfBrowserHolder`, JavaScript oprit, A4), cu fontul Inter (OFL, latin + latin-ext) incorporat, deci ș, ț, ă, î, â apar la fel pe orice masina.
+- Ce se ia din versiune: sumele ofertei vin din `result` (totalul = `final_total`, nu se recalculeaza); lista de debitare, planul de taiere, etichetele si necesarul se recalculeaza din `data` + `price_snapshot`, in ziua versiunii (ora Bucurestiului), cu aceleasi functii ca motorul (`debitare.js` / `nesting.js` portate in `packages/pricing`, fara schimbari de pret).
+- Ce se ia la generare: numele firmei (din firma), sloganul, contactul, valabilitatea, procentul de avans si conditiile din sectiunea `document` a regulilor curente ale firmei (`price_snapshot` nu le contine); valabilitatea se numara de la ziua versiunii. Deci o oferta refacuta dupa schimbarea avansului are acelasi total, dar alt avans / rest de plata (abatere de la „aceleasi cifre”, voita: sectiunea document nu se ingheata). Conditiile pierd doar frazele despre avans, termenul de executie si valabilitatea ofertei (calculate pe document); randurile raman. Aceleasi date le primeste si modul de prezentare (`GET /quoting/document-header`).
+- Oferta PDF e pentru client: doar preturile de vanzare (fara cost, manopera, ore, avertizari). Necesarul pe furnizor are doua feluri: fara preturi (cantitati si coduri, pentru oricine) si cu preturi de achizitie (`with_costs`, doar `QUOTING_COSTS_VIEW`, D-OR-26). CSV-urile: UTF-8 cu BOM, separator `;`, CRLF; o celula care incepe cu `= + - @` primeste un apostrof (formula).
+
 ### 3.10 `quoting_project_sends`: legatura cu oferta trimisa
 | coloana | tip | note |
 |---|---|---|
@@ -507,8 +514,13 @@ Toate rutele `/quoting/*` au:
 | GET `/quoting/access` | modul uneltei pentru firma si membru (OR-4) | fara garda de acces (merge si fara `QUOTING_TOOL`); `QUOTING_USE`; `{mode: FULL / READ_ONLY / NONE, readOnlyReason, lastExpired, permissions {viewCosts, manageCatalog}, engineVersion, today, catalogStamp}` |
 | GET `/quoting/projects/:id/engine` | datele pentru calculul in browser (OR-4) | WRITE (refuzata in modul doar citire); `QUOTING_COSTS_VIEW`; `{engineVersion, today, recipeSet, catalogStamp, snapshot, catalogWarnings}` |
 | POST `/quoting/projects/:id/versions` | ingheata o versiune | `Idempotency-Key` |
-| GET `/quoting/projects/:id/versions/:versionId` | versiunea inghetata | |
-| POST `/quoting/projects/:id/versions/:versionId/documents` | genereaza documentele: `offer_pdf`, `cut_list_csv`, `cutting_plan`, `labels`, `supplier_needs` | raspunde cu adrese presemnate (3.4) |
+| GET `/quoting/projects/:id/versions` | versiunile proiectului, cea mai noua prima | READ |
+| GET `/quoting/projects/:id/versions/:versionNo` | versiunea inghetata | READ |
+| POST `/quoting/projects/:id/versions/:versionNo/documents` | genereaza un document `{kind}` din versiunea inghetata (OR-4 2b): `offer_pdf`, `cut_list_csv`, `cutting_plan_pdf`, `labels_pdf`, `supplier_needs_csv`, `supplier_needs_priced_csv` | READ (merge si in doar citire, D-OR-27); `QUOTING_USE`; `supplier_needs_priced_csv` cere `QUOTING_COSTS_VIEW` (403). Regenerarea aceluiasi fel pe aceeasi versiune il inlocuieste (`replaced: true`); un fel nou peste 50 de fisiere pe proiect → 409 `QUOTING_PROJECT_FILES_LIMIT` (D-OR-28). Raspunde cu documentul si o adresa presemnata (5 min). 10 pe minut pe membru |
+| GET `/quoting/projects/:id/documents` | documentele proiectului `{items, used, limit}` | READ; necesarul cu preturi lipseste din lista pentru cine nu vede costurile; `used` numara toate atasamentele proiectului |
+| GET `/quoting/projects/:id/documents/:documentId/download` | adresa presemnata a documentului | READ; necesarul cu preturi → 404 pentru cine nu vede costurile |
+| DELETE `/quoting/projects/:id/documents/:documentId` | sterge documentul (atasamentul si fisierul), elibereaza locul | WRITE (refuzata in doar citire) |
+| GET `/quoting/document-header` | antetul firmei pentru documente si modul de prezentare `{companyName, slogan, phone, email, address, validityDays}` | READ; orice membru |
 | POST `/quoting/projects/from-request` | import din cerere `{claimSlotId}` | §6; `Idempotency-Key` |
 | GET `/quoting/projects/:id/send-options` | ce cale de trimitere e posibila: create / revise / reoffer / extra / niciuna | §7 |
 | POST `/quoting/projects/:id/versions/:versionId/send` | trimite ca oferta | `Idempotency-Key`; §7 |
@@ -532,7 +544,7 @@ Migrarea nu are ruta HTTP: e un script rulat de operator (§8).
 #### Spatiul de lucru pe server (OR-4)
 - `GET /quoting/access`: interfata il cere prima, apoi la 60 s si la revenirea in fereastra. La `NONE` arata ce include planul, nu un 403 gol. Un cont care nu mai e membru al unei firme primeste 404 (`CompanyApprovedGuard`): interfata arata „Contul nu mai face parte dintr-o firmă”, fara „Reîncearcă”.
 - `GET /quoting/projects/:id/engine`: doar cine vede costurile; datele stau doar in memoria paginii (fara persistare; cheia interogarii are utilizatorul; la deconectare se sterg).
-- **Fara cache HTTP:** toate raspunsurile celor doua controlere `/quoting` (`QuotingController`, `QuotingWorkspaceController`) poarta `Cache-Control: no-store` si `Pragma: no-cache` (`common/http/no-store.interceptor.ts`), si erorile din servicii. Exceptie: refuzurile din garzi (autentificare, rol, acces) se dau inainte de interceptor si nu poarta antetul; nu contin date.
+- **Fara cache HTTP:** toate raspunsurile celor trei controlere `/quoting` (`QuotingController`, `QuotingWorkspaceController`, `QuotingDocumentsController`) poarta `Cache-Control: no-store` si `Pragma: no-cache` (`common/http/no-store.interceptor.ts`), si erorile din servicii. Exceptie: refuzurile din garzi (autentificare, rol, acces) se dau inainte de interceptor si nu poarta antetul; nu contin date.
 - **Amprenta catalogului (`catalogStamp`):** md5 peste numarul si ultima modificare a selectiilor din catalogul firmei, a articolelor furnizorilor selectate, a articolelor proprii, a rolurilor implicite, a retetelor (ale firmei si ale platformei), a regulilor de pret si a cursului EUR. Se schimba la orice modificare de pret sau de reguli si la o stergere; interfata reincarca datele motorului cand amprenta din `/access` difera de cea din `/engine`.
 - `POST /quoting/projects/:id/calculate`, pentru cine nu vede costurile, intoarce in plus:
   - `cabinets[]`, cate unul pe corp: zona (ca motorul: `superior` → sus, tip mai inalt de 1500 mm → coloane, front / panou → panouri, altfel jos), carcasa si frontul `{id, name, kind PAL / MDF / GLASS}`, `layout` (inaltimea = a carcasei, plus soclul separat), avertizarile proprii corpului, fara sume, „ce intra” (piesele cu dimensiuni si canturi; feroneria / consumabilele cu nume, cod, rol, cantitate, unitate) si `workHours` (orele de manopera, modelul A, D-OR-18);
@@ -556,6 +568,8 @@ Rutele chemate des de spatiul de lucru au limita pe **membru** (cheia = utilizat
 | `GET /quoting/access` | 30 | o citire pe minut pe fila, plus la revenirea in fereastra |
 | `GET /quoting/projects/:id` | 30 | la deschidere, la revenirea in fereastra, dupa un conflict |
 | `GET /quoting/projects/:id/engine` | 20 | la schimbarea amprentei sau a zilei, la revenirea in fereastra, la 10 minute |
+| `POST /quoting/projects/:id/versions/:versionNo/documents` | 10 | la cerere (generarea unui document) |
+| `GET` lista documentelor, descarcarea, `DELETE`, `GET /quoting/document-header` | 30 (ca citirea proiectului) | la deschiderea dialogului, la cerere |
 
 - Garda globala (inainte de autentificare, fara membru) numara pe IP doar ca plafon de siguranta: cu IP-ul din antetul de incredere (`TRUSTED_CLIENT_IP_HEADER`) plafonul e limita × 20 (un birou cu ~20 de membri in spatele aceluiasi IP, fiecare la limita lui, trece); fara antet, IP-ul proxy-ului e al tuturor vizitatorilor, deci plafonul e limita × 100 (doar impotriva unui val de cereri).
 - Test: 8 membri ai aceleiasi firme, acelasi IP, fiecare la bugetul interfetei intr-un minut (15 calcule, 40 de salvari, citirile periodice) → niciun 429; al 21-lea calcul al aceluiasi membru → 429 cu `Retry-After` (`quoting-workspace.integration.spec.ts`).
@@ -629,7 +643,7 @@ Portat din codul aplicatiei vechi (`rapid.js`, `app.js`), pe ciorna v3. Fiecare 
   - Runda 1: optiunile camerei sablonului (cornisa, bandoul LED, blatul pe placa intreaga) se vad pe randul meniului, inainte de adaugare; Comutatoarele optiunilor unei camere vin cu pagina sabloanelor (livrabilul 5).
   - **Camerele golite (runda 2, `r1-remove-prunes-any-emptied-room`).** O camera iese singura din ciorna doar cand a creat-o un sablon sau o estimare pe metru si a ramas exact cum a pus-o acolo, iar ultimul ei corp pleaca: sters (din panou sau in bloc) sau mutat in alta camera (selectul „Cameră” din panou, sau o editare in bloc a camerei). O singura functie face asta pe toate drumurile (`pruneEmptiedRooms` in `workspace-model.ts`).
     - Semnul: `applyTemplate` pune pe camera campul `origine` = `{ sursa: 'sablon' | 'estimare', nume?, optiuni }`, cu numele si optiunile simple (da/nu, numere, texte) pe care le-a pus. Schema ciornei pastreaza campul (camera e `passthrough`), serverul il salveaza si il intoarce neschimbat, si pentru angajat (test de integrare).
-    - „Neschimbata”: acelasi nume, aceleasi optiuni simple, fara `zoneMaterials` / `roleOverrides` / `frontMaterials`. Listele de corpuri ale cornisei si LED-ului nu conteaza (se golesc singure cand corpurile pleaca). In 2a nicio parte a interfetei nu schimba o camera; regula verifica totusi, pentru clientii API si pentru pagina din livrabilul 5.
+    - „Neschimbata”: acelasi nume, aceleasi optiuni simple, fara `zoneMaterials` / `roleOverrides` / `frontMaterials`. Listele de corpuri ale cornisei si LED-ului nu conteaza: tin id-uri de corpuri, nu optiuni alese de om (ele nu se golesc cand corpurile pleaca si nu primesc corpurile suspendate noi; vezi „Probleme cunoscute dupa OR-4, bucata 2a”, 2). In 2a nicio parte a interfetei nu schimba o camera; regula verifica totusi, pentru clientii API si pentru pagina din livrabilul 5.
     - Ramane, si goala, orice alta camera: cu nume sau setari puse de om, importata dintr-o oferta veche (fara semn), creata odata cu primul ei corp (fara nume si fara optiuni) sau schimbata dupa sablon. Camerele deja goale nu se ating.
     - O camera goala pastrata nu apare in prezentare (acolo sunt doar camerele cu corpuri) si ramane in selectul „Cameră” din panou (fila „Avansat”). Daca are cornisa sau bandoul LED bifate, motorul lasa la proiect avertizarea „Cornișa e bifată, dar camera nu are corpuri superioare…” pana cand primeste un corp suspendat; in 2a interfata nu are un buton care scoate o camera.
   - **Camera corpului nou (runda 2).** Un corp cu tip de camera (de ex. orice „buc_*”) nu intra niciodata intr-o camera de alt tip: intra in camera corpului deschis cand aceasta il primeste (acelasi tip sau un tip din afara listei, de ex. „general” dintr-un sablon), altfel in prima camera a tipului lui, altfel intr-o camera noua a tipului, fara nume. Prima camera a proiectului ramane doar pentru corpurile fara tip de camera (panouri, corpuri personalizate). Cu toate cele 50 de camere ocupate si fara camera a tipului, „Adaugă” e oprit (cu motivul in titlu), iar seria spune „Proiectul are deja 50 de camere, cât se poate salva.”, ca sablonul si estimarea.
@@ -1498,7 +1512,7 @@ Gasite la revizia independenta a rundei 2 de reparatii a bucatii 2a (2026-12-12)
 1. **Corpul nou ocoleste camera „general”** (`r2-typed-add-skips-general-room`, din runda 2).
    - Scenariu: o oferta veche importata are doar camera implicita a aplicatiei vechi, `{ tip: 'general', nume: 'General' }` (importul copiaza camerele neschimbate). Fara un corp deschis in ea, „Adaugă” sau o serie de bucatarie face o camera noua `bucatarie`, fara nume, in loc sa foloseasca „General”. Inainte de runda 2 corpul intra in prima camera.
    - Reparatia propusa: in `roomForNewCabinet` (`workspace-model.ts`), cand nu exista nicio camera a tipului, prima camera cu tip din afara listei (aceeasi regula ca `roomAccepts`), inainte de a crea una noua; test pe o ciorna importata cu doar „General”.
-2. **Listele de corpuri ale cornisei si LED-ului nu se golesc singure** (`r2-docs19-kept-room-member-list-claims`, documente).
+2. **Listele de corpuri ale cornisei si LED-ului nu se golesc singure** (`r2-docs19-kept-room-member-list-claims`, documente). Textele (aici, in `workspace-model.ts` si in `series-templates.test.ts`) au fost corectate in OR-4 2b; comportamentul a ramas acelasi.
    - Mai sus (sabloanele, „Camerele golite (runda 2)”) si comentariile din `workspace-model.ts` (`disposableRoom`) si `series-templates.test.ts` spun ca listele `cornisaMembri` / `ledMembri` „se golesc singure cand corpurile pleaca”. Nu e asa: id-urile corpurilor sterse raman in liste, iar corpurile suspendate noi nu se adauga. O cornisa limitata la o lista acopera in continuare doar corpurile din lista.
    - Pentru o camera pastrata cu lista, avertizarea „Cornișa e bifată, dar camera nu are corpuri superioare…” dispare doar cand revine un corp suspendat din lista sau cand lista e scoasa, nu la orice corp suspendat nou.
    - Regula de stergere a camerelor nu e atinsa (o camera stearsa nu mai are corpuri). De corectat textele; o curatare a listelor la stergerea corpurilor ar fi o schimbare de comportament separata.
@@ -1511,6 +1525,17 @@ Gasite la revizia independenta a rundei 2 de reparatii a bucatii 2a (2026-12-12)
 5. **Amanate cu motiv de rundele 1–2** (raportul rundei 1, §2):
    - butoanele pentru optiunile unei camere si scoaterea unei camere goale din interfata vin cu pagina sabloanelor / camerelor (livrabilul 5, bucata 2c); pana atunci o camera goala pastrata ramane in ciorna;
    - desenul imediat al unui corp nou din corpul sursa acopera doar copia (Dublează, Ctrl+Enter); corpurile puse de serie, sablon sau estimare asteapta pretul, ca orice corp nou.
+
+### Probleme cunoscute dupa OR-4 2b
+
+Gasite de revizia independenta a bucatii 2b si lasate deliberat (toate mici; cele medii au fost reparate: salvarea ciornei ascunse cand D-OR-26 porneste in timpul editarii, conditiile ofertei, eticheta interna „(de verificat)” pe oferta, recitirea accesului la refuzul QUOTING_COSTS_VIEW).
+
+1. **Necesarul CSV si cantul fara articol**: cand rolul de cant nu are articol ales, linia de cant lipseste din necesar fara avertizare (`cut-list.js` ~191).
+2. **Feroneria pe lungimi diferite** (de ex. sine de 450 si 500 mm cu acelasi articol) nu se deosebeste in CSV-ul de comanda: coloana de lungime lipseste.
+3. **Necesarul „cu preturi”** are pret doar la feronerie si accesorii; placile, MDF-ul, cantul si blaturile au cantitati fara pret unitar (pretul lor e pe metru patrat / liniar in fotografia de pret, nu pe bucata).
+4. **Dialogul documentelor**: eroarea la citirea versiunilor sau a listei nu se afiseaza (contorul arata „0 din 50”); „Descarcă” nu se dezactiveaza in timpul cererii (doua clicuri rapide → doua file); fila goala deschisa la generare ramane in fata cat se randeaza PDF-ul; alegerea versiunii foloseste `role=radio` fara navigare cu sagetile, iar „Descarcă” / „Șterge” au aceeasi eticheta pe fiecare rand.
+5. **Antetul din prezentare** se reciteste la 5 minute: dupa schimbarea numelui firmei, o fila deschisa arata numele vechi pana atunci.
+6. **Avansul si conditiile** vin din regulile curente la generare (vezi §3.9.1): un document refacut dupa schimbarea avansului are alt avans / rest de plata, cu acelasi total. Daca PO vrea avansul inghetat, intra in fotografia de pret (DECIZIE NECESARA, nu blocanta).
 
 ---
 

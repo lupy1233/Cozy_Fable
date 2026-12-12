@@ -286,6 +286,25 @@ export function cutListV2(offer: Offer, catalog: Catalog, options: PricingOption
   return debitareV2.listaDebitare(offer, catalog, withResolved(catalog, options));
 }
 
+/* OR-4 2b — documentele (QuotingDocumentsService): aceleasi functii ca in aplicatia veche, fara DOM */
+export type CutListV2 = ReturnType<typeof cutListV2>;
+/** CSV-ul listei de debitare (separator „;”, BOM, zecimale cu virgula, formulele neutralizate). */
+export function cutListCsv(list: CutListV2): string {
+  return debitareV2.csvDebitare(list);
+}
+/** O eticheta pe bucata (corp, reper, dimensiuni finite / brute, material, muchii). */
+export function cutLabels(list: CutListV2): ReturnType<typeof debitareV2.etichete> {
+  return debitareV2.etichete(list);
+}
+/** Desenul SVG al unei placi din nesting (planul de taiere). */
+export function sheetSvg(sheet: unknown, options: { latimePx?: number } = {}): string {
+  return nestingLegacy.svgPlaca(sheet as never, options as never);
+}
+/** Necesarul pe furnizor ca CSV de comanda; preturile de achizitie doar cu `withPrices` (D-OR-26). */
+export function supplierNeedsCsv(needs: ReturnType<typeof supplyNeedsV2>, options: { withPrices: boolean }): string {
+  return debitareV2.csvNecesar(needs, { cuPreturi: options.withPrices });
+}
+
 /** Limita de piese la nesting pe un calcul; peste ea cutListV2 arunca PricingInputError('TOO_MANY_PIECES'). */
 export const MAX_NESTED_PIECES: number = debitareV2.MAX_NESTED_PIECES;
 

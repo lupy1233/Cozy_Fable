@@ -51,9 +51,9 @@ const url = testDatabaseUrl();
     users.push(u.id);
     return u.id;
   }
-  async function firm() {
+  async function firm(managedSeeCosts = false) {
     const c = await prisma.company.create({
-      data: { name: `OR-3 ${tag}`, cui: randomUUID(), regComNumber: 'test', addressText: 'test', county: 'test', city: 'test', lat: 44.4, lng: 26.1, status: 'APPROVED' },
+      data: { name: `OR-3 ${tag}`, cui: randomUUID(), regComNumber: 'test', addressText: 'test', county: 'test', city: 'test', lat: 44.4, lng: 26.1, status: 'APPROVED', quotingManagedSeeCosts: managedSeeCosts },
     });
     companies.push(c.id);
     const ids: Record<CompanyMemberRole, string> = { OWNER: '', MANAGER: '', EMPLOYEE_TRUSTED: '', EMPLOYEE_MANAGED: '' };

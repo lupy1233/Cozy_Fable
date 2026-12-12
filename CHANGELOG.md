@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-4, punctul 2, felia 2b: costurile dupa setarea firmei + documentele — 2026-12-13
+- **Obiectiv**: deciziile PO din 2026-12-12 in `docs/07`; D-OR-26 (setarea firmei „angajatii obisnuiti vad costurile”); livrabilul 4 din `docs/20` OR-4 (documentele), cu D-OR-27 si D-OR-28; antetul firmei in modul de prezentare; textele gresite din 2a despre listele cornisei / LED-ului.
+- **Pe scurt, pentru un om netehnic**:
+  - In pagina firmei, proprietarul sau managerul alege daca angajatii obisnuiti vad costurile (pornit implicit, ca pana acum pentru firmele existente). Oprit, angajatul obisnuit nu vede preturi de cost nicaieri, nici in documente.
+  - Butonul „Documente” din proiect: ingheti pretul de acum ca versiune, apoi generezi din ea oferta PDF pentru client (cu antetul firmei si valabilitatea), lista de debitare, planul de taiere, etichetele si necesarul pe furnizor (cu coduri; varianta cu preturi de achizitie doar pentru cine vede costurile). Fisierele se descarca printr-un link temporar.
+  - Cu abonamentul expirat se pot descarca documentele si genera altele din versiunile inghetate, dar nu se sterg si nu se ingheata versiuni noi.
+  - Un proiect tine cel mult 50 de fisiere; refacerea unui document il inlocuieste pe cel vechi; la 50 apare un mesaj clar.
+  - Diacriticele (ș, ț, ă, î, â) apar corect in PDF pe orice calculator: fontul e inclus in fisier.
+  - Modul de prezentare arata numele firmei, sloganul si contactul.
+- **Decizii**: D-OR-26…D-OR-29 erau deja in `docs/07` (commitul 2522429); D-OR-30…D-OR-35 au fost scrise de commitul e2dd359. Lectura coordonatorului la D-OR-26 (setarea o schimba OWNER si MANAGER; necesarul cu preturi urmeaza permisiunea; D-OR-15 cu setarea pornita) implementata asa, de confirmat la acceptare.
+- **Module / tabele**:
+  - migratia `20261212120000_ofertare_or4_2b_documents`: `companies.quoting_managed_see_costs`, tabela `quoting_documents`;
+  - `packages/shared`: `canInCompany`, `quotingSettingsUpdateSchema`, felurile si DTO-urile documentelor, `QUOTING_PROJECT_FILES_LIMIT`;
+  - `packages/pricing`: `csvNecesar` (necesarul CSV cu / fara preturi), exporturile `cutListCsv`, `cutLabels`, `sheetSvg`, `supplierNeedsCsv`; in `necesarAprovizionare` cantul primeste si `articol04` / `articol2` (aditiv). Preturile motorului neatinse (testele de paritate si de aur neschimbate);
+  - backend: `modules/quoting/documents/` (controller, serviciu, paginile HTML, fontul Inter cu licenta OFL), `companyCan` in garzi si servicii, `PUT /companies/me/quoting-settings`, limita de 10 generari pe minut pe membru;
+  - frontend: `documents-dialog.tsx`, `hooks/use-quoting-documents.ts`, `quoting-costs-setting.tsx` in pagina firmei, antetul in `presentation.tsx`, `applyCostsPermissionChange`, textele RO + EN.
+- **Teste**: shared 1019, pricing 178, backend unit 2142 (213 sarite fara baza), integrare 210 (2 sarite), frontend 2098; tsc si eslint curate; migratiile fara diferente.
+- **Revizia independenta** (5 zone, verificatori pe fiecare problema medie): reparate salvarea ciornei ascunse cand D-OR-26 porneste in timpul editarii (angajatul obisnuit; 400 sau montajul pe ore pierdut), conditiile ofertei (`cleanTerms` scotea si garantia „valabila”, lipea randurile), eticheta interna „(de verificat)” pe oferta clientului, recitirea accesului la refuzul QUOTING_COSTS_VIEW, discountul negativ, urma in jurnal pentru fisierele ramase in storage; cele mici ramase in `docs/19` „Probleme cunoscute dupa OR-4 2b”.
+- **Abateri voite**: antetul, valabilitatea, avansul si conditiile ofertei vin din regulile curente ale firmei la generare (versiunea nu le pastreaza), valabilitatea numarata de la ziua versiunii (`docs/19` §3.9.1).
+- **Ramane** (2c–2d): telefonul, paginile catalogului / regulilor / sabloanelor, asistentul, revizia traducerii EN.
+
 ## Ofertare Rapida v3 — Sprint OR-4, punctul 2, felia 2a: ce se pastreaza din aplicatia veche + reparatiile ramase — 2026-12-12
 - **Obiectiv**: livrabilul 3 din `docs/20` OR-4 (seriile, sabloanele, estimarea pe metru, modul de prezentare, scurtaturile), reparatiile ramase din runda 3 a punctului 1, „Probleme cunoscute dupa OR-4, punctul 1” din `docs/19`, numele tipurilor de corpuri in limba paginii si bara de sus la latimi mici (R8).
 - **Pe scurt, pentru un om netehnic**:

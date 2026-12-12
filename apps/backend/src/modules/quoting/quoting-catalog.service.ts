@@ -17,7 +17,6 @@ import {
   QUOTING_RULE_SECTION_KEYS,
   QUOTING_RECIPES_MAX,
   QUOTING_TEMPLATES_MAX,
-  can,
   catalogSelectionInputSchema,
   companyCatalogItemInputSchema,
   quotingRuleSectionsSchema,
@@ -26,7 +25,7 @@ import {
   type QuotingRuleSectionKey,
 } from '@marketplace/shared';
 import { Prisma, type CatalogItemGroup } from '@prisma/client';
-import type { CompanyContext } from '../../common/company-context/company-context';
+import { companyCan, type CompanyContext } from '../../common/company-context/company-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { runTx } from '../../infra/prisma/tx';
 import { EntitlementsService } from '../entitlements/entitlements.service';
@@ -58,7 +57,7 @@ export class QuotingCatalogService {
   ) {}
 
   private viewCosts(ctx: CompanyContext) {
-    return can(ctx.memberRole, 'QUOTING_COSTS_VIEW');
+    return companyCan(ctx, 'QUOTING_COSTS_VIEW');
   }
 
   /* ------------------------------ catalogul rezolvat al firmei ------------------------------ */

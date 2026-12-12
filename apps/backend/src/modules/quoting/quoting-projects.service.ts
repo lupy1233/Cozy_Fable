@@ -7,12 +7,13 @@ import {
   priceOfferV2,
   priceSnapshot,
   salesOfferView,
+  supplyNeedsV2,
+  type CutListV2,
   type EngineCatalog,
 } from '@marketplace/pricing';
 import {
   ERROR_CODES,
   QUOTING_DRAFT_MAX_BYTES,
-  can,
   quotingDraftSchema,
   quotingProjectCreateSchema,
   quotingProjectUpdateSchema,
@@ -20,7 +21,7 @@ import {
   type QuotingDraft,
 } from '@marketplace/shared';
 import { Prisma, type QuotingProject, type QuotingProjectVersion } from '@prisma/client';
-import type { CompanyContext } from '../../common/company-context/company-context';
+import { companyCan, type CompanyContext } from '../../common/company-context/company-context';
 import { getIdempotentOperation, lockIdempotentOperation, saveIdempotentResult } from '../../common/idempotency/idempotent-operation';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { runTx } from '../../infra/prisma/tx';
@@ -107,6 +108,23 @@ export function restoreHiddenForNonViewer(rawDraft: unknown, stored: Pick<Quotin
   return { ...(rawDraft as AnyRec), extra: stored.extra ?? [] };
 }
 
+// OR-4 2b (D-OR-26): setarea firmei se poate porni cat un angajat obisnuit are deschisa ciorna primita fara costuri
+// (draftForViewer). Din acel moment el vede costurile, dar ciorna din fila lui e tot cea ascunsa: liniile extra fara
+// `pret` si montajul pe ore fara oameni × ore. Doar pentru rolurile care vad costurile DOAR prin setare (angajatul
+// obisnuit): o asemenea ciorna se salveaza (si se calculeaza) ca a unui angajat fara costuri, deci campurile ascunse
+// raman cele stocate, nu se pierd si nici nu blocheaza salvarea (400 pe `pret` lipsa). Proprietarul / managerul nu
+// primesc niciodata ciorna ascunsa: la ei nu se ghiceste nimic (un montaj schimbat din ore in procent e voit).
+export function looksHiddenDraft(rawDraft: unknown, stored: Pick<QuotingDraft, 'ajustari'>): boolean {
+  if (!rawDraft || typeof rawDraft !== 'object' || Array.isArray(rawDraft)) return false;
+  const d = rawDraft as AnyRec;
+  if (Array.isArray(d.extra) && d.extra.some((l) => l && typeof l === 'object' && !('pret' in (l as AnyRec)))) return true;
+  const sentAj = d.ajustari && typeof d.ajustari === 'object' ? (d.ajustari as AnyRec) : {};
+  const st = (stored.ajustari ?? {}) as AnyRec;
+  const stMontaj = st.montaj && typeof st.montaj === 'object' ? (st.montaj as AnyRec) : null;
+  const sentMontaj = sentAj.montaj && typeof sentAj.montaj === 'object' ? (sentAj.montaj as AnyRec) : null;
+  return !!stMontaj && !!sentMontaj && isHoursInstall(sentAj) && HIDDEN_INSTALL_FIELDS.some((k) => k in stMontaj) && HIDDEN_INSTALL_FIELDS.every((k) => !(k in sentMontaj));
+}
+
 const draftConflict = (currentRevision: number) =>
   new ConflictException({ code: ERROR_CODES.QUOTING_DRAFT_CONFLICT, message: 'The project was changed by someone else; reload it', details: { currentRevision } });
 
@@ -114,16 +132,54 @@ export interface PricedDraft {
   totals: AnyRec;
 }
 
+// Intrarea motorului pentru o ciorna, aceeasi pentru pret, lista de debitare si necesar (OR-4 2b: documentele refac lista
+// si necesarul unei versiuni inghetate cu exact optiunile pretului ei — materialele proiectului, catalogul, ziua).
+type EngineInput = Pick<EngineCatalog, 'catalog' | 'resolved'>;
+const cloneJson = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+function engineCall(draft: QuotingDraft, eng: EngineInput, today: string) {
+  const offer = { camere: draft.camere, corpuri: draft.corpuri, extra: draft.extra ?? [], ajustari: draft.ajustari ?? {} };
+  return { offer: () => cloneJson(offer) as never, catalog: eng.catalog as never, opts: { today, resolved: eng.resolved, projectMaterials: draft.materiale } };
+}
+const nestedSheetsOf = (cut: unknown): Record<string, { nrPlaci: number }> => {
+  const out: Record<string, { nrPlaci: number }> = {};
+  const groups = (cut as { peMaterial?: Record<string, { id: string; nesting?: { nrPlaci: number } }> }).peMaterial ?? {};
+  for (const g of Object.values(groups)) if (g.nesting) out[g.id] = { nrPlaci: g.nesting.nrPlaci };
+  return out;
+};
+const pricingBadRequest = (e: unknown): never => {
+  if (e instanceof PricingInputError) {
+    throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: e.message, details: { pricing: e.code } });
+  }
+  throw e;
+};
+
+// lista de debitare a unei ciorne (cu nesting)
+export function cutListForDraft(draft: QuotingDraft, eng: EngineInput, today: string): CutListV2 {
+  const c = engineCall(draft, eng, today);
+  try {
+    return cutListV2(c.offer(), c.catalog, c.opts);
+  } catch (e) {
+    return pricingBadRequest(e);
+  }
+}
+
+// necesarul pe furnizor, cu placile din nesting (ca pretul cu taxarea pe placi intregi)
+export function supplyNeedsForDraft(draft: QuotingDraft, eng: EngineInput, today: string, cut?: CutListV2) {
+  const c = engineCall(draft, eng, today);
+  try {
+    const list = cut ?? cutListV2(c.offer(), c.catalog, c.opts);
+    return supplyNeedsV2(c.offer(), c.catalog, { ...c.opts, nestedSheets: nestedSheetsOf(list) });
+  } catch (e) {
+    return pricingBadRequest(e);
+  }
+}
+
 // Un calcul complet: lista de debitare (placile din nesting, pentru taxarea pe placi intregi), apoi totalurile.
 export function priceDraft(draft: QuotingDraft, eng: EngineCatalog, today: string): AnyRec {
-  const offer = { camere: draft.camere, corpuri: draft.corpuri, extra: draft.extra ?? [], ajustari: draft.ajustari ?? {} };
-  const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
-  const opts = { today, resolved: eng.resolved, projectMaterials: draft.materiale };
+  const c = engineCall(draft, eng, today);
   try {
-    const cut = cutListV2(clone(offer) as never, eng.catalog as never, opts) as unknown as { peMaterial?: Record<string, { id: string; nesting?: { nrPlaci: number } }> };
-    const nestedSheets: Record<string, { nrPlaci: number }> = {};
-    for (const g of Object.values(cut.peMaterial ?? {})) if (g.nesting) nestedSheets[g.id] = { nrPlaci: g.nesting.nrPlaci };
-    const out = JSON.parse(JSON.stringify(priceOfferV2(clone(offer) as never, eng.catalog as never, { ...opts, nestedSheets }))) as AnyRec;
+    const cut = cutListV2(c.offer(), c.catalog, c.opts);
+    const out = cloneJson(priceOfferV2(c.offer(), c.catalog, { ...c.opts, nestedSheets: nestedSheetsOf(cut) })) as AnyRec;
     // avertizarile catalogului (ex. un articol implicit pe rol ignorat — runda 3) apar langa ale motorului; lista lor separata
     // (avertizariCatalog) le lasa sa ajunga si la cine nu vede costurile: nu contin preturi (runda 4)
     if (eng.warnings?.length) {
@@ -132,10 +188,7 @@ export function priceDraft(draft: QuotingDraft, eng: EngineCatalog, today: strin
     }
     return out;
   } catch (e) {
-    if (e instanceof PricingInputError) {
-      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: e.message, details: { pricing: e.code } });
-    }
-    throw e;
+    return pricingBadRequest(e);
   }
 }
 
@@ -147,7 +200,12 @@ export class QuotingProjectsService {
   ) {}
 
   viewCosts(ctx: CompanyContext): boolean {
-    return can(ctx.memberRole, 'QUOTING_COSTS_VIEW');
+    return companyCan(ctx, 'QUOTING_COSTS_VIEW');
+  }
+
+  // vede costurile doar pentru ca setarea D-OR-26 e pornita (fara setare nu le-ar vedea)
+  private costsOnlyBySetting(ctx: CompanyContext): boolean {
+    return this.viewCosts(ctx) && !companyCan({ memberRole: ctx.memberRole, permissionSettings: undefined }, 'QUOTING_COSTS_VIEW');
   }
 
   private parseDraft(raw: unknown): QuotingDraft {
@@ -283,11 +341,15 @@ export class QuotingProjectsService {
   // blocare optimista: If-Match = draftRevision; alt numar → 409 QUOTING_DRAFT_CONFLICT cu revizia curenta
   async update(ctx: CompanyContext, id: string, ifMatch: string | undefined, raw: unknown) {
     const expected = parseIfMatch(ifMatch);
-    const viewCosts = this.viewCosts(ctx);
+    let viewCosts = this.viewCosts(ctx);
     let body = raw;
     let found: QuotingProject | undefined;
-    if (!viewCosts && raw && typeof raw === 'object' && (raw as AnyRec).draft !== undefined) {
+    if (viewCosts && this.costsOnlyBySetting(ctx) && raw && typeof raw === 'object' && (raw as AnyRec).draft !== undefined) {
       found = await this.requireProject(ctx, id);
+      if (looksHiddenDraft((raw as AnyRec).draft, this.storedDraft(found))) viewCosts = false;
+    }
+    if (!viewCosts && raw && typeof raw === 'object' && (raw as AnyRec).draft !== undefined) {
+      found ??= await this.requireProject(ctx, id);
       // nonviewer-pin-stale-stored-ifmatch-ahead (runda 3): ciorna angajatului se fixeaza pe cea citita acum; cu alta
       // revizie decat cea citita (si una „din viitor”, care ar deveni curenta prin salvarea altcuiva intre citire si
       // scriere) s-ar fixa pe o ciorna veche → 409 inainte de orice
@@ -334,8 +396,10 @@ export class QuotingProjectsService {
     // langa editarile locale (trece in modul doar citire si reincarca ciorna salvata)
     const usedSavedDraft = Boolean(bodyDraft) && readOnly;
     const viewCosts = this.viewCosts(ctx);
-    let draft = bodyDraft && !readOnly ? this.parseDraft(viewCosts ? bodyDraft : restoreHiddenForNonViewer(bodyDraft, this.storedDraft(p))) : this.storedDraft(p);
-    if (!viewCosts) draft = pinForNonViewer(draft, this.storedDraft(p));
+    // D-OR-26: ciorna ascunsa trimisa dupa pornirea setarii se calculeaza cu campurile stocate (looksHiddenDraft)
+    const pin = !viewCosts || (this.costsOnlyBySetting(ctx) && !!bodyDraft && !readOnly && looksHiddenDraft(bodyDraft, this.storedDraft(p)));
+    let draft = bodyDraft && !readOnly ? this.parseDraft(pin ? restoreHiddenForNonViewer(bodyDraft, this.storedDraft(p)) : bodyDraft) : this.storedDraft(p);
+    if (pin) draft = pinForNonViewer(draft, this.storedDraft(p));
     const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2');
     const totals = priceDraft(draft, eng, bucharestToday());
     // OR-4: angajatul primeste si detaliile pe corp pentru spatiul de lucru (desen, avertizari, „ce intra”), fara costuri

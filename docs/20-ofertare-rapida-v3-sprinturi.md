@@ -396,7 +396,7 @@ Sectiunile complete ale sprinturilor noi (PL-1…PL-4, OR-Z, OR-P, PR-1, PR-2, O
 - [ ] lista arata materialul, eticheta de categorie, feroneria, orele si avertizarea ca text
 - [ ] modificarea in bloc atinge doar selectia
 - [ ] desenul frontal si pretul vin din aceleasi cifre (`layoutCabinet`)
-- [ ] documentele sunt date prin adrese presemnate; niciun fisier servit de Nest
+- [x] documentele sunt date prin adrese presemnate; niciun fisier servit de Nest (felia 2b; test de integrare)
 - [ ] RO + EN complete; scurtaturile functioneaza
 - [ ] un angajat fara `QUOTING_COSTS_VIEW` nu vede costuri nici in interfata, nici in retea
 
@@ -422,6 +422,13 @@ Sectiunile complete ale sprinturilor noi (PL-1…PL-4, OR-Z, OR-P, PR-1, PR-2, O
 - Raman: telefonul (livrabilul 2), documentele (4), paginile (5), asistentul (6), traducerea EN revizuita (2b–2d).
 - D-OR-26…D-OR-29 confirmate de PO pe 2026-12-12 (`docs/07`): costurile vazute dupa o setare a firmei, documentele dupa expirare, 50 de fisiere pe proiect, asistentul in 15 minute. Nimic implementat in 2a; D-OR-26 e prima parte a feliei 2b. La D-OR-26, cine schimba setarea, documentele si D-OR-15 cu setarea pornita sunt lectura coordonatorului, de confirmat cu PO.
 - Runda 1 de reparatii a feliei 2a (2026-12-12, necomisa la scriere): estimarea pe metru a angajatului are ruta ei, `POST /quoting/projects/:id/estimate` (fara liniile extra si montajul proiectului; acces de scriere; acelasi contor ca `/calculate`); fereastra estimarii in doar citire, la inchidere si cu preturile vechi; biroul cu un singur birou la orice lungime; cele 18 puncte mici ale reviziei (13 din 2a, 5 dinainte: desenul si estomparea cat pretul asteapta, sabloanele si camerele lor, Ctrl+Enter, prezentarea, banda din lista, reincercarea cu ceasul dat inapoi); materialul neales spus simplu in interfata. Detalii: `docs/19` §5.1, §5.2 si §10 (estimarea pe metru).
+
+**Unde s-a ajuns dupa felia 2b (2026-12-13)**
+- D-OR-26 facuta: setarea firmei „angajatii obisnuiti vad costurile” (`companies.quoting_managed_see_costs`, implicit pornita), in pagina firmei, schimbata doar de OWNER si MANAGER; toate verificarile `QUOTING_COSTS_VIEW` trec prin `canInCompany` / `companyCan`; testat pe server cu setarea pornita si oprita (calcul, motor, catalog, documente) si in interfata (datele motorului se scot din memorie cand permisiunea dispare).
+- Livrabilul 4 (documentele) facut: butonul „Documente” din bara de sus deschide versiunile inghetate (inghetarea cu ciorna salvata, in FULL) si cele 6 feluri: oferta PDF cu antetul firmei si valabilitatea, lista de debitare CSV, planul de taiere PDF, etichetele PDF, necesarul pe furnizor cu coduri (fara preturi, pentru oricine) si cu preturi de achizitie (doar cine vede costurile). D-OR-27 (doar citire: generare din versiuni si descarcare, fara stergere) si D-OR-28 (50 de fisiere, regenerarea inlocuieste, 409 cu mesaj) testate pe PostgreSQL real, inclusiv doua generari simultane. Fontul Inter e incorporat (ș, ț, ă, î, â verificate in PDF). Descrierea: `docs/19` §3.9.1 si §5.1.
+- Modul de prezentare arata antetul firmei din aceleasi date ca oferta PDF.
+- Textele gresite despre listele cornisei / LED-ului din 2a („Probleme cunoscute dupa OR-4, bucata 2a”, 2) corectate.
+- Raman: telefonul (livrabilul 2), paginile (5), asistentul (6), traducerea EN revizuita (2c–2d).
 
 **DECIZIE NECESARA:** niciuna pentru 2b. Rezolvate de PO pe 2026-12-12:
 - D-OR-26: firmele existente / migrate primesc setarea pornita („Da, ca implicit”);

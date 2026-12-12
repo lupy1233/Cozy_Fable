@@ -288,7 +288,7 @@ describe('runda 2 2a — camerele golite si camera corpurilor noi', () => {
     expect(emptiedRooms(withRoom({ optiuni: { ...(tRoom.optiuni as object), blatPlacaIntreaga: true } }))).toBe(1);
     expect(emptiedRooms(withRoom({ zoneMaterials: { base: 'pal_1' } }))).toBe(1);
     expect(emptiedRooms(withRoom({ frontMaterials: { DOOR: 'pal_2' } }))).toBe(1);
-    // listele de corpuri (cornisa / LED pe o parte) nu conteaza: se golesc singure
+    // listele de corpuri (cornisa / LED pe o parte) nu conteaza: tin id-uri de corpuri, nu optiuni alese de om
     expect(emptiedRooms(withRoom({ optiuni: { ...(tRoom.optiuni as object), cornisaMembri: ['altul'] } }))).toBe(0);
     // fara semn (oferta veche importata, camera scrisa de mana): ramane, cu sau fara nume
     const { origine: _o, ...unmarked } = tRoom;

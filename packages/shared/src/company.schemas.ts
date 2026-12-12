@@ -93,6 +93,12 @@ export const offerFieldPermissionsUpdateSchema = z.object({
 export type OfferFieldPermissionEntry = z.infer<typeof offerFieldPermissionEntrySchema>;
 export type OfferFieldPermissionsUpdateInput = z.infer<typeof offerFieldPermissionsUpdateSchema>;
 
+// OR-4 2b (D-OR-26): setarile firmei pentru Ofertare; le schimba doar OWNER si MANAGER
+export const quotingSettingsUpdateSchema = z.object({
+  managedSeeCosts: z.boolean(),
+}).strict();
+export type QuotingSettingsUpdateInput = z.infer<typeof quotingSettingsUpdateSchema>;
+
 // DTO-uri de raspuns (server → client)
 export interface CompanyMemberDto {
   id: string;
@@ -150,7 +156,10 @@ export interface CompanyDto {
   createdAt: string;
   myRole: (typeof COMPANY_MEMBER_ROLES)[number];
   // E-admin-platform-58: permisiunile rolului meu (COMPANY_ROLE_PERMISSIONS); FE foloseste can()
+  // OR-4 2b: dupa setarile firmei (canInCompany), deci si QUOTING_COSTS_VIEW al angajatului obisnuit cand setarea e pornita
   permissions: CompanyPermission[];
+  // OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” in Ofertare (implicit pornita)
+  quotingManagedSeeCosts: boolean;
   members: CompanyMemberDto[];
   locations: CompanyLocationDto[];
   portfolio: PortfolioItemDto[];

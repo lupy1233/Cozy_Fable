@@ -23,7 +23,7 @@ vi.mock('@/lib/api', async (orig) => {
   };
 });
 
-import { EstimateWaitError, calculateEstimateOnServer, clearQuotingMemory, projectViewState, useLivePricing, useProjectDraft, useQuotingProject } from './use-quoting';
+import { EstimateWaitError, applyCostsPermissionChange, calculateEstimateOnServer, clearQuotingMemory, projectViewState, useLivePricing, useProjectDraft, useQuotingProject } from './use-quoting';
 import { BUDGET_PER_WINDOW, budgetFor } from '@/lib/quoting/calculate-scheduler';
 import { savedSaver, unsavedSummary } from '@/lib/quoting/saver-registry';
 import { onSessionLost } from '@/lib/session-lost';
@@ -582,4 +582,30 @@ describe('useLivePricing', () => {
     expect(h.result.current.engine).toBeNull();
     h.unmount();
   }, 10_000);
+});
+
+// OR-4 2b (D-OR-26): setarea firmei schimba permisiunea de costuri cat pagina e deschisa
+describe('applyCostsPermissionChange (D-OR-26)', () => {
+  const access = (viewCosts: boolean) => ({ mode: 'FULL', readOnlyReason: null, lastExpired: null, permissions: { viewCosts, manageCatalog: false }, engineVersion: ENGINE_VERSION, today: '2026-12-12', catalogStamp: 's' }) as never;
+
+  it('costurile ascunse intre timp: datele motorului ies din memorie, restul se reciteste', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['quoting', 'engine', 'u1', 'p1'], { snapshot: { secret: 1 } });
+    qc.setQueryData(['quoting', 'project', 'p1'], { id: 'p1' });
+    qc.setQueryData(['quoting', 'access'], access(true));
+    applyCostsPermissionChange(qc, access(true), access(false));
+    expect(qc.getQueryData(['quoting', 'engine', 'u1', 'p1'])).toBeUndefined();
+    expect(qc.getQueryState(['quoting', 'project', 'p1'])?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(['quoting', 'access'])?.isInvalidated).toBe(false);
+  });
+
+  it('fara schimbare nu atinge nimic', () => {
+    const qc = new QueryClient();
+    qc.setQueryData(['quoting', 'engine', 'u1', 'p1'], { snapshot: {} });
+    qc.setQueryData(['quoting', 'project', 'p1'], { id: 'p1' });
+    applyCostsPermissionChange(qc, access(true), access(true));
+    applyCostsPermissionChange(qc, undefined, access(false));
+    expect(qc.getQueryData(['quoting', 'engine', 'u1', 'p1'])).toBeDefined();
+    expect(qc.getQueryState(['quoting', 'project', 'p1'])?.isInvalidated).toBe(false);
+  });
 });

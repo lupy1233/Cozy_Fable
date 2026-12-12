@@ -507,6 +507,8 @@ model Company {
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   // g1-2 (etapa 9): pana unde a ajuns rezumatul zilnic „cereri noi in zona ta” (fara dubluri)
   newRequestsDigestUntil DateTime? @map("new_requests_digest_until") @db.Timestamptz()
+  // OR-4 2b (D-OR-26, PO 2026-12-12): „angajatii obisnuiti vad costurile” in Ofertare; pornita implicit (si firmele existente)
+  quotingManagedSeeCosts Boolean @default(true) @map("quoting_managed_see_costs")
 
   members             CompanyMember[]
   locations           CompanyLocation[]
@@ -962,6 +964,9 @@ model Attachment {
   storageKey String           @map("storage_key")
   status     AttachmentStatus @default(PENDING_UPLOAD)
   createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+
+  // OR-4 2b: documentul generat de unealta de ofertare care foloseste acest atasament (entity_type QUOTING_PROJECT)
+  quotingDocument QuotingDocument?
 
   @@index([entityType, entityId])
   @@map("attachments")
@@ -2037,6 +2042,7 @@ model QuotingProject {
   request   Request?                @relation(fields: [requestId], references: [id], onDelete: SetNull)
   claimSlot ClaimSlot?              @relation(fields: [claimSlotId], references: [id], onDelete: SetNull)
   versions  QuotingProjectVersion[]
+  documents QuotingDocument[]
 
   @@unique([companyId, number])
   @@index([companyId, status, updatedAt])
@@ -2066,11 +2072,37 @@ model QuotingProjectVersion {
   createdByUserId  String        @map("created_by_user_id")
   createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz()
 
-  project QuotingProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  send    QuotingProjectSend?
+  project   QuotingProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  send      QuotingProjectSend?
+  documents QuotingDocument[]
 
   @@unique([projectId, versionNo])
   @@map("quoting_project_versions")
+}
+
+// OR-4 2b — documentele generate dintr-o versiune inghetata (docs/19 §2.2 QuotingDocumentsService, §3.12; D-OR-27, D-OR-28).
+// Fisierul e un atasament QUOTING_PROJECT (entity_id = proiectul), urcat de server si dat prin adresa presemnata.
+// Unic pe (versiune, fel): regenerarea aceluiasi fel din aceeasi versiune inlocuieste fisierul (nu ocupa un loc nou).
+// Necesarul pe furnizor are doua feluri: cu preturile de achizitie (doar pentru cine are QUOTING_COSTS_VIEW) si fara.
+model QuotingDocument {
+  id              String   @id @default(uuid())
+  companyId       String   @map("company_id")
+  projectId       String   @map("project_id")
+  versionId       String   @map("version_id")
+  kind            String
+  attachmentId    String   @unique @map("attachment_id")
+  withCosts       Boolean  @map("with_costs")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project    QuotingProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  version    QuotingProjectVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  attachment Attachment            @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, kind])
+  @@index([projectId])
+  @@map("quoting_documents")
 }
 
 // §3.10 — legatura cu oferta trimisa (scrisa in OR-6; tabelele ofertelor raman neschimbate)

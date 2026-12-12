@@ -23,6 +23,7 @@ import { useUpdateCompanyProfile } from '@/hooks/use-company';
 import { CompanySection } from './company-section';
 import { LocationsSection } from './locations-section';
 import { OfferPermissionsSection } from './offer-permissions-section';
+import { QuotingCostsSetting } from './quoting-costs-setting';
 import { PortfolioSection } from './portfolio-section';
 import { SectionNav } from './section-nav';
 import { TeamSection } from './team-section';
@@ -138,7 +139,9 @@ export function CompanyDashboard({ company }: { company: CompanyDto }) {
           <LocationsSection company={company} canManage={canEditProfile} />
           <TeamSection company={company} canManage={canManageMembers} />
           <PortfolioSection company={company} canManage={canEditProfile} />
-          <OfferPermissionsSection company={company} isOwner={isOwner} />
+          <OfferPermissionsSection company={company} isOwner={isOwner}>
+            <QuotingCostsSetting company={company} canManage={company.permissions.includes('QUOTING_CATALOG_MANAGE')} />
+          </OfferPermissionsSection>
         </div>
       </div>
     </div>

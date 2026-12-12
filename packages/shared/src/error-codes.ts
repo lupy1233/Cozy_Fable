@@ -223,6 +223,9 @@ export const ERROR_CODES = {
   QUOTING_DRAFT_CONFLICT: 'QUOTING_DRAFT_CONFLICT',
   // o versiune inghetata nu se modifica (409)
   QUOTING_VERSION_IMMUTABLE: 'QUOTING_VERSION_IMMUTABLE',
+  // OR-4 2b (D-OR-28): proiectul are deja 50 de fisiere (schite, poze, documente); un document nou e refuzat (409;
+  // details.limit). Regenerarea aceluiasi document din aceeasi versiune il inlocuieste si nu e refuzata.
+  QUOTING_PROJECT_FILES_LIMIT: 'QUOTING_PROJECT_FILES_LIMIT',
   // OR-5 / OR-6 (rezervate): import din cerere nepreluata / trimitere nepermisa / camere nemapate
   QUOTING_REQUEST_NOT_CLAIMED: 'QUOTING_REQUEST_NOT_CLAIMED',
   QUOTING_SEND_NOT_ALLOWED: 'QUOTING_SEND_NOT_ALLOWED',

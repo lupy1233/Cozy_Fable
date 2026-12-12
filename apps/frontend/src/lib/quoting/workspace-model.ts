@@ -281,7 +281,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const hasContent = (v: unknown) => v !== undefined && v !== null && !(isRecord(v) && Object.keys(v).length === 0) && !(Array.isArray(v) && v.length === 0);
 
 // optiunile simple ale camerei (da/nu, numere, texte). Listele de corpuri (cornisa / LED pe o parte din suspendate) nu
-// intra: se golesc singure cand corpurile pleaca, deci nu spun nimic despre ce a schimbat omul
+// intra: ele tin id-uri de corpuri (raman si dupa stergerea corpurilor, nu primesc corpurile noi), deci nu spun nimic
+// despre optiunile pe care le-a schimbat omul
 export function scalarRoomOptions(optiuni: unknown): Record<string, unknown> {
   if (!isRecord(optiuni)) return {};
   return Object.fromEntries(Object.entries(optiuni).filter(([, v]) => v === null || typeof v !== 'object'));

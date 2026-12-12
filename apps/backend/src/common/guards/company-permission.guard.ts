@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ERROR_CODES, can, type CompanyPermission } from '@marketplace/shared';
-import type { RequestWithCompany } from '../company-context/company-context';
+import { ERROR_CODES, type CompanyPermission } from '@marketplace/shared';
+import { companyCan, type RequestWithCompany } from '../company-context/company-context';
 
 export const COMPANY_PERMISSION_KEY = 'requiredCompanyPermission';
 
@@ -19,8 +19,8 @@ export class CompanyPermissionGuard implements CanActivate {
       context.getClass(),
     ]);
     if (!permission) return true;
-    const role = context.switchToHttp().getRequest<RequestWithCompany>().companyContext?.memberRole;
-    if (!can(role, permission)) {
+    // OR-4 2b (D-OR-26): permisiunea tine cont de setarile firmei (QUOTING_COSTS_VIEW pentru angajatul obisnuit)
+    if (!companyCan(context.switchToHttp().getRequest<RequestWithCompany>().companyContext, permission)) {
       throw new ForbiddenException({
         code: ERROR_CODES.FORBIDDEN,
         message: 'Your role in the company does not allow this action',

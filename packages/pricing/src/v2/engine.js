@@ -1636,7 +1636,9 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
     placi: listaPlaci,
     mdf: Object.values(mdfM2),
     sticlaArie,
-    cant: { cant04, cant2, comanda04: Math.ceil(cant04 * fCant), comanda2: Math.ceil(cant2 * fCant), factor: fCant, articole: Object.fromEntries([idCant04, idCant2].filter(id => id !== null && id !== undefined).map(id => [id, articolCant(id)])) },
+    cant: { cant04, cant2, comanda04: Math.ceil(cant04 * fCant), comanda2: Math.ceil(cant2 * fCant), factor: fCant, articole: Object.fromEntries([idCant04, idCant2].filter(id => id !== null && id !== undefined).map(id => [id, articolCant(id)])),
+      /* OR-4 2b: ce articol e cantul subtire / gros (pentru lista de comanda), fara sa depinda de ordinea cheilor */
+      articol04: idCant04 === null || idCant04 === undefined ? null : articolCant(idCant04), articol2: idCant2 === null || idCant2 === undefined ? null : articolCant(idCant2) },
     blaturi: Object.values(blaturiMl),
     feronerie: peFurnizor(ferTotal),
     consumabile: peFurnizor(consTotal),

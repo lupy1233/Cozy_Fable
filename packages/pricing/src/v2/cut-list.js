@@ -148,12 +148,15 @@ export function listaDebitare(oferta, cat, opt = {}) {
 
 /* CSV pentru fierăstrău / serviciul de debitare al furnizorului: separator „;", zecimale cu virgulă, BOM pentru Excel.
    Celulele care ar fi interpretate ca formule (=, +, -, @) primesc un apostrof. */
+/* o celula CSV: formulele (=, +, -, @, tab, CR la inceput) primesc un apostrof; separatorul, ghilimelele si liniile noi
+   se pun intre ghilimele */
+const esc = v => {
+  let s = String(v ?? "");
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
 export function csvDebitare(lista) {
-  const esc = v => {
-    let s = String(v ?? "");
-    if (/^[=+\-@]/.test(s)) s = "'" + s;
-    return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
   const cant = v => v === "0.4" ? "0,4" : (v || "0");
   const antet = ["ID reper", "ID corp", "Cameră", "Corp", "Reper", "Lungime finită (mm)", "Lățime finită (mm)", "Lungime brută (mm)", "Lățime brută (mm)", "Buc", "Material", "Cod material", "Furnizor", "Grosime (mm)", "Cant L1", "Cant L2", "Cant W1", "Cant W2", "Fibră"];
   const linii = [antet.join(";")];
@@ -162,6 +165,44 @@ export function csvDebitare(lista) {
     linii.push([r.id, r.corpNr, r.camera, r.corpNume, r.reper, r.l, r.w, r.lBrut, r.wBrut, r.buc, r.materialNume, r.materialCod, r.furnizor, String(r.grosime).replace(".", ","),
       mdf ? "vopsit" : cant(r.muchii.l1), mdf ? "vopsit" : cant(r.muchii.l2), mdf ? "vopsit" : cant(r.muchii.w1), mdf ? "vopsit" : cant(r.muchii.w2), r.fibra ? "da" : "nu"].map(esc).join(";"));
   }
+  return "﻿" + linii.join("\r\n") + "\r\n";
+}
+
+/* OR-4 2b — necesarul pe furnizor (necesarAprovizionare, cu plăcile din nesting) ca CSV pentru comandă: o linie pe articol,
+   cu furnizorul și codul din catalog. Prețurile de achiziție (preț unitar, valoare) doar cu `cuPreturi` (cine are
+   QUOTING_COSTS_VIEW, D-OR-26); fără ele coloanele lipsesc cu totul. Coloanele se aleg dintr-o listă (nu se șterg din
+   rezultatul motorului), ca un câmp nou din motor să nu ajungă în fișier fără să fie ales aici. */
+export function csvNecesar(necesar, { cuPreturi = false } = {}) {
+  const n = necesar || {};
+  const zec = v => {
+    const x = Number(v);
+    return Number.isFinite(x) ? String(Math.round(x * 100) / 100).replace(".", ",") : "";
+  };
+  const antet = ["Secțiune", "Furnizor", "Articol", "Cod", "Cantitate", "UM", ...(cuPreturi ? ["Preț unitar (lei, fără TVA)", "Valoare (lei, fără TVA)"] : [])];
+  const linii = [antet.join(";")];
+  const rand = (sectiune, furnizor, articol, cod, cantitate, um, pret, valoare) => {
+    linii.push([sectiune, furnizor || "Fără furnizor", articol, cod || "", zec(cantitate), um, ...(cuPreturi ? [pret === undefined ? "" : zec(pret), valoare === undefined ? "" : zec(valoare)] : [])].map(esc).join(";"));
+  };
+  for (const p of n.placi || []) rand("Plăci", p.furnizor, p.nume, p.cod, p.placi, "plăci");
+  for (const m of n.mdf || []) rand("MDF vopsit (vopsitorie)", m.furnizor, m.nume, "", m.arie, "m²");
+  if (Number(n.sticlaArie) > 0) rand("Sticlă / oglindă", "", "Fronturi sticlă / oglindă", "", n.sticlaArie, "m²");
+  const cant = n.cant || {};
+  const ac04 = cant.articol04, ac2 = cant.articol2;
+  if (Number(cant.comanda04) > 0 && ac04) rand("Cant ABS", ac04.furnizor, ac04.nume, ac04.cod, cant.comanda04, "ml");
+  if (Number(cant.comanda2) > 0 && ac2) rand("Cant ABS", ac2.furnizor, ac2.nume, ac2.cod, cant.comanda2, "ml");
+  for (const b of n.blaturi || []) {
+    if (Number(b.placi) > 0) rand("Blaturi", b.furnizor, b.nume, b.cod, b.placi, "plăci");
+    else if (Number(b.ml) > 0) rand("Blaturi", b.furnizor, b.nume, b.cod, b.ml, "ml");
+    if (Number(b.contrablatMl) > 0) rand("Blaturi", b.furnizor, `Contrablat ${b.nume}`, b.cod, b.contrablatMl, "ml");
+  }
+  const peFurnizor = (sectiune, grupe) => {
+    for (const [furnizor, randuri] of Object.entries(grupe || {}).sort(([a], [b]) => a.localeCompare(b, "ro"))) {
+      for (const l of randuri) rand(sectiune, furnizor, l.nume, l.cod, l.buc, l.um || "buc", l.pret, l.val);
+    }
+  };
+  peFurnizor("Feronerie", n.feronerie);
+  peFurnizor("Consumabile", n.consumabile);
+  peFurnizor("Elemente suplimentare", n.extra);
   return "﻿" + linii.join("\r\n") + "\r\n";
 }
 

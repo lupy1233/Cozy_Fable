@@ -840,6 +840,12 @@
     "unsavedChanges": "Modificări nesalvate",
     "discardChanges": "Renunță",
     "permissionsSaved": "Salvat.",
+    "quotingCostsTitle": "Ofertare: prețurile de cost",
+    "quotingCostsLabel": "Angajații obișnuiți văd costurile",
+    "quotingCostsHintOn": "Pornit: angajații cu rol limitat văd prețurile de cost, adaosurile și manopera în lei, dar nu pot schimba catalogul, regulile sau procentele.",
+    "quotingCostsHintOff": "Oprit: angajații cu rol limitat văd doar prețurile de vânzare și orele de lucru.",
+    "quotingCostsOnlyManagers": "Doar proprietarul și managerul pot schimba setarea.",
+    "quotingCostsSaved": "Setarea a fost salvată.",
     "roleValue": {
       "OWNER": "Proprietar",
       "MANAGER": "Manager",
@@ -9181,7 +9187,9 @@
       "INTERNAL_ERROR": "A apărut o eroare pe server. Încearcă din nou.",
       "NOT_FOUND": "Nu am găsit ce ai cerut.",
       "FORBIDDEN": "Nu ai permisiunea pentru această acțiune.",
-      "UNAUTHORIZED": "Sesiunea a expirat. Autentifică-te din nou."
+      "UNAUTHORIZED": "Sesiunea a expirat. Autentifică-te din nou.",
+      "QUOTING_PROJECT_FILES_LIMIT": "Proiectul are deja 50 de fișiere. Refacerea unui document existent merge; pentru unul nou trebuie șters un fișier.",
+      "DOCUMENT_RENDER_FAILED": "Nu am putut genera documentul PDF acum. Încearcă din nou peste câteva minute."
     },
     "errors": {
       "network": "Nu există conexiune cu serverul. Verifică internetul.",
@@ -9224,6 +9232,39 @@
     },
     "logout": {
       "unsaved": "{projects, plural, one {Un proiect de ofertare are} few {# proiecte de ofertare au} other {# de proiecte de ofertare au}} modificări nesalvate ({cabinets, plural, =0 {ajustările proiectului} one {un corp} few {# corpuri} other {# de corpuri}}). Dacă te deconectezi acum, se pierd. Te deconectezi?"
+    },
+    "documents": {
+      "open": "Documente",
+      "openHint": "Versiuni înghețate și documente: oferta PDF, lista de debitare, planul de tăiere, etichetele, necesarul",
+      "title": "Versiuni și documente",
+      "description": "Documentele se generează dintr-o versiune înghețată, deci au exact prețul ei. Ciorna curentă nu are documente până nu o îngheți.",
+      "freeze": "Îngheață versiunea",
+      "freezeHint": "Salvează prețul de acum ca versiune nouă (din ciorna salvată)",
+      "freezeUnsaved": "Așteaptă salvarea ciornei înainte de înghețare.",
+      "freezeReadOnly": "În doar citire nu se îngheață versiuni noi; documentele se pot genera din versiunile existente.",
+      "frozen": "Versiunea {n} a fost înghețată.",
+      "noVersions": "Nicio versiune înghețată încă.",
+      "version": "Versiunea {n}",
+      "versionMeta": "{date} · total {total}",
+      "generate": "Generează",
+      "generated": "Documentul a fost generat.",
+      "replaced": "Documentul a fost refăcut (l-a înlocuit pe cel vechi).",
+      "listTitle": "Documente generate",
+      "empty": "Niciun document generat încă.",
+      "used": "{used} din {limit} fișiere ale proiectului",
+      "download": "Descarcă",
+      "delete": "Șterge",
+      "deleted": "Documentul a fost șters.",
+      "deleteConfirm": "Ștergi documentul „{name}”? Locul lui se eliberează.",
+      "failed": "Nu a reușit: {reason}",
+      "kinds": {
+        "offer_pdf": "Oferta PDF (pentru client)",
+        "cut_list_csv": "Lista de debitare (CSV)",
+        "cutting_plan_pdf": "Planul de tăiere (PDF)",
+        "labels_pdf": "Etichetele (PDF)",
+        "supplier_needs_csv": "Necesarul pe furnizor (CSV, cantități și coduri)",
+        "supplier_needs_priced_csv": "Necesarul pe furnizor, cu prețuri de achiziție (CSV)"
+      }
     }
   }
 }

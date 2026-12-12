@@ -494,3 +494,51 @@ export const quotingTemplateInputSchema = z
   })
   .strict();
 export type QuotingTemplateInput = z.infer<typeof quotingTemplateInputSchema>;
+
+/* OR-4 2b — documentele generate dintr-o versiune inghetata (QuotingDocumentsService, D-OR-27 / D-OR-28).
+   Necesarul pe furnizor are doua feluri: cu preturile de achizitie (doar cine are QUOTING_COSTS_VIEW dupa setarea firmei,
+   D-OR-26) si fara (cantitati si coduri, pentru oricine). Lista e aceeasi cu CHECK-ul din migratie. */
+export const QUOTING_DOCUMENT_KINDS = [
+  'offer_pdf',
+  'cut_list_csv',
+  'cutting_plan_pdf',
+  'labels_pdf',
+  'supplier_needs_csv',
+  'supplier_needs_priced_csv',
+] as const;
+export type QuotingDocumentKind = (typeof QUOTING_DOCUMENT_KINDS)[number];
+/* felurile care poarta preturi de achizitie: le genereaza, le vede si le descarca doar cine are QUOTING_COSTS_VIEW */
+export const QUOTING_PRICED_DOCUMENT_KINDS: readonly QuotingDocumentKind[] = ['supplier_needs_priced_csv'];
+/* D-OR-28: cel mult 50 de fisiere pe proiect (schite, poze si documente impreuna) */
+export const MAX_QUOTING_PROJECT_FILES = 50;
+
+export const quotingDocumentCreateSchema = z.object({ kind: z.enum(QUOTING_DOCUMENT_KINDS) }).strict();
+export type QuotingDocumentCreateInput = z.infer<typeof quotingDocumentCreateSchema>;
+
+export interface QuotingDocumentDto {
+  id: string;
+  versionId: string;
+  versionNo: number;
+  kind: QuotingDocumentKind;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface QuotingDocumentListDto {
+  items: QuotingDocumentDto[];
+  /* fisierele proiectului numarate la limita (toate, si cele pe care membrul nu le vede) si limita */
+  used: number;
+  limit: number;
+}
+/* antetul firmei pentru documente si pentru modul de prezentare (aceleasi date: regulile documentului + numele firmei) */
+export interface QuotingDocumentHeaderDto {
+  companyName: string;
+  slogan: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  validityDays: number | null;
+}

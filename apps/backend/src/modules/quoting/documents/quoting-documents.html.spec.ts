@@ -1,0 +1,157 @@
+import { addDays, cleanTerms, cuttingPlanHtml, esc, labelsHtml, offerDocumentModel, offerHtml, type OfferDocumentInput } from './quoting-documents.html';
+
+// OR-4 2b — paginile documentelor, fara Chrome. Oferta pentru client: doar campurile alese (pretul de cost al liniilor
+// extra, costurile corpurilor si adaosurile stau in acelasi rezultat si nu trebuie sa ajunga pe document), totalul din
+// rezultatul inghetat, valabilitatea din ziua versiunii, textele utilizatorului escapate.
+
+const CANARY_COST = '777.4321';
+function input(over: Partial<OfferDocumentInput> = {}): OfferDocumentInput {
+  return {
+    company: { name: 'Atelier de probă <SRL>' },
+    header: { slogan: 'Mobilă pe măsură', phone: '0700 000 000', email: 'contact@example.test', address: 'Str. Exemplu 1' },
+    rules: { validityDays: 30, advancePercent: 0.5, terms: 'Plata în două tranșe. Avans 40% la comandă. Garanție 24 de luni.' },
+    project: { number: 'OF-2026-0007', title: 'Bucătărie <b>test</b>', client: { name: 'Client de probă', phone: null, email: 'client@example.test', addressText: null } },
+    version: { versionNo: 3, day: '2026-12-10' },
+    vatRate: 0.21,
+    draft: {
+      camere: [{ id: 'r1', tip: 'bucatarie', nume: 'Bucătărie' }],
+      corpuri: [{ id: 'k1', cameraId: 'r1', tip: 'buc_baza', nume: 'Corp chiuvetă', latime: 600, inaltime: 720, adancime: 560 }],
+      extra: [{ nume: 'Chiuvetă', cant: 1, pret: Number(CANARY_COST), um: 'buc' }],
+    },
+    result: {
+      cost: Number(CANARY_COST),
+      mat: 111.1111,
+      adaosuri: { materiale: 0.333 },
+      rezultate: [
+        {
+          corp: { id: 'k1', cameraId: 'r1', tip: 'buc_baza', nume: 'Corp chiuvetă', latime: 600, inaltime: 720, adancime: 560 },
+          q: 2,
+          r: { costuri: { vanzare: 1000, cost: Number(CANARY_COST), materiale: 222.2222 }, matCorp: { nume: 'PAL alb' }, matFront: { nume: 'MDF vopsit' }, optiuni: {} },
+        },
+      ],
+      camereCalc: { r1: { cost: { total: 50, vanzare: 80 }, linii: [{ nume: 'Blat (estimare 3 m)', eticheta: undefined }, { eticheta: 'Cornișă 2.5 ml' }, { eticheta: 'Balama de catalog X (de verificat)' }] } },
+      extraLinii: [{ nume: 'Chiuvetă', cant: 1, pret: Number(CANARY_COST), pretUnit: 900, val: 900 }],
+      ajustarePlaciVanzare: 0,
+      produse: 2980,
+      discount: 0,
+      montaj: 0,
+      transport: 0,
+      net: 2980,
+      tva: 625.8,
+      final: 3605.8,
+      livrare: { zileTotal: 12 },
+    },
+    ...over,
+  };
+}
+
+describe('oferta PDF (pagina)', () => {
+  it('totalul de plata e exact rezultatul inghetat; liniile si subtotalurile din preturile de vanzare', () => {
+    const html = offerHtml(input());
+    expect(html).toContain('data-total="3605.80"');
+    expect(html).toContain('3.605,80 lei');
+    expect(html).toContain('1.000,00 lei'); // pretul unitar de vanzare al corpului
+    expect(html).toContain('2.000,00 lei'); // × 2
+    expect(html).toContain('900,00 lei'); // linia extra, pretul de vanzare
+    const m = offerDocumentModel(input());
+    expect(m.groups.map((g) => [g.title, g.subtotal])).toEqual([
+      ['Bucătărie', 2080],
+      ['Alte produse și servicii', 900],
+    ]);
+  });
+
+  it('niciun cost, nicio sumă de cost și nicio cheie din afara listei (pretul de cost al liniei extra, costul corpului)', () => {
+    const html = offerHtml(input());
+    for (const canary of [CANARY_COST, '777,43', '777.43', '111,11', '222,22', '0,333', '33,3']) expect([canary, html.includes(canary)]).toEqual([canary, false]);
+    // control pozitiv: aceeasi cautare gaseste o suma care chiar e pe document
+    expect(html.includes('625,80')).toBe(true);
+  });
+
+  it('valabilitatea se socoteste din ziua versiunii, nu din ziua generarii; avansul din regulile documentului', () => {
+    const html = offerHtml(input());
+    expect(html).toContain('Data: 10.12.2026');
+    expect(html).toContain('Valabilă până la: 09.01.2027');
+    expect(html).toContain('Ofertă valabilă 30 de zile de la data emiterii (până la 09.01.2027).');
+    expect(html).toContain('Avans la comandă (50%)');
+    expect(html).toContain('1.802,90 lei');
+    // conditiile fara frazele despre avans / valabilitate, care s-ar contrazice cu cele calculate
+    expect(html).toContain('Plata în două tranșe. Garanție 24 de luni.');
+    expect(html).not.toContain('Avans 40%');
+    // fara valabilitate in reguli: nicio data inventata
+    const none = offerHtml(input({ rules: { validityDays: null, advancePercent: null, terms: null } }));
+    expect(none).not.toContain('Valabilă');
+    expect(none).not.toContain('Avans la comandă');
+  });
+
+  it('textele utilizatorului sunt escapate (numele firmei, proiectul)', () => {
+    const html = offerHtml(input());
+    expect(html).toContain('Atelier de probă &lt;SRL&gt;');
+    expect(html).toContain('Bucătărie &lt;b&gt;test&lt;/b&gt;');
+    expect(html).not.toContain('<b>test</b>');
+    expect(esc(`<script>"x"&'`)).toBe('&lt;script&gt;&quot;x&quot;&amp;&#39;');
+  });
+
+  it('elementele comune ale camerei: etichetele scurte, fara „estimare” si fara sume', () => {
+    const model = offerDocumentModel(input());
+    const common = model.groups[0].rows.find((r) => r.name.startsWith('Elemente comune'))!;
+    expect(common.sub).toBe('Blat · Cornișă 2,5 ml');
+    expect(common.value).toBe(80);
+  });
+
+  it('ajutoare: zilele adunate in calendar, conditiile curatate', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(cleanTerms('Termen execuție 4 săptămâni. Transport inclus.')).toBe('Transport inclus.');
+  });
+
+  it('conditiile: scot doar avansul, termenul de executie si valabilitatea ofertei; garantia si randurile raman', () => {
+    expect(cleanTerms('Garanția este valabilă 24 de luni. Oferta este valabilă 30 de zile.')).toBe('Garanția este valabilă 24 de luni.');
+    expect(cleanTerms('- Garanție 2 ani\n- Avans 50% la comandă\n- Transport inclus')).toBe('- Garanție 2 ani\n- Transport inclus');
+    expect(cleanTerms('Valabilitatea ofertei: 15 zile.\nMontaj inclus.')).toBe('Montaj inclus.');
+    expect(cleanTerms('Plata cu avansul de 30%.')).toBe('');
+  });
+
+  it('un discount negativ (ajustare in plus) nu apare ca „Discount” cu doua minusuri', () => {
+    const base = input();
+    const html = offerHtml({ ...base, result: { ...base.result, discount: -50 } as never });
+    expect(html).not.toContain('Discount');
+    expect(html).not.toMatch(/−-|−−/);
+  });
+
+  it('fara caractere in afara fontului incorporat (sageti, ≈, bifa)', () => {
+    expect(offerHtml(input())).not.toMatch(/[≈✓↻↕]/);
+  });
+});
+
+describe('planul de taiere si etichetele (paginile)', () => {
+  const list = {
+    repere: [],
+    avertizariDebitare: ['PAL alb: 1 repere nu încap <test>'],
+    peMaterial: {
+      m1: {
+        nume: 'PAL alb', cod: 'X1', fibra: true, placa: { latime: 2800, inaltime: 2070 },
+        nesting: {
+          nrPlaci: 1, utilizare: 0.5, arieRepere: 2.9, arieResturiUtilizabile: 1.2, neplasate: [],
+          placi: [{ index: 1, latime: 2800, inaltime: 2070, utilizare: 0.5, resturi: [], plasari: [{ x: 10, y: 10, l: 700, w: 560, rotit: false, reper: { id: 'R1', nr: 'C1', eticheta: 'Corp · Lateral', fibra: true, rol: 'corp' } }] }],
+        },
+      },
+    },
+  };
+
+  it('planul: desenul fiecarei placi, tabelul reperelor, avertizarile escapate; textul din SVG ia fontul incorporat', () => {
+    const html = cuttingPlanHtml({ title: 'OF-1 v1', rules: { kerfMm: 4, nestingMarginMm: 10, minOffcutMm: 250 }, list: list as never });
+    expect(html).toContain('<svg');
+    expect(html).toContain('Placa 1 / 1');
+    expect(html).toContain('700 × 560');
+    expect(html).toContain('&lt;test&gt;');
+    expect(html).toMatch(/svg text \{ font-family: "Inter Documente" !important; \}/);
+    // eticheta piesei cu fibra: fara sageata (nu e in font)
+    expect(html).toContain('Corp · Lateral 700×560');
+    expect(html).not.toMatch(/[↻↕]/);
+  });
+
+  it('etichetele: una pe bucata, textul escapat', () => {
+    const html = labelsHtml({ title: 'OF-1 v1', labels: [{ id: 'R1/1', corpNr: 'C1', corp: 'Corp <x>', reper: 'Lateral', nr: '1/2', dims: '720 × 560', dimsBrut: '', material: 'PAL alb', grosime: 18, cant: '2 mm ×1', muchii: 'L1 2', fibra: true }] });
+    expect((html.match(/class="label"/g) ?? []).length).toBe(1);
+    expect(html).toContain('Corp &lt;x&gt;');
+  });
+});
