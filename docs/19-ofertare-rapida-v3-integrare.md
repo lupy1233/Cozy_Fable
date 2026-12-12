@@ -1,7 +1,7 @@
 # 19. Ofertare Rapida v3 in Cozyhome — documentul de integrare
 
 Data: 2026-12-10. Stare: **PROPUNERE** (Sprint OR-0, doar documente; niciun cod de produs, nicio migratie).
-Sprinturile OR-1…OR-7 sunt in `docs/20-ofertare-rapida-v3-sprinturi.md`. Deciziile sunt in `docs/07`, D-OR-1…D-OR-14.
+Sprinturile OR-1…OR-7 sunt in `docs/20-ofertare-rapida-v3-sprinturi.md`. Deciziile sunt in `docs/07`, D-OR-1…D-OR-35 (raspunsurile PO din 2026-12-12: D-OR-30…D-OR-35 noi).
 
 **Surse citite**
 - Codul Cozyhome la `a5cccc4` (ramura `claude/ofertare-sprint-0-c308fb`).
@@ -222,8 +222,8 @@ Terminologie (`docs/glosar.md`):
   - lista de debitare (CSV);
   - planul de taiere;
   - etichetele;
-  - necesarul pe furnizor: cu preturile de achizitie pentru cine are `QUOTING_COSTS_VIEW` (dupa setarea firmei, D-OR-26), altfel doar cantitatile si codurile (lectura coordonatorului, de confirmat cu PO: D-OR-26 (b)).
-  - In modul doar citire (abonament expirat; plan fara `QUOTING_TOOL` (D-OR-16): DECIZIE NECESARA, vezi §4.1): documentele generate deja se descarca, iar cele noi se genereaza doar din versiuni inghetate inainte de expirare (D-OR-27).
+  - necesarul pe furnizor: cu preturile de achizitie pentru cine are `QUOTING_COSTS_VIEW` (dupa setarea firmei, D-OR-26), altfel doar cantitatile si codurile (D-OR-26 (b)).
+  - In modul doar citire (abonament expirat, D-OR-12; plan fara `QUOTING_TOOL`, D-OR-16 — hotarat de PO pe 2026-12-12): documentele generate deja se descarca, iar cele noi se genereaza doar din versiunile inghetate (D-OR-27); din ciorna, nimic.
   - Cel mult 50 de fisiere pe proiect (schite, poze si documente impreuna); regenerarea aceluiasi tip din aceeasi versiune inlocuieste fisierul vechi (D-OR-28).
   - Fisierele se genereaza pe server, se urca prin `StorageService.putObject` si se descarca prin adresa presemnata (invarianta 3.4).
 - **`QuotingTemplatesService`:** sabloane de camera.
@@ -466,12 +466,12 @@ Tabelele ofertelor (`quotes`, `quote_versions`) raman neschimbate.
 - **Regula pentru cheile contorizate:**
   - `limit_value` e obligatoriu (≥ 0); NULL e refuzat la salvare in Admin;
   - `enabled: false` sau `limit 0` = nicio citire.
-- **Ce plan include unealta si cate citiri pe luna** = **DECIZIE NECESARA** (D-OR-8, legata de E-admin-platform-58).
+- **Ce plan include unealta si cate citiri pe luna** (D-OR-8 / D-OR-30, hotarate de PO pe 2026-12-12): Gold (10 citiri pe luna) si Platinum (50); Silver nu are unealta; limitele se modifica din Admin; chatul 3D are o cheie separata. Se implementeaza in sprintul PL-1; pana atunci cheile raman inchise.
 - **Abonament expirat** (D-OR-12, hotarata de PO 2026-12-10):
   - proiectele raman vizibile si se pot exporta;
   - editarea, versiunile noi, trimiterea si AI-ul se blocheaza;
   - documentele (D-OR-27, confirmata de PO 2026-12-12): cele generate deja se descarca; documente noi se genereaza doar din versiunile inghetate inainte de expirare; din ciorna curenta nimic pana la reinnoire.
-- **DECIZIE NECESARA (PO, inainte de 2b):** regula documentelor de mai sus se aplica si modului doar citire din D-OR-16 (plan activ fara `QUOTING_TOOL`)? (docs/07 D-OR-27)
+- **Plan activ fara `QUOTING_TOOL`** (D-OR-16): aceeasi regula a documentelor (D-OR-27, hotarata si pentru D-OR-16 de PO pe 2026-12-12: „Da, la fel ca la expirare (Recommended)”).
 
 ### 4.2 Permisiuni noi in firma (in `COMPANY_PERMISSIONS`)
 | permisiune | OWNER | MANAGER | TRUSTED | MANAGED |
@@ -480,8 +480,8 @@ Tabelele ofertelor (`quotes`, `quote_versions`) raman neschimbate.
 | `QUOTING_CATALOG_MANAGE` (catalog, reguli, retete) | da | da | nu | nu |
 | `QUOTING_COSTS_VIEW` (preturi de cost, adaosuri, marja) | da | da | da | setarea firmei, implicit da (D-OR-26) |
 
-- Valorile: D-OR-7 (confirmata de PO 2026-12-10), modificata de D-OR-26 (confirmata de PO 2026-12-12): pentru `EMPLOYEE_MANAGED` permisiunea vine dintr-o setare a firmei („angajatii obisnuiti vad costurile”), pornita implicit; firma care vrea sa ascunda adaosurile o opreste. `QUOTING_CATALOG_MANAGE` nu se schimba. Lectura coordonatorului, de confirmat cu PO (D-OR-26): setarea o schimba doar OWNER si MANAGER; documentele urmeaza aceeasi regula; cu setarea pornita, D-OR-15 nu-l mai opreste pe angajatul obisnuit. DECIZIE NECESARA (PO, inainte de 2b): firmele existente / migrate o primesc pornita la lansarea 2b sau oprita la migrare. Pana la felia 2b a OR-4 (prima ei parte) codul aplica regula D-OR-7: `EMPLOYEE_MANAGED` fara costuri.
-- D-OR-15 (montajul pe ore) si D-OR-18 (orele fara lei) raman pentru membrii fara permisiune, adica in firmele care opresc setarea (lectura coordonatorului, de confirmat cu PO: D-OR-26 (c)).
+- Valorile: D-OR-7 (confirmata de PO 2026-12-10), modificata de D-OR-26 (confirmata de PO 2026-12-12): pentru `EMPLOYEE_MANAGED` permisiunea vine dintr-o setare a firmei („angajatii obisnuiti vad costurile”), pornita implicit; firma care vrea sa ascunda adaosurile o opreste. `QUOTING_CATALOG_MANAGE` nu se schimba. Setarea o schimba doar OWNER si MANAGER; documentele urmeaza aceeasi regula; cu setarea pornita, D-OR-15 nu-l mai opreste pe angajatul obisnuit. Firmele existente / migrate o primesc pornita (PO, 2026-12-12: „Da, ca implicit”). Implementata in felia 2b a OR-4.
+- D-OR-15 (montajul pe ore) si D-OR-18 (orele fara lei) raman pentru membrii fara permisiune, adica in firmele care opresc setarea (D-OR-26 (c)).
 - Trimiterea ca oferta urmeaza regulile existente: `EMPLOYEE_MANAGED` nu poate, plus `CompanyOfferFieldPermission`.
 - **Consecinta pentru `QUOTING_COSTS_VIEW`.**
   - Calculul pe loc din browser are nevoie de preturile de cost.
@@ -670,7 +670,7 @@ Portat din codul aplicatiei vechi (`rapid.js`, `app.js`), pe ciorna v3. Fiecare 
 - **Propunerea:** importul se face doar cu un loc de preluare activ al firmei pe cerere (`claim_slots.status = ACTIVE`). E o alegere de produs, nu o regula de vizibilitate:
   - oferta se poate trimite oricum doar dupa preluare;
   - citirile AI din import costa.
-- **Importul sau estimarea inainte de preluare**, din aceleasi date mascate, e o optiune: **DECIZIE NECESARA** (D-OR-11). Nu e in sprinturi.
+- **Importul ramane doar dupa preluare.** D-OR-11 e inchisa de D-OR-21 (PO, 2026-12-12): inainte de preluare firma vede doar volumul estimat, fara lei (OR-8a); dupa preluare, si intervalul in lei calculat cu preturile ei.
 
 ### 6.2 Ce se copiaza
 | din cerere | in proiect |
@@ -679,7 +679,7 @@ Portat din codul aplicatiei vechi (`rapid.js`, `app.js`), pe ciorna v3. Fiecare 
 | `lengthM` / `widthM` / `heightM` | mm, intregi (× 1000, rotunjit) |
 | `answers` bucatarie | laturile A / B / C si inaltimea → lungimile peretilor; `frontMaterialBase` / `Wall` / `Island` → **categoria** frontului pe zona (PAL; MDF, MDF_INFOLIAT, MDF_VOPSIT, MDF_FURNIR → MDF, cu indiciul de finisaj; LEMN_MASIV, ALTUL → „nu e in catalog — alege”); chiuveta, frigiderul, electrocasnicele → propuneri de corpuri (OR-5) |
 | `RequestRoomItem` | note pe camera; `systems[]` (PUSH, MANER, GOLA, AVENTOS, GLISANTE, BUTON_PRESIUNE) → indicii pentru deschidere si maner |
-| `answers.config3d` (PIECE_*) | intrare pentru propunere (coloane, zone, dimensiuni), nu corpuri direct |
+| `answers.config3d` (PIECE_*) | intrare pentru propunere (coloane, zone, dimensiuni), nu corpuri direct. **Schimbat de PO pe 2026-12-12 (D-OR-19, D-OR-22, D-OR-31…D-OR-33):** piesele 3D intra in oferta in doi pasi (OR-5a); dulapul cu coloane diferite devine un corp cu zone (OR-Z); piesele fara corp devin tipuri in ofertare (OR-P). Tabelul se rescrie in OR-5a. |
 | atasamentele `REQUEST` | **referinte** (id), afisate prin adrese presemnate; nu se copiaza fisierele |
 | `RequestStudioScene.data` | peretii si golurile camerei, pentru 3D (OR-7) |
 | `request_versions.version` | `quoting_projects.source_request_version` |
@@ -719,10 +719,10 @@ Decorul exact nu vine niciodata din cerere: clientul alege o categorie, firma al
 | `includesTransport` / `includesAssembly` | adevarat daca linia de transport / montaj > 0 |
 | `validityDays` | din reguli (≤ 365) |
 | `description` | rezumat pe camere si corpuri, generat si editabil (≤ 5000 de caractere), fara suruburi (PLAN §4) |
-| `attachmentIds` (≤ 5) | PDF-ul „Detaliu oferta” din versiune, in formatul platformei; optional imagini 3D (D-OR-9) |
+| `attachmentIds` (≤ 5) | PDF-ul „Detaliu oferta” din versiune, in formatul platformei; imagini ale corpurilor (D-OR-9, hotarata 2026-12-12: intai imagini) |
 
 **Fara date de contact ale firmei** in descriere si in fisiere:
-- regula `docs/03` e1-1 / D-E5-6 spune ca datele firmei ajung la client doar dupa acceptare;
+- regula `docs/03` e1-1 / D-E5-6 spune ca datele firmei ajung la client doar dupa acceptare (PO, 2026-12-12, D-OR-14 / D-OR-34: datele firmei nu se ascund de client; regula se actualizeaza in sprintul PL-2; pana atunci unealta nu adauga date de contact ale firmei);
 - antetul firmei (telefon, e-mail) e folosit doar pe documentele pentru clientii din afara platformei.
 
 ### 7.3 Dupa trimitere
@@ -732,7 +732,7 @@ Decorul exact nu vine niciodata din cerere: clientul alege o categorie, firma al
 
 ### 7.4 Ce vede clientul
 - Pretul, campurile, descrierea si PDF-ul atasat.
-- Daca vede si 3D-ul sau doar imagini = **DECIZIE NECESARA** (D-OR-9).
+- D-OR-9 (PO, 2026-12-12): „Întâi imagini, apoi 3D” — la OR-6 imagini; vizualizarea 3D interactiva pe pagina ofertei in OR-7a.
 
 ---
 
@@ -1413,13 +1413,13 @@ Diferente voite fata de estimarea veche:
 1. **PDF-ul ofertei arata datele firmei inainte de acceptare.**
    - PDF-ul de azi arata numele firmei, CUI-ul, nr. de la Registrul Comertului si adresa, si pentru client, inainte de acceptare.
    - `docs/03` e1-1 spune ca „înainte de acceptare nu pleacă nimic din datele firmei”.
-   - Nu e atins in OR-6: e de lamurit separat (D-OR-14).
+   - Lamurit de PO pe 2026-12-12 (D-OR-14): datele firmei nu se ascund de client, PDF-ul ramane cum e; regula e1-1 se actualizeaza in PL-2 (D-OR-34).
 2. **Ramura BNR necomisa.**
    - OR-3 are nevoie de cursul din platforma: depinde de unirea ramurii `claude/curs-bnr-admin-2026-12-10`, sau foloseste `eur_ron_rate`.
    - `docs/07` (D-E15-*) si `CHANGELOG.md` vor avea conflicte la unire; prefixul `D-OR-*` le evita pe cele de numerotare.
 3. **Furnizorul AI primeste date.**
    - Primeste catalogul firmei (date de afaceri) si, la propunerea din cerere, pozele clientului.
-   - Politica de confidentialitate trebuie sa-l numeasca inainte de OR-5 (D-OR-13).
+   - Politica de confidentialitate trebuie sa-l numeasca inainte de OR-5 (D-OR-13). PO, 2026-12-12: furnizorul e doar Claude (Anthropic); pozele clientului pleaca la AI doar dupa ce adminul porneste functia, dupa actualizarea politicii.
 4. **Clientii din afara platformei.**
    - Firma introduce in platforma date personale ale propriilor clienti.
    - Rolul platformei (persoana imputernicita) si retentia = **DECIZIE NECESARA** (D-OR-13).

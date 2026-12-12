@@ -2,7 +2,8 @@
 
 Data: 2026-12-10. Stare: **PROPUNERE** (Sprint OR-0).
 - Documentul de integrare: `docs/19-ofertare-rapida-v3-integrare.md`.
-- Deciziile: `docs/07`, D-OR-1…D-OR-25.
+- Deciziile: `docs/07`, D-OR-1…D-OR-35 (raspunsurile PO din 2026-12-12: D-OR-8, 9, 13 partea 1, 14, 19…27 hotarate; D-OR-30…35 noi).
+- **Procesul de la 2026-12-12 (D-OR-35):** un sprint odata, fiecare in chatul lui, in worktree-ul `E:\Cozy-ofertare-v3` (ramura `ofertare-v3`); la inchidere, commitul local se face automat cand suita trece si revizia nu mai are nimic mediu sau grav (fara push, fara unire in main). Asta inlocuieste „commitul propus, nu facut fara PO” de mai jos.
 
 Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua, cu prefixul `OR`, peste platforma livrata.
 
@@ -36,14 +37,26 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 | OR-1 | Motorul ca pachet, aceleasi preturi | — | — (D-OR-5 decisa: fotografie anonimizata) |
 | OR-2 | Motorul v2: fronturi, roluri si retete, manopera A / B, `layoutCorp` | OR-1 | D-OR-6 confirmat |
 | OR-3 | Datele in platforma: catalog, reguli, proiecte, drepturi, migrare | D-OR-6; migrarea ofertelor: OR-2 | cursul: ramura BNR unita sau `eur_ron_rate` |
-| OR-4 | Spatiul de lucru al firmei | OR-2, OR-3 | — |
-| OR-5a | Piesele 3D ale clientului in oferta, dintr-un clic (import determinist, fara AI) — PROPUNERE | OR-4 | D-OR-19, D-OR-22…D-OR-24; pornirea pe productie: D-OR-8 |
-| OR-5 | AI (schita) + import din cerere (bucatariile; piesele 3D vin din OR-5a daca D-OR-19 = da) | OR-3, OR-4, OR-5a | D-OR-8 (plan, citiri, furnizor), D-OR-13 (confidentialitate) |
-| OR-6 | Oferta trimisa clientului | OR-5a (importul si legatura cu camerele cererii); OR-5 daca D-OR-19 = nu | D-OR-9 (3D sau imagini) doar pentru atasamentele 3D |
-| OR-7a | 3D: vizualizare | OR-2 (`layoutCorp`), OR-4; pozitiile din Studio: OR-5a | — |
+| OR-4 | Spatiul de lucru al firmei (felii 2a, 2b, 2c, 2d) | OR-2, OR-3 | — (D-OR-26, D-OR-27 hotarate 2026-12-12) |
+| PL-1 | Planurile Silver / Gold / Platinum, cheile de plan, limitele AI din Admin (D-OR-30) | OR-4 | — |
+| OR-Z | Motorul cu zone (compartimente diferite in acelasi corp) + editorul de zone (D-OR-31) | OR-4 | — |
+| OR-P | Piesele fara corp in ofertare: pat, masa, banca, taburet, oglinda, canapea, fotoliu, lavoar (D-OR-32) | OR-4 | — |
+| OR-5a | Piesele 3D ale clientului in oferta, in doi pasi (import determinist, fara AI); formatul de import pregatit si pentru bucatarii (D-OR-33) | OR-4, PL-1, OR-Z, OR-P | — (D-OR-19, D-OR-22…D-OR-25 hotarate 2026-12-12) |
+| OR-5 | AI (schita, doar Claude) + import din cerere; fronturi pe zone | OR-3, OR-4, OR-5a | pozele clientului la AI: pornite din Admin abia dupa politica de confidentialitate (D-OR-13 partea 1) |
+| OR-6 | Oferta trimisa clientului, cu imagini (D-OR-9) | OR-5a, OR-5 | — |
+| PL-2 | Datele clientului ascunse in perioada de gratie; „Vezi datele acum” (D-OR-34) | OR-6 | propunerea de pornire de confirmat cu PO la inceput |
+| OR-7a | 3D: vizualizare; pagina 3D interactiva pentru client (D-OR-9) | OR-2 (`layoutCorp`), OR-4, OR-5a, PL-2 | — |
 | OR-7b | 3D: planificator | OR-7a | — |
-| OR-7c | 3D: chat AI | OR-7b, OR-5 | D-OR-8 |
-| OR-8 | Estimarea marimii proiectului din raspunsuri si din motor, langa scorul de azi — PROPUNERE | OR-5a; estimarea pe metru din OR-4, portata pe v2 | D-OR-20, D-OR-21, D-OR-25; partea stocata la publicare: pool-ul de calcul (`docs/19`) |
+| OR-7c | 3D: chat AI, cu limita lui separata (D-OR-8 punctul 3) | OR-7b, OR-5, PL-1 | — |
+| PR-1 | Motorul rulat separat de server (pool-ul de calcul, `docs/19`) | OR-7c | — |
+| OR-8a | Estimarea marimii din raspunsuri si din 3D; raportul de comparatie in Admin; bucataria propusa din raspunsuri (D-OR-33) | OR-5a, PR-1; estimarea pe metru din OR-4 | — |
+| OR-8b | Estimarea inlocuieste punctajul (credite, S/M/L, termen), din comutatorul din Admin; intervalul orientativ pentru client (D-OR-20, D-OR-21) | OR-8a | termenii pentru firme (PO + avocat) |
+| PL-3 | Avantajele Platinum: portofoliul in Caietul de idei, formularul de cerere cu brandul firmei (D-OR-30) | PL-1, OR-8b | — |
+| PR-2 | Productie: CI, imaginea Docker, apoi push si PR spre main | PL-3 | „da”-ul PO pentru push si PR |
+| (mutarea) | Mutarea atelierului PO din aplicatia veche | PR-2 | rularea pe productie: PO |
+| PL-4 | Bucatarii in Studio 3D pentru clienti (D-OR-25, D-OR-33) | mutarea | — |
+
+Sectiunile complete ale sprinturilor noi (PL-1…PL-4, OR-Z, OR-P, PR-1, PR-2, OR-8a / OR-8b) le scrie fiecare sprint la inceputul lui, dupa contractul `sprint-delivery`. Sectiunile OR-7 si OR-8 de mai jos raman sursa pentru OR-7a…c si OR-8a / 8b.
 
 **Schimbari fata de ordinea din PLAN-v3:**
 1. **OR-1 are o etapa noua, inainte de mutare.** Setul de aur se extinde din motorul vechi: azi acopera doar valorile implicite.
@@ -59,11 +72,12 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
    - discountul negativ si conventia peretelui raman in OR-1;
    - bifa „Activ” trece in OR-2;
    - textul de valabilitate trece in OR-4.
-8. **Cererile PO din 2026-12-11 (propuneri, in asteptarea deciziilor D-OR-19…D-OR-25):**
-   - importul fara AI se separa din OR-5 intr-un sprint nou, OR-5a: piesele desenate de client in Studio 3D intra in oferta dintr-un clic;
+8. **Cererile PO din 2026-12-11 (hotarate pe 2026-12-12, vezi punctul 9):**
+   - importul fara AI se separa din OR-5 intr-un sprint nou, OR-5a: piesele desenate de client in Studio 3D intra in oferta dintr-un clic (2026-12-12: in doi pasi, D-OR-19);
    - OR-6 depinde de OR-5a, nu de tot OR-5;
-   - estimarea marimii proiectului din raspunsuri si din motor e un sprint nou, OR-8, si nu schimba creditele (D-OR-20);
+   - estimarea marimii proiectului din raspunsuri si din motor e un sprint nou, OR-8, si (2026-12-12) inlocuieste punctajul din comutatorul din Admin (D-OR-20, OR-8a / OR-8b);
    - Studio 3D nu are corpuri de bucatarie: bucatariile vin din raspunsuri (OR-8, D-OR-25) sau din AI (OR-5).
+9. **Raspunsurile PO din 2026-12-12 (D-OR-30…D-OR-35):** ordinea din plan ramane; sprinturile noi sunt puse unde le cer dependentele: PL-1, OR-Z si OR-P inainte de OR-5a (butonul „Disponibil cu Gold”, dulapul cu zone si piesele fara corp sunt folosite de import); PL-2 dupa OR-6, inainte de 3D; PR-1 inainte de OR-8 (estimarea ruleaza pe server la fiecare cerere publicata); PL-3 si PR-2 inainte de mutare; PL-4 la final.
 
 ---
 
@@ -351,8 +365,8 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 4. **Documentele:**
    - oferta PDF pentru clientul din afara platformei, cu antetul firmei;
    - lista de debitare CSV, planul de taiere, etichetele;
-   - necesarul pe furnizor, cu coduri; preturile de achizitie doar pentru cine are `QUOTING_COSTS_VIEW` dupa setarea firmei (D-OR-26), ceilalti primesc cantitatile si codurile (lectura coordonatorului, de confirmat cu PO: D-OR-26 (b)).
-   - Abonament expirat (doar citire): documentele generate deja se descarca; documente noi doar din versiunile inghetate inainte de expirare (D-OR-27).
+   - necesarul pe furnizor, cu coduri; preturile de achizitie doar pentru cine are `QUOTING_COSTS_VIEW` dupa setarea firmei (D-OR-26), ceilalti primesc cantitatile si codurile (D-OR-26 (b), ceruta de brieful sprintului 01 din 2026-12-12).
+   - Doar citire (abonament expirat, D-OR-12, sau plan fara `QUOTING_TOOL`, D-OR-16): documentele generate deja se descarca; documente noi doar din versiunile inghetate (D-OR-27, hotarata de PO si pentru D-OR-16 pe 2026-12-12); din ciorna, nimic.
    - Cel mult 50 de fisiere pe proiect (schite, poze si documente impreuna); regenerarea aceluiasi tip din aceeasi versiune inlocuieste fisierul vechi (D-OR-28).
    - Toate generate pe server si date prin adrese presemnate.
    - Textul de valabilitate din regulile documentului apare pe oferta (reparatia mutata din OR-1; in aplicatia veche `firma.valabilitate` nu ajungea pe document).
@@ -409,9 +423,9 @@ Aceste sprinturi **nu** reiau Sprinturile 0–9 din `docs/05`. Sunt o serie noua
 - D-OR-26…D-OR-29 confirmate de PO pe 2026-12-12 (`docs/07`): costurile vazute dupa o setare a firmei, documentele dupa expirare, 50 de fisiere pe proiect, asistentul in 15 minute. Nimic implementat in 2a; D-OR-26 e prima parte a feliei 2b. La D-OR-26, cine schimba setarea, documentele si D-OR-15 cu setarea pornita sunt lectura coordonatorului, de confirmat cu PO.
 - Runda 1 de reparatii a feliei 2a (2026-12-12, necomisa la scriere): estimarea pe metru a angajatului are ruta ei, `POST /quoting/projects/:id/estimate` (fara liniile extra si montajul proiectului; acces de scriere; acelasi contor ca `/calculate`); fereastra estimarii in doar citire, la inchidere si cu preturile vechi; biroul cu un singur birou la orice lungime; cele 18 puncte mici ale reviziei (13 din 2a, 5 dinainte: desenul si estomparea cat pretul asteapta, sabloanele si camerele lor, Ctrl+Enter, prezentarea, banda din lista, reincercarea cu ceasul dat inapoi); materialul neales spus simplu in interfata. Detalii: `docs/19` §5.1, §5.2 si §10 (estimarea pe metru).
 
-**DECIZIE NECESARA (PO, inainte de 2b):**
-- D-OR-26: firmele existente / migrate primesc setarea pornita la lansarea 2b, sau oprita la migrare?
-- D-OR-27: se aplica si modului doar citire din D-OR-16 (plan activ fara `QUOTING_TOOL`)?
+**DECIZIE NECESARA:** niciuna pentru 2b. Rezolvate de PO pe 2026-12-12:
+- D-OR-26: firmele existente / migrate primesc setarea pornita („Da, ca implicit”);
+- D-OR-27: se aplica si modului doar citire din D-OR-16 („Da, la fel ca la expirare (Recommended)”).
 
 ---
 
@@ -544,7 +558,7 @@ Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara A
 - [ ] angajatul fara `QUOTING_COSTS_VIEW` poate importa si nu vede lei de cost, nici in retea
 - [ ] RO + EN complete; `glossary.test.ts` trece
 
-**DECIZIE NECESARA:** D-OR-19 (clicul adauga corpuri direct), D-OR-22 (coloanele diferite), D-OR-23 (piesele fara carcasa), D-OR-24 (firmele fara unealta). Pornirea pe productie: D-OR-8.
+**DECIZIE NECESARA:** niciuna. Hotarate de PO pe 2026-12-12: D-OR-19 (in doi pasi), D-OR-22 (un corp cu zone, D-OR-31, sprintul OR-Z), D-OR-23 (tipuri in ofertare, D-OR-32, sprintul OR-P), D-OR-24 (buton inactiv „Disponibil cu Gold”), D-OR-25 (formatul bucatariei pregatit, D-OR-33), D-OR-8 (Gold si Platinum includ unealta, D-OR-30). Sectiunea de mai sus se rescrie la inceputul OR-5a dupa aceste raspunsuri.
 
 ---
 
@@ -608,7 +622,7 @@ Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara A
 - [ ] niciun camp de contact al clientului in proiectul importat
 - [ ] Politica de confidentialitate actualizata inainte de pornirea pe productie
 
-**DECIZIE NECESARA:** D-OR-8, D-OR-13.
+**DECIZIE NECESARA:** D-OR-13 partea 2 (clientii din afara platformei, PO + avocat). Hotarate pe 2026-12-12: D-OR-8 (doar Claude; 10 / 50 de citiri pe luna, din Admin), D-OR-13 partea 1 (pozele clientului la AI, pornite din Admin dupa politica de confidentialitate).
 
 ---
 
@@ -659,7 +673,7 @@ Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara A
 - [ ] descrierea si PDF-ul nu contin date de contact ale firmei
 - [ ] a doua trimitere cu aceeasi cheie nu creeaza o a doua versiune
 
-**DECIZIE NECESARA:** D-OR-9 (doar pentru 3D in oferta). Observatia D-OR-14 ramane in afara sprintului.
+**DECIZIE NECESARA:** niciuna. D-OR-9 hotarata pe 2026-12-12: intai imagini (OR-6), apoi 3D (OR-7a). D-OR-14 hotarata: PDF-ul ramane cum e; regula noua a datelor clientului e D-OR-34 (PL-2).
 
 ---
 
@@ -715,7 +729,7 @@ Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara A
 - **Pachetul:** pozitiile.
 - **Performanta:** verificata pe placa video.
 
-**DECIZIE NECESARA:** D-OR-9 (daca 3D-ul ajunge si la client), D-OR-8 (consumul chatului).
+**DECIZIE NECESARA:** niciuna. Hotarate pe 2026-12-12: D-OR-9 (3D-ul ajunge la client, in OR-7a), D-OR-8 (chatul are limita lui separata, cheia de plan din PL-1).
 
 ---
 
@@ -814,7 +828,7 @@ Stare: **PROPUNERE** (cererea PO din 2026-12-11). Locul: dupa OR-5a; poate merge
 - [ ] publicarea nu devine mai lenta; un esec lasa `FAILED` si nu blocheaza publicarea
 - [ ] RO + EN; `glossary.test.ts` trece
 
-**DECIZIE NECESARA:** D-OR-20 (estimarea si creditele), D-OR-21 (cine vede estimarea; inchide si D-OR-11), D-OR-25 (bucatariile in acelasi clic).
+**DECIZIE NECESARA:** niciuna de produs. Hotarate pe 2026-12-12: D-OR-20 (estimarea inlocuieste punctajul, din comutator; OR-8b), D-OR-21 (si un interval orientativ in lei pentru client; inchide D-OR-11), D-OR-25 / D-OR-33 (bucataria propusa din raspunsuri, „propunere — de verificat”). Raman la PO + avocat termenii pentru firme. Sectiunea se imparte in OR-8a si OR-8b la inceputul lor.
 
 ---
 

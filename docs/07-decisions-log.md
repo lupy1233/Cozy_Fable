@@ -3727,9 +3727,17 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 
 **Impact: **`packages/shared` (`plan-features.ts`, `company-permissions.ts`), modulul `entitlements`, OR-3.
 
-### D-OR-8. Ce plan include ofertarea, cate citiri AI pe luna si ce furnizor AI (2026-12-10; DECIZIE NECESARA PO)
+### D-OR-8. Ce plan include ofertarea, cate citiri AI pe luna si ce furnizor AI (2026-12-10; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA. Legata de punctul (4) al DECIZIEI NECESARE E-admin-platform-58 (`docs/03`): ce functii (Ofertare Rapida, citiri AI) intra in fiecare plan. Grila „Start 0 / Ofertare 299 / Prioritate 599” nu e finala, iar facturarea recurenta e tot deschisa. De hotarat:
+**Hotararea PO (2026-12-12):**
+- **Planurile** (grila noua = D-OR-30), cu cuvintele PO: „O sa avem 3 planuri, momentan denumirile sunt in lucru dar le trecem silver gold si platinum, silver o sa fie 899 si vor avea acces la marketplace, gold la 1499 unde in plus au acces si la ofertarea rapida cu 10 utilizari AI, si platinum care este 2999 cu tot de pana acum 50 de utilizari ai si portofoliul lor apare pe pagina caietul de idei si o sa primesca la cerere o imitatie a formularului de cerere personalizat cu brandul lor care se poate pune pe site-ul lor cu un link personalizat”.
+  1. `QUOTING_TOOL`: Gold si Platinum; Silver nu.
+  2. `AI_SKETCH_READS`: 10 pe luna (Gold), 50 pe luna (Platinum). PO: „Am raspuns anterior, oricum o sa fie o valoare pe care o pot modifica din tabloul de admin”.
+- **Chatul AI pe 3D (punctul 3):** „Limită separată (Recommended)”: o cheie de plan separata, contorizata lunar; valorile de pornire le propune sprintul PL-1, modificabile din Admin.
+- **Furnizorul AI (punctul 4):** „Doar Claude”.
+- Textul initial al deciziei ramane mai jos, pentru istoric.
+
+**Decizie (initiala): **DECIZIE NECESARA. Legata de punctul (4) al DECIZIEI NECESARE E-admin-platform-58 (`docs/03`): ce functii (Ofertare Rapida, citiri AI) intra in fiecare plan. Grila „Start 0 / Ofertare 299 / Prioritate 599” nu e finala, iar facturarea recurenta e tot deschisa. De hotarat:
 1. ce planuri includ `QUOTING_TOOL`;
 2. limita lunara `AI_SKETCH_READS` pe fiecare plan;
 3. daca chatul 3D (OR-7c) consuma din aceeasi limita sau dintr-o cheie separata;
@@ -3741,9 +3749,11 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
 - Blocheaza pornirea pe productie a OR-5 si a OR-7c.
 - Nu blocheaza OR-1…OR-4.
 
-### D-OR-9. Clientul vede 3D-ul in oferta primita sau doar imagini? (2026-12-10; DECIZIE NECESARA PO)
+### D-OR-9. Clientul vede 3D-ul in oferta primita sau doar imagini? (2026-12-10; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA (PLAN-v3 §6, punctul 2). Variante:
+**Hotararea PO (2026-12-12):** „Întâi imagini, apoi 3D (Recommended)”. La OR-6 oferta pleaca cu imagini (varianta a); vizualizarea 3D interactiva pe pagina ofertei (varianta b) vine dupa OR-7, in sprintul OR-7a.
+
+**Decizie (initiala): **DECIZIE NECESARA (PLAN-v3 §6, punctul 2). Variante:
 - **(a)** doar imagini, ca atasamente ale ofertei (in limita de 5 fisiere);
 - **(b)** vizualizare 3D interactiva pe pagina ofertei, din versiunea inghetata.
 
@@ -3769,9 +3779,11 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **OR-3 (Admin, import) si operarea de zi cu zi.
 
-### D-OR-11. Import sau estimare inainte de preluare? (2026-12-10; DECIZIE NECESARA PO, optional)
+### D-OR-11. Import sau estimare inainte de preluare? (2026-12-10; INCHISA pe 2026-12-12 de D-OR-21)
 
-**Decizie: **DECIZIE NECESARA.
+**Inchisa (2026-12-12):** raspunsul PO la D-OR-21 o inchide: volumul fara lei apare si inainte de preluare; importul ramane doar dupa preluare.
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Propunerea:** importul din cerere intr-un proiect se face doar cu un loc de preluare activ.
 - **Optional:** importul sau o estimare si inainte de preluare, din aceleasi date pe care firma le vede deja in marketplace.
 - Varianta optionala nu e in sprinturi.
@@ -3799,9 +3811,15 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **OR-3 (garda), OR-4 (ecranul).
 
-### D-OR-13. Date personale: furnizorul AI si clientii din afara platformei (2026-12-10; DECIZIE NECESARA PO si avocat)
+### D-OR-13. Date personale: furnizorul AI si clientii din afara platformei (2026-12-10; partea 1 HOTARATA de PO pe 2026-12-12; partea 2 DECIZIE NECESARA PO si avocat)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12), partea 1:** „Da, după actualizarea politicii (Recommended)”.
+- Codul poate trimite pozele clientului la Claude, dar functia se porneste din Admin abia dupa ce politica de confidentialitate numeste Anthropic ca destinatar.
+- Pana atunci AI-ul citeste doar schitele firmei si raspunsurile din formular.
+- Textele juridice: PO cu avocatul.
+- **Partea 2** (datele clientilor din afara platformei: rol, pastrare, stergere) ramane **DECIZIE NECESARA** (PO + avocat).
+
+**Decizie (initiala): **DECIZIE NECESARA.
 1. **Furnizorul AI** primeste schitele firmei, catalogul ei si, la propunerea din cerere, pozele clientului.
    - Politica de confidentialitate trebuie sa-l numeasca inainte de OR-5 (destinatar, tara, temei).
    - De hotarat daca pozele clientului pleaca la AI.
@@ -3814,9 +3832,14 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **OR-3 (coloanele cu date personale si anonimizarea), pornirea pe productie a OR-5, textele legale.
 
-### D-OR-14. Observatie: PDF-ul ofertei arata datele firmei inainte de acceptare (2026-12-10, gasit in Sprint OR-0; DECIZIE NECESARA PO)
+### D-OR-14. Observatie: PDF-ul ofertei arata datele firmei inainte de acceptare (2026-12-10, gasit in Sprint OR-0; HOTARATA de PO pe 2026-12-12: nicio schimbare)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „Cred ca ai inteles gresit, doar firmele nu vad informatiile clientului pana cand nu au dat claim la oferta dupa care toate informatiile devin valabile pentru ambele parti, nu are sens sa ascundem datele firmei de client avand in vedere ca le poate cauta si singur, doar sa ne asiguram ca firmele nu vad datele clientului in perioada de gratie in care poate da cancel la redeem fara penalizari dar sa le dam optiunea de a vedea mai rapid informatiile clientului dar renunta la posibilitatea de a da cancel fara motiv”.
+- Datele firmei nu se ascund de client. PDF-ul ofertei ramane cum e (nume, CUI, nr. Reg. Com., adresa).
+- Regula e1-1 din `docs/03` (D-E5-6), care azi da clientului datele firmei doar dupa acceptare, se actualizeaza in sprintul PL-2.
+- Regula noua despre datele clientului in perioada de gratie: D-OR-34.
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Ce am gasit.** PDF-ul generat de platforma (`quote-pdf.service.ts`) arata numele firmei, CUI-ul, nr. de la Registrul Comertului si adresa. Il primeste si clientul, inainte de acceptare.
 - **Regula.** `docs/03` (e1-1 / D-E5-6) spune ca inainte de acceptare nu pleaca nimic din datele firmei.
 - **De hotarat:**
@@ -3891,9 +3914,11 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **OR-4 (vederea pe lista alba `workspaceProjectView` / `workspaceCabinetView`: `workHours`; lista, panoul si totalurile din spatiul de lucru). Testele verifica orele prezente si lipsa oricarei valori in lei a manoperei in raspunsul angajatului.
 
-### D-OR-19. Piesele 3D ale clientului intra in oferta firmei dintr-un clic? (2026-12-11; DECIZIE NECESARA PO)
+### D-OR-19. Piesele 3D ale clientului intra in oferta firmei dintr-un clic? (2026-12-11; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „În doi pași” (varianta b): firma vede lista cu ce s-ar adauga, bifeaza piesele, apoi apasa „Adauga”. Sprintul OR-5a.
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Cererea PO (2026-12-11):** „vreau sa pot sa iau camere facute in 3D de catre clienti si cand vine o oferta cu astfel de corpuri sa putem sa le dam firmelor posibilitatea de a le adauga in oferta dintr-un singur click”.
 - **Ce schimba:** `docs/19` §6.2 spune azi ca `answers.config3d` e doar intrare pentru propunere, nu corpuri, si ca Studio 3D da doar peretii si golurile.
 - **Variante:**
@@ -3903,9 +3928,15 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Recomandare:** (a). Maparea e determinista, fara AI: aceeasi cerere da mereu aceleasi corpuri. Rezumatul si „Anuleaza importul” lasa firma in control; (b) adauga un pas fara informatie noua.
 - **Impact:** sprintul nou OR-5a (`docs/20`), `docs/19` §6.2 si §7.2, dependentele OR-5 si OR-6.
 
-### D-OR-20. Estimarea din motor schimba creditele, marimea S/M/L sau termenul de raspuns? (2026-12-11; DECIZIE NECESARA PO)
+### D-OR-20. Estimarea din motor schimba creditele, marimea S/M/L sau termenul de raspuns? (2026-12-11; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „Da, înlocuiește punctajul” (varianta c).
+- Creditele preluarii, marimea S/M/L si termenul de raspuns vin din estimarea motorului.
+- Trecerea se face dintr-un comutator in Admin (ca sa se poata reveni la punctaj).
+- Termenii pentru firme se actualizeaza (PO + avocat).
+- Sprinturile OR-8a (estimarea si raportul de comparatie) si OR-8b (inlocuirea punctajului).
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Cererea PO (2026-12-11):** „sa facem un calcul de o estimare a marimii proiectului folosind raspunsurile la formular si calculele din ofertarea rapida”.
 - **Ce exista azi:** `SizingService.computeSizing` aduna puncte din raspunsuri (ponderi din Admin). Scorul de baza da costul in credite al preluarii (fara plafon), glisorul de buget al clientului si „Estimare din raspunsuri” a firmei; scorul total da S/M/L si zilele de raspuns. Costul e inghetat la publicare si la preluare, iar Termenii firmelor promit ca suma aratata inainte de preluare e cea platita.
 - **Variante:**
@@ -3915,9 +3946,15 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Recomandare:** (a) acum; (b) ca decizie separata, dupa cateva saptamani de comparatie in raportul din Admin (ultimele 200 de cereri, cele doua cifre una langa alta).
 - **Impact:** OR-8. Cu (a), `computeSizing`, `credit_cost`, pragurile si testele de invarianta raman neschimbate.
 
-### D-OR-21. Cine vede estimarea marimii si cand? (2026-12-11; DECIZIE NECESARA PO; inlocuieste D-OR-11)
+### D-OR-21. Cine vede estimarea marimii si cand? (2026-12-11; HOTARATA de PO pe 2026-12-12; inlocuieste si inchide D-OR-11)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „Și un interval în lei pentru client” (varianta c).
+- Firma vede volumul fara lei si inainte de preluare; dupa preluare, volumul si intervalul calculat cu preturile ei.
+- Clientul vede un interval in lei. Sursa: „Catalogul comun, marcat orientativ (Recommended)”: din preturile de lista ale catalogului comun si procentele implicite ale platformei, cu un interval larg si textul „orientativ, ofertele firmelor pot diferi”.
+- Importul ramane doar dupa preluare.
+- Sprinturile OR-8a (estimarea) si OR-8b (intervalul pentru client).
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Variante:**
   - (a) doar firma, dupa preluare: volumul si intervalul in lei calculat cu preturile ei; inainte de preluare nu apare nimic nou;
   - (b) ca (a), plus volumul fara lei (numar de corpuri, metri de mobilier) si inainte de preluare, pe pagina cererii;
@@ -3926,9 +3963,13 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **De ce:** firma vede deja datele cererii inainte de preluare, deci volumul nu dezvaluie nimic nou; dar o cifra gresita inainte de preluare ar influenta o decizie platita cu credite. Un pret in lei pentru client ar cere catalogul platformei si ar putea fi luat drept promisiune de pret.
 - **Impact:** OR-8; inchide D-OR-11.
 
-### D-OR-22. Dulapul clientului cu coloane diferite: cate corpuri devine? (2026-12-11; DECIZIE NECESARA PO)
+### D-OR-22. Dulapul clientului cu coloane diferite: cate corpuri devine? (2026-12-11; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „Putem sa facem incat motorul sa aibe compartimente diferite? Daca da putem sa le oferim firmelor sa isi deseneze corpul in configuratorul de pe site si sa defineasca fiecare zona astfel incat ofertarea sa fie cat mai exacta si mai usoara pentru firme”.
+- Raspunsul: da. Dulapul clientului din 3D devine **un singur corp cu zonele lui** (niciuna dintre variantele a / b / c de mai jos).
+- Motorul cu zone si editorul de zone: D-OR-31, sprintul OR-Z (inainte de OR-5a).
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Problema:** in Studio 3D o piesa poate avea coloane diferite (bara de haine intr-una, rafturi sau sertare in alta). Motorul face un corp cu compartimente identice.
 - **Variante:**
   - (a) un corp pentru fiecare grup de coloane identice alaturate: dulapul uniform ramane un corp, cel amestecat devine 2-3 corpuri;
@@ -3937,9 +3978,12 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Recomandare:** (a), verificata pe 3-5 dulapuri reale ale primei firme inainte de lansare. Fiecare piesa impartita primeste semnul „impartit in N corpuri”.
 - **Impact:** OR-5a (maparea si testele de aur).
 
-### D-OR-23. Piesele fara corp (pat, masa, banca, canapea, fotoliu, taburet, oglinda, lavoar) (2026-12-11; DECIZIE NECESARA PO)
+### D-OR-23. Piesele fara corp (pat, masa, banca, canapea, fotoliu, taburet, oglinda, lavoar) (2026-12-11; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „Pai cred ca putem sa le adaugam in aplicatia de ofertare si pe acestea, incat sa le fie cat mai bine si usor firmelor”.
+- Piesele devin tipuri in ofertare (niciuna dintre variantele a / b / c de mai jos): D-OR-32, sprintul OR-P (inainte de OR-5a).
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Problema:** clientul le poate pune in camera 3D, dar motorul nu are corpuri pentru ele.
 - **Variante:**
   - (a) linii separate la 0 lei, cu „pret de completat” si o avertizare la inghetarea versiunii;
@@ -3948,9 +3992,11 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Recomandare:** (a). Nimic din cerere nu se pierde, iar avertizarea impiedica trimiterea unei oferte prea ieftine; (c) ar da un pret fara sens pentru o canapea.
 - **Impact:** OR-5a.
 
-### D-OR-24. Firmele fara unealta de ofertare in abonament, la o cerere cu piese 3D (2026-12-11; DECIZIE NECESARA PO)
+### D-OR-24. Firmele fara unealta de ofertare in abonament, la o cerere cu piese 3D (2026-12-11; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „Buton inactiv, „Disponibil cu Gold” (Recommended)” (varianta a, cu numele planului din D-OR-30). Sprintul OR-5a; textul butonului foloseste numele planului din Admin (PL-1).
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Context:** azi niciun plan nu include `QUOTING_TOOL` (D-OR-8 deschisa).
 - **Variante:**
   - (a) butonul apare inactiv, cu mesajul „Disponibil cu Ofertare”;
@@ -3959,9 +4005,13 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Recomandare:** (a). Arata valoarea uneltei exact cand conteaza, fara o a doua cale de import; (c) ar da gratuit o mare parte din unealta.
 - **Impact:** OR-5a (fisa de lucru a preluarii).
 
-### D-OR-25. Bucataria intra si ea in acelasi clic? (2026-12-11; DECIZIE NECESARA PO)
+### D-OR-25. Bucataria intra si ea in acelasi clic? (2026-12-11; HOTARATA de PO pe 2026-12-12)
 
-**Decizie: **DECIZIE NECESARA.
+**Hotararea PO (2026-12-12):** „O sa facem incat clientul sa poata crea si o bucatarie in 3D mai tarziu  dar pana atunci vreau sa pregatim motorul si pentru acest caz si sa faci ce crezi ca e mai bine pana in acel punct”.
+- Bucataria in Studio 3D pentru clienti (varianta c) vine mai tarziu: sprintul PL-4.
+- Pana atunci, pregatirea (alegerea coordonatorului, delegata de PO): D-OR-33.
+
+**Decizie (initiala): **DECIZIE NECESARA.
 - **Problema:** Studio 3D are doar 17 tipuri de mobilier independent; clientul nu poate desena o bucatarie in 3D, doar raspunde la intrebari (laturi, colt, corpuri suspendate, electrocasnice).
 - **Variante:**
   - (a) da, dupa OR-8: corpurile propuse din raspunsuri, marcate clar „propunere — de verificat”;
@@ -3985,9 +4035,9 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - (b) documentele urmeaza aceeasi regula: cine are `QUOTING_COSTS_VIEW` dupa aplicarea setarii firmei primeste necesarul pe furnizor cu preturile de achizitie; cine nu o are primeste doar cantitatile si codurile;
 - (c) cu setarea pornita, angajatul obisnuit vede costurile, deci D-OR-15 (montajul pe ore il pune doar cine vede costurile) nu-l mai opreste; D-OR-15 si D-OR-18 (orele fara lei) raman pentru membrii fara permisiune, adica in firmele care opresc setarea.
 
-**DECIZIE NECESARA (PO, inainte de 2b):** firmele care exista cand se lanseaza 2b (in practica cele migrate din aplicatia veche: azi niciun plan nu include `QUOTING_TOOL`, D-OR-8 deschisa) primesc setarea pornita, ca valoarea implicita, sau oprita la migrare?
-- pornita: angajatii lor obisnuiti incep sa vada costurile de la lansare, pana cand cineva o opreste;
-- oprita la migrare: raman cum sunt azi, iar firma o porneste daca vrea; firmele noi o primesc pornita.
+**Firmele existente — HOTARATA de PO pe 2026-12-12:** „Da, ca implicit”: firmele existente la lansarea 2b (si atelierul PO, la mutare) primesc setarea **pornita**, ca firmele noi. (Intrebarea de atunci: pornita, ca valoarea implicita, sau oprita la migrare.)
+
+**Lectura coordonatorului, aplicata in 2b (2026-12-12):** brieful sprintului 01, scris dupa raspunsurile PO din 12.12, cere (a) si (b) de mai sus; (c) urmeaza din regula (setarea da permisiunea, iar D-OR-15 / D-OR-18 se aplica doar membrilor fara ea).
 
 **Planul pentru felia 2b a OR-4 (prima ei parte; nimic implementat in 2a):**
 - setarea, stocata pe firma (o migratie mica);
@@ -4008,7 +4058,7 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Rationale: **Firma isi pastreaza munca facuta (ca la D-OR-12), iar un document nou e tot din cifre inghetate, nu dintr-o ciorna care nu se mai poate salva.
 
-**DECIZIE NECESARA (PO, inainte de 2b):** regula se aplica si modului doar citire din D-OR-16 (abonament activ, dar planul nu include `QUOTING_TOOL`)? Intrebarea si raspunsul PO vorbesc de abonamentul expirat; garda trateaza ambele cazuri la fel (doar citire si export), dar PO nu a spus-o.
+**Si pentru D-OR-16 — HOTARATA de PO pe 2026-12-12:** „Da, la fel ca la expirare (Recommended)”: o firma care trece pe un plan fara ofertare (Silver, D-OR-30) descarca documentele existente si genereaza documente noi din versiunile inghetate; din ciorna, nimic.
 
 **Impact: **OR-4 livrabilul 4 (`QuotingDocumentsService`, garda modului doar citire); D-OR-12.
 
@@ -4026,6 +4076,67 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - O firma noua ajunge singura, fara ajutor, la o bucatarie exemplu cu pret in cel mult 15 minute.
 
 **Impact: **OR-4 livrabilul 6 (asistentul de pornire), planul de test manual din `docs/20`.
+
+### D-OR-30. Grila de planuri: Silver, Gold, Platinum (2026-12-12; HOTARATA de PO pe 2026-12-12; completeaza D-OR-8)
+
+**Decizie (PO, 2026-12-12), cu cuvintele PO:** „O sa avem 3 planuri, momentan denumirile sunt in lucru dar le trecem silver gold si platinum, silver o sa fie 899 si vor avea acces la marketplace, gold la 1499 unde in plus au acces si la ofertarea rapida cu 10 utilizari AI, si platinum care este 2999 cu tot de pana acum 50 de utilizari ai si portofoliul lor apare pe pagina caietul de idei si o sa primesca la cerere o imitatie a formularului de cerere personalizat cu brandul lor care se poate pune pe site-ul lor cu un link personalizat”.
+- **Silver, 899 lei:** acces la marketplace. Fara ofertare.
+- **Gold, 1.499 lei:** Silver + `QUOTING_TOOL` + 10 citiri AI pe luna.
+- **Platinum, 2.999 lei:** tot din Gold + 50 de citiri AI pe luna + portofoliul firmei pe pagina „Caietul de idei” (`/inspiration`) + la cerere un formular de cerere cu brandul firmei, pus pe site-ul ei cu link personalizat.
+- Numele planurilor sunt provizorii si se dau din Admin; limitele AI se modifica din Admin („oricum o sa fie o valoare pe care o pot modifica din tabloul de admin”).
+- Chatul AI pe 3D are o limita separata (D-OR-8, punctul 3).
+
+**Rationale: **Inlocuieste grila provizorie „Start 0 / Ofertare 299 / Prioritate 599”.
+
+**Impact: **Sprintul PL-1 (grila, cheile de plan, limitele AI din Admin), PL-3 (avantajele Platinum), OR-5a (D-OR-24: „Disponibil cu Gold”). Preturile reale pe productie le pune PO din Admin.
+
+### D-OR-31. Motorul cu zone: compartimente diferite in acelasi corp (2026-12-12; HOTARATA de PO pe 2026-12-12; din D-OR-22)
+
+**Decizie (PO, 2026-12-12), cu cuvintele PO:** „Putem sa facem incat motorul sa aibe compartimente diferite? Daca da putem sa le oferim firmelor sa isi deseneze corpul in configuratorul de pe site si sa defineasca fiecare zona astfel incat ofertarea sa fie cat mai exacta si mai usoara pentru firme”.
+- Un corp poate avea **zone**: coloane, fiecare impartita in compartimente cu continut propriu (polite, bara de haine, sertare, usi).
+- Firmele deseneaza zonele intr-un editor in panoul corpului, refolosind piesele configuratorului de pe site unde se potrivesc.
+- Dulapul clientului din 3D devine un singur corp cu zonele lui.
+- **Corpurile fara zone dau exact preturile de azi** (testele de aur nu se schimba).
+
+**Impact: **Sprintul OR-Z (motorul in `packages/pricing` si editorul de zone), inainte de OR-5a.
+
+### D-OR-32. Piesele fara corp intra in ofertare (2026-12-12; HOTARATA de PO pe 2026-12-12; din D-OR-23)
+
+**Decizie (PO, 2026-12-12), cu cuvintele PO:** „Pai cred ca putem sa le adaugam in aplicatia de ofertare si pe acestea, incat sa le fie cat mai bine si usor firmelor”.
+- Patul, masa, banca, canapeaua, fotoliul, taburetul, oglinda si lavoarul devin tipuri in ofertare.
+- Cele facute din placi se calculeaza cu motorul; cele cumparate (de exemplu canapea, fotoliu, lavoar) sunt produse din catalogul firmei, cu pret pe bucata.
+
+**Impact: **Sprintul OR-P, inainte de OR-5a.
+
+### D-OR-33. Bucataria: motorul si importul pregatite inainte de Studio 3D (2026-12-12; alegerea coordonatorului, delegata de PO; din D-OR-25)
+
+**Decizie (PO a delegat: „sa faci ce crezi ca e mai bine pana in acel punct”):**
+- importul din OR-5a accepta de la inceput si formatul unei bucatarii 3D (corpuri jos / sus / coloane pe pereti, colt, electrocasnice), testat cu date de proba, ca bucatariile din Studio 3D (sprintul PL-4) sa intre fara cod nou de import;
+- pana atunci, dupa OR-8a, bucataria propusa din raspunsuri apare in importul in doi pasi, marcata „propunere — de verificat”; AI-ul din OR-5 o poate imbunatati.
+
+**Impact: **OR-5a (formatul de import), OR-8a (propunerea din raspunsuri), OR-5, PL-4.
+
+### D-OR-34. Datele clientului ascunse in perioada de gratie; „Vezi datele acum” (2026-12-12; HOTARATA de PO pe 2026-12-12; din D-OR-14)
+
+**Decizie (PO, 2026-12-12), cu cuvintele PO:** „doar sa ne asiguram ca firmele nu vad datele clientului in perioada de gratie in care poate da cancel la redeem fara penalizari dar sa le dam optiunea de a vedea mai rapid informatiile clientului dar renunta la posibilitatea de a da cancel fara motiv” (citatul complet: D-OR-14).
+- Firma nu vede datele de contact ale clientului cat timp poate renunta gratuit la preluare (azi `VOLUNTARY_WITHDRAWAL_GRACE_MS` = 30 min; setarea Admin `claim_contact_reveal_policy` are deja varianta `AFTER_GRACE`).
+- Firma poate alege „Vezi datele acum”; atunci pierde dreptul de a renunta fara penalizare.
+- Dupa aceea datele devin disponibile ambelor parti („toate informatiile devin valabile pentru ambele parti”).
+- **Propunerea de pornire (de confirmat cu PO la inceputul PL-2):** datele de contact ale firmei ajung la client in acelasi moment in care firma vede datele clientului.
+
+**Impact: **Sprintul PL-2 (si actualizarea regulii e1-1 / D-E5-6 din `docs/03`); termenii pentru firme (PO + avocat).
+
+### D-OR-35. Procesul de lucru pentru sprinturile ramase (2026-12-12; HOTARATA de PO pe 2026-12-12)
+
+**Decizie (PO, 2026-12-12), cu cuvintele PO:**
+- Ordinea: „Ordinea din plan” (2b, 2c, 2d, OR-5a, OR-5, OR-6, OR-7, OR-8, apoi mutarea), cu sprinturile noi puse unde le cer dependentele (`docs/20`, „Ordinea”).
+- Modelul: „Toate pe Opus 5.5, gândire medie”.
+- Verificarea: „Ca până acum” (revizie cu mai multi verificatori si runde de reparatii pana nu mai ramane nimic mediu sau grav).
+- Commitul: „Automat când totul trece (Recommended)” (commit local cand toate testele trec si nu a ramas nimic mediu sau grav; fara push, fara unire in main).
+- Fiecare sprint are chatul lui: „vreau fiecare sprint sa aibe chat-ul lui individual”.
+- Locul de lucru comun: worktree-ul `E:\Cozy-ofertare-v3`, ramura locala `ofertare-v3` (creat de sprintul 01).
+
+**Impact: **Toate sprinturile ramase; inlocuieste „commitul propus, nu facut fara PO” din contractul `sprint-delivery` (`docs/20`) cu commitul local automat.
 
 # 9. Checklist uman: ce faci acum
 
