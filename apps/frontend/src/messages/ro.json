@@ -10190,5 +10190,47 @@
       "body": "Catalogul firmei e gol. Asistentul te duce prin catalog, procente și manoperă până la o bucătărie exemplu cu preț.",
       "action": "Pornește asistentul"
     }
+  },
+  "Scene3d": {
+    "openFirm": "3D",
+    "openFirmHint": "Vezi proiectul în 3D, pe pereții camerelor",
+    "openClient": "Vezi oferta în 3D",
+    "titleFirm": "{title} — 3D",
+    "titleClient": "Oferta în 3D (varianta {version})",
+    "hintFirm": "Rotește cu mouse-ul sau degetul, apropie cu rotița. Culorile vin din catalog.",
+    "hintClient": "Rotește cu mouse-ul sau degetul și apropie cu rotița. Imaginea arată mobilierul din această variantă.",
+    "close": "Închide",
+    "rooms": "Camere",
+    "views": "Vederi",
+    "preset": {
+      "front": "Față",
+      "corner": "Colț",
+      "top": "De sus"
+    },
+    "quality": {
+      "label": "Nivel",
+      "fast": "Rapid",
+      "quality": "Calitate"
+    },
+    "colors": {
+      "label": "Culori",
+      "catalog": "Din catalog",
+      "category": "Pe categorii"
+    },
+    "kind": {
+      "PAL": "PAL",
+      "MDF": "MDF",
+      "GLASS": "Sticlă",
+      "WORKTOP": "Blat",
+      "BACK": "Spate",
+      "PRODUCT": "Produs cumpărat",
+      "METAL": "Metal"
+    },
+    "capture": "Captură",
+    "approximate": "Așezarea e aproximativă (colțuri sau pereți fără poziții).",
+    "empty": "Nu există încă piese de arătat în 3D.",
+    "noWebgl": "Browserul nu poate afișa 3D (WebGL indisponibil).",
+    "error": "3D-ul nu s-a putut încărca.",
+    "retry": "Încearcă din nou"
   }
 }

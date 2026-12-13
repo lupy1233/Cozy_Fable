@@ -28,6 +28,7 @@ import { runTx } from '../../infra/prisma/tx';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
 import { bucharestToday, parseIfMatch, zodOrBadRequest } from './quoting.helpers';
 import { workspaceProjectView } from './quoting-workspace.view';
+import { catalogVisuals, withFrozenPlacements } from './scene/quoting-scene.model';
 import { SETTING_EUR_RON_RATE } from '../quotes/quotes.constants';
 
 type Db = PrismaService | Prisma.TransactionClient;
@@ -510,13 +511,16 @@ export class QuotingProjectsService {
       const draft = this.storedDraft(p);
       const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2', tx);
       const totals = priceDraft(draft, eng, bucharestToday());
-      const snap = priceSnapshot(eng);
+      // OR-7a: fotografia tine si aspectul materialelor (culoare, luciu, fibra), iar datele tin locurile rezolvate din camera,
+      // ca 3D-ul versiunii (firma, client, cadrele trimise) sa nu se schimbe cand se schimba catalogul sau asezarea automata
+      const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng) };
+      const frozenData = withFrozenPlacements(draft, totals);
       const last = await tx.quotingProjectVersion.aggregate({ where: { projectId: id }, _max: { versionNo: true } });
       const v = await tx.quotingProjectVersion.create({
         data: {
           projectId: id,
           versionNo: (last._max.versionNo ?? 0) + 1,
-          data: draft as unknown as Prisma.InputJsonValue,
+          data: frozenData as unknown as Prisma.InputJsonValue,
           priceSnapshot: snap as unknown as Prisma.InputJsonValue,
           result: totals as Prisma.InputJsonValue,
           engineVersion: ENGINE_VERSION,

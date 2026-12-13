@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, Paperclip, XCircle } from 'lucide-react';
+import { Box, CheckCircle2, Paperclip, XCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { MAX_VALIDITY_EXTENSIONS, type ClaimFirmActionsDto, type QuoteDto, type QuoteVersionDto } from '@marketplace/shared';
@@ -20,9 +20,11 @@ import {
   useRequestChange,
   useRequestExtension,
   useRespondConsultationInvite,
+  useQuoteScene3d,
   useWithdrawQuote,
 } from '@/hooks/use-quotes';
 import { OfferBuilder } from './offer-builder';
+import { Scene3dDialog } from '@/components/quoting3d';
 import { useNow } from '@/hooks/use-now';
 import { isFirmRules, useFirmRules } from '@/hooks/use-legal';
 import { ActionConfirmDialog } from './action-confirm-dialog';
@@ -129,6 +131,7 @@ export function OfferCard({
           includesPaidDesign={includesPaidDesign}
           // clientul vede valabilitatea in subsolul cu actiuni, langa butoane
           showValidity={mode === 'company'}
+          client={mode === 'client'}
         />
       )}
 
@@ -204,11 +207,13 @@ function VersionView({
   quote,
   includesPaidDesign,
   showValidity,
+  client = false,
 }: {
   v: QuoteVersionDto;
   quote: QuoteDto;
   includesPaidDesign: boolean;
   showValidity: boolean;
+  client?: boolean;
 }) {
   const t = useTranslations('Quotes');
   const tc = useTranslations('Configurator');
@@ -328,12 +333,40 @@ function VersionView({
           ))}
         </ul>
       )}
+      {/* OR-7a: varianta trimisa din Ofertare rapida are 3D-ul ei (versiunea inghetata, fara costuri) */}
+      {client && v.has3d && <Offer3dButton quoteId={quote.id} versionId={v.id} version={v.version} />}
       {showValidity && (isOpenQuote(quote) || quote.status === 'ACCEPTED') && (
         <p className="mt-3 text-ui">
           <ValidityLine quote={quote} v={v} />
         </p>
       )}
     </div>
+  );
+}
+
+// OR-7a: 3D-ul variantei, doar rotire / zoom / prezentarile camerei; scena se cere la deschidere
+function Offer3dButton({ quoteId, versionId, version }: { quoteId: string; versionId: string; version: number }) {
+  const t = useTranslations('Scene3d');
+  const [open, setOpen] = useState(false);
+  const scene = useQuoteScene3d(quoteId, versionId, open);
+  return (
+    <>
+      <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => setOpen(true)} data-testid="offer-3d-open">
+        <Box className="h-4 w-4" aria-hidden />
+        {t('openClient')}
+      </Button>
+      {open && (
+        <Scene3dDialog
+          mode="client"
+          title={t('titleClient', { version })}
+          view={scene.data ?? null}
+          loading={scene.isPending}
+          error={scene.isError}
+          onRetry={() => void scene.refetch()}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
   );
 }
 

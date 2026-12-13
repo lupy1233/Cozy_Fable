@@ -344,8 +344,19 @@ export const MAX_CABINET_COUNT = 50;
 const cabinetCount = z.number().int().min(0).max(MAX_CABINET_COUNT).optional();
 /* fronts (o intrare pe front al corpului): aceeasi limita ca MAX_CABINET_FRONTS din @marketplace/pricing (runda 4) */
 export const MAX_CABINET_FRONTS = 4 * MAX_CABINET_COUNT;
+/* OR-7a (docs/20 §OR-7a): locurile in camera, in datele proiectului (versionate). Camera: X la dreapta, Y in sus, Z spre
+   privitor, mm; rotatia in jurul lui Y, multiplu de 90°. Scrise la inghetare (asezarea rezolvata din @marketplace/pricing,
+   buildScene), ca 3D-ul trimis clientului sa ramana acelasi; planificatorul (OR-7b) le scrie in ciorna. Motorul nu le citeste. */
+export const MAX_ROOM_WALLS = 12;
+const roomCoord = z.number().finite().min(-100_000).max(100_000);
+export const scenePlacementSchema = z
+  .object({ x: roomCoord, y: roomCoord, z: roomCoord, rot: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]), mirror: z.boolean().optional() })
+  .strict();
+export const roomWallSchema = z
+  .object({ id: z.string().min(1).max(20), x0: roomCoord, z0: roomCoord, x1: roomCoord, z1: roomCoord, heightMm: mm.optional() })
+  .strict();
 const roomSchema = z
-  .object({ id: z.string().min(1).max(64), tip: z.string().min(1).max(40), nume: shortText(120).optional(), optiuni: looseObject.optional() })
+  .object({ id: z.string().min(1).max(64), tip: z.string().min(1).max(40), nume: shortText(120).optional(), optiuni: looseObject.optional(), pereti: z.array(roomWallSchema).max(MAX_ROOM_WALLS).optional() })
   .passthrough();
 /* OR-Z (D-OR-31): zonele corpului (coloane × compartimente). Aceleasi limite ca in @marketplace/pricing (src/v2/zones.ts;
    testul pricing-error-codes.spec le compara); peste ele motorul refuza corpul cu CABINET_COUNT_TOO_LARGE. Cotele sunt libere
@@ -437,6 +448,8 @@ const cabinetSchema = z
     oreMontaj: z.number().finite().min(0).max(FURNITURE_INSTALL_HOURS_MAX).optional(),
     // OR-5a: legatura cu piesa din cerere (importul in doi pasi; docs/19 §6.2)
     sursa: importSourceSchema.optional(),
+    // OR-7a: locul fiecarei bucati in camera (cel mult cate bucati are corpul; restul se aseaza langa ultima)
+    amplasare: z.array(scenePlacementSchema).max(1_000).optional(),
   })
   .passthrough();
 const extraLineSchema = z

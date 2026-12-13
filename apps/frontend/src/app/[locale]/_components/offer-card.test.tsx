@@ -20,6 +20,16 @@ const state = vi.hoisted(() => ({
   respondMutate: vi.fn(),
   respondError: null as unknown,
   respondVariables: undefined as unknown,
+  scene3d: [] as { quoteId: string; versionId: string; enabled: boolean }[],
+}));
+
+// OR-7a: fereastra 3D (three.js) e inlocuita; cardul doar o deschide cu scena ceruta la deschidere
+vi.mock('@/components/quoting3d', () => ({
+  Scene3dDialog: (p: { mode: string; title: string; onClose: () => void }) => (
+    <div role="dialog" aria-label={p.title} data-testid="scene3d-mock" data-mode={p.mode}>
+      <button type="button" onClick={p.onClose}>close-3d</button>
+    </div>
+  ),
 }));
 
 // fisa firmei: regulile firmei nu conteaza pentru oferta refuzata
@@ -50,6 +60,10 @@ vi.mock('@/hooks/use-quotes', () => {
     }),
     useRefreshQuotes: () => state.refreshQuotes,
     useWithdrawQuote: stub,
+    useQuoteScene3d: (quoteId: string, versionId: string, enabled: boolean) => {
+      state.scene3d.push({ quoteId, versionId, enabled });
+      return { data: undefined, isPending: enabled, isError: false, refetch: vi.fn() };
+    },
     useDeclineQuote: () => ({ mutate: state.declineMutate, isPending: false, error: state.declineError, reset: vi.fn() }),
     useCreateQuote: stub,
     useReviseQuote: stub,
@@ -608,5 +622,30 @@ describe('OfferCard — dupa revizuire', () => {
       </NextIntlClientProvider>,
     );
     expect(screen.getByText('You declined this offer on November 13, 2026.').closest('[tabindex="-1"]')).toHaveFocus();
+  });
+});
+
+describe('OfferCard — 3D-ul variantei (OR-7a)', () => {
+  it('varianta din Ofertare rapida (has3d): clientul o deschide in 3D; scena se cere abia la deschidere', () => {
+    state.scene3d.length = 0;
+    renderCard(quote({ versions: [version({ has3d: true })] }));
+    expect(state.scene3d.every((c) => !c.enabled)).toBe(true);
+    fireEvent.click(screen.getByTestId('offer-3d-open'));
+    expect(screen.getByTestId('offer-3d-open')).toHaveTextContent(en.Scene3d.openClient);
+    expect(screen.getByTestId('scene3d-mock').dataset.mode).toBe('client');
+    expect(state.scene3d.at(-1)).toEqual({ quoteId: 'q1', versionId: 'v1', enabled: true });
+    fireEvent.click(screen.getByRole('button', { name: 'close-3d' }));
+    expect(screen.queryByTestId('scene3d-mock')).toBeNull();
+  });
+
+  it('fara 3D (oferta scrisa de mana) sau la firma: fara buton', () => {
+    renderCard(quote());
+    expect(screen.queryByTestId('offer-3d-open')).toBeNull();
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <OfferCard quote={quote({ versions: [version({ has3d: true })] })} mode="company" includesPaidDesign />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.queryByTestId('offer-3d-open')).toBeNull();
   });
 });

@@ -31,6 +31,7 @@ import { PerMeterButton } from './per-meter';
 import { AiSketchButton } from '@/components/quoting/ai-proposal';
 import { DocumentsButton } from './documents-dialog';
 import { PresentationButton, PresentationView } from './presentation';
+import { Scene3dButton } from './scene3d-button';
 import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { TotalsBar } from './totals-bar';
 import { UndoImportNotice, useImportState } from './import-marks';
@@ -398,6 +399,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 />
                 <AiSketchButton projectId={projectId} readOnly={readOnly} draftSaved={!save.unsaved && save.state !== 'saving'} onImported={reloadFromServer} />
                 <PresentationButton ref={presentButton} onClick={() => setPresenting(true)} />
+                <Scene3dButton title={project.data.title} draft={live.pricedDraft ?? draft} cabinets={live.pricing?.cabinets} catalog={catalogItems} />
                 <DocumentsButton projectId={projectId} readOnly={readOnly} viewCosts={viewCosts} draftSaved={!save.unsaved && save.state !== 'saving'} toComplete={(live.pricing?.toComplete ?? []).map((p) => p.name)} />
                 <Button type="button" size="sm" variant="outline" onClick={() => void exportProject()} disabled={exporting} aria-label={t('export')} title={t('export')} data-testid="export-project">
                   <Download className="h-4 w-4" />

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import type { ImportPreviewDto, PieceConfig3d, QuoteDto, QuotingImportResultDto, QuotingSendOptionsDto } from '@marketplace/shared';
@@ -18,6 +19,8 @@ import { AuditInterceptor } from '../../audit/audit.interceptor';
 import { AuditService } from '../../audit/audit.service';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
 import { QuotesService } from '../../quotes/quotes.service';
+import { QuoteSceneService } from '../../quotes/quote-scene.controller';
+import { QUOTE_DTO_INCLUDE } from '../../quotes/quote-dto.mapper';
 import { CatalogImportService } from '../../supplier-catalog/catalog-import.service';
 import { UploadsService } from '../../uploads/uploads.service';
 import { CatalogResolverService } from '../catalog-resolver.service';
@@ -247,6 +250,11 @@ const WARDROBE: PieceConfig3d = {
       f = await firm(false);
       req = await claimedRequest(f, [{ roomType: 'PIECE_WARDROBE' as RoomType, answers: { config3d: WARDROBE, material: 'PAL' } }]);
       projectId = await projectFor(f, req);
+      // revizie OR-7a: un telefon in numele camerei (titlul cadrului 3D, numele fisierului, scena clientului) trebuie mascat
+      const project = await prisma.quotingProject.findUniqueOrThrow({ where: { id: projectId } });
+      const draft = project.draft as { camere: { nume?: string }[] };
+      draft.camere[0].nume = `${draft.camere[0].nume ?? 'Cameră'} ${CANARY_PHONE}`;
+      await prisma.quotingProject.update({ where: { id: projectId }, data: { draft: draft as never } });
     });
 
     it('send-options: calea create, pretul = netul versiunii (firma neplatitoare), camerele, desenele, fara costuri', async () => {
@@ -350,6 +358,33 @@ const WARDROBE: PieceConfig3d = {
       expect(page).not.toContain('canary');
       expect(qv.description).not.toContain(CANARY_PHONE);
       expect(qv.description).not.toContain('canary');
+    });
+
+    it('OR-7a: inghetarea scrie locurile si aspectul; clientul cererii vede 3D-ul variantei (has3d), altcineva nu', async () => {
+      const version = await prisma.quotingProjectVersion.findUniqueOrThrow({ where: { projectId_versionNo: { projectId, versionNo: 1 } } });
+      const data = version.data as { corpuri: { amplasare?: unknown[] }[]; camere: { pereti?: unknown[] }[] };
+      expect(data.corpuri.length).toBeGreaterThan(0);
+      expect(data.corpuri.every((c) => Array.isArray(c.amplasare) && c.amplasare.length > 0)).toBe(true);
+      expect((version.priceSnapshot as { visuals?: Record<string, unknown> }).visuals).toEqual(expect.any(Object));
+      // ciorna proiectului ramane fara locuri (inghetarea nu scrie in ciorna)
+      const project = await prisma.quotingProject.findUniqueOrThrow({ where: { id: projectId } });
+      expect(JSON.stringify(project.draft)).not.toContain('amplasare');
+      const qv = await prisma.quoteVersion.findFirstOrThrow({ where: { quoteId } });
+      const scenes = new QuoteSceneService(prisma as never);
+      const dto = await scenes.sceneForClient(req.client, quoteId, qv.id);
+      expect(dto.rooms.length).toBeGreaterThan(0);
+      expect(dto.rooms[0].panels.length).toBeGreaterThan(10);
+      const json = JSON.stringify(dto);
+      expect(json).not.toContain(CANARY_PHONE);
+      expect(json).not.toMatch(/"(materialId|cost|pret|price|sursa)"/);
+      await expect(scenes.sceneForClient(f.users.OWNER, quoteId, qv.id)).rejects.toBeInstanceOf(NotFoundException);
+      // cadrul 3D din send-options: eticheta si previzualizarea fara telefon
+      const o = await options(f, projectId, 1);
+      const view = o.images.find((i) => i.id.startsWith('view_3d:'));
+      expect(view).toBeDefined();
+      expect(JSON.stringify(view)).not.toContain(CANARY_PHONE);
+      const full = await prisma.quote.findUniqueOrThrow({ where: { id: quoteId }, include: QUOTE_DTO_INCLUDE });
+      expect(full.versions[0].quotingSend).not.toBeNull();
     });
 
     it('aceeasi cheie: aceeasi oferta, fara a doua varianta; aceeasi versiune cu alta cheie → VERSION_ALREADY_SENT', async () => {

@@ -35,8 +35,8 @@ export type QuotingRoomSplitReason = (typeof QUOTING_ROOM_SPLIT_REASONS)[number]
 export const QUOTING_VAT_BLOCK_REASONS = ['NOT_VAT_PAYER', 'VAT_PAYER', 'RATE_DIFFERS'] as const;
 export type QuotingVatBlockReason = (typeof QUOTING_VAT_BLOCK_REASONS)[number];
 
-/** Sursele imaginilor (D-OR-9): desenele 2D acum; OR-7a adauga cadrele 3D ca sursa noua (fara cod nou de trimitere). */
-export const QUOTING_SEND_IMAGE_KINDS = ['front_2d'] as const;
+/** Sursele imaginilor (D-OR-9): desenele 2D (OR-6) si cadrele 3D (OR-7a: vederea axonometrica a camerei, randata pe server). */
+export const QUOTING_SEND_IMAGE_KINDS = ['front_2d', 'view_3d'] as const;
 export type QuotingSendImageKind = (typeof QUOTING_SEND_IMAGE_KINDS)[number];
 
 /** PDF-ul „Detaliu oferta” ocupa un loc; restul pana la 5 sunt imagini. */
@@ -115,3 +115,36 @@ export const quotingSendSchema = z
   })
   .strict();
 export type QuotingSendInput = z.infer<typeof quotingSendSchema>;
+
+/* OR-7a (D-OR-9, partea a doua): vizualizarea 3D interactiva a ofertei primite, din versiunea inghetata trimisa.
+   Lista alba: geometria pieselor (mm, in camera), aspectul materialelor si numele curatate ale corpurilor si camerelor.
+   Fara preturi, costuri, id-uri sau nume de materiale / furnizori, fara surse si note ale importului. */
+export const SCENE3D_MATERIAL_KINDS = ['PAL', 'MDF', 'GLASS', 'WORKTOP', 'BACK', 'PRODUCT', 'METAL'] as const;
+export type Scene3dMaterialKind = (typeof SCENE3D_MATERIAL_KINDS)[number];
+export interface Scene3dMaterialDto {
+  color: string;
+  gloss: 'MATTE' | 'SATIN' | 'GLOSS';
+  grain: boolean;
+  kind: Scene3dMaterialKind;
+  /** false = catalogul nu are culoarea; s-a folosit culoarea neutra a categoriei */
+  fromCatalog: boolean;
+}
+/** o piesa: [x, y, z, w, h, d] in mm (centrul si dimensiunile), materialul (index), fata (true = front / usa / sertar) */
+export interface Scene3dPanelDto {
+  i: number;
+  m: number;
+  f: boolean;
+  b: [number, number, number, number, number, number];
+}
+export interface Scene3dRoomDto {
+  name: string;
+  walls: { x0: number; z0: number; x1: number; z1: number; height: number }[];
+  items: { nr: number; name: string }[];
+  panels: Scene3dPanelDto[];
+  bounds: { min: [number, number, number]; max: [number, number, number] };
+  approximate: boolean;
+}
+export interface Scene3dDto {
+  rooms: Scene3dRoomDto[];
+  materials: Scene3dMaterialDto[];
+}

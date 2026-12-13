@@ -1105,6 +1105,49 @@ Masca se aplica la citire, dupa acces; textul stocat ramane al clientului, deci 
 
 ---
 
+## Sprint OR-7a — vizualizarea 3D; 3D-ul ofertei la client (D-OR-9, partea a doua)
+
+Scrisa la inceputul sprintului 11 (2026-12-13), dupa contractul `sprint-delivery`. Sursa: §OR-7 si §OR-7a de mai jos, docs/19 (3D), cercetarea `06-3d-threejs.md`, D-OR-9, D-OR-31, D-OR-32.
+
+**Obiectiv:** firma vede proiectul in 3D, pe peretii camerelor, cu culorile din catalog; clientul vede in pagina ofertei primite 3D-ul variantei trimise (rotire, zoom, prezentarile camerei), din versiunea inghetata, fara costuri; cadrele 3D intra in imaginile trimise.
+
+**Module**
+- `packages/pricing`: `v2/scene3d.ts` (scena pura: asezarea pe pereti, piesele in coordonatele camerei, aspectul materialelor, vederea compacta `sceneView`), `v2/scene-sample.ts` (bucataria in L de proba, date inventate);
+- `packages/shared`: `amplasare` pe corp si `pereti` pe camera in schema proiectului (optionale, stricte); `Scene3dDto` (lista alba catre client); `view_3d` in tipurile de imagini; `has3d` pe varianta ofertei;
+- backend: `quoting/scene` (scena unei versiuni, aspectul din fotografie, inghetarea locurilor, vederea axonometrica SVG), inghetarea scrie locurile si aspectul, sursa noua de imagini `view_3d`, ruta clientului `GET /client/quotes/:id/versions/:versionId/scene-3d`;
+- frontend: `components/quoting3d` (canvasul nou al uneltei, fereastra 3D), `lib/quoting/scene-3d.ts` (scena din vederile pe corp ale listei), butonul 3D din spatiul de lucru, butonul „Vezi oferta in 3D” pe cardul ofertei la client, `/dev/scene-3d` (doar in dezvoltare), `ShowroomBatches` extins la un material pe panou.
+
+**Tabele:** niciuna noua, fara migratii. Locurile stau in datele versiunii (`quoting_project_versions.data`: `corpuri[].amplasare`, `camere[].pereti`), aspectul materialelor in fotografia ei (`price_snapshot.visuals`). Ciorna nu se atinge la inghetare.
+
+**Presupuneri si reguli**
+1. Coordonatele: X la dreapta, Y in sus, Z spre privitor, mm. Primul perete e cel din spate; al doilea se lipeste la capatul cu coltul (cota de pe peretii 1–2 se masoara de la colt, ca in kitchen3d); al treilea la celalalt capat (la bucataria in U, cu colt la ambele capete: al doilea la stanga, al treilea la dreapta, fiecare dupa bratul coltului lui); de la al patrulea, siruri libere (aproximativ). Corpurile fara pozitii merg pe un singur perete, in ordinea listei, ca desenul 2D (aceeasi functie `placeAlongWall`).
+2. Piesele fara corp (pat, masa, banca, taburet, oglinda, produs) stau libere in fata, cu formele simple din motor.
+3. „Fiecare panou platit apare o data” = Σ piese × cantitate din rezultatul motorului = piesele scenei (fara piesele doar de desen: picioare, oglinda, produs, blat).
+4. Culorile: `colorHex` / `gloss` / `grain` din catalog; lipsa = culoarea neutra a categoriei (marcata `fromCatalog: false`). Versiunile inghetate inainte de OR-7a nu au aspectul: primesc culorile neutre, nu culorile de azi ale catalogului.
+5. Clientul primeste doar lista alba `Scene3dDto`: geometria (mm, rotunjita), aspectul materialelor (fara id-uri), numerele si numele corpurilor curatate de date de contact. Fara preturi, costuri, surse, id-uri. Ruta cere rolul CLIENT si clientul cererii; raspunsul nu se pune in cache.
+6. PL-2: scena nu contine date ale clientului (numele camerelor si al corpurilor sunt scrise de firma); ruta e a clientului, nu a firmei, deci nu ocoleste perioada de gratie.
+7. Randarea doar la schimbare (`frameloop="demand"`). „Rapid” = fara umbre, fara antialias, dpr 1, fara reflexii; „calitate” = umbre, antialias, dpr ≤ 1,75, reflexiile de studio.
+
+**Abateri (scrise si in raport)**
+- Cadrele 3D trimise clientului sunt o vedere axonometrica desenata pe server (SVG → PNG, ca desenele 2D din OR-6): serverul nu are WebGL. In pagina ofertei clientul are 3D-ul interactiv real.
+- Textura = fibra procedurala a primitivelor showroom (de-a lungul fiecarui panou; `grain` spune doar daca decorul are fibra); `textureAttachmentId` din catalog nu e folosit inca.
+- Colturile sunt aproximative (usile bifold depasesc latimea in `layoutFromResult`); camera cu colt e marcata „aproximativ”.
+- Oglinda (piesa fara corp) sta libera pe podea, nu pe perete.
+- Peretii 4+ sunt siruri libere.
+
+**Acceptare**
+- [x] fiecare panou platit apare o data (testul pricing `v2-scene3d`)
+- [x] culorile vin din catalog; modul „pe categorii” (PAL / MDF / sticla / blat)
+- [x] ≥ 30 fps pe GTX 1070 la bucataria in L, la „calitate” (cifrele in raportul or7a)
+- [x] fara randare cand scena nu se schimba (`gl.info.render.frame` constant in repaus)
+- [x] locurile si aspectul se ingheata cu versiunea; ciorna nu se schimba
+- [x] cadrele 3D sunt o sursa noua de imagini (`view_3d`), fara cod nou de trimitere
+- [x] clientul cererii vede 3D-ul variantei trimise; altcineva primeste 404
+
+**DECIZIE NECESARA:** niciuna blocanta.
+
+---
+
 ## Sprint OR-7 — 3D (vizualizare → planificator → chat AI)
 
 **Obiectiv:**
@@ -1129,10 +1172,10 @@ Masca se aplica la citire, dupa acces; textul stocat ramane al clientului, deci 
 - Culoare, textura si luciu din catalog, plus modul „colorat pe categorii”.
 - Randare doar la schimbare, cu nivelurile „rapid” si „calitate”.
 - **Acceptare:**
-  - [ ] fiecare panou platit apare o data
-  - [ ] culorile vin din catalog
-  - [ ] ≥ 30 fps pe GTX 1070 la bucataria in L, la nivelul „calitate” (prag propus, de confirmat)
-  - [ ] fara randare cand scena nu se schimba
+  - [x] fiecare panou platit apare o data
+  - [x] culorile vin din catalog
+  - [x] ≥ 30 fps pe GTX 1070 la bucataria in L, la nivelul „calitate” (prag propus, de confirmat; masurat in OR-7a)
+  - [x] fara randare cand scena nu se schimba
 
 ### OR-7b — planificator
 - Mutare si adaugare pe perete, cu „magnet” la vecini si la colturi (`studio-placement-geometry` pentru coliziuni).

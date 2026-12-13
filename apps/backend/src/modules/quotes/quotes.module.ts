@@ -15,6 +15,7 @@ import { CompanyApprovedGuard } from '../../common/guards/company-approved.guard
 import { IdempotencyInterceptor } from '../../common/idempotency/idempotency.interceptor';
 import { ClientQuotesController, QuotesController } from './quotes.controller';
 import { QuotesService } from './quotes.service';
+import { ClientQuoteSceneController, QuoteSceneService } from './quote-scene.controller';
 import { QuotePdfService } from './quote-pdf.service';
 import { QuoteValidityProcessor } from './quote-validity.processor';
 import { ConsultationExpiryProcessor } from './consultation-expiry.processor';
@@ -33,9 +34,10 @@ import { activeOnlyProviders } from '../../config/deployment-mode';
     BullModule.registerQueue({ name: QUEUE_OFFER_EXPIRY_SETTLEMENT }),
     BullModule.registerQueue({ name: QUEUE_PROJECT_DEADLINES }),
   ],
-  controllers: [QuotesController, ClientQuotesController],
+  controllers: [QuotesController, ClientQuotesController, ClientQuoteSceneController],
   providers: [
     QuotesService,
+    QuoteSceneService,
     QuotePdfService,
     ...activeOnlyProviders(QuoteValidityProcessor, ConsultationExpiryProcessor),
     CompanyApprovedGuard,

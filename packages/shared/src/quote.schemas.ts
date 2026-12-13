@@ -219,6 +219,8 @@ export interface QuoteVersionDto {
   attachments: QuoteAttachmentRef[];
   // defalcarea pe camere (F7); gol la ofertele fara breakdown
   roomPrices: QuoteRoomPriceDto[];
+  // OR-7a (D-OR-9): varianta a plecat din Ofertare Rapida (versiune inghetata) → are vizualizarea 3D interactiva
+  has3d?: boolean;
 }
 
 export interface QuoteAttachmentRef {

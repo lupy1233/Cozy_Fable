@@ -1,4 +1,4 @@
-import { CABINET_TYPES, isFurnitureShape, layoutFromResult, readZones, zoneCount, type CabinetLayout, type CabinetZones, type ZoneCell } from '@marketplace/pricing';
+import { CABINET_TYPES, WALL_MOUNT_DEFAULT_MM, isFurnitureShape, layoutFromResult, placeAlongWall, readZones, zoneCount, type CabinetLayout, type CabinetZones, type ZoneCell } from '@marketplace/pricing';
 import {
   MAX_QUOTING_SEND_DESCRIPTION,
   maskContactInfo,
@@ -202,7 +202,8 @@ export interface DetailGroup {
   subtotal: number;
 }
 
-export type DetailSource = Pick<OfferDocumentInput, 'draft' | 'result'>;
+/** OR-7a: `snapshot` = fotografia versiunii (aspectul materialelor pentru cadrele 3D); lipsa = culori neutre */
+export type DetailSource = Pick<OfferDocumentInput, 'draft' | 'result'> & { snapshot?: unknown };
 
 /** Grupele detaliului: din `offerDocumentModel` (pretul de vanzare, allow-list), cu zonele / piesele OR-P si fara suruburi. */
 export function detailGroups(src: DetailSource): DetailGroup[] {
@@ -310,7 +311,6 @@ export interface Elevation {
   items: ElevationItem[];
 }
 
-const WALL_MOUNT_DEFAULT_MM = 1450;
 
 /** Vederile frontale: una pe camera, sau una pe perete cand toate corpurile camerei au peretele (import / AI). */
 export function elevations(src: DetailSource): Elevation[] {
@@ -371,28 +371,17 @@ const FRONT_ROLES = new Set(['DOOR', 'DRAWER_FRONT', 'APPLIANCE_FRONT', 'FILLER'
 /** SVG-ul unei vederi frontale, cu cote (latimea fiecarui corp, latimea totala, inaltimea), in mm → px. */
 /** Asezarea pe vedere: x0 (mm de la stanga) si y0 (montajul) pentru fiecare corp. */
 export function placeElevation(e: Elevation): { it: ElevationItem; x0: number; y0: number }[] {
-  // asezarea: randul de jos (corpuri pe podea si coloane) si randul de sus (suspendate), de la stanga la dreapta
-  const placed: { it: ElevationItem; x0: number; y0: number }[] = [];
-  let xBase = 0;
-  let xWall = 0;
-  const useCota = e.items.every((it) => it.xMm !== null);
+  // asezarea: randul de jos (corpuri pe podea si coloane) si randul de sus (suspendate), de la stanga la dreapta — aceeasi
+  // functie ca 3D-ul (placeAlongWall, OR-7a), ca desenul 2D si vederea 3D sa nu se contrazica
   const mount = Math.min(...e.items.filter((it) => it.wall).map((it) => it.mountMm ?? WALL_MOUNT_DEFAULT_MM), WALL_MOUNT_DEFAULT_MM);
-  for (const it of e.items) {
-    const w = Math.max(1, it.layout.width);
-    if (it.wall) {
-      const x0 = useCota ? (it.xMm as number) : xWall;
-      placed.push({ it, x0, y0: it.mountMm ?? WALL_MOUNT_DEFAULT_MM });
-      xWall = x0 + w;
-    } else {
-      // fara cote: o coloana mai inalta decat montajul suspendatelor ocupa si randul de sus (nu se suprapun)
-      const tall = Math.max(...it.layout.panels.map((q) => q.y + q.h / 2)) > mount;
-      const x0 = useCota ? (it.xMm as number) : tall ? Math.max(xBase, xWall) : xBase;
-      placed.push({ it, x0, y0: 0 });
-      xBase = x0 + w;
-      if (tall && !useCota) xWall = Math.max(xWall, xBase);
-    }
-  }
-  return placed;
+  const pos = placeAlongWall(e.items.map((it) => ({
+    width: it.layout.width,
+    // fara cote: o coloana mai inalta decat montajul suspendatelor ocupa si randul de sus (nu se suprapun)
+    row: it.wall ? 'wall' as const : Math.max(...it.layout.panels.map((q) => q.y + q.h / 2)) > mount ? 'tall' as const : 'base' as const,
+    xMm: it.xMm,
+    mountMm: it.mountMm,
+  })));
+  return e.items.map((it, i) => ({ it, x0: pos[i].x0, y0: pos[i].y0 }));
 }
 
 export function elevationSvg(e: Elevation, widthPx = 1400): string {

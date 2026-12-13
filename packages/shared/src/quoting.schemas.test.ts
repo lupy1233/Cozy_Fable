@@ -189,3 +189,23 @@ describe('OR-Z: zonele corpului in ciorna (D-OR-31)', () => {
     expect(ok({ columns: [col({ type: 'OPEN', heightMm: -5 })] })).toBe(false);
   });
 });
+
+// OR-7a: locurile din camera (scrise la inghetare / de planificator) sunt validate, nu trec orice
+describe('OR-7a — amplasare pe corp si pereti pe camera', () => {
+  const draft = (cab: Record<string, unknown>, room: Record<string, unknown> = {}) => ({
+    camere: [{ id: 'r1', tip: 'bucatarie', ...room }],
+    corpuri: [{ id: 'K1', tip: 'buc_baza', latime: 600, inaltime: 742, adancime: 560, cameraId: 'r1', ...cab }],
+    extra: [], ajustari: {},
+  });
+  const ok = (cab: Record<string, unknown>, room?: Record<string, unknown>) => quotingDraftSchema.safeParse(draft(cab, room)).success;
+  it('accepta locurile valide', () => {
+    expect(ok({ amplasare: [{ x: 300, y: 0, z: 280, rot: 0 }, { x: 280, y: 0, z: 1200, rot: 90, mirror: true }] }, { pereti: [{ id: 'A', x0: 0, z0: 0, x1: 3600, z1: 0, heightMm: 2600 }] })).toBe(true);
+  });
+  it('refuza rotatiile care nu sunt multipli de 90°, campurile in plus si coordonatele absurde', () => {
+    expect(ok({ amplasare: [{ x: 0, y: 0, z: 0, rot: 45 }] })).toBe(false);
+    expect(ok({ amplasare: [{ x: 0, y: 0, z: 0, rot: 0, scale: 2 }] })).toBe(false);
+    expect(ok({ amplasare: [{ x: 1e9, y: 0, z: 0, rot: 0 }] })).toBe(false);
+    expect(ok({}, { pereti: [{ id: 'A', x0: 0, z0: 0, x1: NaN, z1: 0 }] })).toBe(false);
+    expect(ok({}, { pereti: Array.from({ length: 13 }, (_, i) => ({ id: `P${i}`, x0: 0, z0: 0, x1: 1, z1: 0 })) })).toBe(false);
+  });
+});

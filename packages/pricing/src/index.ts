@@ -213,6 +213,17 @@ export type { CabinetLayout, PanelLayout, Panel3dLike, LayoutRole } from './v2/l
 export type { InstallConfig, InstallMethod, LabourBCategory, LabourBRules, Team } from './v2/labour';
 export { layoutFromResult, toPanel3d, faceArea } from './v2/layout';
 export type { LayoutZones, LayoutZoneColumn, LayoutZoneCell } from './v2/layout';
+/* OR-7a: scena 3D a proiectului (asezarea pe pereti + materialele din catalog), aceeasi pentru firma, client si cadrele trimise */
+export {
+  buildScene, placeAlongWall, toRoom, scenePlacements, sceneVisuals, kindOfGroup, panelKind, panelLook, normalizeHex,
+  sceneInputFromPriced, sceneRowOf, readPlacements, readWalls, readPozitie, sceneView, sceneCopies, SCENE_MAX_ITEMS,
+  SCENE_CATEGORY_COLORS, SCENE_NEUTRAL_COLORS, WALL_MOUNT_DEFAULT_MM, SCENE_WALL_HEIGHT_MM
+} from './v2/scene3d';
+export type {
+  SceneRotation, SceneRow, ScenePlacement, SceneWallInput, ScenePanelInput, SceneCabinetInput, SceneRoomInput, SceneWall,
+  SceneItem, ScenePanel, SceneBounds, SceneRoom, WallRowItem, SceneMaterialKind, SceneGloss, SceneVisual, SceneVisuals, SceneCatalogRow,
+  SceneView, SceneViewRoom, SceneViewPanel, SceneViewMaterial
+} from './v2/scene3d';
 /* OR-Z: zonele corpului (modelul, citirea, geometria, limitele) — aceeasi functie pentru motor, desen si editor */
 export {
   ZONE_TYPES, ZONE_FILLS, MAX_ZONE_COLUMNS, MAX_ZONE_CELLS, MAX_ZONE_DRAWERS, MAX_ZONE_SHELVES, MAX_ZONE_RAILS, MAX_ZONE_SHOE_SHELVES,
@@ -405,3 +416,4 @@ export function estimatePerMeterV2(roomType: string, metres: number, catalog: Ca
   const totals = priceOfferV2(perMeterOffer(composed), catalog, { ...options, nestedSheets });
   return perMeterEstimateFromTotals(composed, totals as unknown as PerMeterEngineTotals);
 }
+export { sampleKitchenL, SAMPLE_KITCHEN_ROOM_ID } from './v2/scene-sample';

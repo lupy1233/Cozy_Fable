@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  Scene3dDto,
   AcceptQuoteInput,
   ClaimQuoteContextDto,
   CreateConsultationInviteInput,
@@ -154,6 +155,18 @@ export function useRequestQuotes(requestId: string) {
     retry: false,
     // E-client-1: un tab lasat deschis (ex. peste noapte) se reimprospateaza la revenire
     refetchOnWindowFocus: true,
+  });
+}
+
+// OR-7a: 3D-ul variantei trimise (din versiunea inghetata; doar clientul cererii, fara costuri). Se cere doar la deschidere.
+export function useQuoteScene3d(quoteId: string, versionId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: [...QUOTES_KEY, 'client', quoteId, 'scene-3d', versionId],
+    queryFn: () => api<Scene3dDto>(`/client/quotes/${quoteId}/versions/${versionId}/scene-3d`),
+    enabled: enabled && !!quoteId && !!versionId,
+    retry: false,
+    // versiunea trimisa e inghetata: scena nu se schimba
+    staleTime: Infinity,
   });
 }
 

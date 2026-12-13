@@ -1738,6 +1738,22 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 6. **Productia**: `claim_contact_reveal_policy` se schimba din Admin → Setari (seed-ul nu suprascrie o valoare existenta). Daca randul lipseste, se aplica implicitul din cod (`AFTER_GRACE`).
 7. **Mici, din revizia PL-2:** fisa se reincarca singura la finalul gratiei o singura data (la momentul serverului + 1 s, sau la 2 s daca momentul a trecut deja dupa ceasul browserului); cu un ceas al browserului inaintea serverului cu mai mult de o secunda, reincarcarea poate veni prea devreme, iar datele apar abia la urmatoarea citire. O valoare necunoscuta in `claim_contact_reveal_policy` (alta decat ON_CLAIM / AFTER_GRACE) se trateaza ca ON_CLAIM, ca inainte; Admin valideaza valoarea. Textele EN pentru firme folosesc „firm”, ca restul ecranelor firmei.
 
+### Probleme cunoscute dupa OR-7a
+1. **Cadrele 3D trimise clientului** sunt o vedere axonometrica desenata pe server (SVG → PNG), nu o captura WebGL: serverul nu are placa video. Fara umbre si fara fibra; culorile si piesele sunt aceleasi ca in 3D-ul interactiv.
+2. **Textura din catalog** (`textureAttachmentId`) nu e folosita: fibra e cea procedurala a primitivelor showroom, de-a lungul fiecarui panou; `grain` din catalog spune doar daca decorul are fibra (LENGTH si WIDTH arata la fel).
+3. **Colturile sunt aproximative**: usile bifold ale corpului de colt depasesc latimea in `layoutFromResult`; camera cu colt e marcata „aproximativ”.
+4. **Oglinda si celelalte piese fara corp** stau libere pe podea, in fata corpurilor; peretii de la al patrulea incolo sunt siruri libere.
+5. **Imaginile 3D sunt la coada listei** de pe ecranul „Trimite clientului”: preselectia ia primele desene (2D); cadrul 3D se bifeaza de mana.
+6. **Versiunile inghetate inainte de OR-7a** nu au aspectul materialelor: 3D-ul lor (si cadrul trimis) foloseste culorile neutre ale categoriilor.
+7. **Semnul „aproximativ” dupa inghetare** (revizia OR-7a): o camera fara colt, cu 4+ pereti, e marcata aproximativa pe ciorna, dar nu si in versiunea inghetata (dupa inghetare toate corpurile au locul dat). Doar eticheta; piesele sunt aceleasi.
+8. **Grupul „Alte corpuri”** (corpuri cu camera necunoscuta) isi pierde peretele din spate in versiunea inghetata (peretii se scriu doar pe camerele cu id). Doar vizual.
+9. **Peste 12 pereti intr-o camera** (`MAX_ROOM_WALLS`): inghetarea scrie primii 12; corpurile de pe ceilalti raman pe locul lor, fara perete desenat.
+10. **Numerele corpurilor in 3D** pornesc de la 1 in fiecare camera; desenele 2D si detaliul PDF numeroteaza pe tot proiectul. Legenda cadrului 3D are numele corpurilor, deci se pot potrivi dupa nume.
+11. **Scena din fereastra firmei** se reface cand calculul sau catalogul se schimba cat timp fereastra e deschisa (camera revine la vederea aleasa). Rar: fereastra e modala.
+12. **Numele de rezerva** („Alte corpuri”, „Corp”, „Cameră”) vin in romana din scena, si in interfata EN.
+13. **Taburile camerelor** nu au navigare cu sagetile (modelul ARIA complet pentru tablist).
+14. **Cantitati foarte mari**: peste `SCENE_MAX_ITEMS` (1.500) de bucati intr-un proiect, fiecare corp e desenat de cel mult acelasi numar de ori, iar camera e marcata aproximativa (protectie: scena se construieste la inghetare, la ruta clientului si la cadrele trimise).
+
 ---
 
 ## 13. Presupuneri

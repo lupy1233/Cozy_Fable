@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-7a: vizualizarea 3D; 3D-ul ofertei la client — 2026-12-13
+- **Obiectiv**: docs/20 §OR-7a, D-OR-9 (partea a doua), D-OR-31 / D-OR-32 — firma vede proiectul in 3D pe peretii camerelor, cu culorile din catalog; clientul vede 3D-ul variantei trimise in pagina ofertei; cadrele 3D intra in imaginile trimise.
+- **Pe scurt, pentru un om netehnic**:
+  - In spatiul de lucru apare butonul „3D” (proprietar si angajati, si in doar citire). Fereastra are camerele, vederile Fata / Colt / De sus, nivelul Rapid / Calitate, culorile Din catalog / Pe categorii (PAL, MDF, sticla, blat, spate) si Captura (PNG pentru prezentare).
+  - Corpurile se aseaza singure pe pereti: din pozitiile venite din schita (OR-5) sau din cerere / Studio (OR-5a), altfel pe un perete, in ordinea listei (ca desenul 2D). Piesele fara corp stau libere in fata.
+  - Imaginea se deseneaza doar cand se schimba ceva (rotire, zoom, vedere, nivel); in repaus nu se deseneaza nimic.
+  - La inghetarea unei versiuni se scriu locurile corpurilor si culorile materialelor, ca 3D-ul versiunii sa ramana acelasi. Ciorna nu se schimba.
+  - Pe ecranul „Trimite clientului” apare, pe langa desenele 2D, o vedere 3D a fiecarei camere (desenata pe server, cu numerele corpurilor si legenda).
+  - Clientul are pe oferta primita butonul „Vezi oferta in 3D”: doar rotire, zoom si vederile camerei, din versiunea trimisa, fara preturi sau costuri.
+  - Textele in romana si engleza.
+- **Decizii**: nicio DECIZIE NECESARA. Abateri (docs/20 §OR-7a): cadrele trimise sunt SVG → PNG pe server (fara WebGL pe server); textura = fibra procedurala; colturile aproximative; oglinda pe podea; peretii 4+ siruri libere.
+- **Module / tabele**:
+  - fara tabele noi si fara migratii: locurile in `quoting_project_versions.data` (`corpuri[].amplasare`, `camere[].pereti`), aspectul in `price_snapshot.visuals`.
+  - `packages/pricing`: `v2/scene3d.ts` (asezarea, piesele in camera, aspectul, vederea compacta `sceneView`), `v2/scene-sample.ts` (bucataria in L de proba).
+  - `packages/shared`: `amplasare` / `pereti` in schema proiectului, `Scene3dDto`, imaginea `view_3d`, `has3d` pe varianta ofertei.
+  - backend: `quoting/scene` (scena versiunii, lista alba, vederea axonometrica SVG), inghetarea, sursa `view_3d`, `GET /client/quotes/:id/versions/:versionId/scene-3d` (rol CLIENT, doar clientul cererii, no-store).
+  - frontend: `components/quoting3d` (canvasul R3F cu `frameloop="demand"`, fereastra), `lib/quoting/scene-3d.ts`, butonul din spatiul de lucru, butonul clientului pe cardul ofertei, `useQuoteScene3d`, `ShowroomBatches` cu un material pe panou, `/dev/scene-3d` (404 in productie).
+- **Date personale**: nimic nou trimis catre servicii externe; scena clientului nu are date de contact (numele curatate cu `maskContactInfo`).
+- **Performanta (GTX 1070, Chrome headless ANGLE D3D11)**: bucataria in L la „calitate” 144 fps (limita ecranului), 0,3–0,4 ms pe cadru (1,45 ms la dpr 1,75); 0 cadre in repaus.
+- **Teste**: shared 1121, pricing 271, backend unit 2414, integrare 291 (2 sarite, pe o baza de proba), frontend vitest 2322; tsc ×3, eslint (frontend `--max-warnings 0` pe fisierele schimbate), `migrate diff` fara diferente.
+- **Revizia (Workflow, 4 zone + sceptici)**: 4 probleme medii confirmate si reparate, fiecare cu test:
+  - numele camerei necuratat in cadrul 3D trimis (titlu, numele fisierului, eticheta din send-options);
+  - scena fara limita de bucati (1.000 de corpuri × 1.000 de bucati blocau inghetarea): acum cel mult 1.500 de bucati desenate, camera marcata aproximativa;
+  - bucataria in U: coltul din stanga nu se oglindea, iar peretele 3 nu pornea dupa bratul coltului din dreapta;
+  - fibra din catalog ignora axa panoului (pe funduri si polite iesea in adancime).
+  Revizia restransa pe reparatii: nimic mediu sau grav; cele mici gasite atunci (un singur colt pe tot peretele, coltul suspendat, „Cameră” in spatiul de lucru) sunt reparate cu teste. Problemele mici ramase: docs/19 „Probleme cunoscute dupa OR-7a”.
+
 ## Ofertare Rapida v3 — Sprint PL-2: datele clientului ascunse in perioada de gratie; „Vezi datele acum” — 2026-12-13
 - **Obiectiv**: docs/20 §PL-2, D-OR-34 / D-OR-14 — in primele 30 de minute de la preluare (cat firma poate renunta gratuit) firma nu vede datele de contact ale clientului nicaieri; poate alege „Vezi datele acum” si pierde renuntarea gratuita; la finalul gratiei datele apar singure.
 - **Pe scurt, pentru un om netehnic**:

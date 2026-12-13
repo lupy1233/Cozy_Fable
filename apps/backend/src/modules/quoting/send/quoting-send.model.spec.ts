@@ -215,7 +215,7 @@ describe('desenele 2D (D-OR-9): sursa front_2d', () => {
     const list = front2dSource.list(src);
     expect(list.map((x) => x.id)).toEqual(['front_2d:cam1', 'front_2d:cam2']);
     expect(list[0].previewSvg).toContain('Dormitor');
-    expect(SEND_IMAGE_SOURCES.map((s) => s.kind)).toEqual(['front_2d']);
+    expect(SEND_IMAGE_SOURCES.map((s) => s.kind)).toEqual(['front_2d', 'view_3d']);   // OR-7a: cadrele 3D, sursa noua
     expect(sourceOf('3d:cam1')).toBeUndefined();
     const png = jest.fn(async () => Buffer.from('png'));
     const f = await front2dSource.render(src, 'front_2d:cam2', { png });

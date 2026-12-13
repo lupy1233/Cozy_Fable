@@ -155,7 +155,7 @@ export class QuotingSendService {
       Number.isFinite(rulesVat) ? rulesVat : 0,
       platformVat,
     );
-    const src: DetailSource = { draft: version.data as unknown as DetailSource['draft'], result: version.result as Record<string, unknown> };
+    const src: DetailSource = { draft: version.data as unknown as DetailSource['draft'], result: version.result as Record<string, unknown>, snapshot: version.priceSnapshot };
     return { company, platformVat, rulesVat: Number.isFinite(rulesVat) ? rulesVat : 0, validityDays, prices, src, rooms };
   }
 

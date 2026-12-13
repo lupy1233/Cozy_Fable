@@ -10190,5 +10190,47 @@
       "body": "Your catalogue is empty. The assistant walks you through the catalogue, percentages and labour to a priced sample kitchen.",
       "action": "Start the assistant"
     }
+  },
+  "Scene3d": {
+    "openFirm": "3D",
+    "openFirmHint": "See the project in 3D, on the room walls",
+    "openClient": "View the offer in 3D",
+    "titleFirm": "{title} — 3D",
+    "titleClient": "Offer in 3D (version {version})",
+    "hintFirm": "Rotate with the mouse or a finger, zoom with the wheel. Colours come from the catalogue.",
+    "hintClient": "Rotate with the mouse or a finger and zoom with the wheel. The image shows the furniture in this version.",
+    "close": "Close",
+    "rooms": "Rooms",
+    "views": "Views",
+    "preset": {
+      "front": "Front",
+      "corner": "Corner",
+      "top": "Top"
+    },
+    "quality": {
+      "label": "Level",
+      "fast": "Fast",
+      "quality": "Quality"
+    },
+    "colors": {
+      "label": "Colours",
+      "catalog": "From catalogue",
+      "category": "By category"
+    },
+    "kind": {
+      "PAL": "Chipboard",
+      "MDF": "MDF",
+      "GLASS": "Glass",
+      "WORKTOP": "Worktop",
+      "BACK": "Back",
+      "PRODUCT": "Bought product",
+      "METAL": "Metal"
+    },
+    "capture": "Capture",
+    "approximate": "The layout is approximate (corners or walls without positions).",
+    "empty": "There are no pieces to show in 3D yet.",
+    "noWebgl": "This browser cannot show 3D (WebGL unavailable).",
+    "error": "The 3D view could not be loaded.",
+    "retry": "Try again"
   }
 }
