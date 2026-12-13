@@ -300,6 +300,31 @@ export class QuotingDocumentsService implements OnModuleDestroy {
     }
   }
 
+  // OR-6: detaliul ofertei si desenele trimise clientului folosesc acelasi Chrome (o pornire, fara JavaScript)
+  renderPdf(html: string): Promise<Buffer> {
+    return this.pdf(html);
+  }
+
+  async renderPng(svg: string, widthPx: number, heightPx: number): Promise<Buffer> {
+    try {
+      const browser = await this.browsers.get();
+      const page = await browser.newPage();
+      try {
+        await page.setJavaScriptEnabled(false);
+        await page.setViewport({ width: Math.round(widthPx), height: Math.round(heightPx), deviceScaleFactor: 1 });
+        await page.setContent(`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:#fff}svg{display:block}</style></head><body>${svg}</body></html>`, { waitUntil: 'load' });
+        const out = await page.screenshot({ type: 'png', clip: { x: 0, y: 0, width: Math.round(widthPx), height: Math.round(heightPx) } });
+        return Buffer.from(out);
+      } finally {
+        await page.close().catch(() => undefined);
+      }
+    } catch (err) {
+      await this.browsers.reset();
+      await reportPdfRenderFailure({ prisma: this.prisma, outbox: this.outbox, logger: this.logger }, 'quoting_document', err);
+      throw documentRenderFailed();
+    }
+  }
+
   // Chrome comun (o pornire), fara JavaScript pe pagina; esecul → 503 DOCUMENT_RENDER_FAILED si alerta zilnica a adminilor
   private async pdf(html: string, margin = '14mm'): Promise<Buffer> {
     try {

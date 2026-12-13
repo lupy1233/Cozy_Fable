@@ -230,7 +230,8 @@ export const ERROR_CODES = {
   QUOTING_REQUEST_NOT_CLAIMED: 'QUOTING_REQUEST_NOT_CLAIMED',
   // OR-5a: o piesa bifata s-a schimbat in cerere intre pasul 1 si pasul 2 al importului (409; details.keys)
   QUOTING_IMPORT_SOURCE_CHANGED: 'QUOTING_IMPORT_SOURCE_CHANGED',
-  // OR-6 (rezervate): trimitere nepermisa / camere nemapate
+  // OR-6: trimiterea unei versiuni nu e posibila acum (409; details.reason = QUOTING_SEND_BLOCK_REASONS / PATH_CHANGED /
+  // VAT_MODE / ROOM_SPLIT / IMAGE) — motivul se arata pe ecran. QUOTING_ROOM_MAPPING_INCOMPLETE ramane rezervat.
   QUOTING_SEND_NOT_ALLOWED: 'QUOTING_SEND_NOT_ALLOWED',
   QUOTING_ROOM_MAPPING_INCOMPLETE: 'QUOTING_ROOM_MAPPING_INCOMPLETE',
   // OR-P (D-OR-32): versiunea are produse cu „pret de completat” (fara pret / inactive / lipsa din catalog); oferta

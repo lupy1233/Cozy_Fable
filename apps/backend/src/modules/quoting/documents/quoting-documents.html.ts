@@ -37,7 +37,7 @@ export function addDays(isoDay: string, days: number): string {
   return t.toISOString().slice(0, 10);
 }
 
-function page(title: string, body: string, extraCss = ''): string {
+export function page(title: string, body: string, extraCss = ''): string {
   return `<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
 ${DOCUMENT_FONT_CSS}
 * { font-family: "${DOCUMENT_FONT_FAMILY}"; color: #1f2937; box-sizing: border-box; }

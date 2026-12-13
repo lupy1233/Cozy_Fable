@@ -9501,6 +9501,7 @@
       "CATALOG_ITEM_NOT_FOUND": "The item is no longer in the company catalogue.",
       "PLAN_LIMIT_REACHED": "You have reached the allowed limit. Delete something before adding more.",
       "QUOTING_PRICE_TO_COMPLETE": "The offer has products without a price. Fill in the price in the catalog or pick another product, then freeze a new version.",
+      "QUOTING_SEND_NOT_ALLOWED": "The offer cannot be sent right now. Reopen the send screen: the reason is shown there.",
       "QUOTING_RULES_INVALID": "The rules did not pass validation. Correct the marked values.",
       "AI_PROVIDER_UNAVAILABLE": "The AI reader is not available right now. The read was not counted.",
       "QUOTING_AI_PROPOSAL_INVALID": "The proposal is no longer valid (expired or for another project). Read the sketch again.",
@@ -9550,8 +9551,97 @@
     "logout": {
       "unsaved": "{projects, plural, one {A quoting project has} other {# quoting projects have}} unsaved changes ({cabinets, plural, =0 {project adjustments} one {# cabinet} other {# cabinets}}). If you log out now, they are lost. Log out anyway?"
     },
+    "send": {
+      "title": "Send to client — version {n}",
+      "description": "The offer goes out on the platform at the exact price of the frozen version. The client never sees costs, markups, labour or screws.",
+      "back": "Back to versions",
+      "loading": "Checking what can be sent…",
+      "paths": {
+        "create": "First offer for this request",
+        "revise": "Revised version, at the client’s request",
+        "reoffer": "New offer after the previous one expired",
+        "extra": "Extra version (the 3 included versions are used)"
+      },
+      "versionsUsed": "Versions sent: {used} of {limit} included",
+      "changeRequest": "The client asked: “{text}”",
+      "reasons": {
+        "NO_CLAIM": "The project is not linked to a claimed request. Offers are sent only on requests the company has claimed.",
+        "CLAIM_CLOSED": "The claim on the request is no longer active (expired, withdrawn or lost), so the offer cannot be sent.",
+        "REQUEST_CLOSED": "The request no longer accepts offers.",
+        "MANAGED_EMPLOYEE": "Your account does not send offers: a colleague who can send, or the company owner, can send it.",
+        "FIELDS_NOT_EDITABLE": "Your role cannot fill in one of the offer fields (price, description, lead time or warranty), under the company’s field permissions.",
+        "READ_ONLY_SUBSCRIPTION": "The subscription has expired: the tool is read-only and offers are not sent. Renew the subscription to send.",
+        "READ_ONLY_PLAN": "The current plan does not include the quoting tool: it is read-only and offers are not sent.",
+        "PROJECT_ARCHIVED": "The project is archived. Unarchive it to send the offer.",
+        "VERSION_ALREADY_SENT": "This version has already been sent. For another variant, freeze a new version.",
+        "PRICE_TO_COMPLETE": "The version has products without a price. Fill in the price in the catalog, then freeze a new version.",
+        "NOTHING_TO_SEND": "The version has no total to send.",
+        "WAITING_FOR_CLIENT": "The offer is with the client. A new version can be sent after the client asks for a change or after the offer expires.",
+        "QUOTE_CLOSED": "The offer for this request is closed (accepted, declined or withdrawn).",
+        "PATH_CHANGED": "The offer state changed in the meantime. Check again what is being sent.",
+        "VAT_MODE": "The chosen VAT mode is not allowed for this version.",
+        "ROOM_SPLIT": "Per-room prices cannot be computed for this version.",
+        "IMAGE": "The chosen images are no longer valid or there are too many."
+      },
+      "vatTitle": "Price and VAT",
+      "vatModes": {
+        "VAT_INCLUDED": "VAT included",
+        "VAT_EXCLUDED": "VAT excluded (VAT is added)",
+        "NOT_VAT_PAYER": "The company is not a VAT payer"
+      },
+      "vatReasons": {
+        "NOT_VAT_PAYER": "The company is not a VAT payer (from the company profile).",
+        "VAT_PAYER": "The company is a VAT payer (from the company profile).",
+        "RATE_DIFFERS": "The VAT rate in the quoting rules ({rules}%) differs from the platform rate ({platform}%). Fix the rate in the rules and freeze a new version."
+      },
+      "currency": "Currency",
+      "term": "Lead time",
+      "termUnit": "Unit",
+      "termUnits": {
+        "WEEKS": "weeks",
+        "WORKING_DAYS": "working days"
+      },
+      "warranty": "Warranty (months)",
+      "validity": "Validity (days)",
+      "validityNone": "none",
+      "includes": "Transport {transport, select, yes {included} other {not included}} · assembly {assembly, select, yes {included} other {not included}} (from the version)",
+      "designFee": "Design fee ({currency})",
+      "designIncludes": "What the design includes",
+      "descriptionLabel": "Description for the client",
+      "chars": "{used} / {max} characters",
+      "roomPrices": "Show the price of each room in the request",
+      "roomReasons": {
+        "UNLINKED_CABINETS": "Some cabinets are not linked to a room of the request, so the price cannot be split by room.",
+        "ROOM_WITHOUT_PRICE": "A room of the request has no priced cabinet in this version.",
+        "NO_REQUEST_ROOMS": "The request has no rooms."
+      },
+      "imagesTitle": "Attached drawings ({used} of {max})",
+      "imagesHint": "Front drawings with dimensions, generated from the version. The “Offer detail” PDF is always attached.",
+      "imagesFull": "The maximum number of images is reached.",
+      "noImages": "The version has no drawings.",
+      "invalid": {
+        "form": "Check the offer details.",
+        "deliveryTermValue": "Fill in the lead time (a whole number).",
+        "warrantyMonths": "Fill in the warranty in months (a whole number).",
+        "validityDays": "Validity is between 1 and 365 days, or empty.",
+        "description": "The description is required and has at most 5000 characters.",
+        "designFee": "The request includes paid design: fill in the fee (a number, at most two decimals) and what it includes.",
+        "designIncludes": "Fill in what the design includes.",
+        "imageIds": "Too many images chosen.",
+        "vatMode": "Choose an allowed VAT mode."
+      },
+      "confirm": "Send the offer to the client at {amount}? Once sent, this version cannot be sent again.",
+        "confirmWithFee": "Send the offer to the client at {amount}, with a design fee of {fee}? Once sent, this version cannot be sent again.",
+      "submit": "Send the offer",
+      "sending": "Sending…",
+      "sent": "The offer was sent to the client.",
+      "failed": "It did not work: {reason}"
+    },
     "documents": {
       "open": "Documents",
+      "send": "Send to client",
+      "sendHint": "Send the chosen version as an offer on the platform, with the offer detail and the drawings attached",
+      "sendTitle": "Version {n} to the client",
       "openHint": "Frozen versions and documents: quote PDF, cut list, cutting plan, labels, supplier needs",
       "title": "Versions and documents",
       "description": "Documents are generated from a frozen version, so they carry exactly its price. The current draft has no documents until you freeze it.",

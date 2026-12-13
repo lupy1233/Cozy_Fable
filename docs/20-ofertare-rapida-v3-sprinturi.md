@@ -971,52 +971,64 @@ Presupuneri luate in sprint (fara decizie noua in `docs/07`):
 
 ## Sprint OR-6 — oferta ajunge la client
 
-**Obiectiv:** o versiune inghetata pleaca drept `Quote` / `QuoteVersion` pe cererea clientului, prin regulile existente, cu descrierea pe camere si PDF-ul de detaliu.
+**Obiectiv:** o versiune inghetata pleaca drept `Quote` / `QuoteVersion` pe cererea clientului, prin regulile existente, cu descrierea pe camere, PDF-ul „Detaliu oferta” si desenele 2D ca atasamente.
+
+**Ce s-a schimbat fata de planul initial (sprintul 09, 2026-12-13):**
+- **D-OR-14 hotarata:** datele firmei nu se ascund de client. „Detaliul ofertei” are acelasi bloc cu datele firmei ca PDF-ul ofertei din platforma (`quote-pdf.service.ts`: nume, CUI, nr. Reg. Com., adresa). Datele de contact (telefonul si e-mailul din antetul documentelor) nu intra in detaliu si nici in descrierea generata: urmeaza regula de azi pana la PL-2 (D-OR-34).
+- **D-OR-9 („Intai imagini, apoi 3D”):** 3D-ul vine in OR-7a (sprintul 11). Imaginile de acum sunt desenele 2D din spatiul de lucru: vederea frontala pe camere (si pe pereti, cand corpurile au peretele din import / AI), cu cote, generate pe server din rezultatul inghetat, ca atasamente PNG ale versiunii. Imaginile vin dintr-o lista de surse cu `kind` (`front_2d` acum); OR-7a adauga cadrele 3D ca o sursa noua, fara cod nou de trimitere.
+- **Zonele (OR-Z) si piesele fara corp (OR-P)** apar in descriere si in detaliu (compartimentele pe coloane; patul, masa, produsele cumparate cu numele lor).
 
 **Module:**
-- `quoting`: `QuotingSendService`;
-- `quotes`: fara tabele noi; PDF-ul poate primi sectiunea „Detaliu pe camere”;
-- frontend: ecranul de trimitere.
+- `quoting/send`: `QuotingSendService`, `QuotingSendController`, modelul pur (descrierea, detaliul, desenele, impartirea pe camere);
+- `quotes`: fara tabele noi; un carlig optional in tranzactia metodelor existente (`createQuote` / `reviseQuote` / `reofferModify` / `extraVersion`) care scrie legatura cu proiectul; citirea campurilor editabile pentru rolul membrului;
+- frontend: ecranul de trimitere din proiect.
 
-**Tabele:** `quoting_project_sends` (creat in OR-3).
+**Tabele:** `quoting_project_sends` (creat in OR-3), `quoting_projects.status` (`SENT`). Fara migratii.
 
 **Presupuneri**
-- Unealta nu ocoleste nicio regula a ofertelor: loc activ, cerere deschisa, `EMPLOYEE_MANAGED` nu poate, permisiuni pe campuri, cel mult 3 versiuni, `revise` / `reoffer` / `extra` doar in conditiile lor.
-- Detaliul pleaca fara datele de contact ale firmei (`docs/03` e1-1).
+- Unealta nu ocoleste nicio regula a ofertelor: loc activ, cerere deschisa, `EMPLOYEE_MANAGED` nu poate, permisiuni pe campuri, cel mult 3 versiuni, `revise` / `reoffer` / `extra` doar in conditiile lor. Trimiterea cheama metodele `QuotesService`; erorile lor ajung neschimbate pe ecran.
+- `reoffer` doar pe oferta expirata (docs/19 §7.1; codul ofertelor l-ar permite si pe `SENT`, unealta e mai stricta).
+- Doar citire (abonament expirat sau plan fara unealta, D-OR-16 / D-OR-27): trimiterea e `WRITE`, deci refuzata; ecranul spune de ce.
+- Pretul nu se scrie pe ecran: vine din versiunea inghetata, in regimul de TVA si moneda alese. Firma neplatitoare de TVA (`Company.isVatPayer = false`) trimite doar `net_total` cu `NOT_VAT_PAYER`.
+- Cota TVA a ofertei e cea a platformei (`vat_rate`, inghetata de `QuotesService`). Daca difera de cota din regulile firmei (cea din versiune), regimurile cu TVA se refuza cu motivul pe ecran (pretul si eticheta „include TVA x %” s-ar contrazice).
+- Garantia nu exista in regulile documentului: se completeaza pe ecran (precompletata din varianta precedenta a ofertei). Proiectarea cu plata (cererea cu `includesPaidDesign`) cere pe ecran onorariul si ce include, ca in formularul de azi.
+- O versiune inghetata se trimite o singura data (`quoting_project_sends.project_version_id` unic); pentru alta varianta se ingheata alta versiune.
 
 **Livrabile**
-1. **`GET /send-options`:** calea posibila (create / revise / reoffer / extra / niciuna), cu motivul pe ecran.
+1. **`GET /quoting/projects/:id/versions/:versionNo/send-options`:** calea posibila (create / revise / reoffer / extra / niciuna), cu motivul pe ecran; campurile precompletate; regimurile de TVA permise; impartirea pe camere (sau motivul lipsei); imaginile disponibile (cu previzualizare SVG).
 2. **Completarea campurilor** (`docs/19` §7.2):
-   - pretul dupa regimul de TVA (TVA 0 la firma neplatitoare);
-   - moneda cu cursul inghetat;
-   - `roomPrices` doar daca toate camerele sunt legate;
-   - termenul din manopera A;
-   - transport si montaj;
-   - valabilitatea;
-   - descrierea generata si editabila (≤ 5000, fara suruburi).
-3. **PDF-ul „Detaliu oferta”** din versiune, ca atasament `QUOTE_VERSION` (≤ 5). Imaginile 3D doar dupa D-OR-9.
-4. **Dupa trimitere:**
-   - `quoting_project_sends`, proiectul in `SENT`;
-   - notificarile existente ale ofertelor, neschimbate.
+   - pretul dupa regimul de TVA (`NOT_VAT_PAYER` la firma neplatitoare);
+   - moneda cu cursul inghetat in versiune;
+   - `roomPrices` doar daca toate corpurile sunt legate de camere ale cererii si fiecare camera a cererii are o parte > 0;
+   - termenul din manopera A (zilele livrarii din rezultat);
+   - transport si montaj (adevarat cand linia e > 0);
+   - valabilitatea din reguli;
+   - descrierea generata si editabila (≤ 5000, fara suruburi, fara costuri).
+3. **PDF-ul „Detaliu oferta”** din versiune + desenele 2D, ca atasamente `QUOTE_VERSION` (≤ 5 impreuna: PDF-ul + cel mult 4 imagini).
+4. **`POST /quoting/projects/:id/versions/:versionNo/send`** (cheie de idempotenta): in aceeasi tranzactie cu varianta ofertei se scrie `quoting_project_sends` si proiectul trece in `SENT`; notificarile existente ale ofertelor, neschimbate. Raspunsul e oferta (`QuoteDto`).
+5. **Ecranul de trimitere** in proiect, RO + EN.
 
 **Impact**
-- **Backend:** apeluri catre `QuotesService`; idempotenta pe trimitere.
-- **Securitate:** fara date de contact ale firmei in fisiere sau in descriere.
-- **Audit:** trimiterea.
+- **Backend:** apeluri catre `QuotesService`; idempotenta pe trimitere (raspunsul ofertei pastrat in aceeasi tranzactie).
+- **Securitate:** fara costuri, adaosuri, lei de manopera sau cantitati de suruburi catre client; fara date de contact ale firmei in fisiere sau in descrierea generata.
+- **Audit:** `QUOTING_PROJECT_SENT`.
 
 **Plan de test manual**
-- Firma preia o cerere, importa, calculeaza, ingheata si trimite → clientul vede oferta cu pretul, descrierea si PDF-ul.
-- Clientul cere o modificare → firma poate trimite o versiune noua (`revise`). Fara cerere de modificare → butonul explica de ce nu se poate.
+- Firma preia o cerere, importa, calculeaza, ingheata si trimite → clientul vede oferta cu pretul, descrierea, PDF-ul si desenele.
+- Clientul cere o modificare → firma poate trimite o versiune noua (`revise`). Fara cerere de modificare → ecranul explica de ce nu se poate.
 - Firma neplatitoare de TVA → `NOT_VAT_PAYER`, pret fara TVA.
 
 **Checklist de acceptare**
-- [ ] nicio cale de trimitere in afara regulilor `QuotesService` (teste pe fiecare cale)
-- [ ] pretul trimis e egal cu totalul versiunii inghetate, in regimul de TVA ales
-- [ ] suma `roomPrices` = pretul, la ban; lipseste cand legatura camerelor nu e completa
-- [ ] descrierea si PDF-ul nu contin date de contact ale firmei
-- [ ] a doua trimitere cu aceeasi cheie nu creeaza o a doua versiune
+- [x] nicio cale de trimitere in afara regulilor `QuotesService` (teste pe fiecare cale: create / revise / reoffer / extra / niciuna, cu motivul)
+- [x] pretul trimis e egal cu totalul versiunii inghetate, in regimul de TVA ales
+- [x] suma `roomPrices` = pretul, la ban; lipseste cand legatura camerelor nu e completa
+- [x] descrierea generata si PDF-ul nu contin date de contact ale firmei (blocul firmei = cel din PDF-ul platformei), nici costuri, adaosuri, lei de manopera sau suruburi
+- [x] zonele si piesele fara corp apar in descriere si in detaliu
+- [x] a doua trimitere cu aceeasi cheie nu creeaza o a doua versiune; aceeasi versiune nu se trimite de doua ori
+- [x] doar citire si `EMPLOYEE_MANAGED`: nu se poate trimite
+- [x] desenele sunt o lista de surse (`front_2d`), pregatita pentru cadrele 3D din OR-7a
 
-**DECIZIE NECESARA:** niciuna. D-OR-9 hotarata pe 2026-12-12: intai imagini (OR-6), apoi 3D (OR-7a). D-OR-14 hotarata: PDF-ul ramane cum e; regula noua a datelor clientului e D-OR-34 (PL-2).
+**DECIZIE NECESARA:** niciuna blocanta. D-OR-9 si D-OR-14 hotarate pe 2026-12-12. Mica (jurnal): garantia pe ecran, nu in reguli.
 
 ---
 

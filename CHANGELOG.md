@@ -1,5 +1,35 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-6: oferta trimisa clientului, cu detaliul si desenele — 2026-12-13
+- **Obiectiv**: docs/20 §OR-6, docs/19 §7.2, D-OR-9 / D-OR-14 / D-OR-16 / D-OR-27 — o versiune inghetata din unealta ajunge la client ca oferta obisnuita a platformei, cu PDF-ul „Detaliu ofertă” si desenele frontale 2D atasate, doar prin regulile ofertei de azi.
+- **Pe scurt, pentru un om netehnic**:
+  - In dialogul „Documente” al unei versiuni apare „Trimite clientului”. Ecranul spune pe ce cale merge oferta (prima oferta, raspuns la o cerere de modificare, reofertare dupa expirare, versiune extra) sau de ce nu se poate trimite (de ex. „Oferta asteapta raspunsul clientului”, „Rolul tau nu poate completa...”, abonament doar citire).
+  - Campurile sunt precompletate din versiune: regimul de TVA (cu pretul fiecaruia), moneda, termenul, ce include (transport / montaj), valabilitatea, o descriere pe camere si piese (cu zonele dulapurilor si piesele fara corp), editabila, de cel mult 5000 de caractere, fara suruburi si fara preturi.
+  - Garantia se completeaza pe ecran la prima oferta; apoi vine din ultima varianta. Taxa de proiectare (cand cererea o cere) se scrie in moneda ofertei.
+  - Optional: pretul impartit pe camerele cererii, cand toate corpurile sunt legate de camere.
+  - Desenele (cate unul pe camera sau pe perete, cu cote) se bifeaza, cel mult 4; PDF-ul detaliului se ataseaza mereu.
+  - Clientul vede oferta in pagina ofertelor, cu PDF-ul si desenele descarcabile. Nu vede costuri, adaosuri, lei de manopera sau cantitati de suruburi; blocul firmei e cel din PDF-ul platformei, fara telefon / e-mail (D-OR-14, pana la PL-2).
+  - Textele in romana si engleza.
+- **Decizii**: niciuna noua in `docs/07`. D-OR-14 aplicata cum a hotarat PO (blocul firmei da, telefonul / e-mailul nu pana la PL-2). D-OR-9: imaginile = desenele 2D; locul pentru cadrele 3D (OR-7a) e lista de surse `SEND_IMAGE_SOURCES`.
+- **Module / tabele** (fara migratii; `quoting_project_sends` exista din OR-3):
+  - `packages/shared`: `quoting-send.ts` (caile, motivele, schema `quotingSendSchema`, DTO-ul optiunilor, limitele 5000 / 4).
+  - backend: `modules/quoting/send` (`QuotingSendService`, `QuotingSendController` cu `GET …/versions/:n/send-options` si `POST …/versions/:n/send` — idempotent, auditat `QUOTING_PROJECT_SENT`, limitat), `quoting-send.model.ts` (pretul pe regim, impartirea pe camere, descrierea, detaliul, desenele), `quoting-send.images.ts` (sursa `front_2d`); `QuotesService` primeste un carlig optional `afterVersion` in tranzactia ofertei (scrie legatura si trece proiectul in SENT) si `editableFieldsFor` public; `QuotingDocumentsService.renderPdf` / `renderPng`.
+  - frontend: `use-quoting-send.ts`, `send-panel.tsx`, butonul din `documents-dialog.tsx`, textele RO + EN.
+- **Date personale**: nimic nou trimis catre servicii externe. Fisierele sunt generate pe server (SAFE) din versiunea inghetata; textele generate trec prin mascarea contactelor.
+- **Preturile motorului**: neschimbate (niciun fisier din `packages/pricing` atins; paritatea si aurul trec).
+- **Teste**: shared 1119, pricing 255 (neschimbate); backend unit 2381 trecute (noi: `quoting-send.model.spec.ts` 23, `quoting-send.routes.spec.ts` 3); backend integrare 282 (nou: `quoting-send.integration.spec.ts` 14 — create / revise ×2 / extra / reoffer / niciuna, cu motivele, idempotenta, TVA, EUR, camere, doar citire, EMPLOYEE_MANAGED, permisiunile pe campuri, canarele de contact, curatarea fisierelor cand oferta e refuzata); `migrate diff` fara diferente; frontend vitest (nou: `send-panel.test.tsx`); tsc si eslint curate.
+- **Browser** (Chrome headless pe GTX 1070, 1366×650, backend real, baza de proba): proprietarul ingheata si trimite (TVA inclus / exclus, neplatitor refuzat cu motiv), a doua deschidere arata „deja trimisa”, angajatul de incredere si cel gestionat vad motivul lor, ecranul EN; clientul de proba vede oferta cu PDF-ul (fara costuri, fara telefon / e-mail) si desenul PNG.
+- **Revizia** (Workflow: verificatori pe zone + un sceptic pe fiecare constatare; apoi o revizie ingustata pe reparatii): prima trecere a confirmat 1 grava si 7 medii, toate reparate cu teste:
+  - eticheta taxei de proiectare spunea „lei” si cand oferta era in EUR (acum moneda aleasa);
+  - „1.500” la taxa devenea 1,5 (acum numerele ambigue sunt refuzate pe ecran) si confirmarea nu arata taxa;
+  - FIELDS_NOT_EDITABLE verifica doar pretul si descrierea (acum si termenul / garantia, cu aceeasi regula ca `QuotesService`, inainte de randare);
+  - liniile de suruburi scoase din detaliu ramaneau in subtotal (acum un rand „Accesorii de montaj”);
+  - legenda desenelor mari iesea din imagine (acum pe randuri); suspendatele se suprapuneau peste coloanele inalte fara cote;
+  - testele pentru contacte si pentru curatarea fisierelor nu verificau nimic (acum canare reale si un refuz dupa urcare).
+  - **Mici reparate**: reofertarea verificata din nou sub lacat; proiectul arhivat intre timp nu se mai trimite; „buc buc”; numele lungi fara spatii in legenda; un corp numit „…dibluri” nu mai e luat drept accesorii.
+  - Revizia ingustata: nicio constatare medie sau grava. **Ramase mici**: in `docs/19` „Probleme cunoscute dupa OR-6” (11 puncte).
+- **Checklist de acceptare**: cele 8 puncte din `docs/20` §OR-6 bifate.
+
 ## Ofertare Rapida v3 — Sprint OR-5: AI citeste schita si cererea preluata; materialele pe zone din mentiuni — 2026-12-13
 - **Obiectiv**: D-OR-8 / D-OR-13 / D-OR-31..33 — firma incarca o schita (sau alege camerele unei cereri preluate) si primeste o propunere de corpuri de verificat, cu materialele pe zone luate din mentiunile ei; problema PO: „fronturi PAL sus, MDF jos” scris in mentiuni nu avea camp si firma corecta de mana.
 - **Pe scurt, pentru un om netehnic**:

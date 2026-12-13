@@ -9501,6 +9501,7 @@
       "CATALOG_ITEM_NOT_FOUND": "Articolul nu mai există în catalogul firmei.",
       "PLAN_LIMIT_REACHED": "Ai atins limita permisă. Șterge ceva înainte să adaugi.",
       "QUOTING_PRICE_TO_COMPLETE": "Oferta are produse fără preț. Completați prețul în catalog sau alegeți alt produs, apoi înghețați o versiune nouă.",
+      "QUOTING_SEND_NOT_ALLOWED": "Oferta nu se poate trimite acum. Redeschideți ecranul de trimitere: motivul apare acolo.",
       "QUOTING_RULES_INVALID": "Regulile nu au trecut verificarea. Corectează valorile marcate.",
       "AI_PROVIDER_UNAVAILABLE": "Cititorul AI nu e disponibil acum. Citirea nu s-a numărat.",
       "QUOTING_AI_PROPOSAL_INVALID": "Propunerea nu mai e valabilă (expirată sau pentru alt proiect). Citește schița din nou.",
@@ -9550,8 +9551,97 @@
     "logout": {
       "unsaved": "{projects, plural, one {Un proiect de ofertare are} few {# proiecte de ofertare au} other {# de proiecte de ofertare au}} modificări nesalvate ({cabinets, plural, =0 {ajustările proiectului} one {un corp} few {# corpuri} other {# de corpuri}}). Dacă te deconectezi acum, se pierd. Te deconectezi?"
     },
+    "send": {
+      "title": "Trimite clientului — versiunea {n}",
+      "description": "Oferta pleacă pe platformă, cu prețul exact al versiunii înghețate. Clientul nu vede costuri, adaosuri, manoperă sau șuruburi.",
+      "back": "Înapoi la versiuni",
+      "loading": "Se verifică ce se poate trimite…",
+      "paths": {
+        "create": "Prima ofertă pentru această cerere",
+        "revise": "Versiune revizuită, la cererea clientului",
+        "reoffer": "Ofertă nouă, după ce oferta anterioară a expirat",
+        "extra": "Versiune suplimentară (cele 3 versiuni incluse sunt folosite)"
+      },
+      "versionsUsed": "Versiuni trimise: {used} din {limit} incluse",
+      "changeRequest": "Clientul a cerut: „{text}”",
+      "reasons": {
+        "NO_CLAIM": "Proiectul nu e legat de o cerere preluată. Ofertele se trimit doar pe cererile preluate de firmă.",
+        "CLAIM_CLOSED": "Preluarea cererii nu mai e activă (expirată, retrasă sau pierdută), deci nu se mai poate trimite oferta.",
+        "REQUEST_CLOSED": "Cererea nu mai primește oferte.",
+        "MANAGED_EMPLOYEE": "Contul tău nu trimite oferte: un coleg cu drept de trimitere sau proprietarul firmei o poate trimite.",
+        "FIELDS_NOT_EDITABLE": "Rolul tău nu poate completa unul dintre câmpurile ofertei (prețul, descrierea, termenul sau garanția), după permisiunile firmei pe câmpuri.",
+        "READ_ONLY_SUBSCRIPTION": "Abonamentul a expirat: unealta e doar în citire și ofertele nu se trimit. Reînnoiește abonamentul ca să trimiți.",
+        "READ_ONLY_PLAN": "Planul de acum nu include unealta de ofertare: e doar în citire și ofertele nu se trimit.",
+        "PROJECT_ARCHIVED": "Proiectul e arhivat. Scoate-l din arhivă ca să trimiți oferta.",
+        "VERSION_ALREADY_SENT": "Versiunea aceasta a fost deja trimisă. Pentru altă variantă, îngheață o versiune nouă.",
+        "PRICE_TO_COMPLETE": "Versiunea are produse fără preț. Completează prețul în catalog, apoi îngheață o versiune nouă.",
+        "NOTHING_TO_SEND": "Versiunea nu are un total de trimis.",
+        "WAITING_FOR_CLIENT": "Oferta e la client. O versiune nouă se poate trimite după ce clientul cere o modificare sau după ce oferta expiră.",
+        "QUOTE_CLOSED": "Oferta pentru această cerere e închisă (acceptată, refuzată sau retrasă).",
+        "PATH_CHANGED": "Starea ofertei s-a schimbat între timp. Verifică din nou ce se trimite.",
+        "VAT_MODE": "Regimul de TVA ales nu e permis pentru această versiune.",
+        "ROOM_SPLIT": "Prețurile pe camere nu se pot calcula pentru această versiune.",
+        "IMAGE": "Imaginile alese nu mai sunt valabile sau sunt prea multe."
+      },
+      "vatTitle": "Prețul și TVA",
+      "vatModes": {
+        "VAT_INCLUDED": "Cu TVA inclus",
+        "VAT_EXCLUDED": "Fără TVA (se adaugă TVA)",
+        "NOT_VAT_PAYER": "Firma nu e plătitoare de TVA"
+      },
+      "vatReasons": {
+        "NOT_VAT_PAYER": "Firma nu e plătitoare de TVA (din profilul firmei).",
+        "VAT_PAYER": "Firma e plătitoare de TVA (din profilul firmei).",
+        "RATE_DIFFERS": "Cota de TVA din regulile de ofertare ({rules}%) diferă de cota platformei ({platform}%). Corectează cota în reguli și îngheață o versiune nouă."
+      },
+      "currency": "Moneda",
+      "term": "Termen de execuție",
+      "termUnit": "Unitate",
+      "termUnits": {
+        "WEEKS": "săptămâni",
+        "WORKING_DAYS": "zile lucrătoare"
+      },
+      "warranty": "Garanție (luni)",
+      "validity": "Valabilitate (zile)",
+      "validityNone": "fără",
+      "includes": "Transport {transport, select, yes {inclus} other {neinclus}} · montaj {assembly, select, yes {inclus} other {neinclus}} (din versiune)",
+      "designFee": "Taxa de proiectare ({currency})",
+      "designIncludes": "Ce include proiectarea",
+      "descriptionLabel": "Descrierea pentru client",
+      "chars": "{used} / {max} caractere",
+      "roomPrices": "Arată prețul pe fiecare cameră a cererii",
+      "roomReasons": {
+        "UNLINKED_CABINETS": "Unele corpuri nu sunt legate de o cameră a cererii, deci prețul pe camere nu se poate împărți.",
+        "ROOM_WITHOUT_PRICE": "O cameră a cererii nu are niciun corp cu preț în această versiune.",
+        "NO_REQUEST_ROOMS": "Cererea nu are camere."
+      },
+      "imagesTitle": "Desene atașate ({used} din {max})",
+      "imagesHint": "Desenele frontale cu cote, generate din versiune. PDF-ul „Detaliu ofertă” se atașează mereu.",
+      "imagesFull": "S-a atins numărul maxim de imagini.",
+      "noImages": "Versiunea nu are desene.",
+      "invalid": {
+        "form": "Verifică datele ofertei.",
+        "deliveryTermValue": "Completează termenul de execuție (un număr întreg).",
+        "warrantyMonths": "Completează garanția în luni (un număr întreg).",
+        "validityDays": "Valabilitatea e între 1 și 365 de zile sau goală.",
+        "description": "Descrierea e obligatorie și are cel mult 5000 de caractere.",
+        "designFee": "Cererea are proiectare cu plată: completează taxa (un număr, cu cel mult două zecimale) și ce include.",
+        "designIncludes": "Completează ce include proiectarea.",
+        "imageIds": "Prea multe imagini alese.",
+        "vatMode": "Alege un regim de TVA permis."
+      },
+      "confirm": "Trimiți oferta clientului, la {amount}? După trimitere, versiunea nu se mai poate trimite din nou.",
+        "confirmWithFee": "Trimiți oferta clientului, la {amount}, cu taxa de proiectare {fee}? După trimitere, versiunea nu se mai poate trimite din nou.",
+      "submit": "Trimite oferta",
+      "sending": "Se trimite…",
+      "sent": "Oferta a fost trimisă clientului.",
+      "failed": "Nu a reușit: {reason}"
+    },
     "documents": {
       "open": "Documente",
+      "send": "Trimite clientului",
+      "sendHint": "Trimite versiunea aleasă ca ofertă pe platformă, cu detaliul ofertei și desenele atașate",
+      "sendTitle": "Versiunea {n} către client",
       "openHint": "Versiuni înghețate și documente: oferta PDF, lista de debitare, planul de tăiere, etichetele, necesarul",
       "title": "Versiuni și documente",
       "description": "Documentele se generează dintr-o versiune înghețată, deci au exact prețul ei. Ciorna curentă nu are documente până nu o îngheți.",

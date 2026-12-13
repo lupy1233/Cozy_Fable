@@ -23,11 +23,13 @@ import { QuotingController } from './quoting.controller';
 import { QuotingImportController } from './quoting-import.controller';
 import { QuotingImportService } from './quoting-import.service';
 import { QuotingWorkspaceController } from './quoting-workspace.controller';
+import { QuotingSendController } from './send/quoting-send.controller';
+import { QuotingSendService } from './send/quoting-send.service';
 
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
   imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule, UploadsModule, QuotesModule],
-  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController, QuotingAiController],
+  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController, QuotingAiController, QuotingSendController],
   providers: [
     CatalogResolverService,
     QuotingCatalogService,
@@ -36,6 +38,7 @@ import { QuotingWorkspaceController } from './quoting-workspace.controller';
     QuotingOnboardingService,
     QuotingImportService,
     QuotingAiService,
+    QuotingSendService,
     // OR-5: clientul Claude (testele il inlocuiesc cu unul fals, cu raspunsuri inregistrate)
     { provide: QUOTING_AI_CLIENT, useClass: AnthropicQuotingAiClient },
     CompanyApprovedGuard,

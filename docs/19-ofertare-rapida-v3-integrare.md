@@ -809,27 +809,31 @@ Maparea: tipurile `buc_*` (baza, sertare, chiuveta, colt, cuptor, masina de vase
   - oferta expirata → `reoffer` (consuma un loc);
   - dupa 3 versiuni → `extra`;
   - altfel: nu se poate trimite acum.
+- OR-6 (implementat): `QuotingSendService` (`modules/quoting/send`) intoarce calea sau motivul (`QUOTING_SEND_BLOCK_REASONS`, in ordinea: doar citire → `EMPLOYEE_MANAGED` → proiect arhivat → fara preluare → versiune deja trimisa → produse fara pret → fara total → campurile PRICE / DESCRIPTION needitabile → locul / cererea (la prima oferta si DELIVERY_TERM / WARRANTY) → starea ofertei). La trimitere, inainte de randare, campurile atinse se verifica cu aceeasi regula ca QuotesService (touchedFieldKeys, fata de ultima varianta). In tranzactia ofertei, carligul verifica din nou ca oferta e inca expirata (reoffer) si ca proiectul nu a fost arhivat. `reoffer` doar pe oferta **expirata** (regula `QuotesService` permite si SENT, dar unealta urmeaza `docs/20`). Doar citire (D-OR-16 / D-OR-27): optiunile spun motivul, iar `POST …/send` e oprit de `QuotingAccessGuard` (403 cu `readOnly`).
+- Trimiterea cheama metodele `QuotesService` (`createQuote` / `reviseQuote` / `reofferModify` / `extraVersion`) cu un carlig in aceeasi tranzactie (`QuoteWriteHooks.afterVersion`): randul `quoting_project_sends` si proiectul `SENT` se scriu impreuna cu versiunea ofertei; `project_version_id` unic opreste a doua trimitere a aceleiasi versiuni. Raspunsul e `QuoteDto` (idempotenta prin cheia ofertei, ca la formularul obisnuit).
 
 ### 7.2 Ce campuri se completeaza
 | camp `QuoteVersion` | din versiunea inghetata |
 |---|---|
 | `price` | firma platitoare de TVA: `final_total` cu `VAT_INCLUDED` (sau `net_total` cu `VAT_EXCLUDED`, la alegere); firma neplatitoare: `net_total` cu `NOT_VAT_PAYER` |
-| `vatRatePercent` | TVA-ul din reguli. **Motorul foloseste TVA 0 cand `Company.isVatPayer = false`**, ca pretul sa nu contina TVA facturat de o firma neplatitoare. |
+| `vatRatePercent` | TVA-ul din reguli. **Motorul foloseste TVA 0 cand `Company.isVatPayer = false`**, ca pretul sa nu contina TVA facturat de o firma neplatitoare. OR-6: oferta scrie cota platformei (`vat_rate`, ca `QuotesService`); daca cota din reguli (cea din versiune) difera, regimurile cu TVA sunt refuzate (`RATE_DIFFERS`), ca totalul trimis sa fie exact cel din versiune. Firma neplatitoare: doar `NOT_VAT_PAYER` cu netul. |
 | `currency` | RON implicit; EUR → conversie cu cursul inghetat in versiune |
 | `roomPrices` | doar daca **fiecare** camera din proiect e legata de o camera a cererii: impartire proportionala cu subtotalurile pe camere, rotunjita la ban, restul la camera cea mai mare. Altfel, `roomPrices` lipseste. OR-5a: legatura e pe corp (`sursa.cheie = room:<RequestRoom.id>`), nu pe camera de ofertare (o scena Studio poate aduna mai multe camere ale cererii); OR-6 aduna subtotalurile corpurilor pe camera cererii. |
-| `deliveryTermValue` / `Unit` | zilele de lucru din manopera A (echipa) + zilele de aprovizionare → `WORKING_DAYS`; editabil |
-| `warrantyMonths` | din regulile documentului |
+| `deliveryTermValue` / `Unit` | zilele de lucru din manopera A (echipa) + zilele de aprovizionare → `WORKING_DAYS`; editabil. OR-6: `result.livrare.zileTotal` (1…520), altfel termenul ultimei versiuni a ofertei |
+| `warrantyMonths` | din regulile documentului. OR-6: regulile nu au garantie → camp pe ecran, precompletat din ultima versiune a ofertei (la prima oferta, gol) |
 | `includesTransport` / `includesAssembly` | adevarat daca linia de transport / montaj > 0 |
 | `validityDays` | din reguli (≤ 365) |
 | `description` | rezumat pe camere si corpuri, generat si editabil (≤ 5000 de caractere), fara suruburi (PLAN §4) |
-| `attachmentIds` (≤ 5) | PDF-ul „Detaliu oferta” din versiune, in formatul platformei; imagini ale corpurilor (D-OR-9, hotarata 2026-12-12: intai imagini) |
+| `attachmentIds` (≤ 5) | PDF-ul „Detaliu oferta” din versiune, in formatul platformei; imagini ale corpurilor (D-OR-9, hotarata 2026-12-12: intai imagini). OR-6: PDF-ul + cel mult 4 desene frontale 2D cu cote (PNG, cate unul pe camera sau pe perete), randate pe server si scrise ca atasamente SAFE ale versiunii. Desenele sunt o lista de surse (`SEND_IMAGE_SOURCES`, felul `front_2d`); OR-7a adauga cadrele 3D ca sursa noua, fara cod nou de trimitere. |
 
-**Fara date de contact ale firmei** in descriere si in fisiere:
+**OR-6, D-OR-14 hotarata (PO, 2026-12-13):** datele firmei nu se ascund de client: „Detaliul ofertei” poarta blocul firmei din PDF-ul ofertei platformei (numele, CUI, Reg. Com., adresa). Telefonul si e-mailul firmei raman dupa regula de azi pana la PL-2 (nu apar in detaliu). Textele generate (numele pieselor, descrierea) trec prin `maskContactInfo`; descrierea editata de om urmeaza regula formularului obisnuit al ofertei. Costurile, adaosurile, leii de manopera si suruburile nu ajung la client (lista din detaliu e cea a ofertei PDF, fara liniile de suruburi).
+
+Istoric — **fara date de contact ale firmei** in descriere si in fisiere:
 - regula `docs/03` e1-1 / D-E5-6 spune ca datele firmei ajung la client doar dupa acceptare (PO, 2026-12-12, D-OR-14 / D-OR-34: datele firmei nu se ascund de client; regula se actualizeaza in sprintul PL-2; pana atunci unealta nu adauga date de contact ale firmei);
 - antetul firmei (telefon, e-mail) e folosit doar pe documentele pentru clientii din afara platformei.
 
 ### 7.3 Dupa trimitere
-- Se scrie `quoting_project_sends`; proiectul trece in `SENT`.
+- Se scrie `quoting_project_sends`; proiectul trece in `SENT` (OR-6: in tranzactia ofertei; daca oferta e refuzata, atasamentele urcate se sterg).
 - Evenimentele existente ale ofertelor (prin `EventBusService`) raman singura sursa de notificari.
 - Pretul trimis ramane inghetat: versiunea nu se mai schimba.
 
@@ -1711,6 +1715,19 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 8. **O citire noua adauga un set nou**: „Adaugă” sare doar peste corpurile aceleiasi citiri deja adaugate; doua citiri ale aceleiasi schite sau cereri dau doua seturi de corpuri (firma sterge ce nu vrea; „Anulează importul” scoate ultimul lot).
 9. **Propunerea se poate pierde la o conexiune cazuta** (revizie, mic): daca fila se inchide sau un proxy taie conexiunea in timpul unei citiri lungi, citirea ramane numarata si propunerea nu ajunge (serverul nu o pastreaza, D-OR-13). Dialogul nu se mai inchide in timpul citirii; apelul la Claude nu se opreste la deconectare (fara AbortSignal).
 10. **Coloana cu carcasa proprie** (revizie, mic): cand modelul pune alt material de corp pe o coloana cu usi stivuite, `palFrontId` se scrie din zona coloanelor (capcana `palFrontId` = `palId`), deci usa de sus si cea de jos iau acelasi front.
+
+### Probleme cunoscute dupa OR-6
+1. **Inaltimea din descriere / detaliu** e cea a corpului din motor (de ex. 2320 mm), iar desenul arata inaltimea totala, cu soclul / picioarele (2400 mm). Ambele sunt corecte, dar clientul poate vedea doua cifre.
+2. **Impartirea pe camere** (`roomPrices`) foloseste ca ponderi doar vanzarea corpurilor legate de camerele cererii; produsele, extra-urile, transportul si montajul se impart proportional cu ele. Previzualizarea de pe ecran scaleaza impartirea din optiuni; serverul rotunjeste la ban si pune restul pe camera cea mai mare (poate diferi cu un ban de ce arata ecranul).
+3. **Garantia** nu exista in reguli: la prima oferta campul e gol si se completeaza pe ecran; dupa aceea se precompleteaza din ultima versiune a ofertei.
+4. **O versiune se trimite o singura data** (`project_version_id` unic). Pentru alta varianta (alt regim de TVA, alta descriere) se ingheata o versiune noua.
+5. **Descrierea editata de om** nu e verificata pentru date de contact (ca formularul obisnuit al ofertei); textele generate sunt mascate.
+6. **Desenele** sunt doar frontale 2D (o vedere pe camera sau pe perete, cu cote); colturile si electrocasnicele apar ca dreptunghiuri. Cadrele 3D vin in OR-7a, ca sursa noua.
+7. **Detaliul si desenele se randeaza la fiecare incercare de trimitere** (Chrome comun cu documentele); o trimitere refuzata de `QuotesService` sterge atasamentele urcate, dar o cadere a procesului intre urcare si tranzactie poate lasa randuri si obiecte in cosul de atasamente al locului de preluare (nu exista inca o curatare automata a lor).
+8. **Liniile de suruburi** nu apar in detaliu cu cantitatea lor: valoarea lor de vanzare e pusa intr-un rand neutru „Accesorii de montaj” pe grupa, ca subtotalurile sa se adune la totalul produselor (revizia OR-6).
+9. **Taxa de proiectare** se scrie in moneda aleasa pentru oferta (eticheta arata moneda); numerele cu separator de mii („1.500”) sunt refuzate pe ecran, nu interpretate.
+10. **Mici, lasate pentru mai tarziu (revizia OR-6):** testul de integrare pentru TVA ruleaza una din doua ramuri, dupa cotele din baza; motivele QUOTE_CLOSED, REQUEST_CLOSED, CLAIM_CLOSED, PROJECT_ARCHIVED, PRICE_TO_COMPLETE, NOTHING_TO_SEND, READ_ONLY_PLAN si ROOM_SPLIT sunt acoperite de cod si de ecran, dar nu fiecare de un test de integrare separat; validitatea implicita a ofertei (14 zile) nu apare in PDF cand regulile nu au valabilitate; peretii fara nume din Studio dau titlul „peretele -”; previzualizarea pe camere nu e rotunjita la ban; schimbarea caii (PATH_CHANGED) reincarca formularul si pierde descrierea editata; motivul IMAGE nu poate aparea din ecran (limita e si in schema).
+11. **Mici, din revizia ingustata OR-6:** pe caile revise / extra / reoffer, un membru fara DELIVERY_TERM vede calea deschisa, dar termenul precompletat din versiunea noua (nu cel al variantei precedente) duce la refuzul FIELDS_NOT_EDITABLE la trimitere (inainte de randare, fara nimic scris); verificarea campurilor fata de varianta precedenta si refuzul din carlig (proiect arhivat / oferta nemaiexpirata intre timp) nu au fiecare un test de integrare separat; mesajul pentru „ce include proiectarea” prea lung spune „completeaza”, nu ca e prea lung.
 
 ---
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, Download, Lock, Trash2 } from 'lucide-react';
+import { FileText, Download, Lock, Send, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { QUOTING_DOCUMENT_KINDS, QUOTING_PRICED_DOCUMENT_KINDS, type QuotingDocumentKind } from '@marketplace/shared';
@@ -19,6 +19,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useQuotingErrorText } from './error-text';
 import { useQuotingFormat } from './format';
+import { SendPanel } from './send-panel';
 
 // OR-4 2b — versiunile inghetate si documentele proiectului (docs/20 §OR-4 livrabilul 4).
 //  - Documentele se genereaza dintr-o versiune inghetata (D-OR-27); din ciorna, nimic. Inghetarea cere ciorna salvata si
@@ -59,6 +60,8 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved, toC
   const download = useDownloadDocument(projectId);
   const remove = useDeleteDocument(projectId);
   const [selected, setSelected] = useState<number | null>(null);
+  // OR-6: trimiterea versiunii alese catre client inlocuieste continutul ferestrei (cu inapoi)
+  const [sending, setSending] = useState<number | null>(null);
   const list = useMemo(() => versions.data ?? [], [versions.data]);
   // implicit: cea mai noua versiune (lista vine descrescator)
   useEffect(() => {
@@ -97,6 +100,7 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved, toC
     );
   };
   const freezeBlocked = readOnly ? t('freezeReadOnly') : !draftSaved ? t('freezeUnsaved') : null;
+  if (sending !== null) return <SendPanel projectId={projectId} versionNo={sending} onBack={() => setSending(null)} />;
 
   return (
     <>
@@ -144,6 +148,16 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved, toC
             </div>
           )}
         </section>
+
+        {selected !== null && (
+          <section className="flex items-center justify-between gap-3 rounded border border-walnut/30 bg-walnut/5 px-2 py-1.5" data-testid="documents-send-row">
+            <span className="text-ui font-semibold">{t('sendTitle', { n: selected })}</span>
+            <Button type="button" size="sm" className="h-7 px-2" onClick={() => setSending(selected)} title={t('sendHint')} data-testid="documents-send">
+              <Send className="h-4 w-4" aria-hidden />
+              {t('send')}
+            </Button>
+          </section>
+        )}
 
         {selected !== null && (
           <section className="flex flex-col gap-1.5" data-testid="documents-kinds">
