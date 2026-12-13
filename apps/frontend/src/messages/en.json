@@ -1590,6 +1590,15 @@
         "included": "Includes available requests and claims",
         "notIncluded": "No access to available requests"
       },
+      "planFeatures": {
+        "quoting": "Quoting: furniture quotes priced on the spot",
+        "noQuoting": "No Quoting",
+        "aiSketchReads": "{n, plural, one {# AI sketch read} other {# AI sketch reads}} per month",
+        "ai3dChat": "{n, plural, one {# reply} other {# replies}} in the AI 3D chat per month",
+        "portfolio": "Company portfolio in The Idea Book",
+        "brandedForm": "Request form with your company’s brand, for your website"
+      },
+      "quotingMissing": "Quoting is not included in your plan.",
       "activeLine": "The {plan} plan is active.",
       "priceSuffix": "lei + VAT / 30 days",
       "priceSuffixFree": "lei / 30 days"
@@ -2620,6 +2629,7 @@
     "payButton": "Pay {total} lei (incl. VAT)",
     "noPackages": "No credit packages available right now.",
     "noPlans": "No plans available right now.",
+    "availableWith": "Available with {plan}",
     "noOrders": "No payments yet.",
     "planLabel": "{tier} subscription",
     "packageLabel": "{n} credits package",
@@ -3210,6 +3220,12 @@
         "aiSketchReadsLimit": "AI reads per month",
         "aiSketchReadsHint": "Required: reads per calendar month (Romania time). 0 = none.",
         "perMonth": "/ month",
+        "ai3dChat": "AI chat on 3D",
+        "ai3dChatLimit": "AI replies in the 3D chat per month",
+        "ai3dChatHint": "Required: AI replies in the 3D chat per calendar month (Romania time), separate from reads. 0 = none.",
+        "portfolioInspiration": "Company portfolio in The Idea Book",
+        "brandedRequestForm": "Request form with the company’s brand",
+        "platinumPerksHint": "Can be switched on per plan now; companies get them once the features are ready (next stage).",
         "active": "Active",
         "planPrice": "Price excluding VAT",
         "planPriceHint": "0 = free plan.",

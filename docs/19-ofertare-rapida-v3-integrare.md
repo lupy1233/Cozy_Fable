@@ -471,11 +471,14 @@ Tabelele ofertelor (`quotes`, `quote_versions`) raman neschimbate.
 |---|---|---|---|
 | `QUOTING_TOOL` | acces | `enabled: false` | `@RequirePlanFeature('QUOTING_TOOL')` pe toate rutele `/quoting/*` |
 | `AI_SKETCH_READS` | contorizat lunar | `enabled: false`, `limit: 0` | `EntitlementsService.consume(companyId, 'AI_SKETCH_READS')` inainte de fiecare citire AI |
+| `AI_3D_CHAT` (PL-1) | contorizat lunar, separat de citiri (D-OR-8 punctul 3) | `enabled: false`, `limit: 0` | `EntitlementsService.consume(companyId, 'AI_3D_CHAT')` inainte de fiecare raspuns AI in chatul 3D (OR-7c); un raspuns esuat la furnizor se restituie |
+| `PORTFOLIO_INSPIRATION` (PL-1) | acces | `enabled: false` | portofoliul firmei in Caietul de idei (PL-3) |
+| `BRANDED_REQUEST_FORM` (PL-1) | acces | `enabled: false` | formularul de cerere cu brandul firmei (PL-3) |
 
 - **Regula pentru cheile contorizate:**
   - `limit_value` e obligatoriu (≥ 0); NULL e refuzat la salvare in Admin;
   - `enabled: false` sau `limit 0` = nicio citire.
-- **Ce plan include unealta si cate citiri pe luna** (D-OR-8 / D-OR-30, hotarate de PO pe 2026-12-12): Gold (10 citiri pe luna) si Platinum (50); Silver nu are unealta; limitele se modifica din Admin; chatul 3D are o cheie separata. Se implementeaza in sprintul PL-1; pana atunci cheile raman inchise.
+- **Ce plan include unealta si cate citiri pe luna** (D-OR-8 / D-OR-30, hotarate de PO pe 2026-12-12): Gold (10 citiri pe luna) si Platinum (50); Silver nu are unealta; limitele se modifica din Admin; chatul 3D are o cheie separata. **Implementat in PL-1 (2026-12-13):** grila de pornire (seed, doar pe o baza noua): Silver 899 lei (marketplace), Gold 1.499 lei (+ Ofertare, 10 citiri, 30 de raspunsuri in chatul 3D), Platinum 2.999 lei (+ 50 de citiri, 150 de raspunsuri, portofoliul, formularul cu brandul); creditele incluse neschimbate (15 / 50 / 120). Toate se schimba din Admin → Setari → Planuri (jurnal `PLAN_UPDATED`). Garzile citesc planul la fiecare cerere, deci o limita noua se aplica imediat. „Ce plan deblocheaza o cheie” = `cheapestPlanWithFeature` (`packages/shared`): cel mai ieftin plan activ, cu pret > 0, care are cheia pornita (la cele contorizate si cu limita > 0); textul „Disponibil cu {plan}” (`components/billing/available-with-plan.tsx`) apare pe ecranul Ofertare fara unealta, pe banda doar-citire „plan fara Ofertare” si la abonamentul curent din Portofel.
 - **Abonament expirat** (D-OR-12, hotarata de PO 2026-12-10):
   - proiectele raman vizibile si se pot exporta;
   - editarea, versiunile noi, trimiterea si AI-ul se blocheaza;
@@ -1578,6 +1581,12 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 7. **Bucataria exemplu se pune o singura data**, la prima deschidere a proiectului nou; daca pagina se inchide inainte de salvarea automata, proiectul ramane gol (asistentul arata ultimul proiect, dar nu reface bucataria in el).
 8. **Logo-ul, cazuri rare** (gasite de revizie, lasate): doua incarcari abandonate (de ex. reteaua cade dupa presemnare) blocheaza a treia pana la o ora (mesajul o spune); o reconfirmare a unui logo deja verificat poate sterge incarcarea in curs a altui manager din aceeasi firma (acela incearca din nou).
 9. **Asistentul, mici ramase dupa revizia restransa**: pe telefon, cat panoul e deschis, doar lista corpurilor e inerta (antetul aplicatiei si bara proiectului, ascunse sub panou, mai pot primi focusul cu Tab); daca citirea regulilor esueaza, pasii 1, 3 si 4 raman fara campuri si fara mesaj (se poate sari peste ei sau reincarca pagina); la pasul 3, nota „valori propuse” apare si cand TVA-ul afisat e deja al firmei.
+
+### Probleme cunoscute dupa PL-1
+1. **Scriptul de productie `prisma/pl1-plan-grid.ts`, partea lui proprie, fara test automat**: testul de integrare verifica `alignPlanGridFeatures` (lista, aplicarea, a doua rulare fara schimbari), nu si poarta `--apply`, randul de audit `PLAN_GRID_ALIGNED` si optiunile tranzactiei. Scenariu: cineva scoate verificarea `--apply`, iar rularea „doar lista” ar scrie. Propunere: un test care porneste scriptul pe baza de test cu si fara `--apply` si numara randurile din `audit_logs`. Pana atunci: verificat de mana pe baza locala (lista, aplicare, a doua rulare „Nimic de schimbat”).
+2. **Testul „lista nu scrie” verifica un singur rand** (Gold, `AI_3D_CHAT`); daca lista ar scrie pe alt plan, testul pica la numaratoarea de dupa, cu un mesaj mai greu de citit. Propunere: compara toate randurile planurilor inainte si dupa lista.
+3. **Doua teste din `plan-grid.integration.spec.ts` depind de ordine**: cel cu scriptul presupune ca testul limitei din Admin a pus Gold inapoi la 10 citiri (o face in `finally`). Propunere: fiecare test cu planurile lui (coduri proprii).
+4. **Valorile propuse, nehotarate de PO** (nu blocheaza): `AI_3D_CHAT` 30 (Gold) / 150 (Platinum), unitatea = un raspuns AI; `trial_plan` ramane `GOLD`, deci proba da si Ofertarea cu citirile AI. Ambele se schimba din Admin.
 
 ---
 

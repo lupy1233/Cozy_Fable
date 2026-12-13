@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint PL-1: planurile Silver / Gold / Platinum, cheile de plan, limitele AI din Admin — 2026-12-13
+- **Obiectiv**: grila D-OR-30 (cu D-OR-8 punctele 1–3), „Disponibil cu {plan}” (D-OR-24) si trecerea Gold / Platinum → Silver in doar citire (D-OR-16, D-OR-27). Sectiunea noua PL-1 din `docs/20`.
+- **Pe scurt, pentru un om netehnic**:
+  - Pe o baza noua exista trei planuri: Silver 899 lei (marketplace), Gold 1.499 lei (plus Ofertarea, 10 citiri de schite cu AI si 30 de raspunsuri in chatul 3D pe luna), Platinum 2.999 lei (tot din Gold, 50 de citiri, 150 de raspunsuri, portofoliul in Caietul de idei si formularul de cerere cu brandul firmei). Creditele incluse raman 15 / 50 / 120.
+  - Din Admin → Setari → Planuri se schimba orice: numele, pretul, fiecare functie si fiecare limita; schimbarea intra in jurnalul de audit si se aplica de la urmatoarea cerere.
+  - O firma fara Ofertare vede „Disponibil cu Gold” (numele planului vine din Admin): pe pagina Ofertare, pe banda „doar citire” dupa trecerea pe Silver si la abonamentul ei din Portofel. Cardurile planurilor arata toate functiile, cu limitele.
+  - Portofoliul si formularul cu brandul sunt deocamdata doar comutatoare pe plan; functiile vin in PL-3.
+- **Decizii**: niciuna noua. Propuse (nu blocante): chatul 3D — unitatea = un raspuns AI, 30 (Gold) / 150 (Platinum) pe luna; `trial_plan` ramane `GOLD` (proba da si Ofertarea cu citirile AI).
+- **Module / tabele**: nicio migratie (cheia planului e text).
+  - `packages/shared`: cheile `AI_3D_CHAT` (contorizata), `PORTFOLIO_INSPIRATION`, `BRANDED_REQUEST_FORM`; `planFeatureUsable`, `cheapestPlanWithFeature`; schemele Admin.
+  - backend: `modules/billing/plan-grid.ts` (grila; `seedPlanGrid` scrie doar pe o baza noua, nu mai rescrie preturile si creditele la un seed repetat; `alignPlanGridFeatures` pentru productie), `prisma/seed.ts`, `prisma/pl1-plan-grid.ts` (script idempotent, doar functii si nume, fara argument = doar lista), DTO-urile Admin si `createPlan` dupa registrul cheilor.
+  - frontend: editorul planurilor din Admin (chatul 3D cu limita, portofoliul, formularul), cardurile din Portofel, `components/billing/available-with-plan.tsx`, ecranul si banda Ofertare, textele RO + EN.
+- **Productie**: seed-ul nu ruleaza acolo. Pasii PO (Admin, sau scriptul pentru functii) sunt in `docs/20`, sectiunea PL-1; nimic rulat pe productie.
+- **Teste**: pricing 178, shared 1.025, frontend 2.175 (208 fisiere), backend unit 2.163 (233 sarite fara baza), integrare 230 (+ 2 sarite, pe un singur worker), tsc (pricing, backend, frontend) si eslint pe fisierele schimbate curate, `prisma migrate diff` fara diferente. Browser (GTX 1070): Silver vede „Disponibil cu Gold” pe `/quoting` si in Portofel (RO + EN, si ca angajat), Gold are Ofertarea, editorul planurilor din Admin arata comutatoarele si limitele noi.
+- **Revizia independenta** (Workflow, 3 zone + un sceptic pe fiecare problema, apoi o revizie restransa a reparatiilor): 0 medii sau grave confirmate. Reparate oricum 3 mici: seed-ul nu mai adauga functii planurilor existente (test care pica pe varianta veche), scriptul are timp de tranzactie de 60 s si arata baza tinta fara credentiale, comanda din `docs/20` spune pe ce baza ruleaza. Cele mici ramase (testele scriptului) in `docs/19` „Probleme cunoscute dupa PL-1”.
+- **Abateri voite**: legatura „Ofertare” din meniu ramane ascunsa fara unealta (alegerea din OR-4 2d); „Disponibil cu Gold” apare pe `/quoting`, pe banda „doar citire” si in Portofel; butonul D-OR-24 din editorul 3D vine in OR-5a.
+- **Ramane**: functiile Portofoliu si Formular cu brand (PL-3); hotararea PO pe valorile chatului 3D si pe `trial_plan`.
+
 ## Ofertare Rapida v3 — Sprint OR-4, punctul 2, felia 2d: asistentul de pornire, telefonul, meniul, textele EN — 2026-12-13 (OR-4 inchis)
 - **Obiectiv**: livrabilele 2 (telefonul), 6 (asistentul) si 7 (meniul si textele) din `docs/20` OR-4, cu D-OR-29 (o firma noua ajunge la prima oferta in sub 15 minute) si checklistul de acceptare OR-4.
 - **Pe scurt, pentru un om netehnic**:

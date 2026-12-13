@@ -36,7 +36,7 @@ const NO_PLAN: EntitlementsDto = {
   isTrial: false,
   expiresAt: null,
   gatingDelayMinutes: null,
-  features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
+  features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, AI_3D_CHAT: { enabled: false, limit: 0 }, PORTFOLIO_INSPIRATION: { enabled: false, limit: null }, BRANDED_REQUEST_FORM: { enabled: false, limit: null } },
   lastExpired: { planCode: 'GOLD', nameRo: 'Aur', nameEn: 'Gold', expiredAt: '2026-11-01T10:00:00.000Z' },
 };
 

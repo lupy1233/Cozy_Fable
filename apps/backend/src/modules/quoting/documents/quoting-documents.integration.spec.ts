@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { MAX_QUOTING_PROJECT_FILES } from '@marketplace/shared';
+import { MAX_QUOTING_PROJECT_FILES, PLAN_FEATURE_KEYS } from '@marketplace/shared';
 import type { CompanyMemberRole } from '@prisma/client';
 import type { CompanyContext } from '../../../common/company-context/company-context';
 import { AllExceptionsFilter } from '../../../common/filters/all-exceptions.filter';
@@ -19,6 +19,8 @@ import { GOLDEN_TODAY, syntheticExports } from '../../../test/quoting-fixtures';
 import { AuditInterceptor } from '../../audit/audit.interceptor';
 import { AuditService } from '../../audit/audit.service';
 import { launchPdfBrowser } from '../../billing/pdf-browser';
+import { PLAN_GRID } from '../../billing/plan-grid';
+import { SubscriptionsService } from '../../billing/subscriptions.service';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
 import { OutboxService } from '../../outbox/outbox.service';
 import { SupplierCatalogService } from '../../supplier-catalog/supplier-catalog.service';
@@ -302,6 +304,27 @@ const url = testDatabaseUrl();
     const del = await http('DELETE', `/projects/${s.projectId}/documents/${doc.id}`, O);
     expect(del.status).toBe(403);
     expect(del.json).toMatchObject({ error: { code: 'SUBSCRIPTION_INACTIVE', details: { readOnly: true } } });
+  });
+
+  // PL-1 (D-OR-16 + D-OR-27, „la fel ca la expirare”): trecerea pe un plan activ fara ofertare (Silver din grila) rescrie
+  // acelasi abonament; documentele noi se fac din versiunile inghetate, iar inghetarea si stergerea se refuza cu motivul planului.
+  it('PL-1, Gold → Silver (plan activ fara unealta): documente din versiuni si descarcari merg; stergerea se refuza cu motivul planului', async () => {
+    const s = await setup();
+    const doc = (await gen(s, s.f.users.OWNER, 'cut_list_csv')).json as { id: string };
+    const silver = await prisma.subscriptionPlan.create({
+      data: {
+        code: `OR42B_${tag}_${plans.length}_S`.toUpperCase(), priceRon: 899, includedCredits: 15, marketplaceGatingDelayMin: 0, isActive: false,
+        features: { create: PLAN_FEATURE_KEYS.map((key) => ({ featureKey: key, enabled: PLAN_GRID[0].features[key].enabled, limitValue: PLAN_GRID[0].features[key].limit })) },
+      },
+    });
+    plans.push(silver.id);
+    await prisma.$transaction((tx) => new SubscriptionsService(prisma, {} as never, {} as never).grantOrExtend(s.f.companyId, silver.id, 30, tx));
+    const O = s.f.users.OWNER;
+    expect((await gen(s, O, 'supplier_needs_csv')).status).toBe(201);
+    expect((await http('GET', `/projects/${s.projectId}/documents/${doc.id}/download`, O)).status).toBe(200);
+    const del = await http('DELETE', `/projects/${s.projectId}/documents/${doc.id}`, O);
+    expect(del.status).toBe(403);
+    expect(del.json).toMatchObject({ error: { code: 'PLAN_FEATURE_REQUIRED', details: { readOnly: true, reason: 'PLAN_WITHOUT_FEATURE' } } });
   });
 
   it('versiune inexistenta → 404; proiectul altei firme → 404; fel necunoscut → 400', async () => {

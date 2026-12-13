@@ -1590,6 +1590,15 @@
         "included": "Include cererile disponibile și preluările",
         "notIncluded": "Fără acces la cererile disponibile"
       },
+      "planFeatures": {
+        "quoting": "Ofertare: oferte de mobilier cu prețul calculat pe loc",
+        "noQuoting": "Fără Ofertare",
+        "aiSketchReads": "{n, plural, one {# citire de schiță cu AI} few {# citiri de schițe cu AI} other {# de citiri de schițe cu AI}} pe lună",
+        "ai3dChat": "{n, plural, one {# răspuns} few {# răspunsuri} other {# de răspunsuri}} în chatul AI pe 3D pe lună",
+        "portfolio": "Portofoliul firmei în Caietul de idei",
+        "brandedForm": "Formular de cerere cu brandul firmei, pentru site-ul vostru"
+      },
+      "quotingMissing": "Ofertare nu e inclusă în planul tău.",
       "activeLine": "Planul {plan} este activ.",
       "priceSuffix": "lei + TVA / 30 de zile",
       "priceSuffixFree": "lei / 30 de zile"
@@ -2620,6 +2629,7 @@
     "payButton": "Plătește {total} lei (incl. TVA)",
     "noPackages": "Niciun pachet de credite disponibil momentan.",
     "noPlans": "Niciun plan disponibil momentan.",
+    "availableWith": "Disponibil cu {plan}",
     "noOrders": "Nicio plată încă.",
     "planLabel": "Abonament {tier}",
     "packageLabel": "Pachet {n} credite",
@@ -3210,6 +3220,12 @@
         "aiSketchReadsLimit": "Citiri AI pe lună",
         "aiSketchReadsHint": "Obligatoriu: câte citiri pe lună calendaristică (ora României). 0 = niciuna.",
         "perMonth": "/ lună",
+        "ai3dChat": "Chat AI pe 3D",
+        "ai3dChatLimit": "Răspunsuri AI în chatul 3D pe lună",
+        "ai3dChatHint": "Obligatoriu: câte răspunsuri AI în chatul 3D pe lună calendaristică (ora României), separat de citiri. 0 = niciunul.",
+        "portfolioInspiration": "Portofoliul firmei în Caietul de idei",
+        "brandedRequestForm": "Formular de cerere cu brandul firmei",
+        "platinumPerksHint": "Se pot porni de acum pe plan; firmele le primesc când funcțiile sunt gata (etapa următoare).",
         "active": "Activ",
         "planPrice": "Preț fără TVA",
         "planPriceHint": "0 = plan gratuit.",

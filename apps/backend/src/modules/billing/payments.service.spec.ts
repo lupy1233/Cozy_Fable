@@ -15,6 +15,13 @@ import { PaymentsController } from './payments.controller';
 import { CompanyManagerGuard } from '../../common/guards/company-manager.guard';
 import { AUDIT_ACTION_KEY } from '../audit/audit.decorator';
 
+// PL-1: cheile noi, inchise cand planul nu le are
+const PL1_CLOSED = {
+  AI_3D_CHAT: { enabled: false, limit: 0 },
+  PORTFOLIO_INSPIRATION: { enabled: false, limit: null },
+  BRANDED_REQUEST_FORM: { enabled: false, limit: null },
+};
+
 // L0-D — plati Stripe + confirmare race-safe + abonament prelungit.
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -884,7 +891,7 @@ describe('PaymentsService — planuri ca date (E-admin-platform-58)', () => {
     expect(plans[0]).toEqual({
       id: 'plan-free', tier: 'TEST_FREE', nameRo: 'Gratuit', nameEn: null, priceRon: 0, isFree: true,
       vatRate: 21, vatRon: 0, totalRon: 0, includedCredits: 0, gatingDelayMinutes: 60,
-      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
+      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
     });
     expect(plans[1]).toMatchObject({ tier: 'SILVER', isFree: false, vatRon: 31.29, totalRon: 180.29, features: { MARKETPLACE_ACCESS: { enabled: true, limit: null } } });
     expect(plans[2]).toMatchObject({ tier: 'PLATINUM', vatRon: 188.79, totalRon: 1087.79 });

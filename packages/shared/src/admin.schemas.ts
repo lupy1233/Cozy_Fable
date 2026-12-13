@@ -123,6 +123,10 @@ export const createPlanSchema = z.object({
     // OR-3: unealta si citirile AI raman optionale la creare (lipsa = inchise, limita 0)
     QUOTING_TOOL: z.object({ enabled: z.boolean() }).optional(),
     AI_SKETCH_READS: z.object({ enabled: z.boolean(), limit: z.number().int().min(0).max(2_147_483_647) }).optional(),
+    // PL-1: chatul AI pe 3D (contorizat) si avantajele Platinum, optionale la creare (lipsa = inchise)
+    AI_3D_CHAT: z.object({ enabled: z.boolean(), limit: z.number().int().min(0).max(2_147_483_647) }).optional(),
+    PORTFOLIO_INSPIRATION: z.object({ enabled: z.boolean() }).optional(),
+    BRANDED_REQUEST_FORM: z.object({ enabled: z.boolean() }).optional(),
   }),
 });
 export type CreatePlanInput = z.infer<typeof createPlanSchema>;
@@ -150,6 +154,9 @@ export const updatePlanSchema = z.object({
       MARKETPLACE_ACCESS: planFeatureInputSchema.optional(),
       QUOTING_TOOL: planFeatureInputSchema.optional(),
       AI_SKETCH_READS: meteredPlanFeatureInputSchema.optional(),
+      AI_3D_CHAT: meteredPlanFeatureInputSchema.optional(),
+      PORTFOLIO_INSPIRATION: planFeatureInputSchema.optional(),
+      BRANDED_REQUEST_FORM: planFeatureInputSchema.optional(),
     })
     .optional(),
 });

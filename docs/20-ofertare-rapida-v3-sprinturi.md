@@ -467,6 +467,69 @@ Sectiunile complete ale sprinturilor noi (PL-1…PL-4, OR-Z, OR-P, PR-1, PR-2, O
 
 ---
 
+## Sprint PL-1 — planurile Silver / Gold / Platinum, cheile de plan, limitele AI din Admin (D-OR-30)
+
+Data: 2026-12-13. Sursa: D-OR-8 (punctele 1–3), D-OR-30, D-OR-16, D-OR-24, D-OR-27 (`docs/07`). Depinde de OR-4 (comis `046a5a4`).
+
+**1. Obiectivul**
+- Grila de pornire (valori de seed, toate modificabile din Admin; numele sunt date, nu cod):
+
+| Plan (cod) | Pret / luna, fara TVA | Credite incluse | Chei |
+|---|---|---|---|
+| Silver (`SILVER`) | 899 lei | 15 (neschimbat) | `MARKETPLACE_ACCESS` |
+| Gold (`GOLD`) | 1.499 lei | 50 (neschimbat) | Silver + `QUOTING_TOOL` + `AI_SKETCH_READS` 10 / luna + `AI_3D_CHAT` 30 / luna |
+| Platinum (`PLATINUM`) | 2.999 lei | 120 (neschimbat) | Gold + `AI_SKETCH_READS` 50 / luna + `AI_3D_CHAT` 150 / luna + `PORTFOLIO_INSPIRATION` + `BRANDED_REQUEST_FORM` |
+
+- Chei noi de plan: `AI_3D_CHAT` (contorizata lunar, separata de `AI_SKETCH_READS`, D-OR-8 punctul 3), `PORTFOLIO_INSPIRATION` si `BRANDED_REQUEST_FORM` (doar cheile si afisarea lor; functiile vin in PL-3).
+- **Propunerea pentru `AI_3D_CHAT`** (de confirmat de PO; se schimba din Admin): unitatea = un raspuns AI in chatul 3D (un mesaj trimis si raspuns; un raspuns esuat la furnizor se restituie, ca la citiri). Gold 30 / luna, Platinum 150 / luna: o discutie pe un proiect are de obicei cateva mesaje, deci de ~3 ori citirile de schite ale planului. OR-7c consuma cheia asa cum e definita aici.
+- „Ce plan deblocheaza o cheie”: o functie pura in `packages/shared` (`cheapestPlanWithFeature`): cel mai ieftin plan activ si cumparabil (pret > 0) care are cheia pornita (la cheile contorizate: si limita > 0); la pret egal decide codul. Fara un astfel de plan → textul general („Vezi planurile”). Folosita pentru „Disponibil cu Gold” (D-OR-24; butonul vine in OR-5a) si in Ofertare, pe un plan fara unealta.
+- Trecerea de pe Gold / Platinum pe Silver: Ofertarea intra in doar citire si export, cu documente noi doar din versiunile inghetate (D-OR-16 + D-OR-27). Regula exista din OR-3 / OR-4; PL-1 o acopera cu un test pe grila reala.
+
+**2. Impactul**
+- Backend: registrul cheilor (shared), DTO-urile Admin (creare / modificare plan), seed-ul (grila doar pentru planurile care nu exista: un seed rulat din nou nu mai suprascrie preturile si creditele schimbate din Admin si nu adauga functii planurilor existente), un script idempotent pentru productie (functiile si numele; preturile le pune PO din Admin). Fara ruta noua.
+- Frontend: editorul planurilor din Admin (toate cheile si limitele), cardurile planurilor din Portofel (toate cheile, cu limitele), „Disponibil cu {plan}” pe ecranul Ofertare fara unealta, pe bannerul doar-citire „plan fara Ofertare” si la abonamentul curent din Portofel. Legatura „Ofertare” din meniu ramane ascunsa la `NONE` (alegerea din OR-4 2d).
+- DB: **fara migrare** (`feature_key` e text; randurile noi sunt date).
+- Realtime: nimic. Securitate: nimic nou (cheile noi nu deschid nicio ruta; garzile citesc planul la fiecare cerere, fara cache, deci o limita schimbata din Admin se aplica la urmatoarea cerere).
+- Audit: `PLAN_CREATED` / `PLAN_UPDATED` existente; snapshotul trece prin registrul cheilor, deci cheile noi intra cu `enabled` / `limit` (test).
+
+**3. Fisierele**
+- `packages/shared/src/plan-features.ts` (+ test), `packages/shared/src/admin.schemas.ts`.
+- `apps/backend/src/modules/billing/plan-grid.ts` (grila + aplicarea ei), `prisma/seed.ts`, `prisma/pl1-plan-grid.ts` (scriptul de productie), `modules/admin` (DTO, `createPlan`), `modules/entitlements` (comentariu D-OR-16), teste unit + integrare.
+- Frontend: `admin/settings/_components` (plans-section, use-pending-ops, settings-drafts), `marketplace/wallet/_components/subscription-section.tsx`, `quoting/_components/access-notice.tsx`, componenta „Disponibil cu”, `messages/ro.json` + `en.json`.
+
+**4–7. Codul, Prisma, DTO-uri, componente:** in commit; Prisma neschimbat.
+
+**8. Planul de test manual**
+1. Baza noua cu seed: Admin → Setari → Planuri arata Silver 899, Gold 1.499, Platinum 2.999, cu cheile si limitele din tabel.
+2. Firma pe Gold: `/quoting` deschis complet; citirile AI 10 / luna (a 11-a → `PLAN_LIMIT_REACHED`).
+3. Firma pe Platinum: tot, cu 50 de citiri si 150 de mesaje 3D; Portofelul arata si portofoliul in Caietul de idei si formularul cu brandul firmei.
+4. Firma pe Silver fara proiecte: `/quoting` arata „Disponibil cu Gold”; Portofelul, la abonamentul curent, „Ofertare: disponibil cu Gold”.
+5. Din Admin, limita Gold la 2: firma Gold primeste refuzul la a 3-a citire, fara repornire.
+6. Firma Gold cu proiecte, trecuta pe Silver (acordare din Admin): bannerul „Planul tău nu include Ofertare”, cu „Disponibil cu Gold”; documentele din versiunile inghetate se genereaza, din ciorna nu.
+
+**9. Checklistul de acceptare**
+- [x] Gold: Ofertarea si 10 citiri; Platinum: tot si 50; Silver: „Disponibil cu Gold”
+- [x] toate cheile, limitele si preturile se editeaza din Admin, cu jurnal de audit; limitele se aplica imediat
+- [x] creditele incluse neschimbate (15 / 50 / 120)
+- [x] textele planurilor RO + EN
+- [x] pasii de productie scrisi (Admin + scriptul idempotent, nerulat pe productie)
+
+**10. DECIZIE NECESARA**
+- Niciuna blocanta. Propuse: valorile de pornire `AI_3D_CHAT` (30 / 150, unitatea = un raspuns AI); `trial_plan` ramane `GOLD`, deci perioada de proba da acum si Ofertarea cu citirile AI (dupa proba: doar citire, D-OR-16) — PO poate pune `SILVER` din Admin.
+
+**11. `CHANGELOG.md`:** la inchidere.
+
+**Pasii pe productie (PO; nimic rulat de sprint pe productie).** Seed-ul nu ruleaza la lansare si scrie grila doar pe o baza noua; productia are planurile vechi (Silver 149 / Gold 399 / Platinum 899, doar marketplace).
+1. Dupa lansarea codului PL-1: Admin → Setari → Planuri. La fiecare plan: numele RO / EN (Silver, Gold, Platinum — provizorii), pretul fara TVA (899 / 1.499 / 2.999), comutatoarele si limitele din tabelul de mai sus; creditele incluse raman 15 / 50 / 120. „Salvează” → fiecare plan intra in jurnal (`PLAN_UPDATED`).
+2. Varianta cu script, doar pentru functii si nume (preturile tot din Admin), cu `DATABASE_URL`-ul productiei pus in mediu (ca la celelalte scripturi rulate de PO; fara el, Prisma ia `apps/backend/.env`, adica baza locala): `pnpm -F backend exec tsx prisma/pl1-plan-grid.ts` (doar lista schimbarilor; prima linie arata serverul si baza tinta, fara parola), apoi aceeasi comanda cu `--apply` (o tranzactie, un rand `PLAN_GRID_ALIGNED` in jurnal). Idempotent: a doua rulare spune „Nimic de schimbat”. Nu creeaza planuri si nu atinge preturile sau creditele.
+3. Verificare: pagina Portofel a unei firme arata cele trei carduri cu cheile noi; `/quoting` pe o firma Silver arata „Disponibil cu Gold”.
+4. De hotarat de PO odata cu pasul 1: `trial_plan` (azi `GOLD`: proba da Ofertarea si citirile AI).
+
+**Unde s-a ajuns (2026-12-13)**
+- Facut tot ce e mai sus; Prisma neschimbat. Testele noi: `plan-features.test.ts` (shared), `admin-plans.spec.ts`, `audit-snapshot.spec.ts`, `plan-grid.integration.spec.ts` (grila pe baza reala: Gold FULL + 10 citiri, Platinum 50, Silver NONE si „deblocat de Gold”, limita schimbata din Admin aplicata imediat, Gold → Silver doar citire, seed-ul nu rescrie Admin, scriptul idempotent), `quoting-documents.integration.spec.ts` (Gold → Silver: documente din versiuni da, stergere nu, cu motivul planului), frontend: `access-notice.test.tsx`, `subscription-section.test.tsx`, `use-pending-ops.plans.test.tsx`.
+
+---
+
 ## Sprint OR-5a — piesele 3D ale clientului in oferta firmei, dintr-un clic (import determinist, fara AI)
 
 Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara AI (livrabilele 3-5, partea `config3d` si Studio 3D).

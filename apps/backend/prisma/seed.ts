@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { MOVABLE_HOLIDAYS } from '../src/infra/calendar/movable-holidays';
+import { PLAN_GRID, seedPlanGrid } from '../src/modules/billing/plan-grid';
 
 // Seed config scoring proiect (docs/sprint-0 §7). Idempotent (upsert).
 const prisma = new PrismaClient();
@@ -162,20 +163,8 @@ const THRESHOLDS: {
   { size: 'LARGE', minScore: 30, maxScore: null },
 ];
 
-// docs/04 §5.3 + 4.10/4.16 — planuri abonament (seed initial, configurabil din Admin).
-// E-admin-platform-58: identitatea = code (egal cu tier-ul legacy pentru cele 3 planuri seed-uite).
-const SUBSCRIPTION_PLANS: {
-  tier: 'SILVER' | 'GOLD' | 'PLATINUM';
-  priceRon: number;
-  includedCredits: number;
-  marketplaceGatingDelayMin: number;
-}[] = [
-  // a1 (PO 2026-11-13): fara intarziere pe plan — toate planurile vad cererile imediat;
-  // coloana + setarea din Admin raman (mecanismul din marketplace e no-op la 0)
-  { tier: 'SILVER', priceRon: 149, includedCredits: 15, marketplaceGatingDelayMin: 0 },
-  { tier: 'GOLD', priceRon: 399, includedCredits: 50, marketplaceGatingDelayMin: 0 },
-  { tier: 'PLATINUM', priceRon: 899, includedCredits: 120, marketplaceGatingDelayMin: 0 },
-];
+// docs/04 §5.3 + 4.10/4.16 — planuri abonament: grila PL-1 (D-OR-30) in src/modules/billing/plan-grid.ts,
+// scrisa doar pe o baza noua (seedPlanGrid nu rescrie ce s-a schimbat din Admin).
 
 // docs/04 §5.2 + 4.12 — reguli penalizare (cele 3 abateri MVP). Configurabile din Admin.
 const PENALTY_RULES: { ruleKey: string; points: number }[] = [
@@ -278,25 +267,7 @@ async function main() {
       create: t,
     });
   }
-  for (const p of SUBSCRIPTION_PLANS) {
-    const plan = await prisma.subscriptionPlan.upsert({
-      where: { code: p.tier },
-      update: {
-        tier: p.tier,
-        priceRon: p.priceRon,
-        includedCredits: p.includedCredits,
-        marketplaceGatingDelayMin: p.marketplaceGatingDelayMin,
-      },
-      create: { ...p, code: p.tier },
-    });
-    // E-admin-platform-58: planurile seed-uite dau acces la marketplace (ca inainte de functii);
-    // update gol = nu suprascriem o alegere facuta din Admin
-    await prisma.subscriptionPlanFeature.upsert({
-      where: { planId_featureKey: { planId: plan.id, featureKey: 'MARKETPLACE_ACCESS' } },
-      update: {},
-      create: { planId: plan.id, featureKey: 'MARKETPLACE_ACCESS', enabled: true },
-    });
-  }
+  await seedPlanGrid(prisma);
   for (const [key, value] of Object.entries(SYSTEM_SETTINGS)) {
     await prisma.systemSetting.upsert({
       where: { key },
@@ -328,7 +299,7 @@ async function main() {
   }
   console.log(
     `Seed: ${SIZING_CONFIG.length} config, ${THRESHOLDS.length} thresholds, ` +
-      `${SUBSCRIPTION_PLANS.length} plans, ${Object.keys(SYSTEM_SETTINGS).length} settings, ` +
+      `${PLAN_GRID.length} plans, ${Object.keys(SYSTEM_SETTINGS).length} settings, ` +
       `${PENALTY_RULES.length} penalty rules, ${MOVABLE_HOLIDAYS.length} holidays, ` +
       `${CREDIT_PACKAGES.length} credit packages.`,
   );

@@ -1,3 +1,4 @@
+import { PLAN_FEATURE_KEYS } from '@marketplace/shared';
 import { Prisma } from '@prisma/client';
 import { auditSnapshot, auditUserAgent } from './audit-snapshot';
 
@@ -135,5 +136,14 @@ describe('Audit snapshot for subscription plans', () => {
     expect(auditSnapshot({ unsuspendReason: 42 })).toBeUndefined();
     // alt text liber ramane afara
     expect(auditSnapshot({ rejectionReason: 'text liber', note: 'text liber' })).toBeUndefined();
+  });
+});
+
+// PL-1: fiecare cheie din registru (si cele noi: AI_3D_CHAT, PORTFOLIO_INSPIRATION, BRANDED_REQUEST_FORM) intra in
+// jurnalul PLAN_UPDATED cu enabled / limit — schimbarile limitelor din Admin raman urmaribile.
+describe('Audit snapshot — every plan feature key (PL-1)', () => {
+  it('keeps enabled / limit for all PLAN_FEATURE_KEYS', () => {
+    const features = Object.fromEntries(PLAN_FEATURE_KEYS.map((k, i) => [k, { enabled: i % 2 === 0, limit: i }]));
+    expect(auditSnapshot({ id: 'plan-1', code: 'GOLD', features })).toEqual({ id: 'plan-1', code: 'GOLD', features });
   });
 });

@@ -4090,6 +4090,8 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **Sprintul PL-1 (grila, cheile de plan, limitele AI din Admin), PL-3 (avantajele Platinum), OR-5a (D-OR-24: „Disponibil cu Gold”). Preturile reale pe productie le pune PO din Admin.
 
+**Implementare PL-1 (2026-12-13):** grila de mai sus ca valori de seed (doar pe o baza noua; un seed rulat din nou nu rescrie ce s-a schimbat din Admin), cheile noi `AI_3D_CHAT` (contorizata), `PORTFOLIO_INSPIRATION`, `BRANDED_REQUEST_FORM`; creditele incluse raman 15 / 50 / 120. **Propunerea PL-1 pentru chatul 3D (D-OR-8 punctul 3), de confirmat de PO:** unitatea = un raspuns AI in chatul 3D; Gold 30 / luna, Platinum 150 / luna (se schimba din Admin). Pe productie: pasii din raportul PL-1 (`docs/20`, sectiunea PL-1) — preturile din Admin, functiile din Admin sau cu scriptul idempotent `apps/backend/prisma/pl1-plan-grid.ts`.
+
 ### D-OR-31. Motorul cu zone: compartimente diferite in acelasi corp (2026-12-12; HOTARATA de PO pe 2026-12-12; din D-OR-22)
 
 **Decizie (PO, 2026-12-12), cu cuvintele PO:** „Putem sa facem incat motorul sa aibe compartimente diferite? Daca da putem sa le oferim firmelor sa isi deseneze corpul in configuratorul de pe site si sa defineasca fiecare zona astfel incat ofertarea sa fie cat mai exacta si mai usoara pentru firme”.

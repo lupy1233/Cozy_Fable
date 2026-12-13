@@ -3,11 +3,19 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import { PLAN_FEATURE_KEYS } from '@marketplace/shared';
 import { AdminService } from './admin.service';
 import { CreatePlanDto, UpdatePlanDto } from './dto/admin.dto';
 
 // E-admin-platform-58 — planurile de abonament sunt date: creare (cod unic, pret >= 0, acces
 // marketplace ales explicit), actualizare (pret 0 permis, nume, functii prin upsert).
+
+// PL-1: cheile noi, inchise cand planul nu le are
+const PL1_CLOSED = {
+  AI_3D_CHAT: { enabled: false, limit: 0 },
+  PORTFOLIO_INSPIRATION: { enabled: false, limit: null },
+  BRANDED_REQUEST_FORM: { enabled: false, limit: null },
+};
 
 type PlanRow = {
   id: string;
@@ -118,7 +126,7 @@ describe('AdminService — planuri (E-admin-platform-58)', () => {
       marketplaceGatingDelayMin: 60,
       isActive: true,
       isFree: true,
-      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
+      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
     });
     expect(tx.subscriptionPlan.create.mock.calls[0][0].data).not.toHaveProperty('tier');
     expect(tx.subscriptionPlanFeature.createMany).toHaveBeenCalledWith({
@@ -179,7 +187,7 @@ describe('AdminService — planuri (E-admin-platform-58)', () => {
   it('getPlans intoarce codul, isFree si functiile rezolvate', async () => {
     const { service } = makeService([GOLD]);
     await expect(service.getPlans()).resolves.toEqual([
-      expect.objectContaining({ code: 'GOLD', tier: 'GOLD', isFree: false, features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } } }),
+      expect.objectContaining({ code: 'GOLD', tier: 'GOLD', isFree: false, features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED } }),
     ]);
   });
 });
@@ -224,5 +232,57 @@ describe('CreatePlanDto / UpdatePlanDto (E-admin-platform-58)', () => {
 
   it('codul nu se poate schimba prin update (forbidNonWhitelisted)', async () => {
     await expect(errorsOf(UpdatePlanDto, { code: 'OTHER' })).resolves.toContain('code');
+  });
+});
+
+// PL-1 (D-OR-30): toate cheile registrului trec prin creare si modificare (o cheie noua uitata in DTO sau in serviciu
+// pica aici, nu in productie cu 400 sau cu o cheie tacut ignorata).
+describe('PL-1 — toate cheile registrului, din Admin', () => {
+  const FULL = {
+    MARKETPLACE_ACCESS: { enabled: true },
+    QUOTING_TOOL: { enabled: true },
+    AI_SKETCH_READS: { enabled: true, limit: 50 },
+    AI_3D_CHAT: { enabled: true, limit: 150 },
+    PORTFOLIO_INSPIRATION: { enabled: true },
+    BRANDED_REQUEST_FORM: { enabled: true },
+  };
+  const errorsOf = async (cls: new () => object, body: object) =>
+    (await validate(plainToInstance(cls, body), { whitelist: true, forbidNonWhitelisted: true })).map((e) => e.property);
+
+  it('DTO-urile accepta fiecare cheie din PLAN_FEATURE_KEYS (creare si modificare)', async () => {
+    expect(Object.keys(FULL).sort()).toEqual([...PLAN_FEATURE_KEYS].sort());
+    await expect(errorsOf(CreatePlanDto, { ...createInput, features: FULL })).resolves.toEqual([]);
+    await expect(errorsOf(UpdatePlanDto, { features: FULL })).resolves.toEqual([]);
+  });
+
+  it('AI_3D_CHAT e contorizata: fara limita sau cu limita negativa → 400', async () => {
+    await expect(errorsOf(UpdatePlanDto, { features: { AI_3D_CHAT: { enabled: true } } })).resolves.toContain('features');
+    await expect(errorsOf(CreatePlanDto, { ...createInput, features: { ...createInput.features, AI_3D_CHAT: { enabled: true, limit: -1 } } })).resolves.toContain('features');
+    const { service } = makeService([GOLD]);
+    await expect(service.updatePlan('plan-gold', { features: { AI_3D_CHAT: { enabled: true } } } as never)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('creare cu toate cheile → planul le are pe toate, cu limitele date', async () => {
+    const { service } = makeService();
+    const plan = await service.createPlan({ ...createInput, code: 'PLAT_TEST', features: FULL });
+    expect(plan.features).toEqual({
+      MARKETPLACE_ACCESS: { enabled: true, limit: null },
+      QUOTING_TOOL: { enabled: true, limit: null },
+      AI_SKETCH_READS: { enabled: true, limit: 50 },
+      AI_3D_CHAT: { enabled: true, limit: 150 },
+      PORTFOLIO_INSPIRATION: { enabled: true, limit: null },
+      BRANDED_REQUEST_FORM: { enabled: true, limit: null },
+    });
+  });
+
+  it('modificare: limita AI_3D_CHAT si avantajele Platinum se scriu prin upsert', async () => {
+    const { service } = makeService([GOLD]);
+    const on = await service.updatePlan('plan-gold', {
+      features: { AI_3D_CHAT: { enabled: true, limit: 30 }, PORTFOLIO_INSPIRATION: { enabled: true }, BRANDED_REQUEST_FORM: { enabled: false } },
+    });
+    expect(on.features.AI_3D_CHAT).toEqual({ enabled: true, limit: 30 });
+    expect(on.features.PORTFOLIO_INSPIRATION).toEqual({ enabled: true, limit: null });
+    expect(on.features.BRANDED_REQUEST_FORM).toEqual({ enabled: false, limit: null });
+    expect(on.features.AI_SKETCH_READS).toEqual({ enabled: false, limit: 0 });
   });
 });

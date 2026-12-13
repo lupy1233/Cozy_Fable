@@ -26,6 +26,7 @@ import {
   type AdminPlanDto,
   type AdminThresholdDto,
   type CreatePlanInput,
+  type PlanFeatureKey,
   type AdminMailTestResultDto,
   type AdminUserItemDto,
   type AuditLogPageDto,
@@ -525,16 +526,15 @@ export class AdminService {
             isActive: dto.isActive ?? true,
           },
         });
-        const f = dto.features;
+        // OR-3 / PL-1: un rand pentru fiecare cheie aleasa de admin (lipsa = inchisa); registrul, nu o lista scrisa de mana,
+        // ca o cheie noua sa nu fie uitata aici. La cheile contorizate limita vine din DTO (obligatorie acolo).
+        const f = dto.features as Partial<Record<PlanFeatureKey, { enabled: boolean; limit?: number | null }>>;
         await tx.subscriptionPlanFeature.createMany({
-          data: [
-            { planId: p.id, featureKey: 'MARKETPLACE_ACCESS', enabled: f.MARKETPLACE_ACCESS.enabled },
-            // OR-3: randurile uneltei se scriu doar cand adminul le alege (lipsa = inchise)
-            ...(f.QUOTING_TOOL ? [{ planId: p.id, featureKey: 'QUOTING_TOOL', enabled: f.QUOTING_TOOL.enabled }] : []),
-            ...(f.AI_SKETCH_READS
-              ? [{ planId: p.id, featureKey: 'AI_SKETCH_READS', enabled: f.AI_SKETCH_READS.enabled, limitValue: f.AI_SKETCH_READS.limit }]
-              : []),
-          ],
+          data: PLAN_FEATURE_KEYS.flatMap((key) => {
+            const v = f[key];
+            if (!v) return [];
+            return [{ planId: p.id, featureKey: key, enabled: v.enabled, ...(isMeteredPlanFeature(key) ? { limitValue: v.limit ?? 0 } : {}) }];
+          }),
         });
         return tx.subscriptionPlan.findUniqueOrThrow({ where: { id: p.id }, include: { features: true } });
       });

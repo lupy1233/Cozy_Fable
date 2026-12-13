@@ -6,6 +6,7 @@ import { Link } from '@/i18n/routing';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
+import { AvailableWithPlan } from '@/components/billing/available-with-plan';
 import { unsavedSummary } from '@/lib/quoting/saver-registry';
 import type { QuotingAccessDto } from '@/lib/quoting/types';
 
@@ -34,18 +35,31 @@ export function ReadOnlyBanner({ access, newTab = false }: { access: QuotingAcce
       data-testid="quoting-read-only"
     >
       {t('readOnlyBody')}
+      {/* PL-1 (D-OR-16): plan activ fara Ofertare → ce plan o deblocheaza (cel mai ieftin, din Admin) */}
+      {!renew && (
+        <>
+          {' '}
+          <AvailableWithPlan feature="QUOTING_TOOL" />
+        </>
+      )}
     </Alert>
   );
 }
 
-// firma fara unealta si fara proiecte: ce include planul, nu un 403 gol (docs/19 §5.2)
+// firma fara unealta si fara proiecte: ce include planul, nu un 403 gol (docs/19 §5.2); PL-1: „Disponibil cu Gold” (D-OR-24)
 export function NoAccessScreen() {
   const t = useTranslations('Quoting.access');
   return (
     <EmptyState
       icon={Lock}
       title={t('noneTitle')}
-      hint={t('noneBody')}
+      hint={
+        <>
+          {t('noneBody')}
+          <br />
+          <AvailableWithPlan feature="QUOTING_TOOL" className="text-foreground" />
+        </>
+      }
       action={
         <Button asChild variant="walnut">
           <Link href="/marketplace/wallet#subscription">{t('seePlans')}</Link>

@@ -2,6 +2,13 @@ import type { PrismaService } from '../../infra/prisma/prisma.service';
 import { freezeClock, restoreClock } from '../../test/clock';
 import { EntitlementsService, activeSubscriptionWhere } from './entitlements.service';
 
+// PL-1: cheile noi, inchise cand planul nu le are
+const PL1_CLOSED = {
+  AI_3D_CHAT: { enabled: false, limit: 0 },
+  PORTFOLIO_INSPIRATION: { enabled: false, limit: null },
+  BRANDED_REQUEST_FORM: { enabled: false, limit: null },
+};
+
 // E-admin-platform-58 — entitlements = abonamentul activ + functiile planului, un singur query.
 
 const NOW = '2026-09-01T10:00:00Z';
@@ -55,7 +62,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       isTrial: false,
       expiresAt: null,
       gatingDelayMinutes: null,
-      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
+      features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
     });
     expect(service.has(e, 'MARKETPLACE_ACCESS')).toBe(false);
   });
@@ -71,7 +78,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       nameEn: 'Gold',
       isFree: false,
       gatingDelayMinutes: 30,
-      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
+      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
     });
     expect(service.has(e, 'MARKETPLACE_ACCESS')).toBe(true);
     expect(findFirst).toHaveBeenCalledWith({
@@ -100,7 +107,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
   it('cheie de functie necunoscuta → ignorata', async () => {
     const { service } = setup(sub({ features: [{ featureKey: 'AI_READS', enabled: true, limitValue: 10 }] }));
     const e = await service.forCompany('c1');
-    expect(Object.keys(e.features)).toEqual(['MARKETPLACE_ACCESS', 'QUOTING_TOOL', 'AI_SKETCH_READS']);
+    expect(Object.keys(e.features)).toEqual(['MARKETPLACE_ACCESS', 'QUOTING_TOOL', 'AI_SKETCH_READS', 'AI_3D_CHAT', 'PORTFOLIO_INSPIRATION', 'BRANDED_REQUEST_FORM']);
     expect(e.features.MARKETPLACE_ACCESS.enabled).toBe(false);
   });
 
@@ -117,7 +124,7 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       isTrial: true,
       expiresAt: '2026-09-20T10:00:00.000Z',
       gatingDelayMinutes: 30,
-      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 } },
+      features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
       lastExpired: null,
     });
   });

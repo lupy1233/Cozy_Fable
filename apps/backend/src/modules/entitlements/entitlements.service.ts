@@ -112,8 +112,7 @@ export class EntitlementsService {
   }
 
   // OR-3 (D-OR-12). Fara abonament activ: ultimul plan expirat decide intre READ_ONLY si NONE.
-  // Retrogradarea (plan activ fara functie, dupa unul care o avea) nu e acoperita de D-OR-12:
-  // DECIZIE NECESARA — pana atunci NONE, ca la orice plan fara functie.
+  // Retrogradarea (plan activ fara functie, dupa unul care o avea, de ex. Gold → Silver in grila PL-1): D-OR-16, mai jos.
   // Regula (D-OR-12 + PO 2026-12-10, „Doar citire si export” si la trecerea pe un plan fara functie):
   //  - plan activ cu functia → FULL;
   //  - altfel READ_ONLY daca firma are date ale functiei sau a avut-o: pentru QUOTING_TOOL, cel putin un proiect

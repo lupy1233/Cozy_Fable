@@ -217,6 +217,12 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     const aiReads = boolValue(drafts, f('aiReads'), p.features.AI_SKETCH_READS.enabled);
     const aiLimitServer = String(p.features.AI_SKETCH_READS.limit ?? 0);
     const aiLimit = textValue(drafts, f('aiLimit'), aiLimitServer).trim();
+    // PL-1: chatul AI pe 3D (limita lunara obligatorie) si avantajele Platinum
+    const chat3d = boolValue(drafts, f('chat3d'), p.features.AI_3D_CHAT.enabled);
+    const chat3dLimitServer = String(p.features.AI_3D_CHAT.limit ?? 0);
+    const chat3dLimit = textValue(drafts, f('chat3dLimit'), chat3dLimitServer).trim();
+    const portfolio = boolValue(drafts, f('portfolio'), p.features.PORTFOLIO_INSPIRATION.enabled);
+    const brandedForm = boolValue(drafts, f('brandedForm'), p.features.BRANDED_REQUEST_FORM.enabled);
     const items: ChangeItem[] = [];
     const tag = (label: string) => `${name} · ${label}`;
     if (nameRo !== (p.nameRo ?? '')) items.push({ label: tag(t('fields.nameRo')), from: text.shown(p.nameRo ?? ''), to: text.shown(nameRo) });
@@ -235,6 +241,16 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       items.push({ label: tag(t('fields.aiSketchReads')), from: text.onOff(p.features.AI_SKETCH_READS.enabled), to: text.onOff(aiReads) });
     }
     const okAiLimit = numeric(items, f('aiLimit'), tag(t('fields.aiSketchReadsLimit')), aiLimit, aiLimitServer, 0, INT4_MAX, null);
+    if (chat3d !== p.features.AI_3D_CHAT.enabled) {
+      items.push({ label: tag(t('fields.ai3dChat')), from: text.onOff(p.features.AI_3D_CHAT.enabled), to: text.onOff(chat3d) });
+    }
+    const okChat3dLimit = numeric(items, f('chat3dLimit'), tag(t('fields.ai3dChatLimit')), chat3dLimit, chat3dLimitServer, 0, INT4_MAX, null);
+    if (portfolio !== p.features.PORTFOLIO_INSPIRATION.enabled) {
+      items.push({ label: tag(t('fields.portfolioInspiration')), from: text.onOff(p.features.PORTFOLIO_INSPIRATION.enabled), to: text.onOff(portfolio) });
+    }
+    if (brandedForm !== p.features.BRANDED_REQUEST_FORM.enabled) {
+      items.push({ label: tag(t('fields.brandedRequestForm')), from: text.onOff(p.features.BRANDED_REQUEST_FORM.enabled), to: text.onOff(brandedForm) });
+    }
     if (items.length === 0) continue;
     ops.push({
       id: `plan.${p.id}`,
@@ -242,8 +258,8 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       title: name,
       code: p.code,
       items,
-      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit'] as const).map(f),
-      invalid: !(okPrice && okCredits && okGating && okAiLimit),
+      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit', 'chat3d', 'chat3dLimit', 'portfolio', 'brandedForm'] as const).map(f),
+      invalid: !(okPrice && okCredits && okGating && okAiLimit && okChat3dLimit),
       // acelasi corp ca inainte: planul intreg, numele gol = fara nume (se afiseaza codul)
       run: () =>
         updatePlan.mutateAsync({
@@ -258,6 +274,9 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
             MARKETPLACE_ACCESS: { enabled: access },
             QUOTING_TOOL: { enabled: quoting },
             AI_SKETCH_READS: { enabled: aiReads, limit: Number(aiLimit) },
+            AI_3D_CHAT: { enabled: chat3d, limit: Number(chat3dLimit) },
+            PORTFOLIO_INSPIRATION: { enabled: portfolio },
+            BRANDED_REQUEST_FORM: { enabled: brandedForm },
           },
         }),
     });
