@@ -343,6 +343,54 @@ export const MAX_CABINET_FRONTS = 4 * MAX_CABINET_COUNT;
 const roomSchema = z
   .object({ id: z.string().min(1).max(64), tip: z.string().min(1).max(40), nume: shortText(120).optional(), optiuni: looseObject.optional() })
   .passthrough();
+/* OR-Z (D-OR-31): zonele corpului (coloane × compartimente). Aceleasi limite ca in @marketplace/pricing (src/v2/zones.ts;
+   testul pricing-error-codes.spec le compara); peste ele motorul refuza corpul cu CABINET_COUNT_TOO_LARGE. Cotele sunt libere
+   (mm, fara grosimea placilor), ca in configuratorul 3D al clientului; lipsa = impartit egal */
+export const QUOTING_ZONE_TYPES = ['OPEN', 'DOOR', 'DRAWERS', 'FLAP'] as const;
+export const QUOTING_ZONE_FILLS = ['SHELVES', 'HANGING', 'SHOE_RACK'] as const;
+export const MAX_ZONE_COLUMNS = 10;
+export const MAX_ZONE_CELLS = 10;
+export const MAX_ZONE_COUNTS = { DRAWERS: 10, SHELVES: 20, HANGING: 3, SHOE_RACK: 10 } as const;
+export const MAX_ZONE_TOTAL = 50;
+const zoneCellSchema = z
+  .object({
+    type: z.enum(QUOTING_ZONE_TYPES),
+    fill: z.enum(QUOTING_ZONE_FILLS).optional(),
+    count: z.number().int().min(0).max(MAX_ZONE_COUNTS.SHELVES).optional(),
+    heightMm: mm.optional(),
+    doorLeaves: z.union([z.literal(1), z.literal(2)]).optional(),
+    joinAbove: z.boolean().optional(),
+    frontMaterialId: z.string().min(1).max(64).optional(),
+  })
+  .strict()
+  .superRefine((c, ctx) => {
+    const max = c.type === 'DRAWERS' ? MAX_ZONE_COUNTS.DRAWERS : c.fill ? MAX_ZONE_COUNTS[c.fill] : undefined;
+    if (c.count !== undefined && max !== undefined && c.count > max) ctx.addIssue({ code: 'custom', path: ['count'], message: `max ${max}` });
+    // sertarele, bara si raftul de pantofi au cel putin unul (ca zoneCountMin din motor); politele pot fi 0
+    const min = c.type === 'DRAWERS' || c.fill === 'HANGING' || c.fill === 'SHOE_RACK' ? 1 : 0;
+    if (c.count !== undefined && max !== undefined && c.count < min) ctx.addIssue({ code: 'custom', path: ['count'], message: `min ${min}` });
+  });
+export const cabinetZonesSchema = z
+  .object({
+    columns: z
+      .array(z.object({ widthMm: mm.optional(), cells: z.array(zoneCellSchema).min(1).max(MAX_ZONE_CELLS) }).strict())
+      .min(1)
+      .max(MAX_ZONE_COLUMNS),
+  })
+  .strict()
+  .superRefine((zones, ctx) => {
+    // usi + sertare + polite (+ bare) pe tot corpul, ca in motor (checkZoneLimits)
+    let total = 0;
+    for (const col of zones.columns) {
+      for (const c of col.cells) {
+        const implicit = c.type === 'DRAWERS' || c.fill === 'HANGING' || c.fill === 'SHOE_RACK' ? 1 : 0;
+        const counted = c.type === 'DRAWERS' || c.fill ? Math.max(c.type === 'DRAWERS' ? 1 : 0, c.count ?? implicit) : 0;
+        total += counted + (c.type === 'DOOR' ? (c.doorLeaves ?? 1) : c.type === 'FLAP' ? 1 : 0);
+      }
+    }
+    if (total > MAX_ZONE_TOTAL) ctx.addIssue({ code: 'custom', path: ['columns'], message: `max ${MAX_ZONE_TOTAL}` });
+  });
+export type CabinetZonesInput = z.infer<typeof cabinetZonesSchema>;
 const cabinetSchema = z
   .object({
     id: z.string().min(1).max(64),
@@ -356,6 +404,7 @@ const cabinetSchema = z
     sertare: cabinetCount,
     polite: cabinetCount,
     fronts: z.array(z.unknown()).max(MAX_CABINET_FRONTS).optional(),
+    zones: cabinetZonesSchema.optional(),
   })
   .passthrough();
 const extraLineSchema = z

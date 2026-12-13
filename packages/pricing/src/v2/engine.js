@@ -19,6 +19,7 @@ import { NEW_FIRM_DEFAULTS, resolveLegacyCatalog } from "./catalog-v1";
 import { createRecipeRunner, MAX_RECIPE_WARNINGS } from "./recipes";
 import { compareAB, installConflict, labourB, teamCapacity } from "./labour";
 import { PricingInputError } from "../errors";
+import { readZones, checkZoneLimits, resolveCabinetZones, zoneCount, doorLeavesFor, ZONE_HANGING_MIN_DEPTH_MM, ZONE_HANGING_MIN_HEIGHT_MM } from "./zones";
 
 
 /* catalogul rezolvat (roluri, retete, reguli): dat de apelant (opt.resolved) sau facut din catalogul de azi prin adaptor */
@@ -204,6 +205,9 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
      (venit de la AI, dintr-un șablon, dintr-un spec sau dintr-o ofertă veche) primește blat fantomă, iar un
      decupaj pe un tip fără decupaje ar anula panoul median. Filtrul e aici, în singurul loc prin care trec toate căile. */
   const permiseTip = new Set(optiuniPermise(corp.tip));
+  /* OR-Z: un corp standard cu zone poate avea sertare chiar daca tipul lui nu are sertare (dulap de hol, biblioteca):
+     sistemul sertarului ales conteaza atunci (doar cu zone; corpurile fara zone raman neschimbate) */
+  if (permiseTip.size && (def.forma || "standard") === "standard" && readZones(corp.zones)?.columns.some(c => c.cells.some(z => z.type === "DRAWERS"))) permiseTip.add("tipSertar");
   const ignorateTip = [];
   if (permiseTip.size) {
     for (const k of Object.keys(OPTIUNI_IMPLICITE)) {
@@ -237,6 +241,29 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   }
   if (Array.isArray(corp.fronts) && corp.fronts.length > MAX_CABINET_FRONTS) {
     throw new PricingInputError("CABINET_COUNT_TOO_LARGE", `Corpul „${String(corp.nume || corp.id || def.nume)}" are ${corp.fronts.length} fronturi descrise (fronts); limita pe corp este ${MAX_CABINET_FRONTS}.`);
+  }
+  /* OR-Z (D-OR-31): zonele corpului (coloane × compartimente). Limitele de numar se verifica pe orice forma (protejeaza
+     calculul pe server); zonele se aplica doar formei standard. Campurile vechi (usi / sertare / polite / bara / inaltimeUsi /
+     usiStivuite / nisa / fronts) nu se citesc la un corp cu zone: continutul vine din zone. */
+  const prisoseZone = checkZoneLimits(corp.zones);
+  if (prisoseZone) throw new PricingInputError("CABINET_COUNT_TOO_LARGE", `Corpul „${String(corp.nume || corp.id || def.nume)}" are prea multe zone: ${prisoseZone}.`);
+  const zoneCitite = readZones(corp.zones);
+  if (zoneCitite && forma !== "standard") avertizari.push(`Zonele se aplică doar corpurilor cu carcasă standard (tipul „${def.nume}" nu are) — zonele NU au fost incluse în preț.`);
+  const cuZone = !!zoneCitite && forma === "standard";
+  if (cuZone) {
+    const ignorate = [];
+    if (U > 0) ignorate.push("uși");
+    if (S > 0) ignorate.push("sertare");
+    if (P > 0) ignorate.push("polițe");
+    if (corp.bara) ignorate.push("bară");
+    if (num(corp.inaltimeUsi, 0) > 0) ignorate.push("înălțimea ușilor");
+    if (o.usiStivuite) ignorate.push("uși suprapuse");
+    if (o.nisa > 0) ignorate.push("nișă");
+    if (Array.isArray(corp.fronts) && corp.fronts.length) ignorate.push("fronturile pe bucăți");
+    if (ignorate.length) avertizari.push(`Corpul are zone (ușile, sertarele și polițele se iau din ele) — ignorate: ${ignorate.join(", ")}.`);
+    o.usiStivuite = false;
+    o.nisa = 0;
+    P = 0;
   }
   const deschidere = def.deschidereFixa || o.deschidere;
   const areFronturi = deschidere !== "fara";
@@ -314,6 +341,8 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   let usiReale = 0;        // uși puse efectiv în corp (manopera pe ușă se plătește doar pentru ele)
   let sertareReale = 0;    // sertare puse efectiv (o nișă prea mare le poate elimina)
   let compartimente = 1;   // corpurile late se împart în compartimente cu despărțitor vertical
+  /* OR-Z: geometria zonelor rezolvata (pentru layout), despartitoarele orizontale si barele puse din zone */
+  let zoneRez = null, nrDespOriz = 0, nrBareZone = 0;
   let ore = reguli.baseHours[tipDef(corp.tip) ? corp.tip : "custom"] || reguli.baseHoursFallback;
   /* materialele (docs/19 §9.6): corp → zona camerei → proiect → implicitul firmei; fronturile cad la urmă pe materialul corpului, ca azi */
   const zone = optiuniCalcul.roomMaterials || {}, proiectMat = optiuniCalcul.projectMaterials || {};
@@ -334,16 +363,18 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
 
   /* fronturile pe componente: frontul individual (corp.fronts[i].materialId) → componenta (corp.frontMaterials) → zona componentei
      (doar fără palFrontId și doar când diferă de zona corpului) → materialul fronturilor corpului */
-  const fronturiCorp = Array.isArray(corp.fronts) ? corp.fronts.filter(f => f && typeof f === "object") : [];
+  /* la un corp cu zone fronts[] (pe indice) nu se citeste: materialul vine de pe compartiment (frontMaterialId) */
+  const fronturiCorp = !cuZone && Array.isArray(corp.fronts) ? corp.fronts.filter(f => f && typeof f === "object") : [];
   const zonaComponentei = c => (c === "DOOR_UPPER" ? "frontUpper" : c === "DOOR_LOWER" ? "frontLower" : zonaCorp);
   const materialeFront = { [matFront.id]: matFront }, aleseFront = {};
   /* k = indicele piesei în componenta generală (ușa a k-a), kc = indicele în componenta proprie (DOOR_UPPER / DOOR_LOWER) */
-  const matPiesa = (componenta, k = 0, kc = k) => {
+  /* idCompartiment (OR-Z): materialul ales pe compartimentul zonei, inaintea celui pe componenta */
+  const matPiesa = (componenta, k = 0, kc = k, idCompartiment) => {
     const generala = componenta === "DOOR_UPPER" || componenta === "DOOR_LOWER" ? "DOOR" : null;
     const spec = fronturiCorp.filter(f => f.kind === componenta)[kc] || (generala ? fronturiCorp.filter(f => f.kind === generala)[k] : undefined);
     const fm = corp.frontMaterials || {};
     const zc = zonaComponentei(componenta);
-    const id = (spec && spec.materialId) || fm[componenta] || (generala && fm[generala])
+    const id = idCompartiment || (spec && spec.materialId) || fm[componenta] || (generala && fm[generala])
       || (!corp.palFrontId && zc !== zonaCorp ? zone[zc] : null);
     if (!id || id === matFront.id) return matFront;
     if (aleseFront[id]) return aleseFront[id];
@@ -514,6 +545,172 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     ev("CABINET", 1, { site: "BODY" });
     ev("LINEAR_M", 1, {}, { BACK_PERIMETER: 2 * (W + H) });
     if (H > 500) avertizari.push("Clapetă mai înaltă de 500 mm — folosiți pistoane mai puternice sau sistem cu braț.");
+
+  } else if (cuZone) {
+    /* ---------------- OR-Z: corp standard cu zone (D-OR-31) ----------------
+       Carcasa ca la standard; interiorul si fronturile din zonele rezolvate (resolveCabinetZones): despartitoare verticale
+       intre coloane, orizontale intre compartimente, continutul fiecarui compartiment. Fara compartimentarea automata
+       (compartmentMaxMm): coloanele le deseneaza firma. Fiecare piesa poarta `at` (centrul fiecarei bucati, mm: x de la
+       latura stanga, y de la fundul carcasei, z optional fata de mijloc) pentru layoutFromResult. */
+    panouri.push({ nume: "Laterală", l1: H, l2: D, buc: 2, mat: "corp", role: "SIDE", ax: "HD" });
+    panouri.push({ nume: "Fund (jos)", l1: W - 2 * G, l2: D, buc: 1, mat: "corp", role: "BOTTOM", ax: "WD" });
+    if (o.subBlat && reguli.worktopRails) {
+      panouri.push({ nume: "Traversă sus față", l1: W - 2 * G, l2: 100, buc: 1, mat: "corp", role: "TOP", ax: "WD", edge: "FRONT" });
+      panouri.push({ nume: "Traversă sus spate", l1: W - 2 * G, l2: 100, buc: 1, mat: "corp", role: "TOP", ax: "WD", edge: "BACK", muchii: { l1: "", l2: "", w1: "", w2: "" } });
+    } else panouri.push({ nume: "Capac (sus)", l1: W - 2 * G, l2: D, buc: 1, mat: "corp", role: "TOP", ax: "WD" });
+    if (o.spateVazut) panouri.push({ nume: "Spate PAL (văzut)", l1: H - 4, l2: W - 4, buc: 1, mat: "corp", role: "BACK", ax: "HW", muchii: { l1: "0.4", l2: "0.4", w1: "0.4", w2: "0.4" } });
+    else panouri.push({ nume: "Spate PFL", l1: W - 4, l2: H - 4, buc: 1, mat: "pfl", role: "BACK", ax: "WH" });
+
+    const rz = resolveCabinetZones(zoneCitite, { W, H, G });
+    zoneRez = rz;
+    if (!rz.ok) {
+      avertizari.push(`Zonele corpului nu încap (${rz.errors.slice(0, 3).join("; ")}${rz.errors.length > 3 ? "; …" : ""}) — interiorul și fronturile NU au fost incluse în preț.`);
+    } else {
+      const glis = deschidere === "glisante" && areFronturi;
+      const areAdoorZ = glis && retete.groupAvailable("ADOOR");
+      const adancDesp = areAdoorZ ? Math.max(D - reguli.slidingMedianReductionMm, 100) : D;
+      const nCol = rz.columns.length;
+      /* fronturile compartimentului: materialul ales pe compartiment, apoi lantul de azi (frontMaterials → zona → corp) */
+      const frontZona = (baza, componenta, nr, celula) => {
+        const m = matPiesa(componenta, 0, 0, celula && celula.frontMaterialId);
+        const p = { ...baza, buc: nr, component: componenta, materialId: baza.mat === "sticla" ? "sticla" : m.id };
+        panouri.push(p);
+        return p;
+      };
+      if (nCol > 1) {
+        panouri.push({ nume: "Despărțitor vertical (median)", l1: H - 2 * G, l2: adancDesp, buc: nCol - 1, mat: "corp", role: "DIVIDER", ax: "HD", at: rz.columns.slice(1).map(c => ({ x: c.x0 - G / 2, y: H / 2 })) });
+        adImbinare(4 * (nCol - 1));
+        ore += inc.MEDIAN * (nCol - 1);
+      }
+      let nPolite = 0;
+      for (const col of rz.columns) {
+        const wc = col.width, cx = (col.x0 + col.x1) / 2;
+        const spanX = col.frontX1 - col.frontX0, fx = (col.frontX0 + col.frontX1) / 2;
+        if (col.cells.length > 1) {
+          const nd = col.cells.length - 1;
+          panouri.push({ nume: "Despărțitor orizontal", l1: wc, l2: adancDesp, buc: nd, mat: "corp", role: "SHELF", ax: "WD", at: col.cells.slice(1).map(z => ({ x: cx, y: z.y1 + G / 2 })) });
+          adImbinare(4 * nd);
+          ore += inc.NICHE_FIXED_SHELF * nd;
+          nrDespOriz += nd;
+        }
+        const grupuriUsi = [];
+        let usaDeschisa = null;
+        for (const z of col.cells) {
+          const c = z.cell, n = zoneCount(c);
+          const unde = `coloana ${col.index + 1}, compartimentul ${z.index + 1}`;
+          if (c.type !== "DRAWERS" && c.fill && n > 0) {
+            if (c.fill === "SHELVES" || c.fill === "SHOE_RACK") {
+              panouri.push({ nume: c.fill === "SHOE_RACK" ? "Poliță pantofi" : "Poliță", l1: wc, l2: Math.max(D - 30, 100), buc: n, mat: "corp", role: "SHELF", ax: "WD", at: Array.from({ length: n }, (_, j) => ({ x: cx, y: z.y1 - (j + 1) * z.height / (n + 1) })) });
+              nPolite += n;
+              if (wc > 900) avertizari.push(`Polițe late de ${Math.round(wc)} mm (${unde}) — peste 900 mm se încovoaie; împărțiți coloana sau adăugați rigidizare.`);
+              if (z.height / (n + 1) < 99.5) avertizari.push(`${n} polițe în ${Math.round(z.height)} mm (${unde}) — rămân mai puțin de 100 mm între ele.`);
+            } else if (c.fill === "HANGING") {
+              nrBareZone += n;
+              if (D < ZONE_HANGING_MIN_DEPTH_MM) avertizari.push(`Bară de haine într-un corp adânc de ${D} mm (${unde}) — umerașele cer minim ${ZONE_HANGING_MIN_DEPTH_MM} mm.`);
+              if (z.height < n * ZONE_HANGING_MIN_HEIGHT_MM - 0.5) avertizari.push(`${n === 1 ? "Bara de haine" : `${n} bare de haine`} în ${Math.round(z.height)} mm (${unde}) — e nevoie de minim ${n * ZONE_HANGING_MIN_HEIGHT_MM} mm.`);
+            }
+          }
+          /* usile: o usa pe compartiment, sau comuna cu cel de deasupra (joinAbove) */
+          if (c.type === "DOOR" && areFronturi && !glis) {
+            if (c.joinAbove && usaDeschisa) usaDeschisa.frontY0 = z.frontY0;
+            else {
+              if (c.joinAbove) avertizari.push(`Ușa comună (${unde}) nu are ușă deasupra — s-a pus ușă proprie.`);
+              usaDeschisa = { cell: c, unde, frontY0: z.frontY0, frontY1: z.frontY1 };
+              grupuriUsi.push(usaDeschisa);
+            }
+          } else usaDeschisa = null;
+          /* fata pe care tipul nu o poate avea: se spune, nu dispare pe tacute (usa din spatele glisantelor = glisanta) */
+          if ((c.type === "DOOR" || c.type === "FLAP") && !areFronturi) avertizari.push(`Tipul „${def.nume}" nu are fronturi — ${c.type === "DOOR" ? "ușa" : "clapeta"} din ${unde} NU a fost inclusă în preț.`);
+          if (c.type === "FLAP" && glis) avertizari.push(`Clapeta din ${unde} stă în spatele ușilor glisante — clapeta NU a fost inclusă în preț.`);
+          if (c.type === "FLAP" && areFronturi && !glis) {
+            const hF = z.frontY1 - z.frontY0 - 4, wF = spanX - 4;
+            if (hF < 146) avertizari.push(`Clapeta din ${unde} are doar ${Math.round(hF)} mm — clapeta NU a fost inclusă în preț.`);
+            else {
+              frontZona({ nume: "Front clapetă", l1: hF, l2: wF, mat: matFrontFel, ax: "HW", at: [{ x: fx, y: (z.frontY0 + z.frontY1) / 2, hinge: "TOP" }] }, "DOOR", 1, c);
+              usiReale += 1;
+              ev("HINGE", 2);
+              ev("CABINET", 1, { site: "LIFT" });
+              ev("HANDLE", 1);
+              if (deschidere === "push") ore += inc.PUSH_DOOR;
+              if (o.sticla) ore += inc.GLASS_DOOR;
+              if (hF > 500) avertizari.push(`Clapetă mai înaltă de 500 mm (${unde}) — folosiți pistoane mai puternice sau sistem cu braț.`);
+            }
+          }
+          if (c.type === "DRAWERS") {
+            const slot = (z.frontY1 - z.frontY0) / n;
+            const minSertar = o.tipSertar === "tandembox" ? 100 : 165;
+            if (slot < minSertar) {
+              avertizari.push(`Sertare prea joase (${Math.round(slot)} mm fiecare, minim ${minSertar} mm pentru ${o.tipSertar === "tandembox" ? "tandembox" : "cutie PAL de 150 mm"}; ${unde}) — sertarele NU au fost incluse în preț.`);
+            } else {
+              frontZona({ nume: "Front sertar", l1: slot - 4, l2: spanX - 4, mat: "front", at: Array.from({ length: n }, (_, j) => ({ x: fx, y: z.frontY0 + (j + 0.5) * slot })) }, "DRAWER_FRONT", n, c);
+              const inainte = panouri.length;
+              cutieSertar(n, wc, slot);
+              /* bucatile cutiilor, in dreptul sertarului lor (de jos in sus) */
+              for (const p of panouri.slice(inainte)) {
+                const k = Math.max(1, Math.round(p.buc / n));
+                p.at = Array.from({ length: p.buc }, (_, i) => {
+                  const j = Math.min(n - 1, Math.floor(i / k)), yb = z.frontY0 + j * slot + 15;
+                  if (p.ax === "DH") return { x: cx + (i % 2 === 0 ? -1 : 1) * (wc / 2 - 20), y: yb + p.l2 / 2, z: D / 2 - G - p.l1 / 2 };
+                  if (p.ax === "WD") return { x: cx, y: yb, z: D / 2 - G - p.l2 / 2 };
+                  return { x: cx, y: yb + p.l2 / 2, z: k === 2 && i % 2 === 0 ? D / 2 - G - 10 : -D / 2 + 40 };
+                });
+              }
+              if (deschidereEfectiva !== "glisante") ev("HANDLE", n, { opening: deschidereEfectiva });
+              sertareReale += n;
+              if (slot > 450) avertizari.push(`Sertare foarte înalte (${Math.round(slot)} mm; ${unde}) — verificați dacă nu lipsesc polițe sau uși.`);
+              if (spanX - 4 > 1200) avertizari.push("Sertare mai late de 1200 mm — obligatoriu tandembox sau glisiere heavy-duty.");
+            }
+          }
+        }
+        for (const g of grupuriUsi) {
+          const foi = doorLeavesFor(g.cell, spanX);
+          const wUsa = spanX / foi - 4, hUsa = g.frontY1 - g.frontY0 - 4;
+          if (hUsa < 146) avertizari.push(`Ușa din ${g.unde} are doar ${Math.round(hUsa)} mm (minim 150) — ușa NU a fost inclusă în preț.`);
+          else if (!(wUsa > 0)) avertizari.push(`Coloana ${col.index + 1} e prea îngustă pentru ${foi} uși — ușile NU au fost incluse în preț.`);
+          else {
+            const yc = (g.frontY0 + g.frontY1) / 2;
+            frontZona({ nume: "Ușă", l1: hUsa, l2: wUsa, mat: matFrontFel, at: Array.from({ length: foi }, (_, l) => ({ x: col.frontX0 + (l + 0.5) * spanX / foi, y: yc, hinge: foi === 1 ? (col.index < nCol / 2 ? "LEFT" : "RIGHT") : (l === 0 ? "LEFT" : "RIGHT") })) }, "DOOR", foi, g.cell);
+            usiReale += foi;
+            balamaleUsa(foi, hUsa);
+            if (o.sticla) ore += inc.GLASS_DOOR * foi;
+            if (wUsa < 200) avertizari.push(`Uși înguste (${Math.round(wUsa)} mm) — verificați numărul de uși.`);
+            if (wUsa > 600) avertizari.push(`Uși late de ${Math.round(wUsa)} mm — peste 600 mm brațul e mare, risc de lăsare în balamale.`);
+            if (hUsa > 2350) avertizari.push("Fronturi peste 2350 mm — necesită 5 balamale și PAL perfect drept.");
+          }
+        }
+      }
+      /* usile glisante: cate una pe coloana (minim 2), pe toata inaltimea, ca doorMode SLIDING din configurator */
+      if (glis) {
+        const Ug = Math.max(2, nCol);
+        const wUsa = areAdoorZ ? (W - 2 * G + G * (Ug - 1)) / Ug : W / Ug - 4;
+        const hUsa = areAdoorZ ? H - 2 * G : H - 4;
+        const usiPuse = [frontZona({ nume: "Ușă", l1: hUsa, l2: wUsa, mat: matFrontFel, at: Array.from({ length: Ug }, (_, k) => ({ x: (k + 0.5) * W / Ug, y: H / 2 })) }, "DOOR", Ug, null)];
+        usiReale = Ug;
+        if (areAdoorZ) {
+          if (retete.roleAvailable("SLIDING_HANDLE_PROFILE")) usiPuse.forEach(p => { p.muchii = { l1: "", l2: "", w1: "2", w2: "2" }; });
+          else avertizari.push("Profilul mâner ÄDOOR EASY U-18 lipsește din catalog — ușile s-au canturit pe 4 laturi, fără profil.");
+          ore += inc.SLIDING_ADOOR_DOOR * Ug;
+          const cuAmortizare = retete.roleAvailable("SLIDING_DAMPER");
+          ev("SLIDING_DOOR", Ug, { site: "ADOOR" }, { SLIDING_TRACK: W / 1000 });
+          if (hUsa > 2700) avertizari.push(`Uși glisante de ${Math.round(hUsa)} mm — profilul mâner ÄDOOR EASY U-18 are bare de 2700 mm.`);
+          const latMin = cuAmortizare ? 650 : 500;
+          if (wUsa < latMin) avertizari.push(`Uși glisante de ${Math.round(wUsa)} mm — ÄDOOR EASY cere minim ${latMin} mm pe ușă${cuAmortizare ? " cu amortizare dublă" : ""}.`);
+        } else ev("SLIDING_DOOR", Ug, { site: "SET" });
+        ore += inc.SLIDING_SYSTEM;
+        if (o.sticla) ore += inc.GLASS_DOOR * Ug;
+        if (wUsa < 200) avertizari.push(`Uși înguste (${Math.round(wUsa)} mm) — verificați numărul de uși.`);
+      }
+      if (nrBareZone > 0) { ev("COMPARTMENT", nrBareZone, { site: "RAIL" }); ore += inc.HANGING_RAIL * nrBareZone; }
+      P = nPolite;
+    }
+    let confirmatZ = 8;
+    if (H > 1500) confirmatZ += 4;
+    adImbinare(confirmatZ);
+    ev("CABINET", 1, { site: "BODY" });
+    if (o.spateVazut) adImbinare(Math.max(4, Math.ceil(2 * (W + H) / 500)));
+    else ev("LINEAR_M", 1, {}, { BACK_PERIMETER: 2 * (W + H) });
+    mlBlat = W / 1000;
+    mlContrablat = mlBlat;
 
   } else {
     /* ---------------- standard + jolly ---------------- */
@@ -1002,10 +1199,10 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     (forma === "panou" ? Math.max(0, Math.round(num(corp.polite, 0))) * op("opAgatatorMin") : 0) +
     P * compartimente * op("opPolitaMin") + usiReale * op("opUsaMin") +
     sertareReale * (o.tipSertar === "tandembox" ? op("opSertarTandemboxMin") : op("opSertarBileMin")) +
-    nrMediane * op("opMedianMin") +
+    (nrMediane + nrDespOriz) * op("opMedianMin") +
     (mlBlat > 0 && o.subBlat ? mlBlat * op("opBlatMinMl") : 0) +
     (areCarcasa ? ((o.lateralaVazutaSt ? 1 : 0) + (o.lateralaVazutaDr ? 1 : 0) + (o.umplereSt > 0 ? 1 : 0) + (o.umplereDr > 0 ? 1 : 0)) * op("opCapatMin") : 0) +
-    (o.led ? op("opLedMin") : 0) + (areCarcasa && corp.bara ? compartimente * op("opBaraMin") : 0) +
+    (o.led ? op("opLedMin") : 0) + (cuZone ? nrBareZone * op("opBaraMin") : areCarcasa && corp.bara ? compartimente * op("opBaraMin") : 0) +
     (deschidereEfectiva === "glisante" && usiReale > 0 ? op("opGlisanteMin") : 0) +
     (o.nisa > 0 ? op("opNisaMin") : 0) +
     (o.flacon ? op("opFlaconMin") : 0) + (o.politaRotativa ? op("opCaruselMin") : 0) +
@@ -1091,6 +1288,8 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     matCorp, matFront, frontPeMaterial, zona: zonaCorp, blatItem, mlBlat: o.subBlat ? mlBlat : 0, mlContrablat: o.subBlat ? (mlContrablat > 0 ? mlContrablat : mlBlat) : 0,
     suspendat: !!def.suspendat, superior: !!def.superior, W, H, D,
     optiuni: o, deschidere: deschidereEfectiva,
+    /* OR-Z: zonele rezolvate (null = corp fara zone); zoneAplicate = au intrat in pret */
+    zone: zoneRez, zoneAplicate: !!(zoneRez && zoneRez.ok), nrDespOriz, nrBare: nrBareZone,
     costuri: {
       palCorp: costPalCorp, palFront: costPalFront, pfl: costPfl, cant: costCant,
       sticla: costSticla, blat: costBlat, contrablat: costContrablat,

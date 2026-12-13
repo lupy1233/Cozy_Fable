@@ -164,6 +164,10 @@ function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: R
     optiuni[k] = allowed.has(k) && (changed || explicitOptions.has(k)) ? had[k] : v;
   }
   const out: DraftCabinet = { ...next, tip: fresh.tip, optiuni };
+  // OR-Z: zonele raman doar intre tipurile cu carcasa standard (motorul le ignora pe celelalte)
+  // si campurile golite la pornirea zonelor revin la ale noului tip (altfel 0 usi / polite ar parea alese de om)
+  const zonesDropped = !!out.zones && (def.forma || 'standard') !== 'standard';
+  if (zonesDropped) delete out.zones;
   const rec = out as unknown as Record<string, unknown>;
   const before = prev as unknown as Record<string, unknown>;
   for (const d of DIMS) if (!explicit.has(d) && before[d] === oldDef.dims[d]) out[d] = def.dims[d];
@@ -171,12 +175,22 @@ function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: R
   else if (typeof out.latime2 !== 'number' || !out.latime2 || (!explicit.has('latime2') && out.latime2 === oldDef.dims.latime2)) out.latime2 = def.dims.latime2;
   for (const k of TYPE_FIELDS) {
     if (explicit.has(k)) continue;
+    if (zonesDropped) {
+      if (freshRec[k] === undefined) delete rec[k];
+      else rec[k] = freshRec[k];
+      continue;
+    }
     const old = before[k] === undefined ? fieldDefault(oldDef, k) : before[k];
     const meaning = fieldMeaning(def, k);
     // ramane doar ce a schimbat omul pe un camp cu acelasi inteles la ambele tipuri (8 agatatori nu devin 8 polite)
     if (meaning !== null && meaning === fieldMeaning(oldDef, k) && !same(old, fieldDefault(oldDef, k))) continue;
     if (freshRec[k] === undefined) delete rec[k];
     else rec[k] = freshRec[k];
+  }
+  // OR-Z: zonele raman → campurile vechi raman golite (implicitele noului tip ar da avertizari pe campuri ascunse in panou)
+  if (out.zones) {
+    Object.assign(out, { usi: 0, sertare: 0, polite: 0, bara: false, inaltimeUsi: 0 });
+    out.optiuni = { ...out.optiuni, usiStivuite: false, nisa: 0 };
   }
   return out;
 }
@@ -198,6 +212,10 @@ export function clearFrontOverrides(c: DraftCabinet): DraftCabinet {
     for (const k of FRONT_COMPONENTS) delete fm[k];
     if (Object.keys(fm).length) out.frontMaterials = fm;
     else delete out.frontMaterials;
+  }
+  // OR-Z: si materialul ales pe compartimentele zonelor
+  if (c.zones && Array.isArray(c.zones.columns) && c.zones.columns.some((col) => col.cells.some((z) => z.frontMaterialId))) {
+    out.zones = { ...c.zones, columns: c.zones.columns.map((col) => ({ ...col, cells: col.cells.map(({ frontMaterialId: _f, ...rest }) => rest) })) };
   }
   if (Array.isArray(c.fronts)) {
     out.fronts = c.fronts.map((f) => {
@@ -223,6 +241,8 @@ function applyPatch(c: DraftCabinet, patch: CabinetPatch): DraftCabinet {
     if (!rest.palFrontId) delete next.palFrontId;
   }
   if ('palId' in rest && !rest.palId) delete next.palId;
+  // OR-Z: „Fără zone” = cheia scoasa (nu `zones: undefined` in ciorna)
+  if ('zones' in rest && !rest.zones) delete next.zones;
   const tip = typeof rest.tip === 'string' ? rest.tip : undefined;
   const explicit = new Set(Object.keys(rest));
   if (optiuni) explicit.add('optiuni');

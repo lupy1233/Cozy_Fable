@@ -530,6 +530,139 @@ Data: 2026-12-13. Sursa: D-OR-8 (punctele 1–3), D-OR-30, D-OR-16, D-OR-24, D-O
 
 ---
 
+## Sprint OR-Z — corpurile cu zone: compartimente diferite in acelasi corp (D-OR-31, D-OR-22)
+
+Data: 2026-12-13. Sursa: D-OR-31 si D-OR-22 (`docs/07`), cu cuvintele PO: „Putem sa facem incat motorul sa aibe compartimente diferite? Daca da putem sa le oferim firmelor sa isi deseneze corpul in configuratorul de pe site si sa defineasca fiecare zona astfel incat ofertarea sa fie cat mai exacta si mai usoara pentru firme”. Depinde de OR-4 si PL-1 (comis `ec6557d`).
+
+**1. Obiectivul**
+- Un corp standard (forma `standard` a motorului: corpuri de jos, suspendate, coloane, dulapuri, comode, biblioteci) poate avea optional **zone**: coloane cu latimi, fiecare impartita pe inaltime in compartimente cu continutul lor. Un dulap cu „haine · polite · 4 sertare” se oferteaza ca **un singur corp**, cu piesele, feroneria si manopera lui.
+- **Corpurile fara zone dau exact preturile de azi** (testele de paritate si de aur neschimbate). Un corp cu o singura zona egala cu forma lui de azi da acelasi pret ca forma de azi (testul `v2-zones-parity`).
+- Firma deseneaza zonele in panoul corpului (fila „Zone”): imparte o coloana, imparte un compartiment, alege continutul, trage de separatoare sau scrie cotele; presetari; tastatura; RO + EN.
+
+**Modelul de date** (campul `zones` pe corp, in ciorna proiectului; JSON, fara migrare). Aliniat cu configuratorul 3D al clientului (`packages/shared/src/questionnaire/piece3d/config.ts`: `columns[].zones[]`, tipurile active `OPEN` / `DOOR` / `DRAWERS`, umpluturile `SHELVES` / `HANGING`, `count`, inaltimea / latimea „blocata sau impartita egal”), ca importul din OR-5a sa fie unu la unu (metri × 1000 = mm):
+
+```ts
+zones?: {
+  columns: {                    // de la stanga la dreapta, 1…10
+    widthMm?: number;           // latimea LIBERA (interioara) blocata; lipsa = imparte egal restul (ca widthM)
+    cells: {                    // compartimentele, de sus in jos, 1…10 pe coloana (ca zones[] din configurator)
+      type: 'OPEN' | 'DOOR' | 'DRAWERS' | 'FLAP';
+      fill?: 'SHELVES' | 'HANGING' | 'SHOE_RACK';   // doar la OPEN / DOOR; lipsa = gol
+      count?: number;           // sertare (1…10) / polite (0…20) / bare (1…3) / polite de pantofi (1…10)
+      heightMm?: number;        // inaltimea LIBERA blocata; lipsa = imparte egal restul (ca heightM)
+      doorLeaves?: 1 | 2;       // DOOR: cate foi; lipsa = 1 pana la 600 mm latime de front, apoi 2
+      joinAbove?: boolean;      // DOOR: aceeasi usa cu compartimentul DOOR de deasupra (usa comuna)
+      frontMaterialId?: string; // DOOR / DRAWERS / FLAP: materialul fronturilor compartimentului
+    }[];
+  }[];
+}
+```
+
+- Cotele sunt in mm, **libere** (fara grosimea placilor): intre laterale, despartitoare si capac / fund, ca in configurator (acolo `PANEL_T` = 18 mm fix; aici grosimea vine din placa de carcasa). Ultima coloana si ultimul compartiment al unei coloane nu se blocheaza (iau restul), ca `normalizePieceConfig`; asa seria si estimarea pe metru pot schimba latimea fara sa rupa sumele.
+- Intre coloane: despartitor vertical pe toata inaltimea interioara. Intre compartimente: despartitor orizontal (polita fixa) pe latimea coloanei. Asa sunt si in configurator (`PANEL_T` intre zone).
+- Fronturile acopera carcasa ca azi (rost 2 + 2 mm): frontul unui compartiment merge pana la mijlocul despartitorului vecin, iar la margine pana la muchia carcasei. Un corp cu o singura zona are deci exact usile / sertarele de azi.
+- **Materialele pe front (OR-2)** raman: `frontMaterialId` al compartimentului → `frontMaterials[DOOR | DRAWER_FRONT]` al corpului → zona camerei → materialul fronturilor corpului. Exemplul „usa de sus PAL, sertarele de jos MDF” merge si prin `frontMaterials`, si pe compartiment. `fronts[]` (pe indice) nu se mai citeste la un corp cu zone: indicii s-ar muta la fiecare reordonare.
+- Usile glisante: deschiderea corpului `glisante` → cate o usa glisanta pe coloana, pe toata inaltimea (minim 2), ca `doorMode: 'SLIDING'` din configurator. Compartimentele `DOOR` din spatele lor se calculeaza ca `OPEN`.
+- Campurile vechi ale corpului (`usi`, `sertare`, `polite`, `bara`, `inaltimeUsi`, `usiStivuite`, `nisa`, `fronts`) **nu se citesc** la un corp cu zone; editorul le goleste cand porneste zonele, iar motorul spune intr-o avertizare ce a ignorat (date venite prin API sau import).
+- Zonele se aplica doar formei `standard`. Pe alt tip (colt, jolly, clapeta, front, panou, masa) se ignora, cu avertizare. Schimbarea tipului in editor pastreaza zonele doar intre tipuri standard.
+
+**Diferentele fata de configurator (mici, notate aici; nu schimba importul):**
+- `FLAP` (clapeta) si `SHOE_RACK` (raft de pantofi) exista doar in ofertare. In configurator, `TILT_OUT` e un tip vechi migrat la `DRAWERS` (`normalizePieceConfig`); importul il primeste deja migrat. `SHELVES` / `HANGING` ca tip (vechi) se citesc ca `OPEN` + fill, la fel ca in configurator.
+- Usa comuna (`joinAbove`) e doar pe aceeasi coloana; o usa peste doua coloane nu exista (ar sta peste despartitor).
+- Minimele de ofertare sunt cele ale motorului, nu ale configuratorului: sertarul 165 mm (100 tandembox) fata de 150 mm in configurator. Diferenta da avertizare, nu blocheaza.
+
+**Regulile de calcul ale zonelor** (motorul v2, `packages/pricing`):
+- Piesele noi:
+  - „Despărțitor vertical (median)” (inaltimea interioara × adancimea, ca medianul de azi);
+  - „Despărțitor orizontal” (latimea coloanei × adancimea);
+  - „Poliță” (latimea coloanei × adancime − 30, ca azi);
+  - „Poliță pantofi” (la fel);
+  - fronturile de usa / sertar / clapeta pe compartiment;
+  - cutiile de sertar ca azi (`cutieSertar`, pe latimea coloanei).
+- Feroneria si consumabilele vin din aceleasi retete, cu aceleasi evenimente:
+  - 4 puncte de imbinare pe fiecare despartitor (vertical sau orizontal, ca polita fixa a nisei de azi);
+  - `SHELF` pe polita (si pe cea de pantofi);
+  - `COMPARTMENT`/`RAIL` pe bara;
+  - `DRAWER` cu lungimea glisierei din adancime;
+  - `HINGE` dupa inaltimea fiecarei usi; `HANDLE` pe usa / sertar / clapeta;
+  - clapeta: 2 balamale si `CABINET`/`LIFT` (pistonul).
+  - Fara roluri noi in catalog: bara de haine din catalog include suportii (ca azi); polita de pantofi se calculeaza ca polita.
+- Manopera A, pe corp:
+  - fiecare despartitor vertical: `MEDIAN`;
+  - fiecare despartitor orizontal: `NICHE_FIXED_SHELF` (polita fixa);
+  - polita: `SHELF`; bara: `HANGING_RAIL`;
+  - usa / clapeta: `DOOR_HINGED`; sertarul: ca azi.
+- Manopera A, pe operatii:
+  - despartitoarele (ambele): `opMedianMin`;
+  - polite: `opPolitaMin`; usi si clapete: `opUsaMin`; bare: `opBaraMin`; sertare: ca azi.
+- Manopera B: automat, din costul fiecarei piese (procentele pe categorii, ca azi).
+- Cantul: muchia din fata a despartitoarelor si politelor (0,4); fronturile ca azi.
+- `layoutCorp` / `layoutCabinet` intorc si zonele (`zones`: coloanele si compartimentele in mm, cu continutul), iar piesele zonelor stau la locul lor in desen si in 3D.
+
+**Validarea** (o singura functie pura, `resolveCabinetZones`, folosita de motor, de desen si de editor):
+- **Limitele de numar** (zod in `@marketplace/shared` + motor, `PricingInputError CABINET_COUNT_TOO_LARGE`, ca `MAX_CABINET_COUNT`, acelasi cod): 10 coloane, 10 compartimente pe coloana, `count` pe tip (sertare 10, polite 20, bare 3, pantofi 10), cel mult 50 de usi / sertare / polite pe corp in total.
+- **Geometria** (avertizari, nu exceptii):
+  - suma latimilor si a inaltimilor blocate trebuie sa incapa, cu despartitoarele;
+  - o coloana are minim 150 mm liberi, un compartiment minim 100 mm.
+  - Daca nu incap, interiorul si fronturile nu intra in pret: avertizarea „Zonele corpului nu încap … — interiorul și fronturile NU au fost incluse în preț”. Carcasa ramane in pret.
+- **Pe compartiment** (avertizari):
+  - sertare sub minimul motorului → sertarele compartimentului nu intra in pret;
+  - bara: adancime sub 550 mm, sau sub 800 mm de inaltime pe bara (ca in configurator);
+  - polite mai late de 900 mm;
+  - usi mai late de 600 mm (ca azi);
+  - `joinAbove` fara usa deasupra → usa proprie.
+
+**2. Impactul**
+- Motorul: ramura noua in `calculeazaCorp` doar cand corpul are zone valide si forma `standard`; corpurile fara zone trec prin codul de azi, neschimbat. `layoutFromResult` aseaza piesele zonelor dupa geometria rezolvata.
+- Shared: schema zod `zones` pe corp (limitele); `MAX_*` egale cu cele din motor (test).
+- Backend: fara ruta noua; vederea corpului (`quoting-workspace.view.ts`) trece si zonele din layout; sabloanele curata `frontMaterialId` din zone (un sablon nu poarta materiale).
+- Frontend: fila „Zone” in panoul corpului (editorul), rezumatul zonelor in lista, seria / sablonul / estimarea pe metru pastreaza zonele, vederea din browser trece zonele.
+- DB: fara migrare (ciorna e JSON). Realtime, securitate, audit: nimic nou (limitele de numar protejeaza calculul pe server).
+
+**3. Fisierele**
+- `packages/pricing/src/v2/zones.ts` (modelul, rezolvarea, validarea), `engine.js` (ramura zonelor), `layout.ts`, `index.ts`; testele `v2-zones*.test.ts`.
+- `packages/shared/src/quoting.schemas.ts` (+ test).
+- `apps/backend/src/modules/quoting/quoting-workspace.view.ts`, `quoting-templates.clean.ts` (+ teste).
+- Frontend: `quoting/_components/zone-editor.tsx` (nou), `side-panel.tsx`, `cabinet-list.tsx`, `lib/quoting/zones.ts` (presetari, rezumat, editari), `workspace-model.ts`, `series-templates.ts`, `price-local.ts`, `types.ts`, `messages/ro.json` + `en.json`.
+
+**4–7. Codul, Prisma, DTO-uri, componente:** in commit; Prisma neschimbat.
+
+**8. Planul de test manual**
+1. Proiect nou, corp „Dulap” 1800 × 2400 × 600, fila „Zone”, presetarea „Dulap 3 coloane: haine · polițe · sertare”: desenul arata 3 coloane; lista arata „3 coloane: haine · polițe · 4 sertare”; pretul include 2 despartitoare verticale, bara, politele, 4 sertare cu glisiere si usile.
+2. Trag de separatorul dintre coloane (mouse si sageti): latimea se schimba, pretul se recalculeaza; scriu 700 in latimea coloanei: se blocheaza.
+3. Pun 7 sertare intr-un compartiment de 600 mm: avertizarea spune ca sertarele nu intra in pret.
+4. Usa de sus PAL, sertarele de jos MDF (materialul pe compartiment): „Ce intră” arata fronturile pe doua materiale.
+5. „Fără zone”: corpul revine la campurile de azi, cu pretul de azi.
+6. La 1366 × 650, dulapul cu 3 coloane se editeaza fara derulare in panou; tot editorul merge doar cu tastatura.
+7. Ca angajat obisnuit (costurile oprite): editorul merge, pretul vine de pe server; nu apar lei de manopera.
+
+**9. Checklistul de acceptare**
+- [x] dulapul cu coloane diferite = un corp, cu piese, feronerie si manopera corecte (3–5 exemple de test, fara date reale)
+- [x] corpurile fara zone: aceleasi preturi (paritate + aur neschimbate); o zona egala cu forma de azi = acelasi pret
+- [x] validarea: sume, minime, limite → avertizari clare
+- [x] editorul: impartire, continut, tras de separatoare, cote, presetari, tastatura, RO + EN, fara derulare la 1366 × 650
+- [x] lista, sabloanele si seria pastreaza zonele (estimarea pe metru nu are zone: vezi „Unde s-a ajuns”)
+- [x] suita completa; revizia fara nimic mediu sau grav
+
+**10. DECIZIE NECESARA** (mici, neblocante)
+- Suportii barei de haine ca articol separat in catalog (azi bara din catalog e „cu suporti”). Propunere: raman in bara; un rol nou (`HANGING_RAIL_SUPPORT`) doar daca PO il cere.
+- Raftul de pantofi ca accesoriu cumparat (gratar metalic) in loc de polite din placa. Propunere: polite din placa acum; un rol nou mai tarziu, la cerere.
+
+**Unde s-a ajuns (2026-12-13)**
+- Motorul: ramura zonelor in `calculeazaCorp`, cu 5 exemple de test scrise de mana (dulap 3 coloane, comoda 2 × 4 sertare, biblioteca cu usa comuna, pantofar cu clapeta si material pe compartiment, dulap glisant) si paritatea pe 6 corpuri × 5 variante (v1 / v2, pe corp / pe operatii, A / B): o zona egala cu forma de azi da acelasi pret, la ban. Paritatea si testele de aur vechi neschimbate.
+- Abateri mici fata de text, toate aliniate cu configuratorul sau cu codul existent:
+  - limitele de numar folosesc codul existent `CABINET_COUNT_TOO_LARGE` (nu un cod nou), deci fara chei noi in `ERROR_CODES` si in `apiErrors`;
+  - textele editorului stau sub `Quoting.cabinetZones` (`Quoting.zones` exista deja pentru grupele listei);
+  - „Fără zone” readuce bucatile implicite ale tipului (ca un corp nou), nu campurile de dinainte de pornirea zonelor (acelea se golesc la pornire, ca pretul sa vina doar din zone);
+  - estimarea pe metru (2a) compune corpuri tipice fara zone, deci nu are zone de pastrat; seria din corpul deschis (acelasi tip) si sabloanele le pastreaza.
+- Verificat in browser (Chrome headless pe GTX 1070, 1366 × 650, baza locala cu catalogul sintetic anonimizat): dulap 1800 × 2400 × 600, presetarea „Dulap 3 coloane”, tastatura si tragerea separatorului; nicio derulare in panou pe fila „Zone” (proprietar si angajat); proprietarul (calcul in browser) si angajatul obisnuit fara costuri (calcul pe server) vad acelasi pret; angajatul vede orele fara lei; lista si panoul in RO si EN.
+
+- Revizia independenta (Workflow: 4 zone + un sceptic pe fiecare problema, apoi cinci revizii restranse ale reparatiilor): 16 probleme medii confirmate si reparate, fiecare cu test (glisierele pe tipurile fara sertare cand zonele au sertare, usa / clapeta fara fronturi sau in spatele glisantelor cu avertizare, minimul 1 la bara si pantofi in motor, schema si editor, limita de 50 respectata de editor, „Fără zone” si schimbarea tipului si seria cu optiunile golite / refacute, pornirea din corpul de azi cu aceleasi usi, sertare, polite si bare ca motorul, cu un test pe toate tipurile standard la 4 latimi, in afara abaterilor stiute din `docs/19`, si un test ca zonele de pornire se rezolva mereu, si cu campurile schimbate de om; glisantele cu o coloana pe usa; usile doar jos si cu sertare). Verificarea in browser de mai sus a fost facuta inainte de aceste reparatii; schimbarile de dupa (campurile de cota ale ultimului compartiment, tipurile oferite, butoanele de impartire) sunt acoperite de teste, nu si in browser. Cele mici ramase in `docs/19` „Probleme cunoscute dupa OR-Z”.
+
+**11. `CHANGELOG.md`:** scris la inchidere.
+
+---
+
 ## Sprint OR-5a — piesele 3D ale clientului in oferta firmei, dintr-un clic (import determinist, fara AI)
 
 Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara AI (livrabilele 3-5, partea `config3d` si Studio 3D).

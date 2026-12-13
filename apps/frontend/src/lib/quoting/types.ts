@@ -119,6 +119,19 @@ export interface WorkspaceCabinetLayout {
   depth: number;
   approximate: boolean;
   panels: WorkspacePanel[];
+  // OR-Z: zonele care au intrat in pret (interiorul liber, coordonatele desenului); null = corp fara zone
+  zones?: WorkspaceZones | null;
+}
+
+export interface WorkspaceZoneCell {
+  y0: number;
+  y1: number;
+  type: string;
+  fill: string | null;
+  count: number;
+}
+export interface WorkspaceZones {
+  columns: { x0: number; x1: number; cells: WorkspaceZoneCell[] }[];
 }
 
 export interface WorkspaceCabinetView {

@@ -23,6 +23,7 @@ import {
   type DraftCabinet,
 } from '@/lib/quoting/workspace-model';
 import { affectsPrice, sortWarnings } from '@/lib/quoting/warnings';
+import { zonesAllowed, zonesOf, zonesSummary } from '@/lib/quoting/zones';
 import { cn } from '@/lib/utils';
 import { useQuotingWorkspace } from '@/stores/quoting-workspace-store';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
@@ -108,6 +109,7 @@ export function CabinetList({
   notices?: ReactNode;
 }) {
   const t = useTranslations('Quoting');
+  const tz = useTranslations('Quoting.cabinetZones');
   const f = useQuotingFormat();
   const name = useCatalogName(catalog);
   const groupBy = useQuotingWorkspace((s) => s.groupBy);
@@ -291,6 +293,9 @@ export function CabinetList({
               const hw = mainHardware(v);
               const qty = c.cantitate ?? 1;
               const label = rowName(c);
+              // OR-Z: zonele pe scurt („3 coloane: haine · polițe · 4 sertare”)
+              // doar unde motorul citeste zonele (carcasa standard); pe celelalte tipuri le ignora
+              const zonesText = zonesAllowed(c.tip) ? zonesSummary(zonesOf(c), (k, v) => tz(k, v)) : null;
               // etapa 2a (list-row-first-warning-unsorted): aceeasi ordine ca in panou — cele care schimba pretul primele
               const warnings = sortWarnings(v?.warnings ?? []);
               const firstChangesPrice = warnings.length > 0 && affectsPrice(warnings[0]);
@@ -334,6 +339,14 @@ export function CabinetList({
                     </div>
                     <div className="flex min-w-0 items-center gap-1 truncate text-meta text-muted-foreground">
                       <span className="font-mono">{f.dims(c.latime, c.inaltime, c.adancime)}</span>
+                      {zonesText && (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span className="truncate" data-testid="row-zones" title={zonesText}>
+                            {zonesText}
+                          </span>
+                        </>
+                      )}
                       <span aria-hidden>·</span>
                       <span className="truncate" data-testid="row-carcass">
                         {t('list.carcass')}: {name(carcass.id, carcass.name) ?? t('panel.projectDefault')}

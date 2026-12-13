@@ -1,5 +1,31 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-Z: corpurile cu zone (compartimente diferite in acelasi corp) — 2026-12-13
+- **Obiectiv**: D-OR-31 / D-OR-22 — un dulap cu coloane diferite se oferteaza ca un singur corp, cu piesele, feroneria si manopera lui; sectiunea noua OR-Z din `docs/20`.
+- **Pe scurt, pentru un om netehnic**:
+  - In panoul corpului apare fila „Zone” (doar la corpurile cu carcasa obisnuita). Corpul se imparte in coloane si fiecare coloana in compartimente; fiecare compartiment are fata lui (deschis, usa, sertare, clapeta) si interiorul lui (gol, polite, bara de haine, pantofi), cu numarul de polite / sertare / bare.
+  - Separatoarele se trag cu mouse-ul sau se muta cu sagetile (10 mm, cu Shift 50 mm); latimea coloanei si inaltimea compartimentului se pot scrie; presetari gata facute („Dulap 3 coloane: haine · polițe · sertare”, „Comodă 4 sertare” etc.). Totul merge si doar cu tastatura, in romana si engleza.
+  - Fiecare compartiment poate avea materialul lui de front (de exemplu usa sus PAL, sertarele jos MDF).
+  - Lista corpurilor arata zonele pe scurt: „3 coloane: haine · polițe · polițe + 4 sertare”.
+  - Corpurile fara zone au exact preturile de dinainte. Ce nu incape (coloane prea inguste, sertare prea joase) apare ca avertizare care spune ce NU a intrat in pret.
+  - Seria din corpul deschis si sabloanele pastreaza zonele.
+- **Decizii**: niciuna noua in `docs/07`. DECIZIE NECESARA mici (neblocante, in `docs/20` OR-Z §10): suportii barei ca articol separat; raftul de pantofi cumparat in loc de polite din placa.
+- **Module / tabele**: nicio migratie (zonele stau in ciorna JSON).
+  - `packages/pricing`: `v2/zones.ts` (modelul, `resolveCabinetZones`, limitele), ramura `cuZone` in `engine.js` (despartitoare verticale si orizontale, polite, bare, sertare cu glisiere / cutii, usi cu balamale sau glisante, clapeta cu piston, cant, confirmat, ore A si operatii B), `layout.ts` (zonele si piesele la locul lor), `index.ts`.
+  - `packages/shared`: schema zod `zones` (stricta, limite egale cu motorul).
+  - backend: vederea corpului trece zonele (fara costuri); sabloanele curata materialele din zone.
+  - frontend: `zone-editor.tsx`, `lib/quoting/zones.ts`, panoul, lista, seria / sabloanele, textele RO + EN.
+- **Preturile motorului**: neschimbate pentru corpurile fara zone (paritatea si testele de aur neatinse). Doua texte de avertizare noi ale zonelor reformulate in timpul sprintului (nu existau inainte).
+- **Teste**: pricing 232 (17 fisiere; 54 in `v2-zones.test.ts`: 5 exemple scrise de mana, paritatea pe 6 corpuri × 5 variante, layoutul, avertizarile), shared 1.028, frontend 2.236 (210 fisiere; editorul de zone 10, zonele 31), backend unit 2.166 (233 sarite fara baza), integrare 230 (+ 2 sarite, pe un singur worker), tsc (pricing, backend, frontend) si eslint pe fisierele schimbate curate, `prisma migrate diff` fara diferente. Browser (Chrome headless pe GTX 1070, 1366 × 650, baza locala cu catalogul sintetic anonimizat): presetarea „Dulap 3 coloane”, tastatura, tragerea separatorului, nicio derulare in panou; proprietarul (calcul in browser) si angajatul obisnuit fara costuri (calcul pe server) vad acelasi pret, angajatul fara lei la manopera; RO si EN. Facuta inainte de reparatiile reviziei; acelea sunt acoperite de teste.
+- **Revizia independenta** (Workflow: motor, shared + backend, interfata, logica interfetei, cu un sceptic pe fiecare problema; apoi cinci revizii restranse ale reparatiilor): 16 probleme medii confirmate, toate reparate, fiecare cu un test care pica pe varianta veche:
+  - motorul: glisierele alese conteaza la un corp cu zone cu sertare chiar daca tipul nu are optiunea (dulap de hol, biblioteca); usa / clapeta pe un tip fara fronturi si clapeta in spatele usilor glisante dau avertizare (nu mai dispar pe tacute); bara si raftul de pantofi au minim 1 (motor, schema si editor la fel);
+  - editorul: nu mai trece de 50 de usi / sertare / polite pe corp; glisierele apar in panou cand zonele au sertare; fetele oferite dupa deschiderea corpului; lista nu arata zone pe tipurile la care motorul le ignora;
+  - pornirea zonelor „din corpul de azi” pastreaza usile, sertarele, politele si barele (test pe toate tipurile cu carcasa standard, la 4 latimi; abaterile stiute — coloanele cu nisa, comoda TV de 2400 mm — in `docs/19`); zonele de pornire se rezolva mereu (si cu sertare, polite, usi, bara sau inaltimea usilor schimbate), glisantele au o coloana pe usa si usile pe toata inaltimea, usile doar jos merg si cu sertare, iar inaltimea lor nu se micsoreaza cand sus nu incape;
+  - „Fără zone”, schimbarea tipului si seria refac / golesc optiunile nisa si usile suprapuse si bucatile tipului.
+  - Reparate si 5 mici (fronturile pe bucati golite la pornire, selectia, tragerea anulata la pierderea mouse-ului si cu Escape, cota ultimului compartiment, niciodata toate cotele blocate). Cele mici ramase (9) in `docs/19` „Probleme cunoscute dupa OR-Z”.
+- **Abateri voite** (in `docs/20` OR-Z): limitele folosesc codul existent `CABINET_COUNT_TOO_LARGE`; textele sub `Quoting.cabinetZones`; „Fără zone” readuce bucatile implicite ale tipului; estimarea pe metru nu are zone.
+- **Ramane**: cele 9 mici din `docs/19`; cele doua DECIZII NECESARE mici din `docs/20` OR-Z §10.
+
 ## Ofertare Rapida v3 — Sprint PL-1: planurile Silver / Gold / Platinum, cheile de plan, limitele AI din Admin — 2026-12-13
 - **Obiectiv**: grila D-OR-30 (cu D-OR-8 punctele 1–3), „Disponibil cu {plan}” (D-OR-24) si trecerea Gold / Platinum → Silver in doar citire (D-OR-16, D-OR-27). Sectiunea noua PL-1 din `docs/20`.
 - **Pe scurt, pentru un om netehnic**:

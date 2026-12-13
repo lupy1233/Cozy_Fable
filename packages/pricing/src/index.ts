@@ -15,6 +15,7 @@ import { installConflict, type InstallConfig, type Team } from './v2/labour';
 import { layoutFromResult, type CabinetLayout, type EngineCabinetResult } from './v2/layout';
 import { composePerMeter, perMeterEstimateFromTotals, perMeterOffer, type EstimatePerMeterV2Result, type PerMeterEngineTotals } from './v2/per-meter';
 import type { PricingRules, ResolvedCatalog } from './v2/types';
+import type { CabinetZones } from './v2/zones';
 import { PricingInputError } from './errors';
 
 /* ---------- tipuri ---------- */
@@ -69,6 +70,8 @@ export interface Cabinet {
   palId?: string;
   palFrontId?: string;
   blatId?: string;
+  /** OR-Z (D-OR-31): coloanele si compartimentele corpului (doar la forma standard); lipsa = corpul de azi */
+  zones?: CabinetZones;
   [key: string]: unknown;
 }
 
@@ -200,6 +203,14 @@ export type { PricingRules, ResolvedCatalog } from './v2/types';
 export type { CabinetLayout, PanelLayout, Panel3dLike, LayoutRole } from './v2/layout';
 export type { InstallConfig, InstallMethod, LabourBCategory, LabourBRules, Team } from './v2/labour';
 export { layoutFromResult, toPanel3d, faceArea } from './v2/layout';
+export type { LayoutZones, LayoutZoneColumn, LayoutZoneCell } from './v2/layout';
+/* OR-Z: zonele corpului (modelul, citirea, geometria, limitele) — aceeasi functie pentru motor, desen si editor */
+export {
+  ZONE_TYPES, ZONE_FILLS, MAX_ZONE_COLUMNS, MAX_ZONE_CELLS, MAX_ZONE_DRAWERS, MAX_ZONE_SHELVES, MAX_ZONE_RAILS, MAX_ZONE_SHOE_SHELVES,
+  MAX_ZONE_TOTAL, ZONE_COLUMN_MIN_MM, ZONE_CELL_MIN_MM, ZONE_HANGING_MIN_DEPTH_MM, ZONE_HANGING_MIN_HEIGHT_MM, ZONE_SINGLE_LEAF_MAX_MM,
+  readZones, checkZoneLimits, resolveCabinetZones, zoneCount, zoneCountMax, zoneCountMin, zonesTotal, doorLeavesFor
+} from './v2/zones';
+export type { ZoneType, ZoneFill, ZoneCell, ZoneColumn, CabinetZones, ResolvedZones, ResolvedZoneColumn, ResolvedZoneCell } from './v2/zones';
 export { LABOUR_B_CATEGORIES, ACTIVITIES, labourB, compareAB, teamCapacity } from './v2/labour';
 export { PLATFORM_ROLES, RECIPES_V1, RECIPES_V2_ADDITIONS, HOUR_INCREMENTS_V1, DEFAULT_LABOUR_B_PERCENT, NEW_FIRM_DEFAULTS, newFirmRules, rulesFromLegacySettings } from './v2/catalog-v1';
 

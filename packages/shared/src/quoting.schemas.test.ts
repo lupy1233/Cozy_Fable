@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema, uniqueCabinetIds, cutAtCharBoundary, MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from './quoting.schemas';
+import { MAX_CABINET_COUNT, MAX_ZONE_CELLS, MAX_ZONE_COLUMNS, MAX_ZONE_COUNTS, MAX_ZONE_TOTAL, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema, uniqueCabinetIds, cutAtCharBoundary, MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from './quoting.schemas';
 
 // OR-3, reparatiile dupa review: schema-1 (data verificarii pretului) si schema-2 (limitele regulilor)
 describe('quoting.schemas', () => {
@@ -148,5 +148,44 @@ describe('runda 1 2a: taierea textelor si limitele ciornei', () => {
     expect(quotingDraftSchema.safeParse({ ...base, camere: Array.from({ length: MAX_DRAFT_ROOMS }, (_, i) => room(i)) }).success).toBe(true);
     expect(quotingDraftSchema.safeParse({ ...base, camere: Array.from({ length: MAX_DRAFT_ROOMS + 1 }, (_, i) => room(i)) }).success).toBe(false);
     expect(MAX_DRAFT_CABINETS).toBe(1_000);
+  });
+});
+
+describe('OR-Z: zonele corpului in ciorna (D-OR-31)', () => {
+  const ciorna = (zones: unknown) => ({ camere: [], corpuri: [{ id: 'K1', tip: 'dulap', latime: 1800, inaltime: 2400, adancime: 600, zones }], extra: [], ajustari: {} });
+  const ok = (zones: unknown) => quotingDraftSchema.safeParse(ciorna(zones)).success;
+  const col = (...cells: unknown[]) => ({ cells });
+
+  it('dulapul cu 3 coloane trece; cotele sunt optionale', () => {
+    expect(ok({ columns: [col({ type: 'DOOR', fill: 'HANGING' }), { widthMm: 600, ...col({ type: 'DOOR', fill: 'SHELVES', count: 5 }) }, col({ type: 'DOOR', fill: 'SHELVES', count: 2, doorLeaves: 1 }, { type: 'DRAWERS', count: 4, heightMm: 720, frontMaterialId: 'mdf_1' })] })).toBe(true);
+    expect(ok({ columns: [col({ type: 'FLAP' }, { type: 'DOOR', joinAbove: true, fill: 'SHOE_RACK', count: 3 })] })).toBe(true);
+  });
+
+  it('limitele: coloane, compartimente, numar pe tip, total pe corp', () => {
+    expect([MAX_ZONE_COLUMNS, MAX_ZONE_CELLS, MAX_ZONE_TOTAL]).toEqual([10, 10, 50]);
+    expect(MAX_ZONE_COUNTS).toEqual({ DRAWERS: 10, SHELVES: 20, HANGING: 3, SHOE_RACK: 10 });
+    expect(ok({ columns: Array.from({ length: 10 }, () => col({ type: 'OPEN' })) })).toBe(true);
+    expect(ok({ columns: Array.from({ length: 11 }, () => col({ type: 'OPEN' })) })).toBe(false);
+    expect(ok({ columns: [col(...Array.from({ length: 11 }, () => ({ type: 'OPEN' })))] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'DRAWERS', count: 10 })] })).toBe(true);
+    expect(ok({ columns: [col({ type: 'DRAWERS', count: 11 })] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'OPEN', fill: 'HANGING', count: 4 })] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'OPEN', fill: 'SHELVES', count: 21 })] })).toBe(false);
+    // minimul: sertarele, bara si raftul de pantofi au cel putin unul (ca motorul); politele pot fi 0
+    expect(ok({ columns: [col({ type: 'OPEN', fill: 'SHELVES', count: 0 })] })).toBe(true);
+    expect(ok({ columns: [col({ type: 'OPEN', fill: 'HANGING', count: 0 })] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'DOOR', fill: 'SHOE_RACK', count: 0 })] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'DRAWERS', count: 0 })] })).toBe(false);
+    // 6 coloane × 9 polite = 54 > 50
+    expect(ok({ columns: Array.from({ length: 6 }, () => col({ type: 'OPEN', fill: 'SHELVES', count: 9 })) })).toBe(false);
+  });
+
+  it('forme gresite: tip necunoscut, camp in plus, coloana fara compartimente, foi 3', () => {
+    expect(ok({ columns: [col({ type: 'SHELVES' })] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'OPEN', extra: 1 })] })).toBe(false);
+    expect(ok({ columns: [{ cells: [] }] })).toBe(false);
+    expect(ok({ columns: [] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'DOOR', doorLeaves: 3 })] })).toBe(false);
+    expect(ok({ columns: [col({ type: 'OPEN', heightMm: -5 })] })).toBe(false);
   });
 });

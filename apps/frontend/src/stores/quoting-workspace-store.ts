@@ -3,7 +3,7 @@ import { create } from 'zustand';
 // OR-4 — starea de interfata a spatiului de lucru (doar in memorie, fara date din API si fara preturi):
 // corpurile selectate (editare in bloc), corpul deschis in panou, gruparea listei, fila panoului si modul de prezentare.
 export type GroupBy = 'zone' | 'front';
-export type PanelTab = 'main' | 'position' | 'advanced';
+export type PanelTab = 'main' | 'position' | 'advanced' | 'zones';
 
 interface QuotingWorkspaceState {
   projectId: string | null;

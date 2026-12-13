@@ -9,7 +9,7 @@ type AnyRec = Record<string, unknown>;
 
 // campurile corpului pe care le citeste aplicarea; orice altceva (palId, palFrontId, blatId, frontMaterials, cameraId,
 // zoneMaterials, roleOverrides, campuri scrise prin API) ramane pe dinafara
-const CABINET_KEYS = ['id', 'tip', 'nume', 'latime', 'inaltime', 'adancime', 'latime2', 'cantitate', 'usi', 'sertare', 'polite', 'bara', 'inaltimeUsi', 'optiuni', 'fronts'] as const;
+const CABINET_KEYS = ['id', 'tip', 'nume', 'latime', 'inaltime', 'adancime', 'latime2', 'cantitate', 'usi', 'sertare', 'polite', 'bara', 'inaltimeUsi', 'optiuni', 'fronts', 'zones'] as const;
 // optiunile camerei pe care le citeste aplicarea (ROOM_BOOL_OPTIONS + ROOM_MEMBER_LISTS din series-templates.ts)
 export const TEMPLATE_ROOM_BOOL_OPTIONS = ['cornisa', 'bandouLed', 'blatPlacaIntreaga'] as const;
 export const TEMPLATE_ROOM_MEMBER_LISTS = ['cornisaMembri', 'ledMembri'] as const;
@@ -24,6 +24,15 @@ export function cleanTemplateCabinet(raw: AnyRec): AnyRec {
     // fronturile pe bucati (inaltimile sertarelor) raman; materialul lor nu (e al proiectului)
     out.fronts = out.fronts.filter(isObj).map(({ materialId: _m, ...rest }) => rest);
   } else delete out.fronts;
+  // OR-Z: zonele raman (forma corpului); materialul fronturilor pe compartiment nu (e al proiectului)
+  if (isObj(out.zones) && Array.isArray(out.zones.columns)) {
+    out.zones = {
+      ...out.zones,
+      columns: out.zones.columns.map((c) =>
+        isObj(c) && Array.isArray(c.cells) ? { ...c, cells: c.cells.map((z) => (isObj(z) ? (({ frontMaterialId: _f, ...rest }) => rest)(z) : z)) } : c,
+      ),
+    };
+  } else delete out.zones;
   return out;
 }
 

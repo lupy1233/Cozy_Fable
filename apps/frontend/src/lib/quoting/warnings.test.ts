@@ -301,6 +301,19 @@ describe('toate sabloanele motorului (R9)', () => {
     'Articolul „Bandou" e inactiv în catalog — NU a fost inclus.',
     'Elementele camerei folosesc articole în EUR, dar cursul EUR lipsește sau e invalid — s-au calculat cu 0 lei.',
     '… și încă 1 articol din rețetele camerei lipsește sau e inactiv (peste primele 20) — NU au fost incluse.',
+    // OR-Z: zonele corpului
+    'Zonele se aplică doar corpurilor cu carcasă standard (tipul „Corp colț" nu are) — zonele NU au fost incluse în preț.',
+    'Corpul are zone (ușile, sertarele și polițele se iau din ele) — ignorate: uși, polițe.',
+    'Zonele corpului nu încap (coloana 1 are 100 mm (minim 150 mm)) — interiorul și fronturile NU au fost incluse în preț.',
+    'Zonele corpului nu încap (coloana 1 are 100 mm (minim 150 mm); coloana 2 are 90 mm (minim 150 mm); coloana 3 are 80 mm (minim 150 mm); …) — interiorul și fronturile NU au fost incluse în preț.',
+    'Clapeta din coloana 1, compartimentul 1 are doar 120 mm — clapeta NU a fost inclusă în preț.',
+    'Tipul „Modul deschis cu polițe" nu are fronturi — ușa din coloana 1, compartimentul 2 NU a fost inclusă în preț.',
+    'Tipul „Modul deschis cu polițe" nu are fronturi — clapeta din coloana 1, compartimentul 1 NU a fost inclusă în preț.',
+    'Clapeta din coloana 1, compartimentul 1 stă în spatele ușilor glisante — clapeta NU a fost inclusă în preț.',
+    'Sertare prea joase (90 mm fiecare, minim 165 mm pentru cutie PAL de 150 mm; coloana 1, compartimentul 2) — sertarele NU au fost incluse în preț.',
+    'Sertare prea joase (90 mm fiecare, minim 100 mm pentru tandembox; coloana 1, compartimentul 2) — sertarele NU au fost incluse în preț.',
+    'Ușa din coloana 1, compartimentul 1 are doar 120 mm (minim 150) — ușa NU a fost inclusă în preț.',
+    'Coloana 2 e prea îngustă pentru 2 uși — ușile NU au fost incluse în preț.',
   ];
   const advice = [
     '6 uși pe 4 compartimente — ușile batante nu se aliniază cu despărțitoarele; folosiți un multiplu de 4.',
@@ -345,6 +358,15 @@ describe('toate sabloanele motorului (R9)', () => {
     'Bandoul LED e bifat, dar camera nu are corpuri superioare (suspendate de bucătărie).',
     '… și încă 1 avertizare nu este afișată.',
     '… și încă 1 avertizare de la rețete (peste primele 20) nu este afișată.',
+    // OR-Z: zonele corpului (sfaturi; pretul ramane calculat)
+    'Polițe late de 950 mm (coloana 1, compartimentul 1) — peste 900 mm se încovoaie; împărțiți coloana sau adăugați rigidizare.',
+    '8 polițe în 700 mm (coloana 1, compartimentul 1) — rămân mai puțin de 100 mm între ele.',
+    'Bară de haine într-un corp adânc de 450 mm (coloana 1, compartimentul 1) — umerașele cer minim 550 mm.',
+    '2 bare de haine în 1200 mm (coloana 1, compartimentul 1) — e nevoie de minim 1600 mm.',
+    'Bara de haine în 600 mm (coloana 1, compartimentul 1) — e nevoie de minim 800 mm.',
+    'Ușa comună (coloana 1, compartimentul 2) nu are ușă deasupra — s-a pus ușă proprie.',
+    'Clapetă mai înaltă de 500 mm (coloana 1, compartimentul 1) — folosiți pistoane mai puternice sau sistem cu braț.',
+    'Sertare foarte înalte (480 mm; coloana 1, compartimentul 1) — verificați dacă nu lipsesc polițe sau uși.',
   ];
   it.each(price)('schimba pretul: %s', (w) => expect(affectsPrice(w)).toBe(true));
   it.each(advice)('sfat, nu schimba pretul: %s', (w) => expect(affectsPrice(w)).toBe(false));

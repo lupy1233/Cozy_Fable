@@ -50,6 +50,19 @@ export interface WorkspaceCabinetLayout {
   depth: number;
   approximate: boolean;
   panels: WorkspacePanel[];
+  // OR-Z: zonele corpului care au intrat in pret (interiorul liber, coordonatele desenului); null = corp fara zone
+  zones: WorkspaceZones | null;
+}
+
+export interface WorkspaceZoneCell {
+  y0: number;
+  y1: number;
+  type: string;
+  fill: string | null;
+  count: number;
+}
+export interface WorkspaceZones {
+  columns: { x0: number; x1: number; cells: WorkspaceZoneCell[] }[];
 }
 
 export interface WorkspaceMaterial {
@@ -191,6 +204,15 @@ export function workspaceLayout(l: CabinetLayout | null, carcassHeight?: number)
       normal: String(p.normal),
       hinge: str(p.hinge),
     })),
+    zones: l.zones
+      ? {
+          columns: l.zones.columns.map((c) => ({
+            x0: num(c.x0),
+            x1: num(c.x1),
+            cells: c.cells.map((z) => ({ y0: num(z.y0), y1: num(z.y1), type: String(z.type), fill: str(z.fill), count: num(z.count) })),
+          })),
+        }
+      : null,
   };
 }
 

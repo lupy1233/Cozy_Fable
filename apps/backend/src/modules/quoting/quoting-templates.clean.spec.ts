@@ -13,6 +13,15 @@ describe('OR-4 2c — curatarea sablonului la salvare', () => {
     expect(out).toEqual({ id: 'k1', tip: 'buc_jos', nume: 'Jos', latime: 600, inaltime: 720, adancime: 560, cantitate: 2, usi: 2, optiuni: { deschidere: 'push' }, fronts: [{ h: 200 }, { h: 300 }] });
   });
 
+  it('OR-Z: zonele raman pe corp, fara materialul fronturilor pe compartiment', () => {
+    const out = cleanTemplateCabinet({
+      id: 'k1', tip: 'dulap', latime: 1800, inaltime: 2400, adancime: 600,
+      zones: { columns: [{ widthMm: 600, cells: [{ type: 'DOOR', fill: 'HANGING', frontMaterialId: 'm1' }] }, { cells: [{ type: 'DRAWERS', count: 4, frontMaterialId: 'm2' }] }] },
+    });
+    expect(out.zones).toEqual({ columns: [{ widthMm: 600, cells: [{ type: 'DOOR', fill: 'HANGING' }] }, { cells: [{ type: 'DRAWERS', count: 4 }] }] });
+    expect(cleanTemplateCabinet({ id: 'k2', tip: 'dulap', zones: 'gunoi' })).not.toHaveProperty('zones');
+  });
+
   it('optiunile camerei: doar comutatoarele cunoscute si listele taiate la corpurile sablonului; semnul de origine iese', () => {
     const out = cleanTemplateRoomOptions(
       { cornisa: true, bandouLed: 'da', blatPlacaIntreaga: false, cornisaMembri: ['k1', 'alt', 'k1', 3], ledMembri: ['k2'], origine: { sursa: 'sablon' }, zoneMaterials: {} },

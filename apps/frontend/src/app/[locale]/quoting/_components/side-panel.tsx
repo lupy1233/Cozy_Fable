@@ -25,6 +25,7 @@ import {
   type CabinetPatch,
   type DraftCabinet,
 } from '@/lib/quoting/workspace-model';
+import { zonesAllowed, zonesOf, type ZoneSel } from '@/lib/quoting/zones';
 import { useQuotingWorkspace, type PanelTab } from '@/stores/quoting-workspace-store';
 import { CheckField, CompactFields, FieldBox, MM_MAX, MM_MIN, NumField, STALE_VALUE, SelectField } from './fields';
 import { useQuotingFormat } from './format';
@@ -32,6 +33,7 @@ import { FrontDrawing } from './front-drawing';
 import { MaterialOptions, useCatalogName } from './material-options';
 import { MaterialTag } from './material-tag';
 import { useCabinetTypeName, useRoomName } from './type-names';
+import { ZoneCanvas, ZoneControls } from './zone-editor';
 
 // OR-4 — panoul lateral al corpului deschis (docs/20 OR-4, livrabilul 2): desenul frontului, campurile in ordinea de
 // lucru, filele „Pozitie” si „Avansat”. Pretul, orele, avertizarile si „ce intra” stau FIXE sub zona care se deruleaza
@@ -154,6 +156,8 @@ export function SidePanel({
   const setTab = useQuotingWorkspace((s) => s.setPanelTab);
   // lista intreaga a avertizarilor (panoul se remonteaza pe fiecare corp: se inchide la schimbarea corpului)
   const [warningsOpen, setWarningsOpen] = useState(false);
+  // OR-Z: compartimentul ales in editorul de zone (panoul se remonteaza pe fiecare corp: porneste de la primul)
+  const [zoneSel, setZoneSel] = useState<ZoneSel>({ col: 0, cell: 0 });
   // etapa 2a, punctul 1 (local-path-drawing-flicker-on-count-option-edit): pe calea locala desenul exact ramane cat
   // asteptarea e scurta; daca pretul nu vine in DRAWING_WAIT_MS (calcul lent sau esuat), desenul urmeaza regula R3-7
   const ownWait = useDelayedFlag(!pricingCurrent, localPricing ? DRAWING_WAIT_MS : 0);
@@ -192,8 +196,14 @@ export function SidePanel({
   const qty = cabinet.cantitate ?? 1;
   const mm = (label: string) => t('units.withMm', { label });
   const colorOf = (id: string) => catalog.get(id)?.colorHex ?? null;
-  const advanced = allowed.filter((k) => !MAIN_OPTIONS.includes(k) && !(POSITION_OPTIONS as readonly string[]).includes(k));
-  const showCount = (k: 'usi' | 'sertare' | 'polite') => def.campuri.includes(k);
+  // OR-Z: zonele doar pe carcasa standard; cu zone, usile / sertarele / politele / bara vin din zone (campurile se ascund)
+  const canZones = zonesAllowed(cabinet.tip);
+  const zones = canZones ? zonesOf(cabinet) : null;
+  const curTab: PanelTab = tab === 'zones' && !canZones ? 'main' : tab;
+  const zoneDrawers = !!zones?.columns.some((c) => c.cells.some((z) => z.type === 'DRAWERS'));
+  const carcassThickness = (carcass.id ? catalog.get(carcass.id)?.thicknessMm : null) ?? null;
+  const ZONE_HIDDEN = new Set(['usiStivuite', 'nisa']);
+  const showCount = (k: 'usi' | 'sertare' | 'polite') => def.campuri.includes(k) && !zones;
   const optionLabel = (k: string) => (t.has(`options.${k}`) ? t(`options.${k}`) : k);
   const valueLabel = (k: string, v: string) => (t.has(`optionValues.${k}.${v || 'none'}`) ? t(`optionValues.${k}.${v || 'none'}`) : v);
 
@@ -223,7 +233,9 @@ export function SidePanel({
     { value: 'main', label: t('panel.tabMain') },
     { value: 'position', label: t('panel.tabPosition') },
     { value: 'advanced', label: t('panel.tabAdvanced') },
+    ...(canZones ? [{ value: 'zones' as const, label: t('panel.tabZones') }] : []),
   ];
+  const advanced = allowed.filter((k) => !MAIN_OPTIONS.includes(k) && !(POSITION_OPTIONS as readonly string[]).includes(k) && !(zones && ZONE_HIDDEN.has(k)));
   const hardware = view?.contents.hardware ?? [];
   const warnings = sortWarnings(view?.warnings ?? []);
   const stalePrice = !pricingCurrent && view?.sale != null;
@@ -290,6 +302,19 @@ export function SidePanel({
         {/* zona care se deruleaza doar daca tot nu incape: desenul ia spatiul ramas (minim 110 px; campurile compacte fac loc
             ca la 1366 × 650 corpul de baza cu usi sa incapa fara derulare), apoi filele si campurile */}
         <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-1" data-testid="panel-scroll">
+          {curTab === 'zones' && zones ? (
+            <ZoneCanvas
+              cabinet={cabinet}
+              thicknessMm={carcassThickness}
+              sel={zoneSel}
+              onSelect={setZoneSel}
+              onZones={(z) => onPatch({ zones: z })}
+              readOnly={readOnly}
+              carcassColor={carcass.colorHex}
+              frontColor={front.colorHex}
+              className={cn('flex-1', warningsOpen ? 'min-h-12' : 'min-h-[110px]')}
+            />
+          ) : (
           <FrontDrawing
             view={view ? { ...view, layout: drawing.layout } : drawing.layout ? ({ layout: drawing.layout } as WorkspaceCabinetView) : undefined}
             carcassColor={carcass.colorHex}
@@ -305,11 +330,12 @@ export function SidePanel({
               base: (mmValue: number) => t('panel.plinth', { mm: mmValue }),
             }}
           />
+          )}
 
-          <Tabs tabs={tabs} current={tab} onChange={(v) => setTab(v as PanelTab)} panelId="quoting-panel-tab" label={t('panel.title')} className="mb-0" compact />
+          <Tabs tabs={tabs} current={curTab} onChange={(v) => setTab(v as PanelTab)} panelId="quoting-panel-tab" label={t('panel.title')} className="mb-0" compact />
 
           <fieldset id="quoting-panel-tab" role="tabpanel" disabled={readOnly} className="m-0 min-w-0 shrink-0 border-0 p-0" data-testid="panel-fields">
-            {tab === 'main' && (
+            {curTab === 'main' && (
               <div className="grid grid-cols-6 gap-x-2 gap-y-1" data-testid="panel-main">
                 <FieldBox label={mm(t('panel.width'))} className="col-span-2">
                   <NumField ariaLabel={t('panel.width')} value={cabinet.latime} min={MM_MIN} max={MM_MAX} onCommit={(v) => onPatch({ latime: v })} disabled={readOnly} testId="panel-width" />
@@ -350,23 +376,23 @@ export function SidePanel({
                     <MaterialOptions items={catalogItems} current={cabinet.palFrontId} catalog={catalog} groups={['SHEET', 'MDF_FINISHED']} />
                   </SelectField>
                 </FieldBox>
-                {MAIN_OPTIONS.filter((k) => allowed.includes(k) && (k !== 'tipSertar' || Number(cabinet.sertare ?? 0) > 0)).map((k) => (
+                {MAIN_OPTIONS.filter((k) => (allowed.includes(k) || (k === 'tipSertar' && zoneDrawers)) && (k !== 'tipSertar' || Number(cabinet.sertare ?? 0) > 0 || zoneDrawers)).map((k) => (
                   <div key={k} className="col-span-2">
                     {renderOption(k)}
                   </div>
                 ))}
               </div>
             )}
-            {tab === 'position' && (
+            {curTab === 'position' && (
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5" data-testid="panel-position">
                 {allowed.filter((k) => (POSITION_OPTIONS as readonly string[]).includes(k)).map(renderOption)}
                 {!allowed.some((k) => (POSITION_OPTIONS as readonly string[]).includes(k)) && <p className="col-span-2 text-meta text-muted-foreground">{t('panel.noPosition')}</p>}
               </div>
             )}
-            {tab === 'advanced' && (
+            {curTab === 'advanced' && (
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5" data-testid="panel-advanced">
-                {def.campuri.includes('bara') && <CheckField label={t('panel.bara')} checked={Boolean(cabinet.bara)} onChange={(v) => onPatch({ bara: v })} disabled={readOnly} />}
-                {def.campuri.includes('inaltimeUsi') && (
+                {def.campuri.includes('bara') && !zones && <CheckField label={t('panel.bara')} checked={Boolean(cabinet.bara)} onChange={(v) => onPatch({ bara: v })} disabled={readOnly} />}
+                {def.campuri.includes('inaltimeUsi') && !zones && (
                   <FieldBox label={mm(t('panel.doorHeight'))}>
                     {/* 0 / gol = toata inaltimea (implicitul motorului): golirea campului revine la ea */}
                     <NumField
@@ -395,6 +421,19 @@ export function SidePanel({
                   </SelectField>
                 </FieldBox>
               </div>
+            )}
+            {curTab === 'zones' && (
+              <ZoneControls
+                cabinet={cabinet}
+                thicknessMm={carcassThickness}
+                sel={zoneSel}
+                onSelect={setZoneSel}
+                onZones={(z) => onPatch({ zones: z })}
+                onPatch={onPatch}
+                readOnly={readOnly}
+                catalog={catalog}
+                catalogItems={catalogItems}
+              />
             )}
           </fieldset>
         </div>

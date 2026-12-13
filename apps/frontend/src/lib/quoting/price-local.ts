@@ -144,6 +144,16 @@ function layoutOf(r: AnyRec): WorkspaceCabinetLayout | null {
       depth: num(l.depth),
       approximate: Boolean(l.approximate),
       panels: panelsOf(l.panels),
+      // OR-Z: zonele care au intrat in pret (aceeasi forma ca pe server)
+      zones: l.zones
+        ? {
+            columns: l.zones.columns.map((c) => ({
+              x0: num(c.x0),
+              x1: num(c.x1),
+              cells: c.cells.map((z) => ({ y0: num(z.y0), y1: num(z.y1), type: String(z.type), fill: str(z.fill), count: num(z.count) })),
+            })),
+          }
+        : null,
     };
   } catch {
     return null;

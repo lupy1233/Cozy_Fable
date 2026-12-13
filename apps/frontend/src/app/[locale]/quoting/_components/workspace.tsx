@@ -133,7 +133,10 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     (tip: string, widths: number[]) => {
       let first: string | null = null;
       edit((d) => {
-        const out = addSeries(d, tip, widths, preferredRoom(d, tip, useQuotingWorkspace.getState().activeId));
+        const activeId = useQuotingWorkspace.getState().activeId;
+        // OR-Z: corpul deschis, de acelasi tip, da zonele seriei
+        const model = d.corpuri.find((c) => c.id === activeId) as DraftCabinet | undefined;
+        const out = addSeries(d, tip, widths, preferredRoom(d, tip, activeId), model);
         first = out.ids[0] ?? null;
         return out.draft;
       });

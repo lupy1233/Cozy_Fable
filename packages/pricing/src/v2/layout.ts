@@ -26,13 +26,24 @@ export interface PanelLayout {
   motion?: PanelMotion;               // mm si grade
 }
 
-export interface CabinetLayout { panels: PanelLayout[]; width: number; height: number; depth: number; approximate: boolean }
+/* OR-Z: zonele corpului (doar cand au intrat in pret), in coordonatele desenului: x fata de mijloc, y de la podea; interiorul liber */
+export interface LayoutZoneCell { y0: number; y1: number; type: string; fill?: string; count: number }
+export interface LayoutZoneColumn { x0: number; x1: number; cells: LayoutZoneCell[] }
+export interface LayoutZones { columns: LayoutZoneColumn[] }
+
+export interface CabinetLayout { panels: PanelLayout[]; width: number; height: number; depth: number; approximate: boolean; zones?: LayoutZones }
 
 /* rezultatul motorului, doar campurile folosite aici */
 interface EnginePiece {
   nume: string; l1: number; l2: number; buc: number; mat: string;
   role?: LayoutRole; ax?: string; arm?: number; edge?: 'FRONT' | 'BACK'; side?: 'LEFT' | 'RIGHT';
   component?: string; materialId?: string | null;
+  /* OR-Z: centrul fiecarei bucati (x de la latura stanga, y de la fundul carcasei, z optional fata de mijloc) */
+  at?: { x: number; y: number; z?: number; hinge?: 'LEFT' | 'RIGHT' | 'TOP' }[];
+}
+interface EngineZones {
+  ok: boolean;
+  columns: { x0: number; x1: number; cells: { y0: number; y1: number; cell: { type: string; fill?: string }; }[] }[];
 }
 interface EngineMaterial { id: string; grosime?: unknown }
 export interface EngineCabinetResult {
@@ -43,7 +54,11 @@ export interface EngineCabinetResult {
   frontPeMaterial: Record<string, { material: EngineMaterial }>;
   blatItem?: { id: string; grosime?: unknown; latime?: unknown } | null;
   costuri: { blat: number };
+  zone?: EngineZones | null;
+  zoneAplicate?: boolean;
 }
+
+import { zoneCount } from './zones';
 
 const GROSIME_PFL = 4, GROSIME_STICLA = 4, GROSIME_BLAT = 38, ROST = 2, RETRAGERE_PLINTA = 50;
 
@@ -79,7 +94,10 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
   };
   const grosime = (p: EnginePiece): number =>
     p.mat === 'pfl' ? GROSIME_PFL : p.mat === 'corp' ? G : grosimeFront(p);
-  const piese = r.panouri.filter(p => p.l1 > 0 && p.l2 > 0 && p.buc > 0);
+  const toate = r.panouri.filter(p => p.l1 > 0 && p.l2 > 0 && p.buc > 0);
+  /* OR-Z: piesele zonelor isi stiu locul (`at`); restul se aseaza ca pana acum */
+  const cuLoc = toate.filter(p => Array.isArray(p.at) && p.at.length === p.buc);
+  const piese = toate.filter(p => !cuLoc.includes(p));
   const pune = (p: EnginePiece, role: LayoutRole, d: Pick<PanelLayout, 'w' | 'h' | 'd' | 'normal'>, pos: Vec3, extra: Partial<PanelLayout> = {}) => {
     out.push({
       role, name: p.nume, ...(p.component ? { component: p.component } : {}),
@@ -204,13 +222,45 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
     }
   }
 
+  /* OR-Z: piesele zonelor, fiecare bucata la locul ei */
+  let zUsa = 0, zSertar = 0;
+  for (const p of cuLoc) {
+    const front = p.mat === 'front' || p.mat === 'sticla';
+    const t = front ? grosimeFront(p) : grosime(p);
+    const dm = dims(p.ax || (front ? 'HW' : 'WD'), p.l1, p.l2, t);
+    p.at!.forEach((a, i) => {
+      const x = a.x - W / 2, y = y0 + a.y;
+      if (!front) {
+        const role = p.role || 'SHELF';
+        const z = a.z ?? (role === 'SHELF' && dm.d < D - 1 ? -D / 2 + dm.d / 2 : D / 2 - dm.d / 2);
+        pune(p, role, dm, [x, y, z]);
+        return;
+      }
+      if (p.component === 'DRAWER_FRONT') {
+        pune(p, 'DRAWER_FRONT', dm, [x, y, D / 2 + t / 2], { motion: { key: `drawer-z${zSertar++}`, type: 'SLIDE', travel: [0, 0, Math.round(D * 0.8)] } });
+        return;
+      }
+      const k = zUsa++;
+      const z = D / 2 + t / 2 + (glisante ? (i % 2) * t : 0);
+      if (a.hinge === 'TOP') pune(p, 'DOOR', dm, [x, y, z], { hinge: 'TOP', motion: { key: `door-z${k}`, type: 'ROTATE_X', pivot: [x, y + dm.h / 2, D / 2], angle: -95 } });
+      else if (glisante || !a.hinge) pune(p, 'DOOR', dm, [x, y, z], { motion: { key: `door-z${k}`, type: 'SLIDE', travel: [i % 2 ? -dm.w : dm.w, 0, 0] } });
+      else {
+        const stanga = a.hinge === 'LEFT';
+        pune(p, 'DOOR', dm, [x, y, z], { hinge: a.hinge, motion: { key: `door-z${k}`, type: 'ROTATE_Y', pivot: [stanga ? x - dm.w / 2 : x + dm.w / 2, y, D / 2], angle: stanga ? -105 : 105 } });
+      }
+    });
+  }
+  const zones: LayoutZones | undefined = r.zone && r.zone.ok && r.zoneAplicate !== false
+    ? { columns: r.zone.columns.map(c => ({ x0: c.x0 - W / 2, x1: c.x1 - W / 2, cells: c.cells.map(z => ({ y0: y0 + z.y0, y1: y0 + z.y1, type: z.cell.type, ...(z.cell.fill ? { fill: z.cell.fill } : {}), count: zoneCount(z.cell as never) })) })) }
+    : undefined;
+
   /* blatul corpului */
   if (r.blatItem && r.costuri.blat > 0) {
     const t = pozitiv(r.blatItem.grosime, GROSIME_BLAT), adanc = pozitiv(r.blatItem.latime, D + 20);
     out.push({ role: 'WORKTOP', name: 'Blat', mat: 'blat', materialId: r.blatItem.id, x: 0, y: y0 + H + t / 2, z: D / 2 + 20 - adanc / 2, w: W, h: t, d: adanc, normal: 'Y' });
   }
 
-  return { panels: out, width: W, height: y0 + H, depth: D, approximate: colt };
+  return { panels: out, width: W, height: y0 + H, depth: D, approximate: colt, ...(zones ? { zones } : {}) };
 }
 
 /* suprafata fetei unei piese (fara grosime), mm² */

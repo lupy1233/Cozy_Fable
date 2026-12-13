@@ -65,6 +65,22 @@ describe('vederea pe corp fara costuri (OR-4)', () => {
     expect(view.layout!.height + view.layout!.base).toBe(ref.height);
   });
 
+  it('OR-Z: corpul cu zone are zonele in desen (aceleasi ca layoutCabinet), fara chei de cost; cel fara zone are null', () => {
+    const catalog = offers[0].catalog;
+    const corp = { id: 'z1', tip: 'dulap', latime: 1800, inaltime: 2400, adancime: 600, usi: 0, polite: 0, zones: { columns: [{ cells: [{ type: 'DOOR', fill: 'HANGING' }] }, { cells: [{ type: 'DOOR', fill: 'SHELVES', count: 5 }] }, { cells: [{ type: 'DOOR', fill: 'SHELVES', count: 2 }, { type: 'DRAWERS', count: 4, heightMm: 720 }] }] } };
+    const totals = JSON.parse(JSON.stringify(priceOfferV2({ camere: [], corpuri: [corp], extra: [], ajustari: {} } as never, catalog as never, { today: GOLDEN_TODAY })));
+    const view = workspaceProjectView(totals);
+    const v = view.cabinets[0];
+    const ref = layoutCabinet(corp as never, catalog as never, { today: GOLDEN_TODAY });
+    expect(v.layout!.zones!.columns.map((c) => [c.x0, c.x1, c.cells.map((z) => [z.y0, z.y1, z.type, z.fill, z.count])])).toEqual(
+      ref.zones!.columns.map((c) => [c.x0, c.x1, c.cells.map((z) => [z.y0, z.y1, z.type, z.fill ?? null, z.count])]),
+    );
+    expect(v.layout!.zones!.columns[2].cells.map((z) => z.type)).toEqual(['DOOR', 'DRAWERS']);
+    expect(costKeys(view)).toEqual([]);
+    const fara = workspaceCabinetView(((offers[0].totals.rezultate as unknown[])[0]) as never)!;
+    expect(fara.layout!.zones).toBeNull();
+  });
+
   it('corpul cu soclu: inaltimea din desen e a carcasei, nu carcasa + soclu (drawing-height-label-includes-plinth)', () => {
     let seen = 0;
     for (const o of offers)

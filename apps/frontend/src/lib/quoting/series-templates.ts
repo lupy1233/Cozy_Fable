@@ -1,4 +1,4 @@
-import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, cutAtCharBoundary, type QuotingDraft } from '@marketplace/shared';
+import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, cabinetZonesSchema, cutAtCharBoundary, type QuotingDraft } from '@marketplace/shared';
 import type { QuotingTemplateDto } from './types';
 import {
   CABINET_TYPE_DEFS,
@@ -86,7 +86,7 @@ export function parseSeries(text: string): { widths: number[]; errors: SeriesErr
 // nume scris in ciorna: lista arata numele tipului in limba paginii, iar latimea e pe rand (aplicatia veche scria
 // „<tip> <latime>” in romana). Peste limita ciornei: nimic (eroarea DRAFT_FULL o arata interfata inainte). Runda 1: camera
 // ceruta (a corpului deschis, cand e de tipul potrivit) are prioritate fata de prima camera a tipului (ca addCabinet).
-export function addSeries(draft: QuotingDraft, tip: string, widths: readonly number[], roomId?: string): { draft: QuotingDraft; ids: string[] } {
+export function addSeries(draft: QuotingDraft, tip: string, widths: readonly number[], roomId?: string, model?: DraftCabinet): { draft: QuotingDraft; ids: string[] } {
   if (widths.length === 0 || draft.corpuri.length + widths.length > MAX_DRAFT_CABINETS) return { draft, ids: [] };
   const first = addCabinet(draft, tip, roomId);
   // nicio camera pentru tipul lor (limita de camere): nimic
@@ -95,11 +95,23 @@ export function addSeries(draft: QuotingDraft, tip: string, widths: readonly num
   const corpuri = first.draft.corpuri.slice(0, -1);
   const ids: string[] = [];
   for (const width of widths) {
-    const c: DraftCabinet = { ...newCabinet(tip), cameraId, latime: width };
+    const base = newCabinet(tip);
+    const zoned = seriesZones(tip, model);
+    // cu zone: nisa si usile suprapuse ale tipului nu se citesc (ca la pornirea zonelor in panou)
+    const c: DraftCabinet = { ...base, cameraId, latime: width, ...zoned, ...(zoned.zones ? { optiuni: { ...base.optiuni, usiStivuite: false, nisa: 0 } } : {}) };
     ids.push(c.id);
     corpuri.push(c);
   }
   return { draft: { ...first.draft, corpuri }, ids };
+}
+
+// OR-Z: corpul deschis de acelasi tip, cu zone, da zonele fiecarui corp din serie: coloanele fara latimi blocate (se impart
+// egal pe latimea noua), inaltimile raman; campurile vechi golite, ca la pornirea zonelor in panou
+function seriesZones(tip: string, model?: DraftCabinet): Partial<DraftCabinet> {
+  const parsed = model && model.tip === tip ? cabinetZonesSchema.safeParse(model.zones) : null;
+  if (!parsed?.success) return {};
+  const zones = { columns: parsed.data.columns.map(({ widthMm: _w, ...col }) => JSON.parse(JSON.stringify(col)) as typeof col) };
+  return { zones, usi: 0, sertare: 0, polite: 0, bara: false, inaltimeUsi: 0 };
 }
 
 // incap n corpuri noi? Cu tipul (si camera corpului deschis), si camera lor: un tip fara camera in proiect cere una noua
@@ -168,6 +180,11 @@ function cabinetFromTemplate(raw: Record<string, unknown>, cameraId: string): Dr
   if (typeof raw.nume === 'string' && raw.nume.trim()) c.nume = cutAtCharBoundary(raw.nume.trim(), 120);
   c.optiuni = cleanOptions(tip, c.optiuni ?? {}, raw.optiuni);
   // fronturile pe bucati (inaltimile sertarelor etc.) raman; materialul lor nu (e al proiectului)
+  // OR-Z: zonele sablonului (doar pe tipurile standard), fara materialul fronturilor pe compartiment
+  const zones = (def.forma || 'standard') === 'standard' ? cabinetZonesSchema.safeParse(raw.zones) : null;
+  if (zones?.success) {
+    c.zones = { columns: zones.data.columns.map((col) => ({ ...col, cells: col.cells.map(({ frontMaterialId: _f, ...rest }) => rest) })) };
+  }
   if (Array.isArray(raw.fronts)) {
     c.fronts = raw.fronts
       .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && !Array.isArray(f))
