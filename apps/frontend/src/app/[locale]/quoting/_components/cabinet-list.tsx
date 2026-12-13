@@ -79,6 +79,7 @@ export function CabinetList({
   onAdd,
   onAddSeries,
   onApplyTemplate,
+  canSaveTemplate = false,
   quickActions,
   productsTotal,
   pricingCurrent,
@@ -100,6 +101,8 @@ export function CabinetList({
   // etapa 2a: seria de latimi (tipul ales) si sablonul de camera; fara ele, campurile nu apar
   onAddSeries?: (tip: string, widths: number[]) => void;
   onApplyTemplate?: (template: QuotingTemplateDto) => void;
+  // OR-4 2c: „Salveaza camera ca sablon” in meniul sabloanelor (QUOTING_CATALOG_MANAGE)
+  canSaveTemplate?: boolean;
   // alte actiuni de adaugare (estimarea pe metru), puse de spatiul de lucru langa sabloane
   quickActions?: ReactNode;
   notices?: ReactNode;
@@ -185,7 +188,7 @@ export function CabinetList({
             {t('list.add')}
           </Button>
           {onAddSeries && <SeriesInput draft={draft} tip={newType} roomId={addRoom} disabled={readOnly} onAdd={(widths) => onAddSeries(newType, widths)} />}
-          {onApplyTemplate && <TemplatesMenu draft={draft} disabled={readOnly} onApply={onApplyTemplate} />}
+          {onApplyTemplate && <TemplatesMenu draft={draft} disabled={readOnly} onApply={onApplyTemplate} canSave={canSaveTemplate} />}
           {quickActions}
         </div>
         <div className="ml-auto flex items-center gap-1 text-meta" role="group" aria-label={t('list.groupBy')}>

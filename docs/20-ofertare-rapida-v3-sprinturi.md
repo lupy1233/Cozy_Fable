@@ -434,6 +434,17 @@ Sectiunile complete ale sprinturilor noi (PL-1…PL-4, OR-Z, OR-P, PR-1, PR-2, O
 - D-OR-26: firmele existente / migrate primesc setarea pornita („Da, ca implicit”);
 - D-OR-27: se aplica si modului doar citire din D-OR-16 („Da, la fel ca la expirare (Recommended)”).
 
+**Unde s-a ajuns dupa felia 2c (2026-12-13)**
+- Livrabilul 5 (paginile) facut pentru PC: `/quoting/catalog` (articolele firmei cu pretul de lista si pretul firmei, articolele implicite pe rol, preturile vechi, cautarea si bifa in catalogul comun, importul si exportul Excel / CSV cu previzualizarea diferentelor — D-OR-10), `/quoting/rules` („Preturi si procente” + „Avansat”, cu retetele, numerotarea si textele documentelor) si `/quoting/templates` (creare, editare, stergere). In spatiul de lucru, „Salvează camera ca șablon”. Descrierea: `docs/19` §5.1 si §5.2.
+- Comutatorul D-OR-26 s-a mutat pe pagina regulilor; pagina firmei pastreaza doar trimiterea spre ea.
+- Permisiunile: paginile se schimba doar cu `QUOTING_CATALOG_MANAGE` (OWNER, MANAGER) si unealta activa; se vad si in doar citire, cu campurile oprite; preturile si regulile doar pentru cine vede costurile (D-OR-26). Sabloanele se scriu din 2c doar cu `QUOTING_CATALOG_MANAGE` (inainte: `QUOTING_USE`), cum cere livrabilul 5.
+- O schimbare de pret, de reguli sau de catalog schimba amprenta catalogului: pagina reciteste accesul si datele motorului, deci un proiect deschis se recalculeaza (pe calea din browser si pe cea prin server); testat pe server (+0,5 la adaosul pe materiale creste produsele la urmatorul calcul).
+- Implicitele unui proiect nou: montajul, transportul si discountul din reguli se scriu in ajustarile ciornei la creare (`docs/19` §3.7). Motorul, fixture-urile si testele de aur nu s-au schimbat.
+- Presupuneri (fara decizie de produs noua): Excel se face in browser din CSV-ul serverului (fara biblioteca si fara ruta noua); un sablon are cel putin un corp; `transportPerKm` nu apare pe pagina (nu exista distanta in proiect); meniul principal si telefonul raman la 2d.
+- Raman: telefonul (livrabilul 2), asistentul (6), traducerea EN revizuita (2d).
+
+**DECIZIE NECESARA:** niciuna blocanta pentru 2c. Propusa (din OR-3, gasita la verificarea 2c): articolele proprii fara cod de furnizor ies in export, dar nu pot fi reimportate (cheia D-OR-10 = furnizor + cod) — o coloana cu id-ul articolului sau scoaterea lor din export (`docs/19`, „Probleme cunoscute dupa OR-4 2c”, punctul 1).
+
 ---
 
 ## Sprint OR-5a — piesele 3D ale clientului in oferta firmei, dintr-un clic (import determinist, fara AI)

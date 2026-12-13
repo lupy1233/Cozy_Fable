@@ -50,11 +50,20 @@ export class QuotingController {
     return this.catalog.resolvedCatalog(ctx, recipeSetOf(recipeSet));
   }
 
+  // OR-4 2c — pagina catalogului: articolele firmei (bifate din catalogul comun si proprii, si cele oprite), rolurile cu
+  // numele lor si articolul implicit al fiecaruia, pragul pretului vechi. Pretul de lista si pretul firmei doar pentru cine
+  // vede costurile (D-OR-26); ceilalti vad catalogul fara niciun pret, doar citire.
+  @Get('catalog/overview')
+  @QuotingAccess('READ')
+  catalogOverview(@CurrentCompany() ctx: CompanyContext) {
+    return this.catalog.catalogOverview(ctx);
+  }
+
   @Get('catalog/supplier')
   @QuotingAccess('READ')
   @RequireCompanyPermission('QUOTING_CATALOG_MANAGE')
-  searchSupplier(@Query() q: Record<string, string>) {
-    return this.catalog.searchSupplier({ search: q.search, group: q.group, page: Number(q.page) || 1, pageSize: Number(q.pageSize) || 50 });
+  searchSupplier(@CurrentCompany() ctx: CompanyContext, @Query() q: Record<string, string>) {
+    return this.catalog.searchSupplier({ search: q.search, group: q.group, page: Number(q.page) || 1, pageSize: Number(q.pageSize) || 50 }, ctx);
   }
 
   @Put('catalog/selections/:supplierItemId')
@@ -190,14 +199,28 @@ export class QuotingController {
     return this.catalog.templates(ctx);
   }
 
+  // OR-4 2c: sabloanele se creeaza, se editeaza si se sterg doar de cine administreaza catalogul (pagina sabloanelor si
+  // „Salveaza camera ca sablon”); ceilalti le vad si le aplica
   @Post('templates')
   @QuotingAccess('WRITE')
+  @RequireCompanyPermission('QUOTING_CATALOG_MANAGE')
+  @Audit('QUOTING_TEMPLATE_CREATED', 'quoting_template')
   createTemplate(@CurrentCompany() ctx: CompanyContext, @CurrentUser() user: AccessTokenPayload, @Body() body: Record<string, unknown>) {
     return this.catalog.createTemplate(ctx, user.sub, body);
   }
 
+  @Patch('templates/:id')
+  @QuotingAccess('WRITE')
+  @RequireCompanyPermission('QUOTING_CATALOG_MANAGE')
+  @Audit('QUOTING_TEMPLATE_UPDATED', 'quoting_template')
+  updateTemplate(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.catalog.updateTemplate(ctx, id, body);
+  }
+
   @Post('templates/:id/archive')
   @QuotingAccess('WRITE')
+  @RequireCompanyPermission('QUOTING_CATALOG_MANAGE')
+  @Audit('QUOTING_TEMPLATE_ARCHIVED', 'quoting_template')
   archiveTemplate(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string) {
     return this.catalog.archiveTemplate(ctx, id);
   }

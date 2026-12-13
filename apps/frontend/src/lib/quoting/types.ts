@@ -218,3 +218,103 @@ export interface QuotingTemplateDto {
   cabinets: unknown;
   createdAt: string;
 }
+
+/* ------------------------------ OR-4 2c: paginile catalogului, regulilor si sabloanelor ------------------------------ */
+export type QuotingCurrency = 'RON' | 'EUR';
+
+// GET /quoting/catalog/overview: articolele firmei (bifate din catalogul comun si proprii); preturile doar pentru cine vede
+// costurile (pe articolele comune: pretul de lista si pretul firmei)
+export interface CatalogOverviewItem extends QuotingCatalogItem {
+  priceDate: string | null;
+  listPrice?: number | null;
+  listCurrency?: QuotingCurrency | null;
+  ownPrice?: number | null;
+  ownCurrency?: QuotingCurrency | null;
+}
+export interface CatalogRole {
+  code: string;
+  group: string;
+  nameRo: string;
+  nameEn: string;
+  unit: string;
+  own: boolean;
+}
+export interface CatalogOverviewDto {
+  viewCosts: boolean;
+  stalePriceDays: number;
+  items: CatalogOverviewItem[];
+  roles: CatalogRole[];
+  roleDefaults: { roleCode: string; supplierItemId: string | null; companyItemId: string | null }[];
+}
+
+// GET /quoting/catalog/supplier (doar QUOTING_CATALOG_MANAGE)
+export interface SupplierItem {
+  id: string;
+  selected: boolean;
+  selectedActive: boolean;
+  roleCode: string;
+  group: string;
+  supplierName: string;
+  supplierCode: string | null;
+  nameRo: string;
+  nameEn: string | null;
+  unit: string;
+  listPrice: number;
+  currency: QuotingCurrency;
+  priceStatus: string;
+  priceUpdatedAt: string;
+  priceCheckedAt: string | null;
+}
+export interface SupplierSearchDto {
+  items: SupplierItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+// previzualizarea unui import (POST /quoting/catalog/imports): diferentele, nimic scris inca
+export interface CatalogImportDiffEntry {
+  rowNo: number;
+  action: 'CREATE' | 'UPDATE' | 'UNCHANGED' | 'ERROR';
+  target: 'SUPPLIER_ITEM' | 'COMPANY_ITEM' | 'SELECTION' | null;
+  key: { supplierName: string; supplierCode: string };
+  changes: string[];
+  before: { price: number | null; currency: string | null } | null;
+  after: { nameRo?: string; listPrice?: number; currency?: string; isActive?: boolean } | null;
+  errors: string[];
+}
+export interface CatalogImportBatch {
+  id: string;
+  status: string;
+  summary: { rows: number; create: number; update: number; unchanged: number; error: number; priceChanges: number };
+  diff: CatalogImportDiffEntry[];
+}
+
+// GET /quoting/rules (doar cine vede costurile)
+export type RuleSectionsDto = Record<'simple' | 'advanced' | 'labour' | 'installationTransport' | 'document', Record<string, unknown>>;
+export interface QuotingRulesDto {
+  sections: RuleSectionsDto;
+  schemaVersion: number;
+  updatedAt: string | null;
+  isDefault: boolean;
+  rates: { eurRate: number; eurRateUpdatedAt: string | null };
+}
+
+export interface QuotingRecipeDto {
+  code: string;
+  appliesTo: string;
+  recipeSet: 'v1' | 'v2';
+  lines: unknown[];
+  overridden: boolean;
+}
+export interface QuotingRecipesDto {
+  recipes: QuotingRecipeDto[];
+  companyOverrides: { code: string; recipeSet: string; isActive: boolean }[];
+}
+
+export interface QuotingTemplateInputDto {
+  name: string;
+  roomType: string;
+  roomOptions: Record<string, unknown>;
+  cabinets: Record<string, unknown>[];
+}

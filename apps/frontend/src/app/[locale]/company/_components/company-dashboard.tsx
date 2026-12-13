@@ -23,7 +23,6 @@ import { useUpdateCompanyProfile } from '@/hooks/use-company';
 import { CompanySection } from './company-section';
 import { LocationsSection } from './locations-section';
 import { OfferPermissionsSection } from './offer-permissions-section';
-import { QuotingCostsSetting } from './quoting-costs-setting';
 import { PortfolioSection } from './portfolio-section';
 import { SectionNav } from './section-nav';
 import { TeamSection } from './team-section';
@@ -140,7 +139,16 @@ export function CompanyDashboard({ company }: { company: CompanyDto }) {
           <TeamSection company={company} canManage={canManageMembers} />
           <PortfolioSection company={company} canManage={canEditProfile} />
           <OfferPermissionsSection company={company} isOwner={isOwner}>
-            <QuotingCostsSetting company={company} canManage={company.permissions.includes('QUOTING_CATALOG_MANAGE')} />
+            {/* OR-4 2c: comutatorul D-OR-26 sta acum pe pagina regulilor din Ofertare; aici ramane trimiterea */}
+            <Card padding="lg" className="flex flex-col gap-1" data-testid="quoting-costs-moved">
+              <p className="text-sm font-semibold">{t('quotingCostsTitle')}</p>
+              <p className="text-ui text-muted-foreground">
+                {t('quotingCostsMoved')}{' '}
+                <Link href="/quoting/rules" className="font-medium text-walnut underline-offset-4 hover:underline">
+                  {t('quotingCostsMovedLink')}
+                </Link>
+              </p>
+            </Card>
           </OfferPermissionsSection>
         </div>
       </div>

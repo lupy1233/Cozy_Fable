@@ -6,6 +6,7 @@ import type { QuotingAccessKind } from '../modules/quoting/quoting-access.guard'
 // cu felul ei (D-OR-12: READ ramane deschisa dupa expirare) si cu permisiunea din firma (D-OR-7).
 export const QUOTING_ROUTES: Record<string, { access: QuotingAccessKind; permission: CompanyPermission }> = {
   resolvedCatalog: { access: 'READ', permission: 'QUOTING_USE' },
+  catalogOverview: { access: 'READ', permission: 'QUOTING_USE' },
   searchSupplier: { access: 'READ', permission: 'QUOTING_CATALOG_MANAGE' },
   upsertSelection: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
   createItem: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
@@ -25,8 +26,10 @@ export const QUOTING_ROUTES: Record<string, { access: QuotingAccessKind; permiss
   rules: { access: 'READ', permission: 'QUOTING_COSTS_VIEW' },
   updateRules: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
   templates: { access: 'READ', permission: 'QUOTING_USE' },
-  createTemplate: { access: 'WRITE', permission: 'QUOTING_USE' },
-  archiveTemplate: { access: 'WRITE', permission: 'QUOTING_USE' },
+  // OR-4 2c: sabloanele se scriu doar cu QUOTING_CATALOG_MANAGE (paginile catalogului, regulilor si sabloanelor)
+  createTemplate: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
+  updateTemplate: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
+  archiveTemplate: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
   listProjects: { access: 'READ', permission: 'QUOTING_USE' },
   createProject: { access: 'WRITE', permission: 'QUOTING_USE' },
   getProject: { access: 'READ', permission: 'QUOTING_USE' },

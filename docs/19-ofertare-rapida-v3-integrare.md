@@ -370,6 +370,8 @@ Unic pe `(company_id, code, recipe_set)`.
 
 Procentele se pastreaza peste tot ca fractii (de ex. 0,25 pentru 25 %) si se afiseaza ca procente. Aplicatia veche le amesteca (§8.2).
 
+Implicitele unui proiect nou (OR-4 2c): la crearea proiectului, serverul scrie in ajustarile ciornei montajul (`installation_transport.install`, cu `montajActiv: false`), transportul (`installation_transport.transport`, daca e peste 0) si discountul (`simple.defaultDiscount` `{tip: procent | valoare, value}`, daca e peste 0), doar acolo unde ciorna trimisa nu are deja cheile lor. Procentul montajului e fractie in reguli si procent intreg in ajustari (motorul imparte la 100): 0,075 devine 7,5. Motorul si testele de aur nu se schimba (motorul nu citeste `defaultDiscount`); proiectele existente nu primesc nimic. `installation_transport.transportPerKm` ramane stocat, dar nu se foloseste si nu apare pe pagina (nu exista distanta in proiect).
+
 ### 3.8 `quoting_projects`: proiectele de ofertare
 | coloana | tip | note |
 |---|---|---|
@@ -525,14 +527,15 @@ Toate rutele `/quoting/*` au:
 | GET `/quoting/projects/:id/send-options` | ce cale de trimitere e posibila: create / revise / reoffer / extra / niciuna | §7 |
 | POST `/quoting/projects/:id/versions/:versionId/send` | trimite ca oferta | `Idempotency-Key`; §7 |
 | GET `/quoting/catalog` | catalogul rezolvat al firmei | fara preturi de cost pentru cine nu are `QUOTING_COSTS_VIEW` |
-| GET `/quoting/catalog/supplier-items` | cautare in catalogul comun | |
-| PUT `/quoting/catalog/selections/:supplierItemId` | bifa si pretul firmei | `QUOTING_CATALOG_MANAGE` |
-| POST / PATCH / DELETE `/quoting/catalog/items[/:id]` | articolele proprii | arhivare, nu stergere |
-| PUT `/quoting/catalog/role-defaults/:roleCode` | articolul implicit pe rol | |
-| POST `/quoting/catalog/import`, GET `/quoting/catalog/export` | CSV / XLSX | fisierul trece prin incarcarea presemnata; `Idempotency-Key` la import |
-| GET / PUT `/quoting/rules` | regulile firmei | `@Audit('QUOTING_RULES_UPDATED')` |
-| GET `/quoting/recipes`, PUT / DELETE `/quoting/recipes/:code` | retetele; o suprascriere sau revenirea la reteta platformei | |
-| GET / POST / PATCH / DELETE `/quoting/templates[/:id]` | sabloanele | |
+| GET `/quoting/catalog/overview` | pagina catalogului (OR-4 2c): articolele firmei (fara articolele proprii arhivate), rolurile, implicitele pe rol, `stalePriceDays`; pe articolele comune `listPrice` / `ownPrice` doar pentru cine vede costurile | READ; `QUOTING_USE`; fara niciun pret pentru cine nu are `QUOTING_COSTS_VIEW` |
+| GET `/quoting/catalog/supplier` | cautare in catalogul comun; din OR-4 2c fiecare articol are `selected` / `selectedActive` (bifa firmei) | READ; `QUOTING_CATALOG_MANAGE` |
+| PUT `/quoting/catalog/selections/:supplierItemId` | bifa, pretul firmei (`priceOverride`, null = pretul de lista) si confirmarea pretului (`confirmPrice`) | WRITE; `QUOTING_CATALOG_MANAGE` |
+| POST / PATCH `/quoting/catalog/items[/:id]`, POST `/quoting/catalog/items/:id/archive` | articolele proprii | WRITE; `QUOTING_CATALOG_MANAGE`; arhivare, nu stergere; un pret scris de mana e si verificat azi |
+| PUT / DELETE `/quoting/catalog/role-defaults/:roleCode` | articolul implicit pe rol (DELETE = „Automat”) | WRITE; `QUOTING_CATALOG_MANAGE`; articolul trebuie sa fie din grupa rolului (`roleDefaultMismatch`) |
+| GET `/quoting/catalog/export`; POST `/quoting/catalog/imports` `{csv, fileName}` → previzualizarea; POST `/quoting/catalog/imports/:id/apply` / `/discard`; GET `/quoting/catalog/imports[/:id]` | preturile firmei in CSV (D-OR-10: previzualizare → aplicare; 409 `CATALOG_IMPORT_STALE` daca s-a schimbat ceva intre timp) | `QUOTING_CATALOG_MANAGE`; exportul si listele READ, restul WRITE. OR-4 2c: Excel (.xlsx) se face in browser din / in acelasi CSV (`lib/quoting/xlsx.ts`, fara biblioteca noua); serverul primeste doar CSV |
+| GET / PUT `/quoting/rules` | regulile firmei pe sectiuni (`simple`, `advanced`, `labour`, `installationTransport`, `document`) | GET: READ, `QUOTING_COSTS_VIEW`; PUT: WRITE, `QUOTING_CATALOG_MANAGE`, `@Audit('QUOTING_RULES_UPDATED')`; fiecare sectiune trimisa o inlocuieste pe cea stocata (pagina trimite sectiunea intreaga). OR-4 2c: `simple.defaultDiscount` |
+| GET / PUT `/quoting/catalog/recipes`, DELETE `/quoting/catalog/recipes/:set/:code` | retetele; o suprascriere sau revenirea la reteta platformei | GET: READ, `QUOTING_USE`; PUT / DELETE: WRITE, `QUOTING_CATALOG_MANAGE` |
+| GET / POST `/quoting/templates`, PATCH `/quoting/templates/:id`, POST `/quoting/templates/:id/archive` | sabloanele de camera | GET: READ, `QUOTING_USE`; din OR-4 2c scrierea cere `QUOTING_CATALOG_MANAGE` (OWNER, MANAGER), cu `@Audit` (`QUOTING_TEMPLATE_CREATED` / `_UPDATED` / `_ARCHIVED`); cel putin un corp, cel mult 200; serverul curata corpurile si optiunile camerei ca aplicarea (`quoting-templates.clean.ts`); PATCH pe alt sablon al firmei sau pe unul arhivat → 404 |
 | POST `/quoting/ai/sketch-reads` | citirea unei schite (OR-5) | `Idempotency-Key`; consuma `AI_SKETCH_READS` |
 | POST `/quoting/ai/request-proposals` | propunerea din cerere (OR-5) | idem |
 | GET `/quoting/usage` | consumul lunii si limita | |
@@ -577,9 +580,10 @@ Rutele chemate des de spatiul de lucru au limita pe **membru** (cheia = utilizat
 ### 5.2 Frontend (sub `app/[locale]/`)
 - `/quoting`: lista proiectelor;
 - `/quoting/[projectId]`: spatiul de lucru (lista + panoul lateral; detaliile mai jos);
-- `/quoting/catalog`;
-- `/quoting/rules`: „Preturi si procente” + „Avansat”;
-- `/quoting/templates`;
+- `/quoting/catalog` (OR-4 2c): filele „Articolele firmei” (cautare, grupa, doar preturile vechi; pretul de lista si pretul firmei, editabil; „Confirmă prețul”; comutatorul „Folosit”), „Articole implicite” (pe rol, doar articole folosite din grupa rolului; „Automat” = fara implicit), „Catalogul comun” (cautare + bifa) si „Import și export” (Excel sau CSV; previzualizarea diferentelor, apoi „Aplică” / „Renunță”). Ultimele doua file doar cu `QUOTING_CATALOG_MANAGE`; fara costuri (D-OR-26) nicio coloana de pret;
+- `/quoting/rules` (OR-4 2c): sus comutatorul D-OR-26 (mutat aici din pagina firmei, care pastreaza doar trimiterea), apoi „Preturi si procente” (adaosuri, TVA, rotunjire, discountul implicit, manopera A / B, procentele B pe cele 7 categorii, montajul si transportul propuse unui proiect nou) + „Avansat” (cotele, materialele si croirea, orele si operatiile, echipa si termenele, numerotarea si textele documentelor, retetele). Procentele se arata ca procente si se pastreaza ca fractii; un camp invalid opreste salvarea; se trimit doar sectiunile schimbate, intregi. Fara costuri: doar nota;
+- `/quoting/templates` (OR-4 2c): lista, sablon nou, editare (nume, tipul camerei, cornisa / banda LED / blatul din placa intreaga, corpurile cu cote si bucati, adaugare pe serie de latimi), stergere (arhivare) cu confirmare. In spatiul de lucru, meniul „Șabloane” are „Salvează camera ca șablon” (doar `QUOTING_CATALOG_MANAGE`, unealta activa);
+- Toate trei: se vad si in doar citire si fara `QUOTING_CATALOG_MANAGE` (campurile oprite); legaturile Proiecte / Catalog / Reguli / Șabloane deasupra fiecarei pagini Ofertare (`QuotingNav`);
 - `/quoting/onboarding`: asistentul de pornire;
 - `/admin/supplier-catalog`.
 
@@ -587,7 +591,7 @@ Meniul:
 - `NAV_BY_ROLE.COMPANY_USER` primeste „Ofertare”;
 - fara `QUOTING_TOOL`, pagina arata ce include planul, nu un 403 gol.
 
-Textele (RO + EN): spatii de nume noi `Quoting`, `QuotingCatalog`, `QuotingRules`, `QuotingTemplates`, `QuotingOnboarding`, `AdminSupplierCatalog`.
+Textele (RO + EN): spatiul de nume `Quoting` (din OR-4 2c si `Quoting.nav`, `Quoting.settings`, `Quoting.catalogPage`, `Quoting.rulesPage`, `Quoting.templatesPage`), `QuotingOnboarding`, `AdminSupplierCatalog`.
 
 #### Spatiul de lucru (OR-4)
 - `/quoting`: proiectele firmei + „Proiect nou”; `NONE` → ce include planul; doar citire → banner. Erorile de incarcare si de creare se arata pe cod (`Quoting.apiErrors`), nu cu un mesaj generic.
@@ -1536,6 +1540,21 @@ Gasite de revizia independenta a bucatii 2b si lasate deliberat (toate mici; cel
 4. **Dialogul documentelor**: eroarea la citirea versiunilor sau a listei nu se afiseaza (contorul arata „0 din 50”); „Descarcă” nu se dezactiveaza in timpul cererii (doua clicuri rapide → doua file); fila goala deschisa la generare ramane in fata cat se randeaza PDF-ul; alegerea versiunii foloseste `role=radio` fara navigare cu sagetile, iar „Descarcă” / „Șterge” au aceeasi eticheta pe fiecare rand.
 5. **Antetul din prezentare** se reciteste la 5 minute: dupa schimbarea numelui firmei, o fila deschisa arata numele vechi pana atunci.
 6. **Avansul si conditiile** vin din regulile curente la generare (vezi §3.9.1): un document refacut dupa schimbarea avansului are alt avans / rest de plata, cu acelasi total. Daca PO vrea avansul inghetat, intra in fotografia de pret (DECIZIE NECESARA, nu blocanta).
+
+### Probleme cunoscute dupa OR-4 2c
+
+Gasite de revizia independenta a feliei 2c si de verificarea in browser, lasate deliberat (cele medii au fost reparate: cota invalida din editorul de sabloane care se salva in tacere cu valoarea veche, blatul pe placa intreaga aratat ca bifa simpla desi are trei stari — dupa regula / da / nu —, campul invalid uitat la schimbarea filei pe pagina de reguli).
+
+1. **Exportul si importul articolelor fara cod de furnizor (din OR-3, mediu)**: exportul firmei include si articolele proprii fara cod (de ex. cele migrate din aplicatia veche), dar cheia importului e furnizor + cod (D-OR-10), deci un fisier exportat si reincarcat neschimbat are cate un rand cu eroare pentru fiecare (16 din 57 in catalogul anonimizat); restul randurilor se aplica normal. Contrazice promisiunea „reimportat neschimbat nu schimba nimic” de la §5.1. Repararea cere o cheie pentru aceste randuri (de ex. o coloana cu id-ul articolului) sau scoaterea lor din export: DECIZIE NECESARA (nu blocanta).
+2. **Textul erorilor din previzualizarea importului** e cel brut al validarii (de ex. `supplierCode: Required`), nu un text tradus.
+3. **Limita de import**: pagina primeste fisiere de pana la 5 MB, dar serverul primeste un CSV de cel mult ~950.000 de caractere (corpul JSON de 1 MB); un fisier intre cele doua limite cade cu o eroare generica, nu cu „fisierul e prea mare”.
+4. **Articolul implicit oprit / nepotrivit** apare in fila „Articole implicite” ca „Automat”, desi ramane salvat; ca sa-l stergi alegi alt articol, apoi „Automat”. In pret nu schimba nimic (reteta trece la articolul de rezerva / avertizare).
+5. **Tipul discountului implicit**: trecerea din lei in procent taie suma la 100 % (se vede in camp, inainte de salvare); din discount 0, „Sumă (lei)” nu se poate alege inainte de a scrie o valoare.
+6. **Doua persoane in aceeasi sectiune de reguli**: salvarea trimite sectiunea intreaga din copia locala, deci o schimbare facuta intre timp de altcineva in aceeasi sectiune se pierde (ultima salvare castiga; sectiunile diferite nu se ating).
+7. **„Renunță”** pe pagina de reguli ramane oprit cand singura schimbare e un camp invalid; mesajul unei sectiuni respinse de server arata calea interna din schema, nu eticheta campului. Un camp invalid de pe fila ascunsa opreste salvarea, dar mesajul nu spune pe ce fila e; cand regulile se recitesc din alta fila (fara nimic nesalvat), campurile text ale filei „Avansat” arata textul vechi pana la „Renunță” (dupa salvare se recitesc).
+8. **Sabloanele**: stergerea tuturor corpurilor cu cornisa / banda LED lasa lista goala (= niciun corp), nu revine la „toate”; un sablon vechi cu id-uri de corp repetate poate muta textul unei cote pe alt rand in editor.
+9. **Adaosul general** (`markup.base`) nu se mai arata pe pagina: motorul v2 nu-l foloseste (in aplicatia veche era doar rezerva adaosurilor pe categorii); valoarea ramane salvata neatinsa.
+10. **Ramase din 2c**: legatura „Verifică catalogul” din avertizarile proiectului spre pagina catalogului lipseste; formularele paginilor de reguli si sabloane folosesc stare locala + schemele zod din shared, nu React Hook Form (valorile se convertesc: procente ↔ fractii, liste, perechi).
 
 ---
 

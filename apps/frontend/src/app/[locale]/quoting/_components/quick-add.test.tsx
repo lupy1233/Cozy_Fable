@@ -12,6 +12,8 @@ import { SeriesInput, TemplatesMenu } from './quick-add';
 
 // OR-4 etapa 2a — seria de latimi si meniul sabloanelor (adaugarea rapida din aplicatia veche)
 const templatesState = vi.hoisted(() => ({ value: { data: [] as unknown[], isPending: false, isError: false, error: null as unknown }, enabled: [] as boolean[] }));
+const createMutate = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/use-quoting-settings', () => ({ useCreateTemplate: () => ({ mutate: createMutate, isPending: false }) }));
 vi.mock('@/hooks/use-quoting', async (orig) => ({
   ...(await orig<typeof import('@/hooks/use-quoting')>()),
   useQuotingTemplates: (enabled: boolean) => {
@@ -136,5 +138,37 @@ describe('TemplatesMenu', () => {
     const opts = screen.getAllByTestId('template-room-options');
     expect(opts).toHaveLength(1);
     expect(opts[0].textContent).toBe(' · cu cornișă, bandou LED');
+  });
+});
+
+// OR-4 2c — „Salveaza camera ca sablon”: doar cu permisiunea, corpurile camerei curatate, fara materialele proiectului
+describe('TemplatesMenu — salvarea camerei ca sablon', () => {
+  const withRoom = (): QuotingDraft => {
+    const a = { ...newCabinet('buc_baza', 'a1'), cameraId: 'r1', materialCorp: 'mat-1' };
+    const b = { ...newCabinet('buc_sertare', 'b1'), cameraId: 'r2' };
+    return { ...empty, camere: [{ id: 'r1', tip: 'bucatarie', nume: 'Bucătăria mare', optiuni: { cornisa: true, cornisaMembri: ['a1', 'x'] } }, { id: 'r2', tip: 'hol' }, { id: 'r3', tip: 'baie' }], corpuri: [a, b] } as QuotingDraft;
+  };
+
+  it('fara permisiune: nu apare', async () => {
+    render(<TemplatesMenu draft={withRoom()} disabled={false} onApply={vi.fn()} />, { wrapper: wrap });
+    await userEvent.click(screen.getByTestId('templates-open'));
+    expect(screen.queryByTestId('template-save-room')).toBeNull();
+  });
+
+  it('cu permisiune: doar camerele cu corpuri; trimite sablonul curatat cu numele scris', async () => {
+    createMutate.mockReset();
+    render(<TemplatesMenu draft={withRoom()} disabled={false} onApply={vi.fn()} canSave />, { wrapper: wrap });
+    await userEvent.click(screen.getByTestId('templates-open'));
+    const select = screen.getByTestId('template-save-room-select') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['r1', 'r2']);
+    await userEvent.type(screen.getByTestId('template-save-name'), 'Bucătărie standard');
+    await userEvent.click(screen.getByTestId('template-save-room-go'));
+    expect(createMutate).toHaveBeenCalledTimes(1);
+    const input = createMutate.mock.calls[0][0];
+    expect(input).toMatchObject({ name: 'Bucătărie standard', roomType: 'bucatarie', roomOptions: { cornisa: true, cornisaMembri: ['a1'] } });
+    expect(input.cabinets).toHaveLength(1);
+    expect(input.cabinets[0]).toMatchObject({ id: 'a1', tip: 'buc_baza' });
+    expect(input.cabinets[0]).not.toHaveProperty('materialCorp');
+    expect(input.cabinets[0]).not.toHaveProperty('cameraId');
   });
 });

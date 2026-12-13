@@ -19,9 +19,10 @@ import { useCreateQuotingProject, useQuotingAccess, useQuotingProjects } from '@
 import { NoAccessScreen, ReadOnlyBanner } from './_components/access-notice';
 import { useQuotingErrorText } from './_components/error-text';
 import { loadErrorFallback } from './_components/notices';
+import { QuotingNav } from './_components/settings-shell';
 import { useQuotingFormat } from './_components/format';
 
-// OR-4 — proiectele de ofertare ale firmei (lista + proiect nou). Meniul si restul paginilor vin in punctul 2.
+// OR-4 — proiectele de ofertare ale firmei (lista + proiect nou). OR-4 2c: legaturile spre catalog, reguli si sabloane.
 // proiectul nou: doar titlul, validat cu aceeasi schema ca pe server
 const newProjectSchema = quotingProjectCreateSchema.pick({ title: true });
 type NewProjectInput = Pick<QuotingProjectCreateInput, 'title'>;
@@ -65,6 +66,7 @@ function ProjectList({ readOnly, accessBanner }: { readOnly: boolean; accessBann
 
   return (
     <>
+      <QuotingNav current="projects" />
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
       {accessBanner}
       {!readOnly && (

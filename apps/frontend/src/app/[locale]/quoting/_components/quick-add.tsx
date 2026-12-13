@@ -6,7 +6,10 @@ import type { QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useQuotingTemplates } from '@/hooks/use-quoting';
-import { parseSeries, seriesFits, templateFits, type SeriesError, type TemplateError } from '@/lib/quoting/series-templates';
+import { useCreateTemplate } from '@/hooks/use-quoting-settings';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { parseSeries, seriesFits, templateFits, templateFromRoom, TEMPLATE_NAME_MAX, type SeriesError, type TemplateError } from '@/lib/quoting/series-templates';
 import type { QuotingTemplateDto } from '@/lib/quoting/types';
 import { useQuotingErrorText } from './error-text';
 
@@ -119,7 +122,7 @@ export function SeriesInput({
 }
 
 // meniul sabloanelor: se incarca la deschidere; fiecare sablon se adauga ca o camera noua, cu materialele proiectului
-export function TemplatesMenu({ draft, disabled, onApply }: { draft: QuotingDraft; disabled: boolean; onApply: (template: QuotingTemplateDto) => void }) {
+export function TemplatesMenu({ draft, disabled, onApply, canSave = false }: { draft: QuotingDraft; disabled: boolean; onApply: (template: QuotingTemplateDto) => void; canSave?: boolean }) {
   const t = useTranslations('Quoting.quickAdd');
   const tq = useTranslations('Quoting');
   const errorText = useQuickErrorText();
@@ -187,7 +190,49 @@ export function TemplatesMenu({ draft, disabled, onApply }: { draft: QuotingDraf
             })}
           </ul>
         )}
+        {/* OR-4 2c: camera din proiect devine sablon (doar cine administreaza catalogul, cu unealta activa) */}
+        {canSave && !disabled && <SaveRoomAsTemplate draft={draft} />}
       </PopoverContent>
     </Popover>
+  );
+}
+
+// OR-4 2c — „Salveaza camera ca sablon”: corpurile camerei, curatate ca la aplicare (templateFromRoom); fara materiale
+function SaveRoomAsTemplate({ draft }: { draft: QuotingDraft }) {
+  const t = useTranslations('Quoting.quickAdd');
+  const tq = useTranslations('Quoting');
+  const apiError = useQuotingErrorText();
+  const create = useCreateTemplate();
+  const rooms = draft.camere.filter((r) => draft.corpuri.some((c) => c.cameraId === r.id));
+  const [roomId, setRoomId] = useState(rooms[0]?.id ?? '');
+  const [name, setName] = useState('');
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  if (rooms.length === 0) return null;
+  const roomLabel = (r: QuotingDraft['camere'][number]) => r.nume || (tq.has(`rooms.${r.tip}`) ? tq(`rooms.${r.tip}`) : r.tip);
+  const current = rooms.some((r) => r.id === roomId) ? roomId : rooms[0]!.id;
+  const save = () => {
+    const res = templateFromRoom(draft, current, name);
+    if ('error' in res) {
+      setStatus({ ok: false, text: t(`saveTemplateError.${res.error.code}`) });
+      return;
+    }
+    create.mutate(res.template, { onSuccess: () => { setName(''); setStatus({ ok: true, text: t('saveTemplateDone', { name: res.template.name }) }); }, onError: (e) => setStatus({ ok: false, text: apiError(e) }) });
+  };
+  return (
+    <div className="mt-2 space-y-1.5 border-t border-border px-1 pt-2" data-testid="template-save-room">
+      <div className="text-ui font-medium">{t('saveTemplateTitle')}</div>
+      <Select value={current} onChange={(e) => setRoomId(e.target.value)} aria-label={t('saveTemplateRoom')} className="h-8 py-1 text-ui" data-testid="template-save-room-select">
+        {rooms.map((r) => (
+          <option key={r.id} value={r.id}>
+            {roomLabel(r)}
+          </option>
+        ))}
+      </Select>
+      <Input value={name} maxLength={TEMPLATE_NAME_MAX} onChange={(e) => setName(e.target.value)} placeholder={t('saveTemplateName')} aria-label={t('saveTemplateName')} className="h-8" data-testid="template-save-name" />
+      <Button type="button" size="sm" variant="outline" className="w-full" disabled={create.isPending} onClick={save} data-testid="template-save-room-go">
+        {t('saveTemplate')}
+      </Button>
+      {status && <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'text-sage' : 'text-crimson'}>{status.text}</p>}
+    </div>
   );
 }

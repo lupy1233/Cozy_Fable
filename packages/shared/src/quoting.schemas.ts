@@ -51,6 +51,15 @@ export const simpleRulesSchema = z
     roundingStep: z.number().finite().min(0).max(1_000).optional(),
     vatRate: frac(1).optional(),
     installPercentDefault: frac(1).optional(),
+    /* OR-4 2c: discountul propus unui proiect nou (pagina „Preturi si procente”). Motorul nu-l citeste: se scrie in
+       ajustarile ciornei la crearea proiectului, ca montajul si transportul implicite. procent: 0..100; valoare: lei */
+    defaultDiscount: z
+      .discriminatedUnion('tip', [
+        z.object({ tip: z.literal('procent'), value: z.number().finite().min(0).max(100) }).strict(),
+        z.object({ tip: z.literal('valoare'), value: lei }).strict(),
+      ])
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -489,11 +498,18 @@ export const quotingTemplateInputSchema = z
     name: shortText(120).min(1),
     roomType: z.string().min(1).max(40),
     roomOptions: looseObject.default({}),
-    /* fara materiale (ca azi): palId / palFrontId / blatId se scot la salvare */
-    cabinets: z.array(cabinetSchema).max(200),
+    /* fara materiale (ca azi): serverul curata corpurile la salvare (quoting-templates.clean.ts, OR-4 2c). Cel putin un
+       corp: un sablon gol nu se poate aplica (TEMPLATE_EMPTY in interfata) */
+    cabinets: z.array(cabinetSchema).min(1).max(200),
   })
   .strict();
 export type QuotingTemplateInput = z.infer<typeof quotingTemplateInputSchema>;
+/* OR-4 2c — editarea unui sablon (pagina sabloanelor): orice camp, cel putin unul */
+export const quotingTemplateUpdateSchema = quotingTemplateInputSchema
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+export type QuotingTemplateUpdateInput = z.infer<typeof quotingTemplateUpdateSchema>;
 
 /* OR-4 2b — documentele generate dintr-o versiune inghetata (QuotingDocumentsService, D-OR-27 / D-OR-28).
    Necesarul pe furnizor are doua feluri: cu preturile de achizitie (doar cine are QUOTING_COSTS_VIEW dupa setarea firmei,

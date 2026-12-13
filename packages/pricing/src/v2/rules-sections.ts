@@ -27,7 +27,11 @@ type AdvancedKey = (typeof ADVANCED_RULE_KEYS)[number];
 type LabourKey = (typeof LABOUR_RULE_KEYS)[number];
 
 /* „Preturi si procente”: tariful brut (null = nesetat / invalid; motorul avertizeaza si calculeaza cu 0) */
-export type SimpleRules = Partial<Pick<PricingRules, SimpleKey>> & { labourRateValue?: number | null };
+export type SimpleRules = Partial<Pick<PricingRules, SimpleKey>> & {
+  labourRateValue?: number | null;
+  /* OR-4 2c: discountul propus unui proiect nou (procent 0..100 sau lei); motorul nu-l citeste, ajunge in ajustarile ciornei */
+  defaultDiscount?: { tip: 'procent' | 'valoare'; value: number } | null;
+};
 export type AdvancedRules = Partial<Pick<PricingRules, AdvancedKey>>;
 export type LabourRules = Partial<Pick<PricingRules, LabourKey>>;
 

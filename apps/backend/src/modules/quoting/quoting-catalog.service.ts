@@ -21,6 +21,7 @@ import {
   companyCatalogItemInputSchema,
   quotingRuleSectionsSchema,
   quotingTemplateInputSchema,
+  quotingTemplateUpdateSchema,
   roleDefaultInputSchema,
   type QuotingRuleSectionKey,
 } from '@marketplace/shared';
@@ -32,6 +33,7 @@ import { EntitlementsService } from '../entitlements/entitlements.service';
 import { assertCatalogItemShape, roleDefaultProblem, roleGroups } from '../supplier-catalog/catalog-item-shape';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
 import { recipeInputOrBadRequest, zodOrBadRequest } from './quoting.helpers';
+import { cleanTemplateInput } from './quoting-templates.clean';
 
 const json = (x: unknown) => x as Prisma.InputJsonValue;
 
@@ -71,8 +73,53 @@ export class QuotingCatalogService {
     };
   }
 
-  // catalogul comun, pentru bifat (doar cine administreaza catalogul firmei: QUOTING_CATALOG_MANAGE)
-  async searchSupplier(q: { search?: string; group?: string; page?: number; pageSize?: number }) {
+  // OR-4 2c — pagina catalogului firmei. Articolele = catalogView (aceleasi preturi efective, statusuri si „pret vechi” ca
+  // motorul), fara articolele proprii arhivate. Cine vede costurile primeste in plus, pe articolele din catalogul comun,
+  // pretul de lista si pretul firmei (cu monedele lor), ca sa le poata compara; ceilalti nu primesc niciun pret.
+  async catalogOverview(ctx: CompanyContext) {
+    const viewCosts = this.viewCosts(ctx);
+    const [eng, roles, defaults, selections] = await Promise.all([
+      this.resolver.resolve(ctx.companyId, 'v2'),
+      this.prisma.catalogRole.findMany({
+        where: { isActive: true, OR: [{ companyId: null }, { companyId: ctx.companyId }] },
+        orderBy: [{ group: 'asc' }, { code: 'asc' }],
+        select: { code: true, group: true, nameRo: true, nameEn: true, defaultUnit: true, companyId: true },
+      }),
+      this.prisma.companyRoleDefault.findMany({ where: { companyId: ctx.companyId }, select: { roleCode: true, supplierItemId: true, companyItemId: true } }),
+      viewCosts
+        ? this.prisma.companyCatalogSelection.findMany({
+            where: { companyId: ctx.companyId },
+            select: { supplierItemId: true, priceOverride: true, currencyOverride: true, supplierItem: { select: { listPrice: true, currency: true } } },
+          })
+        : Promise.resolve([]),
+    ]);
+    const archived = new Set(eng.items.filter((it) => it.source === 'COMPANY' && (it.row as { archivedAt?: unknown }).archivedAt).map((it) => it.rowId));
+    const bySupplier = new Map(selections.map((s) => [s.supplierItemId, s]));
+    const items = catalogView(eng, { viewCosts })
+      .filter((v) => !(v.source === 'COMPANY' && archived.has(v.rowId)))
+      .map((v) => {
+        if (!viewCosts || v.source !== 'SUPPLIER') return v;
+        const s = bySupplier.get(v.rowId);
+        return {
+          ...v,
+          listPrice: s ? Number(s.supplierItem.listPrice) : null,
+          listCurrency: s?.supplierItem.currency ?? null,
+          ownPrice: s?.priceOverride != null ? Number(s.priceOverride) : null,
+          ownCurrency: s?.priceOverride != null ? (s.currencyOverride ?? s.supplierItem.currency) : null,
+        };
+      });
+    return {
+      viewCosts,
+      stalePriceDays: eng.resolved.rules.stalePriceDays,
+      items,
+      roles: roles.map((r) => ({ code: r.code, group: r.group, nameRo: r.nameRo, nameEn: r.nameEn, unit: r.defaultUnit, own: r.companyId !== null })),
+      roleDefaults: defaults,
+    };
+  }
+
+  // catalogul comun, pentru bifat (doar cine administreaza catalogul firmei: QUOTING_CATALOG_MANAGE). OR-4 2c: fiecare
+  // articol spune daca firma l-a bifat deja (si daca e pornit la ea)
+  async searchSupplier(q: { search?: string; group?: string; page?: number; pageSize?: number }, ctx?: CompanyContext) {
     const pageSize = Math.min(Math.max(Number(q.pageSize) || 50, 1), 200);
     const page = Math.max(Number(q.page) || 1, 1);
     const where: Prisma.SupplierCatalogItemWhereInput = { isActive: true };
@@ -89,8 +136,20 @@ export class QuotingCatalogService {
       this.prisma.supplierCatalogItem.findMany({ where, orderBy: [{ group: 'asc' }, { nameRo: 'asc' }], skip: (page - 1) * pageSize, take: pageSize }),
       this.prisma.supplierCatalogItem.count({ where }),
     ]);
+    const mine = ctx
+      ? new Map(
+          (
+            await this.prisma.companyCatalogSelection.findMany({
+              where: { companyId: ctx.companyId, supplierItemId: { in: rows.map((r) => r.id) } },
+              select: { supplierItemId: true, isActive: true },
+            })
+          ).map((s) => [s.supplierItemId, s.isActive]),
+        )
+      : new Map<string, boolean>();
     return {
       items: rows.map((r) => ({
+        selected: mine.has(r.id),
+        selectedActive: mine.get(r.id) ?? false,
         id: r.id,
         roleCode: r.roleCode,
         group: r.group,
@@ -385,8 +444,10 @@ export class QuotingCatalogService {
 
   async createTemplate(ctx: CompanyContext, userId: string, raw: unknown) {
     const input = zodOrBadRequest(quotingTemplateInputSchema, raw, 'template');
-    // fara materiale (ca azi): sablonul se aplica peste materialele proiectului
-    const cabinets = input.cabinets.map(({ palId: _a, palFrontId: _b, blatId: _c, ...rest }) => rest);
+    // OR-4 2c: fara materiale, fara camera corpului, fara semnul de origine: aceleasi campuri pe care le citeste aplicarea
+    const cleaned = cleanTemplateInput(input);
+    const cabinets = cleaned.cabinets ?? [];
+    const roomOptions = cleaned.roomOptions ?? {};
     return runTx(this.prisma, 'write', async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "companies" WHERE "id" = ${ctx.companyId} FOR UPDATE`;
       const n = await tx.quotingTemplate.count({ where: { companyId: ctx.companyId, archivedAt: null } });
@@ -394,9 +455,33 @@ export class QuotingCatalogService {
         throw new ConflictException({ code: ERROR_CODES.PLAN_LIMIT_REACHED, message: 'Template limit reached', details: { limit: QUOTING_TEMPLATES_MAX } });
       }
       const t = await tx.quotingTemplate.create({
-        data: { companyId: ctx.companyId, name: input.name, roomType: input.roomType, roomOptions: json(input.roomOptions), cabinets: json(cabinets), createdByUserId: userId },
+        data: { companyId: ctx.companyId, name: input.name, roomType: input.roomType, roomOptions: json(roomOptions), cabinets: json(cabinets), createdByUserId: userId },
       });
       return { id: t.id };
+    });
+  }
+
+  // OR-4 2c: editarea din pagina sabloanelor. Corpurile schimbate fara optiuni in cerere: listele cornisei / LED-ului
+  // pastrate se taie la corpurile ramase (altfel ar tine id-uri care nu mai sunt in sablon)
+  async updateTemplate(ctx: CompanyContext, id: string, raw: unknown) {
+    const input = zodOrBadRequest(quotingTemplateUpdateSchema, raw, 'template');
+    return runTx(this.prisma, 'write', async (tx) => {
+      const cur = await tx.quotingTemplate.findFirst({ where: { id, companyId: ctx.companyId, archivedAt: null } });
+      if (!cur) throw new NotFoundException({ code: ERROR_CODES.NOT_FOUND, message: 'Template not found' });
+      const cleaned = cleanTemplateInput(
+        { cabinets: input.cabinets, roomOptions: input.roomOptions ?? (input.cabinets ? (cur.roomOptions as Record<string, unknown>) : undefined) },
+        cur.cabinets,
+      );
+      await tx.quotingTemplate.update({
+        where: { id },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.roomType !== undefined ? { roomType: input.roomType } : {}),
+          ...(cleaned.cabinets ? { cabinets: json(cleaned.cabinets) } : {}),
+          ...(cleaned.roomOptions ? { roomOptions: json(cleaned.roomOptions) } : {}),
+        },
+      });
+      return { id };
     });
   }
 

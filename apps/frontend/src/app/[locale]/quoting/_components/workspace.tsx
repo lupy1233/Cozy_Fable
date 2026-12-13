@@ -349,6 +349,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 onAdd={onAdd}
                 onAddSeries={onAddSeries}
                 onApplyTemplate={onApplyTemplate}
+                canSaveTemplate={access.permissions.manageCatalog}
                 quickActions={<PerMeterButton draft={draft} readOnly={readOnly} engine={live.engine} projectId={projectId} userId={userId} onInsert={onInsertEstimate} stalePriceDays={catalog.data?.stalePriceDays} canEditCatalog={access.permissions.manageCatalog} />}
                 productsTotal={live.pricing?.totals.products ?? null}
                 pricingCurrent={pricingCurrent}

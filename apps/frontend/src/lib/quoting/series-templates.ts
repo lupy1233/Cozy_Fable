@@ -222,3 +222,57 @@ export function applyTemplate(
   const room = { id: roomId, tip, ...(name ? { nume: name } : {}), ...(Object.keys(optiuni).length ? { optiuni } : {}), [ROOM_ORIGIN_KEY]: origin };
   return { draft: { ...draft, camere: [...draft.camere, room], corpuri: [...draft.corpuri, ...cabinets] }, roomId, ids: cabinets.map((c) => c.id) };
 }
+
+/* ------------------------------ OR-4 2c: salvarea unui sablon ------------------------------ */
+// optiunile camerei pe care le citeste aplicarea (pentru pagina sabloanelor si meniul din spatiul de lucru)
+export const TEMPLATE_ROOM_BOOL_OPTIONS = ROOM_BOOL_OPTIONS;
+export const TEMPLATE_NAME_MAX = 120;
+
+// un corp asa cum se salveaza in sablon: aceeasi curatare ca la aplicare (cabinetFromTemplate: tipul cunoscut, cotele si
+// bucatile valide, optiunile permise tipului, fronturile fara material, fara materialele proiectului), dar cu id-ul lui
+// (listele cornisei / LED-ului trimit la el) si fara camera
+export function templateCabinetForSave(raw: Record<string, unknown>, id?: string): Record<string, unknown> {
+  const { cameraId: _cam, ...c } = cabinetFromTemplate(raw, '');
+  return { ...c, id: id ?? (typeof raw.id === 'string' && raw.id ? raw.id : c.id) };
+}
+
+// optiunile camerei pentru sablon: comutatoarele cunoscute si listele cornisei / LED-ului taiate la corpurile date
+export function templateRoomOptions(raw: unknown, cabinetIds: readonly string[]): Record<string, unknown> {
+  const opts = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const ids = new Set(cabinetIds);
+  const out: Record<string, unknown> = {};
+  for (const k of ROOM_BOOL_OPTIONS) if (typeof opts[k] === 'boolean') out[k] = opts[k];
+  for (const k of ROOM_MEMBER_LISTS) {
+    const list = opts[k];
+    if (Array.isArray(list)) out[k] = [...new Set(list.filter((id): id is string => typeof id === 'string' && ids.has(id)))];
+  }
+  return out;
+}
+
+export type TemplateSaveError = { code: 'ROOM_NOT_FOUND' } | { code: 'ROOM_EMPTY' } | { code: 'TOO_MANY'; max: number };
+export const TEMPLATE_CABINETS_MAX = 200;
+
+// „Salveaza camera ca sablon”: camera ciornei → corpul sablonului (tipul camerei, optiunile ei, corpurile ei curatate).
+// Semnul de origine (`origine`) si setarile proprii ale camerei (materiale pe zone, suprascrieri) nu intra.
+export function templateFromRoom(
+  draft: QuotingDraft,
+  roomId: string,
+  name: string,
+): { template: { name: string; roomType: string; roomOptions: Record<string, unknown>; cabinets: Record<string, unknown>[] } } | { error: TemplateSaveError } {
+  const room = draft.camere.find((r) => r.id === roomId);
+  if (!room) return { error: { code: 'ROOM_NOT_FOUND' } };
+  const raws = draft.corpuri.filter((c) => c.cameraId === roomId) as unknown as Record<string, unknown>[];
+  if (raws.length === 0) return { error: { code: 'ROOM_EMPTY' } };
+  if (raws.length > TEMPLATE_CABINETS_MAX) return { error: { code: 'TOO_MANY', max: TEMPLATE_CABINETS_MAX } };
+  const cabinets = raws.map((c) => templateCabinetForSave(c));
+  const roomType = typeof room.tip === 'string' && room.tip.trim() && room.tip.length <= 40 ? room.tip : 'bucatarie';
+  const fallback = typeof room.nume === 'string' && room.nume.trim() ? room.nume.trim() : roomType;
+  return {
+    template: {
+      name: cutAtCharBoundary((name.trim() || fallback).slice(0, TEMPLATE_NAME_MAX * 2), TEMPLATE_NAME_MAX),
+      roomType,
+      roomOptions: templateRoomOptions(room.optiuni, cabinets.map((c) => c.id as string)),
+      cabinets,
+    },
+  };
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { quotingDraftSchema, type QuotingDraft } from '@marketplace/shared';
 import { parseSeries as legacyParseSeries } from '@marketplace/pricing';
-import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS, SERIES_MAX_PIECES, addSeries, applyTemplate, parseSeries, seriesFits, templateFits } from './series-templates';
+import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS, SERIES_MAX_PIECES, addSeries, applyTemplate, parseSeries, seriesFits, templateFits, templateFromRoom } from './series-templates';
 import type { QuotingTemplateDto } from './types';
 import { addCabinet, bulkUpdate, newCabinet, preferredRoom, removeCabinets, updateCabinet, type DraftCabinet } from './workspace-model';
 
@@ -353,5 +353,44 @@ describe('runda 2 2a — camerele golite si camera corpurilor noi', () => {
     // fara corp deschis: corpul de bucatarie nu intra in „general”, ci in camera bucatariei (noua)
     const noOpen = addCabinet(withGeneral.draft, 'buc_baza');
     expect(roomOf(noOpen.draft, noOpen.id as string)?.tip).toBe('bucatarie');
+  });
+});
+
+// OR-4 2c — „Salveaza camera ca sablon”: camera devine sablon cu aceeasi curatare ca la aplicare; aplicat inapoi da aceleasi corpuri
+describe('templateFromRoom', () => {
+  const draft = (): QuotingDraft => {
+    const a = { ...newCabinet('buc_baza', 'a1'), cameraId: 'r1', latime: 800, materialCorp: 'm1', origine: 'x' };
+    const b = { ...newCabinet('buc_sertare', 'b1'), cameraId: 'r1', cantitate: 2 };
+    return { ...empty, camere: [{ id: 'r1', tip: 'bucatarie', nume: 'Bucătăria', optiuni: { bandouLed: true, ledMembri: ['b1', 'nu-exista'], altceva: 5 } }, { id: 'r2', tip: 'hol' }], corpuri: [a, b] } as QuotingDraft;
+  };
+
+  it('corpurile camerei, curatate; optiunile cunoscute, listele taiate; numele gol = numele camerei', () => {
+    const r = templateFromRoom(draft(), 'r1', '  ');
+    if (!('template' in r)) throw new Error('expected a template');
+    expect(r.template.name).toBe('Bucătăria');
+    expect(r.template.roomType).toBe('bucatarie');
+    expect(r.template.roomOptions).toEqual({ bandouLed: true, ledMembri: ['b1'] });
+    expect(r.template.cabinets.map((c) => c.id)).toEqual(['a1', 'b1']);
+    expect(r.template.cabinets[0]).toMatchObject({ tip: 'buc_baza', latime: 800 });
+    expect(r.template.cabinets[0]).not.toHaveProperty('materialCorp');
+    expect(r.template.cabinets[0]).not.toHaveProperty('cameraId');
+    expect(r.template.cabinets[1]).toMatchObject({ cantitate: 2 });
+  });
+
+  it('dus-intors: aplicat intr-un proiect gol da aceleasi cote si optiuni', () => {
+    const r = templateFromRoom(draft(), 'r1', 'Standard');
+    if (!('template' in r)) throw new Error('expected a template');
+    const applied = applyTemplate(empty, { id: 't', createdAt: '', ...r.template } as QuotingTemplateDto);
+    expect(applied.draft.corpuri.map((c) => [(c as DraftCabinet).tip, (c as DraftCabinet).latime, (c as DraftCabinet).cantitate])).toEqual([
+      ['buc_baza', 800, 1],
+      ['buc_sertare', newCabinet('buc_sertare').latime, 2],
+    ]);
+    const room = applied.draft.camere[0] as { optiuni?: Record<string, unknown> };
+    expect(room.optiuni).toEqual({ bandouLed: true, ledMembri: [applied.ids[1]] });
+  });
+
+  it('camera lipsa sau goala: eroarea pe cod', () => {
+    expect(templateFromRoom(draft(), 'r9', 'x')).toEqual({ error: { code: 'ROOM_NOT_FOUND' } });
+    expect(templateFromRoom(draft(), 'r2', 'x')).toEqual({ error: { code: 'ROOM_EMPTY' } });
   });
 });

@@ -61,6 +61,30 @@ export function isHoursInstall(ajustari: unknown): boolean {
   return Boolean(method) && !NON_HOURS_INSTALL_METHODS.has(method);
 }
 
+// OR-4 2c: implicitele firmei pentru un proiect nou (pagina „Preturi si procente”): montajul si transportul din
+// `installationTransport`, discountul din `simple.defaultDiscount`. Se scriu o singura data, la creare, in ajustarile
+// ciornei (motorul le citeste de acolo, ca pe orice ajustare); doar cheile pe care ciorna trimisa nu le are. Proiectele
+// existente nu se schimba. Montajul pe ore pus de firma ramane al firmei (pinForNonViewer s-a aplicat inainte).
+export function seedNewProjectAdjustments(draft: QuotingDraft, sections: ReturnType<typeof sectionsFromRow>): QuotingDraft {
+  const aj: AnyRec = { ...((draft.ajustari ?? {}) as AnyRec) };
+  const it = sections.installationTransport ?? {};
+  const install = it.install;
+  if (install && typeof install === 'object' && install.method && !INSTALL_KEYS.some((k) => k in aj)) {
+    // in reguli procentul e fractie (0,1 = 10 %, ca toate procentele regulilor); in ajustari motorul il citeste ca procent
+    // intreg (dupaDiscount × percent / 100), ca montajProcent
+    aj.montaj = install.method === 'PERCENT' && typeof install.percent === 'number' ? { ...install, percent: Math.round(install.percent * 100 * 10_000) / 10_000 } : { ...install };
+    aj.montajActiv = false;
+  }
+  const transport = Number(it.transport);
+  if (!('transport' in aj) && Number.isFinite(transport) && transport > 0) aj.transport = transport;
+  const d = sections.simple?.defaultDiscount;
+  if (d && Number(d.value) > 0 && !('discountVal' in aj) && !('discountTip' in aj)) {
+    aj.discountTip = d.tip;
+    aj.discountVal = d.value;
+  }
+  return { ...draft, ajustari: aj as QuotingDraft['ajustari'] };
+}
+
 const omit = (o: AnyRec, keys: readonly string[]): AnyRec => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
 export function draftForViewer(draft: QuotingDraft, viewCosts: boolean): AnyRec {
@@ -317,8 +341,9 @@ export class QuotingProjectsService {
     // angajatul fara QUOTING_COSTS_VIEW nu pune linii extra (au pret de cost) si nu seteaza montajul pe ore (D-OR-15)
     const draft = this.viewCosts(ctx) ? parsed : pinForNonViewer(parsed, EMPTY_DRAFT);
     return runTx(this.prisma, 'write', async (tx) => {
-      const rules = await this.resolver.rulesRow(ctx.companyId, tx);
-      const prefix = sectionsFromRow(rules).document.numberPrefix || DEFAULT_NUMBER_PREFIX;
+      const sections = sectionsFromRow(await this.resolver.rulesRow(ctx.companyId, tx));
+      const prefix = sections.document.numberPrefix || DEFAULT_NUMBER_PREFIX;
+      const seeded = seedNewProjectAdjustments(draft, sections);
       const number = await this.nextNumber(tx, ctx.companyId, prefix, Number(bucharestToday().slice(0, 4)));
       const p = await tx.quotingProject.create({
         data: {
@@ -330,7 +355,7 @@ export class QuotingProjectsService {
           clientEmail: input.clientEmail ?? null,
           clientPhone: input.clientPhone ?? null,
           clientAddressText: input.clientAddressText ?? null,
-          draft: draft as unknown as Prisma.InputJsonValue,
+          draft: seeded as unknown as Prisma.InputJsonValue,
           createdByUserId: userId,
         },
       });

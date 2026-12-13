@@ -699,7 +699,7 @@ const url = testDatabaseUrl();
       });
       await projects.freeze(ctx(f, 'OWNER'), f.users.OWNER, ids.project);
       ids.throwaway = (await projects.create(ctx(f, 'OWNER'), f.users.OWNER, { title: 'De sters' })).id;
-      ids.template = (await catalog.createTemplate(ctx(f, 'OWNER'), f.users.OWNER, { name: 'Sablon', roomType: 'bucatarie', cabinets: [] })).id;
+      ids.template = (await catalog.createTemplate(ctx(f, 'OWNER'), f.users.OWNER, { name: 'Sablon', roomType: 'bucatarie', cabinets: [{ id: 'k1', tip: 'buc_jos', latime: 600, inaltime: 720, adancime: 560 }] })).id;
     });
 
     const M = 'EMPLOYEE_MANAGED' as const;
@@ -708,8 +708,8 @@ const url = testDatabaseUrl();
       resolvedCatalog: (r) => [ctx(f, r), 'v1'],
       recipes: (r) => [ctx(f, r), 'v1'],
       templates: (r) => [ctx(f, r)],
-      createTemplate: (r) => [ctx(f, r), who(f, r), { name: `T ${r}`, roomType: 'bucatarie', cabinets: [] }],
-      archiveTemplate: async (r) => [ctx(f, r), (await catalog.createTemplate(ctx(f, 'OWNER'), f.users.OWNER, { name: `A ${r}`, roomType: 'baie', cabinets: [] })).id],
+      // OR-4 2c: o ruta noua fara costuri pentru angajat (pagina catalogului)
+      catalogOverview: (r) => [ctx(f, r)],
       listProjects: (r) => [ctx(f, r), {}],
       createProject: (r) => [ctx(f, r), who(f, r), { title: `Nou ${r}` }],
       getProject: (r) => [ctx(f, r), ids.project],
@@ -1616,6 +1616,113 @@ const url = testDatabaseUrl();
       // proba nu a scris nimic
       expect(Number((await prisma.companyCatalogSelection.findUniqueOrThrow({ where: selWhere })).priceOverride)).toBe(99);
       expect(await prisma.companyRoleDefault.count({ where: { companyId: f.companyId, roleCode: 'SHELF_SUPPORT' } })).toBe(0);
+    });
+  });
+  /* ------------------------------ OR-4 2c: paginile catalogului, regulilor si sabloanelor ------------------------------ */
+  describe('OR-4 2c — paginile', () => {
+    const cab = (id: string, extra: Record<string, unknown> = {}) => ({ id, tip: 'buc_jos', latime: 600, inaltime: 720, adancime: 560, ...extra });
+
+    it('sabloanele: le scriu doar OWNER / MANAGER (garda); salvarea curata materialele, camera si listele straine', async () => {
+      const allowed = (r: CompanyMemberRole) => can(r, QUOTING_ROUTES.createTemplate.permission) && can(r, QUOTING_ROUTES.updateTemplate.permission) && can(r, QUOTING_ROUTES.archiveTemplate.permission);
+      expect((['OWNER', 'MANAGER', 'EMPLOYEE_TRUSTED', 'EMPLOYEE_MANAGED'] as const).map(allowed)).toEqual([true, true, false, false]);
+      expect(can('EMPLOYEE_MANAGED', QUOTING_ROUTES.templates.permission)).toBe(true);
+      const f = await firm();
+      const { id } = await catalog.createTemplate(ctx(f, 'OWNER'), f.users.OWNER, {
+        name: 'Bucatarie de proba',
+        roomType: 'bucatarie',
+        roomOptions: { cornisa: true, cornisaMembri: ['k1', 'din-alta-camera'], origine: { sursa: 'sablon' } },
+        cabinets: [cab('k1', { palId: 'p', palFrontId: 'f', blatId: 'b', cameraId: 'r9', frontMaterials: { DOOR: 'm' }, fronts: [{ h: 200, materialId: 'm' }] })],
+      });
+      const row = await prisma.quotingTemplate.findUniqueOrThrow({ where: { id } });
+      expect(row.roomOptions).toEqual({ cornisa: true, cornisaMembri: ['k1'] });
+      expect(row.cabinets).toEqual([{ ...cab('k1'), fronts: [{ h: 200 }] }]);
+      // editarea: numele, tipul camerei, optiunile; apoi corpurile (lista cornisei se taie la corpurile ramase)
+      await catalog.updateTemplate(ctx(f, 'MANAGER'), id, { name: 'Redenumit', roomType: 'living', roomOptions: { cornisa: false, bandouLed: true, cornisaMembri: ['k1'] } });
+      await catalog.updateTemplate(ctx(f, 'MANAGER'), id, { cabinets: [cab('k2', { palId: 'x' })] });
+      const edited = await prisma.quotingTemplate.findUniqueOrThrow({ where: { id } });
+      expect([edited.name, edited.roomType, edited.roomOptions, edited.cabinets]).toEqual(['Redenumit', 'living', { cornisa: false, bandouLed: true, cornisaMembri: [] }, [cab('k2')]]);
+      await expect(catalog.updateTemplate(ctx(f, 'OWNER'), id, {})).rejects.toMatchObject({ status: 400 });
+      await expect(catalog.updateTemplate(ctx(f, 'OWNER'), id, { cabinets: [] })).rejects.toMatchObject({ status: 400 });
+      // alta firma nu-l vede si nu-l schimba
+      const g = await firm();
+      await expect(catalog.updateTemplate(ctx(g, 'OWNER'), id, { name: 'Furat' })).rejects.toMatchObject({ status: 404 });
+      await catalog.archiveTemplate(ctx(f, 'OWNER'), id);
+      await expect(catalog.updateTemplate(ctx(f, 'OWNER'), id, { name: 'Dupa stergere' })).rejects.toMatchObject({ status: 404 });
+      expect(await catalog.templates(ctx(f, 'EMPLOYEE_MANAGED'))).toEqual([]);
+    });
+
+    it('catalogul firmei: proprietarul vede pretul de lista si pretul firmei; angajatul fara costuri niciun pret', async () => {
+      const f = await firm(false);
+      const admin = await user('ADMIN');
+      const code = `OR4C-${tag}-${randomUUID().slice(0, 6)}`;
+      supplierCodes.push(code);
+      const s = await supplierAdmin.create(admin, { roleCode: 'HINGE', group: 'HARDWARE', supplierName: `Furnizor de proba ${tag}`, supplierCode: code, nameRo: 'Balama de proba', unit: 'PIECE', listPrice: 12.3456, currency: 'RON' });
+      const own = await catalog.createItem(ctx(f, 'OWNER'), { roleCode: 'OTHER_HARDWARE', group: 'HARDWARE', nameRo: 'Arhivat', unit: 'PIECE', listPrice: 1, currency: 'RON' });
+      await catalog.archiveItem(ctx(f, 'OWNER'), own.id);
+      // cautarea in catalogul comun spune daca e bifat
+      const before = await catalog.searchSupplier({ search: code }, ctx(f, 'OWNER'));
+      expect(before.items.map((i) => [i.id, i.selected])).toEqual([[s.id, false]]);
+      await catalog.upsertSelection(ctx(f, 'OWNER'), s.id, { priceOverride: 15.5 });
+      await catalog.setRoleDefault(ctx(f, 'OWNER'), 'HINGE', { supplierItemId: s.id });
+      expect((await catalog.searchSupplier({ search: code }, ctx(f, 'OWNER'))).items.map((i) => [i.selected, i.selectedActive])).toEqual([[true, true]]);
+
+      const owner = await catalog.catalogOverview(ctx(f, 'OWNER'));
+      const item = owner.items.find((i) => i.rowId === s.id) as Record<string, unknown>;
+      expect(item).toMatchObject({ price: 15.5, listPrice: 12.3456, listCurrency: 'RON', ownPrice: 15.5, ownCurrency: 'RON', priceStatus: 'CONFIRMED', stale: false });
+      expect(owner.items.some((i) => i.name === 'Arhivat')).toBe(false);
+      expect(owner.roleDefaults).toEqual([{ roleCode: 'HINGE', supplierItemId: s.id, companyItemId: null }]);
+      expect(owner.roles.find((r) => r.code === 'HINGE')).toMatchObject({ group: 'HARDWARE', own: false });
+      expect(owner.stalePriceDays).toBe(90);
+
+      const managed = await catalog.catalogOverview(ctx(f, 'EMPLOYEE_MANAGED'));
+      expect(managed.viewCosts).toBe(false);
+      const body = JSON.stringify(managed);
+      expect(body).not.toMatch(/12\.3456|15\.5|"listPrice"|"ownPrice"|"price"/);
+      expect(managed.items.find((i) => i.rowId === s.id)).toMatchObject({ name: 'Balama de proba', priceStatus: 'CONFIRMED' });
+    });
+
+    it('pretul vechi (peste pragul firmei) se vede pe articol', async () => {
+      const f = await firm();
+      const admin = await user('ADMIN');
+      const code = `OR4C-${tag}-${randomUUID().slice(0, 6)}`;
+      supplierCodes.push(code);
+      const s = await supplierAdmin.create(admin, { roleCode: 'HINGE', group: 'HARDWARE', supplierName: `Furnizor de proba ${tag}`, supplierCode: code, nameRo: 'Veche', unit: 'PIECE', listPrice: 5, currency: 'RON' });
+      await catalog.upsertSelection(ctx(f, 'OWNER'), s.id, { isActive: true });
+      const old = new Date(Date.now() - 120 * 86_400_000);
+      await prisma.supplierCatalogItem.update({ where: { id: s.id }, data: { priceUpdatedAt: old, priceCheckedAt: old } });
+      const it = (await catalog.catalogOverview(ctx(f, 'OWNER'))).items.find((i) => i.rowId === s.id);
+      expect(it?.stale).toBe(true);
+    });
+
+    it('proiectul nou primeste montajul, transportul si discountul implicite ale firmei; pretul le include', async () => {
+      const { f, project: src } = await migratedFirm();
+      await catalog.updateRules(ctx(f, 'OWNER'), f.users.OWNER, {
+        simple: { ...(await catalog.rules(ctx(f, 'OWNER'))).sections.simple, defaultDiscount: { tip: 'procent', value: 10 } },
+        installationTransport: { install: { method: 'PER_CABINET', perCabinet: 100 }, transport: 250, transportPerKm: 0 },
+      });
+      const draft = { ...(src.draft as Record<string, unknown>), extra: [], ajustari: {} };
+      const p = await projects.create(ctx(f, 'EMPLOYEE_MANAGED'), f.users.EMPLOYEE_MANAGED, { title: 'Cu implicite', draft });
+      const stored = await prisma.quotingProject.findUniqueOrThrow({ where: { id: p.id } });
+      expect((stored.draft as { ajustari: unknown }).ajustari).toEqual({ montaj: { method: 'PER_CABINET', perCabinet: 100 }, montajActiv: false, transport: 250, discountTip: 'procent', discountVal: 10 });
+      const t = (await projects.calculate(ctx(f, 'OWNER'), p.id, {})) as unknown as { totals: { produse: number; discount: number; montaj: number; transport: number; final: number } };
+      expect(t.totals.discount).toBeCloseTo(t.totals.produse * 0.1, 0);
+      expect(t.totals.montaj).toBeGreaterThan(0);
+      expect(t.totals.transport).toBeCloseTo(250, 2);
+      // acelasi pret ca un proiect cu aceleasi ajustari scrise de mana
+      const same = await projects.create(ctx(f, 'OWNER'), f.users.OWNER, { title: 'De mana', draft: { ...draft, ajustari: { montaj: { method: 'PER_CABINET', perCabinet: 100 }, montajActiv: false, transport: 250, discountTip: 'procent', discountVal: 10 } } as never });
+      expect(((await projects.calculate(ctx(f, 'OWNER'), same.id, {})) as unknown as { totals: { final: number } }).totals.final).toBeCloseTo(t.totals.final, 2);
+      // un proiect existent nu se schimba cand regulile se schimba
+      await catalog.updateRules(ctx(f, 'OWNER'), f.users.OWNER, { simple: { ...(await catalog.rules(ctx(f, 'OWNER'))).sections.simple, defaultDiscount: null } });
+      expect(((await prisma.quotingProject.findUniqueOrThrow({ where: { id: p.id } })).draft as { ajustari: { discountVal: number } }).ajustari.discountVal).toBe(10);
+    });
+
+    it('un procent schimbat in reguli schimba pretul proiectului deschis la urmatorul calcul (si amprenta catalogului)', async () => {
+      const { f, project: p } = await migratedFirm();
+      const a = (await projects.calculate(ctx(f, 'OWNER'), p.id, {})) as unknown as { totals: { produse: number } };
+      const sim = (await catalog.rules(ctx(f, 'OWNER'))).sections.simple;
+      await catalog.updateRules(ctx(f, 'OWNER'), f.users.OWNER, { simple: { ...sim, markup: { ...sim.markup!, materials: (sim.markup?.materials ?? 0) + 0.5 } } });
+      const b = (await projects.calculate(ctx(f, 'OWNER'), p.id, {})) as unknown as { totals: { produse: number } };
+      expect(b.totals.produse).toBeGreaterThan(a.totals.produse);
     });
   });
 });
