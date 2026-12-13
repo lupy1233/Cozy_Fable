@@ -18,6 +18,7 @@ import { useMoney } from '@/hooks/use-money';
 import { useQuotingAccess } from '@/hooks/use-quoting';
 import { useImportPieces, useImportPreview, useUndoImport } from '@/hooks/use-quoting-import';
 import { useQuotingErrorText } from '@/app/[locale]/quoting/_components/error-text';
+import { AiRequestButton } from './ai-proposal';
 
 // OR-5a (D-OR-19, in doi pasi) — butonul „Adauga in oferta piesele clientului” de pe fisa unei cereri preluate.
 // Pasul 1: lista pieselor cu pretul din catalogul firmei si semnele („de verificat” / „alege”); firma bifeaza.
@@ -30,7 +31,20 @@ const PRESELECTED = new Set(['NEW', 'CHANGED']);
 const SELECTABLE = new Set(['NEW', 'CHANGED', 'UNDONE', 'REMOVED_BY_FIRM']);
 const isChoose = (f: ImportFlagCode) => (IMPORT_CHOOSE_FLAGS as readonly string[]).includes(f);
 
-export function ImportFromRequestButton({ claimSlotId, claimStatus, visible = true, className }: { claimSlotId: string; claimStatus: string; visible?: boolean; className?: string }) {
+// OR-5: alaturi, „Propunere AI din cerere” pentru camerele fara piese 3D (bucatariile si restul), cu aceleasi conditii
+export function ImportFromRequestButton({
+  claimSlotId,
+  claimStatus,
+  visible = true,
+  className,
+  rooms = [],
+}: {
+  claimSlotId: string;
+  claimStatus: string;
+  visible?: boolean;
+  className?: string;
+  rooms?: { id: string; roomType: string; has3d: boolean }[];
+}) {
   const t = useTranslations('Quoting.import');
   const access = useQuotingAccess(visible);
   const [open, setOpen] = useState(false);
@@ -45,6 +59,7 @@ export function ImportFromRequestButton({ claimSlotId, claimStatus, visible = tr
         <PackagePlus className="h-4 w-4" aria-hidden />
         {t('button')}
       </Button>
+      {!disabledReason && <AiRequestButton claimSlotId={claimSlotId} rooms={rooms} />}
       {disabledReason === 'none' && <AvailableWithPlan feature="QUOTING_TOOL" className="text-sm text-muted-foreground" />}
       {disabledReason === 'readOnly' && <span className="text-sm text-muted-foreground">{t('readOnly')}</span>}
       {open && <ImportDialog claimSlotId={claimSlotId} onClose={() => setOpen(false)} />}

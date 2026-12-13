@@ -3354,6 +3354,19 @@
           "label": "Închidere automată a ofertelor expirate",
           "help": "Dacă e pornit, o ofertă expirată pe care clientul nu a decis-o se închide singură după numărul de zile de mai jos. Funcționează doar dacă e ales și ce se întâmplă cu creditele."
         },
+        "quoting_ai_model": {
+          "label": "Modelul AI pentru citirea schițelor",
+          "help": "Modelul Claude folosit când o firmă citește o schiță sau cere o propunere de corpuri din cerere. Se aplică la următoarea citire.",
+          "options": {
+            "claude-opus-5-5": "Claude Opus 5.5 (implicit)",
+            "claude-sonnet-5-5": "Claude Sonnet 5.5 (mai ieftin)",
+            "claude-fable-5-2": "Claude Fable 5.2 (cel mai capabil, cel mai scump)"
+          }
+        },
+        "quoting_ai_client_photos_enabled": {
+          "label": "Pozele clientului pot ajunge la AI",
+          "help": "Dacă e pornit, la propunerea de corpuri din cerere pleacă la Claude și pozele și schițele încărcate de client. Pornește-l doar după ce Politica de confidențialitate spune asta. Oprit: pleacă doar răspunsurile din formular, fără date de contact."
+        },
         "expired_offer_autoclose_days": {
           "label": "Zile până la închiderea automată",
           "help": "Câte zile după expirarea ofertei se așteaptă decizia clientului."
@@ -8824,6 +8837,108 @@
     "invalid": "Data aceasta nu există în calendar (de exemplu, 31 februarie). Alege altă zi."
   },
   "Quoting": {
+    "ai": {
+      "notConfigured": "Cititorul AI nu e pornit încă pe platformă.",
+      "notInPlan": "Citirea schițelor cu AI nu e inclusă în planul firmei.",
+      "usage": "Citiri AI luna aceasta: {used} din {limit} (mai ai {left}).",
+      "limitReached": "Ai folosit toate cele {limit} citiri AI ale lunii. Limita se reface la începutul lunii viitoare sau cu un plan mai mare.",
+      "providerErrors": {
+        "NOT_CONFIGURED": "Cititorul AI nu e pornit încă pe platformă. Citirea nu s-a numărat.",
+        "UNAVAILABLE": "Cititorul AI nu răspunde acum. Citirea nu s-a numărat; încearcă din nou peste câteva minute.",
+        "REFUSED": "Cititorul AI a refuzat imaginea. Citirea nu s-a numărat; încearcă altă schiță.",
+        "TRUNCATED": "Schița e prea mare pentru o singură citire. Citirea nu s-a numărat; împarte-o în mai multe imagini.",
+        "INVALID_RESPONSE": "Răspunsul AI nu a putut fi folosit. Citirea nu s-a numărat; încearcă din nou."
+      },
+      "cancel": "Renunță",
+      "reading": "Se citește… (poate dura un minut)",
+      "note": {
+        "label": "Mențiunile tale",
+        "placeholder": "De ex.: fronturi PAL sus, MDF vopsit jos, corpul alb, blat stejar",
+        "hint": "Materialele scrise aici trec înaintea a ce vede AI pe schiță. Nu scrie date de contact.",
+        "hintRequest": "Materialele scrise aici trec înaintea răspunsurilor clientului. Nu scrie date de contact."
+      },
+      "sketch": {
+        "button": "Citește schița cu AI",
+        "title": "Citește o schiță cu AI",
+        "description": "Încarcă schița (poză sau scan), scrie ce materiale vrei și apasă „Citește”. Primești o listă de corpuri de verificat; nimic nu intră în proiect până nu apeși „Adaugă”.",
+        "drop": "Trage aici schița sau alege o imagine",
+        "dropHint": "JPEG, PNG sau WebP, până la {mb} MB. Se numără la fișierele proiectului.",
+        "uploading": "Se încarcă și se verifică imaginea…",
+        "listLabel": "Schițele proiectului",
+        "delete": "Șterge schița",
+        "status": {
+          "PENDING": "Se verifică",
+          "BLOCKED": "Respinsă"
+        },
+        "rejected": {
+          "type": "Doar imagini JPEG, PNG sau WebP.",
+          "size": "Imaginea e prea mare."
+        },
+        "read": "{count, plural, =0 {Citește} one {Citește schița} few {Citește # schițe} other {Citește # de schițe}}"
+      },
+      "request": {
+        "button": "Propunere AI din cerere",
+        "title": "Propunere AI din cererea clientului",
+        "description": "AI citește răspunsurile clientului pentru camerele bifate (bucătăria și camerele fără piese 3D) și propune corpurile. Propunerea e de verificat.",
+        "roomsLabel": "Camerele cererii",
+        "has3d": "are piesă 3D",
+        "read": "Cere propunerea",
+        "privacyTitle": "Ce pleacă la AI",
+        "privacyNoPhotos": "Descrierea cererii și răspunsurile din formular ale camerelor bifate (cu piesele lor). Numele, telefonul, e-mailul și adresa din contul clientului nu se trimit; în texte, telefoanele, e-mailurile și linkurile se maschează. Pozele clientului nu se trimit.",
+        "privacyPhotos": "Descrierea cererii, răspunsurile din formular ale camerelor bifate (cu piesele lor) și pozele acestor camere. Numele, telefonul, e-mailul și adresa din contul clientului nu se trimit; în texte, telefoanele, e-mailurile și linkurile se maschează."
+      },
+      "proposal": {
+        "show": "Vezi propunerea",
+        "description": "Bifează corpurile pe care le adaugi. Prețul e cel din catalogul firmei, fără montaj și transport.",
+        "checkTitle": "Propunere de verificat",
+        "checkBody": "AI poate greși dimensiuni sau tipuri. Corpurile intră în proiect cu semnul „propunerea AI”; verifică-le înainte de ofertă.",
+        "photosSent": "Au fost trimise și pozele clientului (permis din Admin).",
+        "room": "Camera {n}",
+        "extra": "Alte lucruri văzute",
+        "assumptions": "Ce a presupus AI",
+        "questions": "Întrebări pentru client",
+        "total": "Total corpuri bifate:",
+        "totalUnpriced": "(fără cele de completat)",
+        "back": "Înapoi",
+        "add": "{count, plural, =0 {Adaugă} one {Adaugă un corp} few {Adaugă # corpuri} other {Adaugă # de corpuri}}",
+        "added": "{count, plural, =0 {Nimic nou de adăugat.} one {Un corp a intrat în proiect.} few {# corpuri au intrat în proiect.} other {# de corpuri au intrat în proiect.}}",
+        "nothingNew": "Corpurile bifate erau deja în proiect.",
+        "doneTitle": "Gata",
+        "openProject": "Deschide proiectul",
+        "waitSave": "Se salvează proiectul; „Adaugă” pornește după salvare."
+      },
+      "zones": {
+        "carcass": "Corp",
+        "frontLower": "Fronturi jos",
+        "frontUpper": "Fronturi sus",
+        "frontTall": "Fronturi coloane",
+        "worktop": "Blat"
+      },
+      "categories": {
+        "PAL": "PAL",
+        "MDF": "MDF",
+        "MDF_VOPSIT": "MDF vopsit",
+        "MDF_INFOLIAT": "MDF infoliat",
+        "MDF_FURNIR": "MDF furniruit",
+        "LEMN_MASIV": "Lemn masiv",
+        "STICLA": "Sticlă",
+        "ALTUL": "Alt material"
+      },
+      "material": {
+        "firmDefault": "implicitul firmei",
+        "fromNote": "din mențiuni",
+        "flag": {
+          "decor": "alege decorul",
+          "front": "alege materialul"
+        }
+      },
+      "cabinet": {
+        "front": "fronturi: {zone}",
+        "frontOverrides": "{count, plural, one {un front pe alt material} few {# fronturi pe alt material} other {# de fronturi pe alt material}}",
+        "zones": "{columns, plural, one {o coloană cu zone} few {# coloane cu zone} other {# de coloane cu zone}}",
+        "lowConfidence": "AI nu e sigur"
+      }
+    },
       "import": {
         "button": "Adaugă în ofertă piesele clientului",
         "readOnly": "Abonamentul a expirat: proiectele sunt doar de citit.",
@@ -8861,7 +8976,8 @@
           "composite": "piesa compusă",
           "appliance": "electrocasnicul",
           "kitchenPlan": "planul bucătăriei",
-          "zonesDontFit": "zonele"
+          "zonesDontFit": "zonele",
+          "ai": "propunerea AI"
         },
         "flagHints": {
           "decor": "Clientul a ales categoria; decorul pus e cel implicit al firmei.",
@@ -8874,7 +8990,8 @@
           "composite": "Piesa a fost împărțită în mai multe corpuri; verifică împărțirea.",
           "appliance": "Electrocasnicul nu intră în preț; verifică nișa.",
           "kitchenPlan": "Poziția pe perete vine din planul clientului; verifică cotele.",
-          "zonesDontFit": "Soclul firmei micșorează corpul și compartimentele nu mai încap: interiorul și fronturile nu sunt în preț. Mărește înălțimea, schimbă zonele sau soclul."
+          "zonesDontFit": "Soclul firmei micșorează corpul și compartimentele nu mai încap: interiorul și fronturile nu sunt în preț. Mărește înălțimea, schimbă zonele sau soclul.",
+          "ai": "Corpul a fost propus de AI din schiță sau din cerere: verifică tipul, cotele și materialele."
         },
         "problems": {
           "TOO_COMPLEX": "Piesa are prea multe compartimente pentru un singur corp. Adaug-o de mână în proiect.",
@@ -8890,11 +9007,14 @@
         },
         "workspace": {
           "fromRequest": "Din cerere",
+          "fromAi": "Propunerea AI",
+          "aiUnsure": "AI nu e sigur:",
           "changed": "S-a schimbat în cerere",
           "changedHint": "Clientul a schimbat piesa după import. Deschide cererea și adaug-o din nou ca să actualizezi corpul.",
           "reviewed": "Am verificat",
           "reviewedHint": "Scoate semnele „de verificat” de pe acest corp.",
           "undoBatch": "Anulează importul",
+          "undoBatchHintAi": "Scoate din proiect corpurile adăugate la ultima propunere AI.",
           "undoBatchHint": "Scoate din proiect corpurile adăugate la ultimul import din cerere.",
           "undoWaitSave": "Se salvează editările; anularea importului merge după salvare.",
           "undone": "Importul a fost anulat."
@@ -9381,7 +9501,12 @@
       "CATALOG_ITEM_NOT_FOUND": "Articolul nu mai există în catalogul firmei.",
       "PLAN_LIMIT_REACHED": "Ai atins limita permisă. Șterge ceva înainte să adaugi.",
       "QUOTING_PRICE_TO_COMPLETE": "Oferta are produse fără preț. Completați prețul în catalog sau alegeți alt produs, apoi înghețați o versiune nouă.",
-      "QUOTING_RULES_INVALID": "Regulile nu au trecut verificarea. Corectează valorile marcate."
+      "QUOTING_RULES_INVALID": "Regulile nu au trecut verificarea. Corectează valorile marcate.",
+      "AI_PROVIDER_UNAVAILABLE": "Cititorul AI nu e disponibil acum. Citirea nu s-a numărat.",
+      "QUOTING_AI_PROPOSAL_INVALID": "Propunerea nu mai e valabilă (expirată sau pentru alt proiect). Citește schița din nou.",
+      "QUOTING_SKETCH_INVALID": "Schița nu e o imagine verificată a acestui proiect.",
+      "FILE_TYPE_NOT_ALLOWED": "Tipul fișierului nu e acceptat.",
+      "FILE_TOO_LARGE": "Fișierul e prea mare."
     },
     "errors": {
       "network": "Nu există conexiune cu serverul. Verifică internetul.",

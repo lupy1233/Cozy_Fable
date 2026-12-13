@@ -5,6 +5,7 @@ import {
   MARKETPLACE_DISTANCE_DISPLAY_MODES,
   PLAN_CODE_RE,
   PRE_CLAIM_CONTACT_TEXT_POLICIES,
+  QUOTING_AI_MODELS,
 } from '@marketplace/shared';
 
 // Catalogul setarilor de sistem (system_settings): pe ce tema sta fiecare cheie, ce fel de
@@ -64,6 +65,9 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   // e1-3 (etapa 5): zile minime intre acceptare si „Marcheaza ca livrata” (0 = fara limita)
   { key: 'delivery_min_days_after_accept', group: 'quotes', spec: int('days', 0, 365) },
   { key: 'expired_offer_autoclose_enabled', group: 'quotes', spec: { kind: 'bool' } },
+  // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit implicit)
+  { key: 'quoting_ai_model', group: 'quotes', spec: { kind: 'enum', options: QUOTING_AI_MODELS } },
+  { key: 'quoting_ai_client_photos_enabled', group: 'quotes', spec: { kind: 'bool' } },
   { key: 'expired_offer_autoclose_days', group: 'quotes', spec: int('days', 0, 365) },
   {
     key: 'expired_offer_autoclose_credit_outcome',

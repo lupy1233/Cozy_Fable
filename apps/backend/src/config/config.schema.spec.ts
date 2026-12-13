@@ -217,6 +217,12 @@ describe('client IP and throttler config (E-admin-platform-5)', () => {
 });
 
 describe('health details token and listen host (E-admin-platform-56)', () => {
+  it('OR-5: an empty ANTHROPIC_API_KEY line is unset (AI reads off), not a boot failure', () => {
+    expect(validateConfig({ ...required, ANTHROPIC_API_KEY: '' }).ANTHROPIC_API_KEY).toBeUndefined();
+    expect(validateConfig({ ...required, ANTHROPIC_API_KEY: '  ' }).ANTHROPIC_API_KEY).toBeUndefined();
+    expect(validateConfig({ ...required, ANTHROPIC_API_KEY: 'k' }).ANTHROPIC_API_KEY).toBe('k');
+  });
+
   it('treats an empty HEALTH_DETAILS_TOKEN as unset', () => {
     expect(validateConfig({ ...required, HEALTH_DETAILS_TOKEN: '' }).HEALTH_DETAILS_TOKEN).toBeUndefined();
     expect(validateConfig(required).HEALTH_DETAILS_TOKEN).toBeUndefined();

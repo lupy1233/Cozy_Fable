@@ -119,7 +119,7 @@ export class QuotingImportService {
 
   /* ------------------------------------------------------------------ citirea cererii ------------------------------------------------------------------ */
 
-  private async loadClaim(ctx: CompanyContext, userId: string, claimSlotId: string) {
+  async loadClaim(ctx: CompanyContext, userId: string, claimSlotId: string) {
     const slot = await this.prisma.claimSlot.findFirst({ where: { id: claimSlotId, companyId: ctx.companyId }, select: { id: true, status: true, requestId: true } });
     if (!slot || !IMPORTABLE_SLOT_STATUSES.has(slot.status)) throw notClaimed();
     const claim = await this.quotes.getClaimContext(ctx, userId, claimSlotId);
@@ -208,6 +208,56 @@ export class QuotingImportService {
       out.push({ id, tip: roomKindForPieces(k.kinds), nume } as DraftRoom);
     }
     return out;
+  }
+
+  /** Proiectul preluarii (creat la primul import), blocat pentru scriere. Apelat in tranzactie, dupa blocarea locului de
+   *  preluare (doua importuri simultane: al doilea gaseste proiectul creat de primul). Folosit si de propunerea AI (OR-5). */
+  async claimProject(
+    tx: Prisma.TransactionClient,
+    ctx: CompanyContext,
+    userId: string,
+    claimSlotId: string,
+    claim: ClaimQuoteContextDto,
+    requestVersion: number | null,
+    existing: QuotingProject | null,
+  ): Promise<QuotingProject> {
+    if (!existing) {
+      const sections = sectionsFromRow(await this.resolver.rulesRow(ctx.companyId, tx));
+      const prefix = sections.document.numberPrefix || DEFAULT_NUMBER_PREFIX;
+      const number = await this.projects.nextNumber(tx, ctx.companyId, prefix, Number(bucharestToday().slice(0, 4)));
+      // titlul cererii poate contine contacte: in proiect (vazut de toata firma) intra mascat
+      const title = cutAtCharBoundary(maskFreeText(claim.requestTitle || '').trim() || 'Cerere', 200);
+      const draft = seedNewProjectAdjustments({ camere: [], corpuri: [], extra: [], ajustari: {} }, sections);
+      return tx.quotingProject.create({
+        data: {
+          companyId: ctx.companyId,
+          number,
+          title,
+          recipeSet: 'v2',
+          requestId: claim.requestId,
+          claimSlotId,
+          sourceRequestVersion: requestVersion,
+          draft: draft as unknown as Prisma.InputJsonValue,
+          createdByUserId: userId,
+        },
+      });
+    }
+    const still = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "quoting_projects" WHERE "id" = ${existing.id} AND "company_id" = ${ctx.companyId} AND "deleted_at" IS NULL FOR UPDATE`;
+    // proiectul sters intre citire si blocare: utilizatorul reincearca (urmatorul import creeaza unul nou)
+    if (!still.length) throw new ConflictException({ code: ERROR_CODES.CONCURRENT_MODIFICATION, message: 'The quoting project changed; try again' });
+    return tx.quotingProject.findUniqueOrThrow({ where: { id: existing.id } });
+  }
+
+  /** locul de preluare blocat (FOR UPDATE), activ si al firmei; altfel 403 */
+  async lockClaimSlot(tx: Prisma.TransactionClient, ctx: CompanyContext, claimSlotId: string): Promise<void> {
+    const locked = await tx.$queryRaw<{ status: string }[]>`
+      SELECT "status"::text AS "status" FROM "claim_slots" WHERE "id" = ${claimSlotId} AND "company_id" = ${ctx.companyId} FOR UPDATE`;
+    if (!locked.length || !IMPORTABLE_SLOT_STATUSES.has(locked[0].status)) throw notClaimed();
+  }
+
+  async findClaimProject(ctx: CompanyContext, claimSlotId: string, db: Prisma.TransactionClient | PrismaService = this.prisma): Promise<QuotingProject | null> {
+    return this.findProject(ctx, claimSlotId, db);
   }
 
   /* ------------------------------------------------------------------ pasul 1 ------------------------------------------------------------------ */
@@ -299,12 +349,10 @@ export class QuotingImportService {
     return runTx(this.prisma, 'write', async (tx) => {
       await lockIdempotentOperation(tx);
       // doua importuri simultane pe acelasi loc: al doilea asteapta aici, apoi gaseste proiectul creat de primul
-      const locked = await tx.$queryRaw<{ status: string }[]>`
-        SELECT "status"::text AS "status" FROM "claim_slots" WHERE "id" = ${claimSlotId} AND "company_id" = ${ctx.companyId} FOR UPDATE`;
-      if (!locked.length || !IMPORTABLE_SLOT_STATUSES.has(locked[0].status)) throw notClaimed();
+      await this.lockClaimSlot(tx, ctx, claimSlotId);
 
-      let project = await this.findProject(ctx, claimSlotId, tx);
-      const recipeSet = (project?.recipeSet ?? 'v2') as 'v1' | 'v2';
+      const existingProject = await this.findProject(ctx, claimSlotId, tx);
+      const recipeSet = (existingProject?.recipeSet ?? 'v2') as 'v1' | 'v2';
       const eng = await this.resolver.resolve(ctx.companyId, recipeSet, tx);
       const items = this.plansOf(claim, this.firmDefaults(eng));
       const byKey = new Map(items.map((it) => [it.plan.key, it]));
@@ -318,34 +366,7 @@ export class QuotingImportService {
         throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'These pieces cannot be added automatically', details: { keys: blocked } });
       }
 
-      if (!project) {
-        const sections = sectionsFromRow(await this.resolver.rulesRow(ctx.companyId, tx));
-        const prefix = sections.document.numberPrefix || DEFAULT_NUMBER_PREFIX;
-        const number = await this.projects.nextNumber(tx, ctx.companyId, prefix, Number(bucharestToday().slice(0, 4)));
-        // titlul cererii poate contine contacte: in proiect (vazut de toata firma) intra mascat
-        const title = cutAtCharBoundary(maskFreeText(claim.requestTitle || '').trim() || 'Cerere', 200);
-        const draft = seedNewProjectAdjustments({ camere: [], corpuri: [], extra: [], ajustari: {} }, sections);
-        project = await tx.quotingProject.create({
-          data: {
-            companyId: ctx.companyId,
-            number,
-            title,
-            recipeSet: 'v2',
-            requestId: claim.requestId,
-            claimSlotId,
-            sourceRequestVersion: requestVersion,
-            draft: draft as unknown as Prisma.InputJsonValue,
-            createdByUserId: userId,
-          },
-        });
-      } else {
-        const still = await tx.$queryRaw<{ id: string }[]>`
-          SELECT "id" FROM "quoting_projects" WHERE "id" = ${project.id} AND "company_id" = ${ctx.companyId} AND "deleted_at" IS NULL FOR UPDATE`;
-        // proiectul sters intre citire si blocare: utilizatorul reincearca (urmatorul import creeaza unul nou)
-        if (!still.length) throw new ConflictException({ code: ERROR_CODES.CONCURRENT_MODIFICATION, message: 'The quoting project changed; try again' });
-        project = await tx.quotingProject.findUniqueOrThrow({ where: { id: project.id } });
-      }
-
+      const project = await this.claimProject(tx, ctx, userId, claimSlotId, claim, requestVersion, existingProject);
       const draft = this.projects.storedDraft(project);
       const rows = await tx.quotingImportSource.findMany({ where: { projectId: project.id } });
       const rowByKey = new Map(rows.map((r) => [r.sourceKey, r]));
@@ -482,7 +503,8 @@ export class QuotingImportService {
       }
       // camerele create de import ramase goale pleaca; camerele firmei raman
       const used = new Set(corpuri.map((c) => c.cameraId));
-      const camere = draft.camere.filter((r) => !(String(r.id).startsWith('cerere-') && !used.has(r.id) && removed.some((c) => c.cameraId === r.id)));
+      // (si camerele propuse de AI, OR-5: id-uri „ai-…”)
+      const camere = draft.camere.filter((r) => !((String(r.id).startsWith('cerere-') || String(r.id).startsWith('ai-')) && !used.has(r.id) && removed.some((c) => c.cameraId === r.id)));
       const up = await tx.quotingProject.update({
         where: { id: projectId },
         data: { draft: this.projects.validateDraft({ ...draft, camere, corpuri }) as unknown as Prisma.InputJsonValue, draftRevision: { increment: 1 } },
@@ -514,7 +536,7 @@ export class QuotingImportService {
     // ordinea dupa ultima scriere a randului (importul / actualizarea): ultimul lot e ultimul din lista
     const rows = await this.prisma.quotingImportSource.findMany({ where: { projectId }, orderBy: [{ updatedAt: 'asc' }, { createdAt: 'asc' }] });
     if (!rows.length) return { claimSlotId: project.claimSlotId, sources: [], batches: [] };
-    const roomIds = rows.map((r) => r.sourceKey.replace(/^room:/, ''));
+    const roomIds = rows.filter((r) => r.sourceKey.startsWith('room:')).map((r) => r.sourceKey.replace(/^room:/, ''));
     const rooms = project.requestId
       ? await this.prisma.requestRoom.findMany({ where: { requestId: project.requestId, id: { in: roomIds } }, select: { id: true, roomType: true, answers: true } })
       : [];
@@ -524,8 +546,10 @@ export class QuotingImportService {
     const sources = rows.map((r) => {
       const roomId = r.sourceKey.replace(/^room:/, '');
       const present = cabinetsOfSource(draft, r.sourceKey);
+      // OR-5: corpurile propuse de AI (ai:…) nu au o camera a cererii in spate: nu sunt niciodata GONE / CHANGED
+      const ai = r.sourceKey.startsWith('ai:');
       const status: QuotingRequestSourcesDto['sources'][number]['status'] =
-        r.status === 'REMOVED' ? 'UNDONE' : !fp.has(roomId) ? 'GONE' : !present.length ? 'REMOVED_BY_FIRM' : fp.get(roomId) !== r.fingerprint ? 'CHANGED' : 'ADDED';
+        r.status === 'REMOVED' ? 'UNDONE' : ai ? (present.length ? 'ADDED' : 'REMOVED_BY_FIRM') : !fp.has(roomId) ? 'GONE' : !present.length ? 'REMOVED_BY_FIRM' : fp.get(roomId) !== r.fingerprint ? 'CHANGED' : 'ADDED';
       if (r.status === 'ADDED' && present.length) {
         const inBatch = present.filter((c) => ((c as AnyRec).sursa as AnyRec).lot === r.batchId).length;
         if (inBatch) batches.set(r.batchId, (batches.get(r.batchId) ?? 0) + inBatch);

@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { ThrottlerException, ThrottlerGuard, ThrottlerStorageService } from '@nestjs/throttler';
 import { THROTTLER_LIMIT, THROTTLER_TTL } from '@nestjs/throttler/dist/throttler.constants';
 import { ClientIpThrottlerGuard, UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.guard';
+import { QuotingAiController } from './ai/quoting-ai.controller';
 import { QuotingWorkspaceController } from './quoting-workspace.controller';
 import { QuotingController } from './quoting.controller';
 import {
@@ -10,6 +11,7 @@ import {
   QUOTING_OFFICE_IP_MEMBERS,
   QUOTING_SHARED_IP_MEMBERS,
   quotingAccessLimit,
+  quotingAiReadLimit,
   quotingDraftSaveLimit,
   quotingEngineReadLimit,
   quotingPricingLimit,
@@ -26,6 +28,9 @@ const routes = [
   { name: 'getProject', cls: QuotingController, handler: QuotingController.prototype.getProject, limit: quotingProjectReadLimit, perMember: 30 },
   { name: 'access', cls: QuotingWorkspaceController, handler: QuotingWorkspaceController.prototype.access, limit: quotingAccessLimit, perMember: 30 },
   { name: 'engine', cls: QuotingWorkspaceController, handler: QuotingWorkspaceController.prototype.engine, limit: quotingEngineReadLimit, perMember: 20 },
+  // OR-5: citirile AI (schita + propunerea din cerere), contor comun
+  { name: 'readSketch', cls: QuotingAiController, handler: QuotingAiController.prototype.readSketch, limit: quotingAiReadLimit, perMember: 6 },
+  { name: 'proposeFromRequest', cls: QuotingAiController, handler: QuotingAiController.prototype.proposeFromRequest, limit: quotingAiReadLimit, perMember: 6 },
 ] as const;
 const ctxFor = (r: { handler: unknown; cls: unknown }, req: Record<string, unknown>) =>
   ({
@@ -47,7 +52,7 @@ describe('Ofertare: limitele pe membru si plafonul pe IP', () => {
   };
 
   it('fiecare ruta: limita decisa pe cerere, fereastra de un minut, garda per membru dupa garzile rutei', () => {
-    expect(QUOTING_MEMBER_LIMITS).toEqual({ pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20, documents: 10 });
+    expect(QUOTING_MEMBER_LIMITS).toEqual({ pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20, documents: 10, aiRead: 6 });
     expect([QUOTING_OFFICE_IP_MEMBERS, QUOTING_SHARED_IP_MEMBERS]).toEqual([20, 100]);
     for (const r of routes) {
       expect([r.name, Reflect.getMetadata(`${THROTTLER_LIMIT}default`, r.handler)]).toEqual([r.name, r.limit]);
@@ -95,6 +100,16 @@ describe('Ofertare: limitele pe membru si plafonul pe IP', () => {
     await expect(g.canActivate(ctxFor(estimate, req))).rejects.toBeInstanceOf(ThrottlerException);
     await expect(g.canActivate(ctxFor(calc, req))).rejects.toBeInstanceOf(ThrottlerException);
     await accepted(g, freeze, req, 1);
+  });
+
+  it('OR-5: citirea schitei si propunerea din cerere impart contorul membrului (6 pe minut impreuna)', async () => {
+    const g = await guard(UserThrottlerGuard);
+    const [sketch, request] = ['readSketch', 'proposeFromRequest'].map((n) => routes.find((r) => r.name === n)!);
+    const req = { clientIp: '198.51.100.31', user: { sub: 'membru-ai' } };
+    await accepted(g, sketch, req, 4);
+    await accepted(g, request, req, 2);
+    await expect(g.canActivate(ctxFor(request, req))).rejects.toBeInstanceOf(ThrottlerException);
+    await expect(g.canActivate(ctxFor(sketch, req))).rejects.toBeInstanceOf(ThrottlerException);
   });
 
   it('garda globala fara antet (IP-ul proxy-ului, comun): plafonul e de 100 × limita membrului', async () => {

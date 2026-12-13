@@ -38,6 +38,12 @@ export const configSchema = z.object({
   REDIS_PORT: z.coerce.number().int().positive(),
   // Optional — necesar pe hosting managed (Railway/Upstash); gol in dev local
   REDIS_PASSWORD: z.string().optional(),
+  // OR-5 (D-OR-8): cheia platformei pentru Claude; lipsa = citirea de schite e inactiva (fara consum din limita)
+  // o linie goala in .env (ANTHROPIC_API_KEY=) = nesetata, nu o eroare la pornire
+  ANTHROPIC_API_KEY: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().min(1).optional(),
+  ),
 
   S3_ENDPOINT: z.string().url(),
   S3_ACCESS_KEY: z.string().min(1),

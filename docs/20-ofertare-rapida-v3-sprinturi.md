@@ -898,6 +898,14 @@ Stare: **LIVRAT** (2026-12-13; rescrisa la inceputul sprintului, dupa hotararile
 
 ## Sprint OR-5 — AI (schita) si importul din cererea clientului
 
+Stare: **LIVRAT** (2026-12-13; descrierea tehnica in `docs/19` §2.2 `QuotingAiService` si „Probleme cunoscute dupa OR-5”). **Pornirea pe productie asteapta politica de confidentialitate actualizata (D-OR-13):** cheia `ANTHROPIC_API_KEY` nu se pune pe productie, iar comutatorul pozelor clientului ramane oprit, pana atunci.
+
+Presupuneri luate in sprint (fara decizie noua in `docs/07`):
+- propunerea AI nu se salveaza pe server; ramane in dialog si revine la „Adauga” semnata (HMAC, 24 h), ca sa nu pastram raspunsul brut;
+- mentiunile firmei castiga peste ce citeste modelul, pe fiecare zona pe care o numesc (cererea PO cu „fronturi PAL sus, MDF jos”);
+- o citire = un apel la Claude, indiferent de numarul de schite (1–5); citirile au o limita si pe minut (6 pe membru), pe langa limita lunara;
+- `Adauga` nu consuma din limita.
+
 **Obiectiv:**
 - citirea schitei pe server, cu cheia platformei si limita lunara;
 - importul cererii preluate intr-un proiect, cu propunerea de corpuri.
@@ -948,13 +956,14 @@ Stare: **LIVRAT** (2026-12-13; rescrisa la inceputul sprintului, dupa hotararile
 - Import dintr-o cerere de bucatarie preluata → camere, laturi, categorii pe zone, poze vizibile, fara date de contact.
 
 **Checklist de acceptare**
-- [ ] cheia AI exista doar pe server; nu ajunge in browser sau in jurnale
-- [ ] limita lunara se respecta, inclusiv la apeluri simultane; esecul furnizorului restituie citirea
-- [ ] raspunsul AI trece prin zod; un raspuns invalid nu atinge proiectul
-- [ ] a doua apasare pe „Adauga” nu dubleaza corpurile
-- [ ] importul cere un loc de preluare activ (403 `QUOTING_REQUEST_NOT_CLAIMED` altfel)
-- [ ] niciun camp de contact al clientului in proiectul importat
-- [ ] Politica de confidentialitate actualizata inainte de pornirea pe productie
+- [x] cheia AI exista doar pe server; nu ajunge in browser sau in jurnale (clientul jurnalizeaza doar clasa erorii si statusul)
+- [x] limita lunara se respecta, inclusiv la apeluri simultane; esecul furnizorului restituie citirea
+- [x] raspunsul AI trece prin zod; un raspuns invalid nu atinge proiectul
+- [x] a doua apasare pe „Adauga” nu dubleaza corpurile
+- [x] importul cere un loc de preluare activ (403 `QUOTING_REQUEST_NOT_CLAIMED` altfel)
+- [x] niciun camp de contact al clientului in proiectul importat (nici in textul trimis la AI)
+- [x] o schita cu „fronturi PAL sus, MDF jos” da corpuri cu materialele corecte, fara corecturi (test de aur in mapare si pe PostgreSQL)
+- [ ] Politica de confidentialitate actualizata inainte de pornirea pe productie (PO + avocat; D-OR-13)
 
 **DECIZIE NECESARA:** D-OR-13 partea 2 (clientii din afara platformei, PO + avocat). Hotarate pe 2026-12-12: D-OR-8 (doar Claude; 10 / 50 de citiri pe luna, din Admin), D-OR-13 partea 1 (pozele clientului la AI, pornite din Admin dupa politica de confidentialitate).
 

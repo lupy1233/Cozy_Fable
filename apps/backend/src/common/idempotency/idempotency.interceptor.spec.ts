@@ -5,7 +5,7 @@ import { IdempotencyInterceptor } from './idempotency.interceptor';
 
 const KEY = '12345678-1234-4234-8234-123456789abc';
 
-function setup() {
+function setup(mode: unknown = true) {
   const records = new Map<string, Record<string, any>>(); // eslint-disable-line @typescript-eslint/no-explicit-any
   const prisma = { idempotencyKey: {
     findUnique: jest.fn(async ({ where }) => records.get(JSON.stringify(where.key_endpoint))),
@@ -23,7 +23,7 @@ function setup() {
     }),
     update: jest.fn(async ({ where, data }) => Object.assign(records.get(where.id)!, data)),
   } };
-  const interceptor = new IdempotencyInterceptor({ getAllAndOverride: () => true } as never, prisma as never);
+  const interceptor = new IdempotencyInterceptor({ getAllAndOverride: () => mode } as never, prisma as never);
   function call(handler = { handle: jest.fn(() => of({ orderId: 'order-1' })) }, overrides = {}) {
     const response = { statusCode: 201, status: jest.fn() };
     const request = { headers: { 'idempotency-key': KEY }, user: { sub: 'user-1' }, method: 'POST', originalUrl: '/api/v1/quotes/a/accept', path: '/quotes/a/accept', route: { path: '/quotes/:id/accept' }, body: { a: 1, b: 2 }, query: {}, ...overrides };
@@ -82,6 +82,17 @@ describe('Idempotency atomic reservation and replay', () => {
     const handler = { handle: jest.fn(() => throwError(() => new HttpException({ code: 'CLAIM_NOT_ALLOWED' }, 409))) };
     await expect(call(handler).promise).rejects.toMatchObject({ status: 409 });
     await expect(call(handler).promise).rejects.toMatchObject({ status: 409, response: { code: 'CLAIM_NOT_ALLOWED' } });
+    expect(handler.handle).toHaveBeenCalledTimes(1);
+  });
+
+  it('keepResponse false (OR-5, citirea AI): rezultatul nu se pastreaza; reluarea cu aceeasi cheie = 409, fara sa reruleze', async () => {
+    const { call, records } = setup({ keepResponse: false });
+    const handler = { handle: jest.fn(() => of({ orderId: 'continutul raspunsului AI' })) };
+    await expect(call(handler).promise).resolves.toEqual({ orderId: 'continutul raspunsului AI' });
+    const row = [...records.values()][0];
+    expect(row.responseStatus).toBe(201);
+    expect(JSON.stringify(row.responseBody ?? null)).not.toContain('continutul');
+    await expect(call(handler).promise).rejects.toMatchObject({ status: 409 });
     expect(handler.handle).toHaveBeenCalledTimes(1);
   });
 });

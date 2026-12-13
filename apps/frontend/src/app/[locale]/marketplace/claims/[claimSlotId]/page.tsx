@@ -161,6 +161,8 @@ function ClaimWorkspace({
   // E-admin-platform-3: castigatorul vede acordul si poate raporta un proiect blocat
   const isWinner = c.quote?.status === 'ACCEPTED';
   const projectActive = c.requestStatus === 'ACCEPTED' || c.requestStatus === 'IN_EXECUTION';
+  // OR-5: camerele cererii pentru propunerea AI (cele cu piesa 3D intra de obicei prin „piesele clientului”)
+  const aiRooms = c.detail.rooms.map((r) => ({ id: r.id, roomType: r.roomType, has3d: !!((r.answers as Record<string, unknown> | null)?.config3d || (r.answers as Record<string, unknown> | null)?.kitchen3d) }));
 
   const selectTab = (next: TabId) => {
     setTab(next);
@@ -240,7 +242,7 @@ function ClaimWorkspace({
         >
           <div className={current === 'offer' ? 'flex flex-col gap-4' : 'hidden'}>
             {/* OR-5a: piesele 3D ale clientului in proiectul de ofertare (doar cererea vazuta intreg) */}
-            {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} visible={current === 'offer'} />}
+            {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} rooms={aiRooms} visible={current === 'offer'} />}
             {isWinner && c.quote && <AgreementCard quote={c.quote} requestStatus={c.requestStatus} mode="company" />}
             {c.quote ? (
               <OfferCard
@@ -300,7 +302,7 @@ function ClaimWorkspace({
               <h2 className="heading-section">{t('workspace.roomsSection')}</h2>
               {/* camera 3D din Studio (feedback PO r3) — amplasarea clientului */}
               <StudioScenesButton scenes={c.detail.studioScenes} />
-              {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} visible={current === 'project'} />}
+              {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} rooms={aiRooms} visible={current === 'project'} />}
               <RoomSpecNav rooms={c.detail.rooms} />
               {c.detail.rooms.map((room, i) => (
                 <RoomSpecCard key={room.id} room={room} index={i + 1} attachments={c.detail.attachments} />

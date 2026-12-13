@@ -28,4 +28,5 @@ export * from './contact-detection';
 export * from './plan-features';
 export * from './quoting.schemas';
 export * from './quoting-import';
+export * from './quoting-ai';
 export * from './company-permissions';

@@ -8,6 +8,9 @@ import { OutboxModule } from '../outbox/outbox.module';
 import { QuotesModule } from '../quotes/quotes.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { SupplierCatalogModule } from '../supplier-catalog/supplier-catalog.module';
+import { AnthropicQuotingAiClient, QUOTING_AI_CLIENT } from './ai/quoting-ai.client';
+import { QuotingAiController } from './ai/quoting-ai.controller';
+import { QuotingAiService } from './ai/quoting-ai.service';
 import { CatalogResolverService } from './catalog-resolver.service';
 import { QuotingDocumentsController } from './documents/quoting-documents.controller';
 import { QuotingDocumentsService } from './documents/quoting-documents.service';
@@ -24,7 +27,7 @@ import { QuotingWorkspaceController } from './quoting-workspace.controller';
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
   imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule, UploadsModule, QuotesModule],
-  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController],
+  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController, QuotingAiController],
   providers: [
     CatalogResolverService,
     QuotingCatalogService,
@@ -32,6 +35,9 @@ import { QuotingWorkspaceController } from './quoting-workspace.controller';
     QuotingDocumentsService,
     QuotingOnboardingService,
     QuotingImportService,
+    QuotingAiService,
+    // OR-5: clientul Claude (testele il inlocuiesc cu unul fals, cu raspunsuri inregistrate)
+    { provide: QUOTING_AI_CLIENT, useClass: AnthropicQuotingAiClient },
     CompanyApprovedGuard,
     QuotingAccessGuard,
     CompanyPermissionGuard,

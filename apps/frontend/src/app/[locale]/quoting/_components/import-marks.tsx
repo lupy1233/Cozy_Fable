@@ -15,7 +15,7 @@ import { useQuotingErrorText } from './error-text';
 // „Am verificat” (scoate semnele) si „Anulează importul” (ultimul lot). Starea fata de cererea de azi vine de pe server
 // (GET request-sources: doar stari si id-uri).
 
-type Source = { cheie: string; lot: string; parte: string; semne?: ImportFlagCode[] };
+type Source = { cheie: string; lot: string; parte: string; semne?: ImportFlagCode[]; nota?: string; incredere?: 'mare' | 'medie' | 'mica' };
 export const sourceOf = (c: DraftCabinet | undefined): Source | null => {
   const s = (c as { sursa?: Source } | undefined)?.sursa;
   return s && typeof s.cheie === 'string' ? s : null;
@@ -56,7 +56,7 @@ export function RowImportMarks({ cabinet, changed }: { cabinet: DraftCabinet; ch
         </span>
       ) : (
         <span className="shrink-0 rounded bg-secondary px-1 text-micro text-muted-foreground" data-testid="row-import-source">
-          {t('workspace.fromRequest')}
+          {s.cheie.startsWith('ai:') ? t('workspace.fromAi') : t('workspace.fromRequest')}
         </span>
       )}
     </>
@@ -69,7 +69,9 @@ export function PanelImportBlock({ cabinet, changed, readOnly, onPatch }: { cabi
   const s = sourceOf(cabinet);
   if (!s) return null;
   const flags = s.semne ?? [];
-  if (!flags.length && !changed) return null;
+  const ai = s.cheie.startsWith('ai:');
+  // OR-5: observatia AI ramane vizibila si dupa „Am verificat”
+  if (!flags.length && !changed && !(ai && s.nota)) return null;
   const reviewed = () => {
     const { semne: _f, ...rest } = s;
     onPatch({ sursa: rest } as CabinetPatch);
@@ -78,7 +80,7 @@ export function PanelImportBlock({ cabinet, changed, readOnly, onPatch }: { cabi
     <Alert
       tone={changed || flags.some(isChoose) ? 'amber' : 'info'}
       className="py-2"
-      title={changed ? t('workspace.changed') : t('workspace.fromRequest')}
+      title={changed ? t('workspace.changed') : ai ? t('workspace.fromAi') : t('workspace.fromRequest')}
       data-testid="panel-import"
       action={
         flags.length > 0 && !readOnly ? (
@@ -90,6 +92,12 @@ export function PanelImportBlock({ cabinet, changed, readOnly, onPatch }: { cabi
       }
     >
       {changed && <p>{t('workspace.changedHint')}</p>}
+      {ai && s.nota && (
+        <p className="text-sm" data-testid="panel-import-ai-note">
+          {s.incredere === 'mica' && <strong>{t('workspace.aiUnsure')} </strong>}
+          {s.nota}
+        </p>
+      )}
       {flags.length > 0 && (
         <ul className="mt-1 list-disc pl-4 text-sm">
           {flags.map((f) => (
@@ -110,12 +118,15 @@ export function UndoImportNotice({
   unsaved,
   readOnly,
   onUndone,
+  aiBatches,
 }: {
   projectId: string;
   sources: QuotingRequestSourcesDto | undefined;
   unsaved: boolean;
   readOnly: boolean;
   onUndone: () => Promise<boolean>;
+  /** loturile ale caror corpuri vin dintr-o citire AI (cheia sursei „ai:”) */
+  aiBatches?: ReadonlySet<string>;
 }) {
   const t = useTranslations('Quoting.import');
   const errorText = useQuotingErrorText();
@@ -123,6 +134,7 @@ export function UndoImportNotice({
   // ultimul lot care mai are corpuri in proiect (loturile vin in ordinea importului)
   const last = sources?.batches.at(-1);
   if (!last || readOnly) return null;
+  const fromAi = !!aiBatches?.has(last.batchId);
   const run = async () => {
     try {
       await undo.mutateAsync(last.batchId);
@@ -138,13 +150,13 @@ export function UndoImportNotice({
       className="py-1.5"
       data-testid="undo-import-notice"
       action={
-        <Button type="button" size="sm" variant="outline" disabled={unsaved || undo.isPending} onClick={() => void run()} title={unsaved ? t('workspace.undoWaitSave') : t('workspace.undoBatchHint')} data-testid="undo-import">
+        <Button type="button" size="sm" variant="outline" disabled={unsaved || undo.isPending} onClick={() => void run()} title={unsaved ? t('workspace.undoWaitSave') : t(fromAi ? 'workspace.undoBatchHintAi' : 'workspace.undoBatchHint')} data-testid="undo-import">
           <Undo2 className="h-4 w-4" aria-hidden />
           {t('workspace.undoBatch')}
         </Button>
       }
     >
-      {t('workspace.fromRequest')}: {last.cabinets}
+      {t(fromAi ? 'workspace.fromAi' : 'workspace.fromRequest')}: {last.cabinets}
     </Alert>
   );
 }

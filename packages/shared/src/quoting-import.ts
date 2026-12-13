@@ -36,6 +36,7 @@ export const IMPORT_FLAG_CODES = [
   'appliance', // electrocasnic in bucatarie: nisa / frontul de verificat
   'kitchenPlan', // bucataria propusa (formatul 3D) — pozitiile de verificat
   'zonesDontFit', // dupa soclul firmei zonele nu mai incap: motorul lasa interiorul si fronturile in afara pretului (alege; pus de server dupa calcul)
+  'ai', // OR-5: corpul a fost propus de AI (din schita firmei sau din cerere) — de verificat
 ] as const;
 export type ImportFlagCode = (typeof IMPORT_FLAG_CODES)[number];
 export const IMPORT_CHOOSE_FLAGS: readonly ImportFlagCode[] = ['front', 'product', 'zonesDontFit'];
@@ -45,9 +46,11 @@ export const importFlagKind = (code: ImportFlagCode): 'CHECK' | 'CHOOSE' => (IMP
 // `sursa` pe corpul din ciorna (validata in quotingDraftSchema)
 // ---------------------------------------------------------------------------------------------------------------------
 export const IMPORT_SOURCE_KEY_RE = /^room:[A-Za-z0-9_-]{1,60}$/;
+/** OR-5: cheia unui corp propus de AI: ai:<12 hex din citire>:<camera>-<perete>-<corp> */
+export const AI_SOURCE_KEY_RE = /^ai:[0-9a-f]{12}:[0-9]{1,2}-[0-9]{1,2}-[0-9]{1,2}$/;
 export const importSourceSchema = z
   .object({
-    cheie: z.string().regex(IMPORT_SOURCE_KEY_RE),
+    cheie: z.string().max(80).refine((k) => IMPORT_SOURCE_KEY_RE.test(k) || AI_SOURCE_KEY_RE.test(k), 'invalid source key'),
     lot: z.string().min(1).max(64),
     parte: z.string().min(1).max(32),
     semne: z.array(z.enum(IMPORT_FLAG_CODES)).max(IMPORT_FLAG_CODES.length).optional(),
@@ -61,6 +64,9 @@ export const importSourceSchema = z
       .strict()
       .optional(),
     culoare: z.string().max(40).optional(),
+    // OR-5: ce a observat AI la corp (textul lui, scurt) si cat de sigur a fost — raman pe corp pana le sterge firma
+    nota: z.string().max(600).optional(),
+    incredere: z.enum(['mare', 'medie', 'mica']).optional(),
   })
   .strict();
 export type ImportSource = z.infer<typeof importSourceSchema>;

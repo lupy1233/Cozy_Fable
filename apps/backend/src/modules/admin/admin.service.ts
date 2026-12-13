@@ -37,6 +37,8 @@ import {
   type UpdatePlanInput,
   type UpdateThresholdInput,
   type UpsertCreditPackageInput,
+  QUOTING_AI_MODELS,
+  QUOTING_AI_SETTING_KEYS,
   isValidIban,
   isValidRoCui,
   normalizeIban,
@@ -136,6 +138,9 @@ const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> =
   // f6-1 (PO 2026-11-13): pastrarea ciornelor neatinse (zile); minim 1 — 0 ar sterge orice ciorna
   guest_draft_retention_days: (v) => /^[1-9]\d{0,3}$/.test(v) && Number(v) <= 3650,
   client_draft_retention_days: (v) => /^[1-9]\d{0,3}$/.test(v) && Number(v) <= 3650,
+  // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit pana la Politica actualizata)
+  [QUOTING_AI_SETTING_KEYS.model]: (v) => (QUOTING_AI_MODELS as readonly string[]).includes(v),
+  [QUOTING_AI_SETTING_KEYS.clientPhotos]: (v) => v === 'true' || v === 'false',
 };
 
 // escape minimal pentru valorile interpolate in HTML-ul emailurilor

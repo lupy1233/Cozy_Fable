@@ -82,7 +82,10 @@ export type DomainEvent =
   | 'clarification.answered'
   | 'request.edited_after_claim'
   // h1 (etapa 11): un coleg a fost adaugat in firma — doar colegul adaugat (clopotel + e-mail)
-  | 'company.member_added';
+  | 'company.member_added'
+  // OR-5: o citire AI (schita / propunere din cerere) s-a terminat — doar cel care a cerut-o (contorul din interfata);
+  // fara continut, fara clopotel (actorul nu-si primeste propria notificare)
+  | 'quoting.ai_read.completed';
 
 // Invarianta 3.5: TOATE evenimentele trec prin publish() —
 // emite pe Socket.IO si pune in coada de notificari. Controllerele nu emit direct.

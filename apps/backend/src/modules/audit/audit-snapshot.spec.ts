@@ -23,7 +23,7 @@ describe('Audit snapshot declared non-sensitive fields', () => {
     expect(auditSnapshot({ stripeSessionId: 'cs_test_123', paymentIntentId: 'pi_123', totalRon: 0, credits: null, isActive: false, invoiceNumber: 10, invoiceSeries: 'MM', invoiceLabel: 'MM-10', checkoutUrl: 'secret' })).toEqual({ stripeSessionId: 'cs_test_123', paymentIntentId: 'pi_123', totalRon: 0, credits: null, isActive: false, invoiceNumber: 10, invoiceSeries: 'MM', invoiceLabel: 'MM-10' });
   });
 
-  it.each([['vat_rate', '21'], ['trial_enabled', 'false'], ['trial_plan', 'PLATINUM'], ['invoice_series', 'MM']])('preserves explicitly reviewed setting %s', (key, value) => {
+  it.each([['vat_rate', '21'], ['trial_enabled', 'false'], ['trial_plan', 'PLATINUM'], ['invoice_series', 'MM'], ['quoting_ai_model', 'claude-sonnet-5-5'], ['quoting_ai_client_photos_enabled', 'true']])('preserves explicitly reviewed setting %s', (key, value) => {
     expect(auditSnapshot({ key, value })).toEqual({ key, value });
   });
 

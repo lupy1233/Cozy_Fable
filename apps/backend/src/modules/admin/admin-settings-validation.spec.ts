@@ -24,6 +24,11 @@ describe('AdminService.updateSetting - validare chei noi', () => {
 
   it.each([
     ['expired_offer_autoclose_enabled', 'true'],
+    // OR-5: modelul AI (doar din lista Claude) si pozele clientului catre AI (D-OR-13)
+    ['quoting_ai_model', 'claude-opus-5-5'],
+    ['quoting_ai_model', 'claude-sonnet-5-5'],
+    ['quoting_ai_client_photos_enabled', 'true'],
+    ['quoting_ai_client_photos_enabled', 'false'],
     ['expired_offer_autoclose_enabled', 'false'],
     ['expired_offer_autoclose_credit_outcome', 'REFUND'],
     ['expired_offer_autoclose_credit_outcome', 'CONSUME'],
@@ -83,6 +88,9 @@ describe('AdminService.updateSetting - validare chei noi', () => {
 
   it.each([
     ['expired_offer_autoclose_enabled', 'yes'],
+    ['quoting_ai_model', 'gpt-5'],
+    ['quoting_ai_model', 'claude-opus-5-5-20260401'],
+    ['quoting_ai_client_photos_enabled', 'da'],
     ['expired_offer_autoclose_credit_outcome', 'refund'],
     ['expired_offer_autoclose_credit_outcome', ''],
     ['expired_offer_autoclose_days', '-1'],

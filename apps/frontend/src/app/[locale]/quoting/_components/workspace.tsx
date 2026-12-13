@@ -28,6 +28,7 @@ import { CabinetList } from './cabinet-list';
 import { useQuotingErrorText } from './error-text';
 import { HeldEditsNotice, PricingNotice, ProjectWarnings, SaveBadge, SaveErrorNotice, loadErrorFallback, useCountdown } from './notices';
 import { PerMeterButton } from './per-meter';
+import { AiSketchButton } from '@/components/quoting/ai-proposal';
 import { DocumentsButton } from './documents-dialog';
 import { PresentationButton, PresentationView } from './presentation';
 import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
@@ -60,8 +61,14 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
 
   useEffect(() => open(projectId), [open, projectId]);
   const { draft, edit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly });
-  // OR-5a: starea pieselor importate din cerere (doar pe proiectul unei preluari)
-  const importState = useImportState(projectId, !!project.data?.claimSlotId);
+  // OR-5a: starea pieselor importate din cerere (pe proiectul unei preluari); OR-5: si pe proiectul cu corpuri propuse de AI
+  // loturile citirilor AI (pentru textul anuntului de anulare)
+  const aiBatches = useMemo(
+    () => new Set((draft?.corpuri ?? []).flatMap((c) => { const s = (c as { sursa?: { cheie?: unknown; lot?: unknown } }).sursa; return typeof s?.cheie === 'string' && s.cheie.startsWith('ai:') && typeof s.lot === 'string' ? [s.lot] : []; })),
+    [draft?.corpuri],
+  );
+  const hasAiCabinets = !!project.data?.draft?.corpuri?.some((c) => String((c as { sursa?: { cheie?: unknown } }).sursa?.cheie ?? '').startsWith('ai:'));
+  const importState = useImportState(projectId, !!project.data?.claimSlotId || hasAiCabinets);
 
   // selectia si corpul deschis urmeaza ciorna: id-urile care nu mai exista (stergere, reincarcare dupa conflict) ies din
   // selectie; fara corp deschis se deschide primul (selection-lifecycle)
@@ -309,7 +316,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
       )}
       {heldEdits && <HeldEditsNotice />}
       {/* OR-5a: ultimul import din cerere se poate anula */}
-      <UndoImportNotice projectId={projectId} sources={importState.sources} unsaved={save.unsaved || save.state === 'saving'} readOnly={readOnly} onUndone={reloadFromServer} />
+      <UndoImportNotice projectId={projectId} sources={importState.sources} unsaved={save.unsaved || save.state === 'saving'} readOnly={readOnly} onUndone={reloadFromServer} aiBatches={aiBatches} />
       {saveReason && <SaveErrorNotice save={save} reason={saveReason} />}
       {pricingError && <PricingNotice reason={pricingError} retryAt={live.retryAt} onRetry={live.retry} />}
       {live.pricing && (
@@ -389,6 +396,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                   installStale={!pricingCurrent && !!totals}
                   onChange={(ajustari) => edit((d) => ({ ...d, ajustari: ajustari as QuotingDraft['ajustari'] }))}
                 />
+                <AiSketchButton projectId={projectId} readOnly={readOnly} draftSaved={!save.unsaved && save.state !== 'saving'} onImported={reloadFromServer} />
                 <PresentationButton ref={presentButton} onClick={() => setPresenting(true)} />
                 <DocumentsButton projectId={projectId} readOnly={readOnly} viewCosts={viewCosts} draftSaved={!save.unsaved && save.state !== 'saving'} toComplete={(live.pricing?.toComplete ?? []).map((p) => p.name)} />
                 <Button type="button" size="sm" variant="outline" onClick={() => void exportProject()} disabled={exporting} aria-label={t('export')} title={t('export')} data-testid="export-project">

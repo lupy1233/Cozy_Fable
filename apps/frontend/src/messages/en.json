@@ -3354,6 +3354,19 @@
           "label": "Automatic closing of expired quotes",
           "help": "When on, an expired quote the client has not decided on closes by itself after the number of days below. It only works when the credit outcome is chosen too."
         },
+        "quoting_ai_model": {
+          "label": "AI model for reading sketches",
+          "help": "The Claude model used when a firm reads a sketch or asks for proposed cabinets from a request. Applies from the next read.",
+          "options": {
+            "claude-opus-5-5": "Claude Opus 5.5 (default)",
+            "claude-sonnet-5-5": "Claude Sonnet 5.5 (cheaper)",
+            "claude-fable-5-2": "Claude Fable 5.2 (most capable, most expensive)"
+          }
+        },
+        "quoting_ai_client_photos_enabled": {
+          "label": "Client photos may be sent to the AI",
+          "help": "When on, proposals from a request also send the client's uploaded photos and sketches to Claude. Turn it on only once the Privacy Policy says so. Off: only the form answers are sent, without contact details."
+        },
         "expired_offer_autoclose_days": {
           "label": "Days until automatic closing",
           "help": "How many days after the quote expires the client decision is awaited."
@@ -8824,6 +8837,108 @@
     "invalid": "This date doesn't exist (for example, 31 February). Choose another day."
   },
   "Quoting": {
+    "ai": {
+      "notConfigured": "The AI reader is not switched on on the platform yet.",
+      "notInPlan": "Reading sketches with AI is not included in the company plan.",
+      "usage": "AI reads this month: {used} of {limit} ({left} left).",
+      "limitReached": "You have used all {limit} AI reads this month. The limit resets at the start of next month, or with a bigger plan.",
+      "providerErrors": {
+        "NOT_CONFIGURED": "The AI reader is not switched on on the platform yet. The read was not counted.",
+        "UNAVAILABLE": "The AI reader is not responding right now. The read was not counted; try again in a few minutes.",
+        "REFUSED": "The AI reader declined the image. The read was not counted; try another sketch.",
+        "TRUNCATED": "The sketch is too large for a single read. The read was not counted; split it into several images.",
+        "INVALID_RESPONSE": "The AI answer could not be used. The read was not counted; try again."
+      },
+      "cancel": "Cancel",
+      "reading": "Reading… (this can take a minute)",
+      "note": {
+        "label": "Your notes",
+        "placeholder": "E.g.: PAL fronts on top, painted MDF below, white carcass, oak worktop",
+        "hint": "Materials written here take precedence over what the AI sees on the sketch. Do not write contact details.",
+        "hintRequest": "Materials written here take precedence over the client answers. Do not write contact details."
+      },
+      "sketch": {
+        "button": "Read sketch with AI",
+        "title": "Read a sketch with AI",
+        "description": "Upload the sketch (photo or scan), write the materials you want and press “Read”. You get a list of cabinets to check; nothing enters the project until you press “Add”.",
+        "drop": "Drop the sketch here or choose an image",
+        "dropHint": "JPEG, PNG or WebP, up to {mb} MB. Counts towards the project files.",
+        "uploading": "Uploading and checking the image…",
+        "listLabel": "Project sketches",
+        "delete": "Delete sketch",
+        "status": {
+          "PENDING": "Checking",
+          "BLOCKED": "Rejected"
+        },
+        "rejected": {
+          "type": "Only JPEG, PNG or WebP images.",
+          "size": "The image is too large."
+        },
+        "read": "{count, plural, =0 {Read} one {Read the sketch} other {Read # sketches}}"
+      },
+      "request": {
+        "button": "AI proposal from the request",
+        "title": "AI proposal from the client request",
+        "description": "The AI reads the client answers for the ticked rooms (the kitchen and rooms without 3D pieces) and proposes the cabinets. The proposal must be checked.",
+        "roomsLabel": "Request rooms",
+        "has3d": "has a 3D piece",
+        "read": "Get the proposal",
+        "privacyTitle": "What is sent to the AI",
+        "privacyNoPhotos": "The request description and the form answers of the ticked rooms (with their pieces). The name, phone, email and address from the client account are not sent; in texts, phone numbers, emails and links are masked. The client photos are not sent.",
+        "privacyPhotos": "The request description, the form answers of the ticked rooms (with their pieces) and the photos of those rooms. The name, phone, email and address from the client account are not sent; in texts, phone numbers, emails and links are masked."
+      },
+      "proposal": {
+        "show": "See the proposal",
+        "description": "Tick the cabinets you add. The price comes from the company catalogue, without installation and transport.",
+        "checkTitle": "Proposal to check",
+        "checkBody": "The AI can get sizes or types wrong. The cabinets enter the project marked “AI proposal”; check them before the offer.",
+        "photosSent": "The client photos were sent too (allowed in Admin).",
+        "room": "Room {n}",
+        "extra": "Other things seen",
+        "assumptions": "What the AI assumed",
+        "questions": "Questions for the client",
+        "total": "Ticked cabinets total:",
+        "totalUnpriced": "(without those to complete)",
+        "back": "Back",
+        "add": "{count, plural, =0 {Add} one {Add one cabinet} other {Add # cabinets}}",
+        "added": "{count, plural, =0 {Nothing new to add.} one {One cabinet was added to the project.} other {# cabinets were added to the project.}}",
+        "nothingNew": "The ticked cabinets were already in the project.",
+        "doneTitle": "Done",
+        "openProject": "Open the project",
+        "waitSave": "The project is being saved; “Add” works after the save."
+      },
+      "zones": {
+        "carcass": "Carcass",
+        "frontLower": "Lower fronts",
+        "frontUpper": "Upper fronts",
+        "frontTall": "Tall unit fronts",
+        "worktop": "Worktop"
+      },
+      "categories": {
+        "PAL": "Chipboard (PAL)",
+        "MDF": "MDF",
+        "MDF_VOPSIT": "Painted MDF",
+        "MDF_INFOLIAT": "Foil-wrapped MDF",
+        "MDF_FURNIR": "Veneered MDF",
+        "LEMN_MASIV": "Solid wood",
+        "STICLA": "Glass",
+        "ALTUL": "Other material"
+      },
+      "material": {
+        "firmDefault": "company default",
+        "fromNote": "from your notes",
+        "flag": {
+          "decor": "choose the decor",
+          "front": "choose the material"
+        }
+      },
+      "cabinet": {
+        "front": "fronts: {zone}",
+        "frontOverrides": "{count, plural, one {one front in another material} other {# fronts in another material}}",
+        "zones": "{columns, plural, one {one column with zones} other {# columns with zones}}",
+        "lowConfidence": "AI is not sure"
+      }
+    },
       "import": {
         "button": "Add the client's pieces to the offer",
         "readOnly": "The subscription has expired: projects are read-only.",
@@ -8861,7 +8976,8 @@
           "composite": "the split piece",
           "appliance": "the appliance",
           "kitchenPlan": "the kitchen plan",
-          "zonesDontFit": "the compartments"
+          "zonesDontFit": "the compartments",
+          "ai": "the AI proposal"
         },
         "flagHints": {
           "decor": "The client chose the category; the decor used is the company's default.",
@@ -8874,7 +8990,8 @@
           "composite": "The piece was split into several cabinets; check the split.",
           "appliance": "The appliance is not in the price; check the niche.",
           "kitchenPlan": "The wall position comes from the client's plan; check the measurements.",
-          "zonesDontFit": "The firm's plinth makes the cabinet shorter and the compartments no longer fit: the interior and fronts are not priced. Raise the height, change the zones or the plinth."
+          "zonesDontFit": "The firm's plinth makes the cabinet shorter and the compartments no longer fit: the interior and fronts are not priced. Raise the height, change the zones or the plinth.",
+          "ai": "The AI proposed this cabinet from the sketch or the request: check the type, sizes and materials."
         },
         "problems": {
           "TOO_COMPLEX": "The piece has too many compartments for one cabinet. Add it by hand in the project.",
@@ -8890,11 +9007,14 @@
         },
         "workspace": {
           "fromRequest": "From the request",
+          "fromAi": "AI proposal",
+          "aiUnsure": "AI is not sure:",
           "changed": "Changed in the request",
           "changedHint": "The client changed the piece after the import. Open the request and add it again to update the cabinet.",
           "reviewed": "Checked",
           "reviewedHint": "Removes the \"to check\" marks from this cabinet.",
           "undoBatch": "Undo the import",
+          "undoBatchHintAi": "Removes from the project the cabinets added by the last AI proposal.",
           "undoBatchHint": "Removes from the project the cabinets added by the last import from the request.",
           "undoWaitSave": "Saving your edits; the import can be undone after saving.",
           "undone": "The import was undone."
@@ -9381,7 +9501,12 @@
       "CATALOG_ITEM_NOT_FOUND": "The item is no longer in the company catalogue.",
       "PLAN_LIMIT_REACHED": "You have reached the allowed limit. Delete something before adding more.",
       "QUOTING_PRICE_TO_COMPLETE": "The offer has products without a price. Fill in the price in the catalog or pick another product, then freeze a new version.",
-      "QUOTING_RULES_INVALID": "The rules did not pass validation. Correct the marked values."
+      "QUOTING_RULES_INVALID": "The rules did not pass validation. Correct the marked values.",
+      "AI_PROVIDER_UNAVAILABLE": "The AI reader is not available right now. The read was not counted.",
+      "QUOTING_AI_PROPOSAL_INVALID": "The proposal is no longer valid (expired or for another project). Read the sketch again.",
+      "QUOTING_SKETCH_INVALID": "The sketch is not a checked image of this project.",
+      "FILE_TYPE_NOT_ALLOWED": "The file type is not accepted.",
+      "FILE_TOO_LARGE": "The file is too large."
     },
     "errors": {
       "network": "No connection to the server. Check your internet connection.",

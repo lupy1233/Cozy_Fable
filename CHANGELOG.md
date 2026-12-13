@@ -1,5 +1,42 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-5: AI citeste schita si cererea preluata; materialele pe zone din mentiuni — 2026-12-13
+- **Obiectiv**: D-OR-8 / D-OR-13 / D-OR-31..33 — firma incarca o schita (sau alege camerele unei cereri preluate) si primeste o propunere de corpuri de verificat, cu materialele pe zone luate din mentiunile ei; problema PO: „fronturi PAL sus, MDF jos” scris in mentiuni nu avea camp si firma corecta de mana.
+- **Pe scurt, pentru un om netehnic**:
+  - In spatiul de lucru al unui proiect apare „Citește schița cu AI”: firma urca schita (JPEG / PNG / WebP, scanata ca orice fisier), scrie mentiunile si apasa „Citește”. Primeste lista corpurilor, cu materialele pe zone (corp, fronturi jos / sus / coloane, blat) si semnul „din mențiuni”; bifeaza si apasa „Adaugă”.
+  - Pe fisa unei cereri preluate apare „Propunere AI din cerere”: bucataria si camerele fara piese 3D sunt bifate din oficiu; dialogul spune exact ce pleaca la AI.
+  - Corpurile intra in proiect cu „Propunerea AI” si „De verificat”; observatia AI si „AI nu e sigur” raman in panou. Importul se poate anula ca la OR-5a.
+  - Citirile se numara pe luna din plan (Gold 10, Platinum 50, editabile in Admin); la limita butonul e inactiv si mesajul spune cifra; daca AI nu raspunde sau raspunsul nu e bun, citirea nu se numara.
+  - In Admin: modelul (Opus 5.5 / Sonnet 5.5 / Fable 5.2) si comutatorul „pozele clientului catre AI”, OPRIT din oficiu (D-OR-13).
+  - Textele in romana si engleza.
+- **Pornirea pe productie asteapta politica de confidentialitate actualizata (D-OR-13)**; pana atunci comutatorul pozelor ramane oprit. Schema si promptul nu au fost incercate pe API-ul real (regula sprintului): prima citire de proba se face cu cheia platformei, pe o schita inventata.
+- **Decizii**: niciuna noua in `docs/07`. Presupuneri in `docs/20` OR-5.
+- **Module / tabele**:
+  - migratia `20261213160000_ofertare_or5_ai_settings`: setarile `quoting_ai_model` si `quoting_ai_client_photos_enabled` (fara tabele noi; contorul e `AiUsageEvent` + `EntitlementsService` din PL-1);
+  - `packages/shared`: `quoting-ai.ts` (schema raspunsului zod + schema JSON pentru structured outputs, `readMaterialNote`, intrarile si DTO-urile), `sursa.nota` / `sursa.incredere` si semnul `ai` in `quoting-import.ts`, codurile `AI_PROVIDER_UNAVAILABLE`, `QUOTING_AI_PROPOSAL_INVALID`, `QUOTING_SKETCH_INVALID`;
+  - backend: `modules/quoting/ai` (`QuotingAiService`, `QuotingAiController` cu 8 rute, `AnthropicQuotingAiClient` — singurul loc care vorbeste cu Claude: streaming, max_tokens 64000, gandire adaptiva, fallback pe server), `quoting-ai.mapping.ts`, `@anthropic-ai/sdk`, idempotenta `keepResponse: false` (raspunsul nu se pastreaza), `QUOTING_PROJECT` cu verificarea continutului, evenimentul `quoting.ai_read.completed`, auditul fara continut, `ANTHROPIC_API_KEY` optional (o linie goala = nesetata);
+  - frontend: `use-quoting-ai.ts`, `components/quoting/ai-proposal.tsx`, butonul pe fisa preluarii si in spatiul de lucru, semnele AI in `import-marks.tsx`, setarile Admin, textele RO + EN.
+- **Date personale (D-OR-13)**: la Claude pleaca schitele firmei, mentiunile ei (mascate) si, din cerere, descrierea si raspunsurile camerelor alese (fara cheile de contact / adresa / fisiere / 3D, cu telefoanele, e-mailurile si linkurile mascate, fara id-uri de fisiere); pozele camerelor alese doar cu comutatorul pornit. Nu se pastreaza textul trimis, imaginile sau raspunsul: doar id-uri, tokeni, durata (`AiUsageEvent`), iar propunerea revine semnata (HMAC, 24 h) si se verifica la „Adaugă”.
+- **Preturile motorului**: neschimbate (niciun fisier din `packages/pricing` atins; paritatea si aurul trec).
+- **Teste**: shared 1119 (noi: `quoting-ai.test.ts` — schema, `readMaterialNote` cu separatori, negatii si potrivirea pe zone, taierea textelor lungi), pricing 255 (neschimbat), backend unit 2357 (noi: `quoting-ai.mapping.spec.ts` 16 cu testul de aur prin motor, `quoting-ai.client.spec.ts` 3, `quoting-ai.context.spec.ts`, `quoting-ai.routes.spec.ts`, cazuri in idempotenta, configurare, audit, setarile Admin si limitele pe minut), backend integrare 268 pe o baza de test, rulata din nou dupa reparatiile reviziei (nou `quoting-ai.integration.spec.ts`: aurul prin HTTP, limita lunara la concurenta, restituirea, schema extrema cu 200 de corpuri, modelul din Admin, locul eliberat / al altei firme, datele personale), `migrate deploy` + `migrate diff` fara diferente; frontend 2273 (noi: `ai-proposal.test.tsx` 8, doua teste in `import-marks.test.tsx`); `tsc` curat in pricing / backend / frontend; ESLint `--max-warnings 0` curat pe fisierele schimbate; niciun apel real la Claude (clientul e inlocuit in toate testele); scanarea de date reale curata (doar numarul inventat 0722 123 456 din testele de mascare).
+- **Browser** (Chrome headless pe GTX 1070, 1366×650, backend-ul real cu clientul Claude inlocuit de unul fals, MinIO real): propunerea din cerere cu „fronturi PAL sus, MDF jos” (zonele PAL sus / MDF jos „din mențiuni”, 5 corpuri, „Adaugă”, proiectul cu semnele si panoul), schita urcata prin URL presemnat, scanata si citita (o imagine trimisa), EN, angajatul vede acelasi contor. Gasite si reparate: schita urcata nu se bifa singura (actualizare de stare impura, rulata de doua ori de React in dev); textul de sub mentiuni vorbea de „schita” si in dialogul cererii; `ANTHROPIC_API_KEY=` gol oprea pornirea.
+- **Revizia** (Workflow, 4 zone + un sceptic pe fiecare constatare medie): 8 constatari propuse medii (scepticii au confirmat 6 si au coborat 2 la mic) plus cele mici; toate cele medii reparate cu teste:
+  - mentiunile cu „/”, „-”, paranteze sau fara separator puneau acelasi material pe sus si jos; „corp PAL cu fronturi MDF” punea MDF pe carcasa; „fara MDF” devenea MDF (acum materialele se leaga de zone in ordinea din text, negatia nu da indicatii);
+  - un text al modelului peste limita (eticheta, descriere) facea toata citirea 503 (acum se taie);
+  - dupa un fallback in mijlocul raspunsului se citea doar primul bloc de text, iar tokenii erau doar ai ultimei incercari (acum toate blocurile si `usage.iterations`; evenimentul poarta modelul care a raspuns);
+  - un material pe compartiment / front din aceeasi categorie ca zona inlocuia decorul ales pe zona;
+  - inchiderea dialogului in timpul citirii sau „Înapoi” pierdeau o citire numarata (acum dialogul nu se inchide in timpul citirii, iar „Vezi propunerea” o readuce);
+  - **Mici reparate**: textul „Ce pleacă la AI” nu spunea ca pleaca si descrierea cererii si piesele camerelor; restituirea care pica o clipa lasa citirea numarata cu mesajul „nu s-a numărat” (acum se reia); testele locului de preluare eliberat / al altei firme (403 fara consum si fara apel) lipseau; bucataria desenata in 3D nu era marcata „are piese 3D”; anuntul de anulare spunea „Din cerere” la un lot AI; stergerea esuata a unei schite nu arata eroarea; textul despre poze aparea inainte de contor; testul coloanelor nu dovedea ce spunea.
+  - **Ramase mici**: in `docs/19` „Probleme cunoscute dupa OR-5” (10 puncte).
+- **Checklist de acceptare**:
+  - [x] citirea pe server, doar Claude, cheia platformei, modelul din Admin; streaming cu max_tokens mare;
+  - [x] „fronturi PAL sus, MDF jos” ajunge pe corpuri fara corecturi (aur in mapare, prin motor, prin HTTP si in browser);
+  - [x] limita lunara: mesaj la limita fara apel, restituire la esecul furnizorului, corecta la concurenta;
+  - [x] importul din cererea preluata (bucatarii si ce nu e 3D), marcat „de verificat”;
+  - [x] date personale dupa D-OR-13; nimic din continut pastrat; testele nu apeleaza Claude;
+  - [x] ecranul RO + EN; suita completa trece; revizia fara probleme medii sau grave ramase;
+  - [ ] pornirea pe productie: dupa politica de confidentialitate actualizata (D-OR-13) si o citire de proba pe API-ul real.
+
 ## Ofertare Rapida v3 — Sprint OR-5a: piesele 3D ale clientului in oferta, in doi pasi; pregatit pentru bucatarii — 2026-12-13
 - **Obiectiv**: D-OR-19 / D-OR-24 / D-OR-31 / D-OR-32 / D-OR-33 — firma pune piesele desenate de client in configuratorul 3D direct in proiectul ei de ofertare, cu pretul din catalogul ei; sectiunea OR-5a din `docs/20` rescrisa pe deciziile din 12.12.
 - **Pe scurt, pentru un om netehnic**:

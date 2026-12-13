@@ -246,8 +246,13 @@ export const ERROR_CODES = {
   CATALOG_IMPORT_INVALID: 'CATALOG_IMPORT_INVALID',
   // D-OR-10: lotul previzualizat nu mai corespunde catalogului (alt import / o editare intre timp) (409)
   CATALOG_IMPORT_STALE: 'CATALOG_IMPORT_STALE',
-  // OR-5 (rezervat): furnizorul AI nu raspunde; citirea se restituie (503)
+  // OR-5: furnizorul AI nu raspunde / nu e configurat / raspunsul nu trece schema; citirea se restituie (503;
+  // details.reason = NOT_CONFIGURED | UNAVAILABLE | REFUSED | TRUNCATED | INVALID_RESPONSE)
   AI_PROVIDER_UNAVAILABLE: 'AI_PROVIDER_UNAVAILABLE',
+  // OR-5: propunerea AI trimisa la „Adauga” nu are semnatura buna, e expirata sau nu e a firmei / proiectului (400)
+  QUOTING_AI_PROPOSAL_INVALID: 'QUOTING_AI_PROPOSAL_INVALID',
+  // OR-5: schita nu e a proiectului, nu e scanata curat sau nu e imagine (400; details.attachmentIds)
+  QUOTING_SKETCH_INVALID: 'QUOTING_SKETCH_INVALID',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
