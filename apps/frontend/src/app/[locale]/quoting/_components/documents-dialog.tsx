@@ -28,7 +28,9 @@ import { useQuotingFormat } from './format';
 
 const PRICED = new Set<string>(QUOTING_PRICED_DOCUMENT_KINDS);
 
-export function DocumentsButton(props: { projectId: string; readOnly: boolean; viewCosts: boolean; draftSaved: boolean }) {
+// OR-P: toComplete = produsele fara pret din calculul de acum (avertizarea de la inghetare)
+type DocumentsProps = { projectId: string; readOnly: boolean; viewCosts: boolean; draftSaved: boolean; toComplete?: string[] };
+export function DocumentsButton(props: DocumentsProps) {
   const t = useTranslations('Quoting.documents');
   const [open, setOpen] = useState(false);
   return (
@@ -46,7 +48,7 @@ export function DocumentsButton(props: { projectId: string; readOnly: boolean; v
   );
 }
 
-export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved }: { projectId: string; readOnly: boolean; viewCosts: boolean; draftSaved: boolean }) {
+export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved, toComplete = [] }: DocumentsProps) {
   const t = useTranslations('Quoting.documents');
   const f = useQuotingFormat();
   const errText = useQuotingErrorText();
@@ -73,6 +75,7 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved }: {
       onSuccess: (v) => {
         setSelected(v.versionNo);
         toast.success(t('frozen', { n: v.versionNo }));
+        if (toComplete.length) toast.warning(t('frozenToComplete', { n: toComplete.length }));
       },
       onError: fail,
     });
@@ -109,6 +112,12 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved }: {
             </Button>
             {freezeBlocked && <span className="text-meta text-muted-foreground" data-testid="documents-freeze-blocked">{freezeBlocked}</span>}
           </div>
+          {/* OR-P: produsele fara pret — versiunea se poate ingheta, oferta pentru client nu (serverul refuza PDF-ul) */}
+          {toComplete.length > 0 && (
+            <p className="rounded bg-amber-soft px-2 py-1 text-meta text-amber" role="status" data-testid="documents-to-complete">
+              {t('toComplete', { n: toComplete.length, names: toComplete.join(', ') })}
+            </p>
+          )}
           {versions.isSuccess && list.length === 0 ? (
             <p className="text-ui text-muted-foreground" data-testid="documents-no-versions">
               {t('noVersions')}

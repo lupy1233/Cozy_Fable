@@ -112,7 +112,12 @@ export function createRecipeRunner(R: ResolvedCatalog, sinks: LineSinks, base: R
   /* articolul unui rol: componenta → corp → camera → proiect → implicitul firmei */
   function itemFor(roleName: string, ctx: EventContext = {}): string | null {
     const o = { ...base, ...(ctx.overrides || {}) };
-    return o.component?.[roleName] ?? o.cabinet?.[roleName] ?? o.room?.[roleName] ?? o.project?.[roleName] ?? R.roleDefaults[roleName] ?? null;
+    const ales = o.component?.[roleName] ?? o.cabinet?.[roleName] ?? o.room?.[roleName] ?? o.project?.[roleName] ?? R.roleDefaults[roleName] ?? null;
+    if (ales !== null) return ales;
+    /* OR-P: rolurile noi fara articol implicit ales iau primul articol activ al rolului (doar ele: autoDefault) */
+    const rol = R.roles[roleName];
+    if (rol?.autoDefault) return list(rol).find(f => f && f.activ !== false && f.role === roleName)?.id ?? null;
+    return null;
   }
 
   /* rolul are un articol existent si activ in catalog */

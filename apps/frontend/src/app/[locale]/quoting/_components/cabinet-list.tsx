@@ -31,7 +31,7 @@ import { MM_MAX, MM_MIN, NumField, STALE_VALUE, SelectField } from './fields';
 import { useQuotingFormat } from './format';
 import { MaterialOptions, useCatalogName } from './material-options';
 import { FRONT_EDGE, MaterialTag } from './material-tag';
-import { DRAWING_WAIT_MS, OPTION_VALUES, typeGroups, useDelayedFlag } from './side-panel';
+import { DRAWING_WAIT_MS, OPTION_VALUES, typeGroupLabel, typeGroups, useDelayedFlag } from './side-panel';
 import { SeriesInput, TemplatesMenu } from './quick-add';
 import { useCabinetTypeName } from './type-names';
 
@@ -175,7 +175,7 @@ export function CabinetList({
         <div className="flex min-w-0 items-center gap-1.5 max-lg:flex-wrap">
           <SelectField ariaLabel={t('list.newType')} value={newType} onChange={setNewType} disabled={readOnly} className="w-56" testId="new-type">
             {typeGroups().map((g) => (
-              <optgroup key={g.room} label={t.has(`rooms.${g.room}`) ? t(`rooms.${g.room}`) : g.room}>
+              <optgroup key={g.room} label={typeGroupLabel(t, g.room)}>
                 {g.keys.map((k) => (
                   <option key={k} value={k}>
                     {typeName(k)}
@@ -336,6 +336,12 @@ export function CabinetList({
                         {cabinetName(c, unknownType, typeName)}
                       </button>
                       {front.kind !== 'NONE' && <MaterialTag kind={front.kind} color={front.colorHex} />}
+                      {/* OR-P: produsul fara pret — oferta nu se trimite clientului pana la completare */}
+                      {v?.toComplete && (
+                        <span className="shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-amber" title={t('furniture.toCompleteHint')} data-testid="row-to-complete">
+                          {t('furniture.toComplete')}
+                        </span>
+                      )}
                     </div>
                     <div className="flex min-w-0 items-center gap-1 truncate text-meta text-muted-foreground">
                       <span className="font-mono">{f.dims(c.latime, c.inaltime, c.adancime)}</span>
@@ -349,7 +355,7 @@ export function CabinetList({
                       )}
                       <span aria-hidden>·</span>
                       <span className="truncate" data-testid="row-carcass">
-                        {t('list.carcass')}: {name(carcass.id, carcass.name) ?? t('panel.projectDefault')}
+                        {front.kind === 'PRODUCT' ? `${t('list.product')}: ${name(front.id, front.name) ?? t('furniture.productMissing')}` : `${t('list.carcass')}: ${name(carcass.id, carcass.name) ?? t('panel.projectDefault')}`}
                       </span>
                       {hw && (
                         <>

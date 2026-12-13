@@ -663,6 +663,155 @@ zones?: {
 
 ---
 
+## Sprint OR-P — piesele fara corp in ofertare: pat, masa, banca, taburet, oglinda, canapea, fotoliu, lavoar (D-OR-32, D-OR-23)
+
+Data: 2026-12-13. Sursa: D-OR-32 si D-OR-23 (`docs/07`), cu cuvintele PO: „Pai cred ca putem sa le adaugam in aplicatia de ofertare si pe acestea, incat sa le fie cat mai bine si usor firmelor”. Depinde de OR-4, PL-1 si OR-Z (comis `c46815f`). Il foloseste importul din OR-5a.
+
+**Inainte de cod: modulele, tabelele, presupunerile**
+- Module: `packages/pricing` (tipuri, motor, retete, roluri, desen), `packages/shared` (schema ciornei, grupa de catalog, driverele retetelor), backend `quoting` (vederea, documentele, catalogul), frontend (spatiul de lucru si pagina catalogului).
+- Tabele: `catalog_roles` (randuri noi) si enumul `catalog_item_group` (valoarea `PRODUCT`). Ciorna e JSON: fara coloane noi.
+- Presupuneri (ajustari mici fata de propunerea de pornire, notate aici):
+  1. Piesele sunt **randuri in `corpuri`**, ca biroul de azi (forma `masa`), cu tipuri noi in registrul motorului si forme noi. Asa primesc fara cod nou lista, cantitatea, camera, prezentarea, PDF-ul, versiunile si sabloanele. Nu sunt linii `extra`.
+  2. Produsele cumparate (canapea, fotoliu, lavoar, taburet tapitat, „produs din catalog”) sunt articole ale firmei in grupa noua de catalog **`PRODUCT`** („Produse”), cu pret pe bucata.
+     - Pretul lor ia **adaosul pe materiale**, ca liniile extra de azi; nu exista o regula noua de adaos.
+     - Nu au manopera A sau B. Montajul optional = ore × tariful de manopera (la fel sub A si sub B), cu adaosul pe manopera.
+  3. Articolele de proba pentru rolurile noi (picioare, lamele, somiera, mecanism de lada, sticla oglinda, prindere oglinda, produse) stau in catalogul **sintetic** anonimizat al testelor (D-OR-5). Nu le scrie o migratie in catalogul comun de productie: acolo le adauga Admin din pagina catalogului comun (pe lista PO: „preturile reale din catalogul comun”).
+  4. „Blocheaza trimiterea”: trimiterea catre client vine in OR-6. Pana atunci:
+     - inghetarea versiunii merge, dar versiunea poarta lista `deCompletat`;
+     - spatiul de lucru arata avertizarea blocanta;
+     - **oferta PDF pentru client a unei astfel de versiuni se refuza** (`QUOTING_PRICE_TO_COMPLETE`); celelalte documente (debitarea, necesarul) merg;
+     - OR-6 citeste aceeasi lista si refuza trimiterea.
+  5. Studio 3D nu are oglinda, lavoar sau taburet din lemn ca piese; are BED, TABLE, BENCH, SOFA, ARMCHAIR, OTTOMAN. Dimensiunile de pornire vin din configurator unde exista; pentru oglinda, lavoar si taburetul din lemn le-am ales aici.
+
+**1. Obiectivul**
+- O firma adauga din lista (grupa noua **„Mobilier”**) un pat, o masa, o banca, un taburet sau o oglinda. Motorul le calculeaza din placi: dimensiuni, materialul corpului (si al fronturilor, la sertarele patului), cant, feronerie din retete, manopera A si B.
+- Adauga o canapea, un fotoliu, un lavoar, un taburet tapitat sau orice „produs din catalog”. Pretul vine din catalogul firmei, pe bucata; montajul e optional.
+- Un produs fara pret in catalog apare cu **„preț de completat”** (0 lei, cu avertizare). O versiune inghetata cu asa ceva nu poate fi trimisa clientului pana nu se completeaza pretul si se ingheata o versiune noua.
+- **Preturile corpurilor existente nu se schimba.** Paritatea si testele de aur raman neschimbate, iar un test verifica ca aceeasi camera, cu si fara un pat si o canapea, da aceleasi linii pentru corpuri si pentru camera.
+
+**Tipurile noi** (registrul `packages/pricing/src/v2/furniture-types.ts`, alaturi de cele 43 generate; datele generate raman neatinse):
+
+| id | Nume | Forma | Camera | L × H × A (mm) | Pornire |
+|---|---|---|---|---|---|
+| `mob_pat` | Pat | `pat` | dormitor | 1730 × 1000 × 2200 | configurator BED (saltea 160, cadru 45 mm); tablie, lamele, fara lada |
+| `mob_masa` | Masă | `masa_libera` | living | 1400 × 750 × 800 | configurator TABLE (DINING, RECTANGULAR); rama, 4 picioare |
+| `mob_banca` | Bancă | `banca` | hol | 1200 × 450 × 400 | configurator BENCH (SIMPLE) |
+| `mob_taburet` | Taburet din lemn | `taburet` | living | 400 × 450 × 400 | ales aici; rama, 4 picioare |
+| `mob_oglinda` | Oglindă | `oglinda` | hol | 600 × 900 × 25 | ales aici; rama de 50 mm |
+| `prod_canapea` | Canapea | `produs` | living | 2200 × 850 × 950 | configurator SOFA; rol `PRODUCT_SOFA`; montaj 0,5 h |
+| `prod_fotoliu` | Fotoliu | `produs` | living | 900 × 850 × 900 | configurator ARMCHAIR; `PRODUCT_ARMCHAIR`; 0,25 h |
+| `prod_taburet_tapitat` | Taburet tapițat | `produs` | living | 800 × 430 × 600 | configurator OTTOMAN; `PRODUCT_OTTOMAN`; 0,25 h |
+| `prod_lavoar` | Lavoar | `produs` | baie | 600 × 150 × 450 | ales aici; `PRODUCT_WASHBASIN`; 1 h |
+| `prod_catalog` | Produs din catalog | `produs` | — | 1000 × 1000 × 1000 | articolul ales din grupa „Produse”; 0,5 h |
+
+**Campurile noi pe corp** (in ciorna, validate de zod). Valorile sunt cele din configurator, ca importul din OR-5a sa fie unu la unu:
+- `piesa?`, cu cheile:
+  - `depozitare`: `'NONE' | 'LIFT_UP' | 'DRAWERS'` (`bed.storage`);
+  - `tablie`: boolean;
+  - `baza`: `'LAMELE' | 'SOMIERA'`;
+  - `tapitat`: boolean (`bed.upholstered`, `bench.upholsteredSeat`);
+  - `forma`: `'RECTANGULAR' | 'ROUND' | 'EXTENDABLE'` (`table.shape`);
+  - `rama`: boolean;
+  - `picioare`: 3…8;
+  - `stil`: `'SIMPLE' | 'WITH_STORAGE' | 'WITH_SHOE_SPACE'` (`bench.style`).
+- `produsId?: string`: articolul din catalog; lipsa = articolul implicit al rolului tipului.
+- `montaj?: boolean` si `oreMontaj?`: 0…24.
+- Cotele:
+  - latimea si adancimea = gabaritul piesei (la pat: cadrul, ca `bedFootprint`);
+  - inaltimea = inaltimea piesei (la pat: varful tabliei; la banca si la masa: sezutul, respectiv blatul).
+
+**Regulile de calcul** (motorul v2: ramuri noi in `calculeazaCorp`, inaintea formei standard; produsele intr-o functie separata):
+- **Pat:**
+  - 2 laterale (A × 300 mm; 350 mm cu lada sau cu sertare), capatul de la picioare, tablia (L × H) sau capatul de la cap, 2 rigle de sprijin;
+  - peste 1200 mm interior: traversa centrala si 2 picioare reglabile (`LEG`);
+  - baza: `BED_SLATS` (set de lamele) sau `BED_SPRING_BASE` (somiera), una sau doua dupa latime;
+  - lada: fund din PFL si `BED_LIFT` (mecanismul);
+  - sertare: 4, cate 2 pe fiecare latura, cu fronturile din materialul fronturilor; cutiile si glisierele ca la corpuri;
+  - tapitat: avertizarea „tapițeria nu e calculată”.
+- **Masa:**
+  - blatul (cant pe 4 muchii), rama (2 + 2 sipci de 80 mm), picioarele din catalog (`FURNITURE_LEG`, 4 suruburi pe picior);
+  - rotunda: placa si cantul se calculeaza pe dreptunghiul blatului, cu avertizare „de verificat”;
+  - extensibila: mecanismul nu e inclus (avertizare).
+- **Banca:**
+  - sezutul, 2 laterale (ca la birou) si traversa;
+  - cu lada: fata, spatele, fundul si 2 balamale pe capac;
+  - cu loc de pantofi: o polita.
+- **Taburet:** sezutul, rama optionala, picioarele din catalog.
+- **Oglinda:** sticla oglinda la m² (`MIRROR_GLASS`, articol pe m²), prinderea (`MIRROR_MOUNT`), rama optionala (2 + 2 sipci de 50 mm) si, cand are rama, spatele din PFL.
+- **Pentru toate piesele din placi:**
+  - feroneria din retete, cu driverele noi `BED_BASE`, `BED_LIFT`, `FURNITURE_LEG` si `MIRROR`; imbinarile ca la corpuri;
+  - cantul din muchiile fiecarei piese;
+  - manopera A pe tip (`oreBaza`; orele de baza ale tipurilor noi se adauga si regulilor salvate ale firmelor, doar pentru tipurile noi) si pe operatii (asamblarea ca la birou); manopera B automat, din piese;
+  - fara soclu, plinta, panouri de capat, LED sau blat (optiunile corpului nu se aplica).
+- **Produsele:**
+  - o linie din catalog, cu pret pe bucata, si montajul optional; fara piese, cant sau retete;
+  - articol lipsa, inactiv sau fara pret → „preț de completat” (0 lei) si avertizare.
+- **Rolurile noi** (in `PLATFORM_ROLES` si in `catalog_roles`):
+  - HARDWARE: `FURNITURE_LEG`, `BED_SLATS`, `BED_SPRING_BASE`, `BED_LIFT`, `MIRROR_GLASS`, `MIRROR_MOUNT`;
+  - PRODUCT: `PRODUCT_SOFA`, `PRODUCT_ARMCHAIR`, `PRODUCT_OTTOMAN`, `PRODUCT_WASHBASIN`;
+  - fara articol implicit ales, un rol nou ia primul articol activ al rolului din catalogul firmei. Asta se aplica doar rolurilor noi; cele vechi raman cum sunt.
+- **Totalurile:** costul produselor intra in costul ofertei; lista `deCompletat` (corpul si numele) intra in rezultat.
+- **Documentele:**
+  - necesarul: piesele din placi la placi, cant si feronerie; produsele la „elemente de comandat”, pe furnizor;
+  - lista de debitare si etichetele: piesele din placi.
+- **Desenul:** piesele isi stiu locul (`at`). Picioarele, sticla oglinzii si conturul produsului se deseneaza fara sa intre in pret.
+
+**2. Impactul**
+- **Motorul:** tipuri, forme, retete, roluri, `liniiProduse`, `deCompletat`; corpurile de azi trec prin acelasi cod.
+- **Shared:** `piesa`, `produsId`, `montaj` si `oreMontaj` pe corp; grupa `PRODUCT`; driverele noi.
+- **Backend:**
+  - doua migratii (valoarea de enum; rolurile);
+  - vederea: grupa „Mobilier”, linia produsului fara pret pentru angajatul fara costuri, `deCompletat`;
+  - PDF-ul ofertei refuzat pentru o versiune cu pret de completat (cod nou `QUOTING_PRICE_TO_COMPLETE`).
+- **Frontend:** grupa „Mobilier”, alegerea tipului, editorul piesei / produsului in panou, eticheta, avertizarea la inghetare, grupa „Produse” in catalog; RO + EN.
+- **DB:** enumul si randurile din `catalog_roles`.
+- **Realtime:** nimic nou.
+- **Securitate:** pretul produsului e un cost, deci e ascuns angajatului fara `QUOTING_COSTS_VIEW`, inclusiv in raspunsurile din retea.
+- **Audit:** ca azi.
+
+**3. Fisierele:** in commit (lista e in CHANGELOG).
+
+**4–7. Codul, DTO-urile, componentele:** in commit. Prisma: doua migratii.
+
+**8. Planul de test manual**
+1. Proiect nou, „Adaugă” → grupa „Mobilier” → Pat:
+   - lista arata grupa „Mobilier” cu patul;
+   - desenul arata cadrul si tablia;
+   - pretul include placa, cantul si lamelele.
+2. Patul cu lada, apoi cu sertare: apare mecanismul, apoi 4 fronturi si glisierele.
+3. Masa 1800 × 900 cu 4 picioare din catalog; varianta rotunda da avertizarea „de verificat”.
+4. Canapea fara pret in catalog:
+   - apare „preț de completat”, cu avertizare;
+   - la inghetarea versiunii apare avertizarea blocanta, iar PDF-ul ofertei e refuzat;
+   - dupa ce completezi pretul si ingheti o versiune noua, PDF-ul merge.
+5. Lista de debitare cuprinde patul; necesarul cuprinde canapeaua la elementele de comandat.
+6. Angajatul fara costuri vede pretul de vanzare al canapelei, nu pretul de catalog.
+7. Textele in RO si EN.
+
+**9. Checklistul de acceptare**
+- [x] pat, masa, banca, taburet, oglinda calculate din placi (exemple de test, fara date reale)
+- [x] canapea, fotoliu, lavoar, taburet tapitat, produs din catalog: pret pe bucata, montaj optional
+- [x] pret lipsa → „preț de completat”; PDF-ul versiunii refuzat pana la o versiune completa
+- [x] preturile corpurilor existente neschimbate (paritatea, aurul, testul cu si fara piese)
+- [x] documentele: debitarea si necesarul includ piesele; produsele apar in necesar
+- [x] prezentarea si PDF-ul: linii normale (produsul fara pret: „preț de completat”, nu 0 lei)
+- [x] RO + EN; suita completa; revizia fara nimic mediu sau grav
+
+**10. DECIZIE NECESARA** (mici, neblocante)
+- Adaosul produselor cumparate = adaosul pe materiale, ca la liniile extra. Un adaos separat pentru „produse revandute” ar cere o regula noua. Propunere: doar daca il cere PO.
+- Tapiteria patului si a bancii nu se calculeaza (avertizare). Propunere: se adauga ca produs sau ca linie extra.
+- PDF-ul ofertei refuzat pentru o versiune cu „preț de completat”: asa am tradus aici „blocheaza trimiterea”, pana la OR-6.
+
+**Abateri mici (notate la implementare)**
+- Montajul produsului: orele × tariful de manopera (acelasi la A si B), cu adaosul pe manopera; maxim 24 h pe bucata. Montajul pe corp / pe metru liniar / procentual al regulilor nu se aplica produselor (nu sunt corpuri montate); la procent, reducerea ofertei se imparte proportional, deci o reducere fixa in lei muta o parte din ea pe produs (montajul corpurilor creste putin).
+- Un articol in EUR fara curs valid, inactiv sau cu pret 0 = „preț de completat” (nu „calculat cu 0” in tacere).
+- Avertizarea produsului nu are suma in text, ca angajatul fara costuri sa o vada (filtrul avertizarilor cu bani).
+- Sabloanele pastreaza optiunile piesei si montajul, nu si produsul ales (articolul e al catalogului de azi).
+
+**11. `CHANGELOG.md`:** scris la inchidere.
+
+---
+
 ## Sprint OR-5a — piesele 3D ale clientului in oferta firmei, dintr-un clic (import determinist, fara AI)
 
 Stare: **PROPUNERE** (cererea PO din 2026-12-11). Preia din OR-5 importul fara AI (livrabilele 3-5, partea `config3d` si Studio 3D).

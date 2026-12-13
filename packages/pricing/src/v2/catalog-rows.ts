@@ -5,11 +5,11 @@
    - Id-ul unui articol in motor = id-ul din aplicatia veche (`legacyId`) cand exista (migrare), altfel id-ul randului.
      Asa ciornele migrate isi pastreaza referintele neschimbate.
    - Vederile pentru cine nu are QUOTING_COSTS_VIEW se construiesc pe lista de campuri permise (nu prin stergere). */
-import { PLATFORM_ROLES, RECIPES_V1, RECIPES_V2_ADDITIONS } from './catalog-v1';
+import { PLATFORM_ROLES, RECIPES_FURNITURE, RECIPES_V1, RECIPES_V2_ADDITIONS } from './catalog-v1';
 import { rulesFromSections, type PlatformRates, type RuleSections } from './rules-sections';
 import type { CatalogItem, LegacyCatalog, Recipe, RecipeLine, ResolvedCatalog } from './types';
 
-export type CatalogItemGroup = 'SHEET' | 'MDF_FINISHED' | 'GLASS' | 'EDGE_BAND' | 'WORKTOP' | 'HARDWARE' | 'CONSUMABLE' | 'SERVICE';
+export type CatalogItemGroup = 'SHEET' | 'MDF_FINISHED' | 'GLASS' | 'EDGE_BAND' | 'WORKTOP' | 'HARDWARE' | 'CONSUMABLE' | 'SERVICE' | 'PRODUCT';
 export type CatalogItemUnit = 'SHEET' | 'M2' | 'ML' | 'PIECE' | 'SET' | 'BAR';
 export type CatalogPriceStatus = 'LIST' | 'ESTIMATED' | 'CONFIRMED';
 export type CatalogPriceSource = 'MANUAL' | 'FILE_IMPORT' | 'AGENT';
@@ -115,7 +115,7 @@ export interface EngineItem {
   engineId: string;
   source: 'SUPPLIER' | 'COMPANY';
   rowId: string;                 // supplier_catalog_items.id sau company_catalog_items.id
-  list: keyof Pick<LegacyCatalog, 'pal' | 'pfl' | 'mdf' | 'cant' | 'feronerie' | 'consumabile' | 'blaturi'> | 'glass' | 'service';
+  list: keyof Pick<LegacyCatalog, 'pal' | 'pfl' | 'mdf' | 'cant' | 'feronerie' | 'consumabile' | 'blaturi' | 'produse'> | 'glass' | 'service';
   row: CatalogItemRow;
   price: number;                 // pretul efectiv (al firmei, altfel de lista)
   currency: CatalogCurrency;
@@ -138,7 +138,9 @@ export const UNITS_BY_GROUP: Record<CatalogItemGroup, readonly CatalogItemUnit[]
   WORKTOP: ['ML'],
   HARDWARE: ['PIECE', 'SET', 'BAR', 'ML', 'M2'],
   CONSUMABLE: ['PIECE', 'SET', 'BAR', 'ML', 'M2'],
-  SERVICE: ['PIECE', 'SET', 'BAR', 'ML', 'M2', 'SHEET']
+  SERVICE: ['PIECE', 'SET', 'BAR', 'ML', 'M2', 'SHEET'],
+  /* OR-P: produsele revandute (canapea, fotoliu, lavoar …), pe bucata */
+  PRODUCT: ['PIECE', 'SET']
 };
 export const unitAllowed = (group: CatalogItemGroup, unit: CatalogItemUnit): boolean => (UNITS_BY_GROUP[group] ?? []).includes(unit);
 
@@ -239,6 +241,7 @@ export function listFor(row: Pick<CatalogItemRow, 'group' | 'roleCode'>): Engine
     case 'HARDWARE': return 'feronerie';
     case 'CONSUMABLE': return 'consumabile';
     case 'GLASS': return 'glass';
+    case 'PRODUCT': return 'produse';
     default: return 'service';
   }
 }
@@ -376,7 +379,7 @@ export function engineItems(
 export function resolveRecipes(rows: RecipeRow[] | undefined, recipeSet: 'v1' | 'v2'): Recipe[] {
   const sets = recipeSet === 'v2' ? ['v1', 'v2'] : ['v1'];
   const din = (r: RecipeRow): Recipe => ({ code: r.code, appliesTo: r.appliesTo, recipeSet: r.recipeSet, lines: r.lines });
-  let out: Recipe[] = recipeSet === 'v2' ? [...RECIPES_V1, ...RECIPES_V2_ADDITIONS] : [...RECIPES_V1];
+  let out: Recipe[] = recipeSet === 'v2' ? [...RECIPES_V1, ...RECIPES_V2_ADDITIONS, ...RECIPES_FURNITURE] : [...RECIPES_V1, ...RECIPES_FURNITURE];
   /* docs/19 §3.6: o reteta cu acelasi cod o inlocuieste pe cea de dedesubt, oricare din seturile incluse ar fi
      (codurile din cod sunt unice intre seturi). Altfel o suprascriere v2 a unei retete v1 s-ar adauga langa ea
      si ar dubla cantitatile. Pe acelasi cod in ambele seturi, randul v2 bate (doar la proiectele v2). */
@@ -403,7 +406,7 @@ export function resolveRecipes(rows: RecipeRow[] | undefined, recipeSet: 'v1' | 
 /* catalogul motorului pentru o firma */
 export function buildEngineCatalog(input: EngineCatalogInput): EngineCatalog {
   const items = engineItems(input, { eurRate: input.rates.eurRate });
-  const liste: Record<string, CatalogItem[]> = { pal: [], pfl: [], mdf: [], cant: [], feronerie: [], consumabile: [], blaturi: [] };
+  const liste: Record<string, CatalogItem[]> = { pal: [], pfl: [], mdf: [], cant: [], feronerie: [], consumabile: [], blaturi: [], produse: [] };
   for (const it of items) if (liste[it.list]) liste[it.list].push(legacyItem(it));
 
   /* articolul implicit pe rol: dupa randul la care trimite (selectie sau articol propriu) */
@@ -535,6 +538,8 @@ export interface SalesOfferView {
   delivery: { workDays: number; supplyDays: number; totalDays: number; date: string | null };
   warnings: string[];
   stalePrices: { id: string; name: string; days: number }[];
+  /* OR-P: produsele cumparate fara pret („preț de completat”): oferta nu se trimite clientului pana la completare */
+  toComplete: { cabinetId: string; name: string }[];
 }
 
 type AnyRec = Record<string, any>;
@@ -569,7 +574,8 @@ export function salesOfferView(t: AnyRec): SalesOfferView {
     extras: (Array.isArray(t.extraLinii) ? t.extraLinii : []).map((l: AnyRec) => ({ name: String(l.nume ?? ''), quantity: n2(l.cant), unitPrice: n2(l.pretUnit), value: n2(l.val) })),
     delivery: { workDays: Number(livrare.zileLucru) || 0, supplyDays: Number(livrare.zileAprovizionare) || 0, totalDays: Number(livrare.zileTotal) || 0, date: data },
     warnings: (Array.isArray(t.avertizari) ? t.avertizari : []).filter((w: unknown) => typeof w === 'string' && (catalogWarnings.has(w) || !CU_BANI.test(w))),
-    stalePrices: (Array.isArray(t.preturiVechi) ? t.preturiVechi : []).map((p: AnyRec) => ({ id: String(p.id), name: String(p.nume ?? ''), days: Number(p.zile) || 0 }))
+    stalePrices: (Array.isArray(t.preturiVechi) ? t.preturiVechi : []).map((p: AnyRec) => ({ id: String(p.id), name: String(p.nume ?? ''), days: Number(p.zile) || 0 })),
+    toComplete: (Array.isArray(t.deCompletat) ? t.deCompletat : []).map((p: AnyRec) => ({ cabinetId: String(p.corpId ?? ''), name: String(p.nume ?? '') }))
   };
 }
 

@@ -10,6 +10,8 @@ const TONE: Record<FrontKind, string> = {
   PAL: 'bg-sage-soft text-sage',
   MDF: 'bg-walnut-soft text-walnut',
   GLASS: 'bg-info-soft text-info',
+  // OR-P: produsul cumparat (canapea, fotoliu, lavoar …)
+  PRODUCT: 'bg-surface-3 text-foreground',
   NONE: 'bg-surface-3 text-muted-foreground',
 };
 // marginea stanga a randului, pe categoria frontului (nota PO: PAL / MDF / Sticla se deosebesc dintr-o privire)
@@ -17,6 +19,7 @@ export const FRONT_EDGE: Record<FrontKind, string> = {
   PAL: 'border-l-sage',
   MDF: 'border-l-walnut',
   GLASS: 'border-l-info',
+  PRODUCT: 'border-l-foreground/40',
   NONE: 'border-l-transparent',
 };
 const HEX = /^#[0-9a-f]{3}([0-9a-f]{3})?$/i;

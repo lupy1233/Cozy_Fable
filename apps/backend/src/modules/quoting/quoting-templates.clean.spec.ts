@@ -22,6 +22,12 @@ describe('OR-4 2c — curatarea sablonului la salvare', () => {
     expect(cleanTemplateCabinet({ id: 'k2', tip: 'dulap', zones: 'gunoi' })).not.toHaveProperty('zones');
   });
 
+  it('OR-P: optiunile piesei si montajul produsului raman; produsul ales iese; o piesa care nu e obiect iese', () => {
+    expect(cleanTemplateCabinet({ id: 'p', tip: 'mob_pat', latime: 1600, piesa: { depozitare: 'DRAWERS', tablie: true } })).toEqual({ id: 'p', tip: 'mob_pat', latime: 1600, piesa: { depozitare: 'DRAWERS', tablie: true } });
+    expect(cleanTemplateCabinet({ id: 'c', tip: 'prod_canapea', produsId: 'art1', montaj: true, oreMontaj: 1.5 })).toEqual({ id: 'c', tip: 'prod_canapea', montaj: true, oreMontaj: 1.5 });
+    expect(cleanTemplateCabinet({ id: 'p', tip: 'mob_pat', piesa: 'gunoi' })).toEqual({ id: 'p', tip: 'mob_pat' });
+  });
+
   it('optiunile camerei: doar comutatoarele cunoscute si listele taiate la corpurile sablonului; semnul de origine iese', () => {
     const out = cleanTemplateRoomOptions(
       { cornisa: true, bandouLed: 'da', blatPlacaIntreaga: false, cornisaMembri: ['k1', 'alt', 'k1', 3], ledMembri: ['k2'], origine: { sursa: 'sablon' }, zoneMaterials: {} },

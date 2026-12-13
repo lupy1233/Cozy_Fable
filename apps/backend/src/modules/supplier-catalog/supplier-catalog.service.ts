@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  MAX_RECIPE_LINES, RECIPES_V1, RECIPES_V2_ADDITIONS, attributesNeedCurrency, resolveRecipes, stampAttributeCurrencies,
+  MAX_RECIPE_LINES, RECIPES_FURNITURE, RECIPES_V1, RECIPES_V2_ADDITIONS, attributesNeedCurrency, resolveRecipes, stampAttributeCurrencies,
   type CatalogItemAttributes, type RecipeRow,
 } from '@marketplace/pricing';
 import { ERROR_CODES, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, catalogItemInputSchema } from '@marketplace/shared';
@@ -189,7 +189,8 @@ export class SupplierCatalogService {
   async recipes() {
     const rows = await this.prisma.quantityRecipe.findMany({ where: { companyId: null } });
     const db = new Map(rows.map((r) => [`${r.recipeSet}:${r.code}`, r]));
-    const code = [...RECIPES_V1, ...RECIPES_V2_ADDITIONS];
+    // OR-P: retetele mobilierului (set v1, folosite de ambele seturi) sunt tot ale platformei
+    const code = [...RECIPES_V1, ...RECIPES_V2_ADDITIONS, ...RECIPES_FURNITURE];
     return [
       ...code.map((r) => {
         const o = db.get(`${r.recipeSet}:${r.code}`);

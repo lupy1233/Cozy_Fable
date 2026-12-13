@@ -385,7 +385,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                   onChange={(ajustari) => edit((d) => ({ ...d, ajustari: ajustari as QuotingDraft['ajustari'] }))}
                 />
                 <PresentationButton ref={presentButton} onClick={() => setPresenting(true)} />
-                <DocumentsButton projectId={projectId} readOnly={readOnly} viewCosts={viewCosts} draftSaved={!save.unsaved && save.state !== 'saving'} />
+                <DocumentsButton projectId={projectId} readOnly={readOnly} viewCosts={viewCosts} draftSaved={!save.unsaved && save.state !== 'saving'} toComplete={(live.pricing?.toComplete ?? []).map((p) => p.name)} />
                 <Button type="button" size="sm" variant="outline" onClick={() => void exportProject()} disabled={exporting} aria-label={t('export')} title={t('export')} data-testid="export-project">
                   <Download className="h-4 w-4" />
                   <span className="hidden min-[1440px]:inline">{t('export')}</span>

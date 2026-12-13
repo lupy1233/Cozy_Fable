@@ -1737,6 +1737,8 @@ enum CatalogItemGroup {
   HARDWARE
   CONSUMABLE
   SERVICE
+  // OR-P (D-OR-32): produsele cumparate si revandute (canapea, fotoliu, lavoar ...)
+  PRODUCT
 
   @@map("catalog_item_group")
 }

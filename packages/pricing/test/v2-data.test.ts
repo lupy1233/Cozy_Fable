@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as tipuri from '../src/legacy/tipuri-corpuri.js';
 import * as data from '../src/v2/cabinet-types.data';
-import { PLATFORM_ROLES, RECIPES_V1, RECIPES_V2_ADDITIONS } from '../src/v2/catalog-v1';
+import { PLATFORM_ROLES, RECIPES_FURNITURE, RECIPES_V1, RECIPES_V2_ADDITIONS } from '../src/v2/catalog-v1';
 
 const V2 = path.join(__dirname, '..', 'src', 'v2');
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog.snapshot.json'), 'utf8'));
@@ -30,8 +30,8 @@ describe('datele motorului v2', () => {
 
   it('fiecare rol folosit de o reteta e definit, iar fiecare articol al setului v1 exista in fotografia de catalog', () => {
     const ids = new Set([...catalog.feronerie, ...catalog.consumabile, ...catalog.cant].map((x: { id: string }) => x.id));
-    for (const r of [...RECIPES_V1, ...RECIPES_V2_ADDITIONS]) for (const l of r.lines) expect(PLATFORM_ROLES[l.componentRole], `${r.code}/${l.componentRole}`).toBeDefined();
-    const lipsa = Object.values(PLATFORM_ROLES).filter(r => !r.newInV2 && !ids.has(r.legacyId)).map(r => r.legacyId);
+    for (const r of [...RECIPES_V1, ...RECIPES_V2_ADDITIONS, ...RECIPES_FURNITURE]) for (const l of r.lines) expect(PLATFORM_ROLES[l.componentRole], `${r.code}/${l.componentRole}`).toBeDefined();
+    const lipsa = Object.values(PLATFORM_ROLES).filter(r => !r.newInV2 && !r.autoDefault && !ids.has(r.legacyId)).map(r => r.legacyId);
     expect(lipsa).toEqual([]);
     expect(RECIPES_V1.every(r => r.recipeSet === 'v1')).toBe(true);
     expect(RECIPES_V2_ADDITIONS.every(r => r.recipeSet === 'v2' && r.lines.every(l => l.missingPolicy === 'SKIP'))).toBe(true);

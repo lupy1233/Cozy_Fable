@@ -10,7 +10,8 @@ const recordNum = (max = 100_000) => z.record(z.string().min(1).max(64), z.numbe
 const shortText = (max = 200) => z.string().trim().max(max);
 
 export const QUOTING_CURRENCIES = ['RON', 'EUR'] as const;
-export const CATALOG_ITEM_GROUPS = ['SHEET', 'MDF_FINISHED', 'GLASS', 'EDGE_BAND', 'WORKTOP', 'HARDWARE', 'CONSUMABLE', 'SERVICE'] as const;
+/* OR-P (D-OR-32): PRODUCT = produsele cumparate si revandute de firma (canapea, fotoliu, lavoar...), pret pe bucata */
+export const CATALOG_ITEM_GROUPS = ['SHEET', 'MDF_FINISHED', 'GLASS', 'EDGE_BAND', 'WORKTOP', 'HARDWARE', 'CONSUMABLE', 'SERVICE', 'PRODUCT'] as const;
 export const CATALOG_ITEM_UNITS = ['SHEET', 'M2', 'ML', 'PIECE', 'SET', 'BAR'] as const;
 export const CATALOG_PRICE_STATUSES = ['LIST', 'ESTIMATED', 'CONFIRMED'] as const;
 export const CATALOG_PRICE_SOURCES = ['MANUAL', 'FILE_IMPORT', 'AGENT'] as const;
@@ -278,6 +279,8 @@ export const recipeLineSchema = z
     driver: z.enum([
       'CABINET', 'DOOR', 'HINGE', 'DRAWER', 'HANDLE', 'SHELF', 'JOINT_POINT', 'LINEAR_M', 'AREA_M2', 'ADJACENT_PAIR', 'TALL_CABINET',
       'LEG', 'COMPARTMENT', 'FILLER', 'END_PANEL', 'APPLIANCE_FRONT', 'WORKTOP_CUTOUT', 'WORKTOP_JOINT', 'LED_RUN', 'SLIDING_DOOR', 'ROOM',
+      // OR-P: piesele fara corp (baza patului, mecanismul de ridicare, picioarele de mobilier, oglinda)
+      'BED_BASE', 'BED_LIFT', 'FURNITURE_LEG', 'MIRROR',
     ]),
     measure: z
       .enum(['EDGE_THIN', 'EDGE_THICK', 'BACK_PERIMETER', 'PLINTH', 'WORKTOP', 'LED', 'CORNICE', 'FRONT_AREA', 'GLASS_AREA', 'SLIDING_TRACK'])
@@ -391,6 +394,27 @@ export const cabinetZonesSchema = z
     if (total > MAX_ZONE_TOTAL) ctx.addIssue({ code: 'custom', path: ['columns'], message: `max ${MAX_ZONE_TOTAL}` });
   });
 export type CabinetZonesInput = z.infer<typeof cabinetZonesSchema>;
+/* OR-P (D-OR-32): piesele fara corp — aceleasi liste ca in motor (packages/pricing/src/v2/furniture-types.ts) */
+export const FURNITURE_BED_STORAGES = ['NONE', 'LIFT_UP', 'DRAWERS'] as const;
+export const FURNITURE_BED_BASES = ['LAMELE', 'SOMIERA'] as const;
+export const FURNITURE_TABLE_SHAPES = ['RECTANGULAR', 'ROUND', 'EXTENDABLE'] as const;
+export const FURNITURE_BENCH_STYLES = ['SIMPLE', 'WITH_STORAGE', 'WITH_SHOE_SPACE'] as const;
+export const FURNITURE_LEGS_MIN = 3;
+export const FURNITURE_LEGS_MAX = 8;
+export const FURNITURE_INSTALL_HOURS_MAX = 24;
+export const furniturePieceSchema = z
+  .object({
+    depozitare: z.enum(FURNITURE_BED_STORAGES).optional(),
+    baza: z.enum(FURNITURE_BED_BASES).optional(),
+    forma: z.enum(FURNITURE_TABLE_SHAPES).optional(),
+    stil: z.enum(FURNITURE_BENCH_STYLES).optional(),
+    tablie: z.boolean().optional(),
+    tapitat: z.boolean().optional(),
+    rama: z.boolean().optional(),
+    picioare: z.number().int().min(FURNITURE_LEGS_MIN).max(FURNITURE_LEGS_MAX).optional(),
+  })
+  .strict();
+export type FurniturePieceInput = z.infer<typeof furniturePieceSchema>;
 const cabinetSchema = z
   .object({
     id: z.string().min(1).max(64),
@@ -405,6 +429,11 @@ const cabinetSchema = z
     polite: cabinetCount,
     fronts: z.array(z.unknown()).max(MAX_CABINET_FRONTS).optional(),
     zones: cabinetZonesSchema.optional(),
+    // OR-P: optiunile piesei fara corp, produsul cumparat si montajul lui
+    piesa: furniturePieceSchema.optional(),
+    produsId: z.string().min(1).max(120).nullable().optional(),
+    montaj: z.boolean().optional(),
+    oreMontaj: z.number().finite().min(0).max(FURNITURE_INSTALL_HOURS_MAX).optional(),
   })
   .passthrough();
 const extraLineSchema = z

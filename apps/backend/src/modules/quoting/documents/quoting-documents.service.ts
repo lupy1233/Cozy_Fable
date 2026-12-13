@@ -69,6 +69,14 @@ const fileLimit = () =>
     message: `The project already has ${MAX_QUOTING_PROJECT_FILES} files; delete one to add another`,
     details: { limit: MAX_QUOTING_PROJECT_FILES },
   });
+// OR-P: produsele fara pret ale unei versiuni (rezultatul motorului: totaluriOferta.deCompletat)
+export function priceToComplete(result: unknown): { corpId: string; nume: string }[] {
+  const r = result && typeof result === 'object' ? (result as Record<string, unknown>) : {};
+  const list = Array.isArray(r.deCompletat) ? r.deCompletat : [];
+  return list
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object')
+    .map((x) => ({ corpId: String(x.corpId ?? ''), nume: String(x.nume ?? '') }));
+}
 const documentNotFound = () => new NotFoundException({ code: ERROR_CODES.QUOTING_PROJECT_NOT_FOUND, message: 'Document not found' });
 const versionNotFound = () => new NotFoundException({ code: ERROR_CODES.QUOTING_PROJECT_NOT_FOUND, message: 'Version not found' });
 
@@ -166,6 +174,11 @@ export class QuotingDocumentsService implements OnModuleDestroy {
     const project = await this.projects.requireProject(ctx, projectId);
     const version = await this.prisma.quotingProjectVersion.findUnique({ where: { projectId_versionNo: { projectId, versionNo } } });
     if (!version) throw versionNotFound();
+    // OR-P (D-OR-32): oferta pentru client nu pleaca cu produse fara pret („preț de completat”); documentele interne da
+    if (kind === 'offer_pdf') {
+      const items = priceToComplete(version.result);
+      if (items.length) throw new ConflictException({ code: ERROR_CODES.QUOTING_PRICE_TO_COMPLETE, message: 'The version has products without a price; fill in the price and freeze a new version', details: { items } });
+    }
     // refuzul ieftin, inainte de randare (se verifica din nou in tranzactie, sub lacat)
     const replacing = await this.prisma.quotingDocument.findUnique({ where: { versionId_kind: { versionId: version.id, kind } }, select: { id: true } });
     if (!replacing && (await this.countFiles(projectId)) >= MAX_QUOTING_PROJECT_FILES) throw fileLimit();

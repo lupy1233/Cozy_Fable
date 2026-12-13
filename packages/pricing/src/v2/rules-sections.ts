@@ -9,6 +9,7 @@
      rulesFromSections(sectionsFromLegacySettings(setari), ratesFromLegacySettings(setari)) = rulesFromLegacySettings(setari) */
 import { NEW_FIRM_DEFAULTS, newFirmRules, rulesFromLegacySettings } from './catalog-v1';
 import type { InstallConfig } from './labour';
+import { FURNITURE_TYPE_DEFS } from './furniture-types';
 import type { PricingRules } from './types';
 
 export const SIMPLE_RULE_KEYS = ['markup', 'labourRateCurrency', 'roundingStep', 'vatRate', 'installPercentDefault'] as const;
@@ -125,6 +126,11 @@ export function rulesFromSections(sections: Partial<RuleSections>, rates: Platfo
   aplica(sections.simple as Record<string, unknown>, SIMPLE_RULE_KEYS);
   aplica(sections.advanced as Record<string, unknown>, ADVANCED_RULE_KEYS);
   aplica(sections.labour as Record<string, unknown>, LABOUR_RULE_KEYS);
+  /* OR-P: regulile salvate inainte de piesele fara corp nu au orele de baza ale tipurilor noi (cheia se inlocuieste
+     intreaga): doar tipurile noi primesc orele implicite; orele tipurilor de azi raman cele salvate */
+  if (out.baseHours && typeof out.baseHours === 'object') {
+    for (const [id, d] of Object.entries(FURNITURE_TYPE_DEFS)) if (!Object.prototype.hasOwnProperty.call(out.baseHours, id)) out.baseHours[id] = d.oreBaza;
+  }
   /* aceleasi limite ca adaptorul setarilor vechi (rulesFromLegacySettings): 0 ore pe zi → zile de lucru infinite,
      un sertar sub usi de 0 mm → sertare fara inaltime */
   out.workshopHoursPerDay = Math.max(1, num(out.workshopHoursPerDay, 16));

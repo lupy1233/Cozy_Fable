@@ -1,4 +1,4 @@
-import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, ROOM_TYPES } from '@marketplace/pricing';
+import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, FURNITURE_SHAPES, ROOM_TYPES, isFurnitureShape } from '@marketplace/pricing';
 import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS, uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
 import type { CabinetZone, MaterialKind, QuotingCatalogItem, WorkspaceCabinetLayout, WorkspaceCabinetView } from './types';
 
@@ -28,6 +28,9 @@ export interface CabinetTypeDef {
   implicite?: Record<string, unknown>;
   superior?: boolean;
   suspendat?: boolean;
+  // OR-P: produsul cumparat — rolul lui de catalog si orele de montaj implicite
+  rolProdus?: string;
+  oreMontaj?: number;
 }
 
 export const CABINET_TYPE_DEFS = CABINET_TYPES as unknown as Record<string, CabinetTypeDef>;
@@ -35,8 +38,8 @@ export const ROOM_TYPE_DEFS = ROOM_TYPES as unknown as { tip: string; nume: stri
 
 // optiunile de pozitie (tabul „Pozitie”), ca OPTIUNI_POZITIE din registrul motorului
 export const POSITION_OPTIONS = ['lateralaVazutaSt', 'lateralaVazutaDr', 'umplereSt', 'umplereDr', 'spateVazut', 'imbinare'] as const;
-// formele fara optiuni de pozitie (panou, front, masa), ca optiuniPermise din registru
-const NO_POSITION_SHAPES = new Set(['front', 'panou', 'masa']);
+// formele fara optiuni de pozitie (panou, front, masa si piesele fara corp — OR-P), ca optiuniPermise din registru
+const NO_POSITION_SHAPES = new Set<string>(['front', 'panou', 'masa', ...FURNITURE_SHAPES]);
 // campurile numerice ale unui corp (bucati), in afara dimensiunilor
 export const COUNT_FIELDS = ['usi', 'sertare', 'polite'] as const;
 export const OPTION_DEFAULTS = DEFAULT_CABINET_OPTIONS as unknown as Record<string, unknown>;
@@ -58,13 +61,15 @@ export function allowedOptions(tip: string): string[] {
 
 /* ------------------------------ zonele listei ------------------------------ */
 export type Zone = CabinetZone;
-export const ZONES: Zone[] = ['base', 'wall', 'tall', 'panel'];
+export const ZONES: Zone[] = ['base', 'wall', 'tall', 'panel', 'furniture'];
 // Jos / Sus / Coloane / Panouri, cu regula motorului (engine.js, zonaCorp; docs/19 §9.6), ca grupa sa fie zona din care
 // corpul ia materialul de front: tipul superior → sus; tipul mai inalt de 1500 mm → coloane; restul jos. Formele panou si
 // front sunt panouri. Rezultatul calculului (view.zone) are prioritate; regula de aici e pentru randurile fara calcul.
 export const TALL_TYPE_MIN_MM = 1_500;
 export function zoneOf(c: Pick<DraftCabinet, 'tip'>): Zone {
   const def = typeDef(c.tip);
+  // OR-P: piesele fara corp au grupa lor („Mobilier”)
+  if (isFurnitureShape(def.forma)) return 'furniture';
   if (def.forma === 'front' || def.forma === 'panou') return 'panel';
   if (def.superior) return 'wall';
   if (def.dims.inaltime > TALL_TYPE_MIN_MM) return 'tall';
@@ -168,6 +173,11 @@ function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: R
   // si campurile golite la pornirea zonelor revin la ale noului tip (altfel 0 usi / polite ar parea alese de om)
   const zonesDropped = !!out.zones && (def.forma || 'standard') !== 'standard';
   if (zonesDropped) delete out.zones;
+  // OR-P: optiunile piesei raman doar pe aceeasi forma (patul nu da optiunile lui mesei); produsul ales si montajul doar pe
+  // acelasi tip (altfel canapeaua aleasa ar ramane pe fotoliu si ar bate rolul lui)
+  if (out.piesa !== undefined && !explicit.has('piesa') && def.forma !== oldDef.forma) delete out.piesa;
+  if (!explicit.has('produsId') && fresh.tip !== prev.tip) delete out.produsId;
+  if (def.forma !== 'produs') { delete out.montaj; delete out.oreMontaj; }
   const rec = out as unknown as Record<string, unknown>;
   const before = prev as unknown as Record<string, unknown>;
   for (const d of DIMS) if (!explicit.has(d) && before[d] === oldDef.dims[d]) out[d] = def.dims[d];
@@ -241,6 +251,8 @@ function applyPatch(c: DraftCabinet, patch: CabinetPatch): DraftCabinet {
     if (!rest.palFrontId) delete next.palFrontId;
   }
   if ('palId' in rest && !rest.palId) delete next.palId;
+  // OR-P: „Primul produs al rolului” = fara produs ales
+  if ('produsId' in rest && !rest.produsId) delete next.produsId;
   // OR-Z: „Fără zone” = cheia scoasa (nu `zones: undefined` in ciorna)
   if ('zones' in rest && !rest.zones) delete next.zones;
   const tip = typeof rest.tip === 'string' ? rest.tip : undefined;
@@ -418,6 +430,16 @@ export interface FrontInfo {
 
 // cu calcul: frontul cu cea mai mare arie din rezultat (cu suprascrierile aplicate) sau NONE; fara calcul: din ciorna
 export function frontOf(c: DraftCabinet, draft: QuotingDraft, view: WorkspaceCabinetView | undefined, catalog: Map<string, QuotingCatalogItem>): FrontInfo {
+  // OR-P: produsul cumparat are eticheta lui (numele produsului); piesele din placi fara fronturi arata materialul corpului
+  const forma = typeDef(c.tip).forma;
+  if (forma === 'produs') {
+    const id = view?.carcass?.id ?? (typeof c.produsId === 'string' && c.produsId ? c.produsId : null);
+    return { id, name: view?.carcass?.name ?? (id ? (catalog.get(id)?.name ?? null) : null), kind: 'PRODUCT', colorHex: null };
+  }
+  if (isFurnitureShape(forma) && (!view || view.front === null)) {
+    const cc = carcassOf(c, draft, view, catalog);
+    return { id: cc.id, name: cc.name, kind: materialKindOf(cc.id ? catalog.get(cc.id) : undefined), colorHex: cc.colorHex };
+  }
   if (view && view.front === null) return { id: null, name: null, kind: 'NONE', colorHex: null };
   const fromView = view?.front;
   const id = fromView?.id ?? c.palFrontId ?? draft.materiale?.palFrontId ?? null;

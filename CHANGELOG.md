@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-P: piesele fara corp (pat, masa, banca, taburet, oglinda) si produsele cumparate (canapea, fotoliu, lavoar) — 2026-12-13
+- **Obiectiv**: D-OR-32 / D-OR-23 — o firma oferteaza un pat, o masa sau o canapea la fel de usor ca un corp; sectiunea noua OR-P din `docs/20`.
+- **Pe scurt, pentru un om netehnic**:
+  - La „Adaugă” apare grupa „Mobilier”: pat, masa, banca, taburet din lemn si oglinda (calculate din placi, cu cant, feronerie din retete si manopera, ca un corp), plus canapea, fotoliu, taburet tapitat, lavoar si „produs din catalog” (cumparate, cu pretul din catalogul firmei si montajul optional).
+  - Fiecare piesa are campurile ei in panou: depozitarea si baza patului, tablia; forma mesei, picioarele, rama; spatarul bancii; rama oglinzii; produsul ales si orele de montaj.
+  - Catalogul are grupa noua „Produse” si rolurile noi (picioare, lamele, somiera, mecanism de ridicare, sticla de oglinda, prinderi, canapea, fotoliu, taburet tapitat, lavoar). O firma fara articol implicit ales foloseste primul articol activ al rolului.
+  - Un produs fara pret apare cu „Preț de completat” (in lista, in panou si la documente). O versiune inghetata cu asa ceva nu da PDF-ul ofertei (cod `QUOTING_PRICE_TO_COMPLETE`); documentele interne merg.
+  - Lista de debitare si necesarul cuprind piesele din placi; produsele apar in necesar la elementele de comandat. Prezentarea si PDF-ul le arata ca linii obisnuite.
+  - Textele in romana si engleza.
+- **Decizii**: niciuna noua in `docs/07`. DECIZIE NECESARA mici (neblocante, `docs/20` OR-P §10): adaosul produselor = adaosul pe materiale; tapiteria patului / bancii necalculata (avertizare); „blocheaza trimiterea” = PDF-ul ofertei refuzat pana la OR-6.
+- **Module / tabele**:
+  - migratii `20261213120000_ofertare_orp_product_group` (valoarea `PRODUCT` in `catalog_item_group`) si `20261213120100_ofertare_orp_roles` (10 roluri de platforma in `catalog_roles`);
+  - `packages/pricing`: `v2/furniture-types.ts`, `v2/furniture.js`, ramura pieselor si `calculeazaProdus` in `engine.js`, `liniiProduse` / `deCompletat` / `produseCumparate` in totaluri si necesar, `layout.ts` (picioare, oglinda, conturul produsului), retetele `RECIPES_FURNITURE`, rolurile;
+  - `packages/shared`: `piesa`, `produsId`, `montaj`, `oreMontaj` pe corp, grupa `PRODUCT`, driverele noi, codul `QUOTING_PRICE_TO_COMPLETE`;
+  - backend: vederea corpului (zona „furniture”, produsul fara pret de catalog, `toComplete`), refuzul PDF-ului ofertei, retetele noi in catalogul furnizorilor;
+  - frontend: `furniture-fields.tsx`, grupa „Mobilier” in panou si lista, eticheta produsului, avertizarea din documente, sabloanele pastreaza optiunile piesei, textele RO + EN.
+- **Preturile motorului**: neschimbate pentru corpurile existente, inclusiv cele cu zone (paritatea, aurul si un test nou: aceeasi camera cu si fara piese da aceleasi rezultate pe corpuri). Testele schimbate, cu motivul: numarul liniilor de reteta 65 → 73 (retetele pieselor); rolurile noi `autoDefault` nu au corespondent in aplicatia veche; comparatia pe metru cu aplicatia veche sare tipurile noi; vederea are cheia noua `toComplete`.
+- **Teste**: pricing 255 (nou `v2-furniture.test.ts`, 23), shared 1028, backend unit 2171 (+1 sarit, ca inainte), backend integrare 231 pe o baza de test (`migrate deploy`, `migrate diff` fara diferente; nou: produsul fara pret → PDF-ul ofertei 409, documentele interne merg), frontend 2250 (nou `furniture-fields.test.tsx`, prezentarea, avertizarile noi). `tsc` in pricing / backend / frontend, ESLint `--max-warnings 0` pe fisierele schimbate. Verificat in browser (Chrome pe GTX 1070, 1366×650): proprietarul si angajatul fara costuri, RO + EN, inghetarea si refuzul PDF-ului.
+- **Revizia independenta** (Workflow: motor, shared + backend, interfata, logica interfetei, un sceptic pe fiecare problema; apoi o revizie restransa a reparatiilor): 2 probleme medii confirmate, reparate cu teste — montajul procentual lua si din produsele cumparate (care au montajul lor); sabloanele salvate pe server pierdeau optiunile piesei si montajul. Reparate si 3 mici: produsul fara pret aparea in prezentare la 0 lei; avertizarea „materialul fronturilor” la piesele fara fronturi; avertizarea de varianta la picioarele patului dublu. Cele mici ramase (11) in `docs/19` „Probleme cunoscute dupa OR-P”.
+- **Ramane**: cele 11 mici din `docs/19`; cele trei DECIZII NECESARE mici din `docs/20` OR-P §10 si decizia despre orele de montaj ale angajatului fara costuri (`docs/19` OR-P 1).
+
 ## Ofertare Rapida v3 — Sprint OR-Z: corpurile cu zone (compartimente diferite in acelasi corp) — 2026-12-13
 - **Obiectiv**: D-OR-31 / D-OR-22 — un dulap cu coloane diferite se oferteaza ca un singur corp, cu piesele, feroneria si manopera lui; sectiunea noua OR-Z din `docs/20`.
 - **Pe scurt, pentru un om netehnic**:

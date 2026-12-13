@@ -108,6 +108,7 @@ function pricingFor(d: QuotingDraft): WorkspacePricing {
     engineVersion: 'x',
     totals: { products: 1500, discount: 0, afterDiscount: 1500, installation: 0, transport: 0, net: 1500, vat: 285, final: 1785 },
     cabinets: [view(a, 1000), view(b, 450)],
+    toComplete: [],
     warnings: [],
     draftKey: 'k',
     projectWarnings: ['Avertizarea proiectului'],
@@ -165,6 +166,28 @@ describe('modul de prezentare', () => {
     expect(screen.queryByTestId('presentation')).toBeNull();
     expect(screen.getByTestId('side-panel')).toBeTruthy();
     expect(screen.getByTestId('presentation-enter')).toHaveFocus();
+  });
+
+  it('OR-P: produsul fara pret apare ca „Preț de completat” (nu 0 lei), cu nota sub totaluri; fara el nota lipseste', async () => {
+    const d = addCabinet(h.draft as QuotingDraft, 'prod_lavoar').draft;
+    const lavoar = d.corpuri[2] as DraftCabinet;
+    const base = pricingFor(d);
+    h.draft = d;
+    h.pricing = { ...base, cabinets: [...base.cabinets, { ...view(lavoar, 0), toComplete: true }], toComplete: [{ cabinetId: lavoar.id, name: 'Lavoar' }] };
+    renderWorkspace();
+    await userEvent.click(screen.getByTestId('presentation-enter'));
+    const p = screen.getByTestId('presentation');
+    const lines = within(p).getAllByTestId('presentation-line');
+    expect(lines).toHaveLength(3);
+    expect(within(lines[2]).getByTestId('presentation-line-to-complete').textContent).toBe('Preț de completat');
+    expect(lines[2].textContent).not.toContain('0,00');
+    expect(within(p).getByTestId('presentation-to-complete').textContent).toBe(ro.Quoting.presentation.toCompleteNote);
+    // cu montaj: montajul are pret si intra in subtotal, deci se vede langa „Preț de completat”
+    const views = new Map([[lavoar.id, { ...view(lavoar, 120), toComplete: true }]]);
+    const withInstall = presentationModel(d, views, undefined).rooms.flatMap((g) => g.lines).find((l) => l.id === lavoar.id)!;
+    expect([withInstall.toComplete, withInstall.sale]).toEqual([true, 120]);
+    const m = presentationModel(startDraft(), new Map(), undefined);
+    expect(m.toComplete).toBe(false);
   });
 
   it('pretul altei ciorne: sumele estompate si „se recalculează”; niciun pret aratat ca actual', async () => {

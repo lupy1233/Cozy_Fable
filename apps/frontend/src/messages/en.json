@@ -8867,7 +8867,17 @@
       "corp_suspendat": "Wall unit",
       "dulap": "Wardrobe",
       "raft": "Shelf / bookcase",
-      "corp_sertare": "Drawer unit"
+      "corp_sertare": "Drawer unit",
+      "mob_pat": "Bed",
+      "mob_masa": "Table",
+      "mob_banca": "Bench",
+      "mob_taburet": "Wooden stool",
+      "mob_oglinda": "Mirror",
+      "prod_canapea": "Sofa",
+      "prod_fotoliu": "Armchair",
+      "prod_taburet_tapitat": "Upholstered ottoman",
+      "prod_lavoar": "Washbasin",
+      "prod_catalog": "Catalogue product"
     },
     "quickAdd": {
       "seriesLabel": "Width series for the selected type",
@@ -8967,7 +8977,8 @@
         "transport": "Transport",
         "vat": "VAT",
         "final": "Total incl. VAT"
-      }
+      },
+      "toCompleteNote": "The total does not include the price of products marked “price to complete” (their installation, if any, is included)."
     },
     "export": "Export",
     "access": {
@@ -8984,13 +8995,15 @@
       "PAL": "Chipboard",
       "MDF": "MDF",
       "GLASS": "Glass",
+      "PRODUCT": "Product",
       "NONE": "No front"
     },
     "zones": {
       "base": "Base units",
       "wall": "Wall units",
       "tall": "Tall units",
-      "panel": "Panels and fronts"
+      "panel": "Panels and fronts",
+      "furniture": "Furniture"
     },
     "rooms": {
       "bucatarie": "Kitchen",
@@ -9092,7 +9105,8 @@
       "qtyOf": "Quantity — {name}",
       "frontOf": "Front — {name}",
       "selectGroupNamed": "Select group {name}",
-      "moreWarnings": "{n, plural, one {# more warning} other {# more warnings}} in the panel"
+      "moreWarnings": "{n, plural, one {# more warning} other {# more warnings}} in the panel",
+      "product": "Product"
     },
     "bulk": {
       "selected": "{n, plural, one {# unit selected} other {# units selected}}",
@@ -9288,6 +9302,7 @@
       "CATALOG_IMPORT_STALE": "The catalogue changed in the meantime. Upload the file again.",
       "CATALOG_ITEM_NOT_FOUND": "The item is no longer in the company catalogue.",
       "PLAN_LIMIT_REACHED": "You have reached the allowed limit. Delete something before adding more.",
+      "QUOTING_PRICE_TO_COMPLETE": "The offer has products without a price. Fill in the price in the catalog or pick another product, then freeze a new version.",
       "QUOTING_RULES_INVALID": "The rules did not pass validation. Correct the marked values."
     },
     "errors": {
@@ -9342,6 +9357,7 @@
       "freezeUnsaved": "Wait for the draft to be saved before freezing.",
       "freezeReadOnly": "Read-only: no new versions, but documents can still be generated from existing versions.",
       "frozen": "Version {n} was frozen.",
+      "frozenToComplete": "The version has {n, plural, one {one product} other {# products}} without a price: the client offer cannot be generated from it.",
       "noVersions": "No frozen version yet.",
       "version": "Version {n}",
       "versionMeta": "{date} · total {total}",
@@ -9363,7 +9379,8 @@
         "labels_pdf": "Labels (PDF)",
         "supplier_needs_csv": "Supplier needs (CSV, quantities and codes)",
         "supplier_needs_priced_csv": "Supplier needs with purchase prices (CSV)"
-      }
+      },
+      "toComplete": "{n, plural, one {One product has} other {# products have}} a price to complete ({names}). You can freeze the version, but the client offer PDF is only made after you fill in the price and freeze a new version."
     },
     "nav": {
       "label": "Quoting pages",
@@ -9394,7 +9411,8 @@
         "WORKTOP": "Worktops",
         "HARDWARE": "Hardware",
         "CONSUMABLE": "Consumables",
-        "SERVICE": "Services"
+        "SERVICE": "Services",
+        "PRODUCT": "Products"
       },
       "items": {
         "noCosts": "Prices are hidden for your account: the company hides costs from employees.",
@@ -9719,6 +9737,45 @@
       "optYes": "yes",
       "optNo": "no",
       "invalidDims": "Fix the measurements marked in red before saving."
+    },
+    "furniture": {
+      "storage": "Storage",
+      "storageValues": {
+        "NONE": "None",
+        "LIFT_UP": "Lift-up storage",
+        "DRAWERS": "4 drawers"
+      },
+      "base": "Base",
+      "baseValues": {
+        "LAMELE": "Slats",
+        "SOMIERA": "Spring base"
+      },
+      "headboard": "Headboard",
+      "upholstered": "Upholstered (upholstery is not priced)",
+      "tableShape": "Top shape",
+      "tableShapeValues": {
+        "RECTANGULAR": "Rectangular",
+        "ROUND": "Round",
+        "EXTENDABLE": "Extendable"
+      },
+      "legs": "Legs",
+      "apron": "Apron under the top",
+      "frame": "Frame",
+      "benchStyle": "Bench type",
+      "benchStyleValues": {
+        "SIMPLE": "Simple",
+        "WITH_STORAGE": "With storage",
+        "WITH_SHOE_SPACE": "With shoe space"
+      },
+      "product": "Catalogue product",
+      "productAuto": "First product of the role",
+      "productPick": "Pick a product",
+      "productNone": "You have no products in the catalogue. Add them in Catalogue, group Products.",
+      "productMissing": "not chosen",
+      "install": "With installation",
+      "installHours": "Installation hours",
+      "toComplete": "Price to complete",
+      "toCompleteHint": "The product has no price in the catalogue. The offer cannot be sent to the client until you fill in the price."
     }
   },
   "QuotingOnboarding": {

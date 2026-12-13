@@ -3,7 +3,7 @@
      firma cu QUOTING_RECIPES_MAX coduri × QUOTING_RECIPE_LINES_MAX linii sa treaca de MAX_RECIPE_LINES (409).
    - unknown-role-check-accepts-cant-roles-never-priced: liniile pe rolurile de cant sunt refuzate (400 UNKNOWN_ROLE). */
 import { ConflictException, BadRequestException } from '@nestjs/common';
-import { MAX_RECIPE_LINES, PLATFORM_ROLES, RECIPES_V1, RECIPES_V2_ADDITIONS } from '@marketplace/pricing';
+import { MAX_RECIPE_LINES, PLATFORM_ROLES, RECIPES_FURNITURE, RECIPES_V1, RECIPES_V2_ADDITIONS } from '@marketplace/pricing';
 import { QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX } from '@marketplace/shared';
 import type { PrismaService } from '../../infra/prisma/prisma.service';
 import { recipeInputOrBadRequest } from '../quoting/quoting.helpers';
@@ -13,7 +13,8 @@ type Row = { id: string; companyId: null; code: string; appliesTo: string; recip
 const linie = (componentRole = 'HINGE') => ({ componentRole, qty: 1, driver: 'CABINET', missingPolicy: 'WARN_EXCLUDE' });
 const linii = (n: number) => Array.from({ length: n }, () => linie());
 const REZERVA = QUOTING_RECIPES_MAX * QUOTING_RECIPE_LINES_MAX;
-const COD_V1 = RECIPES_V1.reduce((s, r) => s + r.lines.length, 0);
+/* OR-P: retetele mobilierului (8 linii) intra in ambele seturi */
+const COD_V1 = [...RECIPES_V1, ...RECIPES_FURNITURE].reduce((s, r) => s + r.lines.length, 0);
 const COD_V2 = COD_V1 + RECIPES_V2_ADDITIONS.reduce((s, r) => s + r.lines.length, 0);
 /* cate linii mai poate adauga platforma (pe setul v2, cel mai mare) */
 const LOC = MAX_RECIPE_LINES - REZERVA - COD_V2;
@@ -50,8 +51,8 @@ const body = (code: string, n: number, recipeSet: 'v1' | 'v2' = 'v2', isActive =
 const err = async (p: Promise<unknown>) => p.then(() => null, (e: unknown) => e);
 
 describe('admin-platform-recipes-push-firms-over-max-recipe-lines (runda 6)', () => {
-  it('cifrele: platforma din cod are 65 de linii, rezerva firmei 5.000, limita 6.000 → loc de 935 de linii', () => {
-    expect([COD_V2, REZERVA, MAX_RECIPE_LINES, LOC]).toEqual([65, 5_000, 6_000, 935]);
+  it('cifrele: platforma din cod are 73 de linii (65 + 8 ale mobilierului, OR-P), rezerva firmei 5.000, limita 6.000 → loc de 927 de linii', () => {
+    expect([COD_V2, REZERVA, MAX_RECIPE_LINES, LOC]).toEqual([73, 5_000, 6_000, 927]);
   });
 
   it('exact pana la limita trece; o linie peste → 409 PLAN_LIMIT_REACHED, fara scriere', async () => {

@@ -1,4 +1,5 @@
-import { MAX_CABINET_COUNT, MAX_CABINET_FRONTS, cabinetZonesSchema, cutAtCharBoundary, type QuotingDraft } from '@marketplace/shared';
+import { isFurnitureShape } from '@marketplace/pricing';
+import { FURNITURE_INSTALL_HOURS_MAX, MAX_CABINET_COUNT, MAX_CABINET_FRONTS, cabinetZonesSchema, cutAtCharBoundary, furniturePieceSchema, type QuotingDraft } from '@marketplace/shared';
 import type { QuotingTemplateDto } from './types';
 import {
   CABINET_TYPE_DEFS,
@@ -184,6 +185,14 @@ function cabinetFromTemplate(raw: Record<string, unknown>, cameraId: string): Dr
   const zones = (def.forma || 'standard') === 'standard' ? cabinetZonesSchema.safeParse(raw.zones) : null;
   if (zones?.success) {
     c.zones = { columns: zones.data.columns.map((col) => ({ ...col, cells: col.cells.map(({ frontMaterialId: _f, ...rest }) => rest) })) };
+  }
+  // OR-P: optiunile piesei fara corp si montajul produsului raman; produsul ales nu (e articolul catalogului de azi)
+  if (isFurnitureShape(def.forma)) {
+    const piece = furniturePieceSchema.safeParse(raw.piesa);
+    if (piece.success && Object.keys(piece.data).length) c.piesa = piece.data;
+    if (def.forma === 'produs' && typeof raw.montaj === 'boolean') c.montaj = raw.montaj;
+    const ore = typeof raw.oreMontaj === 'number' && Number.isFinite(raw.oreMontaj) ? Math.min(FURNITURE_INSTALL_HOURS_MAX, Math.max(0, raw.oreMontaj)) : null;
+    if (def.forma === 'produs' && ore !== null) c.oreMontaj = ore;
   }
   if (Array.isArray(raw.fronts)) {
     c.fronts = raw.fronts

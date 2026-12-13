@@ -1,4 +1,4 @@
-import { layoutFromResult, type CabinetLayout } from '@marketplace/pricing';
+import { isFurnitureShape, layoutFromResult, type CabinetLayout } from '@marketplace/pricing';
 
 type AnyRec = Record<string, unknown>;
 
@@ -21,9 +21,11 @@ const EUR_RATE_MISSING = /^(Corpul folosește|Elementele camerei folosesc) artic
 export const isStalePriceWarning = (w: string) => STALE_PRICES.test(w);
 export const isCatalogWideWarning = (w: string) => STALE_PRICES.test(w) || EUR_RATE_MISSING.test(w);
 
-export type WorkspaceMaterialKind = 'PAL' | 'MDF' | 'GLASS';
+// OR-P: PRODUCT = eticheta unui produs cumparat (numele produsului, fara pret)
+export type WorkspaceMaterialKind = 'PAL' | 'MDF' | 'GLASS' | 'PRODUCT';
 // zonele listei, ca zona motorului (docs/19 §9.6: superior → sus, tipul mai inalt de 1500 mm → coloane), plus panourile
-export type WorkspaceZone = 'base' | 'wall' | 'tall' | 'panel';
+// OR-P: furniture = piesele fara corp (pat, masa, banca, taburet, oglinda, produsele cumparate)
+export type WorkspaceZone = 'base' | 'wall' | 'tall' | 'panel' | 'furniture';
 
 export interface WorkspacePanel {
   role: string;
@@ -102,7 +104,9 @@ export interface WorkspaceCabinetView {
   warnings: string[];
   // orele modelului A pe o bucata (D-OR-18)
   workHours: number;
-  contents: { pieces: WorkspacePiece[]; hardware: WorkspaceLine[]; consumables: WorkspaceLine[] };
+  // OR-P: products = produsul cumparat (fara pret); toComplete = produsul nu are pret (oferta nu se trimite clientului)
+  contents: { pieces: WorkspacePiece[]; hardware: WorkspaceLine[]; consumables: WorkspaceLine[]; products: WorkspaceLine[] };
+  toComplete: boolean;
 }
 
 // partea de proiect a raspunsului pentru angajat, langa `sales` (salesOfferView, neschimbat)
@@ -126,7 +130,7 @@ function material(m: unknown, glass = false): WorkspaceMaterial | null {
   const r = m as AnyRec;
   const id = str(r.id);
   if (!id) return null;
-  const kind: WorkspaceMaterialKind = glass ? 'GLASS' : r.fel === 'mdf' ? 'MDF' : 'PAL';
+  const kind: WorkspaceMaterialKind = glass ? 'GLASS' : r.fel === 'mdf' ? 'MDF' : r.fel === 'produs' ? 'PRODUCT' : 'PAL';
   return { id, name: str(r.nume) ?? id, kind };
 }
 
@@ -174,6 +178,7 @@ export function frontMaterialOf(r: AnyRec): WorkspaceMaterial | null {
 }
 
 export function zoneOfResult(r: AnyRec): WorkspaceZone {
+  if (isFurnitureShape(r.forma)) return 'furniture';
   if (r.forma === 'front' || r.forma === 'panou') return 'panel';
   if (r.zona === 'frontUpper') return 'wall';
   if (r.zona === 'frontTall') return 'tall';
@@ -257,7 +262,9 @@ export function workspaceCabinetView(row: AnyRec): WorkspaceCabinetView | null {
       })),
       hardware: arr(r.liniiFeronerie).map(line),
       consumables: arr(r.liniiConsumabile).map(line),
+      products: arr(r.liniiProduse).map(line),
     },
+    toComplete: !!(r.produs && typeof r.produs === 'object' && (r.produs as AnyRec).deCompletat === true),
   };
 }
 

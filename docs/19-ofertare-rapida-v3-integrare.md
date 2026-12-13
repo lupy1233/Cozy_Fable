@@ -1599,6 +1599,19 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 8. **Coloanele de bucatarie cu nisa (cuptor, frigider, coloana cu sertar)**: pornirea zonelor scoate nisa (zonele o inlocuiesc), deci si polita fixa a nisei; pretul de pornire e cu 2…11 % diferit. Se vede in editor (compartimentul nisei se poate adauga).
 9. **Usi mai putine decat compartimentele** (de exemplu 2 usi pe un corp de 2400 mm cu 3 compartimente azi): o usa nu poate acoperi doua coloane, deci pornirea face 2 coloane si pastreaza totalul de polite si bare, cu un median mai putin (−11 % la `dor_supra` 2400). Comoda TV de 2400 mm: motorul de azi scoate usile (nu au loc sub sertarele pe toata latimea, cu avertizare), zonele le pun in coloane separate. Sertarele sub usi, cand nu se impart egal, merg in primele coloane, nu intr-un rand pe toata latimea ca azi. Cand coloanele scad, barele si politele se pun cel mult 3 / 20 pe coloana (o usa pe un corp de 4000 mm cu bara: 3 bare in loc de 5); un dulap glisant cu 0 sau 1 usa primeste totusi 2 usi glisante in zone (motorul cu zone pune minim 2; azi 1 usa glisanta se pretuieste cu avertizare).
 
+### Probleme cunoscute dupa OR-P
+1. **Montajul pe ore al produsului si angajatul fara costuri** (D-OR-15): angajatul fara `QUOTING_COSTS_VIEW` poate bifa montajul si schimba orele pe un produs cumparat; serverul pastreaza neschimbate doar `ajustari.montaj` / `montajActiv` / `montajProcent`. Tariful se poate deduce din diferenta de pret de vanzare, la fel ca la corpuri (expunere deja acceptata in D-OR-18). Propunere: o decizie a PO in `docs/07` daca orele de montaj pe produs raman deschise angajatului.
+2. **Avertizarea „preț de completat” din dialogul documentelor urmeaza ciorna, nu versiunea aleasa**: o versiune veche fara produs fara pret e aratata cu avertizarea, si invers (refuzul real al PDF-ului e pe server, pe versiune, deci nimic gresit nu pleaca la client). Propunere: numarul „de completat” pe fiecare versiune in lista versiunilor.
+3. **Numele din lista „de completat” e numele tipului in romana** (din motor), si in interfata in engleza.
+4. **Fronturile sertarelor patului cu materiale diferite pe bucati** se deseneaza unul peste altul la capatul patului (pretul e corect; doar desenul).
+5. **Oglinda foarte mica cu rama** (sub ~100 mm): sticla iese din pret doar cu avertizarea generala „repere ≤ 0 mm”, fara una care sa spuna ca lipseste sticla.
+6. **Produs cumparat in EUR**: cursul EUR vechi nu apare la „prețuri neactualizate” (doar data articolului).
+7. **Piesele din placi nu primesc cepurile, adezivul si ambalajul** din retetele corpului (evenimentul `CABINET`/`BODY`); pretul lor e mai mic cu acele consumabile. Propunere: retete proprii pentru mobilier daca PO le vrea.
+8. **Lista si editarea in bloc ofera Front / Carcasa si la produse** (panoul le ascunde); alegerea nu schimba pretul produsului.
+9. **Produsul fara produs ales** apare in lista cu numele tipului (de ex. „Produs: Canapea”), nu cu „neales”; „Ce intră” din panou nu arata linia produsului.
+10. **Campurile piesei aratate din ciorna**: o valoare scrisa prin API in afara limitelor (de ex. 12 picioare) apare in panou asa, desi motorul calculeaza cu implicitul.
+11. **Raportul pret / materiale si cota MDF** din totaluri cuprind vanzarea produselor revandute (ca liniile extra); azi le citeste doar estimarea pe metru, care nu are produse.
+
 ---
 
 ## 13. Presupuneri

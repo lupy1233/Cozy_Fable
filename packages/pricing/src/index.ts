@@ -187,7 +187,16 @@ export function specToOffer(furnitureSpec: unknown, catalog: Catalog): SpecConve
 
 /* ---------- registre ---------- */
 
-export const CABINET_TYPES = tipuri.TIPURI_CORPURI;
+import { FURNITURE_TYPE_DEFS } from './v2/furniture-types';
+/* OR-P (D-OR-32): piesele fara corp — formele, optiunile si limitele lor */
+export {
+  FURNITURE_TYPE_DEFS, FURNITURE_SHAPES, isFurnitureShape, BED_STORAGES, BED_BASES, TABLE_SHAPES, BENCH_STYLES,
+  FURNITURE_LEGS_MIN, FURNITURE_LEGS_MAX, INSTALL_HOURS_MAX
+} from './v2/furniture-types';
+export type { FurnitureShape } from './v2/furniture-types';
+
+/* OR-P: registrul tipurilor include si piesele fara corp (pat, masa, banca, taburet, oglinda, produse cumparate) */
+export const CABINET_TYPES = { ...tipuri.TIPURI_CORPURI, ...FURNITURE_TYPE_DEFS } as typeof tipuri.TIPURI_CORPURI;
 export const ROOM_TYPES = tipuri.CAMERE_TIPURI;
 export const DEFAULT_CABINET_OPTIONS = tipuri.OPTIUNI_IMPLICITE;
 export const FURNITURE_SPEC_SCHEMA = specLegacy.SPEC_SCHEMA;
@@ -212,7 +221,7 @@ export {
 } from './v2/zones';
 export type { ZoneType, ZoneFill, ZoneCell, ZoneColumn, CabinetZones, ResolvedZones, ResolvedZoneColumn, ResolvedZoneCell } from './v2/zones';
 export { LABOUR_B_CATEGORIES, ACTIVITIES, labourB, compareAB, teamCapacity } from './v2/labour';
-export { PLATFORM_ROLES, RECIPES_V1, RECIPES_V2_ADDITIONS, HOUR_INCREMENTS_V1, DEFAULT_LABOUR_B_PERCENT, NEW_FIRM_DEFAULTS, newFirmRules, rulesFromLegacySettings } from './v2/catalog-v1';
+export { PLATFORM_ROLES, RECIPES_V1, RECIPES_V2_ADDITIONS, RECIPES_FURNITURE, HOUR_INCREMENTS_V1, DEFAULT_LABOUR_B_PERCENT, NEW_FIRM_DEFAULTS, newFirmRules, rulesFromLegacySettings } from './v2/catalog-v1';
 
 export interface ResolveCatalogOptions {
   recipeSet?: 'v1' | 'v2';

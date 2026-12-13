@@ -230,6 +230,9 @@ export const ERROR_CODES = {
   QUOTING_REQUEST_NOT_CLAIMED: 'QUOTING_REQUEST_NOT_CLAIMED',
   QUOTING_SEND_NOT_ALLOWED: 'QUOTING_SEND_NOT_ALLOWED',
   QUOTING_ROOM_MAPPING_INCOMPLETE: 'QUOTING_ROOM_MAPPING_INCOMPLETE',
+  // OR-P (D-OR-32): versiunea are produse cu „pret de completat” (fara pret / inactive / lipsa din catalog); oferta
+  // pentru client (PDF, trimiterea din OR-6) e refuzata pana se completeaza pretul (409; details.items = [{corpId, nume}])
+  QUOTING_PRICE_TO_COMPLETE: 'QUOTING_PRICE_TO_COMPLETE',
   // regulile firmei nu trec validarea (400; details = problemele pe sectiune)
   QUOTING_RULES_INVALID: 'QUOTING_RULES_INVALID',
   // limita lunara a unei chei contorizate atinsa (403; details.feature, details.limit, details.used)

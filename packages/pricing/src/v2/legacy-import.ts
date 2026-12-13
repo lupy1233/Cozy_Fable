@@ -33,7 +33,7 @@ const sir = (v: unknown): string | null => (v === null || v === undefined ? null
 const UM: Record<string, CatalogItemUnit> = { buc: 'PIECE', bucata: 'PIECE', bucată: 'PIECE', set: 'SET', pereche: 'SET', ml: 'ML', bară: 'BAR', bara: 'BAR', m2: 'M2', 'm²': 'M2' };
 
 function rolPentru(list: LegacyList, id: string): { group: CatalogItemGroup; roleCode: string } {
-  const rol = Object.values(PLATFORM_ROLES).find(r => r.legacyId === id && !r.newInV2);
+  const rol = Object.values(PLATFORM_ROLES).find(r => r.legacyId === id && !r.newInV2 && !r.autoDefault);
   switch (list) {
     case 'pal': return { group: 'SHEET', roleCode: 'CARCASS_SHEET' };
     case 'pfl': return { group: 'SHEET', roleCode: 'BACK_PANEL' };
@@ -255,7 +255,7 @@ export function catalogRowsFromLegacy(
     if (!r) return;
     roleDefaults.push({ roleCode, supplierItemId: r.supplierItemId, companyItemId: r.companyItemId });
   };
-  for (const r of Object.values(PLATFORM_ROLES)) if (!r.newInV2) pune(r.role, r.legacyId);
+  for (const r of Object.values(PLATFORM_ROLES)) if (!r.newInV2 && !r.autoDefault) pune(r.role, r.legacyId);
   const primulActiv = (list: LegacyList) => (((cat as AnyRec)[list] ?? []) as AnyRec[]).find(x => x && x.activ !== false)?.id as string | undefined;
   pune('CARCASS_SHEET', primulActiv('pal'));
   pune('BACK_PANEL', primulActiv('pfl'));

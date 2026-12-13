@@ -163,7 +163,15 @@ export function PresentationView({
                       <td className="py-1.5 pr-3">{cabinetName(l.cabinet, unknown, typeName)}</td>
                       <td className="whitespace-nowrap py-1.5 pr-3 font-mono text-meta text-muted-foreground">{t('units.mm', { value: f.dims(l.cabinet.latime, l.cabinet.inaltime, l.cabinet.adancime) })}</td>
                       <td className="whitespace-nowrap py-1.5 pr-3 text-meta text-muted-foreground">{l.quantity > 1 ? tp('quantity', { n: l.quantity }) : ''}</td>
-                      <td className="whitespace-nowrap py-1.5 text-right">{money(l.sale)}</td>
+                      <td className="whitespace-nowrap py-1.5 text-right">{l.toComplete ? (
+                          <>
+                            <span className="text-meta text-amber" data-testid="presentation-line-to-complete">{t('furniture.toComplete')}</span>
+                            {/* montajul produsului are pret si intra in subtotal: se vede */}
+                            {l.sale ? <span className="ml-1">+ {money(l.sale)}</span> : null}
+                          </>
+                        ) : (
+                          money(l.sale)
+                        )}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -194,6 +202,11 @@ export function PresentationView({
             ))}
           </tbody>
         </table>
+        {model.toComplete && (
+          <p className="ml-auto mt-2 max-w-sm text-right text-meta text-muted-foreground" data-testid="presentation-to-complete">
+            {tp('toCompleteNote')}
+          </p>
+        )}
         {stale && <span className="sr-only">{t('panel.recalculating')}</span>}
       </div>
     </section>

@@ -1,4 +1,4 @@
-import { ENGINE_VERSION, cutListV2, layoutFromResult, priceOfferV2, resolvedFromSnapshot } from '@marketplace/pricing';
+import { ENGINE_VERSION, cutListV2, isFurnitureShape, layoutFromResult, priceOfferV2, resolvedFromSnapshot } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import type {
   CabinetZone,
@@ -78,7 +78,7 @@ function material(m: unknown, glass = false): WorkspaceCabinetView['carcass'] {
   const r = m as AnyRec;
   const id = str(r.id);
   if (!id) return null;
-  const kind: MaterialKind = glass ? 'GLASS' : r.fel === 'mdf' ? 'MDF' : 'PAL';
+  const kind: MaterialKind = glass ? 'GLASS' : r.fel === 'mdf' ? 'MDF' : r.fel === 'produs' ? 'PRODUCT' : 'PAL';
   return { id, name: str(r.nume) ?? id, kind };
 }
 
@@ -126,6 +126,7 @@ export function frontMaterialOf(r: AnyRec): WorkspaceCabinetView['front'] {
 }
 
 export function zoneOfResult(r: AnyRec): CabinetZone {
+  if (isFurnitureShape(r.forma)) return 'furniture';
   if (r.forma === 'front' || r.forma === 'panou') return 'panel';
   if (r.zona === 'frontUpper') return 'wall';
   if (r.zona === 'frontTall') return 'tall';
@@ -218,7 +219,9 @@ export function viewerCabinetView(row: AnyRec): WorkspaceCabinetView | null {
       })),
       hardware: arr(r.liniiFeronerie).map((x) => line(x, true)),
       consumables: arr(r.liniiConsumabile).map((x) => line(x, true)),
+      products: arr(r.liniiProduse).map((x) => line(x, true)),
     },
+    toComplete: !!(r.produs && typeof r.produs === 'object' && (r.produs as AnyRec).deCompletat === true),
     sale: round2(num(costuri.vanzare)),
     cost: { total: round2(num(costuri.total)), materials: round2(num(costuri.materiale)), hardware: round2(num(costuri.feronerie) + num(costuri.consumabile)), labour: round2(num(costuri.manopera)) },
     hours: { a: num(manopera.A?.ore ?? r.ore), aValue: round2(num(manopera.A?.valoare)), bValue: round2(num(manopera.B?.value)), pricedBy: String(manopera.pricedBy ?? 'A') },
@@ -265,6 +268,7 @@ export function pricingFromTotals(totals: AnyRec, source: 'local' | 'server', en
     stalePrices: stalePricesOf(totals.preturiVechi),
     workHours: round2(num(totals.ore)),
     usedSavedDraft,
+    toComplete: arr(totals.deCompletat).map((p) => ({ cabinetId: String(p.corpId ?? ''), name: String(p.nume ?? '') })),
   };
 }
 
@@ -286,6 +290,7 @@ export function pricingFromResponse(res: CalculateViewerResponse | CalculateSale
     stalePrices: stalePricesOf(res.sales.stalePrices),
     workHours: round2(num(res.workHours)),
     usedSavedDraft,
+    toComplete: arr(res.sales.toComplete).map((p) => ({ cabinetId: String(p.cabinetId ?? ''), name: String(p.name ?? '') })),
   };
 }
 

@@ -243,7 +243,8 @@ describe('vederi fara preturi de cost (QUOTING_COSTS_VIEW)', () => {
     expect(suma).toBeCloseTo(t.produse, 0);
     const text = JSON.stringify(v);
     for (const k of ['cost', 'adaos', 'manopera', 'marja', 'materiale', 'feronerie', 'pretM2', 'pretPlaca']) expect(text.toLowerCase()).not.toContain(k);
-    expect(Object.keys(v).sort()).toEqual(['cabinets', 'delivery', 'extras', 'rooms', 'stalePrices', 'totals', 'warnings']);
+    expect(Object.keys(v).sort()).toEqual(['cabinets', 'delivery', 'extras', 'rooms', 'stalePrices', 'toComplete', 'totals', 'warnings']);
+    expect(v.toComplete).toEqual([]);   // OR-P: produsele fara pret (aici niciunul)
     expect(v.extras).toHaveLength(1);
     expect(v.extras[0].value).toBeGreaterThan(2 * 123.4567);           // cu adaos
     expect(text).not.toContain('123.4567');                             // costul liniei nu apare

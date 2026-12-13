@@ -162,7 +162,7 @@ function engineTemplates() {
   const templates: { where: string; re: string }[] = [];
   const unread: string[] = [];
   const used = new Set<string>();
-  for (const file of ['engine.js', 'recipes.ts']) {
+  for (const file of ['engine.js', 'recipes.ts', 'furniture.js']) {
     const src = fs.readFileSync(path.join(V2, file), 'utf8');
     const lineOf = (i: number) => src.slice(0, i).split('\n').length;
     const exprs: { where: string; expr: string }[] = [];
@@ -295,6 +295,12 @@ describe('toate sabloanele motorului (R9)', () => {
     '„Balama": prețul pentru lungimea 900 mm nu este valid în catalog — s-a folosit prețul de bază.',
     '„Balama": nu există preț pentru lungimea 900 mm în catalog — s-a folosit prețul de bază.',
     'Tariful de manoperă nu este valid în catalog — manopera s-a calculat cu 0.',
+    // OR-P: piesele fara corp si produsele cumparate
+    'Tariful de manoperă nu este valid în catalog — montajul produsului s-a calculat cu 0.',
+    'Canapea: produsul „Canapea X" nu are preț în catalog — preț de completat; oferta nu poate fi trimisă clientului până nu completați prețul.',
+    'Patul e tapițat: tapițeria NU e calculată — adăugați-o ca produs sau ca linie extra.',
+    'Șezutul băncii e tapițat: tapițeria NU e calculată — adăugați-o ca produs sau ca linie extra.',
+    'Masă extensibilă: mecanismul de extensie și blatul suplimentar NU sunt incluse — adăugați-le ca linie extra.',
     'Tariful de manoperă e în EUR, dar cursul EUR din catalog nu e valid — manopera s-a calculat cu 0.',
     'Corpul folosește articole cu preț în EUR, dar cursul EUR (Catalog → Parametri) lipsește sau e invalid — acele articole s-au calculat cu 0 lei.',
     'Articolul „led_x" (LED_STRIP) lipsește din catalog sau nu are preț — NU a fost inclus.',
@@ -316,6 +322,8 @@ describe('toate sabloanele motorului (R9)', () => {
     'Coloana 2 e prea îngustă pentru 2 uși — ușile NU au fost incluse în preț.',
   ];
   const advice = [
+    // OR-P: masa rotunda (placa si cantul pe dreptunghiul blatului)
+    'Masă rotundă: placa și cantul s-au calculat pe dreptunghiul blatului — de verificat.',
     '6 uși pe 4 compartimente — ușile batante nu se aliniază cu despărțitoarele; folosiți un multiplu de 4.',
     'Adâncime prea mică pentru sertare (300 mm) — cele mai scurte glisiere au 350 mm; măriți adâncimea la minim 380 mm.',
     'Blatul „Blat X" e folosit și în altă cameră — plăcile, îmbinările și restul de placă sunt taxate o singură dată, la „Bucătărie".',

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import * as rapid from '../src/legacy/rapid.js';
 import * as tipuri from '../src/legacy/tipuri-corpuri.js';
 import { CABINET_TYPE_DEFS, ROOM_TYPE_DEFS, isCabinetType } from '../src/v2/cabinet-types';
+import { isFurnitureShape } from '../src/v2/furniture-types';
 import { composeFrom, type PerMeterComposed, type PerMeterModule } from '../src/v2/per-meter';
 import {
   MAX_NESTED_PIECES, PER_METER_COMPOSITIONS, PER_METER_COVERAGE_TOLERANCE, PER_METER_MAX_CABINETS, PER_METER_MAX_METRES,
@@ -199,7 +200,8 @@ describe('composePerMeter = compunerea din estimarePeMetru', () => {
 
 describe('corpul nou din registrul v2 (corpNouDinTip, fara materiale)', () => {
   it('fiecare tip: cotele, bucatile si optiunile implicite ale corpului vechi', () => {
-    for (const tip of Object.keys(CABINET_TYPE_DEFS)) {
+    /* OR-P: piesele fara corp (mob_*, prod_*) nu exista in aplicatia veche — au testele lor (v2-furniture) */
+    for (const tip of Object.keys(CABINET_TYPE_DEFS).filter((t) => !isFurnitureShape(CABINET_TYPE_DEFS[t].forma))) {
       const c = newCabinetFromType(tip, 'x1', 'cam1');
       const v = corpDin(tipuri, tip, {}, catalog) as AnyRec;
       expect({ id: c.id, cameraId: c.cameraId, tip: c.tip, cantitate: c.cantitate }).toEqual({ id: 'x1', cameraId: 'cam1', tip, cantitate: 1 });

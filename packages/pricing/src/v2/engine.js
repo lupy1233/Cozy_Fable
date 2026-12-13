@@ -19,6 +19,8 @@ import { NEW_FIRM_DEFAULTS, resolveLegacyCatalog } from "./catalog-v1";
 import { createRecipeRunner, MAX_RECIPE_WARNINGS } from "./recipes";
 import { compareAB, installConflict, labourB, teamCapacity } from "./labour";
 import { PricingInputError } from "../errors";
+import { geometrieMobilier, optiuniPiesa } from "./furniture";
+import { isFurnitureShape } from "./furniture-types";
 import { readZones, checkZoneLimits, resolveCabinetZones, zoneCount, doorLeavesFor, ZONE_HANGING_MIN_DEPTH_MM, ZONE_HANGING_MIN_HEIGHT_MM } from "./zones";
 
 
@@ -265,6 +267,15 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     o.nisa = 0;
     P = 0;
   }
+  /* OR-P (D-OR-32): piesele fara corp. Produsele cumparate au calculul lor (o linie din catalog); piesele din placi nu
+     au optiunile corpului (soclu, LED, blat, laturi vazute …): se calculeaza cu implicitele, doar imbinarea ramane */
+  const esteMobilier = isFurnitureShape(forma);
+  if (forma === "produs") return calculeazaProdus(corp, cat, optiuniCalcul, R, def, { W, H, D }, avertizari);
+  if (esteMobilier) {
+    for (const k of Object.keys(OPTIUNI_IMPLICITE)) if (k !== "imbinare") o[k] = OPTIUNI_IMPLICITE[k];
+    o.soclu = "fara";
+    P = 0;
+  }
   const deschidere = def.deschidereFixa || o.deschidere;
   const areFronturi = deschidere !== "fara";
   /* uși suprapuse cu sistem glisant nu există: se calculează cu balamale (și se raportează așa) */
@@ -343,6 +354,8 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   let compartimente = 1;   // corpurile late se împart în compartimente cu despărțitor vertical
   /* OR-Z: geometria zonelor rezolvata (pentru layout), despartitoarele orizontale si barele puse din zone */
   let zoneRez = null, nrDespOriz = 0, nrBareZone = 0;
+  /* OR-P: piesele de desen (fara pret) si optiunile rezolvate ale piesei */
+  let desenMobilier = null, optiuniMobilier = null;
   let ore = reguli.baseHours[tipDef(corp.tip) ? corp.tip : "custom"] || reguli.baseHoursFallback;
   /* materialele (docs/19 §9.6): corp → zona camerei → proiect → implicitul firmei; fronturile cad la urmă pe materialul corpului, ca azi */
   const zone = optiuniCalcul.roomMaterials || {}, proiectMat = optiuniCalcul.projectMaterials || {};
@@ -355,10 +368,12 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   const mfBrut = gasesteMaterial(corp.palFrontId || zone[zonaCorp] || proiectMat.palFrontId || R.roleDefaults.FRONT_MATERIAL || corp.palId, cat, reguli);
   const matFront = (mfBrut.lipsa && !matCorp.lipsa) ? { ...matCorp } : mfBrut;
   if (matCorp.lipsa) avertizari.push(`Materialul corpului „${matCorp.lipsa}" nu există în catalog — s-a calculat cu „${matCorp.nume}".`);
-  if (mfBrut.lipsa) avertizari.push(`Materialul fronturilor „${mfBrut.lipsa}" nu există în catalog — s-a calculat cu ${matCorp.lipsa ? `„${matFront.nume}"` : "materialul corpului"}.`);
+  /* OR-P: piesele fara fronturi (masa, banca, taburet, oglinda, patul fara sertare) nu au material de front de raportat */
+  const folosesteFront = !isFurnitureShape(forma) || (forma === "pat" && optiuniPiesa(def, corp).depozitare === "DRAWERS");
+  if (mfBrut.lipsa && folosesteFront) avertizari.push(`Materialul fronturilor „${mfBrut.lipsa}" nu există în catalog — s-a calculat cu ${matCorp.lipsa ? `„${matFront.nume}"` : "materialul corpului"}.`);
   if (!(Number.isFinite(matCorp.pretM2) && matCorp.pretM2 > 0)) avertizari.push(`Materialul corpului „${matCorp.nume}" nu are preț valid în catalog.`);
-  if (!(Number.isFinite(matFront.pretM2) && matFront.pretM2 > 0)) avertizari.push(`Materialul fronturilor „${matFront.nume}" nu are preț valid în catalog.`);
-  foloseste(matCorp); foloseste(matFront);
+  if (folosesteFront && !(Number.isFinite(matFront.pretM2) && matFront.pretM2 > 0)) avertizari.push(`Materialul fronturilor „${matFront.nume}" nu are preț valid în catalog.`);
+  foloseste(matCorp); if (folosesteFront) foloseste(matFront);
   const matFrontFel = o.sticla ? "sticla" : "front";
 
   /* fronturile pe componente: frontul individual (corp.fronts[i].materialId) → componenta (corp.frontMaterials) → zona componentei
@@ -484,6 +499,17 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     ev("CABINET", 1, { site: "BODY" });
     areSpate = false;
     if (W > 1600) avertizari.push("Blat mai lung de 1600 mm — recomandat picior/traversă suplimentară la mijloc.");
+
+  } else if (esteMobilier) {
+    /* OR-P: patul, masa, banca, taburetul, oglinda (furniture.js) */
+    const m = geometrieMobilier({ forma, def, corp, W, H, D, G, reguli, inc, panouri, panouriFront, ev, adImbinare, avertizari });
+    ore += m.ore;
+    usiReale = m.usi;
+    sertareReale = m.sertare;
+    P = m.polite;
+    desenMobilier = m.desen;
+    optiuniMobilier = m.optiuni;
+    areSpate = false;
 
   } else if (forma === "colt") {
     /* Corp de colț în L */
@@ -923,7 +949,7 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
   }
 
   /* --------------------- comune tuturor formelor --------------------- */
-  const areCarcasa = !["panou", "masa", "front"].includes(forma);
+  const areCarcasa = !["panou", "masa", "front"].includes(forma) && !esteMobilier;
   /* la colț fiecare nivel de poliță are 2 piese → 8 suporți; la corpurile compartimentate, 4 pe fiecare poliță */
   if (P > 0 && areCarcasa) ev("SHELF", forma === "colt" ? P : P * compartimente, { site: "SHELF" });
 
@@ -1195,7 +1221,7 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     nrRepere * op("opDebitareMin") +
     cant04 * op("opCant04MinMl") + cant2 * op("opCant2MinMl") +
     nrRepereCorp * op("opGaurireMin") +
-    ((areCarcasa || forma === "masa") ? op("opAsamblareMin") : op("opPanouMin")) +
+    ((areCarcasa || forma === "masa" || esteMobilier) ? op("opAsamblareMin") : op("opPanouMin")) +
     (forma === "panou" ? Math.max(0, Math.round(num(corp.polite, 0))) * op("opAgatatorMin") : 0) +
     P * compartimente * op("opPolitaMin") + usiReale * op("opUsaMin") +
     sertareReale * (o.tipSertar === "tandembox" ? op("opSertarTandemboxMin") : op("opSertarBileMin")) +
@@ -1290,11 +1316,90 @@ export function calculeazaCorp(corp, cat, optiuniCalcul = {}) {
     optiuni: o, deschidere: deschidereEfectiva,
     /* OR-Z: zonele rezolvate (null = corp fara zone); zoneAplicate = au intrat in pret */
     zone: zoneRez, zoneAplicate: !!(zoneRez && zoneRez.ok), nrDespOriz, nrBare: nrBareZone,
+    /* OR-P: piesele de desen ale mobilierului (fara pret), optiunile piesei; liniile produselor (goale aici) */
+    desen: desenMobilier, piesa: optiuniMobilier, liniiProduse: [], produs: null,
     costuri: {
       palCorp: costPalCorp, palFront: costPalFront, pfl: costPfl, cant: costCant,
       sticla: costSticla, blat: costBlat, contrablat: costContrablat,
       materiale: costMateriale, feronerie: costFeronerie, consumabile: costConsumabile,
       manopera: costManopera, total, vanzareBrut, vanzare
+    }
+  };
+}
+
+/* OR-P (D-OR-32): un produs cumparat (canapea, fotoliu, taburet tapitat, lavoar, orice produs din catalog). O singura linie
+   din catalogul firmei (lista `produse`, grupa PRODUCT), cu pret pe bucata si adaosul pe materiale (ca liniile extra);
+   fara piese, cant, retete sau manopera A / B. Montajul optional = ore × tariful de manopera (acelasi sub A si sub B), cu
+   adaosul pe manopera. Articolul lipsa, inactiv sau fara pret (sau cu pret 0) → „preț de completat”: linia la 0 lei,
+   avertizare si `produs.deCompletat` (oferta nu se poate trimite clientului pana nu se completeaza pretul). */
+export const PRODUCT_INSTALL_HOURS_MAX = 24;
+function calculeazaProdus(corp, cat, optiuniCalcul, R, def, dims, avertizari) {
+  const reguli = R.rules;
+  const { W, H, D } = dims;
+  const lista = cat.produse || [];
+  const supra = { cabinet: corp.roleOverrides || {}, room: optiuniCalcul.roomRoleOverrides, project: optiuniCalcul.projectRoleOverrides };
+  const retete = createRecipeRunner(R, { hardware() {}, consumable() {}, warn() {} }, supra);
+  const ales = typeof corp.produsId === "string" && corp.produsId ? corp.produsId : (def.rolProdus ? retete.itemFor(def.rolProdus) : null);
+  const art = ales ? lista.find(x => x && x.id === ales) || null : null;
+  let pret = 0, motiv = null;
+  if (!ales) motiv = "nu e ales niciun produs din catalog";
+  else if (!art) motiv = `produsul „${ales}" lipsește din catalog`;
+  else if (art.activ === false) motiv = `produsul „${art.nume}" e inactiv în catalog`;
+  else {
+    pret = pretRon(art.pret, art, reguli);
+    if (!pretValid(art.pret) || !(pret > 0)) {
+      motiv = art.moneda === "EUR" && pretValid(art.pret) && num(art.pret, 0) > 0 ? `produsul „${art.nume}" are prețul în EUR, dar cursul EUR nu e valid` : `produsul „${art.nume}" nu are preț în catalog`;
+      pret = 0;
+    }
+  }
+  const deCompletat = motiv !== null;
+  if (deCompletat) avertizari.push(`${def.nume}: ${motiv} — preț de completat; oferta nu poate fi trimisă clientului până nu completați prețul.`);
+  const deVerificat = deCompletat || (art && art.priceStatus === "ESTIMATED");
+  const linie = {
+    id: art ? art.id : (ales || String(corp.tip)), role: def.rolProdus || (art && art.role) || null,
+    nume: art ? art.nume : def.nume, cod: (art && art.cod) || "", furnizor: (art && art.furnizor) || "",
+    buc: 1, um: (art && art.um) || "buc", pret, val: pret,
+    ...(deVerificat ? { priceStatus: "ESTIMATED", toVerify: true } : {}), ...(deCompletat ? { pretDeCompletat: true } : {})
+  };
+  const oreDate = num(corp.oreMontaj, NaN);
+  const oreMontaj = corp.montaj === true ? Math.min(PRODUCT_INSTALL_HOURS_MAX, Math.max(0, Number.isFinite(oreDate) ? oreDate : num(def.oreMontaj, 0))) : 0;
+  const tarifBrut = tarifManopera(reguli);
+  const tarif = Number.isFinite(tarifBrut) ? tarifBrut : 0;
+  if (oreMontaj > 0 && !Number.isFinite(tarifBrut)) avertizari.push("Tariful de manoperă nu este valid în catalog — montajul produsului s-a calculat cu 0.");
+  const costMontaj = oreMontaj * tarif;
+  const costProdus = linie.val;
+  const vanzareBrut = costProdus * (1 + reguli.markup.materials) + costMontaj * (1 + reguli.markup.labour);
+  const vanzare = rotunjeste(vanzareBrut, reguli);
+  /* pretul vechi al produsului (ca la articolele corpurilor) */
+  const preturiVechi = [];
+  if (art && !deCompletat) {
+    const azi = optiuniCalcul.azi ? new Date(optiuniCalcul.azi) : new Date();
+    const z = zileDeLa(art.actualizat, azi);
+    if (z !== null && z > reguli.stalePriceDays) {
+      preturiVechi.push({ id: art.id, nume: art.nume, zile: z });
+      avertizari.push(`1 preț neactualizat de peste ${reguli.stalePriceDays} de zile (${art.nume}) — verificați catalogul înainte de a trimite oferta.`);
+    }
+  }
+  limiteazaAvertizari(avertizari, MAX_LIST_WARNINGS);
+  const material = { id: linie.id, nume: linie.nume, fel: "produs", pretM2: 0 };
+  return {
+    panouri: [], arii: { corp: 0, front: 0, pfl: 0, sticla: 0 }, cant04: 0, cant2: 0,
+    ore: oreMontaj, oreCorp: oreMontaj, oreOperatii: oreMontaj, avertizari, forma: "produs", usiReale: 0, sertareReale: 0, compartimente: 1, preturiVechi,
+    liniiFeronerie: [], liniiConsumabile: [], liniiProduse: [linie],
+    tarifOra: tarif, imbinare: reguli.joinery, nrConectori: 0,
+    manopera: {
+      A: { ore: oreMontaj, valoare: costMontaj, minutePeActivitate: { CUTTING: 0, EDGE_BANDING: 0, DRILLING: 0, ASSEMBLY: oreMontaj * 60 } },
+      B: { byCategory: {}, hours: oreMontaj, value: costMontaj }, pricedBy: reguli.labourPricedBy, ...compareAB(costMontaj, costMontaj)
+    },
+    grosime: 0, yCarcasa: 0, matCorp: material, matFront: material, frontPeMaterial: {}, zona: "frontLower", blatItem: null, mlBlat: 0, mlContrablat: 0,
+    suspendat: false, superior: false, W, H, D, optiuni: { ...OPTIUNI_IMPLICITE }, deschidere: "fara",
+    zone: null, zoneAplicate: false, nrDespOriz: 0, nrBare: 0,
+    /* desenul: conturul produsului (fara pret) */
+    desen: [{ nume: def.nume, role: "PRODUCT", mat: "corp", x: W / 2, y: H / 2, z: 0, w: W, h: H, d: D }], piesa: null,
+    produs: { id: art ? art.id : null, deCompletat, montaj: oreMontaj > 0 },
+    costuri: {
+      palCorp: 0, palFront: 0, pfl: 0, cant: 0, sticla: 0, blat: 0, contrablat: 0,
+      materiale: 0, feronerie: 0, consumabile: 0, produse: costProdus, manopera: costMontaj, total: costProdus + costMontaj, vanzareBrut, vanzare
     }
   };
 }
@@ -1528,7 +1633,7 @@ export function calculeazaCamera(camera, corpuri, cat, optiuniCalcul = {}) {
   }
 
   /* perechile de corpuri alăturate (conectori între corpuri, setul v2): estimare = corpurile cu carcasă din cameră − 1 */
-  const nrCarcase = rez.reduce((s, { r, q }) => s + (["panou", "masa", "front"].includes(r.forma) ? 0 : q), 0);
+  const nrCarcase = rez.reduce((s, { r, q }) => s + (["panou", "masa", "front"].includes(r.forma) || isFurnitureShape(r.forma) ? 0 : q), 0);
   reteteCamera.emit("ADJACENT_PAIR", nrCarcase - 1);
 
   if (folositEur && !(reguli.eurRate > 0)) avertizari.push("Elementele camerei folosesc articole în EUR, dar cursul EUR lipsește sau e invalid — s-au calculat cu 0 lei.");
@@ -1562,7 +1667,9 @@ export function totaluriOferta(oferta, cat, optiuniCalcul = {}) {
   /* montajul: o singură metodă activă (§9.9) */
   const conflictMontaj = installConflict(aj);
   if (conflictMontaj) { const e = new Error(conflictMontaj); e.code = "INSTALL_METHOD_CONFLICT"; throw e; }
-  let mat = 0, fer = 0, man = 0, ore = 0, produse = 0, manA = 0, manB = 0;
+  let mat = 0, fer = 0, man = 0, ore = 0, produse = 0, manA = 0, manB = 0, prodCost = 0;
+  /* OR-P: produsele cumparate (cost la pret de catalog) si cele fara pret (de completat inainte de trimitere) */
+  const deCompletat = [];
   const peCamere = Object.create(null);
   const rezultate = [];
   const preturiVechi = new Map(); // id → {id, nume, zile} — reuniune pe toată oferta
@@ -1579,6 +1686,8 @@ export function totaluriOferta(oferta, cat, optiuniCalcul = {}) {
     manB += r.manopera.B.value * q;
     ore += r.ore * q;
     produse += r.costuri.vanzare * q;
+    prodCost += num(r.costuri.produse, 0) * q;
+    if (r.produs && r.produs.deCompletat) deCompletat.push({ corpId: c.id, nume: c.nume || (tipDef(c.tip) || {}).nume || "Produs" });
     peCamere[c.cameraId] = (peCamere[c.cameraId] || 0) + r.costuri.total * q;
     /* pe id-ul efectiv folosit (inclusiv materialul de rezervă când id-ul lipsește) — același sub care le grupează lista de debitare */
     costPeMaterial[r.matCorp.id] = (costPeMaterial[r.matCorp.id] || 0) + r.costuri.palCorp * q;
@@ -1652,15 +1761,20 @@ export function totaluriOferta(oferta, cat, optiuniCalcul = {}) {
       ajustareEchipa = { ore: oreEchipa, cost: delta, vanzare: vanzareDelta };
     }
   }
-  const cost = mat + fer + man + extraCost;
+  const cost = mat + fer + man + extraCost + prodCost;
   const discount = rotunjeste(aj.discountTip === "procent" ? produse * num(aj.discountVal, 0) / 100 : num(aj.discountVal, 0), reguli);
   const dupaDiscount = Math.max(produse - discount, 0);
   const cfgMontaj = aj.montaj && aj.montaj.method ? aj.montaj : null;
+  /* OR-P: montajul procentual nu se ia din produsele cumparate (au montajul lor, pe linie), ca la corp / ml; discountul se
+     imparte proportional. Fara produse baza ramane exact dupaDiscount (aceleasi preturi ca inainte) */
+  const vanzareProduse = rezultate.reduce((s, x) => s + (x.r.forma === "produs" ? num(x.r.costuri.vanzare, 0) * x.q : 0), 0);
+  const bazaProcent = vanzareProduse > 0 && produse > 0 ? Math.max(dupaDiscount * (produse - vanzareProduse) / produse, 0) : dupaDiscount;
   const valoareMontaj = () => {
-    if (!cfgMontaj) return aj.montajActiv ? dupaDiscount * num(aj.montajProcent, 0) / 100 : 0;
-    if (cfgMontaj.method === "PERCENT") return dupaDiscount * num(cfgMontaj.percent, num(aj.montajProcent, 0)) / 100;
-    if (cfgMontaj.method === "PER_CABINET") return rezultate.reduce((s, x) => s + x.q, 0) * num(cfgMontaj.perCabinet, 0);
-    if (cfgMontaj.method === "PER_ML") return rezultate.reduce((s, x) => s + (x.r.W / 1000) * x.q, 0) * num(cfgMontaj.perMl, 0);
+    if (!cfgMontaj) return aj.montajActiv ? bazaProcent * num(aj.montajProcent, 0) / 100 : 0;
+    if (cfgMontaj.method === "PERCENT") return bazaProcent * num(cfgMontaj.percent, num(aj.montajProcent, 0)) / 100;
+    /* produsele cumparate au montajul lor (pe linie): nu intra in montajul pe corp / pe ml */
+    if (cfgMontaj.method === "PER_CABINET") return rezultate.reduce((s, x) => s + (x.r.forma === "produs" ? 0 : x.q), 0) * num(cfgMontaj.perCabinet, 0);
+    if (cfgMontaj.method === "PER_ML") return rezultate.reduce((s, x) => s + (x.r.forma === "produs" ? 0 : (x.r.W / 1000) * x.q), 0) * num(cfgMontaj.perMl, 0);
     const tarifMontaj = num((reguli.activityRates || {}).INSTALLATION, Math.max(0, num(tarifManopera(reguli), 0)));
     return num(cfgMontaj.people, 0) * num(cfgMontaj.hours, 0) * tarifMontaj;
   };
@@ -1706,7 +1820,7 @@ export function totaluriOferta(oferta, cat, optiuniCalcul = {}) {
   const zileLibere = reguli.holidays && reguli.holidays.length ? reguli.holidays : [...sarbatoriRO(anul), ...sarbatoriRO(anul + 1)];
   const livrare = { ore: oreRotunjite, oreZi, zileLucru, zileAprovizionare: zileAprov, zileTotal: zileLucru + zileAprov, data: (optiuniCalcul.calendarLucru || adaugaZileLucratoare)(azi, zileLucru + zileAprov, zileLibere) };
   return {
-    mat, fer, man, extra: extraCost, extraLinii, cost, produse, discount, dupaDiscount, montaj, transport, net, tva, final,
+    mat, fer, man, extra: extraCost, extraLinii, produseCumparate: prodCost, deCompletat, cost, produse, discount, dupaDiscount, montaj, transport, net, tva, final,
     adaosuri: { materiale: aM, feronerie: aF, manopera: aMan }, ajustarePlaci, ajustarePlaciVanzare, detaliiPlaci, avertizari: avertizariOferta,
     peCamere, rezultate, camereCalc, raportMateriale, raportTinta, parteMdf: round2(parteMdf), ore: round2(ore), livrare, preturiVechi: [...preturiVechi.values()],
     manopera: { A: manA, B: manB, pricedBy: reguli.labourPricedBy, ...compareAB(manA, manB), oreEchipa, ajustareEchipa }
@@ -1724,7 +1838,7 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
   const placi = {};       // idMaterial -> {id, nume, cod, furnizor, arie, ariePlaca}
   const mdfM2 = {};       // idMdf -> {id, nume, furnizor, arie}
   let pflArie = 0, sticlaArie = 0, cant04 = 0, cant2 = 0;
-  const ferTotal = {}, consTotal = {};
+  const ferTotal = {}, consTotal = {}, produseTotal = {};
   const blaturiMl = {};   // idBlat -> {id, nume, cod, furnizor, ml, contrablatMl, placi, imbinari}
   /* offer-warning-cap-drops-room-and-nesting-lines (runda 6): corpurile si camerele, fiecare cu limita ei */
   const avCorpuri = colectorAvertizari(MAX_OFFER_WARNINGS), avCamere = colectorAvertizari(MAX_OFFER_WARNINGS);
@@ -1764,6 +1878,8 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
     cant2 += r.cant2 * q;
     r.liniiFeronerie.forEach(l => agrega(ferTotal, l, q));
     r.liniiConsumabile.forEach(l => agrega(consTotal, l, q));
+    /* OR-P: produsele cumparate se comanda cu elementele suplimentare, pe furnizor */
+    (r.liniiProduse || []).forEach(l => agrega(produseTotal, l, q));
     if (r.mlBlat > 0 && r.blatItem) {
       const b = r.blatItem;
       if (!blaturiMl[b.id]) blaturiMl[b.id] = { id: b.id, nume: b.nume, cod: b.cod || "", furnizor: b.furnizor || "", ml: 0, contrablatMl: 0, placi: 0, imbinari: 0 };
@@ -1831,6 +1947,7 @@ export function necesarAprovizionare(oferta, cat, optiuniCalcul = {}) {
     if (!(buc > 0)) return;
     extraTotal["extra" + i] = { id: "extra" + i, nume: x.nume || "Element suplimentar", cod: x.cod || "", furnizor: x.furnizor || "", buc, um: x.um || "buc", pret: num(x.pret, 0) };
   });
+  for (const [k, l] of Object.entries(produseTotal)) extraTotal["produs:" + k] = l;
   return {
     placi: listaPlaci,
     mdf: Object.values(mdfM2),

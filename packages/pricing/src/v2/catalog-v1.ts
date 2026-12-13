@@ -1,7 +1,7 @@
 /* Rolurile platformei, setul de retete v1 (lista de materiale a motorului vechi, ca date) si adaptorul
    catalog vechi → v2 (docs/19 §9.2–9.4, §9.7, §9.11). Cantitatile sunt cele din src/legacy/motor.js;
    testul de paritate (test/v2-parity.test.ts) le dovedeste pe tot setul de aur extins. */
-import { CABINET_TYPE_DEFS } from './cabinet-types.data';
+import { CABINET_TYPE_DEFS } from './cabinet-types';
 import type { LabourBCategory } from './labour';
 import type { LegacyCatalog, PricingRules, Recipe, RecipeLine, ResolvedCatalog, RoleDef } from './types';
 
@@ -60,7 +60,13 @@ export const PLATFORM_ROLES: Record<string, RoleDef> = Object.fromEntries([
     ['PLINTH_END_CAP', 'capac_plinta'], ['PLINTH_CORNER', 'colt_plinta'], ['PLINTH_SEAL', 'garnitura_plinta'],
     ['WORKTOP_END_CAP', 'capac_blat'], ['WORKTOP_JOINT_PROFILE', 'profil_imbinare_blat'], ['SILICONE', 'silicon'],
     ['DOOR_BUMPER', 'tampon_usa'], ['GLUE', 'adeziv'], ['PACKAGING', 'ambalaj']
-  ] as const).map(([role, id]) => ({ ...cons(role, id), newInV2: true }))
+  ] as const).map(([role, id]) => ({ ...cons(role, id), newInV2: true })),
+  /* OR-P (D-OR-32): rolurile pieselor fara corp. Nu au articol in catalogul vechi: fara articol implicit ales, iau primul
+     articol activ al rolului din catalogul firmei (autoDefault). Produsele stau in lista lor (grupa PRODUCT). */
+  ...(['FURNITURE_LEG', 'BED_SLATS', 'BED_SPRING_BASE', 'BED_LIFT', 'MIRROR_GLASS', 'MIRROR_MOUNT'] as const)
+    .map((role): RoleDef => ({ role, list: 'feronerie', legacyId: '', autoDefault: true })),
+  ...(['PRODUCT_SOFA', 'PRODUCT_ARMCHAIR', 'PRODUCT_OTTOMAN', 'PRODUCT_WASHBASIN'] as const)
+    .map((role): RoleDef => ({ role, list: 'produse', legacyId: '', autoDefault: true }))
 ].map(r => [r.role, r]));
 
 /* ------------------------------ setul de retete v1 ------------------------------ */
@@ -145,6 +151,25 @@ export const RECIPES_V1: Recipe[] = [
     L('SLIDING_DOOR_SET', 0.5, 'SLIDING_DOOR', { condition: { site: ['SET'] }, rounding: 'CEIL' })
   ] }
   /* elementele camerei (imbinarea blatului, cornisa, banda LED) au liniile lor in calculeazaCamera; articolele vin tot din roluri */
+];
+
+/* ------------------------------ OR-P: retetele pieselor fara corp (in ambele seturi) ------------------------------
+   Driverele noi le emit doar piesele noi, deci corpurile de azi nu le ating. Sticla oglinzii e pe m² (masura GLASS_AREA, m²). */
+export const RECIPES_FURNITURE: Recipe[] = [
+  { code: 'FURNITURE_LEG.default', appliesTo: 'FURNITURE_LEG', recipeSet: 'v1', lines: [
+    L('FURNITURE_LEG', 1, 'FURNITURE_LEG'), L('WOOD_SCREW_4X16', 4, 'FURNITURE_LEG')
+  ] },
+  { code: 'BED_BASE.default', appliesTo: 'BED_BASE', recipeSet: 'v1', lines: [
+    L('BED_SLATS', 1, 'BED_BASE', { condition: { site: ['LAMELE'] } }),
+    L('BED_SPRING_BASE', 1, 'BED_BASE', { condition: { site: ['SOMIERA'] } })
+  ] },
+  { code: 'BED_LIFT.default', appliesTo: 'BED_LIFT', recipeSet: 'v1', lines: [
+    L('BED_LIFT', 1, 'BED_LIFT'), L('WOOD_SCREW_4X16', 8, 'BED_LIFT')
+  ] },
+  { code: 'MIRROR.default', appliesTo: 'MIRROR', recipeSet: 'v1', lines: [
+    L('MIRROR_GLASS', 1, 'MIRROR', { measure: 'GLASS_AREA', rounding: 'ROUND2' }),
+    L('MIRROR_MOUNT', 1, 'MIRROR')
+  ] }
 ];
 
 /* ------------------------------ setul v2: liniile noi „de verificat” (§9.10) ------------------------------ */
@@ -305,13 +330,13 @@ export interface ResolveOptions {
 export function resolveLegacyCatalog(cat: LegacyCatalog, opts: ResolveOptions = {}): ResolvedCatalog {
   const recipeSet = opts.recipeSet ?? 'v1';
   const roleDefaults: Record<string, string> = {};
-  for (const r of Object.values(PLATFORM_ROLES)) roleDefaults[r.role] = r.legacyId;
+  for (const r of Object.values(PLATFORM_ROLES)) if (!r.autoDefault) roleDefaults[r.role] = r.legacyId;
   Object.assign(roleDefaults, opts.roleDefaults ?? {});
   return {
     catalog: cat,
     roles: PLATFORM_ROLES,
     roleDefaults,
-    recipes: recipeSet === 'v2' ? [...RECIPES_V1, ...RECIPES_V2_ADDITIONS] : RECIPES_V1,
+    recipes: recipeSet === 'v2' ? [...RECIPES_V1, ...RECIPES_V2_ADDITIONS, ...RECIPES_FURNITURE] : [...RECIPES_V1, ...RECIPES_FURNITURE],
     rules: rulesFromLegacySettings(cat.setari ?? {}),
     recipeSet,
     inactiveNotCharged: opts.inactiveNotCharged ?? true

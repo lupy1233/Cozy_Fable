@@ -1,0 +1,19 @@
+{
+  "_despre": "OR-P: articole de proba pentru piesele fara corp (picioare, lamele, somiera, mecanism de ridicare, oglinda, produse cumparate). Preturi INVENTATE, rotunde; nume si furnizori de proba.",
+  "feronerie": [
+    { "id": "proba_picior_mobilier", "role": "FURNITURE_LEG", "nume": "Picior mobilier (probă)", "furnizor": "Furnizor de probă", "cod": "P-LEG", "pret": 20, "um": "buc", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_lamele_pat", "role": "BED_SLATS", "nume": "Set lamele pat (probă)", "furnizor": "Furnizor de probă", "cod": "P-SLAT", "pret": 150, "um": "set", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_somiera", "role": "BED_SPRING_BASE", "nume": "Somieră (probă)", "furnizor": "Furnizor de probă", "cod": "P-SOM", "pret": 300, "um": "buc", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_mecanism_ridicare", "role": "BED_LIFT", "nume": "Mecanism ridicare pat (probă)", "furnizor": "Furnizor de probă", "cod": "P-LIFT", "pret": 250, "um": "set", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_sticla_oglinda", "role": "MIRROR_GLASS", "nume": "Sticlă oglindă 4 mm (probă)", "furnizor": "Furnizor de probă", "cod": "P-MIR", "pret": 100, "um": "mp", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_prindere_oglinda", "role": "MIRROR_MOUNT", "nume": "Set prindere oglindă (probă)", "furnizor": "Furnizor de probă", "cod": "P-MNT", "pret": 15, "um": "set", "moneda": "RON", "actualizat": "2026-12-01", "activ": true }
+  ],
+  "produse": [
+    { "id": "proba_canapea", "role": "PRODUCT_SOFA", "nume": "Canapea 3 locuri (probă)", "furnizor": "Furnizor de probă", "cod": "P-SOFA", "pret": 2000, "um": "buc", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_fotoliu", "role": "PRODUCT_ARMCHAIR", "nume": "Fotoliu (probă)", "furnizor": "Furnizor de probă", "cod": "P-ARM", "pret": 800, "um": "buc", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_taburet_tapitat", "role": "PRODUCT_OTTOMAN", "nume": "Taburet tapițat (probă)", "furnizor": "Furnizor de probă", "cod": "P-OTT", "pret": 400, "um": "buc", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_lavoar", "role": "PRODUCT_WASHBASIN", "nume": "Lavoar ceramic (probă)", "furnizor": "Furnizor de probă", "cod": "P-WSH", "pret": 0, "um": "buc", "moneda": "RON", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_produs_eur", "nume": "Lampă (probă, EUR)", "furnizor": "Furnizor de probă", "cod": "P-EUR", "pret": 50, "um": "buc", "moneda": "EUR", "actualizat": "2026-12-01", "activ": true },
+    { "id": "proba_produs_inactiv", "role": "PRODUCT_SOFA", "nume": "Canapea veche (probă)", "furnizor": "Furnizor de probă", "cod": "P-OLD", "pret": 1500, "um": "buc", "moneda": "RON", "actualizat": "2026-12-01", "activ": false }
+  ]
+}

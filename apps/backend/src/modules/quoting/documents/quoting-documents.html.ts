@@ -1,4 +1,4 @@
-import { CABINET_TYPES, sheetSvg, type CutListV2 } from '@marketplace/pricing';
+import { CABINET_TYPES, isFurnitureShape, sheetSvg, type CutListV2 } from '@marketplace/pricing';
 import { DOCUMENT_FONT_CSS, DOCUMENT_FONT_FAMILY } from './document-font';
 
 // OR-4 2b — paginile HTML ale documentelor uneltei (randate in PDF de QuotingDocumentsService, cu Chrome).
@@ -92,7 +92,10 @@ export function offerDocumentModel(input: OfferDocumentInput) {
     const opt = rec(r.optiuni);
     const matCorp = str(rec(r.matCorp).nume);
     const matFront = str(rec(r.matFront).nume);
-    const material = opt.sticla ? `${matCorp} · fronturi sticlă cu ramă aluminiu` : !matFront || matFront === matCorp ? matCorp || matFront : `${matFront} · corp: ${matCorp}`;
+    // OR-P: piesele fara corp — frontul doar cand piesa chiar are fronturi (sertarele patului); produsul = numele lui
+    const mobilier = isFurnitureShape(r.forma);
+    const cuFront = !mobilier || arr(r.panouri).some((p) => rec(p).mat === 'front');
+    const material = opt.sticla && !mobilier ? `${matCorp} · fronturi sticlă cu ramă aluminiu` : !cuFront || !matFront || matFront === matCorp ? matCorp || matFront : `${matFront} · corp: ${matCorp}`;
     const name = str(corp.nume) || typeName(str(corp.tip));
     return {
       name,

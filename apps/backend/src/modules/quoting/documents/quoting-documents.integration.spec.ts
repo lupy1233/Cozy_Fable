@@ -337,6 +337,35 @@ const url = testDatabaseUrl();
     expect((await gen(s, s.f.users.OWNER, 'invoice')).status).toBe(400);
   });
 
+  it('OR-P: un produs cumparat fara pret (rolul PRODUCT_SOFA din migrare) → versiunea are „pret de completat”, oferta PDF 409, documentele interne merg', async () => {
+    const s = await setup();
+    const admin = await prisma.user.create({ data: { email: `${randomUUID()}@example.invalid`, name: 'admin', role: 'ADMIN', passwordHash: 'test' } });
+    users.push(admin.id);
+    const code = `ORP-${tag}-${supplierCodes.length}`;
+    supplierCodes.push(code);
+    // grupa PRODUCT si rolul PRODUCT_SOFA vin din migrarile OR-P; pretul 0 = „pret de completat”
+    const sofa = await supplierAdmin.create(admin.id, { roleCode: 'PRODUCT_SOFA', group: 'PRODUCT', supplierName: `Furnizor de proba ${tag}`, supplierCode: code, nameRo: 'Canapea de probă', unit: 'PIECE', listPrice: 0, currency: 'RON' });
+    await catalog.upsertSelection(ctx(s.f, 'OWNER'), sofa.id, {});
+    const p = await prisma.quotingProject.findUniqueOrThrow({ where: { id: s.projectId } });
+    const draft = p.draft as { camere: { id: string }[]; corpuri: Record<string, unknown>[] };
+    const sofaCab = { id: 'orp-sofa', tip: 'prod_canapea', cameraId: draft.camere[0]?.id, latime: 2200, inaltime: 850, adancime: 950, cantitate: 1, usi: 0, sertare: 0, polite: 0, optiuni: {}, montaj: true };
+    await prisma.quotingProject.update({ where: { id: s.projectId }, data: { draft: { ...draft, corpuri: [...draft.corpuri, sofaCab] } as never } });
+    const v = (await projects.freeze(ctx(s.f, 'OWNER'), s.f.users.OWNER, s.projectId)) as { versionNo: number };
+    const s2 = { projectId: s.projectId, versionNo: v.versionNo };
+    const row = await prisma.quotingProjectVersion.findUniqueOrThrow({ where: { projectId_versionNo: { projectId: s.projectId, versionNo: v.versionNo } } });
+    expect((row.result as { deCompletat: unknown[] }).deCompletat).toEqual([{ corpId: 'orp-sofa', nume: 'Canapea' }]);
+    const refused = await gen(s2, s.f.users.OWNER, 'offer_pdf');
+    expect(refused.status).toBe(409);
+    expect((refused.json as { error: { code: string; details: unknown } }).error).toMatchObject({ code: 'QUOTING_PRICE_TO_COMPLETE', details: { items: [{ corpId: 'orp-sofa', nume: 'Canapea' }] } });
+    expect([...objects.keys()].some((k) => k.includes(`-v${v.versionNo}-`) && k.endsWith('oferta.pdf'))).toBe(false);
+    const needs = await gen(s2, s.f.users.OWNER, 'supplier_needs_csv');
+    expect(needs.status).toBe(201);
+    expect(bytesOf((needs.json as { url: string }).url).toString('utf8')).toContain('Canapea de probă');
+    expect((await gen(s2, s.f.users.OWNER, 'cut_list_csv')).status).toBe(201);
+    // versiunea fara produs (v1) ramane buna pentru oferta
+    if (chrome) expect((await gen(s, s.f.users.OWNER, 'offer_pdf')).status).toBe(201);
+  });
+
   it('antetul firmei (pentru documente si prezentare): numele firmei si regulile documentului, pentru orice membru', async () => {
     const s = await setup();
     const rules = await prisma.companyPricingRules.findUnique({ where: { companyId: s.f.companyId } });

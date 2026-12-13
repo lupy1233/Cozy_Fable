@@ -12,7 +12,7 @@ import { limiteazaAvertizari } from '../src/v2/engine';
 import { resolveRecipes } from '../src/v2/catalog-rows';
 import {
   MAX_LIST_WARNINGS, MAX_OFFER_WARNINGS, MAX_RECIPE_LINES, MAX_RECIPE_WARNINGS, PricingInputError,
-  RECIPES_V1, RECIPES_V2_ADDITIONS, cutListV2, priceCabinetV2, priceOfferV2, resolveCatalog, supplyNeedsV2,
+  RECIPES_FURNITURE, RECIPES_V1, RECIPES_V2_ADDITIONS, cutListV2, priceCabinetV2, priceOfferV2, resolveCatalog, supplyNeedsV2,
 } from '../src/index';
 import { AZI, clona, corpDin } from './harness.mjs';
 
@@ -33,7 +33,8 @@ const oferta = (n: number) => ({
 }) as never;
 const COADA = /^… și încă (\d+) avertiz/;
 const coada = (l: string[]) => { const m = COADA.exec(l[l.length - 1] ?? ''); return m ? Number(m[1]) : 0; };
-const PLATFORMA = [...RECIPES_V1, ...RECIPES_V2_ADDITIONS].reduce((s, r) => s + r.lines.length, 0);
+/* OR-P: retetele mobilierului (picioare, lamele / somiera, mecanism de ridicare, oglinda) intra in setul platformei */
+const PLATFORMA = [...RECIPES_V1, ...RECIPES_V2_ADDITIONS, ...RECIPES_FURNITURE].reduce((s, r) => s + r.lines.length, 0);
 
 describe('avertizarile retetelor: una pe (cod, rol, motiv), cel mult MAX_RECIPE_WARNINGS pe corp', () => {
   it('limitele sunt cele documentate', () => {
@@ -149,7 +150,7 @@ describe('limita de linii rezolvate (MAX_RECIPE_LINES)', () => {
   });
 
   it('limita acopera setul platformei plus 100 de coduri ale firmei × 50 de linii', () => {
-    expect(PLATFORMA).toBe(65);
+    expect(PLATFORMA).toBe(73);
     expect(MAX_RECIPE_LINES).toBeGreaterThanOrEqual(PLATFORMA + 100 * 50);
     /* clona: motorul nu modifica catalogul rezolvat (doua calcule la rand dau acelasi rezultat) */
     const r = cuLinii(100 * 50);

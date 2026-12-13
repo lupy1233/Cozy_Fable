@@ -23,6 +23,9 @@ export interface CabinetTypeDef {
   deschidereFixa?: string;
   muchiiPanou?: Partial<Record<'l1' | 'l2' | 'w1' | 'w2', string>>;
   ascuns?: boolean;
+  /* OR-P: produsele cumparate — rolul articolului implicit si orele de montaj propuse */
+  rolProdus?: string;
+  oreMontaj?: number;
 }
 export interface RoomTypeDef { tip: string; [k: string]: unknown }
 
@@ -60,18 +63,22 @@ export interface LegacyCatalog {
   consumabile: CatalogItem[];
   mdf?: CatalogItem[];
   blaturi?: CatalogItem[];
+  /* OR-P: produsele cumparate (grupa PRODUCT) */
+  produse?: CatalogItem[];
   [k: string]: unknown;
 }
 
 /* ------------------------------ roluri si retete (§9.2–9.4) ------------------------------ */
 export type MissingPolicy = 'WARN_EXCLUDE' | 'SKIP' | 'ZERO_PRICE' | 'FALLBACK_FIRST_ACTIVE';
-export type ItemList = 'feronerie' | 'consumabile' | 'cant';
+export type ItemList = 'feronerie' | 'consumabile' | 'cant' | 'produse';
 
 export type Driver =
   | 'CABINET' | 'DOOR' | 'HINGE' | 'DRAWER' | 'HANDLE' | 'SHELF'
   | 'JOINT_POINT' | 'LINEAR_M' | 'AREA_M2' | 'ADJACENT_PAIR' | 'TALL_CABINET'
   | 'LEG' | 'COMPARTMENT' | 'FILLER' | 'END_PANEL' | 'APPLIANCE_FRONT'
-  | 'WORKTOP_CUTOUT' | 'WORKTOP_JOINT' | 'LED_RUN' | 'SLIDING_DOOR' | 'ROOM';
+  | 'WORKTOP_CUTOUT' | 'WORKTOP_JOINT' | 'LED_RUN' | 'SLIDING_DOOR' | 'ROOM'
+  /* OR-P: piesele fara corp */
+  | 'BED_BASE' | 'BED_LIFT' | 'FURNITURE_LEG' | 'MIRROR';
 
 export type Measure = 'EDGE_THIN' | 'EDGE_THICK' | 'BACK_PERIMETER' | 'PLINTH' | 'WORKTOP' | 'LED' | 'CORNICE' | 'FRONT_AREA' | 'GLASS_AREA' | 'SLIDING_TRACK';
 
@@ -129,6 +136,8 @@ export interface RoleDef {
   /* pentru PLINTH_PVC: id-ul variantei pe inaltime (`plinta_pvc_${h}`), cu rezerva legacyId */
   variantIdPattern?: string;
   newInV2?: boolean;
+  /* OR-P: rol fara articol in catalogul vechi; fara articol implicit ales, primul articol activ al rolului */
+  autoDefault?: boolean;
 }
 
 /* ------------------------------ regulile firmei (§9.5, §9.11) ------------------------------ */

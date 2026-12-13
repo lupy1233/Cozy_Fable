@@ -100,7 +100,7 @@ describe('vederea pe corp fara costuri (OR-4)', () => {
     expect(v.cabinets.map((c) => c.workHours)).toEqual(t.rezultate.map((x) => Math.round(x.r.ore * 100) / 100));
     expect(v.workHours).toBe(Math.round(t.ore * 100) / 100);
     expect(v.workHours).toBeGreaterThan(0);
-    expect(Object.keys(v.cabinets[0]).sort()).toEqual(['cabinetId', 'carcass', 'contents', 'front', 'layout', 'quantity', 'warnings', 'workHours', 'zone']);
+    expect(Object.keys(v.cabinets[0]).sort()).toEqual(['cabinetId', 'carcass', 'contents', 'front', 'layout', 'quantity', 'toComplete', 'warnings', 'workHours', 'zone']);   // OR-P: toComplete
   });
 
   it('zona = zona motorului (superior → sus, tip mai inalt de 1500 mm → coloane); panourile separat', () => {
@@ -209,5 +209,42 @@ describe('vederea pe corp fara costuri (OR-4)', () => {
     expect(v.carcass).toEqual({ id: 'pal_x', name: 'PAL alb', kind: 'PAL' });
     expect(v.front).toEqual({ id: 'mdf_x', name: 'MDF vopsit', kind: 'MDF' });
     expect(JSON.stringify(v)).not.toMatch(/4\.83|19\.32|Furnizor/);
+  });
+});
+
+// OR-P (D-OR-32): piesele fara corp in vederea fara costuri — zona „furniture”, produsul cumparat fara pret, starea
+// „preț de completat” si avertizarea ei (fara sume, deci ajunge la angajat)
+describe('OR-P: mobilierul si produsele cumparate in vederea fara costuri', () => {
+  const catalog = goldenCatalog() as Record<string, any>;
+  const cat = {
+    ...catalog,
+    feronerie: [...catalog.feronerie, { id: 'proba_picior', role: 'FURNITURE_LEG', nume: 'Picior (probă)', furnizor: 'Furnizor de probă', cod: 'P-LEG', pret: 20, um: 'buc', moneda: 'RON', actualizat: '2026-12-01', activ: true }],
+    produse: [
+      { id: 'proba_canapea', role: 'PRODUCT_SOFA', nume: 'Canapea (probă)', furnizor: 'Furnizor de probă', cod: 'P-SOFA', pret: 2000, um: 'buc', moneda: 'RON', actualizat: '2026-12-01', activ: true },
+      { id: 'proba_lavoar', role: 'PRODUCT_WASHBASIN', nume: 'Lavoar (probă)', furnizor: 'Furnizor de probă', cod: 'P-WSH', pret: 0, um: 'buc', moneda: 'RON', actualizat: '2026-12-01', activ: true },
+    ],
+  };
+  const corp = (id: string, tip: string, extra: Record<string, unknown> = {}) => ({ id, tip, cameraId: 'L', latime: 1000, inaltime: 750, adancime: 800, cantitate: 1, usi: 0, sertare: 0, polite: 0, optiuni: {}, ...extra });
+  const offer = {
+    camere: [{ id: 'L', tip: 'living', nume: 'Living', optiuni: {} }],
+    corpuri: [corp('m1', 'mob_masa'), corp('p1', 'prod_canapea', { montaj: true, oreMontaj: 1 }), corp('p2', 'prod_lavoar')],
+    extra: [], ajustari: {},
+  };
+  const totals = priceOfferV2(offer as never, cat as never, { today: GOLDEN_TODAY }) as unknown as Record<string, unknown>;
+  const v = workspaceProjectView(totals);
+
+  it('zona „furniture”, eticheta produsului, linia produsului fara pret; nicio cheie de cost', () => {
+    expect(v.cabinets.map((c) => c.zone)).toEqual(['furniture', 'furniture', 'furniture']);
+    const [masa, canapea, lavoar] = v.cabinets;
+    expect(masa.contents.hardware.find((l) => l.role === 'FURNITURE_LEG')?.count).toBe(4);
+    expect(masa.toComplete).toBe(false);
+    expect(canapea.carcass).toEqual({ id: 'proba_canapea', name: 'Canapea (probă)', kind: 'PRODUCT' });
+    expect(canapea.front).toBeNull();
+    expect(canapea.contents.products).toEqual([{ name: 'Canapea (probă)', code: 'P-SOFA', role: 'PRODUCT_SOFA', count: 1, unit: 'buc', length: null }]);
+    expect(canapea.contents.pieces).toEqual([]);
+    expect(lavoar.toComplete).toBe(true);
+    expect(lavoar.warnings.some((w) => /preț de completat/.test(w))).toBe(true);
+    expect(costKeys(v)).toEqual([]);
+    expect(JSON.stringify(v)).not.toMatch(/2000|Furnizor/);
   });
 });

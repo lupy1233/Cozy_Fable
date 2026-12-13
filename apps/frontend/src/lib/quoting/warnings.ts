@@ -18,6 +18,9 @@ const PRICE_PATTERNS: RegExp[] = [
   /—\s+ignorate:/i,
   // runda 3 (R3-6): ce lipseste din catalog e inlocuit in pret (profilul ÄDOOR lipsa → usile canturite pe 4 laturi)
   /s-a(u)?\s+canturit/i,
+  // OR-P: produsul cumparat fara pret intra cu 0; tapiteria / mecanismul de extensie nu sunt calculate
+  /preț de completat/i,
+  /\bNU\s+(e|sunt)\s+(calculat|inclus)/i,
 ];
 
 // runda 1 2a (G): materialul neales apare in textul motorului ca „(nesetat)” („Materialul fronturilor „(nesetat)” nu

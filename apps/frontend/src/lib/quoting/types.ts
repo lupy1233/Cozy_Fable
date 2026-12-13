@@ -74,9 +74,16 @@ export interface QuotingCatalogDto {
 }
 
 /* ------------------------------ vederea pe corp (aceeasi forma pentru ambele cai) ------------------------------ */
-export type MaterialKind = 'PAL' | 'MDF' | 'GLASS';
+// OR-P: PRODUCT = eticheta unui produs cumparat (numele lui)
+export type MaterialKind = 'PAL' | 'MDF' | 'GLASS' | 'PRODUCT';
 // zona listei = zona motorului (superior → sus, tip mai inalt de 1500 mm → coloane), plus panourile
-export type CabinetZone = 'base' | 'wall' | 'tall' | 'panel';
+// OR-P: furniture = piesele fara corp (pat, masa, banca, taburet, oglinda, produsele cumparate)
+export type CabinetZone = 'base' | 'wall' | 'tall' | 'panel' | 'furniture';
+// OR-P: un produs cumparat fara pret („preț de completat”)
+export interface PriceToComplete {
+  cabinetId: string;
+  name: string;
+}
 export interface StalePrice {
   id: string;
   name: string;
@@ -150,7 +157,11 @@ export interface WorkspaceCabinetView {
     pieces: { name: string; role: string | null; kind: string; materialId: string | null; length: number; width: number; count: number; edges: Record<string, string> | null }[];
     hardware: WorkspaceLine[];
     consumables: WorkspaceLine[];
+    // OR-P: produsul cumparat (cu pret doar pentru cine vede costurile)
+    products?: WorkspaceLine[];
   };
+  // OR-P: produsul nu are pret — oferta nu se trimite clientului pana la completare
+  toComplete?: boolean;
   // vanzarea pe bucata x cantitate (ambele cai); costul si manopera in lei doar pentru cine vede costurile
   sale: number | null;
   cost?: { total: number; materials: number; hardware: number; labour: number };
@@ -188,6 +199,8 @@ export interface WorkspacePricing {
   workHours: number;
   // serverul a ignorat ciorna trimisa (doar citire) si a calculat ciorna salvata
   usedSavedDraft: boolean;
+  // OR-P: produsele fara pret din proiect
+  toComplete: PriceToComplete[];
 }
 
 // raspunsurile /calculate
@@ -203,6 +216,7 @@ export interface CalculateSalesResponse {
     cabinets: { cabinetId: string; type: string; quantity: number; sale: number }[];
     warnings: string[];
     stalePrices?: StalePrice[];
+    toComplete?: PriceToComplete[];
   };
   cabinets: Omit<WorkspaceCabinetView, 'sale' | 'cost' | 'hours'>[];
   projectWarnings?: string[];

@@ -3,6 +3,7 @@
 import { ArrowLeft, Copy, Trash2, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
+import { isFurnitureShape } from '@marketplace/pricing';
 import { MAX_CABINET_COUNT, type QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -30,6 +31,7 @@ import { useQuotingWorkspace, type PanelTab } from '@/stores/quoting-workspace-s
 import { CheckField, CompactFields, FieldBox, MM_MAX, MM_MIN, NumField, STALE_VALUE, SelectField } from './fields';
 import { useQuotingFormat } from './format';
 import { FrontDrawing } from './front-drawing';
+import { FurnitureFields } from './furniture-fields';
 import { MaterialOptions, useCatalogName } from './material-options';
 import { MaterialTag } from './material-tag';
 import { useCabinetTypeName, useRoomName } from './type-names';
@@ -79,14 +81,21 @@ export function useDelayedFlag(flag: boolean, ms: number, resetKey?: unknown, ma
   return flag && (ms <= 0 || late);
 }
 
-// tipurile, grupate pe camera (registrul motorului)
+// tipurile, grupate pe camera (registrul motorului); OR-P: piesele fara corp intr-o grupa a lor, „Mobilier”, la final
+export const FURNITURE_GROUP = 'furniture';
 export function typeGroups() {
   const byRoom = new Map<string, string[]>();
   for (const [key, def] of Object.entries(CABINET_TYPE_DEFS)) {
-    const room = def.camera && def.camera !== '*' ? def.camera : '*';
+    const room = isFurnitureShape(def.forma) ? FURNITURE_GROUP : def.camera && def.camera !== '*' ? def.camera : '*';
     byRoom.set(room, [...(byRoom.get(room) ?? []), key]);
   }
-  return [...ROOM_TYPE_DEFS.map((r) => r.tip), '*'].filter((r) => byRoom.has(r)).map((room) => ({ room, keys: byRoom.get(room)! }));
+  return [...ROOM_TYPE_DEFS.map((r) => r.tip), '*', FURNITURE_GROUP].filter((r) => byRoom.has(r)).map((room) => ({ room, keys: byRoom.get(room)! }));
+}
+
+// eticheta grupei din selectul de tipuri: camera, „Toate”, sau „Mobilier” (OR-P)
+export function typeGroupLabel(t: { (key: never): string; has: (key: never) => boolean }, room: string): string {
+  if (room === FURNITURE_GROUP) return t('zones.furniture' as never);
+  return t.has(`rooms.${room}` as never) ? t(`rooms.${room}` as never) : room;
 }
 
 export function SidePanel({
@@ -245,6 +254,9 @@ export function SidePanel({
   const drawing = waitedLong || pricingCurrent ? layoutForDraft(view?.layout, cabinet, pricedCabinet) : { layout: view?.layout ?? sourceLayout ?? null, stale: false };
 
   const typeKnown = isKnownType(cabinet.tip);
+  // OR-P: piesele fara corp — produsul cumparat nu are materiale; din placi doar corpul (patul si frontul sertarelor)
+  const furniture = isFurnitureShape(def.forma);
+  const product = def.forma === 'produs';
   const hooks = def.campuri.includes('agatatori');
 
   return (
@@ -278,7 +290,7 @@ export function SidePanel({
               {/* tip necunoscut (proiect vechi / API): se arata ca atare, nu ca primul tip din lista */}
               {!typeKnown && <option value={cabinet.tip}>{t('list.unknownType', { tip: cabinet.tip })}</option>}
               {typeGroups().map((g) => (
-                <optgroup key={g.room} label={t.has(`rooms.${g.room}`) ? t(`rooms.${g.room}`) : g.room}>
+                <optgroup key={g.room} label={typeGroupLabel(t, g.room)}>
                   {g.keys.map((k) => (
                     <option key={k} value={k}>
                       {typeName(k)}
@@ -364,18 +376,23 @@ export function SidePanel({
                     <NumField ariaLabel={t('panel.agatatori')} value={Number(cabinet.polite ?? def.implicite?.polite ?? HOOKS_MIN)} min={HOOKS_MIN} max={HOOKS_MAX} onCommit={(v) => onPatch({ polite: v })} disabled={readOnly} testId="panel-agatatori" />
                   </FieldBox>
                 )}
+                {furniture && <FurnitureFields cabinet={cabinet} def={def} catalog={catalog} catalogItems={catalogItems} onPatch={onPatch} readOnly={readOnly} toComplete={view?.toComplete === true} />}
+                {!product && (
                 <FieldBox label={t('panel.carcass')} className="col-span-3">
                   <SelectField ariaLabel={t('panel.carcass')} value={cabinet.palId ?? ''} onChange={(v) => onPatch({ palId: v })} disabled={readOnly} testId="panel-carcass">
                     <option value="">{t('panel.projectDefault')}</option>
                     <MaterialOptions items={catalogItems} current={cabinet.palId} catalog={catalog} groups={['SHEET']} />
                   </SelectField>
                 </FieldBox>
+                )}
+                {(!furniture || def.forma === 'pat') && (
                 <FieldBox label={t('panel.front')} className="col-span-3">
                   <SelectField ariaLabel={t('panel.front')} value={cabinet.palFrontId ?? ''} onChange={(v) => onPatch({ palFrontId: v })} disabled={readOnly} testId="panel-front">
                     <option value="">{t('panel.projectDefault')}</option>
                     <MaterialOptions items={catalogItems} current={cabinet.palFrontId} catalog={catalog} groups={['SHEET', 'MDF_FINISHED']} />
                   </SelectField>
                 </FieldBox>
+                )}
                 {MAIN_OPTIONS.filter((k) => (allowed.includes(k) || (k === 'tipSertar' && zoneDrawers)) && (k !== 'tipSertar' || Number(cabinet.sertare ?? 0) > 0 || zoneDrawers)).map((k) => (
                   <div key={k} className="col-span-2">
                     {renderOption(k)}

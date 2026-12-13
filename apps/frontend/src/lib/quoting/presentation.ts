@@ -12,6 +12,8 @@ export interface PresentationLine {
   quantity: number;
   // vanzarea randului (pe bucata × cantitate); null cat timp corpul nu are pret
   sale: number | null;
+  // OR-P: produsul cumparat fara pret in catalog: in loc de „0 lei” clientul vede „preț de completat”
+  toComplete: boolean;
 }
 
 export interface PresentationRoom {
@@ -31,6 +33,8 @@ export interface PresentationModel {
   // blatul, elementele camerei, placile intregi si liniile extra (ca in lista: subtotalurile se aduna la „Produse”)
   other: number | null;
   totals: PresentationTotalRow[] | null;
+  // OR-P: cel putin un produs fara pret: totalurile nu il cuprind (nota sub totaluri)
+  toComplete: boolean;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -46,7 +50,7 @@ export function presentationModel(draft: QuotingDraft, views: Map<string, Worksp
     // cantitate (calculul e in zbor) nu e al randului: „…”, iar subtotalul camerei asteapta
     const quantity = draftQuantity(c);
     const sale = v && v.quantity && v.quantity !== quantity ? null : saleOf(c, v);
-    return { id: c.id, cabinet: c, quantity, sale };
+    return { id: c.id, cabinet: c, quantity, sale, toComplete: v?.toComplete === true };
   };
   const group = (key: string, room: PresentationRoom['room'], items: DraftCabinet[]): PresentationRoom => {
     const lines = items.map(line);
@@ -71,5 +75,5 @@ export function presentationModel(draft: QuotingDraft, views: Map<string, Worksp
         { key: 'final', value: totals.final },
       ] satisfies PresentationTotalRow[]).filter((r) => !['discount', 'installation', 'transport'].includes(r.key) || Math.abs(r.value) >= 0.005)
     : null;
-  return { rooms, other, totals: rows };
+  return { rooms, other, totals: rows, toComplete: rooms.some((g) => g.lines.some((l) => l.toComplete)) };
 }

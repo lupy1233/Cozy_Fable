@@ -8867,7 +8867,17 @@
       "corp_suspendat": "Corp suspendat",
       "dulap": "Dulap",
       "raft": "Raft / Bibliotecă",
-      "corp_sertare": "Corp cu sertare"
+      "corp_sertare": "Corp cu sertare",
+      "mob_pat": "Pat",
+      "mob_masa": "Masă",
+      "mob_banca": "Bancă",
+      "mob_taburet": "Taburet din lemn",
+      "mob_oglinda": "Oglindă",
+      "prod_canapea": "Canapea",
+      "prod_fotoliu": "Fotoliu",
+      "prod_taburet_tapitat": "Taburet tapițat",
+      "prod_lavoar": "Lavoar",
+      "prod_catalog": "Produs din catalog"
     },
     "quickAdd": {
       "seriesLabel": "Serie de lățimi pentru tipul ales",
@@ -8967,7 +8977,8 @@
         "transport": "Transport",
         "vat": "TVA",
         "final": "Total cu TVA"
-      }
+      },
+      "toCompleteNote": "Totalul nu cuprinde prețul produselor cu „preț de completat” (montajul lor, dacă există, e cuprins)."
     },
     "export": "Exportă",
     "access": {
@@ -8984,13 +8995,15 @@
       "PAL": "PAL",
       "MDF": "MDF",
       "GLASS": "Sticlă",
+      "PRODUCT": "Produs",
       "NONE": "Fără front"
     },
     "zones": {
       "base": "Corpuri de jos",
       "wall": "Corpuri de sus",
       "tall": "Coloane",
-      "panel": "Panouri și fronturi"
+      "panel": "Panouri și fronturi",
+      "furniture": "Mobilier"
     },
     "rooms": {
       "bucatarie": "Bucătărie",
@@ -9092,7 +9105,8 @@
       "qtyOf": "Bucăți — {name}",
       "frontOf": "Front — {name}",
       "selectGroupNamed": "Selectează grupa {name}",
-      "moreWarnings": "{n, plural, one {încă # avertizare} few {încă # avertizări} other {încă # de avertizări}} în panou"
+      "moreWarnings": "{n, plural, one {încă # avertizare} few {încă # avertizări} other {încă # de avertizări}} în panou",
+      "product": "Produs"
     },
     "bulk": {
       "selected": "{n, plural, one {# corp selectat} few {# corpuri selectate} other {# de corpuri selectate}}",
@@ -9288,6 +9302,7 @@
       "CATALOG_IMPORT_STALE": "Catalogul s-a schimbat între timp. Încarcă fișierul din nou.",
       "CATALOG_ITEM_NOT_FOUND": "Articolul nu mai există în catalogul firmei.",
       "PLAN_LIMIT_REACHED": "Ai atins limita permisă. Șterge ceva înainte să adaugi.",
+      "QUOTING_PRICE_TO_COMPLETE": "Oferta are produse fără preț. Completați prețul în catalog sau alegeți alt produs, apoi înghețați o versiune nouă.",
       "QUOTING_RULES_INVALID": "Regulile nu au trecut verificarea. Corectează valorile marcate."
     },
     "errors": {
@@ -9342,6 +9357,7 @@
       "freezeUnsaved": "Așteaptă salvarea ciornei înainte de înghețare.",
       "freezeReadOnly": "În doar citire nu se îngheață versiuni noi; documentele se pot genera din versiunile existente.",
       "frozen": "Versiunea {n} a fost înghețată.",
+      "frozenToComplete": "Versiunea are {n, plural, one {un produs} few {# produse} other {# de produse}} fără preț: oferta pentru client nu se poate genera din ea.",
       "noVersions": "Nicio versiune înghețată încă.",
       "version": "Versiunea {n}",
       "versionMeta": "{date} · total {total}",
@@ -9363,7 +9379,8 @@
         "labels_pdf": "Etichetele (PDF)",
         "supplier_needs_csv": "Necesarul pe furnizor (CSV, cantități și coduri)",
         "supplier_needs_priced_csv": "Necesarul pe furnizor, cu prețuri de achiziție (CSV)"
-      }
+      },
+      "toComplete": "{n, plural, one {Un produs are} few {# produse au} other {# de produse au}} prețul de completat ({names}). Versiunea se poate îngheța, dar oferta PDF pentru client se face doar după ce completați prețul și înghețați o versiune nouă."
     },
     "nav": {
       "label": "Paginile Ofertare",
@@ -9394,7 +9411,8 @@
         "WORKTOP": "Blaturi",
         "HARDWARE": "Feronerie",
         "CONSUMABLE": "Consumabile",
-        "SERVICE": "Servicii"
+        "SERVICE": "Servicii",
+        "PRODUCT": "Produse"
       },
       "items": {
         "noCosts": "Prețurile nu se afișează pentru contul tău: firma a ascuns costurile pentru angajați.",
@@ -9719,6 +9737,45 @@
       "optYes": "da",
       "optNo": "nu",
       "invalidDims": "Corectează cotele marcate cu roșu înainte de salvare."
+    },
+    "furniture": {
+      "storage": "Depozitare",
+      "storageValues": {
+        "NONE": "Fără",
+        "LIFT_UP": "Ladă cu mecanism",
+        "DRAWERS": "4 sertare"
+      },
+      "base": "Bază",
+      "baseValues": {
+        "LAMELE": "Lamele",
+        "SOMIERA": "Somieră"
+      },
+      "headboard": "Tăblie",
+      "upholstered": "Tapițat (tapițeria nu intră în preț)",
+      "tableShape": "Forma blatului",
+      "tableShapeValues": {
+        "RECTANGULAR": "Dreptunghiulară",
+        "ROUND": "Rotundă",
+        "EXTENDABLE": "Extensibilă"
+      },
+      "legs": "Picioare",
+      "apron": "Ramă sub blat",
+      "frame": "Ramă",
+      "benchStyle": "Tipul băncii",
+      "benchStyleValues": {
+        "SIMPLE": "Simplă",
+        "WITH_STORAGE": "Cu ladă",
+        "WITH_SHOE_SPACE": "Cu loc de pantofi"
+      },
+      "product": "Produs din catalog",
+      "productAuto": "Primul produs al rolului",
+      "productPick": "Alegeți un produs",
+      "productNone": "Nu aveți produse în catalog. Adăugați-le în Catalog, grupa Produse.",
+      "productMissing": "neales",
+      "install": "Cu montaj",
+      "installHours": "Ore de montaj",
+      "toComplete": "Preț de completat",
+      "toCompleteHint": "Produsul nu are preț în catalog. Oferta nu poate fi trimisă clientului până nu completați prețul."
     }
   },
   "QuotingOnboarding": {

@@ -7,7 +7,9 @@
 
 export type LayoutRole =
   | 'SIDE' | 'TOP' | 'BOTTOM' | 'BACK' | 'SHELF' | 'DIVIDER' | 'DRAWER_BOX'
-  | 'DOOR' | 'DRAWER_FRONT' | 'APPLIANCE_FRONT' | 'END_PANEL' | 'FILLER' | 'PLINTH' | 'WORKTOP';
+  | 'DOOR' | 'DRAWER_FRONT' | 'APPLIANCE_FRONT' | 'END_PANEL' | 'FILLER' | 'PLINTH' | 'WORKTOP'
+  /* OR-P: piesele de desen ale mobilierului (fara pret): picioarele, sticla oglinzii, conturul produsului cumparat */
+  | 'LEG' | 'MIRROR' | 'PRODUCT';
 
 export type Vec3 = [number, number, number];
 
@@ -56,10 +58,13 @@ export interface EngineCabinetResult {
   costuri: { blat: number };
   zone?: EngineZones | null;
   zoneAplicate?: boolean;
+  /* OR-P: piesele de desen (x de la latura stanga, y de la podea, z fata de mijloc; dimensiuni complete) */
+  desen?: { nume: string; role: string; mat: string; x: number; y: number; z: number; w: number; h: number; d: number }[] | null;
 }
 
 import { zoneCount } from './zones';
 
+const SCOATERE_LATERALA = 400;
 const GROSIME_PFL = 4, GROSIME_STICLA = 4, GROSIME_BLAT = 38, ROST = 2, RETRAGERE_PLINTA = 50;
 
 const pozitiv = (v: unknown, implicit: number): number => {
@@ -236,6 +241,11 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
         pune(p, role, dm, [x, y, z]);
         return;
       }
+      /* OR-P: sertarele patului stau pe laterale (z dat) si ies spre lateral */
+      if (p.component === 'DRAWER_FRONT' && a.z !== undefined) {
+        pune(p, 'DRAWER_FRONT', dm, [x, y, a.z], { motion: { key: `drawer-z${zSertar++}`, type: 'SLIDE', travel: [x < 0 ? -SCOATERE_LATERALA : SCOATERE_LATERALA, 0, 0] } });
+        return;
+      }
       if (p.component === 'DRAWER_FRONT') {
         pune(p, 'DRAWER_FRONT', dm, [x, y, D / 2 + t / 2], { motion: { key: `drawer-z${zSertar++}`, type: 'SLIDE', travel: [0, 0, Math.round(D * 0.8)] } });
         return;
@@ -260,7 +270,17 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
     out.push({ role: 'WORKTOP', name: 'Blat', mat: 'blat', materialId: r.blatItem.id, x: 0, y: y0 + H + t / 2, z: D / 2 + 20 - adanc / 2, w: W, h: t, d: adanc, normal: 'Y' });
   }
 
-  return { panels: out, width: W, height: y0 + H, depth: D, approximate: colt, ...(zones ? { zones } : {}) };
+  /* OR-P: piesele de desen ale mobilierului */
+  for (const p of r.desen || []) {
+    if (!(p.w > 0 && p.h > 0 && p.d > 0)) continue;
+    const role: LayoutRole = p.role === 'LEG' || p.role === 'MIRROR' ? p.role : 'PRODUCT';
+    const mic = Math.min(p.w, p.h, p.d);
+    const normal: PanelLayout['normal'] = mic === p.d ? 'Z' : mic === p.h ? 'Y' : 'X';
+    out.push({ role, name: p.nume, mat: (p.mat === 'sticla' ? 'sticla' : 'corp'), materialId: role === 'PRODUCT' ? null : r.matCorp?.id ?? null, x: p.x - W / 2, y: y0 + p.y, z: p.z, w: p.w, h: p.h, d: p.d, normal });
+  }
+  /* produsul cumparat e doar un contur; sertarele patului au cutiile asezate aproximativ */
+  const aproximativ = colt || r.forma === 'produs' || (r.forma === 'pat' && r.panouri.some(p => p.role === 'DRAWER_BOX'));
+  return { panels: out, width: W, height: y0 + H, depth: D, approximate: aproximativ, ...(zones ? { zones } : {}) };
 }
 
 /* suprafata fetei unei piese (fara grosime), mm² */
@@ -270,13 +290,15 @@ export const faceArea = (p: PanelLayout): number => (p.normal === 'X' ? p.h * p.
 const ROL_3D: Partial<Record<LayoutRole, string>> = {
   SIDE: 'SIDE', TOP: 'TOP', BOTTOM: 'BOTTOM', BACK: 'BACK', SHELF: 'SHELF', DIVIDER: 'DIVIDER',
   DRAWER_FRONT: 'DRAWER_FRONT', DOOR: 'DOOR_FRONT', APPLIANCE_FRONT: 'DOOR_FRONT',
-  END_PANEL: 'SIDE', FILLER: 'SIDE', PLINTH: 'PLINTH', WORKTOP: 'DESK_TOP'
+  END_PANEL: 'SIDE', FILLER: 'SIDE', PLINTH: 'PLINTH', WORKTOP: 'DESK_TOP',
+  LEG: 'LEG', MIRROR: 'BACK', PRODUCT: 'FURNITURE'
 };
 
 export interface Panel3dLike {
   role: string; x: number; y: number; z: number; w: number; h: number; d: number;
   motion?: { key: string; type: PanelMotion['type']; travel?: Vec3; pivot?: Vec3; angle?: number };
   materialId?: string | null;
+  surface?: 'MIRROR' | 'FABRIC';
 }
 
 export function toPanel3d(layout: CabinetLayout): Panel3dLike[] {
@@ -288,6 +310,7 @@ export function toPanel3d(layout: CabinetLayout): Panel3dLike[] {
     else if (p.role === 'DOOR' && p.motion?.type === 'SLIDE') role = 'SLIDING_FRONT';
     return {
       role, x: m(p.x), y: m(p.y), z: m(p.z), w: m(p.w), h: m(p.h), d: m(p.d), materialId: p.materialId,
+      ...(p.role === 'MIRROR' ? { surface: 'MIRROR' as const } : p.role === 'PRODUCT' ? { surface: 'FABRIC' as const } : {}),
       ...(p.motion ? { motion: { key: p.motion.key, type: p.motion.type, travel: v3(p.motion.travel), pivot: v3(p.motion.pivot), angle: p.motion.angle } } : {})
     };
   });
