@@ -140,7 +140,7 @@ describe('unknown-role-check-accepts-cant-roles-never-priced (runda 6)', () => {
     }
   });
 
-  it.each(['EDGE_BAND_THIN', 'EDGE_BAND_THICK'])('%s → 400 UNKNOWN_ROLE; allowed fara rolurile de cant', (rol) => {
+  it.each(['EDGE_BAND_THIN', 'EDGE_BAND_THICK', 'PRODUCT_SOFA', 'PRODUCT_WASHBASIN'])('%s → 400 UNKNOWN_ROLE; allowed fara rolurile de cant si de produse (OR-P)', (rol) => {
     let e: unknown;
     try { recipeInputOrBadRequest({ code: 'X.r', appliesTo: 'X', recipeSet: 'v2', lines: [linie('HINGE'), linie(rol)] }); } catch (x) { e = x; }
     expect(e).toBeInstanceOf(BadRequestException);
@@ -149,7 +149,10 @@ describe('unknown-role-check-accepts-cant-roles-never-priced (runda 6)', () => {
     expect(r.details).toMatchObject({ field: 'lines.1.componentRole', reason: 'UNKNOWN_ROLE' });
     expect(r.details.allowed).toContain('HINGE');
     expect(r.details.allowed.filter((a) => CANT.includes(a))).toEqual([]);
-    expect(r.details.allowed).toHaveLength(Object.keys(PLATFORM_ROLES).length - CANT.length);
+    const PRODUSE = Object.keys(PLATFORM_ROLES).filter((k) => PLATFORM_ROLES[k].list === 'produse');
+    expect(PRODUSE).toHaveLength(4);
+    expect(r.details.allowed.filter((a) => PRODUSE.includes(a))).toEqual([]);
+    expect(r.details.allowed).toHaveLength(Object.keys(PLATFORM_ROLES).length - CANT.length - PRODUSE.length);
   });
 
   it('Admin: o linie pe un rol de cant e refuzata inainte de tranzactie', async () => {

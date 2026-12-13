@@ -1611,6 +1611,9 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 9. **Produsul fara produs ales** apare in lista cu numele tipului (de ex. „Produs: Canapea”), nu cu „neales”; „Ce intră” din panou nu arata linia produsului.
 10. **Campurile piesei aratate din ciorna**: o valoare scrisa prin API in afara limitelor (de ex. 12 picioare) apare in panou asa, desi motorul calculeaza cu implicitul.
 11. **Raportul pret / materiale si cota MDF** din totaluri cuprind vanzarea produselor revandute (ca liniile extra); azi le citeste doar estimarea pe metru, care nu are produse.
+12. **DECIZIE NECESARA — pretul de vanzare al unui produs dezvaluie pretul lui de catalog.** Angajatul fara costuri vede (pe ecran si in raspunsurile calculului / versiunii) vanzarea pe rand, care la un produs e pretul de catalog × (1 + adaosul pe materiale), rotunjit. Daca afla o singura data un pret de catalog (de exemplu de la furnizor), afla adaosul si, din el, pretul de catalog al oricarui produs. La corpuri acelasi lucru e mult mai greu (multe articole intr-un rand). Pretul de catalog insusi e ascuns peste tot (catalogul, vederea corpului, necesarul cu preturi). Optiuni: (a) acceptat, ca D-OR-18 (vanzarea pe rand trebuie vazuta ca sa se poata oferta); (b) angajatul fara costuri vede la produse doar subtotalul camerei. Propunere: (a).
+13. **Defalcarea costului unui produs** (pentru cine vede costurile): materiale 0 + feronerie 0 + manopera = mai putin decat totalul; costul produsului nu are rand propriu in panou.
+14. **Gruparea dupa front**: o piesa fara fronturi (masa, banca, patul fara sertare) intra in grupa materialului ei de corp, alaturi de fronturile din acelasi material; patul cu sertare schimba grupa cand vine pretul.
 
 ---
 

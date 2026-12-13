@@ -794,7 +794,7 @@ Data: 2026-12-13. Sursa: D-OR-32 si D-OR-23 (`docs/07`), cu cuvintele PO: „Pai
 - [x] pret lipsa → „preț de completat”; PDF-ul versiunii refuzat pana la o versiune completa
 - [x] preturile corpurilor existente neschimbate (paritatea, aurul, testul cu si fara piese)
 - [x] documentele: debitarea si necesarul includ piesele; produsele apar in necesar
-- [x] prezentarea si PDF-ul: linii normale (produsul fara pret: „preț de completat”, nu 0 lei)
+- [x] prezentarea si PDF-ul: linii normale (produsul fara pret: „preț de completat”, nu 0 lei; pagina HTML a ofertei testata, PDF-ul real neverificat local)
 - [x] RO + EN; suita completa; revizia fara nimic mediu sau grav
 
 **10. DECIZIE NECESARA** (mici, neblocante)

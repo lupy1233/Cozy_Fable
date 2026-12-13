@@ -40,7 +40,8 @@ export function zodOrBadRequest<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw:
 // unknown-role-check-accepts-cant-roles-never-priced (runda 6): rolurile de cant (EDGE_BAND_*) sunt in PLATFORM_ROLES, dar
 // cantul se pune in pret din metri liniari, nu din retete: o linie pe ele nu ar intra niciodata in pret (sau, cu un articol
 // suprascris dintr-o alta lista, ar intra pe lista gresita). Niciuna dintre retetele platformei nu le foloseste.
-const RECIPE_ROLES: readonly string[] = Object.keys(PLATFORM_ROLES).filter((r) => PLATFORM_ROLES[r].list !== 'cant');
+// OR-P: la fel produsele cumparate (PRODUCT_*, lista „produse”): intra in pret ca linie a corpului-produs, nu din retete
+const RECIPE_ROLES: readonly string[] = Object.keys(PLATFORM_ROLES).filter((r) => PLATFORM_ROLES[r].list !== 'cant' && PLATFORM_ROLES[r].list !== 'produse');
 const RECIPE_ROLE_SET: ReadonlySet<string> = new Set(RECIPE_ROLES);
 export function recipeInputOrBadRequest(raw: unknown): RecipeInput {
   const input = zodOrBadRequest(recipeInputSchema, raw, 'recipe');

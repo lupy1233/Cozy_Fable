@@ -46,6 +46,29 @@ function input(over: Partial<OfferDocumentInput> = {}): OfferDocumentInput {
 }
 
 describe('oferta PDF (pagina)', () => {
+  it('OR-P: patul, masa si canapeaua sunt linii obisnuite; frontul doar la patul cu sertare; produsul = numele lui; pretul de catalog al produsului nu apare', () => {
+    const PRET_CATALOG = '1234.5678';
+    const corp = (id: string, tip: string, latime: number, inaltime: number, adancime: number) => ({ id, cameraId: 'r1', tip, latime, inaltime, adancime });
+    const rez = [
+      { corp: corp('pat', 'mob_pat', 1600, 1000, 2000), q: 1, r: { forma: 'pat', costuri: { vanzare: 1643 }, matCorp: { nume: 'PAL alb' }, matFront: { nume: 'MDF vopsit' }, panouri: [{ mat: 'corp' }, { mat: 'front' }], optiuni: {} } },
+      { corp: corp('masa', 'mob_masa', 1800, 750, 900), q: 1, r: { forma: 'masa_libera', costuri: { vanzare: 370 }, matCorp: { nume: 'PAL alb' }, matFront: { nume: 'MDF vopsit' }, panouri: [{ mat: 'corp' }], optiuni: {} } },
+      { corp: corp('canapea', 'prod_canapea', 2200, 850, 950), q: 1, r: { forma: 'produs', costuri: { vanzare: 1800, produse: Number(PRET_CATALOG), total: Number(PRET_CATALOG) }, matCorp: { nume: 'Canapea de probă', fel: 'produs' }, matFront: { nume: 'Canapea de probă', fel: 'produs' }, panouri: [], liniiProduse: [{ id: 'p1', nume: 'Canapea de probă', pret: Number(PRET_CATALOG), cant: 1 }], produs: { id: 'p1', deCompletat: false }, optiuni: {} } },
+    ];
+    const base = input();
+    const html = offerHtml(input({
+      draft: { camere: base.draft.camere, corpuri: rez.map((x) => x.corp), extra: [] },
+      result: { ...base.result, rezultate: rez, extraLinii: [], camereCalc: {}, produse: 3813, net: 3813, tva: 800.73, final: 4613.73 },
+    }));
+    const row = (name: string) => html.split('<tr>').find((t) => t.includes(`<b>${name}</b>`)) ?? '';
+    expect(row('Pat')).toContain('MDF vopsit · corp: PAL alb');
+    expect(row('Masă')).toContain('<td>PAL alb</td>');
+    expect(row('Masă')).not.toContain('MDF');
+    expect(row('Canapea')).toContain('<td>Canapea de probă</td>');
+    expect(row('Canapea')).toContain('2200 × 850 × 950 mm');
+    for (const c of [PRET_CATALOG, '1234.57', '1.234,57', '1234,57']) expect([c, html.includes(c)]).toEqual([c, false]);
+    expect(html).toContain('data-total="4613.73"');
+  });
+
   it('totalul de plata e exact rezultatul inghetat; liniile si subtotalurile din preturile de vanzare', () => {
     const html = offerHtml(input());
     expect(html).toContain('data-total="3605.80"');
