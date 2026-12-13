@@ -27,4 +27,5 @@ export * from './dashboard.schemas';
 export * from './contact-detection';
 export * from './plan-features';
 export * from './quoting.schemas';
+export * from './quoting-import';
 export * from './company-permissions';

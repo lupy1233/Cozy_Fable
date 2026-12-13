@@ -8824,6 +8824,82 @@
     "invalid": "This date doesn't exist (for example, 31 February). Choose another day."
   },
   "Quoting": {
+      "import": {
+        "button": "Add the client's pieces to the offer",
+        "readOnly": "The subscription has expired: projects are read-only.",
+        "title": "The client's pieces in the offer",
+        "description": "Tick the pieces you add. The price is calculated now from the company catalogue; you can change materials and hardware later in the project.",
+        "doneDescription": "The pieces are in this request's quoting project.",
+        "listLabel": "Pieces in the request",
+        "looseRoom": "Pieces from the request",
+        "empty": "The client did not configure any 3D pieces in this request. Add cabinets by hand in the project.",
+        "loadError": "The list of pieces could not be priced",
+        "changedTitle": "The client changed the request in the meantime",
+        "changedBody": "The list below is the new one. Check the ticked pieces and press \"Add\" again.",
+        "total": "Ticked pieces total:",
+        "totalUnpriced": "(without the products to choose)",
+        "cancel": "Cancel",
+        "add": "{count, plural, =0 {Add} one {Add # piece} other {Add # pieces}}",
+        "undo": "Undo the import",
+        "undone": "The import was undone: the pieces were removed from the project.",
+        "openProject": "Open the project",
+        "doneTitle": "Done",
+        "doneBody": "New pieces: {added} · updated: {updated} · {cabinets, plural, one {one cabinet} other {# cabinets}} written to the project.",
+        "doneNothing": "The ticked pieces were already in the offer, unchanged. Nothing new to add.",
+        "zonesSummary": "{columns, plural, one {one column} other {# columns}}, {drawers, plural, =0 {no drawers} one {one drawer} other {# drawers}}, {doors, plural, =0 {no doors} one {one door} other {# doors}}",
+        "toComplete": "price to complete",
+        "check": "To check",
+        "choose": "Choose",
+        "flags": {
+          "decor": "the decor",
+          "firmMaterial": "the material (company's recommendation)",
+          "front": "the front material",
+          "plinth": "the plinth",
+          "handle": "the handles",
+          "pistons": "the pistons",
+          "product": "the product",
+          "composite": "the split piece",
+          "appliance": "the appliance",
+          "kitchenPlan": "the kitchen plan",
+          "zonesDontFit": "the compartments"
+        },
+        "flagHints": {
+          "decor": "The client chose the category; the decor used is the company's default.",
+          "firmMaterial": "The client left the material to the company; the default material is used.",
+          "front": "The company catalogue has no default front in the client's category.",
+          "plinth": "The plinth is the company's; the cabinet height was adjusted so the piece keeps the requested height.",
+          "handle": "The client asked for handles; the model is the company's default.",
+          "pistons": "Lift-up doors need pistons; check the item.",
+          "product": "The piece is bought (sofa, armchair, washbasin…): choose the product from the catalogue.",
+          "composite": "The piece was split into several cabinets; check the split.",
+          "appliance": "The appliance is not in the price; check the niche.",
+          "kitchenPlan": "The wall position comes from the client's plan; check the measurements.",
+          "zonesDontFit": "The firm's plinth makes the cabinet shorter and the compartments no longer fit: the interior and fronts are not priced. Raise the height, change the zones or the plinth."
+        },
+        "problems": {
+          "TOO_COMPLEX": "The piece has too many compartments for one cabinet. Add it by hand in the project.",
+          "INVALID": "The piece data cannot be read. Add it by hand in the project."
+        },
+        "status": {
+          "NEW": "New",
+          "ADDED": "In the offer",
+          "CHANGED": "Changed in the request",
+          "REMOVED_BY_FIRM": "Removed from the offer",
+          "UNDONE": "Import undone",
+          "BLOCKED": "Cannot be added"
+        },
+        "workspace": {
+          "fromRequest": "From the request",
+          "changed": "Changed in the request",
+          "changedHint": "The client changed the piece after the import. Open the request and add it again to update the cabinet.",
+          "reviewed": "Checked",
+          "reviewedHint": "Removes the \"to check\" marks from this cabinet.",
+          "undoBatch": "Undo the import",
+          "undoBatchHint": "Removes from the project the cabinets added by the last import from the request.",
+          "undoWaitSave": "Saving your edits; the import can be undone after saving.",
+          "undone": "The import was undone."
+        }
+      },
     "cabinetTypes": {
       "buc_baza": "Base unit with doors",
       "buc_sertare": "Base unit with drawers",
@@ -9284,6 +9360,8 @@
     "exportFailed": "Export failed: {reason}",
     "exportFileFallback": "project",
     "apiErrors": {
+      "QUOTING_REQUEST_NOT_CLAIMED": "Your company no longer holds this request, so its pieces cannot be added.",
+      "QUOTING_IMPORT_SOURCE_CHANGED": "The client changed the request in the meantime. The list was updated.",
       "QUOTING_DRAFT_CONFLICT": "Someone else saved the project in the meantime. Reload the project.",
       "QUOTING_PROJECT_NOT_FOUND": "The project does not exist or does not belong to your company.",
       "SUBSCRIPTION_INACTIVE": "Your subscription has expired: projects are read-only until you renew.",

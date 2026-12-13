@@ -405,7 +405,10 @@ export { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS };
 export function duplicateCabinet(draft: QuotingDraft, id: string): { draft: QuotingDraft; id: string | null } {
   const i = draft.corpuri.findIndex((c) => c.id === id);
   if (i < 0 || draft.corpuri.length >= MAX_DRAFT_CABINETS) return { draft, id: null };
-  const copy = { ...(JSON.parse(JSON.stringify(draft.corpuri[i])) as DraftCabinet), id: newId() };
+  // OR-5a: copia e a firmei, nu o piesa din cerere: fara sursa (altfel importul urmator ar crede ca piesa e deja in oferta,
+  // iar anularea importului ar sterge si copia)
+  const { sursa: _s, ...rest } = JSON.parse(JSON.stringify(draft.corpuri[i])) as DraftCabinet & { sursa?: unknown };
+  const copy = { ...(rest as DraftCabinet), id: newId() };
   const corpuri = [...draft.corpuri.slice(0, i + 1), copy, ...draft.corpuri.slice(i + 1)];
   return { draft: { ...draft, corpuri }, id: copy.id };
 }

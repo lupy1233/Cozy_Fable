@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-5a: piesele 3D ale clientului in oferta, in doi pasi; pregatit pentru bucatarii — 2026-12-13
+- **Obiectiv**: D-OR-19 / D-OR-24 / D-OR-31 / D-OR-32 / D-OR-33 — firma pune piesele desenate de client in configuratorul 3D direct in proiectul ei de ofertare, cu pretul din catalogul ei; sectiunea OR-5a din `docs/20` rescrisa pe deciziile din 12.12.
+- **Pe scurt, pentru un om netehnic**:
+  - Pe fisa unei cereri preluate (filele Oferta si Proiect) apare butonul „Adaugă în ofertă piesele clientului”.
+  - Pasul 1: lista pieselor, fiecare cu corpul propus, dimensiunile, pretul calculat acum din catalogul firmei si semnele „De verificat” (manere, soclu, decor) sau „Alege” (front, produs). Firma bifeaza.
+  - Pasul 2: „Adaugă” pune piesele in proiectul preluarii (creat la primul import). Dulapul cu coloane diferite devine un singur corp cu zone; patul, masa, banca devin piesele din OR-P; canapeaua, fotoliul, taburetul tapitat si lavoarul devin produse „de completat”.
+  - Al doilea import nu dubleaza nimic. Daca clientul schimba o piesa dupa import, randul corpului primeste „S-a schimbat în cerere”, iar „Adaugă” o actualizeaza pastrand materialele, produsul, montajul si numele alese de firma.
+  - Importul se poate anula (din dialog sau din spatiul de lucru); un corp actualizat de un import mai nou ramane.
+  - Firma fara ofertare (Silver) vede butonul inactiv, cu „Disponibil cu Gold”.
+  - Formatul unei bucatarii desenate in 3D (pereti, corpuri jos / sus / coloane, colt, electrocasnice) e pregatit si testat; constructorul vine in sprintul bucatariilor 3D.
+  - Textele in romana si engleza.
+- **Decizii**: niciuna noua in `docs/07`. Presupuneri (in `docs/20` OR-5a): orice membru cu `QUOTING_USE` care vede fisa poate importa; previzualizarea consuma acelasi contor ca `/calculate`; locurile `ACTIVE` si `OFFER_SENT`.
+- **Module / tabele**:
+  - migratia `20261213140000_ofertare_or5a_import_sources`: tabelul `quoting_import_sources` (cu `previous_state` pentru anulari), enumul `quoting_import_source_status`, indexul unic partial `quoting_projects_one_live_per_claim_slot`;
+  - `packages/shared`: `quoting-import.ts` (maparea `planForRoom`, amprentele, `kitchen3dSchema`, DTO-urile), `sursa` optional pe corp, codul `QUOTING_IMPORT_SOURCE_CHANGED`;
+  - backend: `QuotingImportService` + `QuotingImportController` (4 rute: `import-preview`, `import`, `undo`, `request-sources`), `validateDraft` in serviciul proiectelor;
+  - frontend: `import-from-request.tsx` (butonul + dialogul), `use-quoting-import.ts`, `import-marks.tsx` (semnele pe rand, blocul din panou, anularea din spatiul de lucru), duplicarea nu copiaza `sursa`, textele RO + EN.
+- **Preturile motorului**: neschimbate (niciun fisier din `packages/pricing` atins; paritatea si aurul trec).
+- **Teste**: shared 1091 (nou `quoting-import.test.ts`, 63, cu snapshot), pricing 255, backend unit 2318 (noi: `quoting-import.engine.spec.ts` 139 — fiecare piesa × configuratia implicita / initiala × soclul 0 / 60 / 100 / 150 mm prin motor; `quoting-import.routes.spec.ts` 5), backend integrare 247 pe o baza de test, rulata din nou dupa reparatiile reviziei (nou `quoting-import.integration.spec.ts`, 16: doi pasi cu acelasi pret, al doilea import, CHANGED + 409, anularea pe loturi si anularea actualizarilor, concurenta, idempotenta, partile sterse de firma, mascarea, zonele care nu incap, Silver 403, locul altei firme / retras, bucataria), `migrate deploy` + `migrate diff` fara diferente; frontend 2262 (noi: `import-from-request.test.tsx` 8, `import-marks.test.tsx` 3, un test in `workspace-model.test.ts`); `tsc` curat in pricing / backend / frontend; ESLint `--max-warnings 0` curat pe fisierele schimbate.
+- **Browser** (Chrome headless pe GTX 1070, 1366×650): dulap cu 3 coloane diferite + pat + masa in doi pasi, proiectul cu semnele, panoul dulapului, EN; angajatul fara costuri vede aceleasi preturi de vanzare, fara chei de cost in raspuns; firma Silver: butonul inactiv cu „Disponibil cu Gold”.
+- **Revizia** (Workflow, 4 zone + un sceptic pe fiecare constatare; apoi o revizie restransa pe reparatii): 23 de constatari, 21 confirmate.
+  - **Medii reparate (8 + 1 din revizia restransa), fiecare cu test**: amprenta bucatariei nu prindea materialul fronturilor; fronturile de sus luau materialul de jos; zonele care nu mai incap dupa soclul firmei treceau fara semn (acum „Alege: zonele”, din calculul motorului); anularea unei actualizari stergea piesa (acum o reface, cu alegerile firmei de atunci, pe o stiva de 5 niveluri — coloana `previous_state`); actualizarea readucea partile sterse de firma; titlul cererii si numele scenelor intrau nemascate in proiect; „Anulează importul” din spatiul de lucru putea tinti alt lot; dupa 409 dialogul putea trimite piese nebifabile; (revizia restransa) doua actualizari + doua anulari pierdeau prima stare.
+  - **Mici reparate**: validarea coltului bucatariei; importul intr-un proiect sters intre timp (409); Silver cu proiecte vechi vedea „abonament expirat” in loc de „Disponibil cu Gold”; testul angajatului fara costuri rula cu setarea pornita; testul de idempotenta nu dovedea reluarea; `costKeys` pe raspunsurile import / undo / request-sources; lista din pasul 1 nu se mai recere dupa import; numarul de corpuri scrise; anularea nu reface o piesa stearsa intre timp de firma; ordinea loturilor dupa o anulare.
+  - **Ramase mici (10)**: in `docs/19` „Probleme cunoscute dupa OR-5a”.
+- **Gasit in browser**: linkul „Deschide proiectul” ducea la o ruta inexistenta (`/quoting/projects/:id`) — reparat inainte de revizie.
+- **Checklist de acceptare**:
+  - [x] dulap cu coloane diferite + pat + masa intra in oferta in doi pasi, cu pretul motorului;
+  - [x] al doilea import nu dubleaza; schimbarea clientului pune semnul; importul se anuleaza;
+  - [x] firma Silver vede butonul inactiv, cu „Disponibil cu Gold”;
+  - [x] schema bucatariei 3D in `packages/shared`, testata, documentata in `docs/19` §6.6;
+  - [x] teste de aur pentru mapare (shared + motor);
+  - [x] suita completa trece; revizia fara probleme medii sau grave ramase.
+
 ## Ofertare Rapida v3 — Sprint OR-P: piesele fara corp (pat, masa, banca, taburet, oglinda) si produsele cumparate (canapea, fotoliu, lavoar) — 2026-12-13
 - **Obiectiv**: D-OR-32 / D-OR-23 — o firma oferteaza un pat, o masa sau o canapea la fel de usor ca un corp; sectiunea noua OR-P din `docs/20`.
 - **Pe scurt, pentru un om netehnic**:

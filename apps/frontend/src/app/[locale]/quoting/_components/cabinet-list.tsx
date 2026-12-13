@@ -34,6 +34,7 @@ import { FRONT_EDGE, MaterialTag } from './material-tag';
 import { DRAWING_WAIT_MS, OPTION_VALUES, typeGroupLabel, typeGroups, useDelayedFlag } from './side-panel';
 import { SeriesInput, TemplatesMenu } from './quick-add';
 import { useCabinetTypeName } from './type-names';
+import { RowImportMarks } from './import-marks';
 
 // OR-4 — lista corpurilor (docs/20 OR-4, livrabilul 1): grupe (Jos / Sus / Coloane / Panouri sau pe front, cu subtotal),
 // eticheta de material colorata (si marginea randului pe categoria frontului), materialul carcasei, feroneria principala,
@@ -85,6 +86,7 @@ export function CabinetList({
   productsTotal,
   pricingCurrent,
   notices,
+  changedIds,
 }: {
   productsTotal: number | null;
   // rezultatul de pret e al ciornei afisate (altfel randul de final ar amesteca doua stari: closing-row-mixes-snapshots)
@@ -107,6 +109,8 @@ export function CabinetList({
   // alte actiuni de adaugare (estimarea pe metru), puse de spatiul de lucru langa sabloane
   quickActions?: ReactNode;
   notices?: ReactNode;
+  // OR-5a: corpurile a caror piesa s-a schimbat in cerere dupa import
+  changedIds?: ReadonlySet<string>;
 }) {
   const t = useTranslations('Quoting');
   const tz = useTranslations('Quoting.cabinetZones');
@@ -337,6 +341,7 @@ export function CabinetList({
                       </button>
                       {front.kind !== 'NONE' && <MaterialTag kind={front.kind} color={front.colorHex} />}
                       {/* OR-P: produsul fara pret — oferta nu se trimite clientului pana la completare */}
+                      <RowImportMarks cabinet={c} changed={!!changedIds?.has(id)} />
                       {v?.toComplete && (
                         <span className="shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-amber" title={t('furniture.toCompleteHint')} data-testid="row-to-complete">
                           {t('furniture.toComplete')}

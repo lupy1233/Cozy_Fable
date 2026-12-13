@@ -36,6 +36,7 @@ import { MaterialOptions, useCatalogName } from './material-options';
 import { MaterialTag } from './material-tag';
 import { useCabinetTypeName, useRoomName } from './type-names';
 import { ZoneCanvas, ZoneControls } from './zone-editor';
+import { PanelImportBlock } from './import-marks';
 
 // OR-4 — panoul lateral al corpului deschis (docs/20 OR-4, livrabilul 2): desenul frontului, campurile in ordinea de
 // lucru, filele „Pozitie” si „Avansat”. Pretul, orele, avertizarile si „ce intra” stau FIXE sub zona care se deruleaza
@@ -120,6 +121,7 @@ export function SidePanel({
   onRemove,
   onClose,
   compact = true,
+  importChanged = false,
 }: {
   cabinet: DraftCabinet | undefined;
   // corpul asa cum era in ciorna calculata (pentru desenul cat asteapta pretul); lipsa = ciorna salvata / necunoscut
@@ -155,6 +157,8 @@ export function SidePanel({
   onClose?: () => void;
   // campurile compacte (28 px) doar pe PC, unde panoul trebuie sa incapa la 1366 × 650; pe telefon campurile sunt mari
   compact?: boolean;
+  // OR-5a: piesa din cerere s-a schimbat dupa import
+  importChanged?: boolean;
 }) {
   const t = useTranslations('Quoting');
   const f = useQuotingFormat();
@@ -489,6 +493,8 @@ export function SidePanel({
               <span className="text-meta text-muted-foreground">—</span>
             )}
           </div>
+          {/* OR-5a: corpul venit din cerere — ce e de verificat, „Am verificat”, schimbarea din cerere */}
+          {cabinet && <PanelImportBlock cabinet={cabinet} changed={importChanged} readOnly={readOnly} onPatch={onPatch} />}
           {warnings.length ? (
             // numarul mereu la vedere; prima avertizare intreaga (cele care schimba pretul primele); restul dupa „+N”
             <div

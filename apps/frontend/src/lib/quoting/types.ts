@@ -29,6 +29,9 @@ export interface QuotingProjectSummary {
   legacyTotal: number | null;
   recipeSet: string;
   draftRevision: number;
+  // OR-5a: proiectul preluarii (importul pieselor din cerere); null pentru proiectele firmei
+  claimSlotId?: string | null;
+  requestId?: string | null;
   createdAt: string;
   updatedAt: string;
 }

@@ -397,6 +397,23 @@ Implicitele unui proiect nou (OR-4 2c): la crearea proiectului, serverul scrie i
 Note:
 - `source_request_version` vine din `request_versions.version` si arata daca cererea s-a schimbat dupa import.
 - Pentru proiectele legate de o cerere, datele de contact ale clientului **nu se copiaza** (§6.3).
+- OR-5a: cel mult un proiect viu pe loc de preluare — index unic partial `quoting_projects_one_live_per_claim_slot` pe `claim_slot_id` unde `claim_slot_id IS NOT NULL AND deleted_at IS NULL` (doar in SQL; Prisma nu stie indexuri partiale). Primul import creeaza proiectul preluarii; urmatoarele il gasesc.
+
+### 3.8.1 `quoting_import_sources`: piesele din cerere intrate in proiect (OR-5a)
+| coloana | tip | note |
+|---|---|---|
+| id | uuid | |
+| project_id | uuid | FK spre `quoting_projects`, ON DELETE CASCADE |
+| source_key | text | `room:<RequestRoom.id>` (id-ul camerei cererii ramane la editarea cererii); unic pe `(project_id, source_key)` |
+| request_version | int null | versiunea cererii la ultimul import al piesei |
+| fingerprint | text | amprenta datelor piesei (16 hex, FNV-1a peste `roomType` + `config3d` / `kitchen3d` / material / numar / `liftUpDoors` / materialul fronturilor bucatariei — `frontMaterialBase`, `frontMaterialWall`, `separateFrontMaterials` —, fara text liber) |
+| batch_id | uuid | lotul ultimului import al piesei (anularea scoate lotul); index `(project_id, batch_id)` |
+| status | `quoting_import_source_status` | `ADDED` / `REMOVED` (import anulat) |
+| cabinet_ids | text[] | id-urile corpurilor scrise de ultimul import (si ale partilor sterse de firma, ca o actualizare sa nu le readuca) |
+| previous_state | jsonb null | starea piesei inainte de ultima actualizare (corpurile cu alegerile firmei, lotul, amprenta, versiunea, momentul importului), ca stiva de cel mult 5 niveluri; anularea lotului reface nivelul de sus; nu iese niciodata din server |
+| created_at, updated_at | timestamptz | |
+
+Corpurile importate poarta in ciorna `sursa` `{cheie, lot, parte, semne?, pozitie?, culoare?}` (schema `importSourceSchema` din shared). Fara date personale: doar id-ul camerei cererii si semnele. Duplicarea unui corp nu copiaza `sursa`; seria si sabloanele nu o au.
 
 ### 3.9 `quoting_project_versions`: versiunile inghetate (nu se modifica)
 | coloana | tip | note |
@@ -529,7 +546,10 @@ Toate rutele `/quoting/*` au:
 | GET `/quoting/onboarding` | starea asistentului de pornire (OR-4 2d), dedusa din date (fara tabel nou): numele firmei, antetul propus (adresa din profilul firmei, e-mailul de facturare sau al membrului), antetul salvat, logo-ul (`NONE` / `PENDING` / `SAFE` / `BLOCKED` + adresa), catalogul (articole in catalogul comun, bifate, proprii, implicite pe rol), procentele puse (orice adaos > 0), tariful pus (`labourRateValue` ≥ 0), numarul de proiecte si ultimul proiect | READ; `QUOTING_CATALOG_MANAGE`; limita citirii proiectului |
 | POST `/quoting/onboarding/common-catalog` | „Folosește catalogul comun”: bifeaza toate articolele active din catalogul comun care lipsesc din selectiile firmei si pune, pe fiecare rol fara implicit, primul articol bifat al rolului (dupa nume) | WRITE; `QUOTING_CATALOG_MANAGE`; `@Audit('QUOTING_COMMON_CATALOG_ADOPTED')`; selectiile si implicitele existente nu se ating (nici pretul firmei, nici bifa oprita); blocare pe firma (doua apasari simultane = un singur rezultat); raspuns `{selected, roleDefaults, commonAvailable}` |
 | POST `/quoting/logo`, POST `/quoting/logo/:attachmentId/confirm`, DELETE `/quoting/logo` | logo-ul firmei (OR-4 2d): adresa presemnata pentru incarcare (PNG / JPEG / WebP, cel mult 2 MB, verificat dupa continut la scanare), confirmarea, stergerea | WRITE; `QUOTING_CATALOG_MANAGE`; atasament `QUOTING_LOGO` pe firma; cel mult 3 incarcari in curs (cele mai vechi de o ora nu se mai numara); activ e cel mai nou logo SAFE, iar cele vechi se sterg (randul si fisierul) la urmatoarea incarcare; scanul blocheaza un logo care, re-encodat, trece de 2 MB; `@Audit('QUOTING_LOGO_UPDATED' / 'QUOTING_LOGO_REMOVED')` |
-| POST `/quoting/projects/from-request` | import din cerere `{claimSlotId}` | §6; `Idempotency-Key` |
+| POST `/quoting/claims/:claimSlotId/import-preview` | OR-5a pasul 1: piesele 3D ale cererii, fiecare cu corpurile propuse, semnele, starea (`NEW` / `ADDED` / `CHANGED` / `REMOVED_BY_FIRM` / `UNDONE` / `BLOCKED`), amprenta si pretul de vanzare (`salesOfferView` peste o ciorna de proba cu materialele proiectului) | WRITE (ruleaza motorul: dupa expirare se refuza); `QUOTING_USE`; acelasi contor pe membru ca `/calculate`; nu scrie nimic; nicio cheie de cost (D-OR-26) |
+| POST `/quoting/claims/:claimSlotId/import` `{keys, fingerprints}` | OR-5a pasul 2: piesele bifate intra in proiectul preluarii (creat la primul import); o piesa deja adaugata si neschimbata se sare; una schimbata se actualizeaza pe aceleasi id-uri, cu alegerile firmei (`palId`, `palFrontId`, `blatId`, `produsId`, `montaj`, `oreMontaj`, `nume`) pastrate | WRITE; `QUOTING_USE`; `Idempotency-Key` (in tranzactie); `@Audit('QUOTING_REQUEST_IMPORTED')`; blocare pe locul de preluare (doua importuri simultane = un proiect); 409 `QUOTING_IMPORT_SOURCE_CHANGED` cand o amprenta trimisa nu mai e a cererii; 403 `QUOTING_REQUEST_NOT_CLAIMED` fara loc `ACTIVE` / `OFFER_SENT` al firmei sau pe o preluare limitata (`REDACTED` / `TOMBSTONE`); 400 pe piesele `BLOCKED` |
+| POST `/quoting/projects/:id/import/:batchId/undo` | anularea unui import: pleaca doar corpurile care poarta inca lotul (un corp actualizat de un import mai nou ramane) si camerele `cerere-*` ramase goale; o piesa pe care lotul a actualizat-o revine la corpurile de dinainte (`previous_state`), cu alegerile firmei de atunci, iar randul sursei la lotul si amprenta vechi | WRITE; `QUOTING_USE`; `@Audit('QUOTING_IMPORT_UNDONE')`; limita salvarii ciornei |
+| GET `/quoting/projects/:id/request-sources` | starea pieselor importate fata de cererea de azi (`ADDED` / `CHANGED` / `REMOVED_BY_FIRM` / `UNDONE` / `GONE`) si loturile cu corpuri in proiect, in ordinea ultimei scrieri (ultimul = cel anulat din spatiul de lucru); doar stari si id-uri | READ; `QUOTING_USE`; limita citirii proiectului |
 | GET `/quoting/projects/:id/send-options` | ce cale de trimitere e posibila: create / revise / reoffer / extra / niciuna | §7 |
 | POST `/quoting/projects/:id/versions/:versionId/send` | trimite ca oferta | `Idempotency-Key`; §7 |
 | GET `/quoting/catalog` | catalogul rezolvat al firmei | fara preturi de cost pentru cine nu are `QUOTING_COSTS_VIEW` |
@@ -701,6 +721,7 @@ Portat din codul aplicatiei vechi (`rapid.js`, `app.js`), pe ciorna v3. Fiecare 
   - oferta se poate trimite oricum doar dupa preluare;
   - citirile AI din import costa.
 - **Importul ramane doar dupa preluare.** D-OR-11 e inchisa de D-OR-21 (PO, 2026-12-12): inainte de preluare firma vede doar volumul estimat, fara lei (OR-8a); dupa preluare, si intervalul in lei calculat cu preturile ei.
+- **OR-5a (livrat):** locul firmei trebuie sa fie `ACTIVE` sau `OFFER_SENT` (oferta trimisa se poate revizui), iar fisa de lucru sa vada cererea intreaga (`visibility = FULL`). Cererea se citeste doar prin `QuotesService.getClaimContext` (aceeasi mascare si aceleasi reguli ale membrului ca fisa). Butonul „Adaugă în ofertă piesele clientului” e pe fisa, in filele Ofertă si Proiect; firma fara `QUOTING_TOOL` il vede inactiv, cu „Disponibil cu {plan}” (D-OR-24), iar abonamentul expirat il face inactiv, cu motivul.
 
 ### 6.2 Ce se copiaza
 | din cerere | in proiect |
@@ -709,7 +730,8 @@ Portat din codul aplicatiei vechi (`rapid.js`, `app.js`), pe ciorna v3. Fiecare 
 | `lengthM` / `widthM` / `heightM` | mm, intregi (× 1000, rotunjit) |
 | `answers` bucatarie | laturile A / B / C si inaltimea → lungimile peretilor; `frontMaterialBase` / `Wall` / `Island` → **categoria** frontului pe zona (PAL; MDF, MDF_INFOLIAT, MDF_VOPSIT, MDF_FURNIR → MDF, cu indiciul de finisaj; LEMN_MASIV, ALTUL → „nu e in catalog — alege”); chiuveta, frigiderul, electrocasnicele → propuneri de corpuri (OR-5) |
 | `RequestRoomItem` | note pe camera; `systems[]` (PUSH, MANER, GOLA, AVENTOS, GLISANTE, BUTON_PRESIUNE) → indicii pentru deschidere si maner |
-| `answers.config3d` (PIECE_*) | intrare pentru propunere (coloane, zone, dimensiuni), nu corpuri direct. **Schimbat de PO pe 2026-12-12 (D-OR-19, D-OR-22, D-OR-31…D-OR-33):** piesele 3D intra in oferta in doi pasi (OR-5a); dulapul cu coloane diferite devine un corp cu zone (OR-Z); piesele fara corp devin tipuri in ofertare (OR-P). Tabelul se rescrie in OR-5a. |
+| `answers.config3d` (PIECE_*) | corpuri, in doi pasi (OR-5a, D-OR-19 / D-OR-31 / D-OR-32): tabelul din §6.5 |
+| `answers.kitchen3d` (KITCHEN) | corpuri de bucatarie cu pozitia pe perete (D-OR-33): formatul din §6.6. Fara `kitchen3d`, bucataria ramane la importul AI (OR-5) |
 | atasamentele `REQUEST` | **referinte** (id), afisate prin adrese presemnate; nu se copiaza fisierele |
 | `RequestStudioScene.data` | peretii si golurile camerei, pentru 3D (OR-7) |
 | `request_versions.version` | `quoting_projects.source_request_version` |
@@ -723,6 +745,46 @@ Decorul exact nu vine niciodata din cerere: clientul alege o categorie, firma al
 ### 6.4 Cand cererea se schimba dupa import
 - Proiectul arata „cererea s-a schimbat (v N → v M)”.
 - Firma poate reimporta camerele afectate; nimic nu se rescrie singur.
+- OR-5a: fiecare piesa are amprenta ei (`quoting_import_sources.fingerprint`). O piesa schimbata de client dupa import primeste semnul „S-a schimbat în cerere” pe randul corpului si in panou (`GET request-sources`), iar in pasul 1 starea `CHANGED`, bifata din oficiu; „Adaugă” o actualizeaza pe aceleasi id-uri, cu alegerile firmei pastrate; o parte a piesei stearsa de firma (de ex. oglinda holului) nu revine. Al doilea import al unei piese neschimbate nu scrie nimic. In proiect titlul cererii si numele scenelor intra mascate (`maskFreeText` / `maskSceneName`), fiindca proiectul il vede toata firma.
+
+### 6.5 Piesele 3D (`config3d`) → corpurile ciornei (OR-5a)
+Maparea e in `packages/shared/src/quoting-import.ts` (`planForRoom`): pura, determinista, fara AI. Serverul o ruleaza pe cererea citita de el; browserul nu trimite niciodata corpuri. Testele de aur: `quoting-import.test.ts` (shared, cu snapshot) si `quoting-import.engine.spec.ts` (backend: fiecare tip × configuratia implicita / initiala × soclul firmei 0 / 60 / 100 / 150 mm prin motor, fara nimic ignorat si cu zonele aplicate).
+
+| piesa (PIECE_*) | corpul (tipul motorului) | cum |
+|---|---|---|
+| WARDROBE | `dor_dulap` (`dor_dulap_glisant` la `doorMode = SLIDING`) | un corp cu zone, coloana cu coloana, zona cu zona (sus → jos): OPEN / DOOR / DRAWERS si umplerea SHELVES / HANGING, cu numarul; inaltimile si latimile blocate in configurator raman blocate; la glisante usile vin din tip (DOOR → OPEN in zone); peste 0,65 m o coloana cu usa are doua foi |
+| BOOKCASE / TV_UNIT / SHOE_CABINET / DRESSER / SIDEBOARD / WALL_CABINET | `liv_biblioteca` / `liv_comoda_tv` / `hol_pantofar` / `dor_comoda` / `corp_baza` / `corp_suspendat` | la fel, un corp cu zone |
+| NIGHTSTAND | `dor_noptiera` cu zone | cantitate 2 daca clientul a cerut doua |
+| DESK | `bir_birou` (forma masa) + `bir_corp_sertare` cu zone pe fiecare casetiera (420 mm) | semnul `composite` |
+| BATHROOM_VANITY | `bai_masca` (pe picioare / plinta) sau `bai_masca_suspendata` + `prod_lavoar` (cantitate = numarul de lavoare) | usile si sertarele = unitati × 2; semnul `product` pe lavoar |
+| ENTRYWAY | `hol_pantofar` (450 mm) + `hol_cuier` (agatatorile in `polite`, ca motorul) + `mob_oglinda` daca are oglinda | semnul `composite` |
+| BED / TABLE / BENCH | `mob_pat` / `mob_masa` / `mob_banca` (OR-P, `piesa`) | patul: amprenta saltelei, depozitarea, tablia, baza cu lamele, tapitat; masa: forma, inaltimea, rama, 4 picioare |
+| SOFA / ARMCHAIR / OTTOMAN | `prod_canapea` / `prod_fotoliu` / `prod_taburet_tapitat` (produs cumparat) | fara produs ales: semnul `product` („Alege”), pret „de completat” |
+
+Ce nu alege clientul vine din implicitele firmei, cu semn:
+- **soclul**: carcasa = inaltimea clientului − soclul firmei (`plinthHeightMm`; la bucatarie `plinthHeightKitchenMm`), ca piesa sa ramana la inaltimea ceruta; semnul `plinth` cand soclul firmei difera de baza din configurator (plinta 60 mm, picioare 120 mm). Daca toate zonele unei coloane au inaltimea blocata, cea mai inalta se deblocheaza (soclul trebuie sa incapa); daca toate coloanele au latimea blocata, ultima se deblocheaza;
+- **materialul**: PAL → grupa `SHEET`, MDF* → `MDF_FINISHED`; grupa egala cu frontul implicit al firmei → semnul `decor` (de verificat), alta grupa → `front` (alege); „recomandarea firmei” → `firmMaterial`. Decorul exact nu vine niciodata din cerere;
+- **manerele** (`frontStyle = HANDLE`) → `deschidere: balamale` + semnul `handle`; PUSH → `push`; usile care se ridica → semnul `pistons`.
+
+Semnul `zonesDontFit` („Alege: zonele”) il pune serverul in pasul 1, dupa calcul: soclul firmei a micsorat carcasa si motorul nu mai poate aseza zonele, deci interiorul si fronturile nu sunt in pret (in spatiul de lucru apare avertizarea motorului).
+Semnele „Alege” sunt `front`, `product` si `zonesDontFit`; restul sunt „De verificat”. „Am verificat” (panoul corpului) le scoate.
+Piesele care nu incap intr-un corp (peste 50 de compartimente, `TOO_COMPLEX`) sau cu date care nu se citesc (`INVALID`) apar in pasul 1 ca „Nu se poate adăuga”, fara bifa.
+
+Camerele de ofertare: piesele unei scene Studio (legate prin `requestEntryIds`) intra in camera `cerere-<scena>`, cu numele scenei; celelalte in „Piese din cerere” (`cerere-piese`); bucataria in `cerere-<camera>`, „Bucătărie”. Tipul camerei = tipul cel mai des al pieselor ei. Id-ul corpului e determinist: `imp-<camera cererii>-<parte>`.
+
+### 6.6 Bucataria desenata in 3D (`kitchen3d`, D-OR-33)
+Formatul e pregatit in `packages/shared` (`kitchen3dSchema`), testat cu o bucatarie de proba in L; constructorul care il scrie nu exista inca (sprintul bucatariilor 3D). O camera KITCHEN cu `answers.kitchen3d` intra in import ca orice piesa.
+
+| camp | tip | note |
+|---|---|---|
+| `version` | 1 | |
+| `walls[]` | `{id, lengthMm, heightMm?}` | peretii, cu id unic |
+| `units[]` | `{id, wall, level, kind, offsetMm, widthMm, heightMm?, depthMm?, mountingHeightMm?, doors?, drawers?, shelves?, corner?}` | `level`: BASE / WALL / TALL; `kind` permis pe nivel (`KITCHEN3D_KINDS_BY_LEVEL`): DOORS, DRAWERS, OPEN, SINK, CORNER, OVEN, DISHWASHER, FRIDGE, HOOD, FLAP, PANTRY, FILLER; `offsetMm` = distanta de la capatul stang al peretelui; corpul nu iese din perete; coltul cere `corner {otherWall, armMm}` pe alt perete |
+| `frontStyle` | PUSH / HANDLE | optional |
+
+Validari: id-uri unice, peretele exista, felul e permis pe nivel, corpul nu iese din perete; coltul sta la un capat al peretelui lui, iar bratul (`armMm`) incape pe peretele vecin. Materialul fronturilor: `frontMaterialBase` pentru corpurile de jos si coloane; `frontMaterialWall` pentru cele suspendate doar cu `separateFrontMaterials`.
+
+Maparea: tipurile `buc_*` (baza, sertare, chiuveta, colt, cuptor, masina de vase, frigider = coloana + front, hota, suspendat, clapeta, coloana, panou de umplere), `sursa.pozitie {perete, ordine, cotaMm, inaltimeMontajMm}` si semnele `kitchenPlan` (pozitia e a clientului), `appliance` (electrocasnicul nu intra in pret) si `handle`.
 
 ---
 
@@ -743,7 +805,7 @@ Decorul exact nu vine niciodata din cerere: clientul alege o categorie, firma al
 | `price` | firma platitoare de TVA: `final_total` cu `VAT_INCLUDED` (sau `net_total` cu `VAT_EXCLUDED`, la alegere); firma neplatitoare: `net_total` cu `NOT_VAT_PAYER` |
 | `vatRatePercent` | TVA-ul din reguli. **Motorul foloseste TVA 0 cand `Company.isVatPayer = false`**, ca pretul sa nu contina TVA facturat de o firma neplatitoare. |
 | `currency` | RON implicit; EUR → conversie cu cursul inghetat in versiune |
-| `roomPrices` | doar daca **fiecare** camera din proiect e legata de o camera a cererii: impartire proportionala cu subtotalurile pe camere, rotunjita la ban, restul la camera cea mai mare. Altfel, `roomPrices` lipseste. |
+| `roomPrices` | doar daca **fiecare** camera din proiect e legata de o camera a cererii: impartire proportionala cu subtotalurile pe camere, rotunjita la ban, restul la camera cea mai mare. Altfel, `roomPrices` lipseste. OR-5a: legatura e pe corp (`sursa.cheie = room:<RequestRoom.id>`), nu pe camera de ofertare (o scena Studio poate aduna mai multe camere ale cererii); OR-6 aduna subtotalurile corpurilor pe camera cererii. |
 | `deliveryTermValue` / `Unit` | zilele de lucru din manopera A (echipa) + zilele de aprovizionare → `WORKING_DAYS`; editabil |
 | `warrantyMonths` | din regulile documentului |
 | `includesTransport` / `includesAssembly` | adevarat daca linia de transport / montaj > 0 |
@@ -1614,6 +1676,18 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 12. **DECIZIE NECESARA — pretul de vanzare al unui produs dezvaluie pretul lui de catalog.** Angajatul fara costuri vede (pe ecran si in raspunsurile calculului / versiunii) vanzarea pe rand, care la un produs e pretul de catalog × (1 + adaosul pe materiale), rotunjit. Daca afla o singura data un pret de catalog (de exemplu de la furnizor), afla adaosul si, din el, pretul de catalog al oricarui produs. La corpuri acelasi lucru e mult mai greu (multe articole intr-un rand). Pretul de catalog insusi e ascuns peste tot (catalogul, vederea corpului, necesarul cu preturi). Optiuni: (a) acceptat, ca D-OR-18 (vanzarea pe rand trebuie vazuta ca sa se poata oferta); (b) angajatul fara costuri vede la produse doar subtotalul camerei. Propunere: (a).
 13. **Defalcarea costului unui produs** (pentru cine vede costurile): materiale 0 + feronerie 0 + manopera = mai putin decat totalul; costul produsului nu are rand propriu in panou.
 14. **Gruparea dupa front**: o piesa fara fronturi (masa, banca, patul fara sertare) intra in grupa materialului ei de corp, alaturi de fronturile din acelasi material; patul cu sertare schimba grupa cand vine pretul.
+
+### Probleme cunoscute dupa OR-5a
+1. **Pretul din pasul 1 pentru o piesa CHANGED** e calculat pe corpurile propuse din nou, cu materialele proiectului, nu cu alegerile firmei de pe corpurile existente (`palId`, `produsId` etc. raman la actualizare); si cuprinde partile sterse de firma, care nu revin. Pretul din proiect dupa „Adaugă” e cel corect.
+2. **Piesa cu un produs „de completat”** (canapea fara produs ales) are in pasul 1 `sale` 0 pe piesa (corpul are `null`); antetul piesei arata 0 lei langa „preț de completat”.
+3. **Semnul `zonesDontFit` e doar in pasul 1**; dupa adaugare, spatiul de lucru arata avertizarea motorului („interiorul si fronturile NU au fost incluse”), nu semnul importului.
+4. **Mobilierul de hol**: polita de sus (`upperShelf`) si sezutul tapitat (`upholsteredSeat`) nu au corp sau semn propriu; piesa are doar semnul `composite`.
+5. **`kitchen3d`**: un corp suspendat fara `mountingHeightMm`, un corp cu usi cu `doors: 0` si inaltimea fata de `walls[].heightMm` nu se refuza; suprapunerea corpurilor pe acelasi perete nu se verifica (formatul nu are inca un scriitor; corpurile poarta semnul `kitchenPlan`).
+6. **`GET request-sources`** calculeaza starile din camerele cererii si dupa ce preluarea nu mai ocupa locul (raspunsul are doar stari si id-uri, fara nimic din cerere).
+7. **Anularea din spatiul de lucru**: editarile facute intre raspunsul anularii si reincarcarea ciornei se pierd (butonul e inactiv cat exista editari nesalvate, deci fereastra e de sub o secunda).
+8. **Starea de dinainte se tine pe cel mult 5 niveluri** (`previous_state` e o stiva): anularile succesive refac piesa pas cu pas; dincolo de 5 actualizari, cea mai veche stare se pierde.
+9. **Dupa un 409 in dialog** bifele revin la cele implicite (NEW / CHANGED) pe lista noua; alegerile facute inainte se pierd (anuntul spune de ce).
+10. **Ordinea loturilor** urmeaza momentul ultimei scrieri a randului; lotul refacut de o anulare isi ia inapoi momentul importului lui (`importedAt` din starea salvata), dar doua importuri ale aceleiasi clipe nu au o ordine garantata.
 
 ---
 

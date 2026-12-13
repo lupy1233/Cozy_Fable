@@ -232,6 +232,11 @@ export class QuotingProjectsService {
     return this.viewCosts(ctx) && !companyCan({ memberRole: ctx.memberRole, permissionSettings: undefined }, 'QUOTING_COSTS_VIEW');
   }
 
+  // OR-5a: si ciorna scrisa de import trece prin aceeasi validare (marimea, schema)
+  validateDraft(raw: unknown): QuotingDraft {
+    return this.parseDraft(raw);
+  }
+
   private parseDraft(raw: unknown): QuotingDraft {
     if (Buffer.byteLength(JSON.stringify(raw ?? null), 'utf8') > QUOTING_DRAFT_MAX_BYTES) {
       throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Draft exceeds the size limit' });
@@ -242,7 +247,7 @@ export class QuotingProjectsService {
   // OR-4 runda 2 (G5): id-urile de corp duplicate (proiecte vechi, clienti API) se fac unice la fiecare citire, determinist
   // (uniqueCabinetIds): toti membrii vad aceleasi id-uri, pretul ciornei salvate (doar citire) are cheile listei, iar
   // deschiderea unui proiect nu mai scrie nimic (nici in doar citire, nici doi membri deodata → 409)
-  private storedDraft(p: QuotingProject): QuotingDraft {
+  storedDraft(p: QuotingProject): QuotingDraft {
     const parsed = quotingDraftSchema.safeParse(p.draft);
     return uniqueCabinetIds(parsed.success ? parsed.data : (p.draft as unknown as QuotingDraft));
   }

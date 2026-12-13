@@ -32,6 +32,7 @@ import { DocumentsButton } from './documents-dialog';
 import { PresentationButton, PresentationView } from './presentation';
 import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { TotalsBar } from './totals-bar';
+import { UndoImportNotice, useImportState } from './import-marks';
 
 // OR-4 — spatiul de lucru al unui proiect: bara de sus (proiect, salvare, totaluri, ajustari, export), lista corpurilor
 // si panoul lateral. Ciorna o tine salvarea automata (DraftSaver, in afara React: nimic nu se pierde la iesirea din
@@ -59,6 +60,8 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
 
   useEffect(() => open(projectId), [open, projectId]);
   const { draft, edit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly });
+  // OR-5a: starea pieselor importate din cerere (doar pe proiectul unei preluari)
+  const importState = useImportState(projectId, !!project.data?.claimSlotId);
 
   // selectia si corpul deschis urmeaza ciorna: id-urile care nu mai exista (stergere, reincarcare dupa conflict) ies din
   // selectie; fara corp deschis se deschide primul (selection-lifecycle)
@@ -305,6 +308,8 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
         </Alert>
       )}
       {heldEdits && <HeldEditsNotice />}
+      {/* OR-5a: ultimul import din cerere se poate anula */}
+      <UndoImportNotice projectId={projectId} sources={importState.sources} unsaved={save.unsaved || save.state === 'saving'} readOnly={readOnly} onUndone={reloadFromServer} />
       {saveReason && <SaveErrorNotice save={save} reason={saveReason} />}
       {pricingError && <PricingNotice reason={pricingError} retryAt={live.retryAt} onRetry={live.retry} />}
       {live.pricing && (
@@ -412,6 +417,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 productsTotal={live.pricing?.totals.products ?? null}
                 pricingCurrent={pricingCurrent}
                 notices={notices}
+                changedIds={importState.changed}
               />
               {/* un singur panou: pe PC e a doua coloana (contents: invelisul nu exista pentru grila), pe telefon acopera tot
                   ecranul doar cand omul a deschis un corp */}
@@ -444,6 +450,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 onRemove={() => active && onRemove(new Set([active.id]))}
                 onClose={narrow ? closePanel : undefined}
                 compact={!narrow}
+                importChanged={!!active && importState.changed.has(active.id)}
               />
               </div>
             </div>

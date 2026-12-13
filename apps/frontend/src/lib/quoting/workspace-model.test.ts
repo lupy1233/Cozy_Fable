@@ -256,6 +256,15 @@ describe('modelul spatiului de lucru (OR-4)', () => {
     expect(removeCabinets(dup.draft, new Set([dup.id!])).corpuri.map((c) => c.id)).toEqual(d.corpuri.map((c) => c.id));
   });
 
+  it('OR-5a: copia unui corp importat nu poarta sursa (piesa din cerere ramane una singura)', () => {
+    const d = kitchen();
+    const src = { cheie: 'room:r1', lot: '00000000-0000-4000-8000-000000000001', parte: 'main', semne: ['decor'] };
+    const withSource = { ...d, corpuri: d.corpuri.map((c, i) => (i === 0 ? ({ ...c, sursa: src } as typeof c) : c)) };
+    const dup = duplicateCabinet(withSource, withSource.corpuri[0].id);
+    expect((dup.draft.corpuri[0] as { sursa?: unknown }).sursa).toEqual(src);
+    expect('sursa' in (dup.draft.corpuri[1] as object)).toBe(false);
+  });
+
   it('grupe pe zone cu subtotal (vanzare × cantitate); subtotal necunoscut cand lipseste calculul', () => {
     const d = kitchen();
     const views = new Map(d.corpuri.map((c, i) => [c.id, view(c.id, 100 * (i + 1), i === 0 ? 2 : 1)]));

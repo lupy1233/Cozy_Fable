@@ -2045,12 +2045,44 @@ model QuotingProject {
   claimSlot ClaimSlot?              @relation(fields: [claimSlotId], references: [id], onDelete: SetNull)
   versions  QuotingProjectVersion[]
   documents QuotingDocument[]
+  importSources QuotingImportSource[]
 
   @@unique([companyId, number])
   @@index([companyId, status, updatedAt])
   @@index([requestId])
+  // OR-5a: un singur proiect nesters pe loc de preluare — index partial unic quoting_projects_one_live_per_claim_slot DOAR in SQL (20261213140000)
   @@index([claimSlotId])
   @@map("quoting_projects")
+}
+
+// OR-5a (D-OR-19): piesele din cerere importate in proiect (cheia = room:<request_room_id>). Starea ADDED / REMOVED (lot anulat);
+// amprenta = ce a ales clientul la import (o alta amprenta in cerere = piesa schimbata). Fara PII: doar id-uri si amprente.
+enum QuotingImportSourceStatus {
+  ADDED
+  REMOVED
+
+  @@map("quoting_import_source_status")
+}
+
+model QuotingImportSource {
+  id             String                     @id @default(uuid())
+  projectId      String                     @map("project_id")
+  sourceKey      String                     @map("source_key")
+  requestVersion Int?                       @map("request_version")
+  fingerprint    String
+  batchId        String                     @map("batch_id")
+  status         QuotingImportSourceStatus  @default(ADDED)
+  cabinetIds     String[]                   @map("cabinet_ids")
+  // starea piesei inainte de ultima actualizare (corpurile cu alegerile firmei, lotul, amprenta): anularea lotului o reface
+  previousState  Json?                      @map("previous_state")
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project QuotingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, sourceKey])
+  @@index([projectId, batchId])
+  @@map("quoting_import_sources")
 }
 
 // §3.9 — versiunile inghetate: niciun UPDATE (trigger BEFORE UPDATE in SQL)

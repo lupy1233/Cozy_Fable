@@ -2,6 +2,7 @@
 // Aici si nu in @marketplace/pricing: pachetul motorului nu are dependente (zod e in shared).
 // Tipurile tinta sunt cele din pricing (RuleSections, RecipeLine); campurile necunoscute se resping.
 import { z } from 'zod';
+import { importSourceSchema } from './quoting-import';
 
 const frac = (max = 10) => z.number().finite().min(0).max(max);
 const mm = z.number().finite().min(0).max(20_000);
@@ -434,6 +435,8 @@ const cabinetSchema = z
     produsId: z.string().min(1).max(120).nullable().optional(),
     montaj: z.boolean().optional(),
     oreMontaj: z.number().finite().min(0).max(FURNITURE_INSTALL_HOURS_MAX).optional(),
+    // OR-5a: legatura cu piesa din cerere (importul in doi pasi; docs/19 §6.2)
+    sursa: importSourceSchema.optional(),
   })
   .passthrough();
 const extraLineSchema = z

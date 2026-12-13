@@ -226,8 +226,11 @@ export const ERROR_CODES = {
   // OR-4 2b (D-OR-28): proiectul are deja 50 de fisiere (schite, poze, documente); un document nou e refuzat (409;
   // details.limit). Regenerarea aceluiasi document din aceeasi versiune il inlocuieste si nu e refuzata.
   QUOTING_PROJECT_FILES_LIMIT: 'QUOTING_PROJECT_FILES_LIMIT',
-  // OR-5 / OR-6 (rezervate): import din cerere nepreluata / trimitere nepermisa / camere nemapate
+  // OR-5a: import din cerere fara loc de preluare activ al firmei sau la preluare limitata (403)
   QUOTING_REQUEST_NOT_CLAIMED: 'QUOTING_REQUEST_NOT_CLAIMED',
+  // OR-5a: o piesa bifata s-a schimbat in cerere intre pasul 1 si pasul 2 al importului (409; details.keys)
+  QUOTING_IMPORT_SOURCE_CHANGED: 'QUOTING_IMPORT_SOURCE_CHANGED',
+  // OR-6 (rezervate): trimitere nepermisa / camere nemapate
   QUOTING_SEND_NOT_ALLOWED: 'QUOTING_SEND_NOT_ALLOWED',
   QUOTING_ROOM_MAPPING_INCOMPLETE: 'QUOTING_ROOM_MAPPING_INCOMPLETE',
   // OR-P (D-OR-32): versiunea are produse cu „pret de completat” (fara pret / inactive / lipsa din catalog); oferta

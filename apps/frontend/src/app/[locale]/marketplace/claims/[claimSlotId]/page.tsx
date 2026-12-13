@@ -25,6 +25,7 @@ import { RequestInspirationByRoom } from '@/components/configurator/request-insp
 import { RoomSpecCard, RoomSpecNav } from '@/components/configurator/room-spec-card';
 import { useDisplayAddress } from '@/components/configurator/use-display-address';
 import { StudioScenesButton } from '@/components/studio/scene-button';
+import { ImportFromRequestButton } from '@/components/quoting/import-from-request';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -238,6 +239,8 @@ function ClaimWorkspace({
           className="min-w-0 flex-[999_1_560px]"
         >
           <div className={current === 'offer' ? 'flex flex-col gap-4' : 'hidden'}>
+            {/* OR-5a: piesele 3D ale clientului in proiectul de ofertare (doar cererea vazuta intreg) */}
+            {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} visible={current === 'offer'} />}
             {isWinner && c.quote && <AgreementCard quote={c.quote} requestStatus={c.requestStatus} mode="company" />}
             {c.quote ? (
               <OfferCard
@@ -297,6 +300,7 @@ function ClaimWorkspace({
               <h2 className="heading-section">{t('workspace.roomsSection')}</h2>
               {/* camera 3D din Studio (feedback PO r3) — amplasarea clientului */}
               <StudioScenesButton scenes={c.detail.studioScenes} />
+              {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} visible={current === 'project'} />}
               <RoomSpecNav rooms={c.detail.rooms} />
               {c.detail.rooms.map((room, i) => (
                 <RoomSpecCard key={room.id} room={room} index={i + 1} attachments={c.detail.attachments} />
