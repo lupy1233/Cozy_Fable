@@ -443,7 +443,7 @@ Sectiunile complete ale sprinturilor noi (PL-1…PL-4, OR-Z, OR-P, PR-1, PR-2, O
 - Presupuneri (fara decizie de produs noua): Excel se face in browser din CSV-ul serverului (fara biblioteca si fara ruta noua); un sablon are cel putin un corp; `transportPerKm` nu apare pe pagina (nu exista distanta in proiect); meniul principal si telefonul raman la 2d.
 - Raman: telefonul (livrabilul 2), asistentul (6), traducerea EN revizuita (2d).
 
-**DECIZIE NECESARA:** niciuna blocanta pentru 2c. Propusa (din OR-3, gasita la verificarea 2c): articolele proprii fara cod de furnizor ies in export, dar nu pot fi reimportate (cheia D-OR-10 = furnizor + cod) — o coloana cu id-ul articolului sau scoaterea lor din export (`docs/19`, „Probleme cunoscute dupa OR-4 2c”, punctul 1).
+**DECIZIE NECESARA:** niciuna blocanta pentru 2c. Propusa (din OR-3, gasita la verificarea 2c): articolele proprii fara cod de furnizor ies in export, dar nu se pot schimba prin import (cheia D-OR-10 = furnizor + cod; randurile lor se sar, fara efect) — o coloana cu id-ul articolului sau scoaterea lor din export (`docs/19`, „Probleme cunoscute dupa OR-4 2c”, punctul 1).
 
 ---
 

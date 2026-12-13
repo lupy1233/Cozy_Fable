@@ -123,8 +123,6 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
       onSuccess: (data) => {
         setDirty(new Set());
         setDraft(clone(data.sections));
-        // campurile text (liste, perechi) isi recitesc valoarea salvata (serverul o poate normaliza)
-        setResetKey((k) => k + 1);
         setMessage({ tone: 'sage', text: t('saved') });
       },
       onError: (e) => setMessage({ tone: 'crimson', text: errText(e) }),
