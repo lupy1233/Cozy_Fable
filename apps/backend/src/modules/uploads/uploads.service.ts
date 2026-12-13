@@ -5,6 +5,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   ALLOWED_ATTACHMENT_MIME,
   type PresignUploadResultDto,
+  QUOTING_LOGO_MAX_BYTES,
 } from '@marketplace/shared';
 import {
   BadRequestException,
@@ -27,7 +28,9 @@ const UPLOAD_URL_TTL_SECONDS = 15 * 60;
 // h1 (etapa 11): pozele din portofoliul firmei (publice). La scan, tipul se verifica si dupa
 // continut: o imagine al carei inceput nu se potriveste cu tipul declarat e respinsa (BLOCKED).
 export const PORTFOLIO_ENTITY_TYPE = 'COMPANY_PORTFOLIO';
-const STRICT_CONTENT_ENTITY_TYPES: readonly string[] = [PORTFOLIO_ENTITY_TYPE];
+// OR-4 2d: logo-ul firmei pentru antetul documentelor de ofertare (imagine curatata, una activa pe firma)
+export const QUOTING_LOGO_ENTITY_TYPE = 'QUOTING_LOGO';
+const STRICT_CONTENT_ENTITY_TYPES: readonly string[] = [PORTFOLIO_ENTITY_TYPE, QUOTING_LOGO_ENTITY_TYPE];
 
 // E-client-9 (C7-3): cheile de dupa confirm/scan NU mai contin numele fisierului (poate
 // contine numele/adresa clientului); extensia vine din MIME-ul verificat.
@@ -216,7 +219,8 @@ export class UploadsService {
       this.logger.warn(`Image sanitize failed for attachment ${a.id}`);
       return 'REJECTED';
     }
-    if (out.length > MAX_ATTACHMENT_BYTES) return 'REJECTED';
+    // OR-4 2d: logo-ul ofertei are limita lui (2 MB, incorporat in PDF); re-encodarea poate mari fisierul peste ea
+    if (out.length > (a.entityType === QUOTING_LOGO_ENTITY_TYPE ? QUOTING_LOGO_MAX_BYTES : MAX_ATTACHMENT_BYTES)) return 'REJECTED';
     const cleanKey = this.neutralKey(a, 'clean');
     await this.storage.putObject(cleanKey, out, a.mimeType);
     const changed = await this.prisma.attachment.updateMany({

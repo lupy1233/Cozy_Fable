@@ -5,10 +5,13 @@ import { IdempotencyInterceptor } from '../../common/idempotency/idempotency.int
 import { AuthModule } from '../auth/auth.module';
 import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { OutboxModule } from '../outbox/outbox.module';
+import { UploadsModule } from '../uploads/uploads.module';
 import { SupplierCatalogModule } from '../supplier-catalog/supplier-catalog.module';
 import { CatalogResolverService } from './catalog-resolver.service';
 import { QuotingDocumentsController } from './documents/quoting-documents.controller';
 import { QuotingDocumentsService } from './documents/quoting-documents.service';
+import { QuotingOnboardingController } from './onboarding/quoting-onboarding.controller';
+import { QuotingOnboardingService } from './onboarding/quoting-onboarding.service';
 import { QuotingAccessGuard } from './quoting-access.guard';
 import { QuotingCatalogService } from './quoting-catalog.service';
 import { QuotingProjectsService } from './quoting-projects.service';
@@ -17,13 +20,14 @@ import { QuotingWorkspaceController } from './quoting-workspace.controller';
 
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
-  imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule],
-  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController],
+  imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule, UploadsModule],
+  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController],
   providers: [
     CatalogResolverService,
     QuotingCatalogService,
     QuotingProjectsService,
     QuotingDocumentsService,
+    QuotingOnboardingService,
     CompanyApprovedGuard,
     QuotingAccessGuard,
     CompanyPermissionGuard,

@@ -123,6 +123,7 @@
     "createRequest": "Cere oferte",
     "marketplace": "Cereri disponibile",
     "claims": "Preluări",
+    "quoting": "Ofertare",
     "messages": "Mesaje",
     "wallet": "Portofel",
     "partners": "Firme partenere",
@@ -9141,7 +9142,8 @@
       "warningsCount": "{n, plural, one {# avertizare} few {# avertizări} other {# de avertizări}}:",
       "warningsMore": "+{n}",
       "warningPrice": "Schimbă prețul:",
-      "recalculating": "se recalculează…"
+      "recalculating": "se recalculează…",
+      "backToList": "Înapoi la listă"
     },
     "options": {
       "deschidere": "Deschidere",
@@ -9288,7 +9290,8 @@
       "projects": "Proiecte",
       "catalog": "Catalog",
       "rules": "Reguli",
-      "templates": "Șabloane"
+      "templates": "Șabloane",
+      "onboarding": "Pornire"
     },
     "settings": {
       "viewOnly": "Poți vedea setările, dar doar proprietarul și managerii le pot schimba."
@@ -9636,6 +9639,112 @@
       "optYes": "da",
       "optNo": "nu",
       "invalidDims": "Corectează cotele marcate cu roșu înainte de salvare."
+    }
+  },
+  "QuotingOnboarding": {
+    "title": "Pornire",
+    "subtitle": "Cinci pași scurți până la prima ofertă: firma, catalogul, procentele, manopera și o bucătărie exemplu cu preț.",
+    "managersOnly": "Asistentul de pornire e pentru proprietarul și managerii firmei: ei aleg catalogul, procentele și tariful.",
+    "intro": "Gata {done} din {total}. Poți sări orice pas și te poți întoarce oricând din „Pornire”.",
+    "stepsLabel": "Pașii asistentului",
+    "doneSr": "(gata)",
+    "stepOf": "Pasul {n} din {total}",
+    "back": "Înapoi",
+    "skip": "Sari peste",
+    "saveNext": "Salvează și continuă",
+    "next": "Continuă",
+    "proposed": "Am completat valori propuse; schimbă-le după cum lucrezi.",
+    "steps": {
+      "company": {
+        "short": "Firma",
+        "title": "Datele firmei și logo-ul",
+        "body": "Apar în antetul ofertelor trimise clienților."
+      },
+      "catalog": {
+        "short": "Catalogul",
+        "title": "Catalogul de plăci și feronerie",
+        "body": "Prețurile ies din articolele bifate în catalog. Pornește de la catalogul comun sau importă lista ta."
+      },
+      "markups": {
+        "short": "Procentele",
+        "title": "Adaosurile și TVA",
+        "body": "Adaosul se pune peste costul materialelor, al feroneriei și al manoperei."
+      },
+      "labour": {
+        "short": "Manopera",
+        "title": "Tariful manoperei",
+        "body": "Orele de lucru se calculează pentru fiecare corp; tariful le transformă în bani."
+      },
+      "kitchen": {
+        "short": "Bucătăria",
+        "title": "O bucătărie exemplu cu preț",
+        "body": "Facem un proiect cu o bucătărie pe lungimea aleasă și îl calculăm pe loc."
+      }
+    },
+    "company": {
+      "name": "Firma: {name}.",
+      "editProfile": "Schimbă datele din profilul firmei",
+      "logoAlt": "Logo-ul firmei",
+      "logoUploading": "Se încarcă logo-ul…",
+      "logoPending": "Logo-ul se verifică; apare în câteva secunde.",
+      "logoBlocked": "Fișierul nu a trecut verificarea. Încearcă altă imagine.",
+      "logoHint": "PNG, JPG sau WebP, cel mult 2 MB.",
+      "logoReplace": "Schimbă logo-ul",
+      "logoAdd": "Adaugă logo",
+      "logoRemove": "Scoate logo-ul",
+      "logoType": "Logo-ul trebuie să fie PNG, JPG sau WebP.",
+      "logoSize": "Logo-ul are peste 2 MB.",
+      "phone": "Telefon",
+      "email": "E-mail",
+      "address": "Adresă",
+      "slogan": "Slogan",
+      "sloganHint": "Opțional, sub numele firmei.",
+      "where": "Le poți schimba oricând din Reguli → Avansat → „Numerotare și documente”.",
+      "logoLimit": "Prea multe încărcări neterminate. Încearcă din nou peste o oră."
+    },
+    "catalog": {
+      "has": "Catalogul are {selected, plural, =0 {niciun articol bifat} one {un articol bifat} few {# articole bifate} other {# de articole bifate}} din catalogul comun și {own, plural, =0 {niciun articol propriu} one {un articol propriu} few {# articole proprii} other {# de articole proprii}}.",
+      "empty": "Catalogul firmei e gol; fără el nu se poate calcula niciun preț.",
+      "commonTitle": "Catalogul comun",
+      "commonBody": "{count, plural, one {Un articol pregătit} few {# articole pregătite} other {# de articole pregătite}} de platformă; fiecare rol acoperit de catalog primește un articol implicit. Prețurile le poți schimba apoi.",
+      "commonAction": "Folosește catalogul comun",
+      "importTitle": "Lista ta de prețuri",
+      "importBody": "Importă un fișier CSV sau Excel; vezi diferențele înainte să le aplici.",
+      "importAction": "Deschide importul",
+      "commonEmpty": "Catalogul comun nu are încă articole. Importă lista ta de prețuri.",
+      "adopted": "Gata: {selected, plural, =0 {niciun articol bifat} one {un articol bifat} few {# articole bifate} other {# de articole bifate}} și {defaults, plural, =0 {niciun articol implicit pe roluri} one {un articol implicit pe roluri} few {# articole implicite pe roluri} other {# de articole implicite pe roluri}}."
+    },
+    "markups": {
+      "materials": "Adaos la materiale",
+      "hardware": "Adaos la feronerie",
+      "labour": "Adaos la manoperă",
+      "vat": "TVA",
+      "range": "Scrie un procent între 0 și 1000.",
+      "rangeVat": "Scrie un procent între 0 și 100.",
+      "later": "Le poți schimba oricând din Reguli."
+    },
+    "labour": {
+      "rate": "Tarif pe oră",
+      "rateHint": "Cât costă firma ta o oră de lucru.",
+      "range": "Scrie un tarif între 0 și 100.000.",
+      "currency": "Moneda tarifului",
+      "perHourRon": "lei / oră",
+      "perHourEur": "euro / oră",
+      "later": "Îl poți schimba oricând din Reguli."
+    },
+    "kitchen": {
+      "length": "Lungimea bucătăriei",
+      "lengthHint": "Lungimea frontului, în metri.",
+      "range": "Scrie o lungime între {min} și {max} m.",
+      "noCatalog": "Catalogul e încă gol: bucătăria se va crea, dar fără preț. Întoarce-te la pasul 2.",
+      "existing": "Ultimul proiect:",
+      "create": "Fă bucătăria exemplu",
+      "projectTitle": "Bucătărie exemplu"
+    },
+    "card": {
+      "title": "Pregătește ofertarea în câțiva pași",
+      "body": "Catalogul firmei e gol. Asistentul te duce prin catalog, procente și manoperă până la o bucătărie exemplu cu preț.",
+      "action": "Pornește asistentul"
     }
   }
 }

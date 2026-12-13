@@ -14,7 +14,7 @@ import { NumField } from './fields';
 import { MaterialTag } from './material-tag';
 import { HeldEditsNotice, PricingNotice, ProjectWarnings, loadErrorFallback } from './notices';
 import en from '../../../../messages/en.json';
-import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag } from './side-panel';
+import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { CabinetList } from './cabinet-list';
 import { TotalsBar } from './totals-bar';
 
@@ -329,6 +329,40 @@ describe('runda 2 — panoul lateral', () => {
         onRemove={vi.fn()}
       />,
     );
+
+  it('OR-4 2d — pe telefon (onClose dat): bara „Înapoi la listă” sus, cu buton mare care inchide panoul; pe PC nu apare', () => {
+    const onClose = vi.fn();
+    const { unmount } = ui(
+      <SidePanel cabinet={cabinet} draft={d.draft} view={undefined} catalog={new Map()} catalogItems={[]} viewCosts={false} readOnly={false} pricingPending={false} onPatch={vi.fn()} onDuplicate={vi.fn()} onRemove={vi.fn()} onClose={onClose} compact={false} />,
+    );
+    const back = screen.getByTestId('panel-close');
+    expect(back).toHaveTextContent(ro.Quoting.panel.backToList);
+    expect(back.className).toMatch(/\bh-11\b/);
+    fireEvent.click(back);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    unmount();
+    panel(false);
+    expect(screen.queryByTestId('panel-close-bar')).toBeNull();
+  });
+
+  it('OR-4 2d — panoul deschis pe tot ecranul ia focusul; lista de dedesubt e inerta cat e deschis, apoi revine', async () => {
+    const list = document.createElement('section');
+    list.dataset.testid = 'cabinet-list';
+    const row = document.createElement('button');
+    list.appendChild(row);
+    const close = document.createElement('button');
+    close.dataset.testid = 'panel-close';
+    document.body.append(list, close);
+    row.focus();
+    const { rerender, unmount } = renderHook(({ open }) => useFullscreenPanel(open), { initialProps: { open: true } });
+    expect(list.hasAttribute('inert')).toBe(true);
+    await waitFor(() => expect(document.activeElement).toBe(close));
+    rerender({ open: false });
+    expect(list.hasAttribute('inert')).toBe(false);
+    unmount();
+    list.remove();
+    close.remove();
+  });
 
   it('doar citire (abonament expirat): toate campurile panoului sunt dezactivate, si de la tastatura', async () => {
     panel(true);

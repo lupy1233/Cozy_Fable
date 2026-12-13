@@ -2,7 +2,7 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { quotingProjectCreateSchema, type QuotingProjectCreateInput } from '@marketplace/shared';
-import { Plus } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/query-state';
 import { SkeletonList, SkeletonPage } from '@/components/ui/skeleton';
 import { useCreateQuotingProject, useQuotingAccess, useQuotingProjects } from '@/hooks/use-quoting';
+import { useOnboardingStatus } from '@/hooks/use-quoting-onboarding';
 import { NoAccessScreen, ReadOnlyBanner } from './_components/access-notice';
 import { useQuotingErrorText } from './_components/error-text';
 import { loadErrorFallback } from './_components/notices';
@@ -42,14 +43,14 @@ export default function QuotingProjectsPage() {
           errorFallback={loadErrorFallback(access.error, () => void access.refetch())}
           skeleton={<SkeletonPage variant="list" />}
         >
-          {access.data && (access.data.mode === 'NONE' ? <NoAccessScreen /> : <ProjectList readOnly={access.data.mode !== 'FULL'} accessBanner={access.data.mode !== 'FULL' ? <ReadOnlyBanner access={access.data} /> : null} />)}
+          {access.data && (access.data.mode === 'NONE' ? <NoAccessScreen /> : <ProjectList readOnly={access.data.mode !== 'FULL'} canSetUp={access.data.mode === 'FULL' && access.data.permissions.manageCatalog} accessBanner={access.data.mode !== 'FULL' ? <ReadOnlyBanner access={access.data} /> : null} />)}
         </QueryState>
       </div>
     </div>
   );
 }
 
-function ProjectList({ readOnly, accessBanner }: { readOnly: boolean; accessBanner: React.ReactNode }) {
+function ProjectList({ readOnly, canSetUp, accessBanner }: { readOnly: boolean; canSetUp: boolean; accessBanner: React.ReactNode }) {
   const t = useTranslations('Quoting.projects');
   const f = useQuotingFormat();
   const router = useRouter();
@@ -66,9 +67,10 @@ function ProjectList({ readOnly, accessBanner }: { readOnly: boolean; accessBann
 
   return (
     <>
-      <QuotingNav current="projects" />
+      <QuotingNav current="projects" showOnboarding={canSetUp} />
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
       {accessBanner}
+      {canSetUp && <OnboardingCard />}
       {!readOnly && (
         <form onSubmit={submit} className="flex flex-wrap items-center gap-2" data-testid="new-project">
           <Input {...register('title')} placeholder={t('newPlaceholder')} aria-label={t('newPlaceholder')} maxLength={200} className="max-w-sm" />
@@ -111,5 +113,28 @@ function ProjectList({ readOnly, accessBanner }: { readOnly: boolean; accessBann
         )}
       </QueryState>
     </>
+  );
+}
+
+// OR-4 2d: firma fara niciun articol in catalog vede de unde sa inceapa (fara redirectionare automata)
+function OnboardingCard() {
+  const t = useTranslations('QuotingOnboarding.card');
+  const status = useOnboardingStatus(true);
+  const c = status.data?.catalog;
+  if (!c || c.selected + c.ownItems > 0) return null;
+  return (
+    <Alert
+      tone="info"
+      icon={<Sparkles />}
+      title={t('title')}
+      action={
+        <Button asChild variant="walnut" className="h-11">
+          <Link href="/quoting/onboarding">{t('action')}</Link>
+        </Button>
+      }
+      data-testid="onboarding-card"
+    >
+      {t('body')}
+    </Alert>
   );
 }

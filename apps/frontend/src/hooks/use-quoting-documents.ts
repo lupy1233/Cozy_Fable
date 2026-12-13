@@ -55,7 +55,8 @@ export function useDocumentHeader(enabled = true) {
     queryKey: DOCUMENT_KEYS.header,
     queryFn: () => api<QuotingDocumentHeaderDto>('/quoting/document-header'),
     enabled,
-    staleTime: 5 * 60_000,
+    // OR-4 2d: sub viata adresei presemnate a logo-ului (5 minute)
+    staleTime: 4 * 60_000,
     retry: false,
   });
 }

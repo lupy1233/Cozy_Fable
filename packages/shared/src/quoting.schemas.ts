@@ -557,4 +557,40 @@ export interface QuotingDocumentHeaderDto {
   email: string | null;
   address: string | null;
   validityDays: number | null;
+  /* OR-4 2d: logo-ul firmei (adresa presemnata, 5 minute) sau null */
+  logoUrl: string | null;
+}
+
+/* ------------------------------ OR-4 2d: asistentul de pornire ------------------------------ */
+/* logo-ul firmei (antetul documentelor si modul de prezentare): doar imagini, cel mult 2 MB, curatate la scan */
+export const QUOTING_LOGO_MAX_BYTES = 2 * 1024 * 1024;
+export const QUOTING_LOGO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+/* valorile propuse de asistent pentru o firma noua (procentele si manopera); firma le schimba inainte de salvare.
+   DECIZIE NECESARA propusa (OR-4 2d): valorile sunt ale coordonatorului, de confirmat sau de mutat in Admin de PO. */
+export const QUOTING_ONBOARDING_PROPOSED = {
+  vatRate: 0.21,
+  markup: 0.3,
+  labourRateValue: 50,
+  labourRateCurrency: 'RON',
+} as const;
+export type QuotingLogoStatus = 'NONE' | 'PENDING' | 'SAFE' | 'BLOCKED';
+/* starea asistentului: totul dedus din date (fara tabel nou); fara preturi */
+export interface QuotingOnboardingStatusDto {
+  company: { name: string };
+  /* propunerile pasului 1: adresa din profilul firmei, e-mailul de facturare al firmei sau al membrului */
+  proposedHeader: { address: string | null; email: string | null };
+  headerSaved: boolean;
+  logo: { status: QuotingLogoStatus; url: string | null };
+  catalog: { commonAvailable: number; selected: number; ownItems: number; roleDefaults: number };
+  rulesSaved: boolean;
+  markupsSet: boolean;
+  labourRateSet: boolean;
+  projects: number;
+  latestProject: { id: string; title: string } | null;
+}
+/* „Folosesc catalogul comun”: cate articole s-au bifat acum si cate articole implicite pe rol s-au propus */
+export interface QuotingCommonCatalogResultDto {
+  selected: number;
+  roleDefaults: number;
+  commonAvailable: number;
 }

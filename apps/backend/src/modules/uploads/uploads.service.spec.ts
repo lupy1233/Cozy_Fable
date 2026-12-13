@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import sharp from 'sharp';
 import { NEUTRAL_STORAGE_KEY, UploadsService } from './uploads.service';
 
@@ -154,6 +155,21 @@ describe('image sanitizing and neutral names (E-client-9)', () => {
     await service.scan('a1');
     expect(storage.putObject).not.toHaveBeenCalled();
     expect((await service.confirm('REQUEST', 'r1', 'a1')).status).toBe('BLOCKED');
+  });
+
+  // OR-4 2d: logo-ul ofertei — re-encodat peste 2 MB → BLOCKED (altfel ar aparea in prezentare, dar ar lipsi tacut din PDF)
+  it('logo QUOTING_LOGO care iese peste 2 MB dupa curatare → BLOCKED; aceeasi imagine la o cerere → SAFE', async () => {
+    const w = 1000;
+    const raw = randomBytes(w * w * 3);
+    const noisy = await sharp(raw, { raw: { width: w, height: w, channels: 3 } }).png().toBuffer();
+    expect(noisy.length).toBeGreaterThan(2 * 1024 * 1024);
+    for (const [entityType, expected] of [['QUOTING_LOGO', 'BLOCKED'], ['REQUEST', 'SAFE']] as const) {
+      const { service, storage } = setup({ entityType, entityId: 'r1', filename: 'logo.png', mimeType: 'image/png', sizeBytes: noisy.length, status: 'PENDING_SCAN' });
+      storage.headObject.mockResolvedValue({ sizeBytes: noisy.length, mimeType: 'image/png', etag: 'etag' });
+      storage.getObjectBytes.mockResolvedValue(noisy);
+      await service.scan('a1');
+      expect((await service.confirm(entityType, 'r1', 'a1')).status).toBe(expected);
+    }
   });
 
   // b5 pas 4: un PNG valid de cateva zeci de octeti (16x16) trece de curatare → SAFE

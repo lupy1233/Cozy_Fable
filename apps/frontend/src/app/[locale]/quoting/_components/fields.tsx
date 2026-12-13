@@ -47,6 +47,7 @@ export function NumField({
   max = 100_000,
   step = 1,
   className,
+  wrapperClassName,
   ariaLabel,
   disabled,
   testId,
@@ -62,6 +63,8 @@ export function NumField({
   max?: number;
   step?: number;
   className?: string;
+  // OR-4 2d: clasele invelisului (de ex. ascunderea campului din randul listei pe telefon)
+  wrapperClassName?: string;
   ariaLabel: string;
   disabled?: boolean;
   testId?: string;
@@ -173,7 +176,7 @@ export function NumField({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- doar la schimbarea valorii sau a limitelor
   }, [shown, limits]);
   return (
-    <span className="relative block w-full">
+    <span className={cn('relative block w-full', wrapperClassName)}>
       <input
         type="text"
         inputMode={integer ? 'numeric' : 'decimal'}

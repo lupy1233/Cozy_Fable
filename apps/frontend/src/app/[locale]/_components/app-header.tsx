@@ -6,6 +6,7 @@ import { Link, usePathname } from '@/i18n/routing';
 import { useSessionRole } from '@/hooks/use-auth';
 import { useThreads } from '@/hooks/use-chat';
 import { useWallet } from '@/hooks/use-marketplace';
+import { quotingInMenu, useQuotingMenuAccess } from '@/hooks/use-quoting';
 import { cn } from '@/lib/utils';
 import { CozyHomeLogo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
@@ -100,14 +101,20 @@ export function AppHeader() {
   const pathname = usePathname();
   const { role, user } = useSessionRole();
 
-  const links = role ? (NAV_BY_ROLE[role] ?? []) : [];
+  let links = role ? (NAV_BY_ROLE[role] ?? []) : [];
   const homeHref = role ? (HOME_BY_ROLE[role] ?? '/') : '/';
+  const firmSession = role === 'COMPANY_USER' && !!user;
+  // OR-4 2d: „Ofertare” dupa „Preluări”, doar cand firma are unealta (plan) si membrul are acces (permisiuni)
+  const quoting = useQuotingMenuAccess(firmSession);
+  if (firmSession && quotingInMenu(quoting.data)) {
+    const at = links.findIndex((l) => l.key === 'claims') + 1;
+    links = [...links.slice(0, at), { href: '/quoting', key: 'quoting' }, ...links.slice(at)];
+  }
+  const showCta = role === 'CLIENT' && !isWizardPath(pathname);
   const current = activeHref(
     pathname,
     links.map((l) => l.href),
   );
-  const firmSession = role === 'COMPANY_USER' && !!user;
-  const showCta = role === 'CLIENT' && !isWizardPath(pathname);
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md backdrop-saturate-150">
@@ -126,7 +133,7 @@ export function AppHeader() {
                   href={l.href}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-2 text-ui transition-colors xl:py-2.5 xl:text-sm',
+                    'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-1.5 py-2 text-ui transition-colors xl:px-2.5 xl:py-2.5 xl:text-sm',
                     active
                       ? 'bg-walnut-soft font-medium text-walnut-deep'
                       : 'text-muted-foreground hover:bg-secondary hover:text-foreground',

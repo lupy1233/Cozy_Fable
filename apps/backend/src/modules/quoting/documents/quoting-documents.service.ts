@@ -1,6 +1,6 @@
 import { safeErrorSummary } from '../../../common/logging/safe-error';
 import { randomUUID } from 'node:crypto';
-import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnModuleDestroy } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional, type OnModuleDestroy } from '@nestjs/common';
 import { cutLabels, cutListCsv, resolvedFromSnapshot, supplierNeedsCsv, type PriceSnapshot } from '@marketplace/pricing';
 import {
   ERROR_CODES,
@@ -21,6 +21,7 @@ import { StorageService } from '../../../infra/storage/storage.service';
 import { PdfBrowserHolder, documentRenderFailed, launchPdfBrowser, reportPdfRenderFailure } from '../../billing/pdf-browser';
 import { OutboxService } from '../../outbox/outbox.service';
 import { CatalogResolverService, sectionsFromRow } from '../catalog-resolver.service';
+import { QuotingOnboardingService } from '../onboarding/quoting-onboarding.service';
 import { QuotingProjectsService, cutListForDraft, supplyNeedsForDraft } from '../quoting-projects.service';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
 import { cuttingPlanHtml, labelsHtml, offerHtml } from './quoting-documents.html';
@@ -90,6 +91,8 @@ export class QuotingDocumentsService implements OnModuleDestroy {
     private readonly projects: QuotingProjectsService,
     private readonly resolver: CatalogResolverService,
     private readonly outbox: OutboxService,
+    // OR-4 2d: logo-ul firmei (antetul si oferta PDF); lipsa in testele care construiesc serviciul de mana = fara logo
+    @Optional() private readonly logos?: QuotingOnboardingService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -133,10 +136,12 @@ export class QuotingDocumentsService implements OnModuleDestroy {
   }
 
   // antetul firmei: acelasi pentru oferta PDF si pentru modul de prezentare (fara costuri, pentru orice membru)
-  async header(ctx: CompanyContext): Promise<QuotingDocumentHeaderDto> {
-    const [company, rules] = await Promise.all([
+  // withLogoUrl: adresa presemnata a logo-ului (modul de prezentare); oferta PDF il incorporeaza separat (logoDataUri)
+  async header(ctx: CompanyContext, withLogoUrl = true): Promise<QuotingDocumentHeaderDto> {
+    const [company, rules, logoUrl] = await Promise.all([
       this.prisma.company.findUnique({ where: { id: ctx.companyId }, select: { name: true } }),
       this.resolver.rulesRow(ctx.companyId),
+      withLogoUrl && this.logos ? this.logos.logoUrl(ctx.companyId) : Promise.resolve(null),
     ]);
     const doc = sectionsFromRow(rules).document ?? {};
     const h = doc.header ?? {};
@@ -149,6 +154,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
       email: text(h.email),
       address: text(h.address),
       validityDays: doc.validityDays === null || doc.validityDays === undefined || !Number.isFinite(days) ? null : Math.max(0, Math.round(days)),
+      logoUrl,
     };
   }
 
@@ -239,11 +245,12 @@ export class QuotingDocumentsService implements OnModuleDestroy {
     const eng = () => resolvedFromSnapshot(snap);
     switch (kind) {
       case 'offer_pdf': {
-        const header = await this.header(ctx);
+        const [header, logo] = await Promise.all([this.header(ctx, false), this.logos ? this.logos.logoDataUri(ctx.companyId) : Promise.resolve(null)]);
         const rules = sectionsFromRow(await this.resolver.rulesRow(ctx.companyId)).document ?? {};
         const html = offerHtml({
           company: { name: header.companyName },
           header,
+          logo,
           rules: {
             validityDays: header.validityDays,
             advancePercent: rules.advancePercent === null || rules.advancePercent === undefined ? null : Number(rules.advancePercent),

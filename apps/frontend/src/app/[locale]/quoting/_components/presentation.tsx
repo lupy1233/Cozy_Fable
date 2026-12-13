@@ -1,7 +1,7 @@
 'use client';
 import { Presentation, RefreshCw, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { forwardRef, useEffect, useMemo, useRef } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import type { QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
 import { useDocumentHeader } from '@/hooks/use-quoting-documents';
@@ -28,6 +28,13 @@ export const PresentationButton = forwardRef<HTMLButtonElement, { onClick: () =>
     </Button>
   );
 });
+
+function CompanyLogo({ src }: { src: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (failed === src) return null;
+  // eslint-disable-next-line @next/next/no-img-element -- adresa presemnata din storage, fara optimizarea Next
+  return <img src={src} alt="" className="mb-2 max-h-14 max-w-[160px] object-contain" onError={() => setFailed(src)} data-testid="presentation-logo" />;
+}
 
 export function PresentationView({
   title,
@@ -87,6 +94,8 @@ export function PresentationView({
           <div className="min-w-0">
             {header?.companyName && (
               <div className="mb-2" data-testid="presentation-company">
+                {/* OR-4 2d: logo-ul firmei (adresa presemnata de scurta durata; o adresa expirata nu lasa o imagine rupta) */}
+                {header.logoUrl && <CompanyLogo src={header.logoUrl} />}
                 <p className="font-serif text-lg leading-tight text-walnut">{header.companyName}</p>
                 {header.slogan && <p className="text-meta text-muted-foreground">{header.slogan}</p>}
                 {contact && <p className="text-meta text-muted-foreground">{contact}</p>}

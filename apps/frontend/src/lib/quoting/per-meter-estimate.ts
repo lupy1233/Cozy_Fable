@@ -129,3 +129,15 @@ export function insertEstimate(draft: QuotingDraft, c: PerMeterComposed): { draf
   const out = applyTemplate(draft, { id: 'estimate', name: '', roomType: c.roomType, roomOptions: c.room.optiuni, cabinets: c.cabinets, createdAt: '' }, 'estimare');
   return { draft: out.draft, ids: out.ids };
 }
+
+// OR-4 2d: asistentul de pornire deschide proiectul nou cu ?example=<camera>&m=<metri>; spatiul de lucru citeste cererea o
+// data si scoate parametrii din adresa (cleanHref), ca reincarcarea sa nu mai puna camera inca o data
+export function takeExampleRequest(href: string): { room: string; metres: number; cleanHref: string } | null {
+  const url = new URL(href);
+  const room = url.searchParams.get('example');
+  if (!room) return null;
+  const metres = Number(url.searchParams.get('m'));
+  url.searchParams.delete('example');
+  url.searchParams.delete('m');
+  return { room, metres, cleanHref: url.toString() };
+}

@@ -1,4 +1,4 @@
-import { addDays, cleanTerms, cuttingPlanHtml, esc, labelsHtml, offerDocumentModel, offerHtml, type OfferDocumentInput } from './quoting-documents.html';
+import { addDays, cleanTerms, cuttingPlanHtml, esc, labelsHtml, offerDocumentModel, offerHtml, safeLogo, type OfferDocumentInput } from './quoting-documents.html';
 
 // OR-4 2b — paginile documentelor, fara Chrome. Oferta pentru client: doar campurile alese (pretul de cost al liniilor
 // extra, costurile corpurilor si adaosurile stau in acelasi rezultat si nu trebuie sa ajunga pe document), totalul din
@@ -153,5 +153,24 @@ describe('planul de taiere si etichetele (paginile)', () => {
     const html = labelsHtml({ title: 'OF-1 v1', labels: [{ id: 'R1/1', corpNr: 'C1', corp: 'Corp <x>', reper: 'Lateral', nr: '1/2', dims: '720 × 560', dimsBrut: '', material: 'PAL alb', grosime: 18, cant: '2 mm ×1', muchii: 'L1 2', fibra: true }] });
     expect((html.match(/class="label"/g) ?? []).length).toBe(1);
     expect(html).toContain('Corp &lt;x&gt;');
+  });
+});
+
+describe('logo-ul firmei pe oferta (OR-4 2d)', () => {
+  const png = `data:image/png;base64,${Buffer.from('89504e470d0a1a0a', 'hex').toString('base64')}`;
+
+  it('doar imaginile raster incorporate trec; adresele, SVG-ul si textul ies', () => {
+    expect(safeLogo(png)).toBe(png);
+    expect(safeLogo('data:image/jpeg;base64,/9j/4AAQ')).toBe('data:image/jpeg;base64,/9j/4AAQ');
+    expect(safeLogo('data:image/svg+xml;base64,PHN2Zz4=')).toBeNull();
+    expect(safeLogo('https://storage.example.test/logo.png')).toBeNull();
+    expect(safeLogo('data:image/png;base64,AAA" onerror="x')).toBeNull();
+    expect(safeLogo(null)).toBeNull();
+  });
+
+  it('oferta are logo-ul langa numele firmei; fara logo, nicio imagine', () => {
+    expect(offerHtml(input({ logo: png }))).toContain(`<img class="logo" src="${png}" alt="">`);
+    expect(offerHtml(input())).not.toContain('<img');
+    expect(offerHtml(input({ logo: 'https://evil.example.test/x.png' }))).not.toContain('<img');
   });
 });

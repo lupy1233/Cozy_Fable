@@ -117,6 +117,12 @@ export function CabinetList({
   const clearSelection = useQuotingWorkspace((s) => s.clearSelection);
   const activeId = useQuotingWorkspace((s) => s.activeId);
   const setActive = useQuotingWorkspace((s) => s.setActive);
+  const setPanelOpen = useQuotingWorkspace((s) => s.setPanelOpen);
+  // OR-4 2d: corpul ales se deschide in panou; pe telefon panoul acopera ecranul (pe PC e oricum la vedere)
+  const openRow = (id: string) => {
+    setActive(id);
+    setPanelOpen(true);
+  };
   const [newType, setNewType] = useState('buc_baza');
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -163,7 +169,8 @@ export function CabinetList({
     <section className="flex h-full min-h-0 flex-col rounded-xl border border-border bg-surface" aria-label={t('list.title')} data-testid="cabinet-list">
       {/* bara de sus: adaugare, grupare */}
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <div className="flex min-w-0 items-center gap-1.5">
+        {/* OR-4 2d: pe telefon controalele trec pe randul urmator, nu ies din cadru */}
+        <div className="flex min-w-0 items-center gap-1.5 max-lg:flex-wrap">
           <SelectField ariaLabel={t('list.newType')} value={newType} onChange={setNewType} disabled={readOnly} className="w-56" testId="new-type">
             {typeGroups().map((g) => (
               <optgroup key={g.room} label={t.has(`rooms.${g.room}`) ? t(`rooms.${g.room}`) : g.room}>
@@ -296,22 +303,27 @@ export function CabinetList({
                   data-active={activeId === id || undefined}
                   onClick={(e) => {
                     if ((e.target as HTMLElement).closest('input,select,button,label')) return;
-                    setActive(id);
+                    openRow(id);
                   }}
                   className={cn(
-                    'grid cursor-pointer grid-cols-[28px_minmax(0,1fr)_72px_52px_168px_60px_112px] items-center gap-2 border-b border-l-4 border-b-border/70 py-1.5 pl-2 pr-3 hover:bg-surface-2',
+                    // OR-4 2d: sub 1024 px randul are trei coloane (bifa, corpul, pretul) si se atinge usor cu degetul (cel putin 56 px);
+                    // latimea, cantitatea, frontul si orele se schimba in panoul pe tot ecranul
+                    'grid min-h-14 cursor-pointer grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2 border-b border-l-4 border-b-border/70 py-2 pl-1 pr-3 hover:bg-surface-2 lg:min-h-0 lg:grid-cols-[28px_minmax(0,1fr)_72px_52px_168px_60px_112px] lg:py-1.5 lg:pl-2',
                     FRONT_EDGE[front.kind],
                     activeId === id && 'bg-walnut-soft/50 hover:bg-walnut-soft/60',
                     selected.has(id) && 'ring-1 ring-inset ring-walnut/40',
                   )}
                 >
-                  <input type="checkbox" className="h-4 w-4 accent-walnut" aria-label={t('list.selectRow', { name: label })} checked={selected.has(id)} disabled={readOnly} onChange={() => toggle(id)} data-testid="row-checkbox" />
+                  {/* pe telefon bifa are o zona de atingere de 44 px (eticheta), pe PC ramane cat caseta */}
+                  <label className="flex h-11 w-11 items-center justify-center lg:h-auto lg:w-auto">
+                    <input type="checkbox" className="h-5 w-5 accent-walnut lg:h-4 lg:w-4" aria-label={t('list.selectRow', { name: label })} checked={selected.has(id)} disabled={readOnly} onChange={() => toggle(id)} data-testid="row-checkbox" />
+                  </label>
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-2">
                       <button
                         type="button"
                         className="min-w-0 truncate rounded-sm text-left text-ui font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut/40"
-                        onClick={() => setActive(id)}
+                        onClick={() => openRow(id)}
                         aria-current={activeId === id ? 'true' : undefined}
                         aria-label={t('list.openRow', { name: label })}
                         data-testid="row-open"
@@ -352,15 +364,15 @@ export function CabinetList({
                       </div>
                     )}
                   </div>
-                  <NumField ariaLabel={t('list.widthOf', { name: label })} value={c.latime} min={MM_MIN} max={MM_MAX} onCommit={(n) => onPatch(id, { latime: n })} disabled={readOnly} testId="row-width" />
-                  <NumField ariaLabel={t('list.qtyOf', { name: label })} value={qty} min={1} max={1_000} onCommit={(n) => onPatch(id, { cantitate: n })} disabled={readOnly} testId="row-qty" />
-                  <SelectField ariaLabel={t('list.frontOf', { name: label })} value={c.palFrontId ?? ''} onChange={(val) => onPatch(id, { palFrontId: val })} disabled={readOnly} testId="row-front">
+                  <NumField ariaLabel={t('list.widthOf', { name: label })} value={c.latime} min={MM_MIN} max={MM_MAX} onCommit={(n) => onPatch(id, { latime: n })} disabled={readOnly} wrapperClassName="max-lg:hidden" testId="row-width" />
+                  <NumField ariaLabel={t('list.qtyOf', { name: label })} value={qty} min={1} max={1_000} onCommit={(n) => onPatch(id, { cantitate: n })} disabled={readOnly} wrapperClassName="max-lg:hidden" testId="row-qty" />
+                  <SelectField ariaLabel={t('list.frontOf', { name: label })} value={c.palFrontId ?? ''} onChange={(val) => onPatch(id, { palFrontId: val })} disabled={readOnly} className="max-lg:hidden" testId="row-front">
                     <option value="">{t('panel.projectDefault')}</option>
                     <MaterialOptions items={catalogItems} current={c.palFrontId} catalog={catalog} groups={['SHEET', 'MDF_FINISHED']} />
                   </SelectField>
                   {/* D-OR-18: orele de manopera le vad toti membrii (fara lei pentru cine nu vede costurile) */}
                   <span
-                    className={cn('text-right font-mono text-meta tabular-nums text-muted-foreground', !pricingCurrent && v && STALE_VALUE)}
+                    className={cn('text-right font-mono text-meta tabular-nums text-muted-foreground max-lg:hidden', !pricingCurrent && v && STALE_VALUE)}
                     data-testid="row-hours"
                     data-stale={(!pricingCurrent && !!v) || undefined}
                     title={!pricingCurrent && v ? t('panel.recalculating') : viewCosts ? undefined : t('panel.hoursNoLei')}

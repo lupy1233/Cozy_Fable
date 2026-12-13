@@ -59,6 +59,8 @@ ${extraCss}
 export interface OfferDocumentInput {
   company: { name: string };
   header: { slogan?: string | null; phone?: string | null; email?: string | null; address?: string | null };
+  // OR-4 2d: logo-ul firmei, incorporat (data:image/...;base64); altceva nu intra in document
+  logo?: string | null;
   rules: { validityDays: number | null; advancePercent: number | null; terms: string | null };
   project: { number: string; title: string; client: { name: string | null; phone: string | null; email: string | null; addressText: string | null } };
   version: { versionNo: number; day: string }; // ziua versiunii la Bucuresti (AAAA-LL-ZZ)
@@ -173,9 +175,14 @@ export function cleanTerms(terms: string | null | undefined): string {
     .join('\n');
 }
 
+// doar imaginile raster incorporate trec in document (nimic din retea, nimic care poate rula cod)
+const LOGO_DATA_URI_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+export const safeLogo = (v: string | null | undefined): string | null => (typeof v === 'string' && LOGO_DATA_URI_RE.test(v) ? v : null);
+
 export function offerHtml(input: OfferDocumentInput): string {
   const m = offerDocumentModel(input);
   const h = input.header;
+  const logo = safeLogo(input.logo);
   const contact = [h.phone ? `Tel. ${esc(h.phone)}` : '', esc(h.email), esc(h.address)].filter(Boolean);
   const c = input.project.client;
   const clientBits = [esc(c.name) || '—', esc(c.phone), esc(c.email)].filter(Boolean).join(' · ');
@@ -195,7 +202,7 @@ export function offerHtml(input: OfferDocumentInput): string {
     ? `Ofertă valabilă ${m.validityDays} ${m.validityDays === 1 ? 'zi' : 'de zile'} de la data emiterii (până la ${roDate(m.validUntil)}).`
     : '';
   const body = `
-<header class="top"><div><div class="brand">${esc(input.company.name)}</div>${h.slogan ? `<div class="hint">${esc(h.slogan)}</div>` : ''}</div>
+<header class="top"><div class="id">${logo ? `<img class="logo" src="${logo}" alt="">` : ''}<div><div class="brand">${esc(input.company.name)}</div>${h.slogan ? `<div class="hint">${esc(h.slogan)}</div>` : ''}</div></div>
 <div class="contact">${contact.join('<br>')}</div></header>
 <div class="titlebar"><h1>Ofertă de preț</h1><div class="meta">Nr. ${esc(input.project.number)} / v${input.version.versionNo}<br>Data: ${roDate(input.version.day)}${m.validUntil ? `<br>Valabilă până la: ${roDate(m.validUntil)}` : ''}</div></div>
 <p class="client"><b>Client:</b> ${clientBits}${c.addressText ? `<br><b>Adresă:</b> ${esc(c.addressText)}` : ''}<br><b>Proiect:</b> ${esc(input.project.title) || '—'}</p>
@@ -217,6 +224,8 @@ ${validity || terms ? `<div class="terms">${validity ? `<h3>Valabilitate</h3><p>
   return page(`Ofertă ${input.project.number}`, body, `
 .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #8a5a2b; padding-bottom: 8px; margin-bottom: 10px; }
 .brand { font-size: 18pt; font-weight: 600; color: #6d451f; }
+.id { display: flex; align-items: center; gap: 10px; }
+.logo { max-height: 56px; max-width: 160px; object-fit: contain; }
 .contact { text-align: right; font-size: 9.5pt; }
 .titlebar { display: flex; justify-content: space-between; align-items: flex-end; margin: 8px 0; }
 .meta { text-align: right; font-size: 9.5pt; }

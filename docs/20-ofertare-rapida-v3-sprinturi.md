@@ -445,6 +445,26 @@ Sectiunile complete ale sprinturilor noi (PL-1…PL-4, OR-Z, OR-P, PR-1, PR-2, O
 
 **DECIZIE NECESARA:** niciuna blocanta pentru 2c. Propusa (din OR-3, gasita la verificarea 2c): articolele proprii fara cod de furnizor ies in export, dar nu se pot schimba prin import (cheia D-OR-10 = furnizor + cod; randurile lor se sar, fara efect) — o coloana cu id-ul articolului sau scoaterea lor din export (`docs/19`, „Probleme cunoscute dupa OR-4 2c”, punctul 1).
 
+**Unde s-a ajuns dupa felia 2d (2026-12-13) — OR-4 inchis**
+- Livrabilul 6 (asistentul de pornire) facut: `/quoting/onboarding`, cinci pasi cu valori propuse, „Sari peste”, reluare din legaturile Ofertare („Pornire”) si un card pe `/quoting` cand catalogul firmei e gol. Backend: `GET /quoting/onboarding`, `POST /quoting/onboarding/common-catalog` (catalogul comun + implicitele pe rol dintr-un clic, fara a atinge ce a ales firma), logo-ul firmei (presemnare, confirmare dupa scan, stergere) in antetul ofertei PDF si in modul de prezentare. Descrierea: `docs/19` §5.1 si §5.2.
+- D-OR-29 masurat in browser (Chrome headless pe GTX 1070, baza locala, firma noua goala): de la autentificare la bucataria exemplu cu pret, 14,7 s cu un parcurs scriptat; 7 ecrane (lista, cei 5 pasi, spatiul de lucru), 7 clicuri, niciun camp obligatoriu gol (singurul camp scris, telefonul, e optional); bucataria: 10 corpuri pe 3 m, 11.303,82 lei, 22,1 h; reincarcarea nu o dubleaza. Timpul unui om nu e masurat: estimat la cateva minute, sub tinta de 15.
+- Livrabilul 2 (telefonul) facut: sub 1024 px panoul corpului pe tot ecranul, cu „Înapoi la listă”; bara de sus pe doua (sub 640 px trei) randuri, cu cele patru butoane mereu la vedere; butoane de cel putin 44 × 44 px, randuri de cel putin 56 px; capturi la 375 × 812 si 768 × 1024. `docs/19` §5.2 „Telefonul si tableta”.
+- Livrabilul 7 facut: „Ofertare” in meniul firmei dupa acces (FULL / READ_ONLY; ascuns la NONE si la eroare); textele RO + EN au aceleasi chei si aceleasi argumente ICU (test nou pe toate cele 6.784 de chei: `messages-parity.test.ts`), fara litere romanesti in textele englezesti Ofertare; numele celor 43 de tipuri de corpuri raman acoperite de testul lor.
+- Motorul, fixture-urile si testele de aur nu s-au schimbat. Fara tabel nou si fara migrare (logo-ul e un atasament `QUOTING_LOGO`).
+
+**Checklistul OR-4 la inchidere** (acceptarea ramane a PO):
+- [x] niciun scroll in panou la 1366 × 768, pentru corpul de baza cu usi (verificat la punctul 1 si din nou in 2d la 1366 × 650, pe bucataria exemplu)
+- [x] lista arata materialul, eticheta de categorie, feroneria, orele si avertizarea ca text
+- [x] modificarea in bloc atinge doar selectia
+- [x] desenul frontal si pretul vin din aceleasi cifre (`layoutCabinet`)
+- [x] documentele sunt date prin adrese presemnate; niciun fisier servit de Nest (felia 2b; test de integrare); logo-ul la fel (2d)
+- [x] RO + EN complete; scurtaturile functioneaza (paritatea cheilor si a argumentelor ICU are test din 2d)
+- [x] un angajat fara `QUOTING_COSTS_VIEW` nu vede costuri nici in interfata, nici in retea (punctul 1, 2a, 2b cu D-OR-26; asistentul nu-i este deschis)
+- [x] asistentul: o firma noua ajunge la o bucatarie exemplu cu pret, singura (D-OR-29: parcurs scriptat 14,7 s; timpul unui om estimat, nemasurat)
+- Ramase: `docs/19` §12, „Probleme cunoscute dupa OR-4” (si listele dinainte, care raman deschise).
+
+**DECIZIE NECESARA:** niciuna blocanta pentru 2d. Propusa: valorile din asistent (TVA 21 %, adaosuri 30 %, 50 lei / ora), alese de coordonator (`docs/19`, „Probleme cunoscute dupa OR-4”, punctul 2).
+
 ---
 
 ## Sprint OR-5a — piesele 3D ale clientului in oferta firmei, dintr-un clic (import determinist, fara AI)

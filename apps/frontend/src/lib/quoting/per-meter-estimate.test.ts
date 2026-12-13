@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENGINE_VERSION, estimatePerMeterV2 } from '@marketplace/pricing';
 import { quotingDraftSchema, type QuotingDraft } from '@marketplace/shared';
 import baseCatalog from '../../../../../packages/pricing/test/fixtures/catalog.snapshot.json';
-import { EstimateReadOnlyError, composeEstimate, estimateDraft, estimateFromServer, estimateLocal, insertEstimate, parseMetres } from './per-meter-estimate';
+import { EstimateReadOnlyError, composeEstimate, estimateDraft, estimateFromServer, estimateLocal, insertEstimate, parseMetres, takeExampleRequest } from './per-meter-estimate';
 import { priceDraftLocal, pricingFromTotals, type LocalEngine } from './price-local';
 import type { CalculateResponse, CalculateSalesResponse } from './types';
 import { addCabinet, type DraftCabinet } from './workspace-model';
@@ -165,5 +165,24 @@ describe('drumul serverului (cine nu vede costurile)', () => {
     expect(v.sale).toEqual({ products: 9000, vat: 1710, final: 10710, perMetreNet: Math.round(9000 / c.builtMetres), perMetreFinal: Math.round(10710 / c.builtMetres) });
     expect(v.warnings).toEqual(expect.arrayContaining(['Avertizarea proiectului', 'Avertizare de vânzare']));
     expect(JSON.stringify(v)).not.toMatch(/"cost":|materialsRatio|targetRatio/);
+  });
+});
+
+describe('bucataria exemplu din asistent (OR-4 2d)', () => {
+  it('?example=bucatarie&m=3.6 se citeste o data, iar adresa ramane fara parametri (restul adresei neatins)', () => {
+    const r = takeExampleRequest('http://localhost:3000/ro/quoting/p1?example=bucatarie&m=3.6&x=1');
+    expect(r).toEqual({ room: 'bucatarie', metres: 3.6, cleanHref: 'http://localhost:3000/ro/quoting/p1?x=1' });
+    expect(takeExampleRequest('http://localhost:3000/ro/quoting/p1')).toBeNull();
+  });
+
+  it('o ciorna goala primeste bucataria pe 3 m, cu corpuri de bucatarie; o lungime gresita nu compune nimic', () => {
+    const c = composeEstimate('bucatarie', 3);
+    if (!c.ok) throw new Error('compunere');
+    const empty = { camere: [], corpuri: [], extra: [], ajustari: {} } as unknown as QuotingDraft;
+    const out = insertEstimate(empty, c);
+    expect(out.ids.length).toBeGreaterThan(0);
+    expect(out.draft.corpuri.length).toBe(out.ids.length);
+    expect(out.draft.corpuri.every((x) => x.tip.startsWith('buc_'))).toBe(true);
+    expect(composeEstimate('bucatarie', Number('abc')).ok).toBe(false);
   });
 });

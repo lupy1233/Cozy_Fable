@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,22 @@ describe('PresentationView, antetul firmei', () => {
     expect(box).toHaveTextContent('Atelier de probă');
     expect(box).toHaveTextContent('Mobilă pe măsură');
     expect(box).toHaveTextContent('0700 000 000 · contact@example.test');
+  });
+
+  it('OR-4 2d: cu logo, imaginea apare langa nume; o adresa care nu se mai incarca (expirata) ascunde imaginea', () => {
+    header = { companyName: 'Atelier de probă', slogan: null, phone: null, email: null, address: null, validityDays: 30, logoUrl: 'https://storage.example.test/logo.png?sig=x' };
+    show();
+    const img = screen.getByTestId('presentation-logo');
+    expect(img).toHaveAttribute('src', 'https://storage.example.test/logo.png?sig=x');
+    fireEvent.error(img);
+    expect(screen.queryByTestId('presentation-logo')).not.toBeInTheDocument();
+    expect(screen.getByTestId('presentation-company')).toHaveTextContent('Atelier de probă');
+  });
+
+  it('fara logo: fara imagine', () => {
+    header = { companyName: 'Atelier de probă', slogan: null, phone: null, email: null, address: null, validityDays: 30, logoUrl: null };
+    show();
+    expect(screen.queryByTestId('presentation-logo')).not.toBeInTheDocument();
   });
 
   it('fara antet (inca se incarca sau eroare): prezentarea merge fara el', () => {

@@ -32,6 +32,8 @@ export function afterCatalogChange(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: ['quoting', 'catalog'] });
   void qc.invalidateQueries({ queryKey: ['quoting', 'catalog-supplier'] });
   void qc.invalidateQueries({ queryKey: ['quoting', 'engine'] });
+  // OR-4 2d: starea asistentului de pornire e dedusa din catalog si din reguli
+  void qc.invalidateQueries({ queryKey: ['quoting', 'onboarding'] });
 }
 
 export function useCatalogOverview(enabled = true) {

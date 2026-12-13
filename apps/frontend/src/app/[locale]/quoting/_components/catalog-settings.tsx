@@ -44,11 +44,19 @@ type CatalogTab = 'items' | 'roles' | 'search' | 'transfer';
 const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 const codeOf = (e: unknown): string | null => (e instanceof ApiError ? e.code : null);
 
+function initialTab(manage: boolean): CatalogTab {
+  if (typeof window === 'undefined') return 'items';
+  const v = new URLSearchParams(window.location.search).get('tab');
+  if (v === 'roles') return v;
+  return manage && (v === 'search' || v === 'transfer') ? v : 'items';
+}
+
 export function CatalogSettings({ access, canEdit }: SettingsContext) {
   const t = useTranslations('Quoting.catalogPage');
   const overview = useCatalogOverview();
   const manage = access.permissions.manageCatalog;
-  const [tab, setTab] = useState<CatalogTab>('items');
+  // OR-4 2d: asistentul trimite la import cu ?tab=transfer (citit o data, fara useSearchParams)
+  const [tab, setTab] = useState<CatalogTab>(() => initialTab(manage));
   const tabs: { value: CatalogTab; label: string }[] = [
     { value: 'items', label: t('tabs.items') },
     { value: 'roles', label: t('tabs.roles') },

@@ -123,6 +123,7 @@
     "createRequest": "Get offers",
     "marketplace": "Available requests",
     "claims": "Claims",
+    "quoting": "Quoting",
     "messages": "Messages",
     "wallet": "Wallet",
     "partners": "Partner firms",
@@ -9141,7 +9142,8 @@
       "warningsCount": "{n, plural, one {# warning} other {# warnings}}:",
       "warningsMore": "+{n}",
       "warningPrice": "Changes the price:",
-      "recalculating": "recalculating…"
+      "recalculating": "recalculating…",
+      "backToList": "Back to the list"
     },
     "options": {
       "deschidere": "Opening",
@@ -9288,7 +9290,8 @@
       "projects": "Projects",
       "catalog": "Catalogue",
       "rules": "Rules",
-      "templates": "Templates"
+      "templates": "Templates",
+      "onboarding": "Getting started"
     },
     "settings": {
       "viewOnly": "You can see the settings, but only the owner and managers can change them."
@@ -9636,6 +9639,112 @@
       "optYes": "yes",
       "optNo": "no",
       "invalidDims": "Fix the measurements marked in red before saving."
+    }
+  },
+  "QuotingOnboarding": {
+    "title": "Getting started",
+    "subtitle": "Five short steps to your first quote: your company, the catalogue, the percentages, labour and a priced sample kitchen.",
+    "managersOnly": "The setup assistant is for the company’s owner and managers: they choose the catalogue, the percentages and the rate.",
+    "intro": "{done} of {total} done. You can skip any step and come back any time from “Getting started”.",
+    "stepsLabel": "Assistant steps",
+    "doneSr": "(done)",
+    "stepOf": "Step {n} of {total}",
+    "back": "Back",
+    "skip": "Skip",
+    "saveNext": "Save and continue",
+    "next": "Continue",
+    "proposed": "We filled in suggested values; change them to match how you work.",
+    "steps": {
+      "company": {
+        "short": "Company",
+        "title": "Company details and logo",
+        "body": "They appear in the header of the quotes you send to clients."
+      },
+      "catalog": {
+        "short": "Catalogue",
+        "title": "Board and hardware catalogue",
+        "body": "Prices come from the items ticked in your catalogue. Start from the shared catalogue or import your own list."
+      },
+      "markups": {
+        "short": "Percentages",
+        "title": "Markups and VAT",
+        "body": "The markup is added on top of the cost of materials, hardware and labour."
+      },
+      "labour": {
+        "short": "Labour",
+        "title": "Labour rate",
+        "body": "Working hours are worked out for each cabinet; the rate turns them into money."
+      },
+      "kitchen": {
+        "short": "Kitchen",
+        "title": "A priced sample kitchen",
+        "body": "We create a project with a kitchen of the length you choose and price it straight away."
+      }
+    },
+    "company": {
+      "name": "Company: {name}.",
+      "editProfile": "Change the details in the company profile",
+      "logoAlt": "Company logo",
+      "logoUploading": "Uploading the logo…",
+      "logoPending": "The logo is being checked; it will appear in a few seconds.",
+      "logoBlocked": "The file did not pass the check. Try another image.",
+      "logoHint": "PNG, JPG or WebP, up to 2 MB.",
+      "logoReplace": "Replace logo",
+      "logoAdd": "Add logo",
+      "logoRemove": "Remove logo",
+      "logoType": "The logo must be PNG, JPG or WebP.",
+      "logoSize": "The logo is larger than 2 MB.",
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "slogan": "Tagline",
+      "sloganHint": "Optional, shown under the company name.",
+      "where": "You can change them any time under Rules → Advanced → “Numbering and documents”.",
+      "logoLimit": "Too many unfinished uploads. Try again in an hour."
+    },
+    "catalog": {
+      "has": "The catalogue has {selected, plural, =0 {no items} one {# item} other {# items}} ticked from the shared catalogue and {own, plural, =0 {no items} one {# item} other {# items}} of your own.",
+      "empty": "Your catalogue is empty; no price can be worked out without it.",
+      "commonTitle": "Shared catalogue",
+      "commonBody": "{count, plural, one {One item} other {# items}} prepared by the platform; every role the catalogue covers gets a default item. You can change the prices afterwards.",
+      "commonAction": "Use the shared catalogue",
+      "importTitle": "Your own price list",
+      "importBody": "Import a CSV or Excel file; you see the differences before applying them.",
+      "importAction": "Open the import",
+      "commonEmpty": "The shared catalogue has no items yet. Import your own price list.",
+      "adopted": "Done: {selected, plural, =0 {no items} one {# item} other {# items}} ticked and {defaults, plural, =0 {no default items} one {# default item} other {# default items}} set for roles."
+    },
+    "markups": {
+      "materials": "Markup on materials",
+      "hardware": "Markup on hardware",
+      "labour": "Markup on labour",
+      "vat": "VAT",
+      "range": "Enter a percentage between 0 and 1000.",
+      "rangeVat": "Enter a percentage between 0 and 100.",
+      "later": "You can change them any time under Rules."
+    },
+    "labour": {
+      "rate": "Hourly rate",
+      "rateHint": "What one hour of work costs your company.",
+      "range": "Enter a rate between 0 and 100,000.",
+      "currency": "Rate currency",
+      "perHourRon": "lei / hour",
+      "perHourEur": "euro / hour",
+      "later": "You can change it any time under Rules."
+    },
+    "kitchen": {
+      "length": "Kitchen length",
+      "lengthHint": "The length of the run, in metres.",
+      "range": "Enter a length between {min} and {max} m.",
+      "noCatalog": "The catalogue is still empty: the kitchen will be created, but without a price. Go back to step 2.",
+      "existing": "Latest project:",
+      "create": "Create the sample kitchen",
+      "projectTitle": "Sample kitchen"
+    },
+    "card": {
+      "title": "Set up quoting in a few steps",
+      "body": "Your catalogue is empty. The assistant walks you through the catalogue, percentages and labour to a priced sample kitchen.",
+      "action": "Start the assistant"
     }
   }
 }

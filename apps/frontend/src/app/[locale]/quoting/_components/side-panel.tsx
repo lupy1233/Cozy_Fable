@@ -1,6 +1,6 @@
 'use client';
 
-import { Copy, Trash2, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Copy, Trash2, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { MAX_CABINET_COUNT, type QuotingDraft } from '@marketplace/shared';
@@ -107,6 +107,8 @@ export function SidePanel({
   drawingWaitedLong,
   sourceLayout = null,
   onRemove,
+  onClose,
+  compact = true,
 }: {
   cabinet: DraftCabinet | undefined;
   // corpul asa cum era in ciorna calculata (pentru desenul cat asteapta pretul); lipsa = ciorna salvata / necunoscut
@@ -138,6 +140,10 @@ export function SidePanel({
   // identica cu corpul din care s-a facut: cat tine asteptarea se deseneaza din el, nu „Se calculează desenul…”
   sourceLayout?: WorkspaceCabinetLayout | null;
   onRemove: () => void;
+  // OR-4 2d: pe telefon panoul acopera ecranul; butonul „Înapoi la listă” il inchide (pe PC lipseste)
+  onClose?: () => void;
+  // campurile compacte (28 px) doar pe PC, unde panoul trebuie sa incapa la 1366 × 650; pe telefon campurile sunt mari
+  compact?: boolean;
 }) {
   const t = useTranslations('Quoting');
   const f = useQuotingFormat();
@@ -230,7 +236,7 @@ export function SidePanel({
   const hooks = def.campuri.includes('agatatori');
 
   return (
-    <CompactFields.Provider value>
+    <CompactFields.Provider value={compact}>
       <aside
         ref={root}
         className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-surface"
@@ -245,6 +251,14 @@ export function SidePanel({
           if (!readOnly && canDuplicate) onAddAnother?.();
         }}
       >
+        {onClose && (
+          <div className="flex shrink-0 items-center gap-2 border-b border-border px-1 py-1" data-testid="panel-close-bar">
+            <Button type="button" variant="ghost" className="h-11 gap-2 px-3 text-ui" onClick={onClose} data-testid="panel-close">
+              <ArrowLeft className="h-5 w-5" aria-hidden />
+              {t('panel.backToList')}
+            </Button>
+          </div>
+        )}
         {/* antetul: tipul, cantitatea, actiuni */}
         <fieldset disabled={readOnly} className="m-0 flex min-w-0 shrink-0 items-end gap-2 border-0 px-3 pt-1.5" data-testid="panel-head">
           <FieldBox label={t('panel.type')} className="flex-1">
@@ -552,4 +566,19 @@ function ContentsList({ view, qty, viewCosts, stale = false }: { view: Workspace
       </div>
     </div>
   );
+}
+
+// OR-4 2d: panoul pe tot ecranul (telefon) ia focusul pe „Înapoi la listă”; lista acoperita devine inerta (iese din
+// ordinea tabularii si din cititorul de ecran) cat panoul e deschis
+export function useFullscreenPanel(open: boolean): void {
+  useEffect(() => {
+    if (!open) return;
+    const list = document.querySelector<HTMLElement>('[data-testid="cabinet-list"]');
+    list?.setAttribute('inert', '');
+    const raf = requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="panel-close"]')?.focus());
+    return () => {
+      cancelAnimationFrame(raf);
+      list?.removeAttribute('inert');
+    };
+  }, [open]);
 }

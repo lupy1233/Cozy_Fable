@@ -19,20 +19,22 @@ import { loadErrorFallback } from './notices';
 // accesul la unealta (fara unealta: ce include planul; doar citire: bannerul), legaturile intre paginile Ofertare.
 // Se editeaza doar cu QUOTING_CATALOG_MANAGE (OWNER, MANAGER) si cu unealta activa (FULL); altfel totul se vede, nimic nu
 // se schimba (campurile sunt oprite).
-export type QuotingSection = 'projects' | 'catalog' | 'rules' | 'templates';
+export type QuotingSection = 'projects' | 'catalog' | 'rules' | 'templates' | 'onboarding';
 
 export interface SettingsContext {
   access: QuotingAccessDto;
   canEdit: boolean;
 }
 
-export function QuotingNav({ current }: { current: QuotingSection }) {
+// OR-4 2d: „Pornire” (asistentul) doar pentru cine poate schimba catalogul si regulile; se poate relua oricand de aici
+export function QuotingNav({ current, showOnboarding = false }: { current: QuotingSection; showOnboarding?: boolean }) {
   const t = useTranslations('Quoting.nav');
   const items: { key: QuotingSection; href: string }[] = [
     { key: 'projects', href: '/quoting' },
     { key: 'catalog', href: '/quoting/catalog' },
     { key: 'rules', href: '/quoting/rules' },
     { key: 'templates', href: '/quoting/templates' },
+    ...(showOnboarding ? [{ key: 'onboarding' as const, href: '/quoting/onboarding' }] : []),
   ];
   return (
     <nav aria-label={t('label')} className="flex flex-wrap gap-1 border-b border-border" data-testid="quoting-nav">
@@ -109,7 +111,7 @@ function SettingsBody({
   const canEdit = access.mode === 'FULL' && access.permissions.manageCatalog;
   return (
     <>
-      <QuotingNav current={section} />
+      <QuotingNav current={section} showOnboarding={access.mode === 'FULL' && access.permissions.manageCatalog} />
       <PageHeader title={title} subtitle={subtitle} />
       {access.mode !== 'FULL' && <ReadOnlyBanner access={access} />}
       {access.mode === 'FULL' && !access.permissions.manageCatalog && (

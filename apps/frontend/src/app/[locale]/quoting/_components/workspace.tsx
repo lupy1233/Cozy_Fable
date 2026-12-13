@@ -12,13 +12,15 @@ import { Button } from '@/components/ui/button';
 import { QueryState } from '@/components/ui/query-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
+import { BELOW_LG, useMediaQuery } from '@/components/ui/use-media-query';
 import { projectViewState, refreshAccessOnRefusal, useLivePricing, useProjectDraft, useQuotingCatalog, useQuotingProject } from '@/hooks/use-quoting';
 import { apiBlob } from '@/lib/api';
 import { saveBlob } from '@/lib/download';
-import { insertEstimate } from '@/lib/quoting/per-meter-estimate';
+import { composeEstimate, insertEstimate, takeExampleRequest } from '@/lib/quoting/per-meter-estimate';
 import { addSeries, applyTemplate } from '@/lib/quoting/series-templates';
 import type { QuotingAccessDto, QuotingCatalogItem, QuotingTemplateDto } from '@/lib/quoting/types';
 import { MAX_DRAFT_CABINETS, addCabinet, bulkUpdate, duplicateCabinet, preferredRoom, removeCabinets, updateCabinet, viewsForDraft, type CabinetPatch, type DraftCabinet } from '@/lib/quoting/workspace-model';
+import { cn } from '@/lib/utils';
 import { useQuotingWorkspace } from '@/stores/quoting-workspace-store';
 import { ReadOnlyBanner } from './access-notice';
 import { AdjustmentsButton } from './adjustments';
@@ -28,7 +30,7 @@ import { HeldEditsNotice, PricingNotice, ProjectWarnings, SaveBadge, SaveErrorNo
 import { PerMeterButton } from './per-meter';
 import { DocumentsButton } from './documents-dialog';
 import { PresentationButton, PresentationView } from './presentation';
-import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag } from './side-panel';
+import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { TotalsBar } from './totals-bar';
 
 // OR-4 — spatiul de lucru al unui proiect: bara de sus (proiect, salvare, totaluri, ajustari, export), lista corpurilor
@@ -49,6 +51,11 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const setSelected = useQuotingWorkspace((s) => s.setSelected);
   const presenting = useQuotingWorkspace((s) => s.presenting);
   const setPresenting = useQuotingWorkspace((s) => s.setPresenting);
+  const panelOpen = useQuotingWorkspace((s) => s.panelOpen);
+  const setPanelOpen = useQuotingWorkspace((s) => s.setPanelOpen);
+  // OR-4 2d (livrabilul 2): sub 1024 px (telefon, tableta in picioare) lista ia toata latimea, iar panoul corpului se
+  // deschide peste tot ecranul; de la 1024 px ramane asezarea de PC (lista + panoul de 400 px, R8)
+  const narrow = useMediaQuery(BELOW_LG);
 
   useEffect(() => open(projectId), [open, projectId]);
   const { draft, edit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly });
@@ -77,7 +84,18 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const drawingWaitedLong = useDelayedFlag(!pricingCurrent, live.path === 'local' ? DRAWING_WAIT_MS : 0, draft, DRAWING_WAIT_MAX_MS);
   // runda 1 2a (presenting-flag-survives-leaving-page): iesirea din proiect inchide prezentarea (altfel proiectul redeschis
   // pornea in prezentare)
-  useEffect(() => () => useQuotingWorkspace.getState().setPresenting(false), []);
+  // la iesirea din proiect: fara prezentare si fara panoul pe tot ecranul (altfel reapare la redeschidere, nechemat)
+  useEffect(
+    () => () => {
+      const s = useQuotingWorkspace.getState();
+      s.setPresenting(false);
+      s.setPanelOpen(false);
+    },
+    [],
+  );
+  // OR-4 2d: pe telefon panoul deschis peste tot ecranul ia focusul („Înapoi la listă”), iar lista de dedesubt iese din
+  // ordinea tabularii si din cititorul de ecran (inert); la inchidere focusul revine pe randul corpului
+  useFullscreenPanel(narrow && panelOpen && !!activeId);
 
   const onPatch = useCallback((id: string, patch: CabinetPatch) => edit((d) => updateCabinet(d, id, patch)), [edit]);
   const onBulk = useCallback((patch: CabinetPatch) => edit((d) => bulkUpdate(d, selected, patch)), [edit, selected]);
@@ -86,10 +104,18 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     (ids: ReadonlySet<string>) => {
       edit((d) => removeCabinets(d, ids));
       setSelected([...selected].filter((id) => !ids.has(id)));
-      if (activeId && ids.has(activeId)) setActive(null);
+      if (activeId && ids.has(activeId)) {
+        setActive(null);
+        setPanelOpen(false);
+      }
     },
-    [edit, selected, setSelected, activeId, setActive],
+    [edit, selected, setSelected, activeId, setActive, setPanelOpen],
   );
+  // OR-4 2d: „Înapoi la listă” pe telefon — panoul se inchide, focusul revine pe randul corpului (ca la Esc)
+  const closePanel = useCallback(() => {
+    setPanelOpen(false);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="row-open"][aria-current="true"]')?.focus());
+  }, [setPanelOpen]);
   const onAdd = useCallback(
     (tip: string) => {
       let added: string | null = null;
@@ -139,6 +165,20 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     },
     [edit, setActive],
   );
+  // OR-4 2d: asistentul de pornire deschide proiectul nou cu ?example=bucatarie&m=3 — bucataria (estimarea pe metru) intra
+  // o singura data, doar intr-o ciorna goala pe care o poate schimba; parametrul iese din adresa, ca reincarcarea sa nu
+  // o mai puna inca o data
+  const exampleDone = useRef(false);
+  useEffect(() => {
+    if (exampleDone.current || !draft || typeof window === 'undefined') return;
+    const req = takeExampleRequest(window.location.href);
+    if (!req) return;
+    exampleDone.current = true;
+    window.history.replaceState(window.history.state, '', req.cleanHref);
+    if (readOnly || draft.corpuri.length > 0) return;
+    const composed = composeEstimate(req.room, req.metres);
+    if (composed.ok) onInsertEstimate(composed);
+  }, [draft, readOnly, onInsertEstimate]);
   // copia facuta ultima data si corpul ei sursa: desenul copiei, cat n-are inca pret (new-cabinet-drawing-placeholder-on-ctrl-enter)
   const [copySource, setCopySource] = useState<{ copy: string; source: string } | null>(null);
   const duplicateActive = useCallback((): string | null => {
@@ -185,7 +225,12 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
       if (target?.closest('[role="dialog"]')) return;
       if (target?.closest('[data-testid="side-panel"]')) {
         e.preventDefault();
-        document.querySelector<HTMLElement>('[data-testid="row-open"][aria-current="true"]')?.focus();
+        // OR-4 2d: pe telefon panoul pe tot ecranul se inchide (focusul trece pe randul corpului)
+        if (s.panelOpen) {
+          s.setPanelOpen(false);
+          // dupa ce lista nu mai e inerta
+          requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="row-open"][aria-current="true"]')?.focus());
+        } else document.querySelector<HTMLElement>('[data-testid="row-open"][aria-current="true"]')?.focus();
         return;
       }
       if (s.selected.size > 0) {
@@ -276,7 +321,11 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
       skeleton={<WorkspaceSkeleton />}
     >
       {draft && project.data && !viewState.error && (
-        <div className="flex min-h-0 flex-1 flex-col gap-2" data-testid="quoting-workspace" data-pricing-path={live.path} data-pricing-source={live.pricing?.source ?? ''}>
+        <div
+          // OR-4 2d: pe telefon butoanele si campurile au cel putin 44 px (atingerea cu degetul); pe PC raman compacte
+          className="flex min-h-0 flex-1 flex-col gap-2 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 max-lg:[&_input[type=text]]:h-11 max-lg:[&_select]:h-11"
+          data-testid="quoting-workspace"
+          data-narrow={narrow || undefined} data-pricing-path={live.path} data-pricing-source={live.pricing?.source ?? ''}>
           {presenting ? (
             <PresentationView
               title={project.data.title}
@@ -295,7 +344,10 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
             <>
             {/* bara de sus: un singur rand si la 1366 px (cu discount si montaj), altfel panoul pierde un rand de inaltime;
                 titlul se scurteaza primul (intreg in title) */}
-            <div className="flex shrink-0 flex-nowrap items-center gap-x-3 whitespace-nowrap">
+            {/* OR-4 2d: pe telefon bara are doua randuri — (1) inapoi, titlul, salvarea; (2) totalul cu TVA si cele patru
+                butoane mari (Ajustări, Prezentare, Documente, Exportă), mereu la vedere si in doar citire. Numarul proiectului
+                si calea pretului se ascund; restul totalurilor cedeaza loc ca pe PC (R8) */}
+            <div className="flex shrink-0 flex-nowrap items-center gap-x-3 whitespace-nowrap max-lg:flex-wrap max-lg:gap-y-1" data-testid="workspace-topbar">
               <Link href="/quoting" className="shrink-0 text-ui text-walnut hover:underline">
                 ← {t('projects.back')}
               </Link>
@@ -305,16 +357,19 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               <h1 className="min-w-[5rem] max-w-max flex-1 overflow-hidden font-serif text-lg" title={project.data.title}>
                 <span className="block max-w-[22rem] truncate">{project.data.title}</span>
               </h1>
-              <span className="shrink-0 font-mono text-meta text-muted-foreground">{project.data.number}</span>
+              <span className="shrink-0 font-mono text-meta text-muted-foreground max-lg:hidden">{project.data.number}</span>
               {!readOnly && <SaveBadge save={save} reason={saveReason} />}
-              <span className="shrink-0 text-micro uppercase text-muted-foreground" title={t(`pricing.${live.path}Hint`)} data-testid="pricing-path">
+              <span className="shrink-0 text-micro uppercase text-muted-foreground max-sm:hidden" title={t(`pricing.${live.path}Hint`)} data-testid="pricing-path">
                 {/* asteptarea (pauza bugetului sau Retry-After dupa 429) are prioritate: altfel ar sta „Se calculeaza…” un minut */}
                 {waitS ? t('pricing.waitIn', { s: waitS }) : live.busy ? t('pricing.busy') : t(`pricing.${live.path}`)}
               </span>
               {/* R8: totalurile cedeaza loc (se ascund de la cel mai putin important), butoanele niciodata: exportul ramane
                   in ecran si in doar citire, la orice latime si orice suma */}
               {/* fara min-w-0: cel mai lat element (totalul cu TVA) ramane */}
-              <div className="ml-auto flex items-center justify-end">
+              {/* pe telefon: de aici incepe randul al doilea */}
+              <div className="hidden basis-full max-lg:block" aria-hidden />
+              {/* sub 640 px totalul cu TVA isi ia randul lui (altfel eticheta lui se taie langa cele patru butoane) */}
+              <div className="ml-auto flex items-center justify-end max-lg:ml-0 max-lg:min-w-0 max-lg:flex-1 max-lg:justify-start max-sm:basis-full">
                 <TotalsBar totals={totals} workHours={workHours} current={pricingCurrent} />
               </div>
               <div className="flex shrink-0 items-center gap-3">
@@ -335,7 +390,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               </div>
             </div>
 
-            <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-3">
+            <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
               <CabinetList
                 draft={draft}
                 views={views}
@@ -355,6 +410,13 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 pricingCurrent={pricingCurrent}
                 notices={notices}
               />
+              {/* un singur panou: pe PC e a doua coloana (contents: invelisul nu exista pentru grila), pe telefon acopera tot
+                  ecranul doar cand omul a deschis un corp */}
+              <div
+                className={cn(narrow ? (panelOpen && active ? 'fixed inset-0 z-40 flex flex-col bg-background p-2' : 'hidden') : 'contents')}
+                data-testid="side-panel-host"
+                data-fullscreen={(narrow && panelOpen && !!active) || undefined}
+              >
               <SidePanel
                 // un panou pe corp: textul scris si respins intr-un camp nu trece la corpul urmator (numfield-panel-across-cabinets)
                 key={active?.id ?? 'none'}
@@ -377,7 +439,10 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 drawingWaitedLong={drawingWaitedLong}
                 sourceLayout={active && copySource?.copy === active.id ? (views.get(copySource.source)?.layout ?? null) : null}
                 onRemove={() => active && onRemove(new Set([active.id]))}
+                onClose={narrow ? closePanel : undefined}
+                compact={!narrow}
               />
+              </div>
             </div>
             </>
           )}
@@ -391,7 +456,7 @@ function WorkspaceSkeleton() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <Skeleton className="h-9 w-full" />
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_400px] gap-3">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
         <Skeleton className="h-full" />
         <Skeleton className="h-full" />
       </div>

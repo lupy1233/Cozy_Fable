@@ -26,6 +26,7 @@ import { CatalogResolverService } from '../catalog-resolver.service';
 import { importOfertareRapida } from '../ofertare-rapida-import';
 import { QuotingAccessGuard } from '../quoting-access.guard';
 import { QuotingCatalogService } from '../quoting-catalog.service';
+import { QuotingOnboardingService } from '../onboarding/quoting-onboarding.service';
 import { QuotingProjectsService } from '../quoting-projects.service';
 import * as pages from './quoting-documents.html';
 import { QuotingDocumentsController } from './quoting-documents.controller';
@@ -144,6 +145,8 @@ const url = testDatabaseUrl();
         QuotingCatalogService,
         QuotingProjectsService,
         QuotingDocumentsService,
+        // OR-4 2d: logo-ul firmei (adresa presemnata in antet; in PDF incorporat) — aici fals, fara storage real
+        { provide: QuotingOnboardingService, useValue: { logoUrl: async () => 'https://storage.example.test/logo.png?sig=x', logoDataUri: async () => null } },
         CompanyApprovedGuard,
         QuotingAccessGuard,
         CompanyPermissionGuard,
@@ -320,7 +323,7 @@ const url = testDatabaseUrl();
       data: { document: { ...(rules!.document as object), validityDays: 21, header: { slogan: 'Mobilă pe măsură', phone: '0700 000 000', email: 'contact@example.test', address: 'Str. Exemplu 1' } } },
     });
     const h = await http('GET', '/document-header', s.f.users.EMPLOYEE_MANAGED);
-    expect(h.json).toEqual({ companyName: `Atelier de probă ${tag}`, slogan: 'Mobilă pe măsură', phone: '0700 000 000', email: 'contact@example.test', address: 'Str. Exemplu 1', validityDays: 21 });
+    expect(h.json).toEqual({ companyName: `Atelier de probă ${tag}`, slogan: 'Mobilă pe măsură', phone: '0700 000 000', email: 'contact@example.test', address: 'Str. Exemplu 1', validityDays: 21, logoUrl: 'https://storage.example.test/logo.png?sig=x' });
   });
 
   it('PDF: fontul incorporat (Inter) acopera ș, ț, ă, î, â; niciun alt font in fisier', async () => {
