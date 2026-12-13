@@ -34,6 +34,7 @@ import {
 import { ClaimsService } from './claims.service';
 import { ClarificationsService } from './clarifications.service';
 import { WithdrawalsService } from './withdrawals.service';
+import { ClientDataRevealService } from './client-data-reveal.service';
 import { activeOnlyProviders } from '../../config/deployment-mode';
 
 @Module({
@@ -66,6 +67,7 @@ import { activeOnlyProviders } from '../../config/deployment-mode';
     ClaimsService,
     ClarificationsService,
     WithdrawalsService,
+    ClientDataRevealService,
     ...activeOnlyProviders(
       ClaimAssignProcessor,
       OfferExpirySettlementProcessor,

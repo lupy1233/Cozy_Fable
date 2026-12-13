@@ -14,6 +14,8 @@ import {
 import { Prisma, type ClaimSlot, type QuotingProject, type QuotingProjectVersion, type Request } from '@prisma/client';
 import { type CompanyContext } from '../../../common/company-context/company-context';
 import { SettingsService } from '../../../common/settings/settings.service';
+import { maskFreeText } from '../../../common/privacy/contact-masking';
+import { clientDataHiddenChecker } from '../../quotes/claim-context-access';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { StorageService } from '../../../infra/storage/storage.service';
 import { VAT_RATE_DEFAULT, VAT_RATE_SETTING } from '../../billing/vat';
@@ -128,7 +130,7 @@ export class QuotingSendService {
     if (q.status !== 'SENT' && q.status !== 'EXPIRED') return blocked('QUOTE_CLOSED', { slot, quote });
     // cererea de modificare se face doar pe ultima varianta (QuotesService.requestChange), deci e a ei
     const pending = latest?.changeRequests[0];
-    if (pending) return { path: 'revise', reason: null, slot, quote, changeRequest: { id: pending.id, text: pending.requestedText } };
+    if (pending) return { path: 'revise', reason: null, slot, quote, changeRequest: { id: pending.id, text: maskFreeText(pending.requestedText) } }; // M2 / PL-2: textul clientului mereu mascat catre firma
     if (quote.versionsUsed >= MAX_QUOTE_VERSIONS) return { path: 'extra', reason: null, slot, quote, changeRequest: null };
     // docs/19 §7.1: reofertarea doar pe oferta expirata (QuotesService o permite si pe SENT; unealta e mai stricta)
     if (q.status === 'EXPIRED') return { path: 'reoffer', reason: null, slot, quote, changeRequest: null };
@@ -230,11 +232,15 @@ export class QuotingSendService {
 
     // fisierele, in afara tranzactiei (Chrome + storage)
     const day = bucharestToday(version.createdAt);
+    // PL-2 (D-OR-34): documentul ramane si la firma — titlul (text scris de client) mascat daca
+    // datele clientului sunt inca ascunse firmei la generare
+    const hiddenInGrace = await clientDataHiddenChecker(this.settings);
+    const requestTitle = hiddenInGrace(st.slot) ? maskFreeText(st.slot.request.title) : (st.slot.request.title ?? '');
     const drawings = elevations(c.src).map((e) => ({ title: e.title, svg: elevationSvg(e, 1400), legend: elevationLegend(e) }));
     const html = detailHtml({
       ...c.src,
       company: { name: c.company.name, cui: c.company.cui, regCom: c.company.regComNumber, address: c.company.addressText },
-      request: { title: st.slot.request.title ?? '', location: [st.slot.request.city, st.slot.request.county].filter(Boolean).join(', ') },
+      request: { title: requestTitle, location: [st.slot.request.city, st.slot.request.county].filter(Boolean).join(', ') },
       project: { number: project.number, versionNo: version.versionNo, day },
       vatMode: body.vatMode,
       vatRatePercent: body.vatMode === 'NOT_VAT_PAYER' ? 0 : c.platformVat,

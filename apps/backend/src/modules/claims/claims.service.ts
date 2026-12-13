@@ -20,6 +20,8 @@ import { runTx } from '../../infra/prisma/tx';
 import { lockIdempotentOperation, saveIdempotentResult } from '../../common/idempotency/idempotent-operation';
 import { OutboxService } from '../outbox/outbox.service';
 import { SettingsService } from '../../common/settings/settings.service';
+import { maskFreeText } from '../../common/privacy/contact-masking';
+import { clientDataHiddenChecker } from '../quotes/claim-context-access';
 import { SETTING_DEFAULTS } from '../../common/settings/setting-defaults';
 import { snapToPrivacyGrid } from '../../common/privacy/location-privacy';
 import { BusinessCalendarService } from '../../infra/calendar/business-calendar.service';
@@ -376,15 +378,17 @@ export class ClaimsService {
       where: { companyId },
       include: {
         chatThread: true,
-        request: { select: { title: true } },
+        request: { select: { title: true, status: true } },
         claimedBy: { select: { name: true } },
         assignedTo: { select: { name: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+    // PL-2 (D-OR-34): titlul (text scris de client) mascat cat timp datele clientului sunt ascunse
+    const hiddenInGrace = await clientDataHiddenChecker(this.settings);
     return slots.map((s) => ({
       ...this.toDto(s, s.chatThread?.id ?? ''),
-      requestTitle: s.request?.title ?? null,
+      requestTitle: s.request ? (hiddenInGrace(s) ? maskFreeText(s.request.title) : s.request.title) : null,
       claimedByName: s.claimedBy?.name ?? null,
       assignedToName: s.assignedTo?.name ?? null,
     }));

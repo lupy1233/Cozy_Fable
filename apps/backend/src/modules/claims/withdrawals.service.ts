@@ -38,6 +38,7 @@ import {
   VOLUNTARY_WITHDRAWAL_GRACE_MS,
 } from './claims.constants';
 import { recomputeRequestStatusAfterClaimChange } from './claims.helpers';
+import { freeWithdrawalGraceEndsAt, isWithinFreeWithdrawalGrace } from '../quotes/claim-context-access';
 import type { WithdrawalReminderJob } from './withdrawal-reminder.processor';
 
 type Tx = Prisma.TransactionClient;
@@ -199,7 +200,8 @@ export class WithdrawalsService {
       );
     }
     if (dto.reasonType === 'VOLUNTARY_NO_REASON') {
-      const withinGrace = now - slot.createdAt.getTime() < VOLUNTARY_WITHDRAWAL_GRACE_MS;
+      // PL-2: gratia se opreste si la "Vezi datele acum" (client_data_revealed_at)
+      const withinGrace = isWithinFreeWithdrawalGrace(slot, now);
       const outcome = withinGrace ? 'REFUND' : 'CONSUME_AND_PENALTY';
       // E-company-6: firma a confirmat alt rezultat (ex. gratia a expirat intre dialog si click)
       // → refuz fara efecte, INAINTE de orice tranzactie; fara expectedOutcome = comportament vechi.
@@ -209,7 +211,7 @@ export class WithdrawalsService {
           409,
         );
       }
-      return this.handleVoluntary(slot, actingUserId, withinGrace);
+      return this.handleVoluntary(slot, actingUserId, withinGrace, now);
     }
     // motive auto-validate — semnalele se citesc doar pe aceasta ramura
     const signals = await this.loadEligibilitySignals(slot);
@@ -255,8 +257,9 @@ export class WithdrawalsService {
       blockedCode = 'WITHDRAWAL_ALREADY_PENDING';
     }
 
-    const graceEndsAtMs = slot.createdAt.getTime() + VOLUNTARY_WITHDRAWAL_GRACE_MS;
-    const withinGrace = now < graceEndsAtMs;
+    // PL-2: aceeasi formula ca request() (gratia oprita la "Vezi datele acum")
+    const graceEndsAtMs = freeWithdrawalGraceEndsAt(slot);
+    const withinGrace = isWithinFreeWithdrawalGrace(slot, now);
     const reasons: ClaimWithdrawalReasonPreviewDto[] = WITHDRAWAL_REASON_TYPES.map((reasonType) => {
       if (ADMIN_REVIEW_REASONS.includes(reasonType)) {
         return { reasonType, outcome: 'ADMIN_REVIEW', eligibleFrom: null, notEligibleReason: null };
@@ -461,11 +464,30 @@ export class WithdrawalsService {
     actingUserId: string,
     // E-company-6: calculat o singura data in request() (acelasi rezultat ca cel verificat)
     withinGrace: boolean,
+    now: number,
   ): Promise<ClaimWithdrawalDto> {
     const republishExpiresAt = this.calendar.addWorkingDays(new Date(), REPUBLISH_EXPIRY_WORKING_DAYS);
     const { wd, recompute } = await runTx(this.prisma, 'claim', async (tx) => {
       await lockIdempotentOperation(tx);
       await tx.$queryRaw`SELECT id FROM requests WHERE id = ${slot.requestId} FOR UPDATE`;
+      // PL-2 (D-OR-34): gratia se recalculeaza sub lacatul cererii (acelasi lacat ca "Vezi datele
+      // acum"). Daca firma a ales intre timp sa vada datele, rezultatul nu mai e cel confirmat →
+      // refuz fara efecte; niciodata rambursare + date vazute.
+      const locked = await tx.claimSlot.findUnique({
+        where: { id: slot.id },
+        select: { createdAt: true, clientDataRevealedAt: true },
+      });
+      const lockedWithinGrace = locked ? isWithinFreeWithdrawalGrace(locked, now) : false;
+      if (lockedWithinGrace !== withinGrace) {
+        throw new HttpException(
+          {
+            code: ERROR_CODES.WITHDRAWAL_OUTCOME_CHANGED,
+            message: 'Withdrawal outcome changed',
+            details: { outcome: lockedWithinGrace ? 'REFUND' : 'CONSUME_AND_PENALTY' },
+          },
+          409,
+        );
+      }
       // in gratie: refund integral + 0 penalizare (misclick / razgandire rapida, Î18);
       // dupa gratie: fara refund → creditele rezervate se CONSUMA definitiv (altfel raman
       // RESERVED la infinit in portofel, L0-B) + 2 puncte penalizare firma (4.12)

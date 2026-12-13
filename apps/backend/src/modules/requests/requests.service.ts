@@ -71,6 +71,7 @@ import {
   marketplaceClosedReason as closedReasonFor,
 } from '../claims/claims.constants';
 import { readClaimContactAccessSettings, resolveClaimContextAccess } from '../quotes/claim-context-access';
+import { resolveCompanyContactPerson } from '../fulfillment/company-contact-person';
 import { AUTO_COMPLETE_DAYS, autoCompleteClockStart } from '../fulfillment/fulfillment.service';
 import {
   ConfiguratorRoomInputDto,
@@ -813,7 +814,7 @@ export class RequestsService {
       // istoricul "O firma a avut acces la datele tale pana pe …"; fara numele firmei
       this.prisma.claimSlot.findMany({
         where: { requestId: id, status: { in: CLOSED_CLAIM_STATUSES } },
-        select: { status: true, createdAt: true, updatedAt: true, withdrawnAt: true, claimedByUserId: true, assignedToUserId: true },
+        select: { status: true, createdAt: true, updatedAt: true, withdrawnAt: true, claimedByUserId: true, assignedToUserId: true, clientDataRevealedAt: true },
         orderBy: { createdAt: 'asc' },
       }),
       // a6: doar da / nu (fara numar de firme); UNKNOWN = cererea nu are coordonate.
@@ -834,6 +835,8 @@ export class RequestsService {
         requestDeletedAt: request.deletedAt,
         slotCreatedAt: slot.createdAt,
         slotUpdatedAt: slot.updatedAt,
+        clientDataRevealedAt: slot.clientDataRevealedAt,
+        requestStatus: request.status,
         requestDeliveredAt: request.deliveredAt,
         claimedByUserId: slot.claimedByUserId,
         assignedToUserId: slot.assignedToUserId,
@@ -851,6 +854,11 @@ export class RequestsService {
         claimStatus: slot.status as RequestVisibilityContactHolderDto['claimStatus'],
         claimedAt: slot.createdAt.toISOString(),
         contactsVisibleFrom: access.clientVisibleFrom?.toISOString() ?? null,
+        // PL-2 (D-OR-34): "toate informatiile devin valabile pentru ambele parti" — persoana de
+        // contact a firmei pleaca spre client exact cand firma vede datele clientului
+        companyContact: access.clientVisible
+          ? await resolveCompanyContactPerson(this.prisma, slot.companyId, slot.assignedToUserId, slot.claimedByUserId)
+          : null,
       });
     }
     // a1: motivul cand proiectul nu mai e in piata (locuri ocupate / oferta acceptata / regula
@@ -868,6 +876,9 @@ export class RequestsService {
         requestDeletedAt: null,
         slotCreatedAt: slot.createdAt,
         slotUpdatedAt: closedAt,
+        // PL-2: evaluat ca pe un slot inca deschis, pe o cerere nedecontata, in clipa inchiderii
+        clientDataRevealedAt: slot.clientDataRevealedAt,
+        requestStatus: 'CLAIMED_PARTIAL',
         requestDeliveredAt: null,
         claimedByUserId: slot.claimedByUserId,
         assignedToUserId: slot.assignedToUserId,

@@ -53,7 +53,8 @@ Codurile sunt constante in `packages/shared`; frontend mapeaza cod → mesaj loc
 ## Retrageri / anulari (4.15)
 - `WITHDRAWAL_REASON_NOT_VALIDATED` — conditia automata nu e indeplinita.
 - `WITHDRAWAL_ALREADY_PENDING` · `WITHDRAWAL_GRACE_EXPIRED` (info: peste 30 min → penalizare)
-- `WITHDRAWAL_OUTCOME_CHANGED` (409, E-company-6) — firma a confirmat in dialog alt rezultat decat cel calculat acum de server pentru retragerea voluntara (`expectedOutcome` REFUND vs CONSUME_AND_PENALTY; de regula gratia de 30 min a expirat intre timp). Refuz fara efecte (inainte de orice tranzactie); `details.outcome` = rezultatul actual. Previzualizarea read-only: `GET /claims/:id/withdraw-preview`.
+- `CLIENT_DATA_REVEAL_NOT_AVAILABLE` (409, PL-2 / D-OR-34) — „Vezi datele acum” nu se aplica: politica `claim_contact_reveal_policy` = `ON_CLAIM` (datele se vad deja), preluarea e inchisa sau cererea decontata, ori exista o retragere in asteptare. `details.reason` = `POLICY_ON_CLAIM` | `CLAIM_NOT_OPEN` | `WITHDRAWAL_PENDING`. Fara efecte.
+- `WITHDRAWAL_OUTCOME_CHANGED` (409, E-company-6) — firma a confirmat in dialog alt rezultat decat cel calculat acum de server pentru retragerea voluntara (`expectedOutcome` REFUND vs CONSUME_AND_PENALTY; de regula gratia de 30 min a expirat intre timp sau firma a ales „Vezi datele acum”, PL-2). Refuz fara efecte (rezultatul se recalculeaza si sub lacatul cererii, in tranzactie); `details.outcome` = rezultatul actual. Previzualizarea read-only: `GET /claims/:id/withdraw-preview`.
 
 ## Oferte (4.13)
 - `QUOTE_VERSION_LIMIT_REACHED` (3) · `CHANGE_REQUEST_ALREADY_REJECTED` (aceeasi modificare)

@@ -596,6 +596,9 @@ export interface RequestVisibilityContactHolderDto {
   claimStatus: 'ACTIVE' | 'OFFER_SENT' | 'COMPLETED';
   claimedAt: string;
   contactsVisibleFrom: string | null;
+  // PL-2 (D-OR-34, e1-1 actualizata): persoana de contact a firmei — doar cand firma vede deja
+  // datele clientului (finalul gratiei sau "Vezi datele acum"); null inainte. Lipsa = imagine veche.
+  companyContact?: { name: string; email: string; phone: string | null } | null;
 }
 
 export interface RequestVisibilityDto {

@@ -1363,7 +1363,8 @@
       },
       "contactsNoneNow": "No company has these details right now — only a company that claims your request receives them.",
       "holderSees": "{company} sees your name, the contacts you chose and your full address.",
-      "holderWillSee": "{company} will see your name, the contacts you chose and your full address from the time shown.",
+      "holderWillSee": "{company} will see your name, the contacts you chose and your full address from the time shown, or earlier if the company chooses to see them now.",
+      "companyContact": "The company's contact person: {name} · {email}",
       "pastAccess": "A company had access to your details until {date}.",
       "pastAccessLabel": "Companies that had access to your details"
     },
@@ -1852,6 +1853,18 @@
       "clientHidden": "The client's contact details are no longer visible — this claim is no longer active.",
       "clientHiddenNotAssigned": "Contact details and the full address are visible only to the colleague who claimed or works on this request and to the firm's owner, managers and employees with full access.",
       "clientHiddenRevealPending": "The client's contact details become visible {time}.",
+      "revealNow": {
+        "cta": "See details now",
+        "title": "See the client's details now?",
+        "body": "You'll immediately see the client's name, contact details and full address.",
+        "loss": "You give up the free withdrawal: if you drop the claim later, the credits are not returned and the firm gets penalty points.",
+        "clientToo": "From the same moment, the client sees the firm's contact person.",
+        "ack": "I understand that I lose the free withdrawal for this claim.",
+        "confirm": "Yes, see details now",
+        "cancel": "Cancel",
+        "pending": "Opening the details…",
+        "managedOnly": "The details appear automatically when the free withdrawal period ends."
+      },
       "clientHiddenRetention": "This order was completed a while ago: the client's contact details are visible only to the firm's owner and managers.",
       "redactedNotice": "This claim is no longer active: you only see the title, town, status and your firm's offers.",
       "tombstoneNotice": "The client deleted this request. Request details are no longer available.",
@@ -2305,6 +2318,7 @@
       "INTERNAL_ERROR": "Something went wrong. Please try again.",
       "NOT_FOUND": "Claim not found.",
       "WITHDRAWAL_OUTCOME_CHANGED": "The free withdrawal period has just ended. Check the new consequences and confirm again.",
+      "CLIENT_DATA_REVEAL_NOT_AVAILABLE": "The client's details can't be opened now for this claim. Reload the page.",
       "DATABASE_BUSY": "The server is responding slowly right now, so the action was not saved. Please try again in a few seconds."
     },
     "rulesSlaLink": "What happens if you miss the deadline",

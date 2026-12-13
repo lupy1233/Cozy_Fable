@@ -376,10 +376,13 @@ const WARDROBE: PieceConfig3d = {
     it('revise: raspunde cererii de modificare (de doua ori), apoi extra dupa 3 versiuni', async () => {
       for (const n of [2, 3]) {
         const latest = await prisma.quoteVersion.findFirstOrThrow({ where: { quoteId }, orderBy: { version: 'desc' } });
-        const change = await prisma.quoteChangeRequest.create({ data: { quoteVersionId: latest.id, clientUserId: req.client, requestedText: `Modificarea de probă ${n}` } });
+        const change = await prisma.quoteChangeRequest.create({ data: { quoteVersionId: latest.id, clientUserId: req.client, requestedText: `Modificarea de probă ${n} sunati la 0711 222 333 sau client-proba@example.test` } });
         const v = n === 2 ? 2 : await freeze(f, projectId);
         const o = await options(f, projectId, v);
-        expect([o.path, o.changeRequest]).toEqual(['revise', { id: change.id, text: `Modificarea de probă ${n}` }]);
+        // M2 / PL-2 (revizia PL-2): textul clientului ajunge la firma mascat
+        expect([o.path, o.changeRequest?.id]).toEqual(['revise', change.id]);
+        expect(o.changeRequest?.text).toContain(`Modificarea de probă ${n}`);
+        expect(o.changeRequest?.text).not.toMatch(/0711 222 333|client-proba@example\.test/);
         // reluarea campurilor variantei precedente (garantia) e precompletata
         expect(o.defaults.warrantyMonths).toBe(24);
         ok<QuoteDto>(await send(f, projectId, v, bodyFrom(o)), 201);

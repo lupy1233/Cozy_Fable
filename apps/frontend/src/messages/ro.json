@@ -1363,7 +1363,8 @@
       },
       "contactsNoneNow": "Acum nicio firmă nu are aceste date — le primește doar firma care preia cererea.",
       "holderSees": "{company} îți vede numele, contactele alese și adresa completă.",
-      "holderWillSee": "{company} îți va vedea numele, contactele alese și adresa completă de la ora afișată.",
+      "holderWillSee": "{company} îți va vedea numele, contactele alese și adresa completă de la ora afișată sau mai devreme, dacă firma alege să le vadă acum.",
+      "companyContact": "Persoana de contact a firmei: {name} · {email}",
       "pastAccess": "O firmă a avut acces la datele tale până pe {date}.",
       "pastAccessLabel": "Firme care au avut acces la datele tale"
     },
@@ -1852,6 +1853,18 @@
       "clientHidden": "Datele de contact ale clientului nu mai sunt vizibile — preluarea nu mai este activă.",
       "clientHiddenNotAssigned": "Datele de contact și adresa completă sunt vizibile doar colegului care a preluat sau lucrează la această cerere, proprietarului, managerilor și angajaților cu acces complet ai firmei.",
       "clientHiddenRevealPending": "Datele de contact ale clientului devin vizibile {time}.",
+      "revealNow": {
+        "cta": "Vezi datele acum",
+        "title": "Vezi datele clientului acum?",
+        "body": "Vezi imediat numele, datele de contact și adresa completă a clientului.",
+        "loss": "Renunți la retragerea gratuită: dacă renunți mai târziu la preluare, creditele nu se mai returnează și firma primește puncte de penalizare.",
+        "clientToo": "Din același moment, clientul vede persoana de contact a firmei.",
+        "ack": "Înțeleg că pierd retragerea gratuită pentru această preluare.",
+        "confirm": "Da, vezi datele acum",
+        "cancel": "Renunță",
+        "pending": "Se deschid datele…",
+        "managedOnly": "Datele apar automat la finalul perioadei de retragere gratuită."
+      },
       "clientHiddenRetention": "Comanda este finalizată de mult timp: datele de contact ale clientului sunt vizibile doar proprietarului și managerilor firmei.",
       "redactedNotice": "Preluarea nu mai este activă: vezi doar titlul, localitatea, stadiul și ofertele firmei tale.",
       "tombstoneNotice": "Clientul a șters această cerere. Detaliile cererii nu mai sunt disponibile.",
@@ -2305,6 +2318,7 @@
       "INTERNAL_ERROR": "A apărut o eroare. Încearcă din nou.",
       "NOT_FOUND": "Preluarea nu a fost găsită.",
       "WITHDRAWAL_OUTCOME_CHANGED": "Între timp s-a încheiat perioada gratuită de retragere. Verifică noile consecințe și confirmă din nou.",
+      "CLIENT_DATA_REVEAL_NOT_AVAILABLE": "Datele clientului nu se pot deschide acum pentru această preluare. Reîncarcă pagina.",
       "DATABASE_BUSY": "Serverul răspunde greu acum, așa că acțiunea nu a fost salvată. Încearcă din nou în câteva secunde."
     },
     "rulesSlaLink": "Ce se întâmplă dacă depășești termenul",

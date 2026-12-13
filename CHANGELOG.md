@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint PL-2: datele clientului ascunse in perioada de gratie; „Vezi datele acum” — 2026-12-13
+- **Obiectiv**: docs/20 §PL-2, D-OR-34 / D-OR-14 — in primele 30 de minute de la preluare (cat firma poate renunta gratuit) firma nu vede datele de contact ale clientului nicaieri; poate alege „Vezi datele acum” si pierde renuntarea gratuita; la finalul gratiei datele apar singure.
+- **Pe scurt, pentru un om netehnic**:
+  - Implicitul platformei devine `AFTER_GRACE` (seed + cod). Pe productie valoarea se schimba din Admin → Setari → `claim_contact_reveal_policy` (seed-ul nu suprascrie o valoare existenta; fara rand se aplica implicitul din cod).
+  - In gratie firma vede proiectul, nu si numele, e-mailul, telefonul, adresa completa sau contactele scrise de client in texte: fisa, chatul (clientul apare „Client”, fisierele cu nume neutre), intrebarile, ofertarea, PDF-urile, panoul, lista preluarilor, notificarile si e-mailurile.
+  - Butonul „Vezi datele acum” pe fisa preluarii (OWNER / MANAGER, cel care a preluat sau cel atribuit), cu dialog si bifa obligatorie: firma vede datele imediat, renuntarea fara motiv devine cu consum de credite si puncte. Alegerea se scrie in jurnalul de audit (membrul, ora).
+  - Clientul vede in cardul „Cine vede cererea” persoana de contact a firmei (nume, e-mail, telefon) din acelasi moment in care firma ii vede datele. Numele firmei, CUI-ul si adresa nu se ascund (D-OR-14).
+  - Textele in romana si engleza. Propunerea de text juridic RO / EN e in docs/20 §PL-2, marcata „de verificat cu avocatul”; textele juridice publicate NU sunt schimbate.
+- **Decizii**: aplicate dupa cuvintele PO, de confirmat: contactele firmei ajung la client odata cu datele clientului la firma; numele / CUI-ul / adresa firmei nu se ascund; `AFTER_GRACE` implicit. Nicio DECIZIE NECESARA blocanta.
+- **Module / tabele**:
+  - migratie `20261213180000_pl2_client_data_reveal`: `claim_slots.client_data_revealed_at` (TIMESTAMPTZ) + `client_data_revealed_by_user_id` (FK users, ON DELETE SET NULL). Rollback: `ALTER TABLE claim_slots DROP COLUMN client_data_revealed_by_user_id, DROP COLUMN client_data_revealed_at;`.
+  - `packages/shared`: cod de eroare `CLIENT_DATA_REVEAL_NOT_AVAILABLE`; `ClaimQuoteContextDto.clientDataReveal`; `RequestVisibilityContactHolderDto.companyContact`.
+  - backend: predicatul unic in `quotes/claim-context-access.ts`; `claims/client-data-reveal.service.ts` + `POST /claims/:id/reveal-client-data` (auditat `CLAIM_CLIENT_DATA_REVEALED`, limitat); retragerea recalculeaza gratia sub acelasi lacat (409 `WITHDRAWAL_OUTCOME_CHANGED`); mascare in chat, clarificari, preluari, panou, PDF-ul ofertei, detaliul OR-6, evenimente; `fulfillment/company-contact-person.ts` comun pentru e1-1 si cardul clientului.
+  - frontend: `client-data-reveal-button.tsx`, `useRevealClientData`, cardul „Cine vede cererea”, textele RO + EN.
+- **Date personale**: nimic nou trimis catre servicii externe; mai putine date ajung la firme in gratie.
+- **Teste**: shared 1119, pricing 255 (neschimbate); backend unit 2402 trecute (noi: client-data-routes.spec.ts — clasificarea fiecarei rute a firmei; claim-context-access, clarifications, requests.visibility, event-bus, quote-pdf, audit, quotes.claim-context); backend integrare 290 (nou: client-data-reveal.integration.spec.ts 8 — santinele pe 9 vederi ale firmei in gratie cu control pozitiv, aparitia singura dupa gratie, contactul firmei la client, „vezi acum” inchide retragerea gratuita, ON_CLAIM, retragere la admin, EMPLOYEE_MANAGED, cursa „vezi acum” / „renunt” repetata; quoting-send: textul cererii de modificare mascat); migrate diff fara diferente; frontend vitest 2305 (noi: butonul cu dialogul si reincarcarea la finalul gratiei, contactul firmei in card); tsc si eslint curate.
+- **Revizie**: Workflow pe 3 zone + verificatori sceptici, apoi revizie restransa pe reparatii. Reparate: textul cererii de modificare nemascat in `send-options` (OR-6), chatul nereincarcat dupa „Vezi datele acum” / la finalul gratiei, butonul aratat cu o retragere la admin, reverificarea cand momentul a trecut deja, o variabila nefolosita (lint), o afirmatie gresita in docs/20. Ramase mici: docs/19 „Probleme cunoscute dupa PL-2”.
+
 ## Ofertare Rapida v3 — Sprint OR-6: oferta trimisa clientului, cu detaliul si desenele — 2026-12-13
 - **Obiectiv**: docs/20 §OR-6, docs/19 §7.2, D-OR-9 / D-OR-14 / D-OR-16 / D-OR-27 — o versiune inghetata din unealta ajunge la client ca oferta obisnuita a platformei, cu PDF-ul „Detaliu ofertă” si desenele frontale 2D atasate, doar prin regulile ofertei de azi.
 - **Pe scurt, pentru un om netehnic**:

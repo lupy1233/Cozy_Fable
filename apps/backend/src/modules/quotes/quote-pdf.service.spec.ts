@@ -17,7 +17,7 @@ const extra = {
 };
 
 function html(full: Any): string {
-  const service = new QuotePdfService({} as Any, {} as Any, {} as Any);
+  const service = new QuotePdfService({} as Any, {} as Any, {} as Any, {} as Any);
   const dto = toQuoteDto(full, new Map(), 5, Date.now(), 21);
   return (service as Any).buildHtml(dto, dto.versions[dto.versions.length - 1], extra);
 }
@@ -62,7 +62,7 @@ describe('QuotePdfService — randarea pica (g4)', () => {
     const tx = { user: { findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]) } };
     const prisma: Any = { $transaction: jest.fn((fn: Any) => fn(tx)) };
     const outbox: Any = { record: jest.fn().mockResolvedValue(undefined) };
-    const service = new QuotePdfService(prisma, {} as Any, outbox);
+    const service = new QuotePdfService(prisma, {} as Any, outbox, {} as Any);
     jest.spyOn(service as Any, 'getBrowser').mockRejectedValue(new Error('Could not find Chrome (ver. 149.0.7827.22)'));
     jest.spyOn((service as Any).logger, 'warn').mockImplementation(() => undefined);
     return { service, outbox };
@@ -86,5 +86,48 @@ describe('QuotePdfService — randarea pica (g4)', () => {
   it('raspunsul reusit poarta tipul PDF si numele fisierului', () => {
     const file = quotePdfFile(Buffer.from('%PDF'));
     expect(file.getHeaders()).toMatchObject({ type: 'application/pdf', disposition: 'attachment; filename="oferta.pdf"' });
+  });
+});
+
+// PL-2 (D-OR-34): PDF-ul descarcat de firma in gratie nu poarta contactele scrise in titlu
+describe('QuotePdfService.generateForCompany — titlul in gratie (PL-2)', () => {
+  const TITLE = 'Bucatarie, sunati la 0711 222 333';
+  function build(slotCreatedAt: Date, revealedAt: Date | null = null) {
+    const dto = toQuoteDto(makeQuoteFull(), new Map(), 5, Date.now(), 21);
+    const prisma: Any = {
+      claimSlot: {
+        findUnique: jest.fn().mockResolvedValue({
+          status: 'ACTIVE',
+          createdAt: slotCreatedAt,
+          clientDataRevealedAt: revealedAt,
+          request: { status: 'OFFERS_RECEIVED' },
+        }),
+      },
+      request: { findUnique: jest.fn().mockResolvedValue({ title: TITLE, addressText: null, city: 'Iasi', county: 'Iasi' }) },
+      company: { findUnique: jest.fn().mockResolvedValue(null) },
+    };
+    const quotes: Any = { getQuoteForCompany: jest.fn().mockResolvedValue(dto) };
+    const settings: Any = { getString: async () => 'AFTER_GRACE', getInt: async (_k: string, f: number) => f };
+    const service = new QuotePdfService(prisma, quotes, {} as Any, settings);
+    const buildHtml = jest.spyOn(service as Any, 'buildHtml');
+    jest.spyOn(service as Any, 'printPdf').mockResolvedValue(Buffer.from('%PDF'));
+    return { service, buildHtml };
+  }
+  const titleOf = (spy: jest.SpyInstance) => (spy.mock.calls[0][2] as { requestTitle: string }).requestTitle;
+
+  it('in primele 30 min: titlul mascat', async () => {
+    const { service, buildHtml } = build(new Date(Date.now() - 5 * 60_000));
+    await service.generateForCompany({ companyId: 'c1' } as Any, 'q1');
+    expect(titleOf(buildHtml)).not.toContain('0711 222 333');
+    expect(titleOf(buildHtml)).toContain('Bucatarie');
+  });
+
+  it('dupa "Vezi datele acum" sau dupa gratie: titlul intreg', async () => {
+    const a = build(new Date(Date.now() - 5 * 60_000), new Date());
+    await a.service.generateForCompany({ companyId: 'c1' } as Any, 'q1');
+    expect(titleOf(a.buildHtml)).toBe(TITLE);
+    const b = build(new Date(Date.now() - 40 * 60_000));
+    await b.service.generateForCompany({ companyId: 'c1' } as Any, 'q1');
+    expect(titleOf(b.buildHtml)).toBe(TITLE);
   });
 });

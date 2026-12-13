@@ -15,6 +15,9 @@ import { OutboxService } from '../outbox/outbox.service';
 import { diffRequestVersions, type RequestVersionDiff } from '../requests/request-version-diff';
 import { ClaimsService } from './claims.service';
 import { CLARIFICATION_SLA_EXTENSION_WORKING_DAYS, OPEN_CLAIM_STATUSES } from './claims.constants';
+import { SettingsService } from '../../common/settings/settings.service';
+import { maskFreeText } from '../../common/privacy/contact-masking';
+import { isClientDataHiddenInGrace, readClaimContactAccessSettings } from '../quotes/claim-context-access';
 
 // e3: clientul vede si firma care a intrebat (numele firmei ii e deja vizibil pe pagina ofertelor)
 export type ClientClarificationDto = ClarificationRequestDto & { companyName: string | null };
@@ -34,6 +37,7 @@ export class ClarificationsService {
     private readonly eventBus: EventBusService,
     private readonly claims: ClaimsService,
     private readonly outbox: OutboxService,
+    private readonly settings: SettingsService,
   ) {}
 
   // e3: payload-ul comun al celor doua evenimente (contractul etapei 9). Titlul cererii si numele
@@ -179,15 +183,33 @@ export class ClarificationsService {
 
   // L0-B (IDOR): doar firma detinatoare a claim-ului vede clarificarile lui (NOT_FOUND altfel).
   async listForClaim(ctx: CompanyContext, claimSlotId: string): Promise<ClarificationRequestDto[]> {
-    const slot = await this.prisma.claimSlot.findUnique({ where: { id: claimSlotId } });
+    const slot = await this.prisma.claimSlot.findUnique({
+      where: { id: claimSlotId },
+      include: { request: { select: { status: true } } },
+    });
     if (!slot || slot.companyId !== ctx.companyId) {
       throw new NotFoundException({ code: ERROR_CODES.NOT_FOUND, message: 'Claim not found' });
     }
-    const rows = await this.prisma.clarificationRequest.findMany({
-      where: { claimSlotId },
-      orderBy: { createdAt: 'asc' },
+    const [rows, [revealPolicy]] = await Promise.all([
+      this.prisma.clarificationRequest.findMany({
+        where: { claimSlotId },
+        orderBy: { createdAt: 'asc' },
+      }),
+      readClaimContactAccessSettings(this.settings),
+    ]);
+    // PL-2 (D-OR-34): in gratia de retragere gratuita raspunsul clientului vine mascat
+    const hidden = isClientDataHiddenInGrace({
+      revealPolicy,
+      slotStatus: slot.status,
+      requestStatus: slot.request.status,
+      slotCreatedAt: slot.createdAt,
+      clientDataRevealedAt: slot.clientDataRevealedAt,
+      now: Date.now(),
     });
-    return rows.map((r) => this.toDto(r));
+    return rows.map((r) => {
+      const dto = this.toDto(r);
+      return hidden && dto.answerText ? { ...dto, answerText: maskFreeText(dto.answerText) } : dto;
+    });
   }
 
   // Clientul vede clarificarile (toate claim-urile) pe cererea lui — pentru a raspunde.

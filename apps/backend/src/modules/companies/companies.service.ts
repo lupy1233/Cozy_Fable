@@ -41,6 +41,8 @@ import { randomUUID } from 'node:crypto';
 import { activeMembershipWhere } from '../../common/company-context/active-membership';
 import { SubscriptionsService } from '../billing/subscriptions.service';
 import { SettingsService } from '../../common/settings/settings.service';
+import { maskFreeText } from '../../common/privacy/contact-masking';
+import { clientDataHiddenChecker } from '../quotes/claim-context-access';
 import { SETTING_DEFAULTS } from '../../common/settings/setting-defaults';
 import { REQUEST_SETTLED_STATUSES, SLA_GRACE_MS, SLA_WARNING_BEFORE_MS } from '../claims/claims.constants';
 import {
@@ -226,7 +228,18 @@ export class CompaniesService {
     // pot atribui) si toate termenele SLA apropiate; angajatii doar termenele lor.
     const isManager = can(member.role, 'CLAIMS_ASSIGN');
     const liveRequest = { deletedAt: null, status: { notIn: REQUEST_SETTLED_STATUSES } };
-    const actionSelect = { id: true, requestId: true, request: { select: { title: true } } } as const;
+    // PL-2: + campurile gratiei (titlul se mascheaza cat timp datele clientului sunt ascunse)
+    const actionSelect = {
+      id: true,
+      requestId: true,
+      status: true,
+      createdAt: true,
+      clientDataRevealedAt: true,
+      request: { select: { title: true, status: true } },
+    } as const;
+    const hiddenInGrace = await clientDataHiddenChecker(this.settings);
+    const titleOf = (c: Parameters<typeof hiddenInGrace>[0] & { request: { title: string | null } }) =>
+      hiddenInGrace(c) ? maskFreeText(c.request.title) : (c.request.title ?? '');
     const [byStatusRaw, perMemberRaw, wallet, consumed7, consumed30, penalties, quoteAgg, unassigned, slaDue, setup] =
       await Promise.all([
         this.prisma.claimSlot.groupBy({
@@ -300,7 +313,7 @@ export class CompaniesService {
         kind: 'UNASSIGNED_CLAIM' as const,
         requestId: c.requestId,
         claimSlotId: c.id,
-        title: c.request.title ?? '',
+        title: titleOf(c),
         count: null,
         dueAt: c.assignDeadlineAt?.toISOString() ?? null,
       })),
@@ -308,7 +321,7 @@ export class CompaniesService {
         kind: 'SLA_DUE_SOON' as const,
         requestId: c.requestId,
         claimSlotId: c.id,
-        title: c.request.title ?? '',
+        title: titleOf(c),
         count: null,
         dueAt: c.slaDeadlineAt?.toISOString() ?? null,
       })),

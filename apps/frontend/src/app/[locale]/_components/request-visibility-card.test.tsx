@@ -139,4 +139,17 @@ describe('RequestVisibilityCard', () => {
     expect(screen.getByText(/O firmă a avut acces/)).toBeTruthy();
     expect(screen.queryByText(ro.Requests.visibility.contactsNoneNow)).toBeNull();
   });
+
+  // PL-2 (D-OR-14): persoana de contact a firmei apare doar cand serverul o trimite (dupa gratie)
+  it('contactul firmei: apare cand e trimis, lipseste cand e null', () => {
+    renderCard({
+      requestId: 'r1',
+      projectVisibleInMarketplace: false,
+      contactHolders: [holder({ companyContact: { name: 'Persoana de proba', email: 'contact@example.test', phone: '0700000000' } })],
+    });
+    expect(screen.getByText(/Persoana de proba/)).toBeTruthy();
+    expect(screen.getByText(/0700000000/)).toBeTruthy();
+    renderCard({ requestId: 'r2', projectVisibleInMarketplace: false, contactHolders: [holder({ claimSlotId: 's9', companyName: 'Firma de proba', companyContact: null })] });
+    expect(screen.getAllByText(/Persoana de proba/)).toHaveLength(1);
+  });
 });

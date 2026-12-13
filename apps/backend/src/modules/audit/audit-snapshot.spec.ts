@@ -32,6 +32,13 @@ describe('Audit snapshot declared non-sensitive fields', () => {
   });
 
   // E-admin-platform-4
+  // PL-2 (D-OR-34): raspunsul lui POST /claims/:id/reveal-client-data → ora alegerii si daca s-a schimbat ceva
+  it('keeps the client-data reveal moment and flag', () => {
+    const at = '2026-12-13T10:05:00.000Z';
+    expect(auditSnapshot({ claimSlotId: 'slot-1', revealedAt: at, changed: true })).toEqual({ claimSlotId: 'slot-1', revealedAt: at, changed: true });
+    expect(auditSnapshot({ claimSlotId: 'slot-1', revealedAt: null, changed: false })).toEqual({ claimSlotId: 'slot-1', revealedAt: null, changed: false });
+  });
+
   it('keeps seller readiness flags/codes but never the seller values', () => {
     const result = auditSnapshot({
       ready: false, stripeMode: 'test', eInvoicePendingCount: 3,

@@ -475,6 +475,8 @@ model User {
   companyMemberships CompanyMember[]
   claimsCreated      ClaimSlot[]        @relation("ClaimClaimedBy")
   claimsAssigned     ClaimSlot[]        @relation("ClaimAssignedTo")
+  // PL-2 (D-OR-34): membrul care a ales "Vezi datele acum"
+  claimsClientDataRevealed ClaimSlot[]  @relation("ClaimClientDataRevealedBy")
   inspirationBoards  InspirationBoard[]
   chatThreadReads    ChatThreadRead[]
   studioDrafts       StudioDraft[]
@@ -1128,6 +1130,10 @@ model ClaimSlot {
   claimCostCreditsSnapshot Int             @map("claim_cost_credits_snapshot")
   assignDeadlineAt         DateTime?       @map("assign_deadline_at") @db.Timestamptz()
   withdrawnAt              DateTime?       @map("withdrawn_at") @db.Timestamptz()
+  // PL-2 (D-OR-34): "Vezi datele acum" — firma vede datele clientului inainte de finalul
+  // gratiei si pierde retragerea gratuita. Scrise o singura data (WHERE ... IS NULL).
+  clientDataRevealedAt       DateTime?     @map("client_data_revealed_at") @db.Timestamptz()
+  clientDataRevealedByUserId String?       @map("client_data_revealed_by_user_id")
   createdAt                DateTime        @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt                DateTime        @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -1135,6 +1141,7 @@ model ClaimSlot {
   company        Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
   claimedBy      User                   @relation("ClaimClaimedBy", fields: [claimedByUserId], references: [id])
   assignedTo     User?                  @relation("ClaimAssignedTo", fields: [assignedToUserId], references: [id])
+  clientDataRevealedBy User?            @relation("ClaimClientDataRevealedBy", fields: [clientDataRevealedByUserId], references: [id], onDelete: SetNull)
   chatThread     ChatThread?
   // Ofertele slotului (1—N). quoteId de mai sus ramane denormalizat pentru indexul partial
   // "1 claim activ fara oferta" (3.1/4.9) — setat la trimiterea primei versiuni.

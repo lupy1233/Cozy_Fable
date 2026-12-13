@@ -9,9 +9,10 @@ export const SETTING_DEFAULTS = {
   // E-admin-platform-10 / a1 (PO 2026-11-13): cererea ramane claimabila dupa prima oferta
   // (varianta A) pana se ocupa locurile. Comutatorul ramane in Admin.
   claims_open_after_first_offer: true,
-  // E-company-3 (DECIZIE NECESARA PO): implicitele pastreaza W1 (contacte la claim) si I18
-  // (gratia de 30 min). AFTER_GRACE ascunde contactele in gratie; 0 = fara prag dupa livrare.
-  claim_contact_reveal_policy: 'ON_CLAIM',
+  // E-company-3; PL-2 (D-OR-34, aplicat dupa cuvintele PO, de confirmat): AFTER_GRACE e implicit —
+  // firma nu vede datele clientului in gratia de retragere gratuita (I18, 30 min) decat daca alege
+  // "Vezi datele acum". ON_CLAIM = W1 (contacte la claim). 0 = fara prag dupa livrare.
+  claim_contact_reveal_policy: 'AFTER_GRACE',
   completed_claim_contact_retention_days: 0,
   // E-admin-platform-45 (DECIZIE NECESARA PO): contacte scrise in texte libere. MASK = publicarea
   // trece, firmele fara acces vad tokenul; BLOCK = publicarea/editarea e refuzata (400).

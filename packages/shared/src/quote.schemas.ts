@@ -326,7 +326,7 @@ export const CLAIM_CLIENT_HIDDEN_REASONS = [
   'REQUEST_DELETED',
 ] as const;
 export type ClaimClientHiddenReason = (typeof CLAIM_CLIENT_HIDDEN_REASONS)[number];
-// E-company-3: system_settings.claim_contact_reveal_policy (DECIZIE NECESARA PO; implicit ON_CLAIM = W1).
+// E-company-3: system_settings.claim_contact_reveal_policy. PL-2 (D-OR-34): implicit AFTER_GRACE.
 export const CLAIM_CONTACT_REVEAL_POLICIES = ['ON_CLAIM', 'AFTER_GRACE'] as const;
 export type ClaimContactRevealPolicy = (typeof CLAIM_CONTACT_REVEAL_POLICIES)[number];
 
@@ -360,6 +360,23 @@ export interface ClaimQuoteContextDto {
   clientHiddenReason: ClaimClientHiddenReason | null;
   // doar pentru REVEAL_PENDING: momentul in care contactele devin vizibile
   clientVisibleFrom: string | null;
+  // PL-2 (D-OR-34): "Vezi datele acum". canRevealNow = datele sunt ascunse doar de gratie si
+  // acest membru poate renunta la retragerea gratuita; revealedAt = cand s-a ales (sau null).
+  // Lipsa (imagine veche) = fara buton.
+  clientDataReveal?: ClaimClientDataRevealStateDto;
+}
+
+export interface ClaimClientDataRevealStateDto {
+  canRevealNow: boolean;
+  revealedAt: string | null;
+}
+
+// PL-2: raspunsul POST /claims/:id/reveal-client-data — fara date ale clientului
+// (ecranul reincarca fisa). changed = false: deja ales sau gratia trecuse.
+export interface ClaimRevealClientDataResultDto {
+  claimSlotId: string;
+  revealedAt: string | null;
+  changed: boolean;
 }
 
 // E-company-6: ce pierde firma la actiunile ireversibile de pe fisa de lucru.

@@ -5,7 +5,7 @@ import { ClarificationsService } from './clarifications.service';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
 
-function makeService(slot: Any) {
+function makeService(slot: Any, policy = 'ON_CLAIM', answerText: string | null = null) {
   const prisma: Any = {
     claimSlot: { findUnique: jest.fn().mockResolvedValue(slot) },
     clarificationRequest: {
@@ -14,15 +14,16 @@ function makeService(slot: Any) {
           id: 'cl1',
           claimSlotId: 's1',
           questionText: 'Ce inaltime are tavanul?',
-          answerText: null,
-          status: 'PENDING',
+          answerText,
+          status: answerText ? 'ANSWERED' : 'PENDING',
           answeredAt: null,
           createdAt: new Date(),
         },
       ]),
     },
   };
-  const service = new ClarificationsService(prisma, {} as Any, {} as Any, {} as Any, {} as Any);
+  const settings: Any = { getString: async () => policy, getInt: async (_k: string, f: number) => f };
+  const service = new ClarificationsService(prisma, {} as Any, {} as Any, {} as Any, {} as Any, settings);
   return { service, prisma };
 }
 
@@ -30,7 +31,7 @@ describe('ClarificationsService.listForClaim (IDOR, L0-B)', () => {
   const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED' };
 
   it('firma detinatoare vede clarificarile claim-ului ei', async () => {
-    const { service } = makeService({ id: 's1', companyId: 'c1' });
+    const { service } = makeService({ id: 's1', companyId: 'c1', status: 'ACTIVE', createdAt: new Date(), clientDataRevealedAt: null, request: { status: 'CLAIMED_PARTIAL' } });
     const rows = await service.listForClaim(ctx, 's1');
     expect(rows).toHaveLength(1);
     expect(rows[0].questionText).toBe('Ce inaltime are tavanul?');
@@ -45,6 +46,45 @@ describe('ClarificationsService.listForClaim (IDOR, L0-B)', () => {
   it('claim inexistent → NOT_FOUND', async () => {
     const { service } = makeService(null);
     await expect(service.listForClaim(ctx, 's1')).rejects.toMatchObject({ status: 404 });
+  });
+
+  // PL-2 (D-OR-34): raspunsul clientului e mascat cat timp firma e in gratia de retragere gratuita
+  describe('PL-2: raspunsul clientului in gratie', () => {
+    const answer = 'Sunati-ma la 0722 123 456 sau scrieti la client-proba@example.test';
+    const openSlot = (over: Any = {}) => ({
+      id: 's1',
+      companyId: 'c1',
+      status: 'ACTIVE',
+      createdAt: new Date(Date.now() - 5 * 60_000),
+      clientDataRevealedAt: null,
+      request: { status: 'CLAIMED_PARTIAL' },
+      ...over,
+    });
+
+    it('AFTER_GRACE, in primele 30 de minute → mascat', async () => {
+      const { service } = makeService(openSlot(), 'AFTER_GRACE', answer);
+      const [row] = await service.listForClaim(ctx, 's1');
+      expect(row.answerText).not.toContain('0722 123 456');
+      expect(row.answerText).not.toContain('client-proba@example.test');
+    });
+
+    it('dupa "Vezi datele acum" → textul brut', async () => {
+      const { service } = makeService(openSlot({ clientDataRevealedAt: new Date() }), 'AFTER_GRACE', answer);
+      const [row] = await service.listForClaim(ctx, 's1');
+      expect(row.answerText).toBe(answer);
+    });
+
+    it('dupa gratie → textul brut', async () => {
+      const { service } = makeService(openSlot({ createdAt: new Date(Date.now() - 31 * 60_000) }), 'AFTER_GRACE', answer);
+      const [row] = await service.listForClaim(ctx, 's1');
+      expect(row.answerText).toBe(answer);
+    });
+
+    it('ON_CLAIM → textul brut (comportamentul vechi)', async () => {
+      const { service } = makeService(openSlot(), 'ON_CLAIM', answer);
+      const [row] = await service.listForClaim(ctx, 's1');
+      expect(row.answerText).toBe(answer);
+    });
   });
 });
 
@@ -92,7 +132,7 @@ describe('ClarificationsService.answer (F6 — SLA se reprogrameaza)', () => {
     };
     const claims: Any = { scheduleSlaBreach: jest.fn().mockResolvedValue(undefined) };
     const outbox: Any = { record: jest.fn().mockResolvedValue(undefined) };
-    const service = new ClarificationsService(prisma, {} as Any, {} as Any, claims, outbox);
+    const service = new ClarificationsService(prisma, {} as Any, {} as Any, claims, outbox, {} as Any);
     return { service, tx, claims, outbox, pausedAt, deadline };
   }
 
@@ -173,7 +213,7 @@ describe('ClarificationsService.request — clarification.asked (e3)', () => {
     const calendar: Any = { addWorkingDays: jest.fn().mockReturnValue(new Date('2026-11-21T10:00:00Z')) };
     const claims: Any = { scheduleSlaBreach: jest.fn().mockResolvedValue(undefined) };
     const outbox: Any = { record: jest.fn().mockResolvedValue(undefined) };
-    const service = new ClarificationsService(prisma, calendar, {} as Any, claims, outbox);
+    const service = new ClarificationsService(prisma, calendar, {} as Any, claims, outbox, {} as Any);
     return { service, tx, outbox };
   }
 
@@ -215,7 +255,7 @@ describe('ClarificationsService.listForClientRequest (e3 — istoric cu firma)',
         ]),
       },
     };
-    const service = new ClarificationsService(prisma, {} as Any, {} as Any, {} as Any, {} as Any);
+    const service = new ClarificationsService(prisma, {} as Any, {} as Any, {} as Any, {} as Any, {} as Any);
     const rows = await service.listForClientRequest('u-client', 'req-1');
     expect(prisma.clarificationRequest.findMany.mock.calls[0][0].where).toEqual({ claimSlot: { requestId: 'req-1' } });
     expect(rows.map((r) => [r.status, r.companyName])).toEqual([['ANSWERED', 'Firma Unu'], ['PENDING', 'Firma Doi']]);
@@ -234,7 +274,7 @@ describe('ClarificationsService.editChangesForClaim (e3 — ce s-a schimbat)', (
       claimSlot: { findUnique: jest.fn().mockResolvedValue(slot) },
       requestVersion: { findMany: jest.fn().mockResolvedValue(versions) },
     };
-    return { service: new ClarificationsService(prisma, {} as Any, {} as Any, {} as Any, {} as Any), prisma };
+    return { service: new ClarificationsService(prisma, {} as Any, {} as Any, {} as Any, {} as Any, {} as Any), prisma };
   }
   const openSlot = { id: 's1', companyId: 'co-1', requestId: 'req-1', status: 'ACTIVE', createdAt: claimedAt, request: { deletedAt: null } };
 

@@ -8,6 +8,9 @@ import type { CompanyContext } from '../../common/company-context/company-contex
 import { OutboxService } from '../outbox/outbox.service';
 import { PdfBrowserHolder, documentRenderFailed, launchPdfBrowser, reportPdfRenderFailure } from '../billing/pdf-browser';
 import { QuotesService } from './quotes.service';
+import { SettingsService } from '../../common/settings/settings.service';
+import { maskFreeText } from '../../common/privacy/contact-masking';
+import { clientDataHiddenChecker } from './claim-context-access';
 
 // Sprint 6 — PDF oferta (decizie Sprint-0 §9: puppeteer). Dubla afisare RON/EUR (D-v6-12),
 // linie design_fee (D-v6-11) + total oferta (E-client-1). Documentul reflecta versiunea
@@ -22,6 +25,7 @@ export class QuotePdfService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly quotes: QuotesService,
     private readonly outbox: OutboxService,
+    private readonly settings: SettingsService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -30,7 +34,14 @@ export class QuotePdfService implements OnModuleDestroy {
 
   async generateForCompany(ctx: CompanyContext, quoteId: string): Promise<Buffer> {
     const dto = await this.quotes.getQuoteForCompany(ctx, quoteId);
-    return this.render(dto);
+    // PL-2 (D-OR-34): titlul cererii (text scris de client) mascat cat timp datele clientului
+    // sunt ascunse firmei (gratia de retragere gratuita)
+    const slot = await this.prisma.claimSlot.findUnique({
+      where: { id: dto.claimSlotId },
+      select: { status: true, createdAt: true, clientDataRevealedAt: true, request: { select: { status: true } } },
+    });
+    const hiddenInGrace = await clientDataHiddenChecker(this.settings);
+    return this.render(dto, slot ? hiddenInGrace(slot) : true);
   }
 
   async generateForClient(userId: string, quoteId: string): Promise<Buffer> {
@@ -67,7 +78,7 @@ export class QuotePdfService implements OnModuleDestroy {
     }
   }
 
-  private async render(dto: QuoteDto): Promise<Buffer> {
+  private async render(dto: QuoteDto, maskTitle = false): Promise<Buffer> {
     const request = await withDeletedRecords('AUTHORIZED_QUOTE_DOCUMENT', () => this.prisma.request.findUnique({
       where: { id: dto.requestId },
       select: { title: true, addressText: true, city: true, county: true },
@@ -80,7 +91,7 @@ export class QuotePdfService implements OnModuleDestroy {
     const current =
       (dto.acceptedVersionId && dto.versions.find((v) => v.id === dto.acceptedVersionId)) || latest;
     const html = this.buildHtml(dto, current, {
-      requestTitle: request?.title ?? '',
+      requestTitle: maskTitle ? maskFreeText(request?.title) : (request?.title ?? ''),
       requestLocation: [request?.city, request?.county].filter(Boolean).join(', '),
       companyName: company?.name ?? dto.companyName,
       companyCui: company?.cui ?? '',

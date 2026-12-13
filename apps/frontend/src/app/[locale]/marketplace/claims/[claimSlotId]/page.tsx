@@ -55,6 +55,7 @@ import { OfferBuilder } from '../../../_components/offer-builder';
 import { OfferCard } from '../../../_components/offer-card';
 import { useBudgetFormat } from '@/hooks/use-budget-format';
 import { RequestChangesNotice } from './request-changes-notice';
+import { ClientDataRevealButton } from './client-data-reveal-button';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -656,6 +657,14 @@ function ClientCard({ ctx }: { ctx: ClaimQuoteContextDto }) {
           {t('workspace.clientSection')}
         </h2>
         <p className="text-sm text-muted-foreground">{text}</p>
+        {/* PL-2 (D-OR-34): datele apar singure la finalul gratiei sau la "Vezi datele acum" */}
+        {ctx.clientHiddenReason === 'REVEAL_PENDING' && (
+          <ClientDataRevealButton
+            claimSlotId={ctx.claimSlotId}
+            visibleFrom={ctx.clientVisibleFrom}
+            canRevealNow={ctx.clientDataReveal?.canRevealNow === true}
+          />
+        )}
       </Card>
     );
   }

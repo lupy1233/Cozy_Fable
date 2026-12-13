@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AdminWithdrawalItemDto,
   AnswerClarificationInput,
+  ClaimRevealClientDataResultDto,
   ClaimWithdrawalDto,
   ClaimWithdrawalPreviewDto,
   ClarificationRequestDto,
@@ -19,6 +20,8 @@ function invalidateAll(qc: ReturnType<typeof useQueryClient>) {
   qc.invalidateQueries({ queryKey: ['quotes'] });
   qc.invalidateQueries({ queryKey: ['claims'] });
   qc.invalidateQueries({ queryKey: ['penalties'] });
+  // PL-2: dupa „Vezi datele acum” chatul fisei nu mai e mascat
+  qc.invalidateQueries({ queryKey: ['chat'] });
 }
 
 // --- clarificari ---
@@ -95,6 +98,17 @@ export function useWithdrawClaim(claimSlotId: string) {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    onSuccess: () => invalidateAll(qc),
+  });
+}
+
+// PL-2 (D-OR-34): "Vezi datele acum" — firma renunta la retragerea gratuita. Raspunsul nu are
+// datele clientului: fisa (['quotes']) si previzualizarea retragerii (['lifecycle']) se reincarca.
+export function useRevealClientData(claimSlotId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api<ClaimRevealClientDataResultDto>(`/claims/${claimSlotId}/reveal-client-data`, { method: 'POST' }),
     onSuccess: () => invalidateAll(qc),
   });
 }

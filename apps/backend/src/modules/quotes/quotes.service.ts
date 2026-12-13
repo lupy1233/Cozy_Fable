@@ -94,6 +94,7 @@ import {
 import { deliveryTermText, touchedFieldKeys, warrantyText, type PreviousOfferFields } from './quotes.helpers';
 import { editableOfferFields } from '../companies/companies.constants';
 import { readClaimContactAccessSettings, resolveClaimContextAccess, type ClaimContextAccess } from './claim-context-access';
+import { ClientDataRevealService } from '../claims/client-data-reveal.service';
 import type { OfferFieldsDto } from './dto/quote.dto';
 import type { QuoteValidityJob } from './quote-validity.processor';
 import type { ConsultationExpiryJob } from './consultation-expiry.processor';
@@ -153,6 +154,10 @@ function maskDeclineNoteForCompany(quote: QuoteDto): QuoteDto {
     declineNote: quote.declineNote ? maskFreeText(quote.declineNote) : quote.declineNote,
     changeRequests: quote.changeRequests.map(maskChange),
     versions: quote.versions.map((v) => (v.changeRequest ? { ...v, changeRequest: maskChange(v.changeRequest) } : v)),
+    // PL-2 (D-OR-34): si raspunsul clientului la invitatia de consultatie (text liber al clientului)
+    consultationInvites: quote.consultationInvites.map((inv) =>
+      inv.clientResponseText ? { ...inv, clientResponseText: maskFreeText(inv.clientResponseText) } : inv,
+    ),
   };
 }
 // actiunile clientului prin lockedQuoteMutation (restul sunt ale firmei → chitanta mascata)
@@ -1214,6 +1219,8 @@ export class QuotesService {
       requestDeletedAt: req.deletedAt,
       slotCreatedAt: slot.createdAt,
       slotUpdatedAt: slot.updatedAt,
+      clientDataRevealedAt: slot.clientDataRevealedAt,
+      requestStatus: req.status,
       requestDeliveredAt: req.deliveredAt,
       claimedByUserId: slot.claimedByUserId,
       assignedToUserId: slot.assignedToUserId,
@@ -1348,7 +1355,13 @@ export class QuotesService {
         assignDeadlineAt: slot.assignDeadlineAt?.toISOString() ?? null,
       },
       // E-admin-platform-3: cazurile se deschid doar pe slotul castigator
-      projectCase: projectCase ? toProjectCaseDto(projectCase) : null,
+      // PL-2: nota clientului mascata cand acest membru nu vede datele clientului
+      projectCase: projectCase
+        ? (() => {
+            const dto = toProjectCaseDto(projectCase);
+            return hideText && dto.note ? { ...dto, note: maskFreeText(dto.note) } : dto;
+          })()
+        : null,
       firmActions: {
         claimCostCredits: slot.claimCostCreditsSnapshot,
         slaBreachAt: slaBreachAt(slot.slaDeadlineAt, slot.slaPausedAt)?.toISOString() ?? null,
@@ -1358,6 +1371,16 @@ export class QuotesService {
       visibility: 'FULL',
       clientHiddenReason: access.clientHiddenReason,
       clientVisibleFrom: access.clientVisibleFrom?.toISOString() ?? null,
+      // PL-2 (D-OR-34): butonul "Vezi datele acum" doar cand datele sunt ascunse de gratie si
+      // membrul poate renunta la retragerea gratuita (aceiasi ca la POST reveal-client-data)
+      clientDataReveal: {
+        canRevealNow:
+          access.clientHiddenReason === 'REVEAL_PENDING' &&
+          ClientDataRevealService.mayReveal(ctx, actingUserId, slot) &&
+          // revizia PL-2: cu o retragere la admin POST-ul ar da 409 WITHDRAWAL_PENDING — fara buton
+          (await this.prisma.claimWithdrawal.count({ where: { claimSlotId: slot.id, status: 'PENDING_ADMIN_REVIEW' } })) === 0,
+        revealedAt: slot.clientDataRevealedAt?.toISOString() ?? null,
+      },
     };
   }
 

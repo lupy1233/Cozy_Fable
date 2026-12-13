@@ -25,7 +25,7 @@ import { SupplierCatalogController } from '../supplier-catalog/supplier-catalog.
 describe('Critical route audit wiring', () => {
   const routes = [
     [ClaimsController, ['create', 'assign']],
-    [ClaimLifecycleController, ['requestClarification', 'withdraw']],
+    [ClaimLifecycleController, ['requestClarification', 'withdraw', 'revealClientData']], // PL-2: "Vezi datele acum"
     [ClientClarificationController, ['answer']],
     [QuotesController, ['create', 'revise', 'extra', 'reoffer', 'extend', 'withdraw', 'endNegotiation', 'rejectChange', 'invite']],
     [ClientQuotesController, ['requestChange', 'accept', 'respondInvite', 'requestExtension']],
@@ -63,6 +63,12 @@ describe('Critical route audit wiring', () => {
       }
     });
   }
+
+  // PL-2 (D-OR-34): alegerea "Vezi datele acum" se scrie in jurnal cu actiunea ei
+  it('reveal-client-data: actiunea CLAIM_CLIENT_DATA_REVEALED pe claim_slot', () => {
+    const handler = (ClaimLifecycleController.prototype as unknown as Record<string, object>).revealClientData;
+    expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handler)).toEqual({ action: 'CLAIM_CLIENT_DATA_REVEALED', entityType: 'claim_slot' });
+  });
 
   // E-client-9: interceptor la nivel de metoda (restul rutelor firmei nu sunt auditate)
   const methodLevelRoutes = [

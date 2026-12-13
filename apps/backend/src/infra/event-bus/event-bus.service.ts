@@ -112,8 +112,10 @@ export class EventBusService {
     // destinatarilor unui eveniment privat nu acorda drept de broadcast.
     if (!unique && event !== 'request.status_changed') return;
     // g1 (etapa 9): anuntul „cerere noua in zona” ajunge la firme INAINTE de preluare → titlul
-    // (rehidratat brut de outbox) se mascheaza ca in lista din marketplace (fara date de contact)
-    if (event === 'request.new_in_area' && typeof payload.requestTitle === 'string') {
+    // (rehidratat brut de outbox) se mascheaza ca in lista din marketplace (fara date de contact).
+    // PL-2 (D-OR-34): la fel pentru ORICE eveniment — notificarile si e-mailurile nu se mai pot
+    // retrage, iar firmele le pot primi in gratia de retragere gratuita (titlul brut ramane pe fisa).
+    if (typeof payload.requestTitle === 'string') {
       payload = { ...payload, requestTitle: maskFreeText(payload.requestTitle) };
     }
     await this.gateway.publishToActiveSessions(event, payload, unique);

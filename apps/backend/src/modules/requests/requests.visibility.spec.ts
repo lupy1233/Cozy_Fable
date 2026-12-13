@@ -28,6 +28,15 @@ function setup(opts: {
     },
     // a6: interogarea de acoperire (hasCoveringCompany) — doar da / nu
     $queryRaw: jest.fn().mockResolvedValue([{ covered: opts.covered ?? true }]),
+    // PL-2: persoana de contact a firmei (cel care a preluat, cont activ)
+    companyMember: {
+      findMany: jest.fn(async ({ where }: any) =>
+        (where.userId?.in ?? []).map((userId: string) => ({
+          userId,
+          user: { name: `Persoana ${userId}`, email: `${userId}@example.test`, phone: null, deletedAt: null, blockedAt: null, anonymizedAt: null },
+        })),
+      ),
+    },
   };
   const values: Record<string, string> = opts.settings ?? {};
   const settings: any = {
@@ -44,6 +53,7 @@ function setup(opts: {
 
 const slot = (id: string, status: string, createdAt: Date, name = `Firma ${id}`) => ({
   id, status, createdAt, updatedAt: createdAt, claimedByUserId: `u-${id}`, assignedToUserId: null,
+  companyId: `c-${id}`, clientDataRevealedAt: null as Date | null,
   company: { name },
 });
 
@@ -81,6 +91,35 @@ describe('RequestsService.getVisibilityForClient (E-client-9)', () => {
     const [holder] = (await service.getVisibilityForClient('client-1', 'r1')).contactHolders;
     expect(holder.contactsVisibleFrom).toBe(new Date(createdAt.getTime() + VOLUNTARY_WITHDRAWAL_GRACE_MS).toISOString());
     expect(new Date(holder.contactsVisibleFrom as string).getTime()).toBeGreaterThan(Date.now());
+    // PL-2 (D-OR-34): clientul nu primeste inca persoana de contact a firmei
+    expect(holder.companyContact).toBeNull();
+  });
+
+  // PL-2 (D-OR-34, e1-1 actualizata): "toate informatiile devin valabile pentru ambele parti"
+  describe('PL-2: persoana de contact a firmei catre client', () => {
+    const grace = { claim_contact_reveal_policy: 'AFTER_GRACE' };
+    it('"Vezi datele acum" in gratie → clientul primeste persoana de contact din acelasi moment', async () => {
+      const createdAt = new Date(Date.now() - 5 * MIN);
+      const { service } = setup({
+        slots: [{ ...slot('s1', 'ACTIVE', createdAt), clientDataRevealedAt: new Date(Date.now() - MIN) }],
+        settings: grace,
+      });
+      const [holder] = (await service.getVisibilityForClient('client-1', 'r1')).contactHolders;
+      expect(holder.contactsVisibleFrom).toBeNull();
+      expect(holder.companyContact).toEqual({ name: 'Persoana u-s1', email: 'u-s1@example.test', phone: null });
+    });
+
+    it('dupa gratie → persoana de contact, fara actiune', async () => {
+      const { service } = setup({ slots: [slot('s1', 'ACTIVE', new Date(Date.now() - 31 * MIN))], settings: grace });
+      const [holder] = (await service.getVisibilityForClient('client-1', 'r1')).contactHolders;
+      expect(holder.companyContact?.email).toBe('u-s1@example.test');
+    });
+
+    it('ON_CLAIM → persoana de contact imediat (firma vede si ea datele imediat)', async () => {
+      const { service } = setup({ slots: [slot('s1', 'ACTIVE', new Date(Date.now() - MIN))], settings: { claim_contact_reveal_policy: 'ON_CLAIM' } });
+      const [holder] = (await service.getVisibilityForClient('client-1', 'r1')).contactHolders;
+      expect(holder.companyContact?.name).toBe('Persoana u-s1');
+    });
   });
 
   it('IN_MARKETPLACE fara preluari → proiect vizibil, niciun detinator', async () => {

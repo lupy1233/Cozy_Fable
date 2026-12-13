@@ -1032,6 +1032,79 @@ Presupuneri luate in sprint (fara decizie noua in `docs/07`):
 
 ---
 
+## Sprint PL-2 — datele clientului ascunse in perioada de gratie; „Vezi datele acum” (D-OR-34, D-OR-14)
+
+Scrisa la inceputul sprintului 10 (2026-12-13), dupa contractul `sprint-delivery`.
+
+**Obiectiv:** cat timp firma poate renunta gratuit la o preluare, nu poate afla datele de contact ale clientului pe nicio cale. Firma poate alege „Vezi datele acum”: vede imediat datele si pierde renuntarea gratuita. La finalul gratiei datele apar singure. Din acelasi moment clientul primeste datele de contact ale firmei.
+
+**Raspunsurile de la inceput (date de orchestrator din cuvintele PO din D-OR-14; aplicat dupa cuvintele PO, de confirmat):**
+1. Datele de contact ale firmei (persoana responsabila: nume, e-mail, telefon) ajung la client in acelasi moment in care firma vede datele clientului: la finalul gratiei sau la „Vezi datele acum” („toate informatiile devin valabile pentru ambele parti”). Numele firmei, CUI-ul, nr. Reg. Com. si adresa nu se ascund de client deloc (D-OR-14).
+2. `AFTER_GRACE` devine valoarea implicita a platformei (`SETTING_DEFAULTS` + seed). Seed-ul nu suprascrie o valoare existenta (`update: {}`): pe productie pasul se face din Admin (Setari → Contact → „Cand vede firma datele clientului” = „Dupa primele 30 de minute”). Daca productia nu are randul, implicitul din cod se aplica la lansare.
+
+**Regula unica (predicatul „date ascunse in gratie”)** — o singura functie pura, langa `resolveClaimContextAccess`, folosita de fisa de lucru, chat, oferte, clarificari, liste, PDF-uri, retragere, previzualizarea retragerii, cardul „Cine vede cererea” si datele firmei catre client. Datele clientului sunt ascunse firmei cand TOATE sunt adevarate:
+- politica e `AFTER_GRACE`;
+- preluarea e deschisa (`ACTIVE` / `OFFER_SENT`) si cererea nu e decontata (fara oferta acceptata; status in afara `REQUEST_SETTLED_STATUSES`) — o oferta acceptata in primele 30 de minute inchide renuntarea, deci datele apar;
+- `now < claim_slots.created_at + VOLUNTARY_WITHDRAWAL_GRACE_MS`;
+- `claim_slots.client_data_revealed_at` e gol.
+
+Gratia gratuita a retragerii (`withinGrace`) = aceeasi fereastra, oprita la `client_data_revealed_at`. Fereastra in care un membru obisnuit isi poate retrage singur preluarea (`mayWithdraw`, Î18) ramane pe ceasul de perete de 30 de minute: e o regula de permisiune, nu de gratuitate (dupa „Vezi datele acum”, retragerea lui are penalizare).
+
+**Ce vede firma in gratie: nu mai mult decat vedea in piata inainte de preluare (D-OR-11).**
+- fisa de lucru: fara nume, contacte, adresa exacta; textele libere mascate (exista deja la `AFTER_GRACE`);
+- atasamentele cererii si pozele: aceleasi fisiere ca in piata, cu nume neutre (`attachment-N.ext`);
+- chat: numele clientului inlocuit cu „Client”, textul mesajelor clientului mascat (`maskFreeText`), atasamentele cu nume neutre, previzualizarea ultimului mesaj si titlul cererii mascate in lista; mesajul de sistem cu cererea de modificare mascat la citire;
+- clarificari: raspunsul clientului mascat;
+- oferte (`getQuoteForCompany`, `listQuotesForCompany`, fisa): raspunsul clientului la invitatia de consultatie mascat, adresa consultatiei scoasa;
+- titlul cererii mascat in lista preluarilor si pe tabloul firmei;
+- ce nu se poate retrage dupa trimitere (e-mailuri, notificari salvate, titlul adaugat de outbox, PDF-ul ofertei, PDF-ul „Detaliu oferta”): titlul se mascheaza cand se creeaza, daca in acel moment datele sunt ascunse;
+- ofertarea: importul si AI-ul trec deja prin fisa (`getClaimContext`); raman pe textul mascat.
+Masca se aplica la citire, dupa acces; textul stocat ramane al clientului, deci dupa gratie apare singur.
+
+**„Vezi datele acum”**
+- `POST /claims/:claimSlotId/reveal-client-data` (fara corp). Pot apasa: proprietarul, managerul si membrul care a preluat sau caruia i s-a atribuit preluarea (aceiasi ca la retragere; `EMPLOYEE_MANAGED` neatribuit nu).
+- In tranzactia `claim` cu `SELECT … FROM requests … FOR UPDATE` (acelasi lacat ca retragerea), slotul se reciteste: deschis, nedecontat, fara retragere in asteptare, in gratie, inca neales → `updateMany … WHERE client_data_revealed_at IS NULL` cu ora si membrul.
+- Politica `ON_CLAIM` → 409 `CLIENT_DATA_REVEAL_NOT_AVAILABLE` (firma nu-si pierde gratia degeaba); butonul nu apare. Deja ales sau gratia trecuta → 200, fara schimbare.
+- Raspunsul nu contine date ale clientului: ecranul reincarca fisa.
+- Audit: `CLAIM_CLIENT_DATA_REVEALED` (`claim_slot`, membrul, ora in `after`). Fara eveniment de domeniu: fisa membrului care a ales se reincarca prin mutatie (si chatul); ceilalti vad schimbarea la urmatoarea citire (docs/19, Probleme cunoscute dupa PL-2, 2).
+- Retragerea voluntara recalculeaza gratia sub acelasi lacat; daca s-a schimbat fata de ce a vazut firma → 409 `WITHDRAWAL_OUTCOME_CHANGED`, fara efecte. Cursa „vezi acum” + „renunt” nu poate da niciodata ambele: rambursare si date vazute.
+- Confirmarea pe ecran: „Vezi datele clientului acum? Renunti la retragerea gratuita: daca renunti mai tarziu la preluare, creditele nu se mai returneaza si primesti puncte de penalizare.”
+
+**La finalul gratiei:** fara job; accesul se calculeaza la fiecare citire. Ecranul isi reincarca fisa la `clientVisibleFrom`.
+
+**Clientul (regula e1-1 actualizata):** cardul „Cine vede cererea” arata, pentru fiecare firma care a trecut de gratie sau a ales „Vezi datele acum”, persoana responsabila (nume, e-mail, telefon), dupa aceeasi alegere ca `resolveClientContact`. Dupa acceptare, panoul „Ce urmeaza” ramane cum e. Numele firmei, CUI-ul si adresa nu se ascund.
+
+**Module:** `claims` (constante, predicatul, ruta „vezi acum”, retragerea), `quotes` (fisa, DTO-urile ofertei, PDF), `chat`, `claims/clarifications`, `companies` (tablou), `requests` (cardul clientului), `outbox` / `notifications` (titlul), `quoting/send` (titlul in detaliu), `common/settings` + seed; frontend: fisa preluarii (butonul si confirmarea), cardul clientului, panoul de retragere.
+
+**Tabele:** `claim_slots` + `client_data_revealed_at TIMESTAMPTZ NULL`, `client_data_revealed_by_user_id UUID NULL` (FK `users`); migratie aditiva. `system_settings.claim_contact_reveal_policy` = `AFTER_GRACE` implicit.
+
+**Presupuneri**
+- Fisierele trimise de client in chat in gratie nu pot fi mascate in continut; primesc nume neutre (problema mica, docs/19).
+- Documentele OR-6 nu primesc acum telefonul si e-mailul firmei (raman ca in OR-6; de revazut in sprintul 11).
+- Pagina publicata cu regulile firmelor afiseaza deja textul existent pentru `AFTER_GRACE` (`contactsAfterGrace`); textul nou despre „Vezi datele acum” e doar propunere (mai jos), de verificat cu avocatul.
+
+**Propunerea de text juridic (DE VERIFICAT CU AVOCATUL; nu e pusa in paginile publicate)**
+- RO: „Datele de contact ale clientului și adresa completă devin vizibile după primele {graceMinutes} de la preluare, perioadă în care firma poate renunța la preluare fără penalizare. Firma poate alege să vadă datele mai devreme («Vezi datele acum»); din acel moment renunțarea gratuită nu mai este posibilă, iar o renunțare ulterioară urmează regulile cu penalizare. Din același moment clientul vede persoana de contact a firmei (nume, e-mail, telefon). Numele firmei, CUI-ul și adresa sunt vizibile clientului oricând.”
+- EN: „The client's contact details and full address become visible {graceMinutes} after the claim, the period in which the firm may withdraw without a penalty. The firm may choose to see the details earlier («See details now»); from that moment the free withdrawal is no longer possible and a later withdrawal follows the penalty rules. From the same moment the client sees the firm's contact person (name, e-mail, phone). The firm's name, tax ID and address are visible to the client at all times.”
+
+**Plan de test manual**
+- Firma preia o cerere (politica implicita) → fisa, chatul, clarificarile, oferta, lista si tabloul nu arata numele, contactele, adresa sau textele cu telefon; previzualizarea retragerii spune „rambursare”.
+- „Vezi datele acum” → confirmare → datele apar; retragerea spune acum „cu penalizare”; jurnalul de audit are randul cu membrul si ora; clientul vede persoana de contact a firmei.
+- Alta preluare: dupa 30 de minute datele apar fara actiune.
+
+**Checklist de acceptare**
+- [x] in gratie, niciun raspuns API catre firma nu contine numele, e-mailul, telefonul, adresa exacta a clientului sau contactele scrise in texte (test cu valori-santinela pe fiecare ruta a firmei, cu control pozitiv dupa „Vezi acum” si dupa gratie)
+- [x] e-mailurile, notificarile si PDF-urile create in gratie nu contin santinelele
+- [x] „Vezi datele acum” inchide retragerea gratuita; randul de audit exista
+- [x] cursa „vezi acum” / „renunt” (Postgres real, repetata): niciodata rambursare + date vazute
+- [x] `ON_CLAIM`: butonul lipseste, ruta raspunde 409; comportamentul vechi neschimbat
+- [x] clientul vede persoana de contact a firmei exact din acelasi moment
+- [x] `AFTER_GRACE` e implicit pe o baza noua
+
+**DECIZIE NECESARA:** niciuna blocanta. Punctele 1–2 de mai sus: aplicate dupa cuvintele PO, de confirmat. Textul juridic: de verificat cu avocatul.
+
+---
+
 ## Sprint OR-7 — 3D (vizualizare → planificator → chat AI)
 
 **Obiectiv:**

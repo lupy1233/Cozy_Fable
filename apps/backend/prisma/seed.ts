@@ -217,9 +217,10 @@ const SYSTEM_SETTINGS: Record<string, string> = {
   // pana se ocupa locurile. Comutatorul ramane in Admin. (update gol: o baza existenta
   // pastreaza valoarea veche — se schimba din Admin)
   claims_open_after_first_offer: 'true',
-  // E-company-3: contactele clientului la claim (W1) si fara prag dupa livrare — pana la
-  // decizia PO (DECIZIE NECESARA).
-  claim_contact_reveal_policy: 'ON_CLAIM',
+  // E-company-3; PL-2 (D-OR-34): contactele clientului dupa gratia de retragere gratuita sau la
+  // "Vezi datele acum"; fara prag dupa livrare. (update gol: o baza existenta pastreaza valoarea
+  // veche — pe productie se schimba din Admin)
+  claim_contact_reveal_policy: 'AFTER_GRACE',
   completed_claim_contact_retention_days: '0',
   // E-admin-platform-45: telefon/email/link in texte libere — MASK (ascuns firmelor fara
   // acces) pana la decizia PO (DECIZIE NECESARA); BLOCK = publicare refuzata.

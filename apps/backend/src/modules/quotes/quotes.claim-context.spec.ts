@@ -88,6 +88,8 @@ function build(slot: Any, opts: { settings?: Record<string, string>; quoteStatus
     quote: { findFirst: jest.fn().mockResolvedValue({ id: 'q1', status: opts.quoteStatus ?? 'SENT' }) },
     user: { findUnique: jest.fn().mockResolvedValue({ name: 'Ana Client' }) },
     requestProjectCase: { findFirst: jest.fn().mockResolvedValue(null) },
+    // PL-2: butonul "Vezi datele acum" verifica retragerile la admin
+    claimWithdrawal: { count: jest.fn().mockResolvedValue(0) },
     systemSetting: {
       findUnique: jest.fn(({ where }: Any) =>
         Promise.resolve(where.key in settingsRows ? { key: where.key, value: settingsRows[where.key] } : null),
@@ -210,13 +212,14 @@ describe('QuotesService.getClaimContext (E-company-3)', () => {
     });
   });
 
-  it('(f) setari lipsa → comportament ON_CLAIM (contacte vizibile imediat dupa claim)', async () => {
+  // PL-2 (D-OR-34): implicitul a devenit AFTER_GRACE — fara rand in setari, datele asteapta gratia
+  it('(f) setari lipsa → implicitul AFTER_GRACE (contacte ascunse in primele 30 min)', async () => {
     const { service, prisma } = build(makeSlot({ createdAt: new Date(Date.now() - 60 * 1000), status: 'ACTIVE' }));
     const c = await service.getClaimContext(owner, 'u-owner', 'slot-1');
     expect(prisma.systemSetting.findUnique).toHaveBeenCalledWith({ where: { key: 'claim_contact_reveal_policy' } });
-    expect(c.client).not.toBeNull();
-    expect(c.clientHiddenReason).toBeNull();
-    expect(c.clientVisibleFrom).toBeNull();
+    expect(c.client).toBeNull();
+    expect(c.clientHiddenReason).toBe('REVEAL_PENDING');
+    expect(c.clientVisibleFrom).not.toBeNull();
   });
 
   it('(g) AFTER_GRACE in primele 30 min → REVEAL_PENDING + clientVisibleFrom; valoare necunoscuta → ON_CLAIM', async () => {

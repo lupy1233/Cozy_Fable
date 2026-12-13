@@ -20,6 +20,9 @@ import { runTx } from '../../infra/prisma/tx';
 import { OutboxService } from '../outbox/outbox.service';
 import { UploadsService, type PresignInput } from '../uploads/uploads.service';
 import { MessageCryptoService } from './message-crypto.service';
+import { SettingsService } from '../../common/settings/settings.service';
+import { maskFreeText } from '../../common/privacy/contact-masking';
+import { isClientDataHiddenInGrace, readClaimContactAccessSettings } from '../quotes/claim-context-access';
 
 const ATTACHMENT_ENTITY = 'MESSAGE';
 
@@ -36,6 +39,28 @@ interface ThreadContext {
   clientUserId: string | null;
   readOnly: boolean;
   negotiationEndedByCompany: boolean;
+  // PL-2 (D-OR-34): firma citeste in gratia de retragere gratuita → fara numele clientului,
+  // texte mascate, atasamente cu nume neutre (doar pe calea firmei; clientul vede tot)
+  clientDataHidden: boolean;
+}
+
+// PL-2: ce se ascunde unui cititor din firma in gratie (null = nimic)
+interface ClientPrivacy {
+  clientUserId: string | null;
+}
+
+// eticheta neutra a clientului in conversatie cat timp datele lui sunt ascunse
+const HIDDEN_CLIENT_NAME = 'Client';
+
+// PL-2: payload-ul mesajelor de sistem are id-uri si numere; orice text (ex. o nota) se mascheaza
+function maskSystemPayload(payload: unknown): Record<string, unknown> | null {
+  if (!payload || typeof payload !== 'object') return null;
+  return Object.fromEntries(
+    Object.entries(payload as Record<string, unknown>).map(([k, v]) => [
+      k,
+      typeof v === 'string' && !/Ids?$/.test(k) ? maskFreeText(v) : v,
+    ]),
+  );
 }
 
 // Sprint 6 — chat post-claim (4.14). Mesajele si evenimentele realtime sunt private:
@@ -47,7 +72,27 @@ export class ChatService {
     private readonly uploads: UploadsService,
     private readonly outbox: OutboxService,
     private readonly crypto: MessageCryptoService,
+    private readonly settings: SettingsService,
   ) {}
+
+  // PL-2 (D-OR-34): acelasi predicat ca fisa de lucru (isClientDataHiddenInGrace)
+  private async hiddenForCompany(
+    slots: { createdAt: Date; status: Prisma.ClaimSlotGetPayload<object>['status']; clientDataRevealedAt: Date | null; request: { status: Prisma.RequestGetPayload<object>['status'] } }[],
+  ): Promise<boolean[]> {
+    if (slots.length === 0) return [];
+    const [revealPolicy] = await readClaimContactAccessSettings(this.settings);
+    const now = Date.now();
+    return slots.map((s) =>
+      isClientDataHiddenInGrace({
+        revealPolicy,
+        slotStatus: s.status,
+        requestStatus: s.request.status,
+        slotCreatedAt: s.createdAt,
+        clientDataRevealedAt: s.clientDataRevealedAt,
+        now,
+      }),
+    );
+  }
 
   // --- autorizare participant ---
 
@@ -86,6 +131,7 @@ export class ChatService {
         clientUserId: null,
         readOnly: thread.readOnly,
         negotiationEndedByCompany: false,
+        clientDataHidden: false,
       };
     }
 
@@ -105,6 +151,7 @@ export class ChatService {
       // cerere stearsa de client (soft delete 3.12) → conversatia e inchisa (L0-B)
       readOnly: thread.readOnly || slot.request.deletedAt !== null,
       negotiationEndedByCompany: thread.negotiationEndedByCompany,
+      clientDataHidden: false,
     };
     if (role === 'CLIENT') {
       if (ctx.clientUserId !== userId) {
@@ -114,6 +161,7 @@ export class ChatService {
       if (!companyId || ctx.companyId !== companyId) {
         throw new ForbiddenException({ code: ERROR_CODES.FORBIDDEN, message: 'Not your thread' });
       }
+      [ctx.clientDataHidden] = await this.hiddenForCompany([slot]);
     }
     return ctx;
   }
@@ -154,7 +202,11 @@ export class ChatService {
       orderBy: { createdAt: 'desc' },
     });
     const unread = await this.unreadByThread(threads.map((t) => t.id), userId);
-    return this.toThreadDtos(threads, unread);
+    const hidden = await this.hiddenForCompany(threads.flatMap((t) => (t.claimSlot ? [t.claimSlot] : [])));
+    const hiddenBySlot = new Map(
+      threads.flatMap((t) => (t.claimSlot ? [t.claimSlot.id] : [])).map((id, i) => [id, hidden[i]] as const),
+    );
+    return this.toThreadDtos(threads, unread, hiddenBySlot);
   }
 
   // Chatul intern al firmei (PO r6): un singur thread TEAM per firma, creat
@@ -212,12 +264,12 @@ export class ChatService {
     role: 'CLIENT' | 'COMPANY',
     companyId?: string,
   ): Promise<MessageDto[]> {
-    await this.loadThreadForUser(threadId, userId, role, companyId);
+    const ctx = await this.loadThreadForUser(threadId, userId, role, companyId);
     const messages = await this.prisma.message.findMany({
       where: { chatThreadId: threadId },
       orderBy: { createdAt: 'asc' },
     });
-    return this.mapMessages(messages, userId);
+    return this.mapMessages(messages, userId, ctx.clientDataHidden ? { clientUserId: ctx.clientUserId } : null);
   }
 
   // --- trimitere mesaj ---
@@ -277,7 +329,7 @@ export class ChatService {
       return created;
     });
 
-    const [dtoMsg] = await this.mapMessages([message], userId);
+    const [dtoMsg] = await this.mapMessages([message], userId, ctx.clientDataHidden ? { clientUserId: ctx.clientUserId } : null);
     return dtoMsg;
   }
 
@@ -324,6 +376,9 @@ export class ChatService {
       systemPayload?: unknown;
     }[],
     viewerUserId: string,
+    // PL-2: cititor din firma in gratie → mesajele clientului si cele de sistem (text scris de
+    // client, ex. cererea de modificare) fara nume si contacte; atasamentele cu nume neutre
+    privacy: ClientPrivacy | null = null,
   ): Promise<MessageDto[]> {
     const senderIds = [...new Set(messages.map((m) => m.senderUserId))];
     const users = await this.prisma.user.findMany({
@@ -332,20 +387,35 @@ export class ChatService {
     });
     const nameById = new Map(users.map((u) => [u.id, u.name]));
     return Promise.all(
-      messages.map(async (m) => ({
+      messages.map(async (m) => {
+        const fromClientSide =
+          privacy !== null && (m.senderUserId === privacy.clientUserId || (m.systemKind ?? null) !== null);
+        const body = this.crypto.decrypt(m.body);
+        return {
         id: m.id,
         chatThreadId: m.chatThreadId,
         senderUserId: m.senderUserId,
-        senderName: nameById.get(m.senderUserId) ?? 'Utilizator',
+        senderName:
+          privacy !== null && m.senderUserId === privacy.clientUserId
+            ? HIDDEN_CLIENT_NAME
+            : (nameById.get(m.senderUserId) ?? 'Utilizator'),
         isMine: m.senderUserId === viewerUserId,
         // stocat criptat (PO r6); mesajele istorice in clar trec neatinse
-        body: this.crypto.decrypt(m.body),
-        attachments: await this.uploads.listForEntity(ATTACHMENT_ENTITY, m.id),
+        body: fromClientSide && body !== null ? maskFreeText(body) : body,
+        attachments: await this.uploads.listForEntity(
+          ATTACHMENT_ENTITY,
+          m.id,
+          undefined,
+          fromClientSide ? { neutralNames: true } : undefined,
+        ),
         createdAt: m.createdAt.toISOString(),
         // a4: mesaj de sistem (cerere de modificare / refuz); null = mesaj obisnuit
         systemKind: m.systemKind ?? null,
-        systemPayload: (m.systemPayload as Record<string, unknown> | null | undefined) ?? null,
-      })),
+        systemPayload: fromClientSide
+          ? maskSystemPayload(m.systemPayload)
+          : ((m.systemPayload as Record<string, unknown> | null | undefined) ?? null),
+        };
+      }),
     );
   }
 
@@ -368,17 +438,21 @@ export class ChatService {
       messages: { body: string | null; senderUserId: string; createdAt: Date }[];
     }>,
     unread: Map<string, number>,
+    // PL-2: doar pe lista firmei — titlul si ultimul mesaj al clientului mascate in gratie
+    hiddenBySlot: Map<string, boolean> = new Map(),
   ): ChatThreadDto[] {
     return threads.flatMap((t) => {
       const slot = t.claimSlot;
       if (!slot || !t.claimSlotId) return [];
       const last = t.messages[0];
+      const hidden = hiddenBySlot.get(t.claimSlotId) === true;
+      const lastBody = last ? this.crypto.decrypt(last.body) : null;
       return [
         {
           id: t.id,
           claimSlotId: t.claimSlotId,
           requestId: slot.requestId,
-          requestTitle: slot.request.title ?? '',
+          requestTitle: hidden ? maskFreeText(slot.request.title) : (slot.request.title ?? ''),
           companyId: slot.companyId,
           companyName: slot.company.name,
           readOnly: t.readOnly,
@@ -387,7 +461,7 @@ export class ChatService {
           unreadCount: unread.get(t.id) ?? 0,
           lastMessage: last
             ? {
-                body: this.crypto.decrypt(last.body),
+                body: hidden && lastBody !== null ? maskFreeText(lastBody) : lastBody,
                 senderRole: (last.senderUserId === slot.request.clientUserId
                   ? 'CLIENT'
                   : 'COMPANY') as 'CLIENT' | 'COMPANY',
