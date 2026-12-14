@@ -6,6 +6,7 @@
   - Istoricul ramurii a fost verificat commit cu commit (si de o revizie independenta). Un nume real de distribuitor, dat ca exemplu intr-un document din OR-0, si adresa de e-mail personala a autorului au fost scoase din istoric, cu acordul PO; continutul final al ramurii e identic.
   - Toate verificarile CI ruleaza local si trec, dupa o reparatie: un test nou din PL-3 pica in CI cand nu exista baza de date.
   - Imaginea de productie se construieste, porneste, aplica migratiile, raspunde si calculeaza o oferta.
+  - Decizia PO D-OR-37: pe platforma nu apar niciodata date despre clientii din afara platformei. Pana la un sprint de reparatie (inventarul si planul in `docs/21` §6), unealta de ofertare ramane oprita pe productie si importul atelierului nu se ruleaza; mutarea se va face cu un „clean import”.
   - `docs/21` spune ce trebuie facut pe productie: variabilele noi, migratiile, setarile din Admin in ordine (toate comutatoarele noi pornesc oprite) si textele de verificat cu avocatul.
 - **Module / fisiere**: `branded-forms.integration.spec.ts` (clientul Prisma se construieste doar cand exista baza: `describe.skip` executa totusi corpul); `apps/backend/.env.example` (`ANTHROPIC_API_KEY`, comentata, fara valoare); `docs/21-ofertare-rapida-v3-productie.md` (nou); docs/20 §PR-2. Fara migratii, fara schimbari de schema sau de comportament.
 - **Istoricul**: rescris local cu `git filter-branch` doar pe cele 33 de commituri `origin/main..ofertare-v3` (raspunsul PO: „A”); datele si mesajele commiturilor raman; `git diff` intre capatul vechi si cel nou = gol.

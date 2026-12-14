@@ -53,7 +53,7 @@ Ultima migratie de pe `main` e `20261130100000_legal_privacy_email`, deci ordine
 ## 3. Setarile din Admin, in ordinea pornirii
 
 ### 3.1 Imediat dupa lansare
-1. **Planurile** (D-OR-30; `docs/20` §PL-1, „Pasii pe productie”). Productia are azi planurile vechi, doar cu marketplace. **Atentie:** nu exista un comutator separat pentru datele clientilor din afara platformei. Din clipa in care un plan (sau planul de proba) are `QUOTING_TOOL`, firmele pot introduce in proiecte numele, telefonul, e-mailul si adresa propriilor clienti, iar D-OR-13 partea 2 (rolul platformei, pastrarea, stergerea) e inca DECIZIE NECESARA (§4 randul 2). La fel si importul atelierului PO (§3.4): aduce numele, telefoanele, e-mailurile si adresele clientilor din ofertele vechi. PO alege constient una dintre: (a) porneste `QUOTING_TOOL` si ruleaza importul acum, acceptand asta pana la textul avocatului; (b) amana cheia pe toate planurile si amana importul pana atunci (proba primeste Ofertarea doar prin planul din `trial_plan`, deci e acoperita); (c) cere un sprint cu o blocare in cod. Scriptul de import nu are o optiune „fara datele de contact”; fara ele, ar trebui scoase din fisierul exportat inainte (iar numele clientului ajunge si in titlul proiectului cand oferta nu are nume de proiect). Admin → Setari → Planuri, pe fiecare plan:
+1. **Planurile** (D-OR-30; `docs/20` §PL-1, „Pasii pe productie”). Productia are azi planurile vechi, doar cu marketplace. **Atentie (D-OR-37, hotarat de PO pe 2026-12-14):** pe platforma nu apar niciodata date despre clientii din afara platformei. Codul de azi le primeste in proiecte (nume, telefon, e-mail, adresa) din clipa in care un plan are `QUOTING_TOOL`, iar importul atelierului (§3.4) le aduce din ofertele vechi. Deci, pana la sprintul de reparatie din §6, `QUOTING_TOOL` **nu se pune pe niciun plan** (nici pe cel din `trial_plan`), iar importul nu se ruleaza. Admin → Setari → Planuri, pe fiecare plan:
    - numele RO / EN (Silver, Gold, Platinum, provizorii) si pretul fara TVA (hotarat de PO);
    - cheile: Silver = `MARKETPLACE_ACCESS`; Gold = + `QUOTING_TOOL`, `AI_SKETCH_READS`, `AI_3D_CHAT`; Platinum = + `PORTFOLIO_INSPIRATION`, `BRANDED_REQUEST_FORM`;
    - creditele incluse raman 15 / 50 / 120;
@@ -62,7 +62,7 @@ Ultima migratie de pe `main` e `20261130100000_legal_privacy_email`, deci ordine
 3. **Planul de proba** `trial_plan` (azi `GOLD`, deci proba da Ofertarea si citirile AI): de hotarat de PO odata cu planurile.
 4. **Modelul AI** `quoting_ai_model` (implicit `claude-opus-5-5`; Admin accepta doar modele Claude): Admin → Setari → Oferte si proiecte.
 5. **Cand vede firma datele clientului** `claim_contact_reveal_policy` = `AFTER_GRACE` (D-OR-34, PL-2): Admin → Setari → Date de contact si firme → „Dupa primele 30 de minute”. Migratia din 2026-09-30 a pus `ON_CLAIM`, dar valoarea se putea schimba din Admin de atunci: **verifica inainte de lansare** ca randul din `system_settings` exista si e tot `ON_CLAIM` (nu doar ce arata Admin: implicitul din cod e acum `AFTER_GRACE`, deci un rand lipsa porneste `AFTER_GRACE` la lansare). Daca e deja `AFTER_GRACE`, pune `ON_CLAIM` inainte de lansare sau accepta ca butonul de mai jos apare imediat. **Atentie:** `AFTER_GRACE` porneste si butonul „Vezi datele acum”, care inchide renuntarea gratuita; regulile publicate pentru firme promit inca rambursare fara penalizare in primele 30 de minute. Pasul se face **dupa** publicarea textului nou (§4 randul 5), sau constient, acceptand diferenta pana atunci.
-6. **Verificare:** pagina Portofel a unei firme arata cele trei planuri; `/quoting` pe o firma Silver arata „Disponibil cu Gold”. Cu varianta (b) de la pasul 1, nicio firma nu are `QUOTING_TOOL`, deci o firma Silver vede „Vezi planurile”, nu „Disponibil cu Gold”: e corect.
+6. **Verificare:** pagina Portofel a unei firme arata cele trei planuri; `/quoting` pe o firma Silver arata „Disponibil cu Gold”. Pana la sprintul din §6 (D-OR-37), nicio firma nu are `QUOTING_TOOL`, deci o firma Silver vede „Vezi planurile”, nu „Disponibil cu Gold”: e corect.
 
 ### 3.2 Comutatoarele (toate oprite la lansare)
 | Setarea | Ce porneste | Conditia de pornire |
@@ -82,7 +82,7 @@ Cererile publicate inainte de comutator raman pe punctaj; cele publicate cu `EST
 
 ### 3.4 Catalogul comun si prima firma
 - Catalogul comun porneste gol. Preturile le pune PO (import de fisier sau manual, D-OR-10). Fara el, intervalul clientului si creditele din estimare nu au valori (se intorc singure la punctaj).
-- Mutarea atelierului PO din aplicatia veche: scriptul `apps/backend/prisma/import-ofertare-rapida.ts`, intai cu `--dry-run` (`docs/19` §8, sprintul urmator). Nicio data a firmei nu intra in depozit. Importul aduce si datele de contact ale clientilor din ofertele vechi: intra sub aceeasi decizie D-OR-13 partea 2 (§3.1 pasul 1).
+- Mutarea atelierului PO din aplicatia veche: scriptul `apps/backend/prisma/import-ofertare-rapida.ts`, intai cu `--dry-run` (`docs/19` §8, sprintul urmator). Nicio data a firmei nu intra in depozit. Importul de azi aduce si datele de contact ale clientilor din ofertele vechi: **nu se ruleaza** pana la „clean import”-ul din §6 (D-OR-37).
 
 ## 4. Textele juridice de verificat cu avocatul
 
@@ -93,7 +93,7 @@ Nimic din textele publicate si nici `LEGAL_TERMS_VERSION` nu s-au schimbat in ac
 | # | Textul | Ce trebuie acoperit | Blocheaza | Unde e propunerea |
 |---|---|---|---|---|
 | 1 | **Politica de confidentialitate** (D-OR-13 partea 1) | Anthropic ca destinatar al schitelor firmei si, separat, al pozelor clientului: tara, temeiul, pastrarea | cheia `ANTHROPIC_API_KEY` si `quoting_ai_client_photos_enabled` | `docs/07` D-OR-13; `docs/20` §OR-5 |
-| 2 | **Clientii din afara platformei** (D-OR-13 partea 2, DECIZIE NECESARA) | rolul platformei (persoana imputernicita a firmei?), acordul de prelucrare in Termenii pentru firme, cat se pastreaza datele, cum se sterg (invarianta 3.12) | nu exista comutator: datele intra odata cu `QUOTING_TOOL` si cu importul atelierului (§3.1 pasul 1, §3.4) | `docs/07` D-OR-13 |
+| 2 | **Clientii din afara platformei** (D-OR-13 partea 2; HOTARAT prin D-OR-37: nu se pastreaza deloc) | regula din Termenii pentru firme ca firma nu introduce date ale clientilor sai din afara platformei (titlu, ciorna, schite) | `QUOTING_TOOL` ramane oprit pana la sprintul din §6 | `docs/07` D-OR-13, D-OR-37 |
 | 3 | **Termenii pentru firme: creditele si marimea din estimare** (D-OR-20, OR-8b) | costul preluarii din valoarea estimata (de regula 1 credit / 1.000 lei), marimea si termenul din orele de referinta, caracterul orientativ | `sizing_source = ESTIMATE` | `docs/20` §OR-8, „Propunere de text pentru termenii firmelor” |
 | 4 | **Intervalul pentru client** (D-OR-21) | fraza „orientativ, ofertele firmelor pot diferi” nu creeaza o obligatie de pret | `client_price_range_enabled` | `docs/20` §OR-8 |
 | 5 | **Perioada de gratie si „Vezi datele acum”** (D-OR-34, PL-2) | datele clientului ascunse 30 de minute; „Vezi datele acum” inchide renuntarea gratuita; contactele firmei ajung la client in acelasi moment | `claim_contact_reveal_policy` = `AFTER_GRACE` (§3.1 pasul 5): regulile publicate (`firmRules`, retragerile) promit azi rambursare fara penalizare in primele 30 de minute | `docs/20` §PL-2, „Propunerea de text juridic” |
@@ -101,6 +101,33 @@ Nimic din textele publicate si nici `LEGAL_TERMS_VERSION` nu s-au schimbat in ac
 
 ## 5. Dupa lansare: verificari rapide
 - `GET /api/v1/health/ready` raspunde `ok`; jurnalul de pornire arata migratiile aplicate si „SMTP verify ok”.
-- Doar daca la §3.1 pasul 1 s-a ales (a): o firma Gold: `/quoting` → proiect nou cu cel putin un corp → calcul. Cu (b), `/quoting` arata pe orice firma ca functia nu e in plan, ceea ce e corect: nu porni cheia doar pentru aceasta verificare. Firma are nevoie de cel putin o placa in catalog; fara ea raspunsul corect e 400 `VALIDATION_ERROR` cu `details.pricing = NO_SHEET_MATERIAL` (motorul a rulat). Un 503 (`QUOTING_ENGINE_TIMEOUT` / `QUOTING_ENGINE_BUSY`) la un singur utilizator inseamna o problema a piscinei.
+- Ofertarea, doar dupa sprintul din §6 si pornirea `QUOTING_TOOL`: o firma Gold: `/quoting` → proiect nou cu cel putin un corp → calcul. Pana atunci `/quoting` arata pe orice firma ca functia nu e in plan, ceea ce e corect: nu porni cheia doar pentru aceasta verificare. Firma are nevoie de cel putin o placa in catalog; fara ea raspunsul corect e 400 `VALIDATION_ERROR` cu `details.pricing = NO_SHEET_MATERIAL` (motorul a rulat). Un 503 (`QUOTING_ENGINE_TIMEOUT` / `QUOTING_ENGINE_BUSY`) la un singur utilizator inseamna o problema a piscinei.
 - Admin → Marime proiect: raportul se calculeaza la deschidere, pe ultimele 200 de cereri publicate. Volumele care lipsesc apar „necalculate” si se completeaza in fundal (coada `request-size-estimate`), apoi la reincarcare.
 - Probleme mici cunoscute, ramase dupa fiecare sprint: `docs/19`, sectiunile „Probleme cunoscute dupa …”.
+
+## 6. D-OR-37: datele clientilor din afara platformei (sprint de reparatie INAINTE de productie)
+
+Decizia PO (`docs/07` D-OR-37): pe platforma nu apar niciodata date despre clientii din afara platformei. Ce exista se sterge, iar mutarea atelierului se face cu un „clean import”. **Pana la acest sprint, pe productie `QUOTING_TOOL` nu se porneste pe niciun plan (§3.1 pasul 1) si importul nu se ruleaza.** Nimic din lista de mai jos nu e implementat in PR-2.
+
+### 6.1 Unde intra sau stau azi aceste date (inventar)
+| Loc | Ce contine | Pe unde intra / iese |
+|---|---|---|
+| `quoting_projects.client_name`, `client_email`, `client_phone`, `client_address_text` (schema Prisma, migratia OR-3) | numele, e-mailul, telefonul, adresa clientului | intra: crearea si editarea proiectului (`QuotingProjectsService`, liniile cu `clientName` / `clientEmail` / `clientPhone` / `clientAddressText`); iese: raspunsul proiectului (`client: {…}`) |
+| `packages/shared/src/quoting.schemas.ts` (crearea si editarea proiectului) | cele 4 campuri `client*`, optionale | validarea cererilor API |
+| `apps/frontend/.../quoting/_components/workspace.tsx`, `presentation.tsx`, `hooks/use-quoting.ts` | campurile clientului in spatiul de lucru si numele clientului in prezentare | formularul firmei |
+| Documentele generate (`quoting-documents.service.ts` → `quoting-documents.html.ts`, randul „Client: … Adresa: …”) | numele, telefonul, e-mailul, adresa in PDF-ul ofertei | fisierele PDF deja generate stau ca atasamente `QUOTING_PROJECT` in storage |
+| Importul atelierului: `apps/backend/prisma/import-ofertare-rapida.ts` + `src/modules/quoting/ofertare-rapida-import.ts` | copiaza `client`, `contact.telefon` / `email` / `adresa`; titlul proiectului cade pe numele clientului cand oferta veche nu are nume de proiect | rularea scriptului (`docs/19` §8) |
+| Titlul proiectului (`quoting_projects.title`) si textul liber din ciorna (`draft`, versiunile inghetate `quoting_project_versions.data`, trigger fara UPDATE) | firma poate scrie acolo numele sau datele clientului | camp liber; nu se poate bloca sigur, doar prin text de ajutor si termeni |
+| Atasamentele proiectului (schitele firmei, citite de AI: `quoting-ai.service.ts`) | schitele pot avea pe ele numele / adresa clientului | incarcarea de catre firma |
+| `quoting_projects.anonymized_at` | coloana exista, dar niciun cod nu o foloseste | — |
+
+### 6.2 Planul sprintului de reparatie (propunere; de confirmat de PO la pornire)
+1. **Coloanele:** o migratie care goleste si apoi scoate `client_name`, `client_email`, `client_phone`, `client_address_text` din `quoting_projects` (si `anonymized_at`, daca nu mai are rost). Schema shared, DTO-urile, raspunsul API si ecranele nu mai au campurile clientului. Un camp trimis in plus e refuzat de validarea globala (`forbidNonWhitelisted`).
+2. **Proiectele din cereri:** PDF-ul si prezentarea iau datele clientului din cerere, prin regulile de dezvaluire existente (D-OR-34). Pentru proiectele fara cerere nu apare nimic, doar titlul proiectului.
+3. **PDF-urile deja generate** cu date de client: se regenereaza sau se sterg (pe productie nu exista inca, deoarece `QUOTING_TOOL` e oprit).
+4. **Clean import:** scriptul de import nu mai citeste `client` / `contact`, iar titlul cade pe numarul proiectului (nu pe numele clientului). Un test confirma ca niciun camp de contact nu ajunge in baza. `--dry-run` raporteaza ofertele care aveau date de client si ca au fost lasate deoparte.
+5. **Textul liber si schitele:** text de ajutor langa titlu, ciorna si incarcare („fara datele clientului”) si o regula in termenii pentru firme. Nu exista o blocare automata sigura; e de hotarat de PO daca e suficient.
+6. **Docs:** `docs/04`, `docs/19` §8, `docs/21` §3.1 / §3.4, CHANGELOG.
+7. **Verificare:** suita completa + integrarea; dupa migratie, `migrate diff` fara diferente.
+
+Dupa acest sprint, §3.1 pasul 1 si §3.4 se rescriu: `QUOTING_TOOL` se poate porni, iar importul se ruleaza ca „clean import”.

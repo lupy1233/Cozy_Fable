@@ -1588,10 +1588,10 @@ Raspunsul PO: „A” = rescrierea istoricului local, cu numele scos si autorul 
 - [x] lista pentru productie scrisa (`docs/21`) si verificata independent
 - [ ] push si PR spre `main` — doar dupa „da”-ul PO
 
-**10. DECIZIE NECESARA** (PO, inainte de pasii de productie; detaliile in `docs/21`):
-1. **`QUOTING_TOOL` si importul atelierului aduc date ale clientilor din afara platformei**, iar D-OR-13 partea 2 e inca deschisa si nu are comutator in cod: (a) pornesti acum, acceptand asta pana la textul avocatului; (b) amani cheia pe toate planurile si importul; (c) un sprint cu o blocare in cod (`docs/21` §3.1 pasul 1).
+**10. Deciziile PO de dinaintea productiei** (detaliile in `docs/21`):
+1. **HOTARAT (D-OR-37, 2026-12-14):** pe platforma nu apar niciodata date despre clientii din afara platformei; cele existente se sterg, iar mutarea atelierului se face cu un „clean import”. Inventarul si planul sprintului de reparatie (inainte de productie): `docs/21` §6. Pana atunci `QUOTING_TOOL` ramane oprit pe productie, iar importul nu se ruleaza.
 2. **Politica de contact pe productie:** implicitul din cod e acum `AFTER_GRACE` (PL-2); randul `claim_contact_reveal_policy` de pe productie se verifica inainte de lansare si `AFTER_GRACE` se porneste dupa textul nou din regulile firmelor sau constient (`docs/21` §3.1 pasul 5).
-3. Raman: D-OR-13 partea 2 (PO + avocat) si textele juridice din `docs/21` §4.
+3. Textele juridice din `docs/21` §4: le preia PO.
 
 ---
 

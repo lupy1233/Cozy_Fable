@@ -4165,6 +4165,20 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact:** `docs/04` (coloanele noi din `inspiration_photos`, tabelul `company_branded_forms`, coloanele `requests.direct_company_id` / `branded_form_company_id`), `docs/ERROR_CODES.md`, sprintul PL-3 (`docs/20`), termenii pentru firme (PO + avocat: cererea directa gratuita, pozele publice cu numele firmei).
 
+### D-OR-37. Fara date despre clienti din afara platformei (2026-12-14; HOTARATA de PO pe 2026-12-14; inchide D-OR-13 partea 2 pentru acesti clienti)
+
+**Decizie (PO, 2026-12-14), cu cuvintele PO:** „nu vreau sa apara nici o data despre clienti sin afara platformei, deci le stergem si venim cu un clean import”.
+
+**Ce inseamna:**
+- Pe platforma nu apar NICIODATA date despre clientii unei firme care nu sunt clienti ai platformei: nume, telefon, e-mail, adresa, nici in titlul proiectului.
+- Datele de acest fel aduse de unealta de ofertare (campurile clientului din proiect) si de importul atelierului se sterg.
+- Mutarea atelierului PO din aplicatia veche (sprintul 19, `docs/19` §8) devine un „clean import”: proiectele vin fara datele clientilor.
+- Proiectele legate de o cerere din platforma iau datele clientului din cerere, dupa regulile existente (D-OR-34). Ele nu se stocheaza in proiect.
+
+**Pana la sprintul de reparatie:** pe productie `QUOTING_TOOL` nu se porneste pe niciun plan si importul nu se ruleaza (`docs/21` §3.1 pasul 1 si §6).
+
+**Impact:** `docs/21` §6 (inventarul si planul sprintului de reparatie, inainte de productie), `docs/04` (coloanele `quoting_projects.client_*`), `docs/19` §8 (importul), sprintul 19.
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.
