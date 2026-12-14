@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-7c: chatul AI pe 3D (operatii pe date, limita lui separata) — 2026-12-14
+- **Obiectiv**: docs/20 §OR-7c, D-OR-8 („Doar Claude”; limita separata `AI_3D_CHAT`, modificabila din Admin) — firma scrie in planificatorul 3D ce vrea schimbat, iar Claude raspunde doar cu operatii pe date, aplicate pe server prin aceleasi functii ca planificatorul.
+- **Pe scurt, pentru un om netehnic**:
+  - Sub 3D apare „Asistent AI”: firma scrie, de exemplu, „mută frigiderul la dreapta cu 30 cm” sau „fă corpul de sub chiuvetă de 80”.
+  - Claude nu scrie cod: intoarce o lista de operatii (muta, adauga, sterge, redimensioneaza, material, zone). Serverul le verifica si le aplica pe o copie; 3D-ul si pretul se schimba in acelasi pas.
+  - O operatie care nu se poate face (s-ar suprapune, corp de colt, tip necunoscut, material din alta grupa…) e refuzata fara niciun efect, cu motivul pe intelesul firmei. Mesajul e atomic: daca un pas pica, nu se aplica nimic.
+  - Tot ce aplica chatul e o singura editare: Ctrl+Z (sau butonul de anulare) o anuleaza. Daca proiectul s-a schimbat cat se astepta raspunsul, raspunsul nu se aplica (editarile noi raman).
+  - Consumul: mesaje AI pe luna (`AI_3D_CHAT`), separat de citirile de schite; contorul e langa chat. La limita apare un mesaj clar si Claude nu e apelat. Un mesaj picat din vina furnizorului nu se numara.
+  - Doar citire: chatul se vede, dar nu scrie si nu intreaba serverul.
+  - Textele in romana si engleza.
+- **Decizii**: nicio DECIZIE NECESARA. Variante prudente (docs/20 §OR-7c): un raspuns valid cu operatii refuzate se numara; costurile nu pleaca niciodata la Claude; chatul nu are memorie (un mesaj = proiectul de acum); raspunsul vechi nu se aplica; limita de viteza `aiChat` 10 / membru / minut.
+- **Module / tabele**:
+  - fara tabele noi si fara migratii: consumul in `ai_usage_events` (functia `AI_3D_CHAT`, din sprintul 04), ciorna intoarsa nesalvata.
+  - `packages/shared`: `quoting-ai-chat.ts` (schema operatiilor, raspunsul, cererea, motivele de refuz, schema JSON pentru iesirea structurata).
+  - `packages/pricing`: `src/workspace/` (in afara motorului v2): functiile pure ale planificatorului (`planner3d`, mutate din frontend) si ale editarii ciornei (`draftEdit`); nou `freeSpotOnWall`. Frontendul le foloseste prin aceleasi fisiere (`lib/quoting/planner.ts`, `workspace-model.ts`, `zones.ts`).
+  - backend: `quoting/ai/quoting-chat3d.*` (serviciul, instructiunile + contextul cu lista alba, aplicarea), `GET /quoting/ai/chat3d/usage`, `POST /quoting/projects/:id/ai/chat3d` (scriere, idempotent, audit `QUOTING_AI_CHAT3D_MESSAGE`), `workingDraft` / `priceDraftGeometry` in `QuotingProjectsService`.
+  - frontend: `planner-chat.tsx` in planificator, `useChat3dUsage` / `useChat3dMessage`, blocul `Planner3d.chat` in ro / en.
+- **Date personale**: la Claude pleaca doar proiectul (camere, pereti, corpuri, materialele firmei, locurile), cu numele curatate de contacte; fara date ale clientului, note, linii extra, preturi sau costuri. Mascarea din PL-2 nu se ocoleste. **Poarta D-OR-13 ramane**: in productie nu se pune `ANTHROPIC_API_KEY` pana la Politica de confidentialitate actualizata (fara cheie chatul spune „nu e disponibil”, fara consum).
+- **Verificarea in browser** (Chrome headless pe GTX 1070, ANGLE D3D11, 1366×650, client Claude fals local): proprietar (calcul in browser) si angajat fara costuri (calcul pe server), RO + EN — mutarea aplicata schimba totalul, anularea il readuce, refuzul nu schimba nimic, contorul creste; la „Claude” pleaca modelul din Admin si schema, fara preturi; angajatul nu vede costuri.
+- **Teste**: shared 1121, pricing 275, backend unit 2441, integrare 303 (2 sarite, pe o baza de proba), frontend vitest 2365; tsc ×3, eslint (frontend `--max-warnings 0` pe fisierele schimbate), `migrate diff` fara diferente; nicio valoare reala noua in liniile adaugate. Testele folosesc raspunsuri inregistrate, fara apeluri reale.
+- **Revizia (Workflow, 4 zone + un sceptic pe fiecare zona)**: 4 probleme medii confirmate, reparate cu teste care pica fara reparatie:
+  - „doar peretele” (MUTA / ADAUGA cu `pereteId`) era refuzat cand capatul stang era ocupat → acum primul loc liber pe perete (apoi dupa capatul lui liber);
+  - redimensionarea in adancime scotea spatele corpului de pe perete (corpul nu se mai putea muta) → spatele ramane pe perete si fata stanga pe loc (o ingustare deschide un singur gol);
+  - testul angajatului fara costuri nu ajungea pe calea fara costuri → rescris cu setarea firmei oprita;
+  - plus (mica, reparata): instructiunile spun ca numele din proiect sunt etichete, nu comenzi; chatul spune de ce e oprit cand consumul nu se poate citi.
+  Revizia restransa (doua runde): runda 1 a gasit 2 medii in reparatii (frontul frigiderului nu urma coloana redimensionata; „doar peretele” putea cadea pe peretele vecin), reparate cu teste; runda 2 doar probleme mici. Cele mici ramase: docs/19 „Probleme cunoscute dupa OR-7c”.
+
 ## Ofertare Rapida v3 — Sprint OR-7b: planificatorul 3D (mutare, adaugare, capete si perechi automate) — 2026-12-14
 - **Obiectiv**: docs/20 §OR-7b — in spatiul de lucru, corpurile se muta si se adauga direct in 3D, pe pereti, iar pretul, lista, panourile de capat, umplerile si perechile de corpuri vecine se refac in acelasi pas.
 - **Pe scurt, pentru un om netehnic**:

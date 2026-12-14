@@ -18,6 +18,7 @@ import {
 import { workspaceSceneInput, workspaceVisuals } from '@/lib/quoting/scene-3d';
 import type { QuotingCatalogItem, WorkspaceCabinetView } from '@/lib/quoting/types';
 import { CABINET_TYPE_DEFS, addCabinet, roomAccepts, zoneOf } from '@/lib/quoting/workspace-model';
+import { PlannerChat } from './planner-chat';
 import { useCabinetTypeName } from './type-names';
 
 /* OR-7b (docs/20 §OR-7b) — planificatorul 3D: in locul listei, langa panoul corpului (care ramane in dreapta, cu zonele OR-Z).
@@ -56,9 +57,11 @@ export interface PlannerViewProps {
   /** `quiet` = doar alege corpul (tragerea), fara sa deschida panoul pe ecranul ingust */
   onOpenCabinet: (id: string, quiet?: boolean) => void;
   onExit: () => void;
+  /** OR-7c: proiectul (pentru chatul AI pe 3D); fara el chatul nu apare */
+  projectId?: string;
 }
 
-export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history, onUndo, onRedo, activeId, onOpenCabinet, onExit }: PlannerViewProps) {
+export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history, onUndo, onRedo, activeId, onOpenCabinet, onExit, projectId }: PlannerViewProps) {
   const t = useTranslations('Planner3d');
   const ts = useTranslations('Scene3d');
   const typeName = useCabinetTypeName();
@@ -313,6 +316,7 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
         )}
         {selectedName && selectedName.movable && canEdit && <span className="sr-only" aria-live="polite">{t('selected')}</span>}
       </div>
+      {projectId && <PlannerChat projectId={projectId} draft={draft} roomId={room && room.id ? room.id : null} readOnly={readOnly} edit={edit} />}
     </section>
   );
 }

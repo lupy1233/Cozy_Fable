@@ -13,8 +13,9 @@ import type { AccessTokenPayload } from '../../auth/auth.constants';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { QuotingAccess, QuotingAccessGuard } from '../quoting-access.guard';
-import { QUOTING_AI_BUCKET, QuotingMemberThrottle, quotingAiReadLimit, quotingDocumentsLimit, quotingDraftSaveLimit, quotingProjectReadLimit } from '../quoting-throttle';
+import { QUOTING_AI_BUCKET, QUOTING_AI_CHAT_BUCKET, QuotingMemberThrottle, quotingAiChatLimit, quotingAiReadLimit, quotingDocumentsLimit, quotingDraftSaveLimit, quotingProjectReadLimit } from '../quoting-throttle';
 import { QuotingAiService } from './quoting-ai.service';
+import { QuotingChat3dService } from './quoting-chat3d.service';
 
 // OR-5 (D-OR-8, D-OR-13) — citirea schitei firmei si propunerea de corpuri din cererea preluata, cu Claude.
 // Aceleasi garzi ca restul uneltei: firma aprobata → plan cu QUOTING_TOOL → QUOTING_USE; limita lunara AI_SKETCH_READS in
@@ -27,7 +28,10 @@ import { QuotingAiService } from './quoting-ai.service';
 @RequireCompanyPermission('QUOTING_USE')
 @UseInterceptors(NoStoreInterceptor, AuditInterceptor)
 export class QuotingAiController {
-  constructor(private readonly ai: QuotingAiService) {}
+  constructor(
+    private readonly ai: QuotingAiService,
+    private readonly chat: QuotingChat3dService,
+  ) {}
 
   // Contorul lunii (citiri folosite / limita planului), daca cheia e pusa si daca pozele clientului pot pleca la AI.
   @Get('ai/usage')
@@ -98,5 +102,26 @@ export class QuotingAiController {
   @UseInterceptors(IdempotencyInterceptor)
   importProposal(@CurrentCompany() ctx: CompanyContext, @CurrentUser() user: AccessTokenPayload, @Body() body: Record<string, unknown>) {
     return this.ai.importProposal(ctx, user.sub, body);
+  }
+
+  // OR-7c: contorul lunii pentru chatul AI pe 3D (AI_3D_CHAT, separat de citirile de schite) si daca cheia e pusa.
+  @Get('ai/chat3d/usage')
+  @QuotingAccess('READ')
+  @QuotingMemberThrottle(quotingProjectReadLimit)
+  chat3dUsage(@CurrentCompany() ctx: CompanyContext) {
+    return this.chat.usage(ctx);
+  }
+
+  // OR-7c: un mesaj al chatului AI pe 3D = un raspuns AI din limita lunara AI_3D_CHAT. Raspunsul = ciorna cu operatiile
+  // aplicate de server (nesalvata: interfata o pune printr-o editare, deci se poate anula) sau refuzul, cu motivul.
+  // Ca la citiri: raspunsul nu se pastreaza in idempotency_keys (o reluare cu aceeasi cheie primeste 409).
+  @Post('projects/:id/ai/chat3d')
+  @QuotingAccess('WRITE')
+  @QuotingMemberThrottle(quotingAiChatLimit, QUOTING_AI_CHAT_BUCKET)
+  @Audit('QUOTING_AI_CHAT3D_MESSAGE', 'ai_usage_event')
+  @Idempotent({ keepResponse: false })
+  @UseInterceptors(IdempotencyInterceptor)
+  chat3d(@CurrentCompany() ctx: CompanyContext, @CurrentUser() user: AccessTokenPayload, @Param('id', ParseUUIDPipe) id: string, @Body() body: Record<string, unknown>) {
+    return this.chat.send(ctx, user.sub, id, body);
   }
 }

@@ -31,3 +31,4 @@ export * from './quoting-import';
 export * from './quoting-ai';
 export * from './company-permissions';
 export * from './quoting-send';
+export * from './quoting-ai-chat';

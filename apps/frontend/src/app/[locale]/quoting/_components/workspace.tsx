@@ -475,6 +475,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                   activeId={activeId}
                   onOpenCabinet={openFromPlanner}
                   onExit={() => setPlanner(false)}
+                  projectId={projectId}
                 />
               ) : (
               <CabinetList

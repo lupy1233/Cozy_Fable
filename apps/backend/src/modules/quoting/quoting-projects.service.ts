@@ -199,6 +199,17 @@ export function supplyNeedsForDraft(draft: QuotingDraft, eng: EngineInput, today
   }
 }
 
+// OR-7c: calculul fara lista de debitare, doar pentru geometria corpurilor (scena / planificatorul chatului AI pe 3D):
+// desenul corpurilor nu depinde de placile din nesting, doar totalurile.
+export function priceDraftGeometry(draft: QuotingDraft, eng: EngineInput, today: string): AnyRec {
+  const c = engineCall(draft, eng, today);
+  try {
+    return priceOfferV2(c.offer(), c.catalog, c.opts) as unknown as AnyRec;
+  } catch (e) {
+    return pricingBadRequest(e);
+  }
+}
+
 // Un calcul complet: lista de debitare (placile din nesting, pentru taxarea pe placi intregi), apoi totalurile.
 export function priceDraft(draft: QuotingDraft, eng: EngineCatalog, today: string): AnyRec {
   const c = engineCall(draft, eng, today);
@@ -414,6 +425,18 @@ export class QuotingProjectsService {
     await this.requireProject(ctx, id);
     await this.prisma.quotingProject.updateMany({ where: { id, companyId: ctx.companyId, deletedAt: null }, data: { deletedAt: new Date() } });
     return { id, deleted: true };
+  }
+
+  // OR-7c (chatul AI pe 3D): ciorna trimisa de interfata asa cum o vede serverul — aceeasi regula ca la /calculate: cine nu
+  // vede costurile (sau a trimis ciorna ascunsa dupa pornirea setarii D-OR-26) primeste liniile extra si montajul stocate
+  // (restoreHiddenForNonViewer + pinForNonViewer). `viewCosts` spune ce forma a ciornei se intoarce (draftForViewer).
+  workingDraft(ctx: CompanyContext, p: QuotingProject, bodyDraft: unknown): { draft: QuotingDraft; viewCosts: boolean } {
+    const viewCosts = this.viewCosts(ctx);
+    const stored = this.storedDraft(p);
+    const pin = !viewCosts || (this.costsOnlyBySetting(ctx) && looksHiddenDraft(bodyDraft, stored));
+    let draft = this.parseDraft(pin ? restoreHiddenForNonViewer(bodyDraft, stored) : bodyDraft);
+    if (pin) draft = pinForNonViewer(draft, stored);
+    return { draft, viewCosts };
   }
 
   // calculul ciornei stocate (sau a celei trimise, nesalvata) cu catalogul de azi; nu scrie nimic.

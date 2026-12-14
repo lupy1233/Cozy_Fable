@@ -70,6 +70,7 @@ const ROUTES: Record<string, Record<string, ClientDataClass>> = {
   QuotingAiController: {
     usage: 'NO_CLIENT_DATA', listSketches: 'NO_CLIENT_DATA', presignSketch: 'NO_CLIENT_DATA', confirmSketch: 'NO_CLIENT_DATA',
     deleteSketch: 'NO_CLIENT_DATA', readSketch: 'NO_CLIENT_DATA', proposeFromRequest: 'GRACE_GATED', importProposal: 'NO_CLIENT_DATA',
+    chat3dUsage: 'NO_CLIENT_DATA', chat3d: 'NO_CLIENT_DATA',
   },
   QuotingDocumentsController: {
     documentHeader: 'NO_CLIENT_DATA', listDocuments: 'NO_CLIENT_DATA', generateDocument: 'NO_CLIENT_DATA',

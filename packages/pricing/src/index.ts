@@ -417,3 +417,9 @@ export function estimatePerMeterV2(roomType: string, metres: number, catalog: Ca
   return perMeterEstimateFromTotals(composed, totals as unknown as PerMeterEngineTotals);
 }
 export { sampleKitchenL, SAMPLE_KITCHEN_ROOM_ID } from './v2/scene-sample';
+
+/* ============================ OR-7c: editarea ciornei si planificatorul 3D, comune interfetei si serverului ============================ */
+/** operatiile pure pe ciorna (corpul nou, editarea, stergerea, camerele golite) — aceleasi in spatiul de lucru si in chatul AI */
+export * as draftEdit from './workspace/draft-edit';
+/** geometria planificatorului 3D (OR-7b): mutarea, adaugarea, laturile, perechile — aceeasi in interfata si in chatul AI */
+export * as planner3d from './workspace/planner';

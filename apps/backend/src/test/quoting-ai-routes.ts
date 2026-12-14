@@ -13,4 +13,7 @@ export const QUOTING_AI_ROUTES: Record<string, { access: QuotingAccessKind; perm
   readSketch: { access: 'WRITE', permission: 'QUOTING_USE' },
   proposeFromRequest: { access: 'WRITE', permission: 'QUOTING_USE' },
   importProposal: { access: 'WRITE', permission: 'QUOTING_USE' },
+  // OR-7c: chatul AI pe 3D (limita lunara AI_3D_CHAT, separata); contorul e o citire
+  chat3dUsage: { access: 'READ', permission: 'QUOTING_USE' },
+  chat3d: { access: 'WRITE', permission: 'QUOTING_USE' },
 };

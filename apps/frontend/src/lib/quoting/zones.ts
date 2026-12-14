@@ -1,3 +1,4 @@
+import { draftEdit } from '@marketplace/pricing';
 import {
   MAX_ZONE_CELLS,
   MAX_ZONE_COLUMNS,
@@ -17,7 +18,7 @@ import {
   type ZoneFill,
   type ZoneType,
 } from '@marketplace/pricing';
-import { newCabinet, typeDef, type CabinetPatch, type DraftCabinet } from './workspace-model';
+import { typeDef, type CabinetPatch, type DraftCabinet } from './workspace-model';
 
 // OR-Z (D-OR-31) — editarile zonelor unui corp, functii pure (editorul din panou le foloseste, testele le verifica).
 // Geometria vine din aceeasi functie ca in motor (resolveCabinetZones), deci desenul editorului = pretul.
@@ -89,7 +90,7 @@ export const ZONE_PRESETS: { key: string; zones: CabinetZones }[] = [
 
 /* ------------------------------ pornirea / oprirea zonelor ------------------------------ */
 // campurile vechi pe care motorul nu le mai citeste la un corp cu zone: se golesc (pretul vine doar din zone)
-export const LEGACY_FIELDS_CLEARED: CabinetPatch = { usi: 0, sertare: 0, polite: 0, bara: false, inaltimeUsi: 0 };
+export const LEGACY_FIELDS_CLEARED = draftEdit.LEGACY_FIELDS_CLEARED as CabinetPatch;
 
 // zonele de pornire, din ce are corpul azi (un punct de plecare; pretul vine apoi doar din zone). Ca motorul de azi:
 // compartimente egale peste 900 mm (nu cand corpul are nisa sau decupaje), cu politele si bara pe fiecare compartiment
@@ -184,22 +185,9 @@ export function zonesFromCabinet(c: DraftCabinet, thicknessMm?: number | null): 
   return out;
 }
 
-export function enableZonesPatch(c: DraftCabinet, zones: CabinetZones): CabinetPatch {
-  const cleared: CabinetPatch = { ...LEGACY_FIELDS_CLEARED, zones };
-  // fronturile pe bucati nu se citesc la un corp cu zone (din panou nu se pot sterge): pleaca odata cu pornirea
-  if (Array.isArray(c.fronts) && c.fronts.length) cleared.fronts = undefined;
-  // usile suprapuse si nisa nu se citesc la un corp cu zone
-  const opt = c.optiuni ?? {};
-  if (opt.usiStivuite || Number(opt.nisa ?? 0) > 0) cleared.optiuni = { usiStivuite: false, nisa: 0 };
-  return cleared;
-}
-
-// „Fără zone”: corpul revine la bucatile implicite ale tipului (ca un corp nou), nu la o carcasa goala
-export function disableZonesPatch(c: DraftCabinet): CabinetPatch {
-  const d = newCabinet(c.tip);
-  // nisa si usile suprapuse (golite la pornire) revin si ele la ale tipului
-  return { zones: undefined, usi: d.usi, sertare: d.sertare, polite: d.polite, bara: Boolean(d.bara), inaltimeUsi: d.inaltimeUsi ?? 0, optiuni: { usiStivuite: d.optiuni?.usiStivuite ?? false, nisa: d.optiuni?.nisa ?? 0 } };
-}
+// OR-7c: pornirea / oprirea zonelor stau in @marketplace/pricing (draftEdit), aceleasi pentru chatul AI pe 3D
+export const enableZonesPatch = draftEdit.enableZonesPatch as unknown as (c: DraftCabinet, zones: CabinetZones) => CabinetPatch;
+export const disableZonesPatch = draftEdit.disableZonesPatch as unknown as (c: DraftCabinet) => CabinetPatch;
 
 /* ------------------------------ editarile ------------------------------ */
 export function splitColumn(z: CabinetZones, col: number): CabinetZones {

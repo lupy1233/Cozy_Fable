@@ -1766,6 +1766,16 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 9. **Tragerea in timpul unui recalcul**: daca recalculul unei editari facute din lista (stergere / copiere a unui corp de dinainte) soseste in timpul tragerii, corpul tras se poate desena o clipa gresit pana la eliberare; locul salvat e cel corect (revizia restransa OR-7b, mica).
 10. **Eliberarea fara miscare dupa un recalcul**: daca recalculul soseste cat mouse-ul e tinut apasat si nemiscat, eliberarea nu salveaza mutarea (corpul revine); o miscare inainte de eliberare o salveaza (revizia restransa OR-7b, mica).
 
+### Probleme cunoscute dupa OR-7c
+1. **Mai multe moduri de pozitie intr-o singura operatie**: daca modelul completeaza mai multe moduri la MUTA / ADAUGA (de ex. `deplasareMm` si `distantaDeLaStangaMm: 0` in loc de -1), serverul alege dupa o ordine fixa (`langaCorpId` > `distantaDeLaStangaMm` > `deplasareMm` > `pereteId`) in loc sa refuze; `latura` goala langa `langaCorpId` inseamna dreapta. Regula 3 din instructiuni si descrierea schemei cer un singur mod (revizia OR-7c, mica).
+2. **Raspunsul aplicat cand proiectul devine doar citire**: daca accesul se schimba in doua citiri cat asteapta raspunsul, editarea e ignorata de spatiul de lucru, dar chatul afiseaza tot „Am aplicat…” (revizia OR-7c, mica).
+3. **Iesirea din 3D cat asteapta raspunsul**: raspunsul (numarat) nu mai apare in chat daca firma inchide planificatorul inainte sa soseasca; consumul afisat se actualizeaza (revizia OR-7c, mica).
+4. **Consumul care nu se poate citi**: chatul arata textul „Asistentul AI nu răspunde acum…” si se reincearca la urmatoarea deschidere, fara buton de reincercare.
+5. **Chatul nu are memorie**: fiecare mesaj pleaca singur (cu proiectul de acum), iar istoricul din fereastra se pierde la iesirea din 3D; nimic nu se salveaza pe server in afara evenimentului de consum (doar id-uri).
+6. **Doar peretele, pe un perete plin cu doua capete libere**: cand peretele nu mai are loc, corpul trece dupa capatul liber cu coordonata mai mica, nu neaparat dupa capatul stang privit din camera (revizia restransa OR-7c, mica).
+7. **Coloana mai ingusta decat frontul ei prins**: redimensionarea e refuzata cu „suprapunere” (frontul frigiderului e un corp separat, cu latimea lui); se ingusteaza intai frontul, apoi coloana (revizia restransa OR-7c, mica).
+8. **Adancimea unui corp de colt** schimbata din chat intr-o camera planificata nu muta coltul ca spatele sa ramana pe perete (regula „spatele ramane pe perete” se aplica doar corpurilor obisnuite); se corecteaza din planificator (revizia restransa OR-7c, mica).
+
 ---
 
 ## 13. Presupuneri

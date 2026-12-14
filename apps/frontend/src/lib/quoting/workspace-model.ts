@@ -1,9 +1,11 @@
-import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, FURNITURE_SHAPES, ROOM_TYPES, isFurnitureShape } from '@marketplace/pricing';
+import { draftEdit, isFurnitureShape } from '@marketplace/pricing';
 import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS, uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
 import type { CabinetZone, MaterialKind, QuotingCatalogItem, WorkspaceCabinetLayout, WorkspaceCabinetView } from './types';
 
 // OR-4 — modelul spatiului de lucru: tipurile de corp (registrul motorului), zonele listei, operatiile pe ciorna
 // (un corp, mai multe corpuri selectate) si gruparea pe material de front. Functii pure, testate separat.
+// OR-7c: operatiile pure pe ciorna stau in @marketplace/pricing (`draftEdit`), ca serverul (chatul AI pe 3D) sa le aplice
+// prin aceleasi functii; aici raman reexportate cu tipurile ciornei (QuotingDraft), plus ce tine de vederile listei.
 
 export type DraftCabinet = QuotingDraft['corpuri'][number] & {
   // numele scris de om (sau venit din sablon); fara el, lista arata numele tipului
@@ -17,65 +19,27 @@ export type DraftCabinet = QuotingDraft['corpuri'][number] & {
   latime2?: number;
   frontMaterials?: Record<string, unknown>;
 };
-
-export interface CabinetTypeDef {
-  nume: string;
-  camera: string | null;
-  forma: string;
-  dims: { latime: number; inaltime: number; adancime: number; latime2?: number };
-  campuri: string[];
-  optiuni: string[];
-  implicite?: Record<string, unknown>;
-  superior?: boolean;
-  suspendat?: boolean;
-  // OR-P: produsul cumparat — rolul lui de catalog si orele de montaj implicite
-  rolProdus?: string;
-  oreMontaj?: number;
-}
-
-export const CABINET_TYPE_DEFS = CABINET_TYPES as unknown as Record<string, CabinetTypeDef>;
-export const ROOM_TYPE_DEFS = ROOM_TYPES as unknown as { tip: string; nume: string }[];
-
-// optiunile de pozitie (tabul „Pozitie”), ca OPTIUNI_POZITIE din registrul motorului
-export const POSITION_OPTIONS = ['lateralaVazutaSt', 'lateralaVazutaDr', 'umplereSt', 'umplereDr', 'spateVazut', 'imbinare'] as const;
-// formele fara optiuni de pozitie (panou, front, masa si piesele fara corp — OR-P), ca optiuniPermise din registru
-const NO_POSITION_SHAPES = new Set<string>(['front', 'panou', 'masa', ...FURNITURE_SHAPES]);
-// campurile numerice ale unui corp (bucati), in afara dimensiunilor
-export const COUNT_FIELDS = ['usi', 'sertare', 'polite'] as const;
-export const OPTION_DEFAULTS = DEFAULT_CABINET_OPTIONS as unknown as Record<string, unknown>;
-
-// cu Object.hasOwn, ca registrul motorului: un tip „constructor” / „toString” (schema accepta orice text) nu da peste
-// Object.prototype (prototype-key-tip-crash)
-export function isKnownType(tip: string): boolean {
-  return typeof tip === 'string' && Object.hasOwn(CABINET_TYPE_DEFS, tip);
-}
-export function typeDef(tip: string): CabinetTypeDef {
-  return isKnownType(tip) ? CABINET_TYPE_DEFS[tip] : CABINET_TYPE_DEFS.custom;
-}
-
-export function allowedOptions(tip: string): string[] {
-  const def = typeDef(tip);
-  const own = def.optiuni ?? [];
-  return NO_POSITION_SHAPES.has(def.forma) ? own : [...own, ...POSITION_OPTIONS.filter((o) => !own.includes(o))];
-}
-
-/* ------------------------------ zonele listei ------------------------------ */
+export type CabinetTypeDef = draftEdit.CabinetTypeDef;
+export type CabinetPatch = Partial<Omit<DraftCabinet, 'id' | 'optiuni'>> & { optiuni?: Record<string, unknown> };
+export type RoomOrigin = draftEdit.RoomOrigin;
 export type Zone = CabinetZone;
-export const ZONES: Zone[] = ['base', 'wall', 'tall', 'panel', 'furniture'];
-// Jos / Sus / Coloane / Panouri, cu regula motorului (engine.js, zonaCorp; docs/19 §9.6), ca grupa sa fie zona din care
-// corpul ia materialul de front: tipul superior → sus; tipul mai inalt de 1500 mm → coloane; restul jos. Formele panou si
-// front sunt panouri. Rezultatul calculului (view.zone) are prioritate; regula de aici e pentru randurile fara calcul.
-export const TALL_TYPE_MIN_MM = 1_500;
-export function zoneOf(c: Pick<DraftCabinet, 'tip'>): Zone {
-  const def = typeDef(c.tip);
-  // OR-P: piesele fara corp au grupa lor („Mobilier”)
-  if (isFurnitureShape(def.forma)) return 'furniture';
-  if (def.forma === 'front' || def.forma === 'panou') return 'panel';
-  if (def.superior) return 'wall';
-  if (def.dims.inaltime > TALL_TYPE_MIN_MM) return 'tall';
-  return 'base';
-}
+
+export const {
+  CABINET_TYPE_DEFS, ROOM_TYPE_DEFS, POSITION_OPTIONS, COUNT_FIELDS, OPTION_DEFAULTS, ZONES, TALL_TYPE_MIN_MM, ROOM_ORIGIN_KEY,
+  isKnownType, typeDef, allowedOptions, newId, fieldMeaning, scalarRoomOptions, roomAccepts,
+} = draftEdit;
+export const zoneOf = draftEdit.zoneOf as (c: Pick<DraftCabinet, 'tip'>) => Zone;
 export const zoneOfCabinet = (c: DraftCabinet, view: WorkspaceCabinetView | undefined): Zone => view?.zone ?? zoneOf(c);
+export const newCabinet = draftEdit.newCabinet as (tip: string, id?: string) => DraftCabinet;
+export const clearFrontOverrides = draftEdit.clearFrontOverrides as unknown as (c: DraftCabinet) => DraftCabinet;
+export const updateCabinet = draftEdit.updateCabinet as unknown as (draft: QuotingDraft, id: string, patch: CabinetPatch) => QuotingDraft;
+export const bulkUpdate = draftEdit.bulkUpdate as unknown as (draft: QuotingDraft, ids: ReadonlySet<string>, patch: CabinetPatch) => QuotingDraft;
+export const disposableRoom = draftEdit.disposableRoom as unknown as (room: QuotingDraft['camere'][number]) => boolean;
+export const removeCabinets = draftEdit.removeCabinets as unknown as (draft: QuotingDraft, ids: ReadonlySet<string>) => QuotingDraft;
+export const preferredRoom = draftEdit.preferredRoom as unknown as (draft: QuotingDraft, tip: string, activeId: string | null | undefined) => string | undefined;
+export const cabinetNeedsRoomOverLimit = draftEdit.cabinetNeedsRoomOverLimit as unknown as (draft: QuotingDraft, tip: string, roomId?: string) => boolean;
+export const addCabinet = draftEdit.addCabinet as unknown as (draft: QuotingDraft, tip: string, roomId?: string) => { draft: QuotingDraft; id: string | null };
+export const duplicateCabinet = draftEdit.duplicateCabinet as unknown as (draft: QuotingDraft, id: string) => { draft: QuotingDraft; id: string | null };
 
 // rezultatele calculului pe corp, pentru ciorna afisata: un corp al carui tip s-a schimbat de la calcul ia zona dupa
 // tipul nou (altfel ramane in grupa veche pana vine pretul: stale-zone-after-retype); restul raman cum le-a dat motorul
@@ -91,197 +55,6 @@ export function viewsForDraft(cabinets: WorkspaceCabinetView[], draft: QuotingDr
   );
 }
 
-/* ------------------------------ corp nou ------------------------------ */
-let seq = 0;
-export function newId(prefix = 'c'): string {
-  seq += 1;
-  const rnd = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
-  return `${prefix}${rnd}${seq.toString(36)}`;
-}
-
-// ca in aplicatia veche (corpDin): dimensiunile tipului, bucatile implicite, optiunile implicite ale tipului
-export function newCabinet(tip: string, id = newId()): DraftCabinet {
-  const def = typeDef(tip);
-  const imp = def.implicite ?? {};
-  const optiuni: Record<string, unknown> = {};
-  for (const k of Object.keys(OPTION_DEFAULTS)) optiuni[k] = k in imp ? imp[k] : OPTION_DEFAULTS[k];
-  return {
-    id,
-    tip: isKnownType(tip) ? tip : 'custom',
-    latime: def.dims.latime,
-    inaltime: def.dims.inaltime,
-    adancime: def.dims.adancime,
-    ...(def.dims.latime2 ? { latime2: def.dims.latime2 } : {}),
-    cantitate: 1,
-    usi: Number(imp.usi) || 0,
-    sertare: Number(imp.sertare) || 0,
-    polite: Number(imp.polite) || 0,
-    ...(imp.bara ? { bara: true } : {}),
-    ...(imp.inaltimeUsi ? { inaltimeUsi: Number(imp.inaltimeUsi) } : {}),
-    optiuni,
-  };
-}
-
-/* ------------------------------ operatiile pe ciorna ------------------------------ */
-export type CabinetPatch = Partial<Omit<DraftCabinet, 'id' | 'optiuni'>> & { optiuni?: Record<string, unknown> };
-
-// campurile pe bucati ale unui tip (campuri din registru). „agatatori” (cuierul) e camp al registrului, dar motorul il
-// citeste din `polite`: campul de stocare e polite (ca app.js din aplicatia veche)
-const TYPE_FIELDS = ['usi', 'sertare', 'polite', 'bara', 'inaltimeUsi'] as const;
-const DIMS = ['latime', 'inaltime', 'adancime'] as const;
-const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
-// ce inseamna un camp de stocare la un tip (null = tipul nu il are): `polite` e „polite” sau „agatatori” (cuierul)
-export function fieldMeaning(def: CabinetTypeDef, k: string): string | null {
-  const c = def.campuri ?? [];
-  if (k === 'polite') return c.includes('polite') ? 'polite' : c.includes('agatatori') ? 'agatatori' : null;
-  return c.includes(k) ? k : null;
-}
-// implicitul unui camp pe bucati la un tip: din implicitele tipului, altfel ca motorul — bara lipsa = fara bara (false),
-// inaltimea usilor lipsa = toata inaltimea (0), bucatile lipsa = 0. Un 0 / false scris explicit e tot implicitul, nu o
-// alegere a omului (retype-explicit-default-counts-as-change)
-const fieldDefault = (def: CabinetTypeDef, k: string): unknown => {
-  const imp = def.implicite ?? {};
-  return k in imp ? imp[k] : k === 'bara' ? false : 0;
-};
-// implicitul unei optiuni la un tip: implicitele tipului, apoi OPTIUNI_IMPLICITE
-const optionDefault = (def: CabinetTypeDef, k: string): unknown => {
-  const imp = def.implicite ?? {};
-  return k in imp ? imp[k] : OPTION_DEFAULTS[k];
-};
-
-/* tipul schimbat, ca in tabelul de corectare din aplicatia veche. Regula, aceeasi pentru optiuni, cote si bucati: ce a
-   ramas pe implicitul tipului vechi (sau lipseste = implicitul lui) ia implicitul tipului nou; ce a schimbat omul ramane,
-   doar daca tipul nou are si el campul / optiunea. Astfel „Corp baza” → „Coloana cuptor” primeste nisa de 600 mm si usile
-   suprapuse ale coloanei, iar „Biblioteca” primeste inaltimea usilor de 800 mm (retype-keeps-old-type-default-options,
-   retype-inaltimeusi-undefined); un corp de jos trecut pe suspendat nu mai plateste soclu si blat. */
-function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: ReadonlySet<string>): DraftCabinet {
-  const oldDef = typeDef(prev.tip);
-  const def = typeDef(tip);
-  const fresh = newCabinet(tip, prev.id);
-  const freshRec = fresh as unknown as Record<string, unknown>;
-  const allowed = new Set(allowedOptions(fresh.tip));
-  const oldAllowed = new Set(allowedOptions(prev.tip));
-  const had = next.optiuni ?? {};
-  const explicitOptions = new Set(Object.keys(explicit.has('optiuni') ? (next.optiuni ?? {}) : {}));
-  const optiuni: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(fresh.optiuni ?? {})) {
-    const changed = k in had && oldAllowed.has(k) && !same(had[k], optionDefault(oldDef, k));
-    optiuni[k] = allowed.has(k) && (changed || explicitOptions.has(k)) ? had[k] : v;
-  }
-  const out: DraftCabinet = { ...next, tip: fresh.tip, optiuni };
-  // OR-Z: zonele raman doar intre tipurile cu carcasa standard (motorul le ignora pe celelalte)
-  // si campurile golite la pornirea zonelor revin la ale noului tip (altfel 0 usi / polite ar parea alese de om)
-  const zonesDropped = !!out.zones && (def.forma || 'standard') !== 'standard';
-  if (zonesDropped) delete out.zones;
-  // OR-P: optiunile piesei raman doar pe aceeasi forma (patul nu da optiunile lui mesei); produsul ales si montajul doar pe
-  // acelasi tip (altfel canapeaua aleasa ar ramane pe fotoliu si ar bate rolul lui)
-  if (out.piesa !== undefined && !explicit.has('piesa') && def.forma !== oldDef.forma) delete out.piesa;
-  if (!explicit.has('produsId') && fresh.tip !== prev.tip) delete out.produsId;
-  if (def.forma !== 'produs') { delete out.montaj; delete out.oreMontaj; }
-  const rec = out as unknown as Record<string, unknown>;
-  const before = prev as unknown as Record<string, unknown>;
-  for (const d of DIMS) if (!explicit.has(d) && before[d] === oldDef.dims[d]) out[d] = def.dims[d];
-  if (!def.dims.latime2) delete out.latime2;
-  else if (typeof out.latime2 !== 'number' || !out.latime2 || (!explicit.has('latime2') && out.latime2 === oldDef.dims.latime2)) out.latime2 = def.dims.latime2;
-  for (const k of TYPE_FIELDS) {
-    if (explicit.has(k)) continue;
-    if (zonesDropped) {
-      if (freshRec[k] === undefined) delete rec[k];
-      else rec[k] = freshRec[k];
-      continue;
-    }
-    const old = before[k] === undefined ? fieldDefault(oldDef, k) : before[k];
-    const meaning = fieldMeaning(def, k);
-    // ramane doar ce a schimbat omul pe un camp cu acelasi inteles la ambele tipuri (8 agatatori nu devin 8 polite)
-    if (meaning !== null && meaning === fieldMeaning(oldDef, k) && !same(old, fieldDefault(oldDef, k))) continue;
-    if (freshRec[k] === undefined) delete rec[k];
-    else rec[k] = freshRec[k];
-  }
-  // OR-Z: zonele raman → campurile vechi raman golite (implicitele noului tip ar da avertizari pe campuri ascunse in panou)
-  if (out.zones) {
-    Object.assign(out, { usi: 0, sertare: 0, polite: 0, bara: false, inaltimeUsi: 0 });
-    out.optiuni = { ...out.optiuni, usiStivuite: false, nisa: 0 };
-  }
-  return out;
-}
-
-// componentele de front ale motorului (engine.js, matPiesa): suprascrierile lor bat materialul fronturilor corpului.
-// Panoul de capat si umplerea (laterala vazuta, umplere) sunt ale corpului si iau materialul nou; plinta si cornisa sunt
-// elemente ale camerei (materialul lor ramane, ca in aplicatia veche)
-const FRONT_COMPONENTS = ['DOOR', 'DOOR_UPPER', 'DOOR_LOWER', 'DRAWER_FRONT', 'APPLIANCE_FRONT', 'SLIDING_DOOR', 'END_PANEL', 'FILLER'];
-const KEEP_ROOM_COMPONENTS = new Set(['PLINTH', 'CORNICE']);
-
-/* „Front” ales pentru corp (rand, panou sau in bloc): materialul nou e al TUTUROR fronturilor corpului, deci suprascrierile
-   pe front (fronts[i].materialId) si pe componenta (frontMaterials.DOOR …) se sterg — altfel ar castiga ele in pret, iar
-   eticheta, grupa si desenul ar spune materialul nou (bulk-front-ignores-per-front-overrides). Raman: inaltimile pe
-   front, cornisa si plinta (elemente ale camerei). Modelul OR-2 ramane: zonele + fiecare front separat, din sablon / API. */
-export function clearFrontOverrides(c: DraftCabinet): DraftCabinet {
-  const out: DraftCabinet = { ...c };
-  if (c.frontMaterials && typeof c.frontMaterials === 'object') {
-    const fm = { ...c.frontMaterials };
-    for (const k of FRONT_COMPONENTS) delete fm[k];
-    if (Object.keys(fm).length) out.frontMaterials = fm;
-    else delete out.frontMaterials;
-  }
-  // OR-Z: si materialul ales pe compartimentele zonelor
-  if (c.zones && Array.isArray(c.zones.columns) && c.zones.columns.some((col) => col.cells.some((z) => z.frontMaterialId))) {
-    out.zones = { ...c.zones, columns: c.zones.columns.map((col) => ({ ...col, cells: col.cells.map(({ frontMaterialId: _f, ...rest }) => rest) })) };
-  }
-  if (Array.isArray(c.fronts)) {
-    out.fronts = c.fronts.map((f) => {
-      if (!f || typeof f !== 'object' || !('materialId' in f)) return f;
-      // plinta si cornisa sunt ale camerei: materialul lor ramane si in fronts[] (etapa 2a,
-      // plinth-fronts-entry-cleared-contradicts-keep-rule; acelasi lucru ca frontMaterials.PLINTH / CORNICE)
-      if (KEEP_ROOM_COMPONENTS.has(String((f as Record<string, unknown>).kind))) return f;
-      const copy = { ...(f as Record<string, unknown>) };
-      delete copy.materialId;
-      return copy;
-    });
-  }
-  return out;
-}
-
-function applyPatch(c: DraftCabinet, patch: CabinetPatch): DraftCabinet {
-  const { optiuni, ...rest } = patch;
-  let next: DraftCabinet = { ...c, ...rest };
-  if (optiuni) next.optiuni = { ...(c.optiuni ?? {}), ...optiuni };
-  if ('palFrontId' in rest) {
-    next = clearFrontOverrides(next);
-    // „Ca la proiect” = fara material propriu
-    if (!rest.palFrontId) delete next.palFrontId;
-  }
-  if ('palId' in rest && !rest.palId) delete next.palId;
-  // OR-P: „Primul produs al rolului” = fara produs ales
-  if ('produsId' in rest && !rest.produsId) delete next.produsId;
-  // OR-Z: „Fără zone” = cheia scoasa (nu `zones: undefined` in ciorna)
-  if ('zones' in rest && !rest.zones) delete next.zones;
-  const tip = typeof rest.tip === 'string' ? rest.tip : undefined;
-  const explicit = new Set(Object.keys(rest));
-  if (optiuni) explicit.add('optiuni');
-  return tip && tip !== c.tip ? retype(c, next, tip, explicit) : next;
-}
-
-export function updateCabinet(draft: QuotingDraft, id: string, patch: CabinetPatch): QuotingDraft {
-  const corpuri = draft.corpuri.map((c) => (c.id === id ? applyPatch(c as DraftCabinet, patch) : c));
-  // mutat in alta camera (selectul „Camera” din panou): camera ramasa fara corpuri urmeaza regula camerelor golite
-  return { ...draft, camere: 'cameraId' in patch ? pruneEmptiedRooms(draft, corpuri) : draft.camere, corpuri };
-}
-
-// editarea in bloc: DOAR corpurile selectate se schimba (restul raman aceleasi obiecte). Optiunile se scriu doar pe
-// tipurile care le au (bulk-opening-writes-disallowed-option); un corp la care nu se aplica nimic ramane neatins.
-export function bulkUpdate(draft: QuotingDraft, ids: ReadonlySet<string>, patch: CabinetPatch): QuotingDraft {
-  if (!ids.size) return draft;
-  const { optiuni, ...rest } = patch;
-  const corpuri = draft.corpuri.map((c) => {
-    if (!ids.has(c.id)) return c;
-    const own = optiuni ? Object.fromEntries(Object.entries(optiuni).filter(([k]) => allowedOptions(c.tip).includes(k))) : undefined;
-    const hasOwn = own && Object.keys(own).length > 0;
-    if (!Object.keys(rest).length && !hasOwn) return c;
-    return applyPatch(c as DraftCabinet, { ...rest, ...(hasOwn ? { optiuni: own } : {}) });
-  });
-  return { ...draft, camere: 'cameraId' in rest ? pruneEmptiedRooms(draft, corpuri) : draft.camere, corpuri };
-}
-
 // id-uri de corp duplicate (proiecte vechi, clienti API): lista, desenul si editarile ar lovi doua corpuri deodata. Al
 // doilea (si urmatoarele) primeste id-ul cu sufix (~2, ~3 …), DETERMINIST — acelasi ca pe server (uniqueCabinetIds din
 // shared), deci doi membri, doua file si calculul vad aceleasi id-uri fara nicio scriere; fara duplicate, acelasi obiect.
@@ -289,129 +62,9 @@ export function dedupeCabinetIds(draft: QuotingDraft): QuotingDraft {
   return uniqueCabinetIds(draft);
 }
 
-/* ------------------------------ camerele golite ------------------------------
-   Runda 2 2a (r1-remove-prunes-any-emptied-room). O camera iese singura din ciorna DOAR cand a creat-o un sablon sau o
-   estimare pe metru (semnul ROOM_ORIGIN_KEY, pus de applyTemplate), a ramas exact cum a pus-o acolo (acelasi nume, aceleasi
-   optiuni simple, fara materiale proprii) si ultimul ei corp pleaca: sters (unul sau mai multe) sau mutat in alta camera.
-   Altfel optiunile ei (cornisa, banda LED), nevazute in interfata, s-ar plati de corpurile adaugate apoi in ea. Orice alta
-   camera (cu nume sau setari puse de om, importata dintr-o oferta veche, creata odata cu primul ei corp) ramane si goala;
-   camerele deja goale nu se ating. O singura functie (pruneEmptiedRooms) pe toate drumurile care pot goli o camera. */
-
-// semnul camerei facute de un sablon / o estimare: de unde vine si ce a pus acolo (numele si optiunile simple); schema
-// ciornei pastreaza campul (roomSchema e passthrough), serverul il salveaza si il intoarce neschimbat
-export const ROOM_ORIGIN_KEY = 'origine';
-export interface RoomOrigin {
-  sursa: 'sablon' | 'estimare';
-  nume?: string;
-  optiuni: Record<string, unknown>;
-}
-
-// setarile proprii ale unei camere (materialele pe zone / roluri / fronturi): cu oricare din ele, camera nu mai e „a sablonului”
-const ROOM_OWN_SETTINGS = ['zoneMaterials', 'roleOverrides', 'frontMaterials'] as const;
-
-const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const hasContent = (v: unknown) => v !== undefined && v !== null && !(isRecord(v) && Object.keys(v).length === 0) && !(Array.isArray(v) && v.length === 0);
-
-// optiunile simple ale camerei (da/nu, numere, texte). Listele de corpuri (cornisa / LED pe o parte din suspendate) nu
-// intra: ele tin id-uri de corpuri (raman si dupa stergerea corpurilor, nu primesc corpurile noi), deci nu spun nimic
-// despre optiunile pe care le-a schimbat omul
-export function scalarRoomOptions(optiuni: unknown): Record<string, unknown> {
-  if (!isRecord(optiuni)) return {};
-  return Object.fromEntries(Object.entries(optiuni).filter(([, v]) => v === null || typeof v !== 'object'));
-}
-
-const sameScalars = (a: Record<string, unknown>, b: Record<string, unknown>) => {
-  const ka = Object.keys(a).sort();
-  const kb = Object.keys(b).sort();
-  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]);
-};
-
-// camera fara identitate proprie: facuta de un sablon / o estimare si neschimbata de atunci
-export function disposableRoom(room: QuotingDraft['camere'][number]): boolean {
-  const r = room as Record<string, unknown>;
-  const origin = r[ROOM_ORIGIN_KEY];
-  if (!isRecord(origin) || (origin.sursa !== 'sablon' && origin.sursa !== 'estimare') || !isRecord(origin.optiuni)) return false;
-  const nume = typeof r.nume === 'string' && r.nume ? r.nume : undefined;
-  const applied = typeof origin.nume === 'string' && origin.nume ? origin.nume : undefined;
-  if (nume !== applied) return false;
-  if (ROOM_OWN_SETTINGS.some((k) => hasContent(r[k]))) return false;
-  return sameScalars(scalarRoomOptions(r.optiuni), origin.optiuni);
-}
-
-// camerele golite de aceasta schimbare (aveau corpuri in draft, nu mai au niciunul in corpuri) si fara identitate proprie
-// ies; nimic de scos → acelasi tablou de camere
-function pruneEmptiedRooms(draft: QuotingDraft, corpuri: QuotingDraft['corpuri']): QuotingDraft['camere'] {
-  const had = new Set(draft.corpuri.map((c) => c.cameraId));
-  const has = new Set(corpuri.map((c) => c.cameraId));
-  const camere = draft.camere.filter((r) => !had.has(r.id) || has.has(r.id) || !disposableRoom(r));
-  return camere.length === draft.camere.length ? draft.camere : camere;
-}
-
-// stergerea (din panou sau in bloc): corpurile ies, camerele golite urmeaza regula de mai sus
-export function removeCabinets(draft: QuotingDraft, ids: ReadonlySet<string>): QuotingDraft {
-  const corpuri = draft.corpuri.filter((c) => !ids.has(c.id));
-  return { ...draft, camere: pruneEmptiedRooms(draft, corpuri), corpuri };
-}
-
-// camera primeste un corp de tipul dat: are tipul corpului, corpul merge in orice camera ('*' / fara tip) sau camera e de
-// un tip din afara listei (de ex. „general” dintr-un sablon vechi; acolo orice corp e la locul lui). Runda 2 2a
-export function roomAccepts(room: { tip: string }, tip: string): boolean {
-  const want = typeDef(tip).camera;
-  return !want || want === '*' || room.tip === want || !ROOM_TYPE_DEFS.some((r) => r.tip === room.tip);
-}
-
-// camera in care intra un corp nou adaugat din lista: a corpului deschis, cand o primeste (roomAccepts); altfel nimic
-// (addCabinet cauta camera tipului). Runda 1 2a (adds-after-template-go-to-first-room-of-type): dupa un sablon / o estimare,
-// corpurile adaugate langa corpul deschis nu mai sar in prima camera de acelasi tip
-export function preferredRoom(draft: QuotingDraft, tip: string, activeId: string | null | undefined): string | undefined {
-  const active = activeId ? draft.corpuri.find((c) => c.id === activeId) : undefined;
-  const room = active ? draft.camere.find((r) => r.id === active.cameraId) : undefined;
-  return room && roomAccepts(room, tip) ? room.id : undefined;
-}
-
-// unde ar intra un corp nou: camera data (daca il primeste), prima camera a tipului lui sau — pentru un corp fara tip de
-// camera — prima camera a proiectului; fara ea, o camera noua (null = ar trebui una noua, dar ciorna are deja 50)
-function roomForNewCabinet(draft: QuotingDraft, tip: string, roomId?: string): { id: string; isNew: boolean } | null {
-  const given = roomId ? draft.camere.find((r) => r.id === roomId) : undefined;
-  if (given && roomAccepts(given, tip)) return { id: given.id, isNew: false };
-  const want = typeDef(tip).camera;
-  const existing = want && want !== '*' ? draft.camere.find((r) => r.tip === want) : draft.camere[0];
-  if (existing) return { id: existing.id, isNew: false };
-  return draft.camere.length >= MAX_DRAFT_ROOMS ? null : { id: newId('r'), isNew: true };
-}
-
-// corpul de acest tip nu mai are loc: i-ar trebui o camera noua, iar ciorna are deja cele 50 (acelasi refuz ca la sablon)
-export function cabinetNeedsRoomOverLimit(draft: QuotingDraft, tip: string, roomId?: string): boolean {
-  return roomForNewCabinet(draft, tip, roomId) === null;
-}
-
-/* adauga un corp in camera data (sau in prima camera de tipul lui; fara ea se creeaza una a tipului — runda 2 2a: un corp
-   de bucatarie nu mai intra niciodata in dormitor). Prima camera a proiectului ramane doar pentru corpurile fara tip de
-   camera. Peste limita de camere: nimic (id null), ciorna ramane aceeasi. */
-export function addCabinet(draft: QuotingDraft, tip: string, roomId?: string): { draft: QuotingDraft; id: string | null } {
-  const room = roomForNewCabinet(draft, tip, roomId);
-  if (!room) return { draft, id: null };
-  const want = typeDef(tip).camera;
-  // fara nume: interfata arata numele tipului in limba paginii (hardcoded-ui-strings-and-ro-data)
-  const camere = room.isNew ? [...draft.camere, { id: room.id, tip: want && want !== '*' ? want : 'bucatarie' }] : draft.camere;
-  const c = { ...newCabinet(tip), cameraId: room.id };
-  return { draft: { ...draft, camere, corpuri: [...draft.corpuri, c] }, id: c.id };
-}
-
 // limitele ciornei vin din schema (@marketplace/shared, runda 1 2a: o singura sursa); peste ele salvarea e refuzata, deci
 // adaugarile se opresc inainte
 export { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS };
-
-export function duplicateCabinet(draft: QuotingDraft, id: string): { draft: QuotingDraft; id: string | null } {
-  const i = draft.corpuri.findIndex((c) => c.id === id);
-  if (i < 0 || draft.corpuri.length >= MAX_DRAFT_CABINETS) return { draft, id: null };
-  // OR-5a: copia e a firmei, nu o piesa din cerere: fara sursa (altfel importul urmator ar crede ca piesa e deja in oferta,
-  // iar anularea importului ar sterge si copia)
-  const { sursa: _s, ...rest } = JSON.parse(JSON.stringify(draft.corpuri[i])) as DraftCabinet & { sursa?: unknown };
-  const copy = { ...(rest as DraftCabinet), id: newId() };
-  const corpuri = [...draft.corpuri.slice(0, i + 1), copy, ...draft.corpuri.slice(i + 1)];
-  return { draft: { ...draft, corpuri }, id: copy.id };
-}
 
 /* ------------------------------ materialele ------------------------------ */
 export function materialKindOf(item: Pick<QuotingCatalogItem, 'group'> | undefined): MaterialKind {

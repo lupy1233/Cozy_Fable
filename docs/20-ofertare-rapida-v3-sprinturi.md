@@ -1187,6 +1187,43 @@ Scrisa la inceputul sprintului 12 (2026-12-14), dupa contractul `sprint-delivery
 
 ---
 
+## Sprint OR-7c — chatul AI pe 3D (operatii pe date, limita lui separata)
+
+Scrisa la inceputul sprintului 13 (2026-12-14), dupa contractul `sprint-delivery`. Sursa: §OR-7c de mai jos, D-OR-8 („Doar Claude”; chatul are limita lui separata, cheia `AI_3D_CHAT` din PL-1, modificabila din Admin), planificatorul OR-7b, fluxul AI din OR-5 (consumul, restituirea, evenimentele), D-OR-26 (angajatul fara costuri), PL-2 (mascarea datelor clientului), D-OR-13 (poarta de productie).
+
+**Obiectiv:** in planificatorul 3D firma scrie ce vrea schimbat („muta frigiderul la stanga”, „insula de 2,4 m”); Claude raspunde DOAR cu operatii pe date (schema zod: mutare, adaugare, stergere, redimensionare, material, zone), niciodata cod; serverul le verifica si le aplica prin aceleasi functii ca planificatorul, iar 3D-ul si pretul se schimba in acelasi pas; o operatie invalida e refuzata fara efect si cu explicatie; orice schimbare se poate anula; fiecare mesaj e numarat in `AI_3D_CHAT`, separat de citirile de schite.
+
+**Module**
+- `packages/pricing/src/workspace/` (in afara motorului v2, care nu importa codul vechi): functiile pure ale planificatorului (`planner3d`, mutate din `frontend/lib/quoting/planner.ts`) si ale editarii ciornei (`draftEdit`, din `workspace-model.ts` / `zones.ts`), ca serverul sa foloseasca exact acelasi cod; frontendul le reexporta (fisierele lui raman subtiri). Pachetul ramane fara dependente: regula de suprapunere (`plannerFootprintsOverlap`) si limitele ciornei sunt copii ale celor din `@marketplace/shared`, verificate de un test din backend.
+- `packages/shared`: `quoting-ai-chat.ts` (operatiile, cererea, raspunsul, motivele de refuz, schema JSON pentru iesirile structurate);
+- backend: `ai/quoting-chat3d.apply.ts` (aplicarea, functie pura), `ai/quoting-chat3d.prompt.ts` (instructiunile si proiectia proiectului pe lista alba), `ai/quoting-chat3d.service.ts` (ordinea mesajului), doua rute noi in `QuotingAiController`, limita pe minut `aiChat` (10 / membru, contor propriu);
+- frontend: `planner-chat.tsx` (sub camera 3D), `useChat3dUsage` / `useChat3dMessage`, textele `Planner3d.chat` (RO + EN).
+
+**Rute:** `GET /quoting/ai/chat3d/usage` (READ, `QUOTING_USE`) · `POST /quoting/projects/:id/ai/chat3d` (WRITE, `QUOTING_USE`, Idempotency-Key fara raspuns pastrat, audit `QUOTING_AI_CHAT3D_MESSAGE`).
+
+**Tabele:** niciuna noua, fara migratii. Consumul in `feature_usage` (cheia `AI_3D_CHAT`, existenta din PL-1), evenimentele in `ai_usage_events` (`feature_key = AI_3D_CHAT`; doar id-uri, tokenii si durata). Mesajul si raspunsul nu se pastreaza.
+
+**Presupuneri si reguli**
+1. Ordinea unui mesaj (ca citirea schitei): cheia platformei lipsa → 503 fara consum; ciorna trimisa se citeste ca la `/calculate` (cine nu vede costurile primeste extra / montajul stocate) si se calculeaza o data INAINTE de consum (o ciorna refuzata de motor nu costa); consum atomic; la limita 403 `PLAN_LIMIT_REACHED`, fara apel la Claude, eveniment `REFUSED_LIMIT`; apelul in afara tranzactiilor; esecul furnizorului (indisponibil, refuz, raspuns taiat, JSON care nu trece schema) → restituire o singura data, eveniment `FAILED`, 503.
+2. Un raspuns valid se numara chiar daca operatiile lui sunt refuzate de server (raspunsul AI a venit; altfel un mesaj invalid ar fi gratuit si repetabil). Se restituie doar esecurile de la furnizor.
+3. Mesajul e atomic: operatiile se aplica in ordine pe o copie; prima care nu se poate aplica opreste tot si nimic nu se schimba (motivul + numarul pasului). Dupa fiecare operatie scena se reface (o redimensionare schimba amprentele pentru urmatoarea mutare), ciorna trece prin schema de salvare, iar la final motorul trebuie sa calculeze ciorna.
+4. Operatiile folosesc functiile planificatorului: MUTA = `resolveMove` (tastatura pentru „cu X mm”, tragerea pentru „langa corp” / „la X mm de capatul stang”) + `commitMove` (capete, umpleri, perechi, piesele prinse); ADAUGA = `addCabinet` + `commitAdd` (loc liber pe perete); STERGE / REDIMENSIONEAZA = editarea din lista + laturile refacute, cu refuz daca noua amprenta se suprapune; MATERIAL = grupa potrivita rolului (carcasa = placi, front = placi sau MDF, blat = blaturi), doar din catalogul activ al firmei; ZONE = `cabinetZonesSchema` + `enableZonesPatch`, doar la corpurile de forma standard.
+5. Stanga / dreapta = privind peretele din camera (+X local al corpului, ca laturile din planificator). Pozitia ceruta trebuie gasita: daca magnetul sau un vecin muta corpul departe de ea (> 60 mm la tragere, > 1 mm la „cu X mm”), operatia e refuzata ca suprapunere.
+6. Serverul NU salveaza ciorna: o intoarce interfetei, care o pune printr-o singura editare (un pas de anulare, aceeasi salvare automata si acelasi calcul ca orice editare). Daca proiectul s-a schimbat cat a asteptat raspunsul, interfata nu-l aplica (spune de ce).
+7. La Claude pleaca doar o proiectie pe lista alba: camerele (tip, nume mascat, peretii cu lungimea), corpurile (id, tip, nume mascat, cote, cantitate, peretele si distanta de la capatul stang, daca se muta, daca pot avea zone, id-urile materialelor, rezumatul zonelor), materialele firmei (id | nume) si mesajul mascat. Nu pleaca: datele clientului, nota proiectului, sursa importului, liniile extra, ajustarile, niciun pret sau cost — pentru nimeni (operatiile nu au nevoie de ele). Fara poze.
+8. Conversatia are un singur pas (fiecare mesaj vine cu proiectul de acum, fara istoric); ramane doar in pagina.
+9. Doar citire (D-OR-12): chatul nu apare ca editabil si nu intreaba serverul; ruta cere WRITE. Angajatul fara costuri (D-OR-26) foloseste chatul; ciorna intoarsa lui nu are campurile ascunse.
+10. Poarta D-OR-13 ramane: pe productie cheia `ANTHROPIC_API_KEY` nu se pune pana la politica de confidentialitate actualizata; fara cheie chatul arata „nu e disponibil” si nu consuma.
+
+**Acceptare**
+- [x] o modificare invalida e refuzata fara efect (ciorna identica, motivul; testele aplicatorului si integrarea)
+- [x] fiecare modificare poate fi anulata (un raspuns = o editare = un pas de anulare; testul interfetei)
+- [x] consumul e numarat (`AI_3D_CHAT`, separat de citiri; la limita fara apel; esecul furnizorului restituit; corect la apeluri simultane — integrarea pe PostgreSQL)
+
+**DECIZIE NECESARA:** niciuna blocanta. Alese prudent (de confirmat de PO): raspunsul valid cu operatii refuzate se numara; niciun cost nu pleaca la Claude, nici pentru cine le vede; conversatia fara istoric; limita pe minut 10 mesaje / membru.
+
+---
+
 ## Sprint OR-7 — 3D (vizualizare → planificator → chat AI)
 
 **Obiectiv:**
@@ -1230,9 +1267,9 @@ Scrisa la inceputul sprintului 12 (2026-12-14), dupa contractul `sprint-delivery
 - AI-ul raspunde cu o **modificare de date** (schema zod), validata si apoi aplicata in 3D si in pret, in acelasi pas.
 - AI-ul nu scrie cod. Consuma din aceeasi limita lunara (sau dintr-o cheie separata: D-OR-8).
 - **Acceptare:**
-  - [ ] o modificare invalida e refuzata fara efect
-  - [ ] fiecare modificare poate fi anulata
-  - [ ] consumul e numarat
+  - [x] o modificare invalida e refuzata fara efect
+  - [x] fiecare modificare poate fi anulata
+  - [x] consumul e numarat
 
 **Impact**
 - **Frontend:** majoritatea.

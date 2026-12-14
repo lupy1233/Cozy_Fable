@@ -1,7 +1,9 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AttachmentDto, PresignUploadResultDto, QuotingAiProposalDto, QuotingAiUsageDto, QuotingImportResultDto, QuotingSketchDto } from '@marketplace/shared';
+import type {
+  AttachmentDto, Chat3dResultDto, Chat3dUsageDto, PresignUploadResultDto, QuotingAiProposalDto, QuotingAiUsageDto, QuotingDraft, QuotingImportResultDto, QuotingSketchDto,
+} from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { waitForSafeUpload } from '@/lib/upload-scan';
 import { useIdempotentApi } from './use-idempotent-api';
@@ -89,5 +91,34 @@ export function useImportAiProposal() {
       if ('claimSlotId' in v.target) qc.removeQueries({ queryKey: IMPORT_KEYS.preview(v.target.claimSlotId) });
       void qc.invalidateQueries({ queryKey: ['quoting', 'projects'] });
     },
+  });
+}
+
+// OR-7c — chatul AI pe 3D: contorul lunii (AI_3D_CHAT, separat de citiri) si un mesaj. Raspunsul are ciorna noua
+// (nesalvata pe server): interfata o pune printr-o editare, deci un singur pas de anulare. Cheie de idempotenta noua la
+// fiecare trimitere (ca la citiri: raspunsul nu se pastreaza, iar dupa un 503 restituit se poate retrimite).
+export const CHAT3D_KEYS = { usage: ['quoting', 'ai-chat3d-usage'] as const };
+
+export function useChat3dUsage(enabled: boolean) {
+  return useQuery({
+    queryKey: CHAT3D_KEYS.usage,
+    queryFn: () => api<Chat3dUsageDto>('/quoting/ai/chat3d/usage'),
+    enabled,
+    retry: false,
+    staleTime: 30_000,
+  });
+}
+
+export function useChat3dMessage(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { message: string; draft: QuotingDraft; roomId: string | null }) =>
+      api<Chat3dResultDto>(`/quoting/projects/${projectId}/ai/chat3d`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ message: input.message, draft: input.draft, ...(input.roomId ? { roomId: input.roomId } : {}) }),
+      }),
+    onSuccess: (r) => qc.setQueryData(CHAT3D_KEYS.usage, r.usage),
+    onError: () => void qc.invalidateQueries({ queryKey: CHAT3D_KEYS.usage }),
   });
 }

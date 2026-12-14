@@ -10260,6 +10260,51 @@
     "fillersHint": "Golurile mici până la perete sau la vecin (până la 150 mm)",
     "pairs": "Perechi alăturate: {n}",
     "pairsHint": "Corpuri lipite unul de altul (conectorii dintre corpuri)",
-    "selected": "Corp ales"
+    "selected": "Corp ales",
+    "chat": {
+      "title": "Asistent AI",
+      "usage": "{used} / {limit} mesaje luna aceasta",
+      "usageHint": "Mesajele chatului AI pe 3D din abonament (separate de citirile de schițe). Un mesaj cu eroare a furnizorului nu se numără.",
+      "placeholder": "Ex.: mută frigiderul la stânga cu 30 cm; insula să fie de 2,4 m",
+      "inputLabel": "Ce vrei să schimbi în proiect",
+      "send": "Trimite",
+      "readOnly": "Doar citire: asistentul AI nu poate schimba proiectul.",
+      "notConfigured": "Asistentul AI nu e disponibil acum.",
+      "notInPlan": "Abonamentul nu include asistentul AI pe 3D.",
+      "limitReached": "Ai folosit toate cele {limit} mesaje AI ale lunii. Limita se reface la începutul lunii viitoare.",
+      "unavailable": "Asistentul AI nu răspunde acum. Mesajul nu s-a numărat; încearcă din nou.",
+      "stale": "Proiectul s-a schimbat cât timp așteptai răspunsul, așa că nu l-am aplicat. Trimite cererea din nou.",
+      "applied": "{n, plural, one {Am aplicat o schimbare} few {Am aplicat # schimbări} other {Am aplicat # de schimbări}}. Le poți anula cu Ctrl+Z.",
+      "noChange": "Nicio schimbare în proiect.",
+      "refused": "Nu am schimbat nimic: pasul {n} nu se poate face ({reason}).",
+      "op": {
+        "MUTA": "Mutat",
+        "ADAUGA": "Adăugat",
+        "STERGE": "Șters",
+        "REDIMENSIONEAZA": "Redimensionat",
+        "MATERIAL": "Material schimbat",
+        "ZONE": "Compartimente schimbate"
+      },
+      "refusal": {
+        "CABINET_NOT_FOUND": "corpul nu există în proiect",
+        "ROOM_NOT_FOUND": "camera nu există în proiect",
+        "WALL_NOT_FOUND": "peretele nu există în cameră",
+        "NOT_MOVABLE": "corpul acesta nu se poate muta acolo",
+        "NO_ROOM_ON_WALL": "nu mai e loc pe perete",
+        "OVERLAP": "s-ar suprapune cu alt corp",
+        "UNKNOWN_TYPE": "tipul de corp nu există",
+        "ROOM_REJECTS_TYPE": "tipul de corp nu se potrivește camerei",
+        "DRAFT_LIMIT": "proiectul are deja numărul maxim de corpuri",
+        "BAD_DIMENSIONS": "dimensiunile nu sunt valide",
+        "MATERIAL_NOT_FOUND": "materialul nu e în catalogul firmei",
+        "MATERIAL_WRONG_GROUP": "materialul nu se potrivește rolului (carcasă, front, blat)",
+        "ZONES_NOT_ALLOWED": "corpul acesta nu are compartimente",
+        "ZONES_INVALID": "compartimentele cerute nu sunt valide",
+        "NOTHING_TO_CHANGE": "este deja așa",
+        "PRICING_FAILED": "prețul nu s-ar mai putea calcula",
+        "DRAFT_INVALID": "proiectul ar deveni invalid",
+        "generic": "operația nu e validă"
+      }
+    }
   }
 }

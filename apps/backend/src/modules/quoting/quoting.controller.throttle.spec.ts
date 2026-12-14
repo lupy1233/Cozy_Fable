@@ -11,6 +11,7 @@ import {
   QUOTING_OFFICE_IP_MEMBERS,
   QUOTING_SHARED_IP_MEMBERS,
   quotingAccessLimit,
+  quotingAiChatLimit,
   quotingAiReadLimit,
   quotingDraftSaveLimit,
   quotingEngineReadLimit,
@@ -31,6 +32,8 @@ const routes = [
   // OR-5: citirile AI (schita + propunerea din cerere), contor comun
   { name: 'readSketch', cls: QuotingAiController, handler: QuotingAiController.prototype.readSketch, limit: quotingAiReadLimit, perMember: 6 },
   { name: 'proposeFromRequest', cls: QuotingAiController, handler: QuotingAiController.prototype.proposeFromRequest, limit: quotingAiReadLimit, perMember: 6 },
+  // OR-7c: chatul AI pe 3D, contor propriu (10 pe minut)
+  { name: 'chat3d', cls: QuotingAiController, handler: QuotingAiController.prototype.chat3d, limit: quotingAiChatLimit, perMember: 10 },
 ] as const;
 const ctxFor = (r: { handler: unknown; cls: unknown }, req: Record<string, unknown>) =>
   ({
@@ -52,7 +55,7 @@ describe('Ofertare: limitele pe membru si plafonul pe IP', () => {
   };
 
   it('fiecare ruta: limita decisa pe cerere, fereastra de un minut, garda per membru dupa garzile rutei', () => {
-    expect(QUOTING_MEMBER_LIMITS).toEqual({ pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20, documents: 10, aiRead: 6 });
+    expect(QUOTING_MEMBER_LIMITS).toEqual({ pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20, documents: 10, aiRead: 6, aiChat: 10 });
     expect([QUOTING_OFFICE_IP_MEMBERS, QUOTING_SHARED_IP_MEMBERS]).toEqual([20, 100]);
     for (const r of routes) {
       expect([r.name, Reflect.getMetadata(`${THROTTLER_LIMIT}default`, r.handler)]).toEqual([r.name, r.limit]);

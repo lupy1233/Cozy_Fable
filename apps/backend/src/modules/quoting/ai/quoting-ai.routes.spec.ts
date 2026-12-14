@@ -51,7 +51,7 @@ describe('QuotingAiController — lista rutelor (OR-5)', () => {
   });
 
   it('citirile: Idempotency-Key fara raspuns pastrat; „Adauga” in tranzactie; toate trei in jurnal', () => {
-    for (const name of ['readSketch', 'proposeFromRequest']) {
+    for (const name of ['readSketch', 'proposeFromRequest', 'chat3d']) {
       expect([name, Reflect.getMetadata(IDEMPOTENT_KEY, handlerOf(name))]).toEqual([name, { keepResponse: false }]);
       expect([name, Reflect.getMetadata(INTERCEPTORS_METADATA, handlerOf(name))]).toEqual([name, [IdempotencyInterceptor]]);
     }
@@ -59,5 +59,6 @@ describe('QuotingAiController — lista rutelor (OR-5)', () => {
     expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handlerOf('readSketch'))).toEqual({ action: 'QUOTING_AI_SKETCH_READ', entityType: 'ai_usage_event' });
     expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handlerOf('proposeFromRequest'))).toEqual({ action: 'QUOTING_AI_REQUEST_PROPOSAL', entityType: 'ai_usage_event' });
     expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handlerOf('importProposal'))).toEqual({ action: 'QUOTING_AI_PROPOSAL_IMPORTED', entityType: 'quoting_project' });
+    expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handlerOf('chat3d'))).toEqual({ action: 'QUOTING_AI_CHAT3D_MESSAGE', entityType: 'ai_usage_event' });
   });
 });

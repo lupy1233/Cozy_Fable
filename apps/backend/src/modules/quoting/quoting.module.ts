@@ -11,6 +11,7 @@ import { SupplierCatalogModule } from '../supplier-catalog/supplier-catalog.modu
 import { AnthropicQuotingAiClient, QUOTING_AI_CLIENT } from './ai/quoting-ai.client';
 import { QuotingAiController } from './ai/quoting-ai.controller';
 import { QuotingAiService } from './ai/quoting-ai.service';
+import { QuotingChat3dService } from './ai/quoting-chat3d.service';
 import { CatalogResolverService } from './catalog-resolver.service';
 import { QuotingDocumentsController } from './documents/quoting-documents.controller';
 import { QuotingDocumentsService } from './documents/quoting-documents.service';
@@ -38,6 +39,7 @@ import { QuotingSendService } from './send/quoting-send.service';
     QuotingOnboardingService,
     QuotingImportService,
     QuotingAiService,
+    QuotingChat3dService,
     QuotingSendService,
     // OR-5: clientul Claude (testele il inlocuiesc cu unul fals, cu raspunsuri inregistrate)
     { provide: QUOTING_AI_CLIENT, useClass: AnthropicQuotingAiClient },

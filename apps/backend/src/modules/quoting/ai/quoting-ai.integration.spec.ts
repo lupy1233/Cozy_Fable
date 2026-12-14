@@ -36,6 +36,7 @@ import { QuotingController } from '../quoting.controller';
 import { QUOTING_AI_CLIENT, QuotingAiProviderError, type QuotingAiCall, type QuotingAiClient, type QuotingAiResult } from './quoting-ai.client';
 import { QuotingAiController } from './quoting-ai.controller';
 import { QuotingAiService } from './quoting-ai.service';
+import { QuotingChat3dService } from './quoting-chat3d.service';
 
 // OR-5 pe PostgreSQL real, prin HTTP, cu un client Claude FALS (raspunsuri inregistrate; niciun apel real):
 //  - AUR: „fronturi PAL sus, MDF jos” in mentiuni → proiectul are suspendatele pe PAL si bazele pe MDF, fara corecturi;
@@ -217,6 +218,7 @@ const ok = (resp: unknown): Promise<QuotingAiResult> => Promise.resolve({ json: 
         QuotingProjectsService,
         QuotingImportService,
         QuotingAiService,
+        QuotingChat3dService,
         CatalogImportService,
         CompanyApprovedGuard,
         QuotingAccessGuard,

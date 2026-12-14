@@ -17,7 +17,7 @@ import { UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.g
 // - accesul: 30 (o citire pe minut pe fila si la revenirea in fereastra);
 // - proiectul si datele motorului: 30 / 20 (la deschidere, la revenirea in fereastra, dupa un conflict, la 10 min);
 // - documentele (OR-4 2b): 10 generari pe minut (fiecare porneste Chrome pentru PDF sau recalculeaza debitarea).
-export const QUOTING_MEMBER_LIMITS = { pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20, documents: 10, aiRead: 6 } as const;
+export const QUOTING_MEMBER_LIMITS = { pricing: 20, draftSave: 60, access: 30, projectRead: 30, engineRead: 20, documents: 10, aiRead: 6, aiChat: 10 } as const;
 export const QUOTING_OFFICE_IP_MEMBERS = 20;
 export const QUOTING_SHARED_IP_MEMBERS = 100;
 export const QUOTING_THROTTLE_TTL_MS = 60_000;
@@ -60,3 +60,7 @@ export const quotingDocumentsLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.do
 // OR-5: citirile AI (schita / propunerea din cerere) — 6 pe minut pe membru, contor comun; limita lunara e oricum a planului
 export const QUOTING_AI_BUCKET = 'quoting-ai';
 export const quotingAiReadLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.aiRead);
+// OR-7c: mesajele chatului AI pe 3D — 10 pe minut pe membru, contorul lor (un mesaj = o cerere a omului; limita lunara
+// AI_3D_CHAT e a planului)
+export const QUOTING_AI_CHAT_BUCKET = 'quoting-ai-chat';
+export const quotingAiChatLimit = quotingMemberLimit(QUOTING_MEMBER_LIMITS.aiChat);

@@ -10260,6 +10260,51 @@
     "fillersHint": "Small gaps to the wall or to a neighbour (up to 150 mm)",
     "pairs": "Adjacent pairs: {n}",
     "pairsHint": "Cabinets joined to each other (the connectors between cabinets)",
-    "selected": "Cabinet selected"
+    "selected": "Cabinet selected",
+    "chat": {
+      "title": "AI assistant",
+      "usage": "{used} / {limit} messages this month",
+      "usageHint": "The 3D AI chat messages in your plan (separate from sketch reads). A message that fails on the provider side is not counted.",
+      "placeholder": "E.g.: move the fridge 30 cm to the left; make the island 2.4 m",
+      "inputLabel": "What do you want to change in the project",
+      "send": "Send",
+      "readOnly": "Read only: the AI assistant cannot change the project.",
+      "notConfigured": "The AI assistant is not available right now.",
+      "notInPlan": "Your plan does not include the 3D AI assistant.",
+      "limitReached": "You have used all {limit} AI messages for this month. The limit resets at the start of next month.",
+      "unavailable": "The AI assistant is not responding right now. The message was not counted; try again.",
+      "stale": "The project changed while you were waiting for the reply, so it was not applied. Send the request again.",
+      "applied": "{n, plural, one {Applied one change} other {Applied # changes}}. You can undo them with Ctrl+Z.",
+      "noChange": "No change to the project.",
+      "refused": "Nothing was changed: step {n} cannot be done ({reason}).",
+      "op": {
+        "MUTA": "Moved",
+        "ADAUGA": "Added",
+        "STERGE": "Deleted",
+        "REDIMENSIONEAZA": "Resized",
+        "MATERIAL": "Material changed",
+        "ZONE": "Compartments changed"
+      },
+      "refusal": {
+        "CABINET_NOT_FOUND": "the cabinet is not in the project",
+        "ROOM_NOT_FOUND": "the room is not in the project",
+        "WALL_NOT_FOUND": "the wall is not in the room",
+        "NOT_MOVABLE": "this cabinet cannot be moved there",
+        "NO_ROOM_ON_WALL": "there is no space left on the wall",
+        "OVERLAP": "it would overlap another cabinet",
+        "UNKNOWN_TYPE": "the cabinet type does not exist",
+        "ROOM_REJECTS_TYPE": "the cabinet type does not fit the room",
+        "DRAFT_LIMIT": "the project already has the maximum number of cabinets",
+        "BAD_DIMENSIONS": "the dimensions are not valid",
+        "MATERIAL_NOT_FOUND": "the material is not in the company's catalog",
+        "MATERIAL_WRONG_GROUP": "the material does not fit the role (carcass, front, worktop)",
+        "ZONES_NOT_ALLOWED": "this cabinet has no compartments",
+        "ZONES_INVALID": "the requested compartments are not valid",
+        "NOTHING_TO_CHANGE": "it is already like that",
+        "PRICING_FAILED": "the price could no longer be calculated",
+        "DRAFT_INVALID": "the project would become invalid",
+        "generic": "the operation is not valid"
+      }
+    }
   }
 }

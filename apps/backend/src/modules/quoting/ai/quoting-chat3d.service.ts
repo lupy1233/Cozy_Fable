@@ -1,0 +1,182 @@
+import { ForbiddenException, HttpException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { buildScene, sceneInputFromPriced, type EngineCatalog } from '@marketplace/pricing';
+import {
+  CHAT3D_FEATURE,
+  ERROR_CODES,
+  QUOTING_AI_DEFAULT_MODEL,
+  QUOTING_AI_MODELS,
+  QUOTING_AI_PROVIDER,
+  QUOTING_AI_SETTING_KEYS,
+  chat3dJsonSchema,
+  chat3dRequestSchema,
+  chat3dResponseSchema,
+  type Chat3dResponse,
+  type Chat3dResultDto,
+  type Chat3dUsageDto,
+  type QuotingDraft,
+} from '@marketplace/shared';
+import { randomUUID } from 'node:crypto';
+import type { CompanyContext } from '../../../common/company-context/company-context';
+import { maskFreeText } from '../../../common/privacy/contact-masking';
+import { SettingsService } from '../../../common/settings/settings.service';
+import { PrismaService } from '../../../infra/prisma/prisma.service';
+import { EntitlementsService } from '../../entitlements/entitlements.service';
+import { CatalogResolverService } from '../catalog-resolver.service';
+import { aiCabinetTypeIds, aiMaterialMenu } from '../quoting-ai.mapping';
+import { QuotingProjectsService, draftForViewer, priceDraftGeometry } from '../quoting-projects.service';
+import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
+import { QUOTING_AI_CLIENT, QuotingAiProviderError, type QuotingAiClient } from './quoting-ai.client';
+import { applyChat3dOps, type ChatScene } from './quoting-chat3d.apply';
+import { chat3dProjectContext, chat3dSystemPrompt, chat3dUserText } from './quoting-chat3d.prompt';
+
+/* OR-7c (docs/20 §OR-7c, D-OR-8 punctul 3) — chatul AI pe 3D. Ordinea unui mesaj (ca citirea schitei, OR-5):
+   1. cheia platformei trebuie sa existe — altfel 503 FARA consum (poarta D-OR-13: cheia nu se pune pe productie pana la
+      politica de confidentialitate actualizata);
+   2. ciorna trimisa se citeste ca la /calculate (cine nu vede costurile primeste extra / montajul stocate) si se calculeaza
+      o data INAINTE de consum: o ciorna pe care motorul o refuza nu costa un mesaj;
+   3. consum atomic din AI_3D_CHAT (INSERT … ON CONFLICT … WHERE used_count < limit): la limita = 403 PLAN_LIMIT_REACHED,
+      fara apel la Claude, si un eveniment REFUSED_LIMIT;
+   4. apelul la Claude, in afara oricarei tranzactii; esecul furnizorului (indisponibil, refuz, raspuns taiat, raspuns care
+      nu trece schema) → restituirea O SINGURA DATA + eveniment FAILED + 503 AI_PROVIDER_UNAVAILABLE;
+   5. raspuns valid → eveniment SUCCEEDED (doar id-uri, tokenii si durata), apoi operatiile se aplica pe server prin
+      functiile planificatorului; o operatie care nu se poate aplica → nimic aplicat, cu motivul (mesajul ramane numarat).
+   Nimic nu se salveaza: ciorna noua se intoarce interfetei, care o pune printr-o editare (un pas de anulare); textul trimis
+   si raspunsul brut nu se pastreaza. */
+
+type AnyRec = Record<string, unknown>;
+const providerDown = (reason: string) =>
+  new ServiceUnavailableException({ code: ERROR_CODES.AI_PROVIDER_UNAVAILABLE, message: 'The AI assistant is not available right now; the message was not counted', details: { reason } });
+
+@Injectable()
+export class QuotingChat3dService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+    private readonly entitlements: EntitlementsService,
+    private readonly resolver: CatalogResolverService,
+    private readonly projects: QuotingProjectsService,
+    @Inject(QUOTING_AI_CLIENT) private readonly client: QuotingAiClient,
+  ) {}
+
+  async usage(ctx: CompanyContext): Promise<Chat3dUsageDto> {
+    const u = await this.entitlements.usage(ctx.companyId, CHAT3D_FEATURE);
+    return { enabled: u.enabled, limit: u.limit, used: u.used, periodStart: u.periodStart, configured: this.client.configured() };
+  }
+
+  private async model(): Promise<string> {
+    const m = await this.settings.getString(QUOTING_AI_SETTING_KEYS.model, QUOTING_AI_DEFAULT_MODEL);
+    return (QUOTING_AI_MODELS as readonly string[]).includes(m) ? m : QUOTING_AI_DEFAULT_MODEL;
+  }
+
+  private async event(data: { id?: string; companyId: string; userId: string; projectId: string; model: string; status: 'SUCCEEDED' | 'FAILED' | 'REFUSED_LIMIT'; inputTokens?: number; outputTokens?: number; durationMs?: number }) {
+    await this.prisma.aiUsageEvent.create({
+      data: {
+        ...(data.id ? { id: data.id } : {}),
+        companyId: data.companyId,
+        userId: data.userId,
+        featureKey: CHAT3D_FEATURE,
+        projectId: data.projectId,
+        provider: QUOTING_AI_PROVIDER,
+        model: data.model,
+        status: data.status,
+        inputTokens: data.inputTokens ?? null,
+        outputTokens: data.outputTokens ?? null,
+        durationMs: data.durationMs ?? null,
+      },
+    });
+  }
+
+  /** scena ciornei (geometria corpurilor din motor + asezarea pe pereti), aceeasi ca in spatiul de lucru */
+  private sceneOf(eng: EngineCatalog, today: string) {
+    return (draft: QuotingDraft): ChatScene => {
+      const result = priceDraftGeometry(draft, eng, today);
+      const input = sceneInputFromPriced(draft, result, (c) => String(c.nume ?? ''));
+      return { rooms: buildScene(input.rooms, input.cabinets), cabinets: input.cabinets };
+    };
+  }
+
+  async send(ctx: CompanyContext, userId: string, projectId: string, raw: unknown): Promise<Chat3dResultDto> {
+    const input = zodOrBadRequest(chat3dRequestSchema, raw, 'chat message');
+    // 1. fara cheie: nimic nu se consuma
+    if (!this.client.configured()) throw providerDown('NOT_CONFIGURED');
+    const project = await this.projects.requireProject(ctx, projectId);
+    // 2. ciorna, asa cum o vede serverul; calculul ei (o ciorna refuzata de motor → 400, fara consum)
+    const { draft, viewCosts } = this.projects.workingDraft(ctx, project, input.draft);
+    const roomId = input.roomId && draft.camere.some((r) => r.id === input.roomId) ? input.roomId : null;
+    const eng = await this.resolver.resolve(ctx.companyId, project.recipeSet as 'v1' | 'v2');
+    const today = bucharestToday();
+    const sceneOf = this.sceneOf(eng, today);
+    const scene = sceneOf(draft);
+    const model = await this.model();
+
+    // 3. consumul atomic
+    let reserved;
+    try {
+      reserved = await this.entitlements.consume(ctx.companyId, CHAT3D_FEATURE);
+    } catch (e) {
+      if (e instanceof ForbiddenException && (e.getResponse() as AnyRec)?.code === ERROR_CODES.PLAN_LIMIT_REACHED) {
+        await this.event({ companyId: ctx.companyId, userId, projectId, model, status: 'REFUSED_LIMIT' });
+      }
+      throw e;
+    }
+
+    const started = Date.now();
+    let servedModel = model;
+    let failedLogged = false;
+    let refunded = false;
+    const fail = async (reason: string, tokens?: { inputTokens: number; outputTokens: number }) => {
+      if (!failedLogged) {
+        failedLogged = true;
+        await this.event({ companyId: ctx.companyId, userId, projectId, model: servedModel, status: 'FAILED', ...tokens, durationMs: Date.now() - started }).catch(() => undefined);
+      }
+      if (!refunded) {
+        const refund = () => this.entitlements.refund(ctx.companyId, CHAT3D_FEATURE, reserved.periodStart);
+        await refund().catch(refund);
+        refunded = true;
+      }
+      return providerDown(reason);
+    };
+
+    // 4. apelul
+    let response: Chat3dResponse;
+    let tokens = { inputTokens: 0, outputTokens: 0 };
+    try {
+      const result = await this.client.call({
+        model,
+        system: chat3dSystemPrompt(),
+        text: chat3dUserText(chat3dProjectContext(draft, scene, eng, roomId), input.message),
+        images: [],
+        schema: chat3dJsonSchema(aiCabinetTypeIds()),
+      });
+      tokens = { inputTokens: result.inputTokens, outputTokens: result.outputTokens };
+      if (result.model) servedModel = result.model;
+      if (result.stopReason === 'refusal') throw await fail('REFUSED', tokens);
+      if (result.stopReason === 'max_tokens') throw await fail('TRUNCATED', tokens);
+      let parsed: unknown;
+      try {
+        parsed = result.json ? JSON.parse(result.json) : null;
+      } catch {
+        parsed = null;
+      }
+      const valid = chat3dResponseSchema.safeParse(parsed);
+      if (!valid.success) throw await fail('INVALID_RESPONSE', tokens);
+      response = valid.data;
+    } catch (e) {
+      if (e instanceof HttpException) throw e;
+      throw await fail(e instanceof QuotingAiProviderError && e.reason === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'UNAVAILABLE', tokens);
+    }
+
+    // 5. raspunsul AI e numarat; operatiile se aplica pe server, toate sau niciuna
+    const id = randomUUID();
+    await this.event({ id, companyId: ctx.companyId, userId, projectId, model: servedModel, status: 'SUCCEEDED', ...tokens, durationMs: Date.now() - started });
+    const materials = new Map(aiMaterialMenu(eng, Number.MAX_SAFE_INTEGER).map((m) => [m.id, m.group] as const));
+    const applied = applyChat3dOps(draft, response.operatii, { scene: sceneOf, materials, typeIds: new Set(aiCabinetTypeIds()), activeRoomId: roomId }, (d) => this.projects.validateDraft(d));
+    const usage = await this.usage(ctx);
+    const reply = maskFreeText(response.raspuns).trim();
+    if (!applied.ok) {
+      return { id, reply, status: 'REFUSED', ops: [], refusal: { index: applied.index, op: applied.op, reason: applied.reason, cabinetId: applied.cabinetId }, draft: null, usage };
+    }
+    if (!applied.changed) return { id, reply, status: 'NO_CHANGE', ops: [], refusal: null, draft: null, usage };
+    return { id, reply, status: 'APPLIED', ops: applied.applied, refusal: null, draft: draftForViewer(applied.draft, viewCosts), usage };
+  }
+}
