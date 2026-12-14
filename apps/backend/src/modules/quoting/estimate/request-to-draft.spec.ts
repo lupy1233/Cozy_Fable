@@ -44,6 +44,23 @@ describe('requestToDraft — bucataria din raspunsuri', () => {
     expect(requestToDraft([straight(3.6, { wallCabinets: 'NO_WALL_CABINETS' })], FIRM).flags).toContain('NO_WALL_CABINETS');
   });
 
+  // OR-8b (docs/19 OR-8a punctul 1): randul de sus nu mai pierde zona coltului pe ambele laturi
+  it('L / U cu suspendate → randul de sus ajunge in colt (se scade doar adancimea suspendatelor, o data pe colt)', () => {
+    const l = kitchen('k', { layout: 'L_SHAPE', dimensions: { runA: 2.4, runB: 1.8, ceilingHeight: 2.6 }, wallCabinets: 'WALL_CABINETS' });
+    const vl = volumeOf(requestToDraft([l], FIRM), 1, null);
+    // 2,4 + 1,8 − 0,32 = 3,88 m (± toleranta modulelor); inainte: ~2,4 m
+    expect(Math.abs(vl.linearM.upper - 3.88)).toBeLessThan(0.35);
+    const u = kitchen('k', { layout: 'U_SHAPE', dimensions: { runA: 2.4, runB: 2.4, runC: 1.8, ceilingHeight: 2.6 }, wallCabinets: 'WALL_CABINETS' });
+    const vu = volumeOf(requestToDraft([u], FIRM), 1, null);
+    // 2,4 + 2,4 + 1,8 − 2 × 0,32 = 5,96 m
+    expect(Math.abs(vu.linearM.upper - 5.96)).toBeLessThan(0.45);
+    // coloana frigiderului langa colt: randul de sus nu trece peste ea (marginea nu se reda)
+    const lf = kitchen('k', { layout: 'L_SHAPE', dimensions: { runA: 0.6, runB: 3.0, ceilingHeight: 2.6 }, wallCabinets: 'WALL_CABINETS', appliances: ['FRIDGE'], fridgeType: 'BUILT_IN' });
+    const vf = volumeOf(requestToDraft([lf], FIRM), 1, null);
+    expect(vf.linearM.tall).toBeGreaterThan(0);
+    expect(vf.linearM.upper + vf.linearM.tall).toBeLessThanOrEqual(0.6 + 3.0 + 0.3);
+  });
+
   it('L → un singur corp de colt; U → doua; coltul se scade o singura data din metri', () => {
     const l = kitchen('k', { layout: 'L_SHAPE', dimensions: { runA: 2.4, runB: 1.8, ceilingHeight: 2.6 }, wallCabinets: 'NO_WALL_CABINETS' });
     const u = kitchen('k', { layout: 'U_SHAPE', dimensions: { runA: 2.4, runB: 2.4, runC: 1.8, ceilingHeight: 2.6 } });

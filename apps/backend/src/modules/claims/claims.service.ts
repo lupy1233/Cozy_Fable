@@ -59,6 +59,8 @@ interface LockedRequest {
   project_size: ProjectSize | null;
   project_score: number | null;
   credit_cost: number | null;
+  // OR-8b (D-OR-20): zilele inghetate la publicare cand marimea vine din estimare; null = SLA_DAYS[marime], ca azi
+  sla_working_days: number | null;
 }
 
 
@@ -161,7 +163,7 @@ export class ClaimsService {
         // id e TEXT (String @id), nu uuid → fara cast ::uuid (altfel text = uuid fail).
         const locked = await tx.$queryRaw<LockedRequest[]>`
           SELECT id, status, deleted_at, published_at, lat, lng, project_size,
-                 size_score AS project_score, credit_cost
+                 size_score AS project_score, credit_cost, sla_working_days
           FROM requests WHERE id = ${dto.requestId} FOR UPDATE`;
         const req = locked[0];
         if (!req) {
@@ -236,9 +238,10 @@ export class ClaimsService {
 
         // 5. Creeaza slot + chat + rezerva credite + update status
         // SLA materializat la claim (4.11): zile lucratoare per marime (3/3/5).
+        // OR-8b: zilele inghetate pe cerere (estimarea) bat tabelul de azi
         const slaDeadlineAt = this.calendar.addWorkingDays(
           new Date(),
-          SLA_DAYS[req.project_size],
+          req.sla_working_days ?? SLA_DAYS[req.project_size],
         );
         const slot = await tx.claimSlot.create({
           data: {

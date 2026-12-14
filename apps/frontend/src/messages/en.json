@@ -1207,6 +1207,9 @@
       "title": "Title",
       "description": "Message for companies",
       "budgetRange": "Budget",
+      "priceRange": "Indicative range",
+      "priceRangeNote": "indicative, companies' offers may differ",
+      "priceRangePartial": "Without the rooms with paid design or with incomplete answers.",
       "desiredDeadline": "Desired deadline",
       "hasOwnProject": "I already have a project",
       "addressText": "Installation address",
@@ -1510,6 +1513,9 @@
     "title": "Available requests",
     "subtitle": "Requests eligible for your company. The exact address and the client’s details appear after you claim a request.",
     "availableCredits": "{n} credits",
+    "volumeLabel": "Estimated volume",
+    "volume": "{cabinets, plural, one {# cabinet} other {# cabinets}} · {metres} m · {fronts, plural, one {# front} other {# fronts}}",
+    "volumePartial": "partial estimate",
     "empty": "No requests available right now.",
     "distanceApprox": "≈{km} km",
     "distanceBand": {
@@ -3481,6 +3487,38 @@
         "client_draft_retention_days": {
           "label": "Keeping client drafts",
           "help": "After how many days without changes drafts of clients with an account are deleted, together with their files. Minimum 1."
+        },
+        "sizing_source": {
+          "label": "Source of the credit cost",
+          "help": "SCORE = today's score (default). ESTIMATE = S/M/L size and response deadline come from the estimated working hours (thresholds below), and credits from the estimated value of the request on the common catalog (one credit = credit_value_ron lei, as today); everything is frozen at publish. Can only be turned on with every threshold filled in. If the hours or the value cannot be computed for a request, that request stays on the score.",
+          "options": {
+            "SCORE": "Today's score",
+            "ESTIMATE": "Volume estimate"
+          }
+        },
+        "estimate_size_medium_min_hours": {
+          "label": "Size M from",
+          "help": "Estimated working hours (the same for any material) from which a request is M. Below it, the request is S."
+        },
+        "estimate_size_large_min_hours": {
+          "label": "Size L from",
+          "help": "Estimated hours from which a request is L. Must be above the M threshold."
+        },
+        "estimate_sla_days_small": {
+          "label": "Response deadline S",
+          "help": "Working days for the offer on an S request, when the source is the estimate."
+        },
+        "estimate_sla_days_medium": {
+          "label": "Response deadline M",
+          "help": "Working days for the offer on an M request, when the source is the estimate."
+        },
+        "estimate_sla_days_large": {
+          "label": "Response deadline L",
+          "help": "Working days for the offer on an L request, when the source is the estimate."
+        },
+        "client_price_range_enabled": {
+          "label": "Indicative price range for the client",
+          "help": "When on, the client sees a wide range on the published request, from the common catalog list prices and the platform default rules. It only appears if the common catalog has prices for the needed materials. Firms never see it."
         }
       },
       "units": {
@@ -3494,7 +3532,8 @@
         "credits": "credits",
         "firms": "firms",
         "locations": "locations",
-        "changes": "changes"
+        "changes": "changes",
+        "hours": "hours"
       },
       "on": "on",
       "off": "off",

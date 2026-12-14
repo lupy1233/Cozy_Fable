@@ -1325,7 +1325,7 @@ Scrisa la inceputul sprintului 14 (2026-12-14), dupa contractul `sprint-delivery
 
 ## Sprint OR-8 — estimarea marimii proiectului din raspunsuri si din motor
 
-Stare: **8a LIVRAT** (sprintul 15, 2026-12-14); **8b** = sprintul 16. Sectiunea a fost scrisa inainte de deciziile PO si actualizata la inceputul sprintului 15 cu D-OR-20, D-OR-21 si D-OR-33 (hotarate pe 2026-12-12).
+Stare: **8a LIVRAT** (sprintul 15, 2026-12-14); **8b LIVRAT** (sprintul 16, 2026-12-14; comutatoarele oprite; marimea din ore, creditele din valoare; pragurile implicite 10 / 20 ore, ajustate de PO pe productie). Sectiunea a fost scrisa inainte de deciziile PO si actualizata la inceputul sprintului 15 cu D-OR-20, D-OR-21 si D-OR-33 (hotarate pe 2026-12-12).
 
 **Deciziile PO (finale)**
 - **D-OR-20 — „Da, inlocuieste punctajul”:** creditele preluarii, marimea S/M/L si termenul de raspuns vor veni din estimare. Trecerea se face in **sprintul 16 (8b)**, dintr-un comutator in Admin (oprit implicit, ca sa se poata reveni), cu creditele inghetate la publicare. In 8a scorul de azi ramane neschimbat.
@@ -1426,12 +1426,39 @@ Stare: **8a LIVRAT** (sprintul 15, 2026-12-14); **8b** = sprintul 16. Sectiunea 
 - [x] raportul din Admin pe ultimele 200 de cereri publicate (testat pe cereri de proba)
 - [x] RO + EN; `glossary.test.ts` trece
 
-**Checklist de acceptare — 8b**
-- [ ] publicarea nu devine mai lenta; un esec lasa `FAILED` si nu blocheaza publicarea
-- [ ] cu comutatorul oprit totul e identic cu azi; pornit, creditele / S/M/L / termenul vin din estimare, inghetate la publicare
-- [ ] intervalul clientului apare corect sau deloc; „Cereri disponibile” arata doar volumul, fara lei
+**Livrat in 8b (sprintul 16, 2026-12-14)** — totul oprit implicit; cu comutatoarele oprite, banii si ecranele sunt ca azi.
+- **Volumul stocat** (livrabilul 3): dupa fiecare publicare si editare, dupa commit, o lucrare in coada `request-size-estimate` (BullMQ, 6 incercari, cheia de piscina `platform:volume`) scrie randul din `request_size_estimates` pentru versiunea cererii; sare peste cererile sterse, nepublicate sau editate intre timp. Un esec nu blocheaza publicarea. Versiunea maparii `or8b-1` (randul de sus la L / U ajunge in colt, docs/19 OR-8a punctul 1).
+- **Comutatorul D-OR-20** (`sizing_source`, Admin → Setari → Preluari si credite): `SCORE` implicit. Raspunsul PO din 2026-12-14 (dupa STOP-ul de praguri): **marimea din timpul de lucru, creditele din valoare**, decuplate („un dressing din MDF de ~35.000 lei costa ~35 de credite, dar e un proiect mediu ca durata”). Pragurile (orele de la care e M si L, zilele S / M / L) sunt setari separate, livrate cu valori implicite **M de la 10 ore, L de la 20 ore, zile 3 / 3 / 5** (derivate din cererile demo, tabelul in raportul sprintului; PO le ajusteaza pe productie din raportul din Admin); Admin refuza `ESTIMATE` pana sunt toate completate. Cu `ESTIMATE`:
+  - la publicare / editare, inainte de tranzactie, prin piscina (cheia `platform:publish`, cel mult 5 s pentru tot, fara scriere), in paralel: volumul (orele de lucru de referinta) si valoarea;
+  - **marimea** = ore ≥ L → L, ore ≥ M → M, altfel S; zilele = cele din Admin pentru marime. Orele = orele de atelier ale motorului pe tip de corp plus adaosurile (usi, sertare, polite…), pe catalogul de referinta — aceleasi pentru PAL sau MDF. Motorul nu are ore de montaj la client pentru corpuri (montajul e in lei); **decizia PO din 2026-12-14: „a, mergi pe orele de atelier”** — marimea iese din orele de atelier de referinta (docs/19 OR-8b punctul 7);
+  - **creditele** = `ceil(valoare / credit_value_ron)` (1.000 lei azi), intre `claim_cost_min` si `claim_cost_max`. Valoarea = aceeasi baza ca intervalul clientului (preturile de lista ale catalogului comun + regulile unei firme noi, cu TVA), media dintre frontul cel mai ieftin si cel mai scump din categoria ceruta, fara largire si fara rotunjirea intervalului; nu depinde de comutatorul intervalului;
+  - se ingheata in cerere: `project_size`, `credit_cost`, `sizing_source = ESTIMATE`, `sla_working_days`; preluarea copiaza mai departe `credit_cost` in `claim_cost_credits_snapshot` (neschimbat) si termenul din `sla_working_days`;
+  - totul sau nimic: volum care nu e OK cu ore > 0, valoarea lipsa (catalogul comun fara preturi, camere lasate deoparte, produse fara pret), depasirea timpului sau o eroare → punctajul de azi intreg pentru cererea aceea (`sizing_source = SCORE`), niciodata o rescriere ulterioara a creditelor;
+  - Regulile pentru firme (`GET /legal/firm-rules`) arata zilele din Admin cand comutatorul e pornit si pragurile sunt complete.
+- **Intervalul clientului** (D-OR-21, `client_price_range_enabled`, oprit implicit): `GET /requests/:id/price-range` (doar clientul cererii, dupa publicare, 30 / min). Catalogul = articolele active din catalogul comun cu pret de lista > 0 (cel mai ieftin pe rol), retetele platformei, regulile unei firme noi (`NEW_FIRM_DEFAULTS`) cu manopera procentuala B, adaos 30 % si TVA 21 % (valorile propuse la onboarding). Fara pret pentru PAL, PFL, cant sau feronerie → nimic. Trei variante (implicitul, frontul cel mai ieftin, cel mai scump) prin piscina (`platform:client-range`), largite cu 15 % plus increderea, rotunjite la 1.000 lei, cu TVA. Pe pagina cererii clientului, celula „Interval orientativ”, langa „Buget”, cu „orientativ, ofertele firmelor pot diferi” (si o nota cand lipsesc camere). Nu ajunge la nicio firma.
+- **„Cereri disponibile”**: cardul si detaliul arata „Volum estimat” (corpuri · metri liniari · fronturi, „estimare parțială” la PARTIAL), fara lei; detaliul arata termenul din zilele inghetate.
+- **Abateri:** publicarea asteapta estimarea doar cu comutatorul pornit (cel mult 5 s); tabelul „Preluari” si „Estimare initiala” din spatiul de lucru raman pentru un sprint urmator; intervalul live in formular (ideea PO din 2026-12-14) ramane urmare (docs/19 „Probleme cunoscute dupa OR-8b”).
 
-**DECIZIE NECESARA:** niciuna de produs. Raman la PO + avocat termenii pentru firme (8b). Alese prudent in 8a (de confirmat de PO): latimile la 900 mm, coltul de 900 mm, inaltimea coloanelor din tavan, largirea intervalului dupa incredere, memorarea intervalului in proces.
+**Propunere de text pentru termenii firmelor — DE VERIFICAT CU AVOCATUL** (textele publicate si `LEGAL_TERMS_VERSION` NU s-au schimbat; se aplica doar dupa avocat si dupa pornirea comutatorului)
+- Termenii pentru firme, sectiunea 5 (`Legal.firmTerms.sections.claims.b`), primul punct:
+  - RO: „mărimea proiectului și termenul de răspuns se stabilesc la publicarea cererii (și la fiecare modificare a ei) din timpul de lucru estimat — ore de lucru de referință, la fel pentru orice material — iar costul în credite al unei preluări, din valoarea estimată a cererii, de regulă un credit pentru fiecare 1.000 de lei; ambele estimări se fac automat de platformă din răspunsurile Clientului și din prețurile de listă ale catalogului comun, sunt orientative și nu descriu lucrarea sau prețul final. Costul este afișat înainte de preluare și rămâne cel din momentul preluării;”
+  - EN: “the project size and the response deadline are set when the request is published (and whenever it is edited) from the estimated working time — reference working hours, the same for any material — and the credit cost of a claim from the estimated value of the request, as a rule one credit for every 1,000 lei; both estimates are made automatically by the platform from the Client’s answers and the common catalog list prices, are indicative and do not describe the final work or price. The cost is shown before you claim and stays the one from the moment of the claim;”
+- Regulile pentru firme, sectiunea 3 (`Legal.firmRules.sections.credits.b`), dupa prima propozitie:
+  - RO: „Costul se calculează din valoarea estimată a cererii (de regulă un credit pentru fiecare 1.000 de lei), în limitele minime și maxime în vigoare la publicare; valoarea nu este o ofertă și nu vă obligă. Pe cerere vedeți înainte de preluare costul și volumul estimat (corpuri, metri liniari, fronturi).”
+  - EN: “The cost is calculated from the request’s estimated value (as a rule one credit for every 1,000 lei), within the minimum and maximum limits in force at publication; the value is not an offer and does not bind you. Before you claim, the request shows the cost and the estimated volume (cabinets, linear metres, fronts).”
+- Regulile pentru firme, sectiunea 5 (`Legal.firmRules.sections.sla.b`), dupa prima propozitie:
+  - RO: „Mărimea proiectului (S, M sau L) se stabilește la publicarea cererii din timpul de lucru estimat, nu din valoare; termenul unei preluări este cel afișat pe cerere în momentul preluării.”
+  - EN: “The project size (S, M or L) is set when the request is published from the estimated working time, not from the value; the deadline of a claim is the one shown on the request at the moment of the claim.”
+- Fraza noua (oriunde se descrie ce vede clientul), de confirmat cu avocatul ca nu creeaza o obligatie de pret pentru firme:
+  - RO: „Clientul poate vedea un interval orientativ de preț calculat de platformă din prețurile de listă ale catalogului comun; intervalul nu provine de la nicio firmă și nu obligă firmele.”
+  - EN: “The Client may see an indicative price range calculated by the platform from the common catalog list prices; the range does not come from any firm and does not bind firms.”
+
+**Checklist de acceptare — 8b**
+- [x] publicarea nu devine mai lenta (comutatorul oprit: neatinsa; pornit: cel mult 5 s, abatere in docs/19 OR-8b punctul 2); un esec lasa `FAILED` si nu blocheaza publicarea
+- [x] cu comutatorul oprit totul e identic cu azi; pornit, creditele (din valoare) / S/M/L si termenul (din ore) vin din estimare, inghetate la publicare
+- [x] intervalul clientului apare corect sau deloc; „Cereri disponibile” arata doar volumul, fara lei
+
+**DECIZIE NECESARA:** niciuna de produs. Raman la PO + avocat termenii pentru firme (8b); marimea din orele de atelier de referinta = decizia PO din 2026-12-14 („a, mergi pe orele de atelier”). Alese prudent in 8a (de confirmat de PO): latimile la 900 mm, coltul de 900 mm, inaltimea coloanelor din tavan, largirea intervalului dupa incredere, memorarea intervalului in proces.
 
 ---
 

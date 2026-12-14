@@ -47,6 +47,7 @@ import { cn } from '@/lib/utils';
 import { AccessBlocked, isAccessBlocked, isSubscriptionInactive } from '../_components/access-blocked';
 import { SubscriptionStatusNotice } from '../_components/subscription-status-notice';
 import { FirmBudgetValue } from '../firm-budget';
+import { EstimateVolumeText, hasEstimateVolume } from '../_components/estimate-volume';
 import { RequestTag } from '../_components/request-tag';
 import { SlotBars } from '../_components/slot-bars';
 import { WorksheetButton } from '../_components/worksheet-button';
@@ -157,6 +158,12 @@ export default function MarketplaceDetailPage() {
               )}
             >
               {r.size && <Fact label={t('size')}>{tr(`sizeValue.${r.size}`)}</Fact>}
+              {/* OR-8b: volumul estimat, fara lei */}
+              {hasEstimateVolume(r.volume) && (
+                <Fact label={t('volumeLabel')}>
+                  <EstimateVolumeText volume={r.volume} />
+                </Fact>
+              )}
               {/* b11: suma in lei; 'declarat de client' doar cand a ales-o clientul; estimarea = reper */}
               <Fact label={budgetFormat.firmLabel(r)}>
                 <FirmBudgetValue budget={r} estimateMinRon={r.budgetEstimateMinRon} />

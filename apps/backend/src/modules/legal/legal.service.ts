@@ -4,6 +4,8 @@ import {
   LEGAL_PRIVACY_VERSION,
   LEGAL_TERMS_VERSION,
   resolveClaimCostRules,
+  resolveEstimateSizingRules,
+  estimateSizingReady,
   type FirmRulesDto,
   type LegalOperatorDto,
 } from '@marketplace/shared';
@@ -22,6 +24,13 @@ import {
   SETTING_LEGAL_IDENTITY_PUBLISHED,
   SETTING_LEGAL_PRIVACY_EMAIL,
 } from './legal.constants';
+
+/** OR-8b: zilele pe marime cand marimea vine din estimare; null = tabelul de azi (SLA_DAYS) */
+export function estimateWorkingDays(raw: Map<string, string>): { SMALL: number; MEDIUM: number; LARGE: number } | null {
+  const r = resolveEstimateSizingRules(Object.fromEntries(raw));
+  if (r.source !== 'ESTIMATE' || !estimateSizingReady(r)) return null;
+  return { SMALL: r.slaDays.SMALL!, MEDIUM: r.slaDays.MEDIUM!, LARGE: r.slaDays.LARGE! };
+}
 
 @Injectable()
 export class LegalService {
@@ -109,7 +118,8 @@ export class LegalService {
         claimCost: { min: cost.min, max: cost.max, creditValueRon: cost.creditValueRon },
       },
       sla: {
-        workingDays: { ...SLA_DAYS },
+        // OR-8b: cu comutatorul pornit si pragurile complete, zilele din Admin (aceleasi cu cele inghetate la publicare)
+        workingDays: estimateWorkingDays(raw) ?? { ...SLA_DAYS },
         graceHours: SLA_GRACE_MS / 3_600_000,
         clarificationExtensionWorkingDays: CLARIFICATION_SLA_EXTENSION_WORKING_DAYS,
       },

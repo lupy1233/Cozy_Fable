@@ -1,4 +1,8 @@
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { HttpException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { QUEUE_REQUEST_SIZE_ESTIMATE } from '../../infra/queues/queues.module';
+import { enqueueMissingVolumes } from '../quoting/estimate/request-size-estimate.queue';
 import {
   ERROR_CODES,
   MARKETPLACE_DISTANCE_DISPLAY_MODES,
@@ -10,7 +14,10 @@ import {
   type RequestNoLongerClaimableDetails,
   type RequestStudioSceneData,
   sortByRoomOrder,
+  type EstimateStatus,
+  type EstimateVolumeSummaryDto,
 } from '@marketplace/shared';
+import { ESTIMATE_MAPPING_VERSION } from '../quoting/estimate/request-to-draft';
 import { Prisma, type RequestStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { BusinessCalendarService } from '../../infra/calendar/business-calendar.service';
@@ -71,6 +78,19 @@ interface MarketRow {
   distance_km: number;
   active_claims: bigint;
   already_claimed: boolean;
+  // OR-8b: zilele inghetate (estimarea); null = SLA_DAYS[marime]
+  sla_working_days: number | null;
+  // OR-8b (D-OR-21): volumul versiunii curente, fara lei; null = necalculat inca
+  vol_status: EstimateStatus | null;
+  vol_cabinets: number | null;
+  vol_linear_m: number | null;
+  vol_fronts: number | null;
+}
+
+/** OR-8b (D-OR-21): volumul fara lei pentru firme (corpuri, metri, fronturi); null = necalculat */
+export function volumeSummaryOf(r: Pick<MarketRow, 'vol_status' | 'vol_cabinets' | 'vol_linear_m' | 'vol_fronts'>): EstimateVolumeSummaryDto | null {
+  if (r.vol_status === null || r.vol_cabinets === null) return null;
+  return { status: r.vol_status, cabinets: r.vol_cabinets, linearM: Math.round(Number(r.vol_linear_m ?? 0) * 10) / 10, fronts: r.vol_fronts ?? 0 };
 }
 
 @Injectable()
@@ -81,6 +101,8 @@ export class MarketplaceService {
     private readonly uploads: UploadsService,
     private readonly calendar: BusinessCalendarService,
     private readonly budgetEstimator: MarketplaceBudgetEstimator,
+    // OR-8b: volumul lipsa (cereri publicate inainte de OR-8b, lucrari esuate) se pune in coada la citire; lipsa = nimic
+    @Optional() @InjectQueue(QUEUE_REQUEST_SIZE_ESTIMATE) private readonly sizeEstimateQueue?: Queue,
   ) {}
 
   // Setarile care decid eligibilitatea — citite in paralel, fara cache (in oglinda cu claim-ul).
@@ -171,6 +193,7 @@ export class MarketplaceService {
     const { maxClaims, claimable, distanceDisplay } = await this.readMarketSettings();
     const minBudgetRon = filter.minBudgetRon && filter.minBudgetRon > 0 ? filter.minBudgetRon : null;
     const rows = await this.queryRows(companyId, gatingMinutes, maxClaims, claimable, null, minBudgetRon);
+    void enqueueMissingVolumes(this.sizeEstimateQueue, rows.filter((r) => r.vol_status === null).map((r) => r.id));
     return rows.map((r) => this.toItem(r, maxClaims, distanceDisplay));
   }
 
@@ -190,10 +213,11 @@ export class MarketplaceService {
         message: 'Request not visible to your company',
       });
     }
+    if (row.vol_status === null) void enqueueMissingVolumes(this.sizeEstimateQueue, [row.id]);
     // a5: termenul estimat (aceeasi functie de zile lucratoare ca ClaimsService.create) si
     // regula "o preluare fara oferta de persoana" pentru cel care se uita (4.9)
     const estimatedSlaDeadlineAt = row.project_size
-      ? this.calendar.addWorkingDays(new Date(), SLA_DAYS[row.project_size]).toISOString()
+      ? this.calendar.addWorkingDays(new Date(), row.sla_working_days ?? SLA_DAYS[row.project_size]).toISOString()
       : null;
     const viewerBusy = viewerUserId
       ? await this.prisma.claimSlot.findFirst({
@@ -289,6 +313,8 @@ export class MarketplaceService {
       county: r.county,
       size: r.project_size,
       creditCost: r.credit_cost,
+      // OR-8b (D-OR-21): volumul fara lei, inainte de preluare
+      volume: volumeSummaryOf(r),
       includesPaidDesign: r.includes_paid_design,
       hasOwnProject: r.has_own_project,
       // E-client-9: din punctul aproximat (grila ~2 km); km intregi sau doar banda
@@ -319,7 +345,8 @@ export class MarketplaceService {
       SELECT r.id, r.title, r.description, r.budget_range, r.budget_estimate_ron, r.budget_declared,
              r.city, r.county,
              r.project_size, r.credit_cost, r.includes_paid_design, r.has_own_project,
-             r.desired_deadline_bucket, r.published_at, d.distance_km,
+             r.desired_deadline_bucket, r.published_at, d.distance_km, r.sla_working_days,
+             vol.vol_status, vol.vol_cabinets, vol.vol_linear_m, vol.vol_fronts,
              (SELECT count(*) FROM claim_slots cs
                 WHERE cs.request_id = r.id AND cs.status::text IN ${OCCUPYING_SQL}) AS active_claims,
              EXISTS (SELECT 1 FROM claim_slots cs2
@@ -341,6 +368,14 @@ export class MarketplaceService {
         ) per_loc
         WHERE per_loc.dist <= per_loc.radius
       ) d
+      LEFT JOIN LATERAL (
+        SELECT e.status::text AS vol_status, e.cabinets AS vol_cabinets,
+               (e.linear_lower_m + e.linear_upper_m + e.linear_tall_m)::float8 AS vol_linear_m, e.fronts AS vol_fronts
+        FROM request_size_estimates e
+        WHERE e.request_id = r.id AND e.mapping_version = ${ESTIMATE_MAPPING_VERSION}
+          AND e.request_version = COALESCE((SELECT max(v.version) FROM request_versions v WHERE v.request_id = r.id), 0)
+        LIMIT 1
+      ) vol ON true
       WHERE r.status::text IN ${claimableSql}
         AND r.deleted_at IS NULL
         AND r.lat IS NOT NULL AND r.lng IS NOT NULL

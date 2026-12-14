@@ -177,6 +177,26 @@ export class RequestEstimateService {
 
   /* ------------------------------------------------------------------ volumul ------------------------------------------------------------------ */
 
+  /** Volumul calculat (nescris): propunerea pe implicitele unei firme noi + orele pe catalogul de referinta, prin piscina.
+   *  Respingerea motorului → volumul fara ore; 503 / timp depasit / erori de program ies mai departe. OR-8b: si la publicare. */
+  async computeVolume(rooms: readonly EstimateRoomInput[], requestVersion: number | null, poolKey: string, label = 'publicare', opts: { timeoutMs?: number } = {}): Promise<{ volume: EstimateVolumeDto; hours: number | null }> {
+    const proposal = requestToDraft(rooms, referenceFirmDefaults());
+    let hours: number | null = null;
+    if (proposal.plans.length) {
+      try {
+        const t = await this.engine.price(proposalDraft(proposal), referenceEngine(), REFERENCE_TODAY, poolKey, opts);
+        hours = round2(Number(t.ore) || 0);
+      } catch (e) {
+        // doar respingerea propunerii de catre motor (eroare de intrare, determinista): volumul ramane, fara ore;
+        // piscina ocupata / timp depasit (503) si orice alta eroare ies mai departe, fara sa se scrie nimic
+        if (!isEngineInputError(e)) throw e;
+        this.logger.warn(`OR-8a: motorul a respins propunerea de referinta (${label}, v${requestVersion ?? 0}): ${pricingCode(e)}`);
+        hours = null;
+      }
+    }
+    return { volume: volumeOf(proposal, requestVersion, hours), hours };
+  }
+
   /** Volumul unei versiuni a cererii: din tabel sau calculat si scris (o data). 503 cand piscina e ocupata (nu se scrie).
    *  persist = false: camerele s-ar putea sa nu fie ale versiunii date (editare in timpul citirii) → calculat, nescris. */
   async volumeFor(requestId: string, requestVersion: number | null, rooms: readonly EstimateRoomInput[], poolKey: string, persist = true): Promise<EstimateVolumeDto> {
@@ -184,22 +204,7 @@ export class RequestEstimateService {
     const where = { requestId_requestVersion_mappingVersion: { requestId, requestVersion: version, mappingVersion: ESTIMATE_MAPPING_VERSION } };
     const row = await this.prisma.requestSizeEstimate.findUnique({ where });
     if (row) return volumeFromRow(row);
-
-    const proposal = requestToDraft(rooms, referenceFirmDefaults());
-    let hours: number | null = null;
-    if (proposal.plans.length) {
-      try {
-        const t = await this.engine.price(proposalDraft(proposal), referenceEngine(), REFERENCE_TODAY, poolKey);
-        hours = round2(Number(t.ore) || 0);
-      } catch (e) {
-        // doar respingerea propunerii de catre motor (eroare de intrare, determinista): volumul ramane, fara ore;
-        // piscina ocupata / timp depasit (503) si orice alta eroare ies mai departe, fara sa se scrie nimic
-        if (!isEngineInputError(e)) throw e;
-        this.logger.warn(`OR-8a: motorul a respins propunerea de referinta (cererea ${requestId}, v${version}): ${pricingCode(e)}`);
-        hours = null;
-      }
-    }
-    const v = volumeOf(proposal, requestVersion, hours);
+    const { volume: v, hours } = await this.computeVolume(rooms, requestVersion, poolKey, requestId);
     if (!persist) return v;
     const data = {
       requestId,

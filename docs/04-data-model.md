@@ -322,3 +322,23 @@ Migrarea `20261210120000_ofertare_or3_data` (rollback in antetul fisierului). Fo
 | Tabel | Coloane | Note |
 |---|---|---|
 | request_size_estimates | id, request_id, request_version (0 = cerere fara rand in `request_versions`), mapping_version, engine_version, reference_version, cabinets, linear_lower_m / linear_upper_m / linear_tall_m NUMERIC(8,3), fronts, reference_hours NUMERIC(8,2) NULL, coverage (jsonb), flags TEXT[], status (`RequestSizeEstimateStatus`), computed_at TIMESTAMPTZ | docs/20 §OR-8: volumul propus din raspunsuri si din `config3d` pentru o versiune a cererii; unic `(request_id, request_version, mapping_version)` (aceeasi versiune → acelasi rand, scris o data), index `(request_id)`; FK spre `requests` ON DELETE CASCADE. Fara lei si fara date personale: `coverage` = id-ul camerei, tipul, metoda / motivul excluderii, numarul de corpuri si semnele (coduri). In 8a se umple la citire (estimarea firmei, raportul din Admin); din 8b dupa publicare si editare. Scorul (`size_score`, `project_size`, `credit_cost`) ramane neschimbat (D-OR-20 → 8b). |
+
+## Actualizari 2026-12-14 (Ofertare Rapida v3, Sprint OR-8b — creditele din estimare + intervalul clientului)
+
+Migrarea `20261214180000_or8b_estimate_sizing` (expand, fara backfill; rollback in comentariile migratiei: `ALTER TABLE requests DROP COLUMN sla_working_days, DROP COLUMN sizing_source; DROP TYPE "RequestSizingSource"; DELETE FROM system_settings WHERE key IN (…)`).
+
+**Enum nou:** `RequestSizingSource` (SCORE, ESTIMATE).
+
+| Tabel | Coloane noi | Note |
+|---|---|---|
+| requests | sizing_source `RequestSizingSource` NOT NULL DEFAULT 'SCORE'; sla_working_days INTEGER NULL (CHECK 1..30) | D-OR-20: de unde au venit `project_size` si `credit_cost` la ultima publicare / editare. `SCORE` = punctajul de azi (si cand estimarea n-a iesit); `ESTIMATE` = pragurile din Admin aplicate pe orele de referinta. `sla_working_days` = zilele de raspuns inghetate la publicare (doar la `ESTIMATE`); NULL = `SLA_DAYS[project_size]`, ca azi. Preluarea si „Cereri disponibile” citesc `sla_working_days ?? SLA_DAYS`. `size_score` ramane scorul de azi. |
+
+**Chei noi `system_settings`** (§5.4; `INSERT … ON CONFLICT DO NOTHING`, aceleasi in `seed.ts`; validate la `PUT /admin/settings/:key`):
+- `sizing_source` = `SCORE` (`SCORE` | `ESTIMATE`; `ESTIMATE` se accepta doar cu toate pragurile de mai jos completate si coerente, altfel 400 `VALIDATION_ERROR` cu motivul `ESTIMATE_THRESHOLDS_INCOMPLETE`);
+- `estimate_size_medium_min_hours` = `10`, `estimate_size_large_min_hours` = `20` (ore de lucru de referinta, zecimal > 0, cel mult 10.000; L > M; marimea S / M / L);
+- `estimate_sla_days_small` / `_medium` / `_large` = `3` / `3` / `5` (zile lucratoare 1–30);
+- creditele nu au cheie noua: cu `ESTIMATE`, costul = `ceil(valoarea estimata cu TVA / credit_value_ron)`, limitat de `claim_cost_min` / `claim_cost_max` (raspunsul PO din 2026-12-14: credite din valoare, marimea din timp);
+- `client_price_range_enabled` = `false` (D-OR-21: intervalul orientativ in lei pentru client).
+Pragurile se livreaza cu valori implicite derivate din cererile demo; PO le ajusteaza pe productie din raportul Admin → Marime proiect, apoi porneste comutatorul. Oprit (`SCORE`) = exact costul, marimea si zilele de azi.
+
+`request_size_estimates` (OR-8a): din 8b randul se scrie dupa fiecare publicare / editare, de coada `request-size-estimate` (BullMQ, 6 incercari), in afara tranzactiei; versiunea maparii devine `or8b-1` (randul de sus la L / U include coltul), deci volumele din 8a se recalculeaza la prima citire.

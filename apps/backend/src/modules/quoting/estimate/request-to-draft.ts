@@ -30,7 +30,7 @@ import { ROOM_WIDTHS, WIDTH_MODULE_MAX_MM, type WidthTarget } from './estimate-w
    dau mereu aceleasi corpuri. Iesirea are forma importului OR-5a (ImportCabinetSpec), ca estimarea, importul (D-OR-33) si
    raportul din Admin sa materializeze corpurile la fel (materializeCabinet) si sa le calculeze prin piscina.
    Orice schimbare a regulilor de aici = ESTIMATE_MAPPING_VERSION nou (volumul stocat se recalculeaza pe versiunea noua). */
-export const ESTIMATE_MAPPING_VERSION = 'or8a-1';
+export const ESTIMATE_MAPPING_VERSION = 'or8b-1';
 
 type AnyRec = Record<string, unknown>;
 
@@ -149,6 +149,8 @@ const CORNER_MM = 900;
 const MIN_SHARED_ARM_MM = 600;
 /** adancimea corpurilor de jos ale bucatariei (cea a corpului de colt din catalogul tipurilor) */
 const KITCHEN_DEPTH_MM = 560;
+/** adancimea corpurilor suspendate (buc_suspendat din catalogul tipurilor): la colt, randul de sus se suprapune doar cu atat */
+const WALL_DEPTH_MM = 320;
 const SINK_MM = 800;
 const APPLIANCE_MM = 600;
 const DEFAULT_CEILING_MM = 2600;
@@ -188,6 +190,8 @@ export function kitchenFromAnswers(answers: AnyRec, m: Measures): { kitchen: Kit
   const free = new Map<string, { start: number; end: number }>(walls.map((w) => [w.id, { start: 0, end: w.lengthMm }]));
   let seq = 0;
   const uid = (wall: string) => `${wall}${++seq}`;
+  // marginile lasate de colturi pe randul de jos si unde ajunge randul de sus (redate dupa coloane)
+  const cornerEdges: { wall: string; side: 'start' | 'end'; lowerEdge: number; upperEdge: number }[] = [];
 
   // colturile: la L intre A si B, la U si intre B si C; coltul ocupa 900 mm pe peretele lui si bratul pe cel vecin
   for (let i = 0; i < corners; i++) {
@@ -200,6 +204,9 @@ export function kitchenFromAnswers(answers: AnyRec, m: Measures): { kitchen: Kit
       units.push({ id: uid(a.id), wall: a.id, level: 'BASE', kind: 'CORNER', offsetMm: Math.max(0, a.lengthMm - width), widthMm: width, corner: { otherWall: b.id, armMm: arm } });
       free.get(a.id)!.end -= width;
       free.get(b.id)!.start += arm;
+      // sus: A merge pana in colt; B incepe dupa adancimea suspendatelor de pe A
+      cornerEdges.push({ wall: a.id, side: 'end', lowerEdge: free.get(a.id)!.end, upperEdge: a.lengthMm });
+      cornerEdges.push({ wall: b.id, side: 'start', lowerEdge: free.get(b.id)!.start, upperEdge: Math.min(free.get(b.id)!.start, WALL_DEPTH_MM) });
     } else {
       // al doilea colt (U): pe inceputul lui C, bratul la capatul lui B
       const c = b;
@@ -209,10 +216,17 @@ export function kitchenFromAnswers(answers: AnyRec, m: Measures): { kitchen: Kit
       units.push({ id: uid(c.id), wall: c.id, level: 'BASE', kind: 'CORNER', offsetMm: 0, widthMm: w2, corner: { otherWall: prev.id, armMm: arm2 } });
       free.get(c.id)!.start += w2;
       free.get(prev.id)!.end -= arm2;
+      // sus: C incepe din colt; B se opreste la adancimea suspendatelor de pe C
+      cornerEdges.push({ wall: c.id, side: 'start', lowerEdge: free.get(c.id)!.start, upperEdge: 0 });
+      cornerEdges.push({ wall: prev.id, side: 'end', lowerEdge: free.get(prev.id)!.end, upperEdge: Math.max(free.get(prev.id)!.end, prev.lengthMm - WALL_DEPTH_MM) });
     }
   }
   // U redus la un colt: inceputul lui C e sub bratul de pe B (adancimea corpurilor) → liber, ca suprapunerea sa nu se numere
-  if (uDowngraded) free.get(walls[2].id)!.start += Math.min(KITCHEN_DEPTH_MM, walls[2].lengthMm);
+  if (uDowngraded) {
+    const c = free.get(walls[2].id)!;
+    c.start += Math.min(KITCHEN_DEPTH_MM, walls[2].lengthMm);
+    cornerEdges.push({ wall: walls[2].id, side: 'start', lowerEdge: c.start, upperEdge: Math.min(c.start, WALL_DEPTH_MM) });
+  }
   if (corners > 0) flags.push('CORNER_DEDUCTED');
 
   // pune un corp de latimea data pe primul perete cu loc (de la stanga); false = nu incape
@@ -236,8 +250,15 @@ export function kitchenFromAnswers(answers: AnyRec, m: Measures): { kitchen: Kit
       else flags.push('APPLIANCE_SKIPPED');
     } else flags.push('APPLIANCE_SKIPPED');
   }
-  // spatiul liber de sus = cel de jos dupa colturi si coloane (fara corpurile de jos puse mai jos)
+  // spatiul liber de sus = cel de jos dupa colturi si coloane (fara corpurile de jos puse mai jos), cu zona colturilor
+  // redata (OR-8b, docs/19 OR-8a punctul 1): sus, coltul ocupa doar adancimea suspendatelor pe una dintre laturi.
+  // O margine se reda doar daca e tot cea lasata de colt (nu de o coloana pusa langa el).
   const upperFree = new Map([...free.entries()].map(([k, v]) => [k, { ...v }]));
+  for (const e of cornerEdges) {
+    const f = upperFree.get(e.wall)!;
+    if (e.side === 'start' && f.start === e.lowerEdge) f.start = e.upperEdge;
+    if (e.side === 'end' && f.end === e.lowerEdge) f.end = e.upperEdge;
+  }
 
   // corpurile fixe de jos: chiuveta (mereu), cuptorul, masina de vase
   if (!place('BASE', 'SINK', SINK_MM, { doors: 2 })) flags.push('APPLIANCE_SKIPPED');

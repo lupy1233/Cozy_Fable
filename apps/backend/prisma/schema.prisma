@@ -679,6 +679,10 @@ model Request {
   sizeScore          Int?          @map("size_score")
   projectSize        ProjectSize?  @map("project_size")
   creditCost         Int?          @map("credit_cost")
+  // OR-8b (D-OR-20): de unde vin marimea, creditele si zilele inghetate la publicare / editare; SCORE = punctajul de azi
+  sizingSource       RequestSizingSource @default(SCORE) @map("sizing_source")
+  // OR-8b: zilele lucratoare de raspuns inghetate (doar ESTIMATE); null = SLA_DAYS[project_size], ca azi
+  slaWorkingDays     Int?          @map("sla_working_days")
   preClaimEditsUsed  Int           @default(0) @map("pre_claim_edits_used")
   postClaimEditsUsed Int           @default(0) @map("post_claim_edits_used")
   lastEditAt         DateTime?     @map("last_edit_at") @db.Timestamptz()
@@ -899,6 +903,12 @@ model RequestVersion {
   @@unique([requestId, version])
   @@index([requestId])
   @@map("request_versions")
+}
+
+// OR-8b (D-OR-20): de unde vin marimea, creditele si zilele de raspuns ale unei cereri
+enum RequestSizingSource {
+  SCORE
+  ESTIMATE
 }
 
 // OR-8a (docs/20 §OR-8): volumul estimat al unei cereri — propunerea determinista de corpuri din raspunsuri si config3d.

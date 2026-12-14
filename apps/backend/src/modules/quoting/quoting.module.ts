@@ -30,6 +30,10 @@ import { QuotingEngineService } from './engine/quoting-engine.service';
 import { AdminEstimateReportController } from './estimate/admin-estimate-report.controller';
 import { QuotingEstimateController } from './estimate/quoting-estimate.controller';
 import { RequestEstimateService } from './estimate/request-estimate.service';
+import { EstimateSizingService } from './estimate/estimate-sizing.service';
+import { RequestSizeEstimateProcessor } from './estimate/request-size-estimate.processor';
+import { ClientPriceRangeService } from './estimate/client-price-range.service';
+import { activeOnlyProviders } from '../../config/deployment-mode';
 
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
@@ -49,6 +53,10 @@ import { RequestEstimateService } from './estimate/request-estimate.service';
     QuotingSendService,
     // OR-8a: estimarea marimii proiectului (volumul, intervalul firmei, raportul din Admin)
     RequestEstimateService,
+    // OR-8b: comutatorul D-OR-20 (marimea / creditele / zilele din estimare), volumul dupa publicare, intervalul clientului (D-OR-21)
+    EstimateSizingService,
+    ClientPriceRangeService,
+    ...activeOnlyProviders(RequestSizeEstimateProcessor),
     // OR-5: clientul Claude (testele il inlocuiesc cu unul fals, cu raspunsuri inregistrate)
     { provide: QUOTING_AI_CLIENT, useClass: AnthropicQuotingAiClient },
     CompanyApprovedGuard,
@@ -56,6 +64,6 @@ import { RequestEstimateService } from './estimate/request-estimate.service';
     CompanyPermissionGuard,
     IdempotencyInterceptor,
   ],
-  exports: [CatalogResolverService],
+  exports: [CatalogResolverService, EstimateSizingService, ClientPriceRangeService],
 })
 export class QuotingModule {}

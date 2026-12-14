@@ -44,6 +44,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ClaimSlotStatus, Prisma } from '@prisma/client';
@@ -54,7 +55,12 @@ import { BusinessCalendarService } from '../../infra/calendar/business-calendar.
 import { OutboxService } from '../outbox/outbox.service';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { runTx } from '../../infra/prisma/tx';
-import { QUEUE_REQUEST_EXPIRATION } from '../../infra/queues/queues.module';
+import { QUEUE_REQUEST_EXPIRATION, QUEUE_REQUEST_SIZE_ESTIMATE } from '../../infra/queues/queues.module';
+import { EstimateSizingService, publicationRooms, type FrozenSizing } from '../quoting/estimate/estimate-sizing.service';
+import { enqueueSizeEstimate } from '../quoting/estimate/request-size-estimate.queue';
+import { ClientPriceRangeService } from '../quoting/estimate/client-price-range.service';
+import { estimateRoomsOf } from '../quoting/estimate/request-estimate.service';
+import type { ClientPriceRangeDto } from '@marketplace/shared';
 import { SizingService } from '../sizing/sizing.service';
 import { InspirationService } from '../inspiration/inspiration.service';
 import { GeoService } from '../geo/geo.service';
@@ -134,7 +140,36 @@ export class RequestsService {
     private readonly settlement: ClaimSettlementService,
     @InjectQueue(QUEUE_REQUEST_EXPIRATION) private readonly expirationQueue: Queue,
     private readonly settings: SettingsService,
+    // OR-8b (D-OR-20): comutatorul estimarii si volumul dupa publicare; lipsa (teste vechi) = scorul de azi, fara coada
+    @Optional() private readonly estimateSizing?: EstimateSizingService,
+    @Optional() @InjectQueue(QUEUE_REQUEST_SIZE_ESTIMATE) private readonly sizeEstimateQueue?: Queue,
+    // OR-8b (D-OR-21): intervalul orientativ pentru client, din catalogul comun
+    @Optional() private readonly clientPriceRange?: ClientPriceRangeService,
   ) {}
+
+  // OR-8b (D-OR-21): intervalul orientativ al cererii publicate, doar pentru proprietar; null = nu se arata nimic
+  async priceRangeForClient(userId: string, id: string): Promise<ClientPriceRangeDto> {
+    const request = await this.findOwnedRequest(userId, id);
+    const none: ClientPriceRangeDto = { range: null, partial: false };
+    if (!this.clientPriceRange || request.status === 'DRAFT' || request.publishedAt === null) return none;
+    const latest = () => this.prisma.requestVersion.findFirst({ where: { requestId: id }, orderBy: { version: 'desc' }, select: { version: true } });
+    const before = await latest();
+    const rooms = await this.prisma.requestRoom.findMany({
+      where: { requestId: id },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { id: true, roomType: true, flowVersion: true, answers: true, needsDesignHelp: true },
+    });
+    const after = await latest();
+    // o editare in timpul citirii: nimic acum (clientul reincarca pagina dupa salvare oricum)
+    if ((before?.version ?? null) !== (after?.version ?? null)) return none;
+    return this.clientPriceRange.forRequest(id, after?.version ?? null, estimateRoomsOf(rooms));
+  }
+
+  // OR-8b: marimea, creditele si zilele de inghetat pe cerere (comutatorul oprit = exact scorul de azi)
+  private async frozenSizing(rooms: ProcessedRoom[], sizing: { score: number; size: FrozenSizing['projectSize']; creditCost: number }): Promise<FrozenSizing> {
+    if (!this.estimateSizing) return { projectSize: sizing.size, creditCost: sizing.creditCost, sizingSource: 'SCORE', slaWorkingDays: null };
+    return this.estimateSizing.forPublication(publicationRooms(rooms), sizing);
+  }
 
   // Cap de marime pentru starea bruta a wizard-ului salvata pe draft.
   private static readonly MAX_CONFIGURATOR_STATE_CHARS = 600_000;
@@ -360,6 +395,8 @@ export class RequestsService {
       this.sizing.compute({ scoreEntries: processed.scoreEntries, budgetRange, includesPaidDesign: dto.includesPaidDesign }),
     );
     const saved = { ...dto, budgetRange: sizedBudgetRange };
+    // OR-8b: in afara tranzactiei (piscina doar cu comutatorul pornit)
+    const frozen = await this.frozenSizing(processed.rooms, sizing);
 
     const now = new Date();
     const expiresAt = this.calendar.addWorkingDays(now, EXPIRATION_WORKING_DAYS);
@@ -386,8 +423,10 @@ export class RequestsService {
           lat: geo.lat,
           lng: geo.lng,
           sizeScore: sizing.score,
-          projectSize: sizing.size,
-          creditCost: sizing.creditCost,
+          projectSize: frozen.projectSize,
+          creditCost: frozen.creditCost,
+          sizingSource: frozen.sizingSource,
+          slaWorkingDays: frozen.slaWorkingDays,
           status: 'IN_MARKETPLACE',
           publishedAt: now,
           expiresAt,
@@ -426,6 +465,7 @@ export class RequestsService {
 
     await this.scheduleExpiration(request.id, expiresAt);
     await this.removeDroppedDesignHelpUploads(request.id, dto.rooms, processed.rooms);
+    await enqueueSizeEstimate(this.sizeEstimateQueue, request.id);
 
     return this.toDto(request.id);
   }
@@ -523,6 +563,8 @@ export class RequestsService {
       this.sizing.compute({ scoreEntries: processed.scoreEntries, budgetRange, includesPaidDesign: dto.includesPaidDesign }),
     );
     const saved = { ...dto, budgetRange: sizedBudgetRange };
+    // OR-8b: in afara tranzactiei (piscina doar cu comutatorul pornit); preluarile existente isi pastreaza instantaneele
+    const frozen = await this.frozenSizing(processed.rooms, sizing);
 
     const savedTitle = this.resolveTitle(dto, processed.rooms, contactScreen.titleHasContact);
     await runTx(this.prisma, 'write', async (tx) => {
@@ -567,8 +609,10 @@ export class RequestsService {
           lat: geo.lat,
           lng: geo.lng,
           sizeScore: sizing.score,
-          projectSize: sizing.size,
-          creditCost: sizing.creditCost,
+          projectSize: frozen.projectSize,
+          creditCost: frozen.creditCost,
+          sizingSource: frozen.sizingSource,
+          slaWorkingDays: frozen.slaWorkingDays,
           ...(repost ? {} : { lastEditAt: new Date() }),
           ...counters,
         },
@@ -620,6 +664,7 @@ export class RequestsService {
     });
     if (repostExpiresAt) await this.scheduleExpiration(request.id, repostExpiresAt);
     await this.removeDroppedDesignHelpUploads(request.id, dto.rooms, processed.rooms);
+    await enqueueSizeEstimate(this.sizeEstimateQueue, request.id);
 
     return this.toDto(request.id);
   }

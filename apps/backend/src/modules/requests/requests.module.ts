@@ -13,11 +13,14 @@ import { RequestExpirationProcessor } from './request-expiration.processor';
 import { RequestsController } from './requests.controller';
 import { RequestsService } from './requests.service';
 import { activeOnlyProviders } from '../../config/deployment-mode';
+import { QuotingModule } from '../quoting/quoting.module';
 
 @Module({
   imports: [
     // f6: coada draft-cleanup e inregistrata global in QueuesModule
     AuthModule, OutboxModule, BillingModule, GeoModule, InspirationModule, SizingModule, UploadsModule,
+    // OR-8b: comutatorul estimarii la publicare / editare (piscina de calcul e a QuotingModule)
+    QuotingModule,
   ],
   controllers: [RequestsController],
   providers: [

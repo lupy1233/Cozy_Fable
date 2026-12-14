@@ -205,6 +205,14 @@ export class RequestsController {
     return this.requests.getForClient(user.sub, id);
   }
 
+  // OR-8b (D-OR-21): intervalul orientativ in lei, doar proprietarul cererii publicate (calcul prin piscina, memorat)
+  @Roles(UserRole.CLIENT)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get(':id/price-range')
+  priceRange(@CurrentUser() user: AccessTokenPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.requests.priceRangeForClient(user.sub, id);
+  }
+
   // E-client-9: cardul "Cine vede cererea" — doar citire, proprietarul cererii.
   @Roles(UserRole.CLIENT)
   @Get(':id/visibility')

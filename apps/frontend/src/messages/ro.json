@@ -1207,6 +1207,9 @@
       "title": "Titlu",
       "description": "Mesaj pentru firme",
       "budgetRange": "Buget",
+      "priceRange": "Interval orientativ",
+      "priceRangeNote": "orientativ, ofertele firmelor pot diferi",
+      "priceRangePartial": "Fără camerele cu proiectare cu plată sau cu răspunsuri incomplete.",
       "desiredDeadline": "Termen dorit",
       "hasOwnProject": "Am deja un proiect",
       "addressText": "Adresa montajului",
@@ -1510,6 +1513,9 @@
     "title": "Cereri disponibile",
     "subtitle": "Cereri eligibile pentru firma ta. Adresa exactă și datele clientului apar după preluare.",
     "availableCredits": "{n} credite",
+    "volumeLabel": "Volum estimat",
+    "volume": "{cabinets, plural, one {# corp} few {# corpuri} other {# de corpuri}} · {metres} m · {fronts, plural, one {# front} few {# fronturi} other {# de fronturi}}",
+    "volumePartial": "estimare parțială",
     "empty": "Nicio cerere disponibilă momentan.",
     "distanceApprox": "≈{km} km",
     "distanceBand": {
@@ -3481,6 +3487,38 @@
         "client_draft_retention_days": {
           "label": "Păstrarea ciornelor clienților",
           "help": "După câte zile fără nicio modificare se șterg ciornele clienților cu cont, împreună cu fișierele lor. Minimum 1."
+        },
+        "sizing_source": {
+          "label": "Sursa costului în credite",
+          "help": "SCORE = punctajul de azi (implicit). ESTIMATE = mărimea S/M/L și termenul de răspuns vin din orele de lucru estimate (pragurile de mai jos), iar creditele din valoarea estimată a cererii pe catalogul comun (un credit = credit_value_ron lei, la fel ca azi); totul se îngheață la publicare. Se poate porni doar cu toate pragurile completate. Dacă orele sau valoarea nu ies pentru o cerere, cererea rămâne pe punctaj.",
+          "options": {
+            "SCORE": "Punctajul de azi",
+            "ESTIMATE": "Estimarea volumului"
+          }
+        },
+        "estimate_size_medium_min_hours": {
+          "label": "Mărimea M de la",
+          "help": "Orele de lucru estimate (aceleași pentru orice material) de la care o cerere e M. Sub acest prag e S."
+        },
+        "estimate_size_large_min_hours": {
+          "label": "Mărimea L de la",
+          "help": "Orele estimate de la care o cerere e L. Trebuie să fie peste pragul pentru M."
+        },
+        "estimate_sla_days_small": {
+          "label": "Termen de răspuns S",
+          "help": "Zile lucrătoare pentru oferta unei cereri S, când sursa e estimarea."
+        },
+        "estimate_sla_days_medium": {
+          "label": "Termen de răspuns M",
+          "help": "Zile lucrătoare pentru oferta unei cereri M, când sursa e estimarea."
+        },
+        "estimate_sla_days_large": {
+          "label": "Termen de răspuns L",
+          "help": "Zile lucrătoare pentru oferta unei cereri L, când sursa e estimarea."
+        },
+        "client_price_range_enabled": {
+          "label": "Interval orientativ în lei pentru client",
+          "help": "Dacă e pornit, clientul vede pe cererea publicată un interval larg, din prețurile de listă ale catalogului comun și regulile implicite ale platformei. Apare doar dacă catalogul comun are prețuri pentru materialele necesare. Firmele nu îl văd."
         }
       },
       "units": {
@@ -3494,7 +3532,8 @@
         "credits": "credite",
         "firms": "firme",
         "locations": "locații",
-        "changes": "schimbări"
+        "changes": "schimbări",
+        "hours": "ore"
       },
       "on": "pornit",
       "off": "oprit",

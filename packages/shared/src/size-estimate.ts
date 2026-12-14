@@ -119,3 +119,130 @@ export interface EstimateReportDto {
   rows: EstimateReportRowDto[];
   bySize: EstimateReportSizeSummaryDto[];
 }
+
+/* ------------------------------------------------------------------ OR-8b: estimarea inlocuieste punctajul (D-OR-20) ------------------------------------------------------------------
+   Comutatorul din Admin (system_settings.sizing_source): SCORE (implicit) = scorul de azi, neschimbat; ESTIMATE = cu raspunsul PO
+   din 2026-12-14: marimea S/M/L (si deci zilele de raspuns) vine din ORELE estimate (timpul de lucru, la fel indiferent de material),
+   iar creditele vin din VALOAREA estimata a cererii (1 credit ≈ credit_value_ron lei, aceeasi valoare ca azi), decuplate de marime.
+   Valoarea = preturile de lista ale catalogului comun + regulile unei firme noi (aceeasi baza ca intervalul clientului), cu TVA,
+   media dintre frontul cel mai ieftin si cel mai scump din categoria ceruta, fara largire si fara rotunjirea intervalului.
+   Valorile se ingheata la publicare / editare pe cerere (project_size, credit_cost, sla_working_days), ca azi. Totul sau nimic:
+   orele sau valoarea lipsa (volum PARTIAL / FAILED, catalogul comun fara preturi, produse fara pret) → scorul de azi pentru
+   cererea aceea (sizing_source = SCORE pe cerere). */
+export const SIZING_SOURCES = ['SCORE', 'ESTIMATE'] as const;
+export type SizingSource = (typeof SIZING_SOURCES)[number];
+
+export const ESTIMATE_SIZING_SETTING_KEYS = {
+  source: 'sizing_source',
+  mediumMinHours: 'estimate_size_medium_min_hours',
+  largeMinHours: 'estimate_size_large_min_hours',
+  slaDaysSmall: 'estimate_sla_days_small',
+  slaDaysMedium: 'estimate_sla_days_medium',
+  slaDaysLarge: 'estimate_sla_days_large',
+} as const;
+
+/** intervalul orientativ pentru client (D-OR-21): comutatorul lui, separat, oprit implicit */
+export const CLIENT_PRICE_RANGE_SETTING_KEY = 'client_price_range_enabled';
+
+export const ESTIMATE_SIZING_LIMITS = { hoursMax: 10_000, slaDaysMin: 1, slaDaysMax: 30 } as const;
+
+/** pragurile estimarii; null = nesetat (comutatorul nu poate fi pornit si, pornit, cade pe scor) */
+export interface EstimateSizingRules {
+  source: SizingSource;
+  mediumMinHours: number | null;
+  largeMinHours: number | null;
+  slaDays: { SMALL: number | null; MEDIUM: number | null; LARGE: number | null };
+}
+
+function parseDecimalInRange(value: string | undefined, lo: number, hi: number): number | null {
+  if (value === undefined || !/^\d+(\.\d+)?$/.test(value.trim())) return null;
+  const n = Number(value.trim());
+  return Number.isFinite(n) && n >= lo && n <= hi ? n : null;
+}
+function parseDays(value: string | undefined): number | null {
+  if (value === undefined || !/^\d+$/.test(value.trim())) return null;
+  const n = Number(value.trim());
+  return n >= ESTIMATE_SIZING_LIMITS.slaDaysMin && n <= ESTIMATE_SIZING_LIMITS.slaDaysMax ? n : null;
+}
+
+/** raw = cheie -> valoare din system_settings; cheie lipsa / invalida = nesetat (sursa: SCORE) */
+export function resolveEstimateSizingRules(raw: Partial<Record<string, string | undefined>>): EstimateSizingRules {
+  const k = ESTIMATE_SIZING_SETTING_KEYS;
+  return {
+    source: raw[k.source]?.trim() === 'ESTIMATE' ? 'ESTIMATE' : 'SCORE',
+    mediumMinHours: parseDecimalInRange(raw[k.mediumMinHours], 0, ESTIMATE_SIZING_LIMITS.hoursMax),
+    largeMinHours: parseDecimalInRange(raw[k.largeMinHours], 0, ESTIMATE_SIZING_LIMITS.hoursMax),
+    slaDays: { SMALL: parseDays(raw[k.slaDaysSmall]), MEDIUM: parseDays(raw[k.slaDaysMedium]), LARGE: parseDays(raw[k.slaDaysLarge]) },
+  };
+}
+
+/** pragurile sunt complete si coerente: M < L (strict), zilele toate setate */
+export function estimateSizingReady(r: EstimateSizingRules): boolean {
+  return (
+    r.mediumMinHours !== null &&
+    r.largeMinHours !== null &&
+    r.mediumMinHours > 0 &&
+    r.largeMinHours > r.mediumMinHours &&
+    r.slaDays.SMALL !== null &&
+    r.slaDays.MEDIUM !== null &&
+    r.slaDays.LARGE !== null
+  );
+}
+
+export interface EstimateSizingResult {
+  size: 'SMALL' | 'MEDIUM' | 'LARGE';
+  creditCost: number;
+  slaWorkingDays: number;
+}
+
+/** marimea din ore (doar pragurile); null = orele nu sunt folosibile */
+export function sizeFromHours(volume: Pick<EstimateVolumeDto, 'status' | 'referenceHours'>, rules: EstimateSizingRules): 'SMALL' | 'MEDIUM' | 'LARGE' | null {
+  if (!estimateSizingReady(rules)) return null;
+  if (volume.status !== 'OK' || volume.referenceHours === null || !Number.isFinite(volume.referenceHours) || volume.referenceHours <= 0) return null;
+  const h = volume.referenceHours;
+  return h >= rules.largeMinHours! ? 'LARGE' : h >= rules.mediumMinHours! ? 'MEDIUM' : 'SMALL';
+}
+
+/** creditele din valoarea estimata (lei cu TVA): in sus la credit_value_ron, intre claim_cost_min si claim_cost_max (ca azi) */
+export function creditsFromValue(valueLei: number, cost: { creditValueRon: number; min: number; max: number | null }): number | null {
+  if (!Number.isFinite(valueLei) || valueLei <= 0 || !(cost.creditValueRon > 0)) return null;
+  // rotunjirea la 1e-6 evita ceil(12.000000001) = 13 din impartirile cu zecimale
+  const raw = Math.ceil(Math.round((valueLei / cost.creditValueRon) * 1e6) / 1e6);
+  const floored = Math.max(cost.min, raw);
+  return cost.max === null ? floored : Math.min(floored, cost.max);
+}
+
+/** volumul (ore) + valoarea (lei) → marimea, creditele si zilele de raspuns. null (totul sau nimic) = orele sau valoarea
+ *  lipsesc, ori pragurile nu sunt complete → scorul de azi. */
+export function sizingFromEstimate(
+  volume: Pick<EstimateVolumeDto, 'status' | 'referenceHours'>,
+  valueLei: number | null,
+  rules: EstimateSizingRules,
+  cost: { creditValueRon: number; min: number; max: number | null },
+): EstimateSizingResult | null {
+  const size = sizeFromHours(volume, rules);
+  if (!size || valueLei === null) return null;
+  const creditCost = creditsFromValue(valueLei, cost);
+  if (creditCost === null) return null;
+  return { size, creditCost, slaWorkingDays: rules.slaDays[size]! };
+}
+
+/** volumul aratat firmelor inainte de preluare („Cereri disponibile”, detaliul cererii, „Preluari”): fara lei */
+export interface EstimateVolumeSummaryDto {
+  status: EstimateStatus;
+  cabinets: number;
+  /** metrii liniari de mobilier (jos + sus + coloane) */
+  linearM: number;
+  fronts: number;
+}
+
+/** GET /requests/:id/price-range — intervalul orientativ pentru client (D-OR-21), cu TVA, din catalogul comun */
+export interface ClientPriceRangeDto {
+  /** null = nu se arata nimic (comutatorul oprit, catalogul comun fara preturile necesare, nicio camera acoperita) */
+  range: LeiRange | null;
+  /** camerele lasate deoparte (de ex. cu ajutor la proiectare): intervalul nu le cuprinde */
+  partial: boolean;
+}
+/** intervalul clientului: largit cu atat in plus fata de increderea estimarii si rotunjit la atatia lei */
+export const CLIENT_RANGE_EXTRA_WIDEN = 0.15;
+export const CLIENT_RANGE_ROUND_LEI = 1000;

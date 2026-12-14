@@ -1,3 +1,4 @@
+import type { EstimateVolumeSummaryDto } from './size-estimate';
 import { z } from 'zod';
 import {
   BUDGET_RANGES,
@@ -70,6 +71,8 @@ export interface MarketplaceItemDto {
   county: string;
   size: (typeof PROJECT_SIZES)[number] | null;
   creditCost: number | null;
+  // OR-8b (D-OR-21): volumul estimat al versiunii curente, fara lei (null / lipsa = necalculat inca, sau slot vechi)
+  volume?: EstimateVolumeSummaryDto | null;
   includesPaidDesign: boolean;
   hasOwnProject: boolean;
   // Ambele calculate din punctul APROXIMAT al cererii (grila ~2 km, E-client-9):

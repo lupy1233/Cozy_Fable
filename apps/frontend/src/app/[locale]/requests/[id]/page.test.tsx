@@ -12,6 +12,7 @@ import RequestDetailPage from './page';
 // explicatie + link catre o cerere noua in locul butonului.
 const state = vi.hoisted(() => ({
   request: null as unknown,
+  priceRange: undefined as unknown,
   repost: { mutate: vi.fn(), isPending: false, isSuccess: false, error: null as unknown },
   repostId: '' as string,
   toastSuccess: vi.fn(),
@@ -45,6 +46,8 @@ vi.mock('@/hooks/use-requests', () => ({
   useDeleteRequest: () => state.del,
   // E-client-9: cardul "Cine vede cererea" (fara date → nu se randeaza)
   useRequestVisibility: () => ({ data: undefined }),
+  // OR-8b: intervalul orientativ (implicit lipsa)
+  useRequestPriceRange: () => ({ data: state.priceRange }),
   useRepostRequest: (id: string) => {
     state.repostId = id;
     return state.repost;
@@ -101,6 +104,33 @@ beforeEach(() => {
   state.toLogin = vi.fn();
   state.del = { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null };
   state.replace = vi.fn();
+  state.priceRange = undefined;
+});
+
+// OR-8b (D-OR-21): intervalul orientativ apare doar cand serverul trimite unul, cu nota „orientativ”
+describe('indicative price range (OR-8b)', () => {
+  it('shows the range with the indicative note', () => {
+    state.request = request({ status: 'IN_MARKETPLACE' });
+    state.priceRange = { range: { low: 12000, high: 19000 }, partial: false };
+    renderPage();
+    expect(screen.getByText(en.Requests.field.priceRange)).toBeTruthy();
+    expect(screen.getByText(en.Requests.field.priceRangeNote)).toBeTruthy();
+    expect(document.body.textContent).toMatch(/12,000.*19,000/);
+  });
+
+  it('marks a partial range', () => {
+    state.request = request({ status: 'IN_MARKETPLACE' });
+    state.priceRange = { range: { low: 12000, high: 19000 }, partial: true };
+    renderPage();
+    expect(document.body.textContent).toContain(en.Requests.field.priceRangePartial);
+  });
+
+  it.each([undefined, { range: null, partial: false }])('shows nothing without a range (%o)', (pr) => {
+    state.request = request({ status: 'IN_MARKETPLACE' });
+    state.priceRange = pr;
+    renderPage();
+    expect(screen.queryByText(en.Requests.field.priceRange)).toBeNull();
+  });
 });
 
 // e1: "Expires" doar cat cererea asteapta in piata; dupa acceptare "Accepted on <data>"

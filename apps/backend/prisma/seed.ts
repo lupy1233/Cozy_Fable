@@ -235,6 +235,14 @@ const SYSTEM_SETTINGS: Record<string, string> = {
   credit_value_ron: '1000',
   claim_cost_min: '1',
   claim_cost_max: '0',
+  // OR-8b (D-OR-20 / D-OR-21): comutatoarele oprite; pragurile implicite pe ore (PO le ajusteaza din raportul din Admin)
+  sizing_source: 'SCORE',
+  estimate_size_medium_min_hours: '10',
+  estimate_size_large_min_hours: '20',
+  estimate_sla_days_small: '3',
+  estimate_sla_days_medium: '3',
+  estimate_sla_days_large: '5',
+  client_price_range_enabled: 'false',
   // E-admin-platform-3: inchiderea automata a ofertelor expirate fara decizie — OPRITA pana
   // la decizia PO (zile placeholder, rezultat credite UNSET = procesor no-op).
   expired_offer_autoclose_enabled: 'false',

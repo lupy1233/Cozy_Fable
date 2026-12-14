@@ -10,6 +10,11 @@ import {
 import {
   CLAIM_CONTACT_REVEAL_POLICIES,
   CLAIM_COST_SETTING_KEYS,
+  CLIENT_PRICE_RANGE_SETTING_KEY,
+  ESTIMATE_SIZING_LIMITS,
+  ESTIMATE_SIZING_SETTING_KEYS,
+  estimateSizingReady,
+  resolveEstimateSizingRules,
   ERROR_CODES,
   MARKETPLACE_DISTANCE_DISPLAY_MODES,
   PLAN_CODE_RE,
@@ -96,6 +101,8 @@ function cleanPlanName(value: string | null | undefined): string | null {
 
 // Sprint 1 security-close: setarile noi care misca bani/notificari accepta doar valori
 // cunoscute (altfel un typo ar lasa procesorul no-op sau ar programa joburi aberante).
+// OR-8b: orele cu cel mult doua zecimale (punct)
+const ESTIMATE_DECIMAL = /^\d{1,5}(?:\.\d{1,2})?$/;
 const DAY_COUNT = /^(?:0|[1-9]\d{0,2})$/;
 const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> = {
   [SETTING_EXPIRED_OFFER_AUTOCLOSE_ENABLED]: (v) => v === 'true' || v === 'false',
@@ -138,6 +145,14 @@ const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> =
   // f6-1 (PO 2026-11-13): pastrarea ciornelor neatinse (zile); minim 1 — 0 ar sterge orice ciorna
   guest_draft_retention_days: (v) => /^[1-9]\d{0,3}$/.test(v) && Number(v) <= 3650,
   client_draft_retention_days: (v) => /^[1-9]\d{0,3}$/.test(v) && Number(v) <= 3650,
+  // OR-8b (D-OR-20 / D-OR-21): comutatoarele si pragurile estimarii; gol = nesetat
+  [ESTIMATE_SIZING_SETTING_KEYS.source]: (v) => v === 'SCORE' || v === 'ESTIMATE',
+  [ESTIMATE_SIZING_SETTING_KEYS.mediumMinHours]: (v) => v === '' || (ESTIMATE_DECIMAL.test(v) && Number(v) > 0 && Number(v) <= ESTIMATE_SIZING_LIMITS.hoursMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.largeMinHours]: (v) => v === '' || (ESTIMATE_DECIMAL.test(v) && Number(v) > 0 && Number(v) <= ESTIMATE_SIZING_LIMITS.hoursMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.slaDaysSmall]: (v) => v === '' || (/^[1-9]\d?$/.test(v) && Number(v) <= ESTIMATE_SIZING_LIMITS.slaDaysMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.slaDaysMedium]: (v) => v === '' || (/^[1-9]\d?$/.test(v) && Number(v) <= ESTIMATE_SIZING_LIMITS.slaDaysMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.slaDaysLarge]: (v) => v === '' || (/^[1-9]\d?$/.test(v) && Number(v) <= ESTIMATE_SIZING_LIMITS.slaDaysMax),
+  [CLIENT_PRICE_RANGE_SETTING_KEY]: (v) => v === 'true' || v === 'false',
   // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit pana la Politica actualizata)
   [QUOTING_AI_SETTING_KEYS.model]: (v) => (QUOTING_AI_MODELS as readonly string[]).includes(v),
   [QUOTING_AI_SETTING_KEYS.clientPhotos]: (v) => v === 'true' || v === 'false',
@@ -461,6 +476,19 @@ export class AdminService {
           code: ERROR_CODES.VALIDATION_ERROR,
           message: 'claim_cost_max must be 0 or >= claim_cost_min',
           details: [{ field: key, reason: 'CLAIM_COST_RANGE' }],
+        });
+      }
+    }
+    // OR-8b (D-OR-20): estimarea porneste doar cu pragurile complete (M < L, zilele), iar cu ea pornita
+    // pragurile nu se pot goli / strica: altfel publicarea ar cadea pe tacute pe scor
+    if ((Object.values(ESTIMATE_SIZING_SETTING_KEYS) as string[]).includes(key)) {
+      const rows = await this.prisma.systemSetting.findMany({ where: { key: { in: Object.values(ESTIMATE_SIZING_SETTING_KEYS) } }, select: { key: true, value: true } });
+      const next = resolveEstimateSizingRules({ ...Object.fromEntries(rows.map((r) => [r.key, r.value])), [key]: stored });
+      if (next.source === 'ESTIMATE' && !estimateSizingReady(next)) {
+        throw new BadRequestException({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'Estimate sizing needs complete thresholds (medium < large hours, response days)',
+          details: [{ field: key, reason: 'ESTIMATE_THRESHOLDS_INCOMPLETE' }],
         });
       }
     }
