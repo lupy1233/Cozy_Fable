@@ -16,6 +16,8 @@ import { BELOW_LG, useMediaQuery } from '@/components/ui/use-media-query';
 import { projectViewState, refreshAccessOnRefusal, useLivePricing, useProjectDraft, useQuotingCatalog, useQuotingProject } from '@/hooks/use-quoting';
 import { apiBlob } from '@/lib/api';
 import { saveBlob } from '@/lib/download';
+import { EditHistory, historyKey } from '@/lib/quoting/edit-history';
+import { dropStalePairs } from '@/lib/quoting/planner';
 import { composeEstimate, insertEstimate, takeExampleRequest } from '@/lib/quoting/per-meter-estimate';
 import { addSeries, applyTemplate } from '@/lib/quoting/series-templates';
 import type { QuotingAccessDto, QuotingCatalogItem, QuotingTemplateDto } from '@/lib/quoting/types';
@@ -32,6 +34,7 @@ import { AiSketchButton } from '@/components/quoting/ai-proposal';
 import { DocumentsButton } from './documents-dialog';
 import { PresentationButton, PresentationView } from './presentation';
 import { Scene3dButton } from './scene3d-button';
+import { PlannerView } from './planner-view';
 import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { TotalsBar } from './totals-bar';
 import { UndoImportNotice, useImportState } from './import-marks';
@@ -56,12 +59,52 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const setPresenting = useQuotingWorkspace((s) => s.setPresenting);
   const panelOpen = useQuotingWorkspace((s) => s.panelOpen);
   const setPanelOpen = useQuotingWorkspace((s) => s.setPanelOpen);
+  // OR-7b: planificatorul 3D in locul listei
+  const planner = useQuotingWorkspace((s) => s.planner);
+  const setPlanner = useQuotingWorkspace((s) => s.setPlanner);
   // OR-4 2d (livrabilul 2): sub 1024 px (telefon, tableta in picioare) lista ia toata latimea, iar panoul corpului se
   // deschide peste tot ecranul; de la 1024 px ramane asezarea de PC (lista + panoul de 400 px, R8)
   const narrow = useMediaQuery(BELOW_LG);
 
   useEffect(() => open(projectId), [open, projectId]);
-  const { draft, edit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly });
+  // OR-7b: anularea / refacerea editarilor facute cat planificatorul 3D e deschis (si a celor din panoul corpului, langa el).
+  // Fiecare editare a spatiului de lucru trece pe aici; istoria se tine doar in planificator. Orice ciorna incarcata de pe
+  // server (revizia altcuiva adusa la revenirea in fila, conflictul, anularea importului) goleste istoria: pasii vechi ar
+  // suprascrie fara conflict ce a salvat altcineva
+  const [history] = useState(() => new EditHistory<QuotingDraft>());
+  const { draft, edit: rawEdit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly, onLoad: () => history.clear() });
+  // alt proiect: istoria porneste goala
+  useEffect(() => () => history.clear(), [history, projectId]);
+  const plannerRef = useRef(planner);
+  plannerRef.current = planner;
+  const edit = useCallback(
+    (fn: (d: QuotingDraft) => QuotingDraft, group?: string | null) =>
+      rawEdit((d) => {
+        // perechile scrise din 3D nu mai sunt adevarate dupa o editare din lista a corpurilor camerei (revizia OR-7b)
+        const next = dropStalePairs(d, fn(d));
+        if (next !== d && plannerRef.current) history.record(d, group);
+        return next;
+      }),
+    [rawEdit, history],
+  );
+  const undo = useCallback(() => rawEdit((d) => history.undo(d) ?? d), [rawEdit, history]);
+  const redo = useCallback(() => rawEdit((d) => history.redo(d) ?? d), [rawEdit, history]);
+  useEffect(() => {
+    if (!planner || save.state === 'conflict') history.clear();
+  }, [planner, save.state, history]);
+  useEffect(() => {
+    if (!planner || readOnly) return;
+    const onKey = (e: KeyboardEvent) => {
+      const k = historyKey(e);
+      if (!k || e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+      e.preventDefault();
+      if (k === 'undo') undo();
+      else redo();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [planner, readOnly, undo, redo]);
   // OR-5a: starea pieselor importate din cerere (pe proiectul unei preluari); OR-5: si pe proiectul cu corpuri propuse de AI
   // loturile citirilor AI (pentru textul anuntului de anulare)
   const aiBatches = useMemo(
@@ -101,6 +144,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
       const s = useQuotingWorkspace.getState();
       s.setPresenting(false);
       s.setPanelOpen(false);
+      s.setPlanner(false);
     },
     [],
   );
@@ -123,6 +167,15 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     [edit, selected, setSelected, activeId, setActive, setPanelOpen],
   );
   // OR-4 2d: „Înapoi la listă” pe telefon — panoul se inchide, focusul revine pe randul corpului (ca la Esc)
+  // OR-7b: clic pe un corp in 3D = corpul se deschide in panou (si pe telefon, peste tot ecranul)
+  const openFromPlanner = useCallback(
+    (id: string, quiet = false) => {
+      setActive(id);
+      // tragerea alege corpul fara panoul pe tot ecranul (s-ar muta orbeste sub el)
+      if (narrow && !quiet) setPanelOpen(true);
+    },
+    [setActive, setPanelOpen, narrow],
+  );
   const closePanel = useCallback(() => {
     setPanelOpen(false);
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="row-open"][aria-current="true"]')?.focus());
@@ -399,7 +452,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 />
                 <AiSketchButton projectId={projectId} readOnly={readOnly} draftSaved={!save.unsaved && save.state !== 'saving'} onImported={reloadFromServer} />
                 <PresentationButton ref={presentButton} onClick={() => setPresenting(true)} />
-                <Scene3dButton title={project.data.title} draft={live.pricedDraft ?? draft} cabinets={live.pricing?.cabinets} catalog={catalogItems} />
+                <Scene3dButton active={planner} disabled={!live.pricing?.cabinets} onToggle={() => setPlanner(!planner)} />
                 <DocumentsButton projectId={projectId} readOnly={readOnly} viewCosts={viewCosts} draftSaved={!save.unsaved && save.state !== 'saving'} toComplete={(live.pricing?.toComplete ?? []).map((p) => p.name)} />
                 <Button type="button" size="sm" variant="outline" onClick={() => void exportProject()} disabled={exporting} aria-label={t('export')} title={t('export')} data-testid="export-project">
                   <Download className="h-4 w-4" />
@@ -409,6 +462,21 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
             </div>
 
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_400px]">
+              {planner ? (
+                <PlannerView
+                  draft={draft}
+                  cabinets={live.pricing?.cabinets}
+                  catalog={catalogItems}
+                  readOnly={readOnly}
+                  edit={edit}
+                  history={history}
+                  onUndo={undo}
+                  onRedo={redo}
+                  activeId={activeId}
+                  onOpenCabinet={openFromPlanner}
+                  onExit={() => setPlanner(false)}
+                />
+              ) : (
               <CabinetList
                 draft={draft}
                 views={views}
@@ -429,6 +497,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 notices={notices}
                 changedIds={importState.changed}
               />
+              )}
               {/* un singur panou: pe PC e a doua coloana (contents: invelisul nu exista pentru grila), pe telefon acopera tot
                   ecranul doar cand omul a deschis un corp */}
               <div

@@ -65,11 +65,11 @@ const wrapperFor = (qc: QueryClient) =>
   };
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-function mountDraft(qc: QueryClient, readOnly = false, userId = 'u1') {
+function mountDraft(qc: QueryClient, readOnly = false, userId = 'u1', onLoad?: () => void) {
   return renderHook(
     () => {
       const project = useQuotingProject('p1');
-      return { project, ...useProjectDraft({ projectId: 'p1', userId, project, readOnly }) };
+      return { project, ...useProjectDraft({ projectId: 'p1', userId, project, readOnly, onLoad }) };
     },
     { wrapper: wrapperFor(qc) },
   );
@@ -86,6 +86,28 @@ afterEach(() => {
 });
 
 describe('useProjectDraft', () => {
+  it('revizia OR-7b: onLoad la fiecare ciorna adusa de pe server (si revizia altcuiva la o citire noua), nu la salvarea proprie', async () => {
+    const s = fakeServer(draftOf([corp('k1')]));
+    const onLoad = vi.fn();
+    const h = mountDraft(newClient(), false, 'u1', onLoad);
+    await waitFor(() => expect(h.result.current.draft).toBeDefined());
+    await waitFor(() => expect(onLoad).toHaveBeenCalledTimes(1));
+    act(() => h.result.current.edit((d) => widen(d, 700)));
+    await waitFor(() => expect(h.result.current.save.state).toBe('saved'), { timeout: 4_000 });
+    await sleep(50);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    // altcineva salveaza revizia urmatoare; citirea noua (revenirea in fila) o aduce
+    s.draft = widen(s.draft, 900);
+    s.rev += 1;
+    await act(async () => { await h.result.current.project.refetch(); });
+    await waitFor(() => expect(h.result.current.draft!.corpuri[0].latime).toBe(900));
+    expect(onLoad).toHaveBeenCalledTimes(2);
+    await act(async () => { await h.result.current.reloadFromServer(); });
+    expect(onLoad).toHaveBeenCalledTimes(3);
+    h.unmount();
+  });
+
+
   it('G2: dupa schimbarea limbii (alt QueryClient) salvarea scrie in clientul nou — ecranul nu revine la ciorna veche', async () => {
     fakeServer(draftOf([corp('k1')]));
     const first = mountDraft(newClient());

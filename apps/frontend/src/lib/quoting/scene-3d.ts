@@ -1,6 +1,6 @@
 import {
   CABINET_TYPES, buildScene, readPlacements, readPozitie, readWalls, sceneVisuals, sceneView,
-  type SceneCabinetInput, type SceneRoomInput, type SceneRow, type SceneView,
+  type SceneCabinetInput, type SceneRoomInput, type SceneRow, type SceneView, type SceneVisuals,
 } from '@marketplace/pricing';
 import type { QuotingCatalogItem, WorkspaceCabinetView } from './types';
 
@@ -18,11 +18,11 @@ export function cabinetName(corp: AnyRec): string {
   return str(corp.nume).trim() || str(rec((CABINET_TYPES as AnyRec)[str(corp.tip)]).nume) || 'Corp';
 }
 
-export function workspaceScene(
+/** OR-7b: intrarea scenei (camerele si corpurile cu desen), aceeasi pentru vedere si pentru planificator */
+export function workspaceSceneInput(
   draft: { camere?: unknown; corpuri?: unknown },
   cabinets: readonly WorkspaceCabinetView[],
-  catalog: readonly QuotingCatalogItem[],
-): SceneView {
+): { rooms: SceneRoomInput[]; cabinets: SceneCabinetInput[] } {
   const rooms: SceneRoomInput[] = (Array.isArray(draft.camere) ? draft.camere : []).map(rec).filter((c) => typeof c.id === 'string')
     .map((c) => ({ id: c.id as string, name: str(c.nume).trim() || 'Cameră', pereti: readWalls(c.pereti) }));
   const byId = new Map((Array.isArray(draft.corpuri) ? draft.corpuri : []).map(rec).map((c) => [str(c.id), c] as const));
@@ -48,6 +48,18 @@ export function workspaceScene(
       amplasare: readPlacements(corp.amplasare),
     });
   }
-  const visuals = sceneVisuals(catalog.map((it) => ({ id: it.id, group: it.group, colorHex: it.colorHex, gloss: it.gloss, grain: it.grain })));
-  return sceneView(buildScene(rooms, input), visuals);
+  return { rooms, cabinets: input };
+}
+
+export function workspaceVisuals(catalog: readonly QuotingCatalogItem[]): SceneVisuals {
+  return sceneVisuals(catalog.map((it) => ({ id: it.id, group: it.group, colorHex: it.colorHex, gloss: it.gloss, grain: it.grain })));
+}
+
+export function workspaceScene(
+  draft: { camere?: unknown; corpuri?: unknown },
+  cabinets: readonly WorkspaceCabinetView[],
+  catalog: readonly QuotingCatalogItem[],
+): SceneView {
+  const { rooms, cabinets: input } = workspaceSceneInput(draft, cabinets);
+  return sceneView(buildScene(rooms, input), workspaceVisuals(catalog));
 }

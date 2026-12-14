@@ -1754,6 +1754,18 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 13. **Taburile camerelor** nu au navigare cu sagetile (modelul ARIA complet pentru tablist).
 14. **Cantitati foarte mari**: peste `SCENE_MAX_ITEMS` (1.500) de bucati intr-un proiect, fiecare corp e desenat de cel mult acelasi numar de ori, iar camera e marcata aproximativa (protectie: scena se construieste la inghetare, la ruta clientului si la cadrele trimise).
 
+### Probleme cunoscute dupa OR-7b
+1. **Perechile dupa editari din lista**: `perechiVecine` se scrie doar la editarile din 3D. O editare din lista care schimba corpurile camerei (adaugare, stergere, cantitate, tip, dimensiuni) sterge valoarea, iar motorul revine la estimarea lui (`corpuri cu carcasa − 1`) pana la urmatoarea editare din 3D. Perechile reale nu se recalculeaza din lista (ar cere scena calculata a camerei).
+2. **Capetele automate** se aplica doar corpurilor cu o singura bucata, cantitatea 1 si fara colt; corpurile de colt si cele cu mai multe bucati pastreaza alegerea manuala din panou.
+3. **Pragul de umplere** e constanta 150 mm (implicitul motorului), nu `reguli.fillerMaxMm` al firmei.
+4. **Peretii oblici** (din schita) se pastreaza si se deseneaza, dar planificatorul nu muta corpuri pe ei.
+5. **Sagetile** muta corpul pe axa lui (de-a lungul peretelui), nu dupa directia ecranului: pe peretele din stanga, „dreapta” inseamna spre colt.
+6. **Suspendatele adaugate din lista** intr-o camera deja planificata primesc la asezarea automata inaltimea implicita de montaj (1.450 mm), nu `pozitie.inaltimeMontajMm` din ciorna; se corecteaza din panou (revizia OR-7b, mica).
+7. **Ecranul ingust**: dupa inchiderea panoului deschis din 3D, focusul merge pe butonul din lista (ascunsa cat 3D-ul e deschis), nu inapoi pe canvas (revizia OR-7b, mica).
+8. **Umplerea unui gol dupa schimbarea ordinii**: golul de 10…150 mm dintre doi corpuri e al corpului care vine primul in lista camerei. Daca ordinea se schimba intre doua editari din 3D (o copie facuta din lista, un corp asezat automat care isi ia apoi locul din lista), vecinul care avea umplerea o poate pastra, iar golul ajunge cu doua umpleri pana cand latura lui se schimba (revizia restransa OR-7b, mica).
+9. **Tragerea in timpul unui recalcul**: daca recalculul unei editari facute din lista (stergere / copiere a unui corp de dinainte) soseste in timpul tragerii, corpul tras se poate desena o clipa gresit pana la eliberare; locul salvat e cel corect (revizia restransa OR-7b, mica).
+10. **Eliberarea fara miscare dupa un recalcul**: daca recalculul soseste cat mouse-ul e tinut apasat si nemiscat, eliberarea nu salveaza mutarea (corpul revine); o miscare inainte de eliberare o salveaza (revizia restransa OR-7b, mica).
+
 ---
 
 ## 13. Presupuneri

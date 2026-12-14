@@ -79,7 +79,7 @@ export function BatchMaterial({ look, front, grainAxis }: { look: ReturnType<typ
   return <ShowroomMaterial spec={spec} front={front} grainAxis={grainAxis} batched />;
 }
 
-function RoomMeshes({ room, materials, byCategory }: { room: SceneViewRoom; materials: SceneViewMaterial[]; byCategory: boolean }) {
+export function RoomMeshes({ room, materials, byCategory }: { room: SceneViewRoom; materials: SceneViewMaterial[]; byCategory: boolean }) {
   const { overview } = useShowroomLighting();
   const panels = useMemo(() => roomPanels(room), [room]);
   const batches = useMemo(
@@ -104,7 +104,7 @@ function RoomMeshes({ room, materials, byCategory }: { room: SceneViewRoom; mate
 }
 
 /** podeaua si peretii (doar fata dinspre camera, ca privirea din spatele unui perete sa nu fie acoperita) */
-function RoomShell({ room }: { room: SceneViewRoom }) {
+export function RoomShell({ room }: { room: SceneViewRoom }) {
   const { center } = roomFrame(room);
   const [x0, , z0] = room.bounds.min;
   const [x1, , z1] = room.bounds.max;
@@ -138,7 +138,7 @@ function RoomShell({ room }: { room: SceneViewRoom }) {
 }
 
 /** cadrarea: muta camera la prezentarea aleasa si tinta orbitei in centrul camerei */
-function CameraRig({ room, preset, nonce }: { room: SceneViewRoom; preset: ScenePreset; nonce: number }) {
+export function CameraRig({ room, preset, nonce }: { room: SceneViewRoom; preset: ScenePreset; nonce: number }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
   const invalidate = useThree((s) => s.invalidate);
@@ -158,7 +158,7 @@ function CameraRig({ room, preset, nonce }: { room: SceneViewRoom; preset: Scene
   return null;
 }
 
-function Bridges({ onSnapshot, onStats }: { onSnapshot?: (fn: SceneSnapshotFn) => void; onStats?: (s: Scene3dStats) => void }) {
+export function Bridges({ onSnapshot, onStats }: { onSnapshot?: (fn: SceneSnapshotFn) => void; onStats?: (s: Scene3dStats) => void }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);

@@ -1148,6 +1148,45 @@ Scrisa la inceputul sprintului 11 (2026-12-13), dupa contractul `sprint-delivery
 
 ---
 
+## Sprint OR-7b — planificatorul 3D (mutare, adaugare, capete si perechi automate)
+
+Scrisa la inceputul sprintului 12 (2026-12-14), dupa contractul `sprint-delivery`. Sursa: §OR-7b de mai jos, ce a construit OR-7a (`buildScene`, `amplasare` / `pereti`), D-OR-31 (zonele), D-OR-26 (angajatul fara costuri), D-OR-12 (doar citire).
+
+**Obiectiv:** in spatiul de lucru, firma muta si adauga corpuri direct in 3D, pe peretii camerei, cu „magnet” la vecini si la colturi si fara suprapuneri; o mutare schimba in acelasi pas locul, panourile de capat, umplerile si perechile de corpuri alaturate, deci pretul si lista; un clic pe corp ii deschide panoul (si zonele OR-Z); anulare / refacere; in doar citire 3D-ul se vede, dar nu se poate modifica.
+
+**Module**
+- `packages/pricing`: motorul citeste optiunea camerei `perechiVecine` (numarul real de perechi alaturate, scris doar de planificator); fara ea ramane estimarea de azi (`corpuri cu carcasa − 1`), deci preturile existente nu se schimba;
+- frontend: `lib/quoting/planner.ts` (geometria pura: peretii si normalele lor, amprentele corpurilor, magnetul, coliziunile prin `studio-placement-geometry` din `@marketplace/shared`, laturile libere / umplerile / perechile, editarea ciornei), `lib/quoting/edit-history.ts` (anulare / refacere), `components/quoting3d/planner-canvas.tsx` (alegerea si tragerea corpului, fara editare in timpul tragerii), `app/[locale]/quoting/_components/planner-view.tsx` (modul „3D” al spatiului de lucru: camera 3D in locul listei, panoul corpului in dreapta, bara de sus cu totalurile ramane).
+
+**Tabele:** niciuna noua, fara migratii. Locurile stau in ciorna (`corpuri[].amplasare`, `camere[].pereti`, din OR-7a), capetele / umplerile in optiunile corpului (`lateralaVazutaSt/Dr`, `umplereSt/Dr`, existente), perechile in optiunile camerei (`camere[].optiuni.perechiVecine`, obiect liber in schema).
+
+**Presupuneri si reguli**
+1. Prima editare din 3D intr-o camera scrie locurile TUTUROR bucatilor camerei si peretii ei (asezarea automata din OR-7a devine fixa), apoi aplica mutarea: altfel corpurile neasezate s-ar reaseza peste cele mutate.
+2. Geometria planificatorului = carcasa desenata (piesele layoutului, fara panourile de capat si umplerile, ca ele sa nu-si schimbe singure starea); corpurile fara calcul inca (adaugate acum) folosesc latimea / inaltimea / adancimea din ciorna.
+3. Se muta doar corpurile de perete: jos, sus si coloane, cu adancime de cel putin 60 mm. Panourile / fronturile subtiri si piesele fara corp (pat, masa …) raman pe loc si sunt obstacole. Coltul se muta doar de-a lungul peretelui lui. Peretii oblici nu primesc corpuri.
+4. Magnetul: la tragere, o muchie la cel mult 60 mm de muchia unui vecin sau de un perete se lipeste de ea. Tastatura (sagetile) muta cu 10 mm, cu Shift cu 100 mm, fara magnet. Suprapunerea e refuzata (corpul se opreste lipit de obstacol sau ramane pe loc); verificarea finala e `studioFootprintsOverlap` (aceeasi regula ca in Studio, in plan si pe inaltime), deci un suspendat poate sta deasupra unui corp de jos.
+5. Laturile: o latura e „lipita” cand golul pana la un vecin sau un perete e de cel mult 10 mm (rostul de montaj, fara umplere); „umplere” cand golul e de 10…150 mm (pragul implicit `latimeMaxUmplere` al motorului; golul dintre doi corpuri primeste o singura umplere, a corpului care apare primul in lista); altfel „libera” → panou de capat. Se aplica doar la corpurile cu optiunile de pozitie (tipurile cu carcasa), cu cantitatea 1, fara colt; doar laturile a caror stare s-a schimbat la editarea respectiva se rescriu (alegerea manuala din panou ramane cat timp geometria laturii nu se schimba).
+6. Perechile: doua bucati cu carcasa (jos / sus / coloane, nu panouri si nu piese fara corp) care se ating (gol de cel mult 10 mm, rostul de la laturi) fata in fata pe cel putin 100 mm, la aceeasi inaltime. Numarul se scrie in `perechiVecine` la fiecare editare din 3D a camerei; motorul il limiteaza la `corpuri cu carcasa − 1`. O editare din lista care schimba corpurile camerei il sterge (motorul revine la estimarea `corpuri − 1`) pana la urmatoarea editare din 3D.
+7. Trasul nu editeaza ciorna: in timpul lui se misca doar bucata in canvas (randare la cerere); la eliberare se face o singura editare (locul + capetele + umplerile + perechile), deci un singur calcul si un singur pas de anulare. Apasarile repetate de sageti pe acelasi corp se unesc intr-un pas.
+8. Anularea / refacerea (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z si butoanele) acopera toate editarile facute cat modul 3D e deschis (si cele din panoul corpului); nu fura Ctrl+Z din campurile de text; stiva se goleste la iesirea din 3D, la conflictul de salvare si la reincarcare.
+9. Doar citire (abonament expirat, Silver = `READ_ONLY`, D-OR-12): 3D-ul si panoul se vad, dar canvasul nu are tragere, sageti sau adaugare, iar butoanele de editare lipsesc. Angajatul fara costuri (D-OR-26) muta si adauga, dar vede doar ce vede si in lista (fara costuri).
+10. Clientul (OR-7a) nu primeste nimic din planificator: fereastra lui ramane doar vizualizare.
+11. Piesele prinse: o piesa subtire fara carcasa aflata in plan in amprenta unui corp cu carcasa, la aceeasi inaltime (frontul frigiderului in coloana lui), e prinsa de el: nu conteaza ca suprapunere si se muta (si se roteste) odata cu corpul, in aceeasi editare. Gasit la verificarea in browser pe bucataria in L.
+
+**Acceptare**
+- [x] o mutare schimba pretul in acelasi pas (o singura editare: locul, capetele, umplerile si perechile; testul de pret local)
+- [x] fara suprapuneri (magnetul si coliziunile; testele `planner`)
+- [x] perechile de corpuri vecine (driverul `ADJACENT_PAIR`) se recalculeaza (`perechiVecine`, motorul)
+- [x] panourile de capat si umplerile apar si dispar automat
+- [x] clic pe corp → panoul lui, cu zonele OR-Z
+- [x] Ctrl+Z / Ctrl+Y; sagetile pentru mutari fine
+- [x] doar citire: se vede, nu se modifica
+- [x] ≥ 30 fps pe GTX 1070 in timp ce tragi un corp (masurat: 116–124 cadre desenate / s in timpul tragerii, rAF 128–141 fps; 0,17 ms pe cadru la „rapid”, 1,3–1,5 ms la „calitate”)
+
+**DECIZIE NECESARA:** niciuna blocanta. Pragurile (magnet 60 mm, rost fara umplere ≤ 10 mm, perechea cere un gol ≤ 10 mm (acelasi rost) si o fata comuna ≥ 100 mm, umplere ≤ 150 mm) sunt alese prudent, de confirmat de PO.
+
+---
+
 ## Sprint OR-7 — 3D (vizualizare → planificator → chat AI)
 
 **Obiectiv:**

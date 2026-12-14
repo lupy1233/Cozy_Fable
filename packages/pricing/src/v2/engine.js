@@ -1455,7 +1455,7 @@ export function adaugaZileLucratoare(data, n, zileLibere = []) {
    Ce nu se poate calcula per corp: blatul se cumpără pe plăci întregi (4100 mm) și are îmbinări la colțuri,
    cornișa / bandoul de deasupra suspendatelor, banda LED continuă cu un singur driver pe cameră.
    camera = { id, tip, nume, optiuni: { cornisa, bandouLed, blatPlacaIntreaga } }; corpuri = corpurile camerei. */
-export const OPTIUNI_CAMERA_IMPLICITE = { cornisa: false, bandouLed: false, blatPlacaIntreaga: null, cornisaMembri: null, ledMembri: null };
+export const OPTIUNI_CAMERA_IMPLICITE = { cornisa: false, bandouLed: false, blatPlacaIntreaga: null, cornisaMembri: null, ledMembri: null, perechiVecine: null };
 
 /* Plăcile de blat se cumpără o dată pe ofertă: strângem metrii pe material din toate corpurile și numim camera
    care plătește plăcile (prima care folosește materialul), ca să nu fie numărate de două ori când același blat
@@ -1632,9 +1632,12 @@ export function calculeazaCamera(camera, corpuri, cat, optiuniCalcul = {}) {
     }
   }
 
-  /* perechile de corpuri alăturate (conectori între corpuri, setul v2): estimare = corpurile cu carcasă din cameră − 1 */
+  /* perechile de corpuri alăturate (conectori între corpuri, setul v2): estimare = corpurile cu carcasă din cameră − 1.
+     OR-7b: planificatorul 3D scrie numărul real (`perechiVecine`, din locurile corpurilor), limitat la estimare (o cameră
+     schimbată din listă după planificare nu poate număra mai multe perechi decât corpuri − 1). Fără el: estimarea de azi. */
   const nrCarcase = rez.reduce((s, { r, q }) => s + (["panou", "masa", "front"].includes(r.forma) || isFurnitureShape(r.forma) ? 0 : q), 0);
-  reteteCamera.emit("ADJACENT_PAIR", nrCarcase - 1);
+  const perechiReale = typeof o.perechiVecine === "number" && Number.isFinite(o.perechiVecine) ? Math.max(0, Math.floor(o.perechiVecine)) : null;
+  reteteCamera.emit("ADJACENT_PAIR", perechiReale === null ? nrCarcase - 1 : Math.min(perechiReale, Math.max(0, nrCarcase - 1)));
 
   if (folositEur && !(reguli.eurRate > 0)) avertizari.push("Elementele camerei folosesc articole în EUR, dar cursul EUR lipsește sau e invalid — s-au calculat cu 0 lei.");
   const azi = optiuniCalcul.azi ? new Date(optiuniCalcul.azi) : new Date();

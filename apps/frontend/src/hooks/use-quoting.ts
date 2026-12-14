@@ -255,8 +255,11 @@ export interface ProjectDraft {
 // ea (o citire esuata nu arata versiunea din cache ca proaspata). O revizie mai mica decat cea stiuta (o citire pornita
 // inainte de ultima salvare) nu intoarce nimic. Deschiderea nu scrie nimic: id-urile duplicate se fac unice la afisare
 // (si de server, la citire), iar prima editare le salveaza.
-export function useProjectDraft(opts: { projectId: string; userId: string; project: UseQueryResult<QuotingProjectDto>; readOnly: boolean }): ProjectDraft {
+/** `onLoad`: ciorna a fost (re)incarcata de pe server (citirea de dupa montare, revizia noua a altcuiva, reincarcarea ceruta) */
+export function useProjectDraft(opts: { projectId: string; userId: string; project: UseQueryResult<QuotingProjectDto>; readOnly: boolean; onLoad?: () => void }): ProjectDraft {
   const { projectId, userId, project, readOnly } = opts;
+  const onLoadRef = useRef(opts.onLoad);
+  onLoadRef.current = opts.onLoad;
   const qc = useQueryClient();
   const saver = useMemo(() => saverFor(qc, userId, projectId), [qc, userId, projectId]);
   useEffect(() => bindQuotingClient(qc), [qc]);
@@ -272,6 +275,7 @@ export function useProjectDraft(opts: { projectId: string; userId: string; proje
   useEffect(() => {
     if (!data || !fresh || saver.hasUnsaved() || !newer) return;
     saver.load(data.draft, data.draftRevision);
+    onLoadRef.current?.();
   }, [data, fresh, newer, saver]);
 
   useEffect(() => saver.setReadOnly(readOnly), [saver, readOnly]);
@@ -309,6 +313,7 @@ export function useProjectDraft(opts: { projectId: string; userId: string; proje
     const r = await project.refetch();
     if (!r.isSuccess || !r.data) return false;
     saver.load(r.data.draft, r.data.draftRevision);
+    onLoadRef.current?.();
     return true;
   }, [project, saver]);
 

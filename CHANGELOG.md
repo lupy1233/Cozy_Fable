@@ -1,5 +1,36 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-7b: planificatorul 3D (mutare, adaugare, capete si perechi automate) — 2026-12-14
+- **Obiectiv**: docs/20 §OR-7b — in spatiul de lucru, corpurile se muta si se adauga direct in 3D, pe pereti, iar pretul, lista, panourile de capat, umplerile si perechile de corpuri vecine se refac in acelasi pas.
+- **Pe scurt, pentru un om netehnic**:
+  - Butonul „3D” din spatiul de lucru comuta acum intre Lista si planificatorul 3D (in locul ferestrei din OR-7a). Panoul corpului ramane alaturi.
+  - Tragi un corp cu mouse-ul de-a lungul peretelui sau pe alt perete: se lipeste de vecini si de colturi (magnet 60 mm) si nu poate intra in alt corp. Sagetile il muta cu 10 mm (Shift: 100 mm).
+  - La eliberare se face o singura editare: locul, panourile de capat (latura ramasa libera), umplerile (gol de 10…150 mm) si numarul de perechi alaturate; pretul si lista se refac imediat.
+  - „Adaugă pe perete” pune un corp nou dupa cel ales, in primul loc liber. Corpurile adaugate din lista primesc loc la urmatoarea editare sau cu „Așază-le acum”.
+  - Clic pe un corp → ii deschide panoul (cu zonele OR-Z).
+  - Ctrl+Z / Ctrl+Y (si butoanele) anuleaza si refac editarile facute cat 3D-ul e deschis.
+  - Frontul frigiderului e prins de coloana lui: se muta odata cu ea si nu e luat drept suprapunere.
+  - Doar citire (abonament expirat, plan fara functie): 3D-ul si panoul se vad, dar nimic nu se poate muta sau adauga.
+  - Textele in romana si engleza.
+- **Decizii**: nicio DECIZIE NECESARA. Pragurile (magnet 60 mm, rost 10 mm, umplere ≤ 150 mm, pereche pe cel putin 100 mm) sunt alese prudent, de confirmat de PO (docs/20 §OR-7b).
+- **Module / tabele**:
+  - fara tabele noi si fara migratii: locurile in ciorna (`corpuri[].amplasare`, `camere[].pereti`), capetele / umplerile in optiunile existente ale corpului, perechile in `camere[].optiuni.perechiVecine` (nou).
+  - `packages/pricing`: `perechiVecine` in optiunile camerei; `ADJACENT_PAIR` = valoarea reala (limitata la `corpuri cu carcasa − 1`), altfel estimarea de pana acum (`nrCarcase − 1`). Fara schimbari in testele de aur / paritate; test nou `v2-adjacent-pairs`.
+  - frontend: `lib/quoting/planner.ts` (geometria planificatorului), `lib/quoting/edit-history.ts` (anulare / refacere), `components/quoting3d/planner-canvas.tsx`, `quoting/_components/planner-view.tsx`, butonul 3D ca buton de comutare, `planner` in starea UI a spatiului de lucru, blocul `Planner3d` in ro / en.
+- **Date personale**: nimic nou; clientul (OR-7a) nu primeste nimic din planificator.
+- **Performanta (GTX 1070, Chrome headless ANGLE D3D11, bucataria in L)**: in timpul tragerii cu mouse-ul 116–124 cadre desenate / s (rAF 128–141 fps), rezolvarea unei miscari 0,05–0,1 ms; 0,17 ms pe cadru la „rapid”, 1,3–1,5 ms la „calitate”; noul total apare la ~165 ms dupa eliberare (pauza de 120 ms a calculului local).
+- **Gasit la verificarea in browser**: frontul frigiderului (piesa subtire in coloana lui) era luat drept suprapunere (contur rosu, coloana nemutabila). Acum e „piesa prinsa”: nu conteaza la suprapuneri si se muta / roteste odata cu coloana (docs/20 §OR-7b, regula 11; test).
+- **Teste**: shared 1121, pricing 275, backend unit 2414, integrare 291 (2 sarite, pe o baza de proba), frontend vitest 2357; tsc ×3, eslint (backend; frontend `--max-warnings 0` pe fisierele schimbate), `migrate diff` fara diferente; nicio valoare reala noua in liniile adaugate.
+- **Revizia (Workflow, 4 zone + un sceptic pe fiecare problema)**: 11 probleme, 10 confirmate (1 grava, 6 medii, 3 mici). Reparate, fiecare cu test care pica fara reparatie:
+  - grava: corpul asezat automat in golul dintre doi vecini nu le stergea panourile de capat (laturile vecinilor se comparau cu o stare care il continea deja) → pret cu panouri inexistente;
+  - corpul de colt adaugat din 3D primea panouri de capat / umpleri;
+  - golul langa un corp care nu-si scrie laturile (colt, cantitate > 1) nu primea umplere;
+  - `perechiVecine` ramanea vechi dupa editarile din lista → acum se sterge (motorul revine la estimare) cand corpurile camerei se schimba;
+  - istoria anulare / refacere nu se golea cand o revizie noua (a altcuiva) se incarca la revenirea in fila → un Ctrl+Z putea suprascrie fara conflict ce salvase altcineva;
+  - pe ecranul ingust tragerea deschidea panoul peste canvas;
+  - recalculul editarii de dinainte oprea tragerea in curs (verificat in browser pe GTX 1070: fara reparatie tragerea se pierde dupa prima citire, cu ea ramane activa).
+  Revizia restransa pe reparatii: nimic mediu sau grav; cele 3 mici gasite atunci si cele mici din prima revizie sunt in docs/19 „Probleme cunoscute dupa OR-7b”.
+
 ## Ofertare Rapida v3 — Sprint OR-7a: vizualizarea 3D; 3D-ul ofertei la client — 2026-12-13
 - **Obiectiv**: docs/20 §OR-7a, D-OR-9 (partea a doua), D-OR-31 / D-OR-32 — firma vede proiectul in 3D pe peretii camerelor, cu culorile din catalog; clientul vede 3D-ul variantei trimise in pagina ofertei; cadrele 3D intra in imaginile trimise.
 - **Pe scurt, pentru un om netehnic**:

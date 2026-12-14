@@ -16,6 +16,8 @@ interface QuotingWorkspaceState {
   // OR-4 2d: sub 1024 px panoul corpului acopera tot ecranul; se deschide doar la cererea omului (atingerea unui rand),
   // nu odata cu corpul ales automat la deschiderea proiectului. Pe PC panoul e mereu la vedere si starea nu conteaza
   panelOpen: boolean;
+  // OR-7b: planificatorul 3D in locul listei (panoul corpului ramane in dreapta)
+  planner: boolean;
   open: (projectId: string) => void;
   setActive: (id: string | null) => void;
   toggle: (id: string) => void;
@@ -26,6 +28,7 @@ interface QuotingWorkspaceState {
   setPanelTab: (t: PanelTab) => void;
   setPresenting: (on: boolean) => void;
   setPanelOpen: (on: boolean) => void;
+  setPlanner: (on: boolean) => void;
 }
 
 export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
@@ -36,9 +39,10 @@ export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
   panelTab: 'main',
   presenting: false,
   panelOpen: false,
+  planner: false,
   // alt proiect: selectia si corpul deschis nu trec dintr-un proiect in altul
   open: (projectId) =>
-    set((s) => (s.projectId === projectId ? s : { projectId, selected: new Set(), activeId: null, panelTab: 'main', presenting: false, panelOpen: false })),
+    set((s) => (s.projectId === projectId ? s : { projectId, selected: new Set(), activeId: null, panelTab: 'main', presenting: false, panelOpen: false, planner: false })),
   setActive: (activeId) => set({ activeId }),
   toggle: (id) =>
     set((s) => {
@@ -62,4 +66,5 @@ export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
   setPanelTab: (panelTab) => set({ panelTab }),
   setPresenting: (presenting) => set({ presenting }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
+  setPlanner: (planner) => set({ planner }),
 }));
