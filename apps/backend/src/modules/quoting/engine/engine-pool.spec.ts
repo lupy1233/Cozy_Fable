@@ -207,6 +207,7 @@ describe('limitele piscinei', () => {
 
   it('o lucrare mica pornita tarziu si oprita la timp e „ocupat” (se reia), nu „proiect prea mare”', async () => {
     const p = pool({ workerPath: TEST_WORKER, workers: 1, timeoutMs: 600 });
+    await p.run({ kind: 'echo', value: 0 } as never); // workerul pornit inainte: pornirea lui nu intra in timpii testului
     const running = p.run({ kind: 'spin', ms: 450 } as never);
     // asteapta ~450 ms, apoi ruleaza ~150 ms din 600: a rulat mai putin de jumatate din timp
     const late = p.run({ kind: 'spin', ms: 400 } as never).catch((e: unknown) => e);

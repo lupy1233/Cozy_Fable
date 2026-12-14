@@ -31,14 +31,15 @@
   | 550 de corpuri + 100 de retete × 50 de linii | 10,9 s → 11,2 s | 10.920 ms → 29 ms |
 
   Totalurile sunt identice. Doua proiecte grele deodata se termina in 1,5 s pe 2 workeri. Piscina adauga ~0,5 ms pe un calcul mic; un worker porneste o singura data, in ~260 ms.
-- **Teste**: shared 1121, pricing 275 (testele de aur si de paritate neschimbate), backend unit 2469, integrare 306 (3 sarite; pe o baza de proba), frontend vitest 2367; tsc ×3, eslint (backend; frontend `--max-warnings 0` pe fisierele schimbate), `migrate diff` fara diferente; nicio valoare reala noua in liniile adaugate.
+- **Teste**: shared 1121, pricing 275 (testele de aur si de paritate neschimbate), backend unit 2471, integrare 306 (3 sarite; pe o baza de proba), frontend vitest 2367; tsc ×3, eslint (backend; frontend `--max-warnings 0` pe fisierele schimbate), `migrate diff` fara diferente; nicio valoare reala noua in liniile adaugate.
   - Testele noi: paritate worker = in proces pe toate felurile de lucrari si pe calea de eroare; o cerere HTTP din alt proces primeste raspuns repede cat ruleaza un calcul greu (si nu primeste fara piscina); timp depasit / coada plina / limita firmei / echitate / worker cazut / memorie / inchidere; inghetarea cu ciorna schimbata in timpul calculului; chatul 3D cu piscina ocupata.
-- **Revizia (Workflow, 3 zone + un sceptic pe fiecare zona)**: 3 probleme medii confirmate, plus una gasita de eslint inainte. Toate reparate cu teste care pica fara reparatie:
+- **Revizia (Workflow, 3 zone + un sceptic pe fiecare zona)**: 2 probleme medii confirmate de sceptici; inainte, eslint gasise setarile lipsa din schema de pornire. Reparatiile au teste aratate rosii fara ele; exceptie: momentul de start numarat dupa pornirea workerului (`online`), fara test propriu:
   - setarile `QUOTING_ENGINE_*` nu intrasera in schema de pornire (eslint);
   - coada era FIFO: o firma cu multe calcule grele tinea pe loc alta firma pana la 503 → acum lucrarea firmei cu cele mai putine lucrari in lucru;
   - o lucrare mica pornita tarziu si un worker cazut primeau „proiectul e prea mare”, fara reincercare → acum „ocupat”, care se reia;
   - la integrare, cu limita initiala de 2 lucrari pe firma, un birou de 8 membri si chatul 3D primeau 503 → implicit 8 pe firma si coada 16.
-  - la suita completa, inghetarea dadea uneori 409 cand alte teste schimbau in paralel datele comune (catalogul platformei): cu doua nepotriviri la rand raspunsul era „proiectul a fost schimbat de altcineva” → a doua incercare calculeaza sub blocare.
+  - la suita completa, inghetarea a dat o data 409 („proiectul a fost schimbat de altcineva”) fara nicio editare concurenta (cauza probabila, nereprodusa izolat: alte teste care schimbau in paralel datele comune sau ordinea randurilor fara `orderBy` la rezolvarea catalogului) → a doua incercare calculeaza sub blocare; un serviciu de proba care schimba datele motorului la fiecare citire dovedeste ca nu mai apare 409;
+  - un test de integrare compileaza acum si providerul real prin `ConfigModule` (celelalte il inlocuiesc).
   Revizia restransa pe reparatii a gasit una medie: restituirea care pica de doua ori in chatul 3D fusese pusa pe ramura gresita. A fost reparata, cu test de integrare. Problemele mici ramase sunt in docs/19, la „Probleme cunoscute dupa PR-1”.
 
 ## Ofertare Rapida v3 — Sprint OR-7c: chatul AI pe 3D (operatii pe date, limita lui separata) — 2026-12-14

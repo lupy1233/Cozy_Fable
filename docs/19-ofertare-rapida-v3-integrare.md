@@ -1797,6 +1797,8 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 9. **Calculul sub blocare la inghetare** (a doua incercare) are 15 s, numarati de la intrarea in coada, dar nu tine cont de cat a asteptat deja tranzactia pe randul proiectului; doua inghetari concurente ale aceluiasi proiect, ambele cu nepotrivire, pot depasi cele 20 s ale tranzactiei (503 `DATABASE_BUSY`; lucrarea din worker se termina degeaba). Un proiect al carui pret dureaza peste 15 s poate primi `QUOTING_ENGINE_TIMEOUT` doar pe aceasta cale (revizia restransa PR-1, mica).
 10. **Ordinea randurilor la rezolvarea catalogului**: citirile din `catalog-resolver.service.ts` nu au `orderBy`; daca Postgres intoarce alta ordine intre cele doua citiri ale inghetarii, amprenta difera si se calculeaza inca o data, sub blocare (doar cost, nu pret gresit) (revizia restransa PR-1, mica).
 11. **Restituirea chatului 3D care pica de doua ori** pe calea piscinei nu se scrie in jurnal: mesajul ramane numarat, clientul primeste 503-ul piscinei (revizia restransa PR-1, mica).
+12. **O cadere nativa neexplicata**: o singura rulare a `quoting.integration.spec.ts` (pe baza de proba, intre doua rulari reusite) s-a oprit cu „Segmentation fault”, fara nicio linie in jurnal, deci nu se stie in ce moment. Nu s-a reprodus: rularea imediat urmatoare a trecut, iar `engine-pool.spec.ts` (worker oprit, cazut, fara memorie, inchidere) a trecut de 12 ori la rand, si sub incarcare. De urmarit daca reapare, mai ales in jurul `worker.terminate()`.
+13. **Momentul de start dupa pornirea workerului** (`online`): timpul de pornire a firului nu se numara la pragul „jumatate din timp”; nu are test propriu (testul lucrarii pornite tarziu incalzeste workerul inainte).
 
 ---
 
