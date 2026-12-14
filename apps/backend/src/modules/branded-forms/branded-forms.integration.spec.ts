@@ -32,7 +32,8 @@ const COST = 3;
 
 const url = testDatabaseUrl();
 (url ? describe : describe.skip)('PL-3 — formularul cu brandul firmei', () => {
-  const { prisma } = createTestPrisma(url as string);
+  // describe.skip ruleaza totusi corpul: fara baza nu se construieste clientul (altfel CI-ul fara baza pica)
+  const prisma = url ? createTestPrisma(url).prisma : (undefined as never);
   const money = createMoneyServices(prisma);
   const entitlements = new EntitlementsService(prisma);
   const storage = { getPresignedDownloadUrl: async (key: string) => `https://storage.example.test/${key}`, deleteObject: async () => undefined };

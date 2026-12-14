@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint PR-2: pregatirea pentru productie (istoric curat, CI local, imaginea Docker, lista pentru productie) — 2026-12-14
+- **Obiectiv**: docs/20 §PR-2. Ramura `ofertare-v3` gata de trimis in depozitul public si de unit in `main`.
+- **Pe scurt, pentru un om netehnic**:
+  - Istoricul ramurii a fost verificat commit cu commit (si de o revizie independenta). Un nume real de distribuitor, dat ca exemplu intr-un document din OR-0, si adresa de e-mail personala a autorului au fost scoase din istoric, cu acordul PO; continutul final al ramurii e identic.
+  - Toate verificarile CI ruleaza local si trec, dupa o reparatie: un test nou din PL-3 pica in CI cand nu exista baza de date.
+  - Imaginea de productie se construieste, porneste, aplica migratiile, raspunde si calculeaza o oferta.
+  - `docs/21` spune ce trebuie facut pe productie: variabilele noi, migratiile, setarile din Admin in ordine (toate comutatoarele noi pornesc oprite) si textele de verificat cu avocatul.
+- **Module / fisiere**: `branded-forms.integration.spec.ts` (clientul Prisma se construieste doar cand exista baza: `describe.skip` executa totusi corpul); `apps/backend/.env.example` (`ANTHROPIC_API_KEY`, comentata, fara valoare); `docs/21-ofertare-rapida-v3-productie.md` (nou); docs/20 §PR-2. Fara migratii, fara schimbari de schema sau de comportament.
+- **Istoricul**: rescris local cu `git filter-branch` doar pe cele 33 de commituri `origin/main..ofertare-v3` (raspunsul PO: „A”); datele si mesajele commiturilor raman; `git diff` intre capatul vechi si cel nou = gol.
+- **Teste**: pasii `ci.yml` rulati local — backend `test:cov` 2.556 teste (177 de suite; cele de integrare sarite fara baza), integrare pe o baza de proba 339 (45 de suite, `migrate deploy` de la zero + `migrate diff --exit-code` fara diferente), frontend vitest 2.437, shared 1.137, pricing 275, uneltele de release, `pnpm audit` high (productie si complet), Playwright desktop + mobil, imaginea Docker + artefactele + Trivy + imaginea de backup.
+- **Revizia**: istoricul (Workflow, 4 cititori + sceptic) si lista pentru productie (2 zone + sceptici): 3 medii in `docs/21` reparate (datele clientilor din afara platformei odata cu `QUOTING_TOOL`, `AFTER_GRACE` inaintea textului juridic, pozele din portofoliu inaintea termenilor), 7 mici reparate; reviziile restranse pe pasajele schimbate: inca 5 medii (importul atelierului si datele clientilor, valoarea de productie a politicii de contact, variantele pe care codul nu le ofera, verificarile de dupa lansare legate de varianta aleasa) si 6 mici, toate reparate. Trivy: curat pe imaginea construita fara cache.
+- **Checklist de acceptare**: docs/20 §PR-2.
+
 ## Ofertare Rapida v3 — Sprint PL-3: avantajele Platinum (portofoliul in Caietul de idei + formularul cu brandul firmei) — 2026-12-14
 - **Obiectiv**: D-OR-30 / D-OR-8, cheile `PORTFOLIO_INSPIRATION` si `BRANDED_REQUEST_FORM` (din PL-1). Raspunsurile PO 1–11 din 2026-12-14 si decizia noua D-OR-36 (`docs/07`).
 - **Pe scurt, pentru un om netehnic**:

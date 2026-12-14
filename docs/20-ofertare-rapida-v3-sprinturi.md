@@ -1535,6 +1535,63 @@ Scrisa la inceputul sprintului 17 (2026-12-14), dupa contractul `sprint-delivery
 
 ---
 
+## Sprint PR-2 — pregatirea pentru productie: istoricul curat, CI-ul local, imaginea Docker, lista pentru productie
+
+Scrisa in sprintul 18 (2026-12-14), dupa contractul `sprint-delivery`. Fara cod de produs nou: reparatii de CI, documente si verificari.
+
+**1. Obiectivul**
+- Istoricul ramurii `ofertare-v3` fara date reale, inainte de trimiterea in depozitul public.
+- `main` la zi in ramura (merge, nu rebase), apoi suita completa.
+- Pasii din `.github/workflows/ci.yml` rulati local; ce pica se repara.
+- Imaginea din `Dockerfile.app` (cu motorul si piscina de calcul PR-1) construita si pornita cu o baza de proba: migratiile se aplica, serverul raspunde, calculul merge.
+- Lista pentru productie: `docs/21-ofertare-rapida-v3-productie.md`.
+- Push si PR spre `main` doar cu „da”-ul PO (fara unire, fara auto-merge).
+
+**2. Impactul**
+- Backend: un test de integrare (PL-3) care pica in CI fara baza de date; `.env.example` (cheia AI documentata, fara valoare).
+- Frontend, DB, realtime, securitate, audit: nicio schimbare de cod.
+- Istoricul: rescris local (PO, „A”), doar cele 33 de commituri `origin/main..ofertare-v3`.
+
+**3. Fisierele**
+- `apps/backend/src/modules/branded-forms/branded-forms.integration.spec.ts`
+- `apps/backend/.env.example`
+- `docs/21-ofertare-rapida-v3-productie.md` (nou), `docs/20` (aceasta sectiune), `CHANGELOG.md`
+
+**Istoricul (pasul 1).** Scanare automata pe liniile adaugate si sterse din cele 33 de commituri, plus o revizie independenta cu Workflow (4 cititori pe grupe de commituri si un verificator sceptic). Gasite:
+1. numele unui distribuitor real, ca exemplu in tabelul `supplier_catalog_items` din `docs/19`, in commitul OR-0 (scos in commitul urmator, dar ramas in istoric);
+2. adresa de e-mail personala a autorului in 20 de commituri (aceeasi adresa exista deja in commiturile publice de pe `main`).
+Raspunsul PO: „A” = rescrierea istoricului local, cu numele scos si autorul mutat pe adresa noreply GitHub. Facut cu `git filter-branch` doar pe cele 33 de commituri; datele si mesajele raman; arborele final e identic (`git diff` gol intre capatul vechi si cel nou). Revizia a mai notat preturile planurilor din `docs/07` (D-OR-30): sunt preturile platformei, deja in cod (`plan-grid.ts`), lasate asa (PO nu a cerut altceva).
+
+**`main` la zi (pasul 2).** `origin/main` (`a5cccc4`, productia de azi) era deja stramos al ramurii: merge-ul a raspuns „Already up to date”, fara conflicte.
+
+**CI local (pasul 3).** Toti pasii din `ci.yml`, in ordinea lor:
+- placeholdere juridice, secrete in arbore, `pnpm install --frozen-lockfile`, `prisma generate`, build shared + pricing, typecheck, lint: trec;
+- `test:cov` (backend fara baza) **picase**: `branded-forms.integration.spec.ts` construia clientul Prisma in corpul unui `describe.skip`, care se executa si cand testele se sar, deci fara `TEST_DATABASE_URL` arunca la incarcare. Reparat dupa tiparul celorlalte teste (`url ? createTestPrisma(url).prisma : undefined`); verificat: inainte pica fara baza, dupa e sarit (7 teste), iar cu baza trece;
+- frontend, shared, pricing, uneltele de release: trec;
+- integrarea pe PostgreSQL (`prisma migrate deploy` de la zero + `jest --runInBand` pe `integration.spec.ts`): trece; `prisma migrate diff --exit-code`: fara diferente;
+- `pnpm audit` (productie si complet) la nivel `high`: trec (un HIGH existent e in lista de exceptii din `package.json`, neschimbata);
+- testele in browser (Playwright, desktop + mobil): trec. La prima rulare locala serverul `next dev` a cazut la jumatate (memorie), iar proiectul „mobile” a picat cu `ERR_CONNECTION_REFUSED`; rulat din nou singur: trece. Un test desktop instabil local (asteptarea unei imagini), trecut la reincercare, ca in CI (`retries: 1`);
+- imaginea Docker, verificarea artefactelor, Trivy, imaginea de backup: vezi pasul 4.
+- **CodeQL** (`codeql.yml`): ruleaza doar pe GitHub (pe PR, pe `main` si saptamanal), fara build; nu are pasi locali. De urmarit pe PR: alertele noi din fila Security pentru codul ofertarii.
+
+**Imaginea Docker (pasul 4).** Construita din `Dockerfile.app` dintr-o copie curata a arborelui (`git archive`, cu sfarsituri de linie LF; o copie de lucru Windows are `start-combined.sh` cu CRLF si nu porneste). Verificarea din Dockerfile (motorul `@marketplace/pricing` in runtime) trece. Pornita cu Postgres, Redis, MinIO si Mailpit izolate (secrete efemere): 85 de migratii aplicate (ultima PL-3), `health` si `health/ready` = `ok`, setarile noi oprite (`sizing_source = SCORE`, intervalul si pozele la AI oprite); cu seed-ul si datele demo, o firma Gold intra in cont, creeaza un proiect si `/calculate` raspunde 201 cu totaluri (cu o placa inventata in catalogul firmei; fara ea, raspunsul corect e 400 `NO_SHEET_MATERIAL`). Containerele de proba au fost oprite si sterse. Verificarea artefactelor standalone si imaginea de backup (testul de retentie) trec. **Trivy** a gasit la prima rulare pachete Debian cu fixuri disponibile (perl, util-linux, zlib): stratul `apt-get upgrade` venea din cache-ul local al unui build mai vechi. Construita fara cache (ca in CI), imaginea trece Trivy fara nicio constatare HIGH / CRITICAL si porneste la fel.
+
+**Revizia independenta (Workflow)**: istoricul (4 cititori pe grupe de commituri + un sceptic; vezi pasul 1) si lista pentru productie (2 verificatori pe zone, rulati pe rand din lipsa de memorie, + cate un sceptic). Lista: 3 probleme medii confirmate si reparate in `docs/21` — `QUOTING_TOOL` permite din prima zi datele clientilor din afara platformei (D-OR-13 partea 2 nu are comutator); `AFTER_GRACE` porneste „Vezi datele acum” inainte ca regulile publicate sa descrie penalizarea; aprobarea pozelor din portofoliu contrazice termenii publicati pana la actualizarea lor. Plus 7 mici reparate (memoria workerilor, `ANTHROPIC_BASE_URL` nesetata, `RUN_MIGRATIONS` pornit implicit, rollback-ul migratiilor OR-P, limitele creditelor inainte de `ESTIMATE`, cum ajunge un text juridic pe site, caile din Admin si verificarile de dupa lansare). Reviziile restranse pe pasajele schimbate (un verificator pe rand): runda 1 — 2 medii (importul atelierului aduce si el datele clientilor din afara platformei; valoarea `claim_contact_reveal_policy` de pe productie se verifica, nu se presupune) + 3 mici; runda 2 — 2 medii in formularea noua (variantele pentru `trial_plan` si importul „fara contacte”, pe care codul nu le ofera) + 3 mici; toate reparate in `docs/21`. Runda 3: 1 medie (verificarile de dupa lansare depind de varianta aleasa la `QUOTING_TOOL`), reparata; nimic altceva.
+
+**8. Planul de test manual**: pe productie, dupa lansare, `docs/21` §5.
+
+**9. Checklistul de acceptare**
+- [x] istoricul fara date reale (scanare + revizie independenta; rescris cu acordul PO)
+- [x] `main` la zi (merge), fara conflicte
+- [x] pasii CI trec local (dupa reparatia testului PL-3)
+- [x] imaginea Docker porneste: migratii, sanatate, calcul
+- [x] lista pentru productie scrisa (`docs/21`) si verificata independent
+- [ ] push si PR spre `main` — doar dupa „da”-ul PO
+
+**10. DECIZIE NECESARA**: niciuna noua. Raman la PO: D-OR-13 partea 2 (PO + avocat) si textele juridice din `docs/21` §4.
+
+---
+
 ## Dupa OR-3: agentul care tine la zi preturile din catalogul comun (proiect separat, D-OR-10)
 
 Stare: **LOC REZERVAT** — proiect separat, nepornit.
