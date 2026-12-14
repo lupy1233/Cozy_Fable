@@ -702,6 +702,8 @@ model Request {
   rooms              RequestRoom[]
   contactPreferences RequestContactPreference[]
   versions           RequestVersion[]
+  // OR-8a: volumul estimat al cererii, pe versiunea ei si versiunea maparii (fara lei, fara firma)
+  sizeEstimates      RequestSizeEstimate[]
   claims             ClaimSlot[]
   exclusions         RequestCompanyExclusion[]
   quotes             Quote[]
@@ -897,6 +899,43 @@ model RequestVersion {
   @@unique([requestId, version])
   @@index([requestId])
   @@map("request_versions")
+}
+
+// OR-8a (docs/20 §OR-8): volumul estimat al unei cereri — propunerea determinista de corpuri din raspunsuri si config3d.
+// Fara lei si fara firma (acelasi pentru toate firmele). Unic pe (cerere, versiunea cererii, versiunea maparii);
+// request_version = 0 cand cererea nu are inca un rand in request_versions. Se scrie la prima citire (8a) si dupa
+// publicare / editare printr-un eveniment (8b). Nu e un snapshot de bani: scorul si creditele nu il citesc in 8a.
+enum RequestSizeEstimateStatus {
+  OK
+  PARTIAL
+  FAILED
+}
+
+model RequestSizeEstimate {
+  id               String                    @id @default(uuid())
+  requestId        String                    @map("request_id")
+  requestVersion   Int                       @map("request_version")
+  mappingVersion   String                    @map("mapping_version")
+  engineVersion    String                    @map("engine_version")
+  referenceVersion String                    @map("reference_version")
+  cabinets         Int
+  linearLowerM     Decimal                   @map("linear_lower_m") @db.Decimal(8, 3)
+  linearUpperM     Decimal                   @map("linear_upper_m") @db.Decimal(8, 3)
+  linearTallM      Decimal                   @map("linear_tall_m") @db.Decimal(8, 3)
+  fronts           Int
+  // orele de referinta (catalogul sintetic al platformei); null = motorul nu le-a putut calcula
+  referenceHours   Decimal?                  @map("reference_hours") @db.Decimal(8, 2)
+  // camerele acoperite si excluse (tipul camerei, metoda, motivul, semnele) — fara text al clientului
+  coverage         Json
+  flags            String[]
+  status           RequestSizeEstimateStatus
+  computedAt       DateTime                  @default(now()) @map("computed_at") @db.Timestamptz()
+
+  request Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, requestVersion, mappingVersion])
+  @@index([requestId])
+  @@map("request_size_estimates")
 }
 
 model RequestRoom {

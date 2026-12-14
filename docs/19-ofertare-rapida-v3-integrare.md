@@ -1800,6 +1800,17 @@ Ce ramane dupa felia 2d, ultima din OR-4 (pe langa listele de mai sus, care rama
 12. **O cadere nativa neexplicata**: o singura rulare a `quoting.integration.spec.ts` (pe baza de proba, intre doua rulari reusite) s-a oprit cu „Segmentation fault”, fara nicio linie in jurnal, deci nu se stie in ce moment. Nu s-a reprodus: rularea imediat urmatoare a trecut, iar `engine-pool.spec.ts` (worker oprit, cazut, fara memorie, inchidere) a trecut de 12 ori la rand, si sub incarcare. De urmarit daca reapare, mai ales in jurul `worker.terminate()`.
 13. **Momentul de start dupa pornirea workerului** (`online`): timpul de pornire a firului nu se numara la pragul „jumatate din timp”; nu are test propriu (testul lucrarii pornite tarziu incalzeste workerul inainte).
 
+### Probleme cunoscute dupa OR-8a
+
+1. **Randul de sus la bucatariile L / U** pierde zona coltului pe ambele laturi (se copiaza spatiul liber dupa colturi) si nu primeste un suspendat de colt: metrii de sus, fronturile si orele ies putin sub realitate la L / U cu suspendate (de ex. L 2,4 / 1,8 m → 2,4 m sus in loc de ~3,9 m). Nu atinge banii; de reglat inainte de pragurile 8b (revizia OR-8a, mica).
+2. **Modulele de jos pot depasi peretele cu pana la 8 %**: `fillRow` foloseste toleranta implicita a `distributeModules`, iar un rest de 200–299 mm primeste un modul de 300 mm (bucataria dreapta de 1,95 m → 2,0 m jos). In import (D-OR-33) ultimul corp poate iesi peste capatul peretelui; firma il vede si il ajusteaza (revizia OR-8a, mica).
+3. **Bucataria v1 (versiunea veche a chestionarului)** se citeste dupa cheile v2+: `cabinetZones` fara `WALL_UNITS` nu scoate randul de sus, iar `frontMaterial` / `openingSystems` nu se folosesc (fronturile cad pe implicitul firmei, fara semn). Afecteaza doar cererile vechi pe v1 (revizia OR-8a, mica).
+4. **Cheia celulei de pe fisa de lucru** e (preluare, amprenta catalogului), fara versiunea cererii, cu 5 minute de prospetime: dupa o editare a clientului, celula poate arata pana la 5 minute intervalul vechi; fiecare reincarcare numara in contorul membrului chiar daca serverul raspunde din memorie (revizia OR-8a, mica).
+5. **Volumul stocat nu se recalculeaza la o schimbare a catalogului de referinta sau a motorului**: randul se cauta doar dupa (cerere, versiune, mapare). Orice schimbare a `reference-catalog.ts` sau a orelor din motor cere o versiune noua a maparii (`ESTIMATE_MAPPING_VERSION`), altfel raportul amesteca ore din versiuni diferite (revizia OR-8a, mica).
+6. **Raportul din Admin ia aceleasi cereri ca previzualizarea punctelor** (`published_at` nenul, inclusiv cele sterse sau anulate), ca scorul sa se reproduca exact; ele intra si in medianele pe S/M/L. De filtrat (`deleted_at`, statusurile) cand PO alege pragurile 8b, daca pe productie sunt multe cereri de test (revizia OR-8a, mica).
+7. **Explicatia increderii** („intervalul e largit cu 10 / 25 %”) e doar in atributul `title` al insignei: pe telefon si pe tastatura nu se vede (revizia OR-8a, mica).
+8. **Editarea in timpul citirii**: versiunea cererii se citeste inainte si dupa camere (cel mult trei incercari); daca tot difera, volumul se calculeaza dar nu se scrie si intervalul nu se memoreaza. Fereastra ramasa (o editare exact intre ultima citire a camerelor si a versiunii, de trei ori la rand) e neglijabila.
+
 ---
 
 ## 13. Presupuneri

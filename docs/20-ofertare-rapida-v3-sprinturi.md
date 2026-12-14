@@ -1325,100 +1325,113 @@ Scrisa la inceputul sprintului 14 (2026-12-14), dupa contractul `sprint-delivery
 
 ## Sprint OR-8 — estimarea marimii proiectului din raspunsuri si din motor
 
-Stare: **PROPUNERE** (cererea PO din 2026-12-11). Locul: dupa OR-5a; poate merge in paralel cu OR-5 si OR-6.
+Stare: **8a LIVRAT** (sprintul 15, 2026-12-14); **8b** = sprintul 16. Sectiunea a fost scrisa inainte de deciziile PO si actualizata la inceputul sprintului 15 cu D-OR-20, D-OR-21 si D-OR-33 (hotarate pe 2026-12-12).
+
+**Deciziile PO (finale)**
+- **D-OR-20 — „Da, inlocuieste punctajul”:** creditele preluarii, marimea S/M/L si termenul de raspuns vor veni din estimare. Trecerea se face in **sprintul 16 (8b)**, dintr-un comutator in Admin (oprit implicit, ca sa se poata reveni), cu creditele inghetate la publicare. In 8a scorul de azi ramane neschimbat.
+- **D-OR-21 — „Si un interval in lei pentru client”:** firma vede volumul (fara lei) si **inainte** de preluare, iar dupa preluare volumul si intervalul cu preturile ei. Clientul vede un interval orientativ in lei, din catalogul comun, cu textul „orientativ, ofertele firmelor pot diferi”. Ambele in **8b**.
+- **D-OR-33:** bucataria propusa din raspunsuri apare si in importul in doi pasi (OR-5a), marcata **„propunere — de verificat”** (8a). Bucataria desenata in 3D (`kitchen3d`) are intaietate.
+- D-OR-31 (corpuri cu zone) si D-OR-32 (piese fara corp) intra prin maparea OR-5a.
 
 **Obiectiv**
-- Din raspunsurile formularului si din `config3d` se face o propunere determinista de corpuri, calculata cu motorul.
-- Rezulta doua cifre, puse **langa** scorul de azi, nu in locul lui:
-  - **„Volum estimat”**, fara lei: corpuri, metri liniari de mobilier, fronturi si acoperirea (ce camere au intrat in calcul);
+- Din raspunsurile formularului si din `config3d` se face o propunere **determinista si versionata** de corpuri, calculata cu motorul.
+- Rezulta, **langa** scorul de azi (nu in locul lui, pana la comutatorul din 8b):
+  - **„Volum estimat”**, fara lei: corpuri, metri liniari de mobilier (jos / sus / coloane), fronturi, orele de referinta si acoperirea (ce camere au intrat in calcul);
   - **„Estimare cu preturile tale”**: un interval in lei, din catalogul si regulile firmei, dupa preluare.
-- Scorul de azi ramane neschimbat (D-OR-20): creditele, marimea S/M/L, termenul de raspuns si glisorul clientului.
 
 **Module**
-- Backend:
-  - `quoting/estimate` (nou), cu `requestToDraft` (pur, versionat);
-  - compozitia bucatariei: portul pe v2 al `distribuieModule` / `COMPOZITII` din `legacy/rapid.js`; acelasi port serveste estimarea pe metru din OR-4, livrabilul 3 (exista din OR-4 felia 2a: `packages/pricing/src/v2/per-meter.ts`, `composePerMeter` / `distributeModules` / `estimatePerMeterV2`; backendul OR-8 il reia);
-  - tabelele de latimi pe flux si versiune.
-- `quotes` (fisa de lucru), `quoting` (spatiul de lucru), `admin` (raportul).
-- Frontend: fisa de lucru, spatiul de lucru, Admin.
+- Backend `modules/quoting/estimate/` (nou):
+  - `request-to-draft.ts` — `requestToDraft`, pur, cu `ESTIMATE_MAPPING_VERSION`: camerele cererii → planuri de corpuri (forma `ImportCabinetSpec` din OR-5a), volumul si acoperirea. Sta in backend pentru ca aici se intalnesc `@marketplace/shared` (maparea OR-5a, fluxurile) si `@marketplace/pricing` (modulele compozitiei, tipurile de corp), care nu se importa unul pe altul;
+  - `estimate-widths.ts` — tabelul latimilor pe tip de camera (slotul formularului → tipul de corp), cu un test care trece prin toate fluxurile si versiunile din `FLOW_REGISTRY`;
+  - `reference-catalog.ts` — catalogul sintetic al orelor de referinta (o placa, regulile unei firme noi, data fixa);
+  - `request-estimate.service.ts` — estimarea firmei (ruta noua) si volumul stocat; calculul DOAR prin `QuotingEngineService` (piscina PR-1).
+- Compozitia bucatariei: modulele si ponderile din `PER_METER_COMPOSITIONS.bucatarie` (portul OR-4 al `COMPOZITII` / `distribuieModule` din `legacy/rapid.js`, `packages/pricing/src/v2/per-meter.ts`), asezate pe laturi cu `distributeModules`. `composePerMeter` si compozitiile raman neschimbate (le folosesc estimarea pe metru din OR-4 si testul de paritate cu aplicatia veche).
+- `quoting` (importul OR-5a: bucataria propusa), `admin` (raportul), `packages/shared` (semnul `proposal`, DTO-urile).
+- Frontend: fisa de lucru (celula „Estimare cu prețurile tale”, cu „Pe ce se bazează”), dialogul importului (semnul nou), Admin → Marime proiect (raportul).
 
-**Tabele:** `request_size_estimates` (nou). Fara coloane noi pe `requests`. Contine:
-- cererea si versiunea ei;
-- versiunea maparii, a motorului si a regulilor;
-- corpurile, metrii liniari (jos / sus / coloane), fronturile si orele de referinta (doar daca trece verificarea de la Presupuneri);
-- acoperirea, semnele, starea (`OK` / `PARTIAL` / `FAILED`) si data.
+**Tabele:** `request_size_estimates` (nou, 8a). Fara coloane noi pe `requests`. Contine:
+- cererea si versiunea ei (`request_versions.version`);
+- versiunea maparii, a motorului si a catalogului de referinta;
+- corpurile, metrii liniari (jos / sus / coloane), fronturile si orele de referinta;
+- acoperirea (camerele acoperite si excluse, cu motivul), semnele, starea (`OK` / `PARTIAL` / `FAILED`) si data.
+- Fara lei si fara firma: volumul e al cererii, la fel pentru toate firmele. Unic pe (cerere, versiunea cererii, versiunea maparii). In 8a randul se scrie la prima citire (raportul din Admin, ruta firmei); in 8b se scrie dupa publicare si dupa editari, printr-un eveniment.
 
-**Presupuneri**
-- **Nu exista catalog de preturi al platformei:** articolele comune nu sunt populate, platforma nu are implicite pe rol, iar agentul de preturi nu a pornit. Deci la nivel de platforma estimarea nu are lei.
-- **Orele fara catalogul unei firme cer o verificare.** Motorul refuza sa calculeze fara o placa (`NO_SHEET_MATERIAL`). De verificat: un catalog sintetic doar cu placa, plus `NEW_FIRM_DEFAULTS`.
-- **Se citesc raspunsurile brute, nu `request_items`:** acolo „decide firma” si cuartul devin `ALTUL`.
-- **Camerele fara masuri se exclud si se listeaza:** ajutor la proiectare, proiect propriu fara lungime, versiuni de flux necunoscute. Nu primesc 3 m si nu devin bucatarie, cum face azi `estimarePeMetru`.
+**Presupuneri si reguli**
+- **Nu exista catalog de preturi al platformei** (articolele comune nu sunt populate, agentul de preturi n-a pornit). La nivel de platforma estimarea nu are lei: in raportul din Admin „estimarea” inseamna volumul si orele de referinta.
+- **Orele de referinta — verificarea trecuta.** Fara catalogul unei firme, motorul calculeaza orele pe un catalog sintetic doar cu o placa, cu regulile unei firme noi (`NEW_FIRM_DEFAULTS`, ore pe tip de corp). Verificat la inceputul sprintului: bucatarie dreapta 3,0 / 3,9 / 12 m → 20,6 / 29,0 / 86,6 ore. Leii acestui catalog nu se folosesc nicaieri; ziua calculului e fixa, ca aceeasi versiune a cererii sa dea mereu aceleasi ore.
+- **Se citesc raspunsurile brute, nu `request_items`** (acolo „decide firma” si cuartul devin `ALTUL`).
+- **Camerele fara masuri se exclud si se listeaza:** ajutor la proiectare, proiect propriu fara masuri (lungimea aproximativa nu se transforma in corpuri), raspunsuri lipsa, versiune de flux necunoscuta, formularul liber „Alta piesa”, piesele de catalog fara configurator 3D. Nu primesc 3 m si nu devin bucatarie.
+- **Firma la estimare:** soclul si grupa implicita a fronturilor vin din regulile si catalogul firmei (ca la import). Volumul platformei foloseste regulile unei firme noi.
 
 **Livrabile**
-1. **Propunerea de corpuri:**
-   - **Piesele `PIECE_*`:** maparea din OR-5a.
-   - **Bucataria** (v5 si versiunile vechi):
-     - laturile A / B / C ca lungimi de front;
-     - un corp de colt la L, doua la U; coltul se scade o singura data (semn);
-     - randul de sus doar daca nu e „Fara corpuri suspendate” (compozitia veche il pune mereu);
-     - insula;
-     - chiuveta, cuptorul, masina de vase, frigiderul incorporat si hota → corpurile lor;
-     - inaltimea coloanelor din inaltimea tavanului.
-   - **Celelalte camere:** fiecare latime ceruta → tipul ei, in module de cel mult 900 mm.
+1. **Propunerea de corpuri** (`requestToDraft`):
+   - **Piesele `PIECE_*` cu `config3d`:** maparea din OR-5a (`planForRoom`), cu zonele (D-OR-31) si piesele fara corp (D-OR-32). Piesele vechi fara `config3d`: latimea ceruta → tipul piesei.
+   - **Bucataria cu `kitchen3d`:** maparea din OR-5a.
+   - **Bucataria din raspunsuri** (toate versiunile): se construieste o bucatarie in formatul `kitchen3d` si se trece prin aceeasi mapare:
+     - laturile A / B / C ca lungimi de front (la v1, `PARALLEL` = doua laturi fara colt);
+     - un corp de colt la L, doua la U; coltul ocupa 900 mm pe fiecare latura, iar suprapunerea (adancimea) se scade o singura data din metrii liniari (semn); la U cu latura din mijloc sub 1,8 m, bratele celor doua colturi isi impart latura; sub 1,2 m ramane un singur colt (revizia 8a);
+     - randul de jos si cel de sus din modulele compozitiei (`distributeModules`); randul de sus doar daca nu e „Fara corpuri suspendate” (compozitia veche il pune mereu);
+     - insula: un rand de jos pe lungimea ei;
+     - chiuveta (mereu), cuptorul, masina de vase, frigiderul incorporabil (`BUILT_IN`) si hota → corpurile lor (frigiderul independent sau nehotarat nu da coloana: semn);
+     - inaltimea coloanelor din inaltimea tavanului (tavanul − 400 mm, intre 2.000 si 2.400 mm).
+   - **Celelalte camere:** fiecare latime ceruta (sloturile `countsTowardLinear`) → tipul ei, in module de cel mult 900 mm. Piesele dintr-o bucata (birou, masa, banca, oglinda) raman una. Dressingul: laturile cu modulele compozitiei de dressing.
    - **Camara, spalatoria, balconul:** camera cea mai apropiata, cu semnul „tip apropiat”.
 2. **„Estimare cu preturile tale”** (dupa preluare) — `GET /quoting/claims/:claimSlotId/estimate` (nou):
-   - garzile `/quoting`, plus locul activ;
-   - propunerea se calculeaza cu `priceDraft`, pe catalogul firmei;
-   - intervalul:
-     - capatul de jos = cel mai ieftin articol al firmei din categoria ceruta;
-     - capatul de sus = cel mai scump; la „decide firma” sau `ALTUL`, cea mai scumpa categorie din catalogul firmei;
-   - intervalul se largeste cand increderea e mica; se rotunjeste la 500 lei;
-   - se memoreaza pe (preluare, versiunea cererii, revizia catalogului);
-   - intervalul e in preturi de vanzare, ca totalul din spatiul de lucru, deci il vede orice membru cu unealta; costurile, adaosurile si leii manoperei raman doar pentru cine are `QUOTING_COSTS_VIEW` (D-OR-18).
-3. **„Volum estimat” stocat:**
-   - se calculeaza dupa publicare si dupa fiecare editare, printr-un eveniment, in afara tranzactiei;
-   - nu se calculeaza in `POST /requests/estimate`, care e public si e apelat la fiecare schimbare din formular;
-   - aceeasi versiune a cererii da mereu aceleasi cifre.
+   - garzile `/quoting` (firma aprobata, plan cu unealta, `QUOTING_USE`) si locul activ (`ACTIVE` / `OFFER_SENT`), cu cererea vazuta intreg; expirat (doar citire) → 403, ca la import; limita de calcul a membrului;
+   - propunerea se calculeaza prin piscina, pe catalogul firmei, cu aceeasi materializare ca importul OR-5a;
+   - intervalul (preturi de vanzare, fara TVA si cu TVA):
+     - capatul de jos = fronturile din cel mai ieftin articol al firmei din categoria ceruta (pe m²);
+     - capatul de sus = cel mai scump; la „decide firma”, `ALTUL` sau categorii diferite pe camere, toate categoriile de front din catalogul firmei;
+     - implicitul firmei e mereu inauntru (capetele cuprind si calculul cu materialele implicite, cel al importului);
+   - intervalul se largeste cand increderea e mica (mare 0 %, medie 10 %, mica 25 %) si se rotunjeste la 500 lei (jos in jos, sus in sus);
+   - se memoreaza in proces pe (preluare, versiunea cererii, amprenta catalogului, versiunea maparii) — abatere: nu in baza;
+   - intervalul e in preturi de vanzare, ca totalul din spatiul de lucru, deci il vede orice membru cu unealta; costurile (cost, manopera in lei) si orele de productie ale firmei (din regulile ei) raman doar pentru cine are `QUOTING_COSTS_VIEW` (D-OR-18, D-OR-26; la import `ore` / `hours` sunt tot chei de cost). Volumul si orele de referinta ale platformei (catalogul sintetic) le vede orice membru.
+3. **„Volum estimat” stocat** (8b): calculat dupa publicare si dupa fiecare editare, printr-un eveniment, in afara tranzactiei; nu in `POST /requests/estimate` (public, chemat la fiecare schimbare din formular). Aceeasi versiune a cererii da mereu aceleasi cifre. In 8a tabelul exista si se umple la citire.
 4. **Afisarea:**
-   - fisa de lucru (langa buget);
-   - spatiul de lucru: „Estimare initiala”, langa totalul pe loc, pana la importul din OR-5a;
-   - tabelul „Preluari”;
-   - inainte de preluare doar dupa D-OR-21.
-5. **Raportul din Admin:** volumul si estimarea fata de scorul de azi, pe ultimele 200 de cereri publicate, ca previzualizarea din `admin-sizing.service.ts`. E dovada pentru o decizie ulterioara (D-OR-20, D-E5-3).
+   - fisa de lucru (8a): celula „Estimare cu prețurile tale” in tabul ofertei, sub butonul importului (tot doar la cererea vazuta intreg), cu volumul, intervalul, increderea (costurile si orele doar cu `QUOTING_COSTS_VIEW`) si „Pe ce se bazează” (camerele acoperite, cele excluse cu motivul, presupunerile) — doar tipuri de camera si coduri, fara textul clientului;
+   - spatiul de lucru: „Estimare initiala”, langa totalul pe loc, pana la importul din OR-5a (8b);
+   - tabelul „Preluari” si „Cereri disponibile” (volumul, inainte de preluare: 8b, D-OR-21).
+5. **Raportul din Admin** (8a) — `GET /admin/sizing/estimate-report`, Admin → Marime proiect: pe ultimele 200 de cereri publicate, scorul de azi (marimea, creditele, punctele) langa volum si orele de referinta, plus sumarul pe marimi (mediana corpurilor, metrilor si orelor). Calculul volumului lipsa ruleaza prin piscina cu o cheie proprie (`platform:estimate-report`), cate doua odata si cel mult 40 pe o citire; cele ramase apar „necalculate” si se completeaza la reincarcare. Raportul se cere la apasare. E dovada pentru pragurile din 8b (D-OR-20, D-E5-3): pe productie, PO alege pragurile din el.
 
 **Ordine:**
-- **8a:** livrabilele 1, 2, 4 (fisa de lucru) si 5.
-- **8b:** livrabilul 3 si afisarea inainte de preluare. Cere pool-ul de calcul (`docs/19`, conditie inainte de productie) si verificarea orelor.
+- **8a (sprintul 15):** livrabilele 1, 2, 4 (fisa de lucru), 5, tabelul, D-OR-33 in import.
+- **8b (sprintul 16):** livrabilul 3, afisarea inainte de preluare si in spatiul de lucru, comutatorul D-OR-20 (credite, S/M/L, termen din estimare, inghetate la publicare), intervalul clientului (D-OR-21), termenii pentru firme (PO + avocat).
 
 **Impact**
-- **Backend:** un modul nou, doua rute noi, tabelul nou, jobul de dupa publicare. `SizingService`, `ClaimsService` si `MarketplaceBudgetEstimator` nu se schimba.
-- **Frontend:** celula de pe fisa de lucru, cu „Pe ce se bazeaza” (camerele acoperite, cele excluse, presupunerile), estimarea initiala si raportul din Admin. Etichetele noi nu refolosesc „Marime”; fara „atelier” sau „lucrare” in texte.
+- **Backend:** un modul nou, doua rute noi (`/quoting/claims/:claimSlotId/estimate`, `/admin/sizing/estimate-report`), tabelul nou. `SizingService`, `ClaimsService`, `MarketplaceBudgetEstimator`, fluxurile si `collectScoreEntries` nu se schimba.
+- **Frontend:** celula de pe fisa de lucru, semnul din import, raportul din Admin. Etichetele noi nu refolosesc „Marime”; fara „atelier” sau „lucrare” in texte.
 - **Securitate si confidentialitate:**
   - leii vin doar din catalogul firmei care cere si nu ajung la alta firma sau la client;
-  - volumul nu are preturi;
-  - calculul se face doar pe server.
-- **Bani:** nimic nu se schimba.
+  - volumul nu are preturi si nici date ale clientului;
+  - calculul se face doar pe server, prin piscina.
+- **Bani:** nimic nu se schimba in 8a.
   - Raman identice: `computeSizing`, `baseScore`, `credit_cost`, pragurile S/M/L, zilele de raspuns, glisorul clientului, `claim_cost_credits_snapshot` si rezerva din registru.
   - Estimarea nu emite intrari de scor.
-  - Orice folosire pentru credite e o decizie separata (D-OR-20), cu inghetare la publicare.
+  - Folosirea pentru credite = 8b, din comutator, cu inghetare la publicare.
 
 **Plan de test manual**
 - Bucatarie in L, 4,2 m, „Fara corpuri suspendate”, preluata → pe fisa de lucru: un singur corp de colt, fara rand de sus, interval in lei si increderea.
 - Cerere cu o camera cu ajutor la proiectare → camera apare „neacoperita”, nu calculata.
 - Angajat fara costuri → vede intervalul in preturi de vanzare si orele, fara costuri si fara leii manoperei.
 
-**Checklist de acceptare**
-- [ ] `size_score`, `project_size`, `credit_cost` si `POST /requests/estimate` sunt identice cu estimarea pornita sau oprita; instantaneele `score-invariance*` si testele `score-v6` / `score-v7` sunt neschimbate
-- [ ] bucatarii drepte PAL de 3,0 / 3,9 / 12 m → corpuri, metri si ore strict crescatoare (azi 3,0 m si 3,9 m au acelasi scor)
-- [ ] „Fara corpuri suspendate” → fara rand de sus; L → un singur corp de colt
-- [ ] camera fara masuri → „neacoperita”, niciodata 3 m sau bucatarie
-- [ ] nicio suma in lei in raspunsurile pentru client, in „Cereri disponibile” sau catre alta firma
-- [ ] angajatul fara `QUOTING_COSTS_VIEW` primeste intervalul de vanzare si orele, fara costuri, adaosuri sau leii manoperei, nici in retea
-- [ ] importul OR-5a fara modificari da un total in intervalul aratat inainte
-- [ ] publicarea nu devine mai lenta; un esec lasa `FAILED` si nu blocheaza publicarea
-- [ ] RO + EN; `glossary.test.ts` trece
+**Checklist de acceptare — 8a**
+- [x] `size_score`, `project_size`, `credit_cost` si `POST /requests/estimate` sunt neschimbate (estimarea nu e legata de scor); instantaneele `score-invariance*` si testele `score-v6` / `score-v7` sunt neschimbate
+- [x] bucatarii drepte PAL de 3,0 / 3,9 / 12 m → corpuri, metri si ore strict crescatoare (azi 3,0 m si 3,9 m au acelasi scor)
+- [x] „Fara corpuri suspendate” → fara rand de sus; L → un singur corp de colt
+- [x] camera fara masuri → „neacoperita”, niciodata 3 m sau bucatarie
+- [x] nicio suma in lei in raspunsurile pentru client, in „Cereri disponibile” sau catre alta firma
+- [x] angajatul fara `QUOTING_COSTS_VIEW` primeste intervalul de vanzare, fara costuri, orele firmei, adaosuri sau leii manoperei, nici in retea (orele firmei tin de costuri, ca la import)
+- [x] importul OR-5a fara modificari da un total in intervalul aratat inainte
+- [x] bucataria propusa apare in importul in doi pasi, marcata „propunere — de verificat”; o bucatarie 3D are intaietate
+- [x] raportul din Admin pe ultimele 200 de cereri publicate (testat pe cereri de proba)
+- [x] RO + EN; `glossary.test.ts` trece
 
-**DECIZIE NECESARA:** niciuna de produs. Hotarate pe 2026-12-12: D-OR-20 (estimarea inlocuieste punctajul, din comutator; OR-8b), D-OR-21 (si un interval orientativ in lei pentru client; inchide D-OR-11), D-OR-25 / D-OR-33 (bucataria propusa din raspunsuri, „propunere — de verificat”). Raman la PO + avocat termenii pentru firme. Sectiunea se imparte in OR-8a si OR-8b la inceputul lor.
+**Checklist de acceptare — 8b**
+- [ ] publicarea nu devine mai lenta; un esec lasa `FAILED` si nu blocheaza publicarea
+- [ ] cu comutatorul oprit totul e identic cu azi; pornit, creditele / S/M/L / termenul vin din estimare, inghetate la publicare
+- [ ] intervalul clientului apare corect sau deloc; „Cereri disponibile” arata doar volumul, fara lei
+
+**DECIZIE NECESARA:** niciuna de produs. Raman la PO + avocat termenii pentru firme (8b). Alese prudent in 8a (de confirmat de PO): latimile la 900 mm, coltul de 900 mm, inaltimea coloanelor din tavan, largirea intervalului dupa incredere, memorarea intervalului in proces.
 
 ---
 

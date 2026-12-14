@@ -32,6 +32,7 @@ import { QuotesService } from '../quotes/quotes.service';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
 import { QuotingProjectsService, seedNewProjectAdjustments } from './quoting-projects.service';
 import { QuotingEngineService } from './engine/quoting-engine.service';
+import { kitchenProposalPlan } from './estimate/request-to-draft';
 import { bucharestToday, zodOrBadRequest } from './quoting.helpers';
 
 /* OR-5a (D-OR-19, D-OR-24, D-OR-31…33) — piesele 3D ale clientului in proiectul de ofertare al preluarii, in doi pasi.
@@ -50,6 +51,9 @@ const LOOSE_ROOM_ID = 'cerere-piese';
 const LOOSE_ROOM_NAME = 'Piese din cerere';
 // ce pastreaza „Actualizeaza din cerere” din corpul existent: alegerile firmei (decor, materiale, produsul, montajul)
 const KEEP_ON_UPDATE = ['palId', 'palFrontId', 'blatId', 'produsId', 'montaj', 'oreMontaj', 'nume'] as const;
+
+// amprenta propunerii nu depinde de firma (doar de raspunsuri): implicitele de aici nu schimba nimic
+const PROPOSAL_FP_FIRM: ImportFirmDefaults = { plinthHeightMm: 0, plinthHeightKitchenMm: null, frontDefaultGroup: null, carcassDefaultGroup: null };
 
 const notClaimed = () =>
   new ForbiddenException({ code: ERROR_CODES.QUOTING_REQUEST_NOT_CLAIMED, message: 'The request is not claimed by your company (active claim slot required)' });
@@ -125,11 +129,18 @@ export class QuotingImportService {
   async loadClaim(ctx: CompanyContext, userId: string, claimSlotId: string) {
     const slot = await this.prisma.claimSlot.findFirst({ where: { id: claimSlotId, companyId: ctx.companyId }, select: { id: true, status: true, requestId: true } });
     if (!slot || !IMPORTABLE_SLOT_STATUSES.has(slot.status)) throw notClaimed();
-    const claim = await this.quotes.getClaimContext(ctx, userId, claimSlotId);
-    // preluare limitata (cererea stearsa / locul care nu mai ocupa): nimic nu se citeste si nimic nu se scrie
-    if ((claim.visibility ?? 'FULL') !== 'FULL') throw notClaimed();
-    const v = await this.prisma.requestVersion.aggregate({ where: { requestId: slot.requestId }, _max: { version: true } });
-    return { slot, claim, requestVersion: v._max.version ?? null };
+    // OR-8a: versiunea se citeste inainte si dupa camere; o editare intre ele → se citeste din nou (volumul se scrie o data
+    // pe versiune, deci camerele trebuie sa fie chiar ale versiunii intoarse)
+    const versionOf = async () => (await this.prisma.requestVersion.aggregate({ where: { requestId: slot.requestId }, _max: { version: true } }))._max.version ?? null;
+    let before = await versionOf();
+    for (let attempt = 0; ; attempt++) {
+      const claim = await this.quotes.getClaimContext(ctx, userId, claimSlotId);
+      // preluare limitata (cererea stearsa / locul care nu mai ocupa): nimic nu se citeste si nimic nu se scrie
+      if ((claim.visibility ?? 'FULL') !== 'FULL') throw notClaimed();
+      const after = await versionOf();
+      if (after === before || attempt >= 2) return { slot, claim, requestVersion: after, stable: after === before };
+      before = after;
+    }
   }
 
   /** implicitele firmei pentru mapare: soclul din reguli, grupa articolului implicit de front si de carcasa */
@@ -168,9 +179,13 @@ export class QuotingImportService {
     }
     const out: PlanInRoom[] = [];
     for (const r of claim.detail.rooms ?? []) {
-      const plan = planForRoom({ id: r.id, roomType: r.roomType, answers: (r.answers ?? null) as AnyRec | null }, firm);
+      // OR-8a (D-OR-33): bucataria fara plan 3D intra ca propunere din raspunsuri („propunere — de verificat”); planul 3D are intaietate
+      const plan =
+        planForRoom({ id: r.id, roomType: r.roomType, answers: (r.answers ?? null) as AnyRec | null }, firm) ??
+        kitchenProposalPlan({ id: r.id, roomType: r.roomType, answers: (r.answers ?? null) as AnyRec | null, flowVersion: r.flowVersion, needsDesignHelp: r.needsDesignHelp }, firm)?.plan ??
+        null;
       if (!plan) continue;
-      if (plan.origin === 'kitchen3d') {
+      if (plan.origin === 'kitchen3d' || plan.origin === 'kitchenAnswers') {
         out.push({ plan, cameraId: cutAtCharBoundary(`cerere-${r.id}`, 64), cameraName: 'Bucătărie' });
         continue;
       }
@@ -196,7 +211,7 @@ export class QuotingImportService {
   }
 
   /** camerele de ofertare de care au nevoie piesele (tipul dedus din piesele camerei); cele existente raman neatinse */
-  private roomsFor(items: PlanInRoom[], existing: DraftRoom[]): DraftRoom[] {
+  roomsFor(items: PlanInRoom[], existing: DraftRoom[]): DraftRoom[] {
     const have = new Set(existing.map((c) => c.id));
     const kinds = new Map<string, { name: string | null; kinds: string[] }>();
     for (const it of items) {
@@ -331,6 +346,7 @@ export class QuotingImportService {
       return {
         key: it.plan.key,
         kind: it.plan.kind,
+        origin: it.plan.origin,
         title: it.plan.title,
         sceneName: it.cameraId === LOOSE_ROOM_ID ? null : it.cameraName,
         description: it.plan.description,
@@ -541,9 +557,16 @@ export class QuotingImportService {
     if (!rows.length) return { claimSlotId: project.claimSlotId, sources: [], batches: [] };
     const roomIds = rows.filter((r) => r.sourceKey.startsWith('room:')).map((r) => r.sourceKey.replace(/^room:/, ''));
     const rooms = project.requestId
-      ? await this.prisma.requestRoom.findMany({ where: { requestId: project.requestId, id: { in: roomIds } }, select: { id: true, roomType: true, answers: true } })
+      ? await this.prisma.requestRoom.findMany({ where: { requestId: project.requestId, id: { in: roomIds } }, select: { id: true, roomType: true, answers: true, flowVersion: true, needsDesignHelp: true } })
       : [];
-    const fp = new Map(rooms.map((r) => [r.id, sourceFingerprint({ id: r.id, roomType: r.roomType, answers: (r.answers ?? null) as AnyRec | null })]));
+    // OR-8a (D-OR-33): bucataria propusa din raspunsuri are amprenta propunerii (alte raspunsuri decat piesele 3D)
+    const fp = new Map(
+      rooms.map((r) => {
+        const answers = (r.answers ?? null) as AnyRec | null;
+        const proposal = kitchenProposalPlan({ id: r.id, roomType: r.roomType, answers, flowVersion: r.flowVersion, needsDesignHelp: r.needsDesignHelp }, PROPOSAL_FP_FIRM);
+        return [r.id, proposal?.plan.fingerprint ?? sourceFingerprint({ id: r.id, roomType: r.roomType, answers })];
+      }),
+    );
     const draft = this.projects.storedDraft(project);
     const batches = new Map<string, number>();
     const sources = rows.map((r) => {

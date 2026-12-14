@@ -27,11 +27,14 @@ import { QuotingWorkspaceController } from './quoting-workspace.controller';
 import { QuotingSendController } from './send/quoting-send.controller';
 import { QuotingSendService } from './send/quoting-send.service';
 import { QuotingEngineService } from './engine/quoting-engine.service';
+import { AdminEstimateReportController } from './estimate/admin-estimate-report.controller';
+import { QuotingEstimateController } from './estimate/quoting-estimate.controller';
+import { RequestEstimateService } from './estimate/request-estimate.service';
 
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
   imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule, UploadsModule, QuotesModule],
-  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController, QuotingAiController, QuotingSendController],
+  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController, QuotingAiController, QuotingSendController, QuotingEstimateController, AdminEstimateReportController],
   providers: [
     // PR-1: piscina de calcul (worker_threads) — singura cale prin care serverul calculeaza o ciorna
     QuotingEngineService,
@@ -44,6 +47,8 @@ import { QuotingEngineService } from './engine/quoting-engine.service';
     QuotingAiService,
     QuotingChat3dService,
     QuotingSendService,
+    // OR-8a: estimarea marimii proiectului (volumul, intervalul firmei, raportul din Admin)
+    RequestEstimateService,
     // OR-5: clientul Claude (testele il inlocuiesc cu unul fals, cu raspunsuri inregistrate)
     { provide: QUOTING_AI_CLIENT, useClass: AnthropicQuotingAiClient },
     CompanyApprovedGuard,

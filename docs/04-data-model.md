@@ -314,3 +314,11 @@ Migrarea `20261210120000_ofertare_or3_data` (rollback in antetul fisierului). Fo
 - **`companies.quoting_managed_see_costs`** (boolean, implicit `true`; OR-4 2b, D-OR-26): cu setarea pornita, `EMPLOYEE_MANAGED` primeste si `QUOTING_COSTS_VIEW` (nu si `QUOTING_CATALOG_MANAGE`). O schimba doar OWNER si MANAGER (`PUT /companies/me/quoting-settings`, cu audit); permisiunile se calculeaza cu `canInCompany(role, perm, settings)` din `packages/shared`.
 - **Limita de fisiere pe proiect** (D-OR-28): cel mult 50 de atasamente `QUOTING_PROJECT` pe proiect, verificata la generarea documentelor sub lacatul proiectului; azi documentele sunt singurele atasamente `QUOTING_PROJECT` (schitele si pozele vin cu OR-5 si trebuie sa respecte aceeasi limita).
 - `attachments.entity_type` (text): `QUOTING_PROJECT` / `CATALOG_ITEM` sunt rezervate; drumul de incarcare vine in OR-4. Din OR-4 2b documentele generate sunt atasamente `QUOTING_PROJECT` cu cheia `quoting_project/{projectId}/{attachmentId}/{filename}`.
+
+## Actualizari 2026-12-14 (Ofertare Rapida v3, Sprint OR-8a — estimarea marimii)
+
+**Enum nou:** `RequestSizeEstimateStatus` (OK, PARTIAL, FAILED; tipul Postgres pastreaza numele din schema, fara `@@map`).
+
+| Tabel | Coloane | Note |
+|---|---|---|
+| request_size_estimates | id, request_id, request_version (0 = cerere fara rand in `request_versions`), mapping_version, engine_version, reference_version, cabinets, linear_lower_m / linear_upper_m / linear_tall_m NUMERIC(8,3), fronts, reference_hours NUMERIC(8,2) NULL, coverage (jsonb), flags TEXT[], status (`RequestSizeEstimateStatus`), computed_at TIMESTAMPTZ | docs/20 §OR-8: volumul propus din raspunsuri si din `config3d` pentru o versiune a cererii; unic `(request_id, request_version, mapping_version)` (aceeasi versiune → acelasi rand, scris o data), index `(request_id)`; FK spre `requests` ON DELETE CASCADE. Fara lei si fara date personale: `coverage` = id-ul camerei, tipul, metoda / motivul excluderii, numarul de corpuri si semnele (coduri). In 8a se umple la citire (estimarea firmei, raportul din Admin); din 8b dupa publicare si editare. Scorul (`size_score`, `project_size`, `credit_cost`) ramane neschimbat (D-OR-20 → 8b). |

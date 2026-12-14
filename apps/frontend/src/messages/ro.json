@@ -3773,6 +3773,35 @@
       "goToYear": "Treci la {year}"
     },
     "sizing": {
+      "report": {
+        "title": "Volumul cererilor față de scorul de azi",
+        "hint": "Ultimele 200 de cereri publicate: corpurile, metrii liniari și orele de producție propuse din răspunsuri, lângă S/M/L și creditele de azi. Fără lei. Scorul nu se schimbă aici.",
+        "load": "Arată raportul",
+        "loading": "Se calculează volumele…",
+        "error": "Raportul nu s-a putut încărca.",
+        "sample": "{count, plural, one {# cerere} few {# cereri} other {# de cereri}}",
+        "pending": "{count, plural, one {# volum încă necalculat — reîncarcă raportul.} few {# volume încă necalculate — reîncarcă raportul.} other {# de volume încă necalculate — reîncarcă raportul.}}",
+        "refresh": "Reîncarcă",
+        "bySize": "Mediane pe S/M/L de azi",
+        "size": "S/M/L",
+        "count": "Cereri",
+        "cabinets": "Corpuri",
+        "linear": "Metri liniari",
+        "hours": "Ore",
+        "rows": "Cereri (cea mai nouă întâi)",
+        "published": "Publicată",
+        "rooms": "Camere",
+        "score": "Scor",
+        "credits": "Credite",
+        "status": "Acoperire",
+        "statusValue": {
+          "OK": "completă",
+          "PARTIAL": "parțială",
+          "FAILED": "nimic"
+        },
+        "none": "—",
+        "mapping": "Versiunea propunerii: {version}"
+      },
       "title": "Mărime proiect",
       "hint": "Punctele fiecărei opțiuni din chestionar. Scorul stabilește mărimea (S/M/L, deci termenul) și costul în credite al cererilor publicate de acum înainte; preluările existente își păstrează costul.",
       "preview": "Previzualizează",
@@ -8953,6 +8982,64 @@
         "lowConfidence": "AI nu e sigur"
       }
     },
+      "estimate": {
+        "title": "Estimare cu prețurile tale",
+        "intro": "Orientativ, din răspunsurile clientului și din catalogul tău. Nu e o ofertă, iar clientul nu o vede.",
+        "loading": "Se calculează estimarea…",
+        "net": "{low} – {high} fără TVA",
+        "final": "{low} – {high} cu TVA",
+        "confidence": {
+          "HIGH": "Încredere mare",
+          "MEDIUM": "Încredere medie",
+          "LOW": "Încredere mică"
+        },
+        "confidenceHint": {
+          "HIGH": "Totul vine din piese desenate în 3D.",
+          "MEDIUM": "Intervalul e lărgit cu 10 %: o parte vine din răspunsuri, nu din desen.",
+          "LOW": "Intervalul e lărgit cu 25 %: unele camere lipsesc sau au presupuneri."
+        },
+        "toComplete": "{count, plural, one {# corp are prețul de completat și nu intră în interval.} few {# corpuri au prețul de completat și nu intră în interval.} other {# de corpuri au prețul de completat și nu intră în interval.}}",
+        "costs": "Cost de producție {low} – {high} · manoperă {labourLow} – {labourHigh} · {hours} ore",
+        "rangeUnavailable": "Intervalul nu s-a putut calcula cu catalogul tău (de exemplu, lipsește o placă activă). Volumul de mai jos rămâne valabil.",
+      "nothing": "Nu avem din ce estima: nicio cameră nu are măsuri sau piese desenate.",
+        "busy": "Calculul e ocupat acum. Încearcă din nou peste câteva secunde.",
+        "retry": "Încearcă din nou",
+        "error": "Estimarea nu s-a putut calcula.",
+        "basis": "Pe ce se bazează",
+        "volume": "{cabinets, plural, one {# corp} few {# corpuri} other {# de corpuri}} · {lower} m jos · {upper} m sus · {tall} m coloane · {fronts, plural, one {# front} few {# fronturi} other {# de fronturi}}",
+        "referenceHours": "Cam {hours} ore de producție pe catalogul de referință al platformei",
+        "fronts": "Capetele intervalului folosesc frontul cel mai ieftin și cel mai scump din categoria cerută, din catalogul tău.",
+        "covered": "Camere estimate",
+        "excluded": "Camere lăsate deoparte",
+        "roomLine": "{room}: {how}",
+        "method": {
+          "piece3d": "piesa desenată în 3D",
+          "kitchen3d": "planul bucătăriei desenat în 3D",
+          "kitchenAnswers": "bucătărie propusă din răspunsuri — de verificat",
+          "widths": "din lățimile date de client"
+        },
+        "reason": {
+          "DESIGN_HELP": "clientul a cerut proiectare",
+          "NO_ANSWERS": "fără răspunsuri",
+          "UNKNOWN_FLOW": "chestionar necunoscut",
+          "NO_MEASURES": "fără măsuri",
+          "FREE_FORM": "piese descrise liber",
+          "INVALID": "datele nu se pot citi",
+          "TOO_COMPLEX": "prea multe compartimente pentru un corp"
+        },
+        "assumptions": "Presupuneri",
+        "flags": {
+          "NEAR_TYPE": "Unele camere folosesc corpurile camerei celei mai apropiate (debaraua ca bucătăria, balconul ca livingul).",
+          "CORNER_DEDUCTED": "La bucătăria în L sau U, colțul se numără o singură dată.",
+          "NO_WALL_CABINETS": "Clientul nu vrea corpuri suspendate.",
+          "APPLIANCE_SKIPPED": "Unele electrocasnice nu au corp (de exemplu frigiderul independent).",
+          "TALL_FROM_CEILING": "Coloanele au înălțimea tavanului minus 40 cm.",
+          "DEFAULT_CEILING": "Înălțimea tavanului lipsește; am pus 2,60 m.",
+          "SPLIT_900": "Lățimile mari sunt împărțite în corpuri de cel mult 90 cm.",
+          "PRODUCT_TO_COMPLETE": "Unele piese se cumpără (canapea, fotoliu, lavoar) și au prețul de completat.",
+          "ISLAND": "Insula e un rând de corpuri de jos pe lungimea ei."
+        }
+      },
       "import": {
         "button": "Adaugă în ofertă piesele clientului",
         "readOnly": "Abonamentul a expirat: proiectele sunt doar de citit.",
@@ -8979,6 +9066,7 @@
         "toComplete": "preț de completat",
         "check": "De verificat",
         "choose": "Alege",
+        "originProposal": "Propunere — de verificat",
         "flags": {
           "decor": "decorul",
           "firmMaterial": "materialul (recomandarea firmei)",
@@ -8991,7 +9079,8 @@
           "appliance": "electrocasnicul",
           "kitchenPlan": "planul bucătăriei",
           "zonesDontFit": "zonele",
-          "ai": "propunerea AI"
+          "ai": "propunerea AI",
+          "proposal": "propunerea din răspunsuri"
         },
         "flagHints": {
           "decor": "Clientul a ales categoria; decorul pus e cel implicit al firmei.",
@@ -9005,7 +9094,8 @@
           "appliance": "Electrocasnicul nu intră în preț; verifică nișa.",
           "kitchenPlan": "Poziția pe perete vine din planul clientului; verifică cotele.",
           "zonesDontFit": "Soclul firmei micșorează corpul și compartimentele nu mai încap: interiorul și fronturile nu sunt în preț. Mărește înălțimea, schimbă zonele sau soclul.",
-          "ai": "Corpul a fost propus de AI din schiță sau din cerere: verifică tipul, cotele și materialele."
+          "ai": "Corpul a fost propus de AI din schiță sau din cerere: verifică tipul, cotele și materialele.",
+          "proposal": "Propunere — de verificat: clientul nu a desenat bucătăria; corpurile sunt propuse din măsurile și răspunsurile lui."
         },
         "problems": {
           "TOO_COMPLEX": "Piesa are prea multe compartimente pentru un singur corp. Adaug-o de mână în proiect.",

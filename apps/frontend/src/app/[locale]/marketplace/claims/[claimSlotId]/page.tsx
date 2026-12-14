@@ -26,6 +26,7 @@ import { RoomSpecCard, RoomSpecNav } from '@/components/configurator/room-spec-c
 import { useDisplayAddress } from '@/components/configurator/use-display-address';
 import { StudioScenesButton } from '@/components/studio/scene-button';
 import { ImportFromRequestButton } from '@/components/quoting/import-from-request';
+import { ClaimEstimateCard } from '@/components/quoting/claim-estimate';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -244,6 +245,8 @@ function ClaimWorkspace({
           <div className={current === 'offer' ? 'flex flex-col gap-4' : 'hidden'}>
             {/* OR-5a: piesele 3D ale clientului in proiectul de ofertare (doar cererea vazuta intreg) */}
             {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} rooms={aiRooms} visible={current === 'offer'} />}
+            {/* OR-8a: estimarea cu preturile firmei, cu „Pe ce se bazează” (doar cererea vazuta intreg) */}
+            {c.visibility === 'FULL' && <ClaimEstimateCard claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} visible={current === 'offer'} />}
             {isWinner && c.quote && <AgreementCard quote={c.quote} requestStatus={c.requestStatus} mode="company" />}
             {c.quote ? (
               <OfferCard

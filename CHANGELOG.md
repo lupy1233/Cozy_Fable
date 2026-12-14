@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## Ofertare Rapida v3 — Sprint OR-8a: estimarea marimii (volumul din raspunsuri, „Estimare cu prețurile tale”, raportul din Admin) — 2026-12-14
+- **Obiectiv**: docs/20 §OR-8, partea 8a. Deciziile PO: D-OR-20 (estimarea va inlocui punctajul — in sprintul 16, dupa un comutator din Admin), D-OR-21 (volumul inainte de preluare si intervalul clientului — sprintul 16), D-OR-33 (bucataria propusa din raspunsuri intra in import, marcata „propunere — de verificat”).
+- **Pe scurt, pentru un om netehnic**:
+  - Din raspunsurile clientului si din piesele desenate in 3D, platforma propune acum corpurile fiecarei camere: bucataria (laturi, colturi, electrocasnice, insula, fara suspendate daca asa a cerut clientul), dulapurile si mobila din celelalte camere (din latimile date). Camerele fara masuri sunt lasate deoparte si apar in lista, cu motivul.
+  - Pe fisa unei cereri preluate, in tabul ofertei, firma vede „Estimare cu prețurile tale”: un interval de pret de vanzare (fara si cu TVA), calculat cu catalogul ei, plus „Pe ce se bazează” (camerele estimate, cele lasate deoparte, presupunerile). Costurile si orele de productie le vede doar cine are voie sa vada costurile. Clientul nu vede nimic.
+  - In importul pieselor din cerere apare si bucataria propusa din raspunsuri (cand clientul nu a desenat-o), cu insigna „Propunere — de verificat”.
+  - In Admin → Mărime proiect exista un raport: pe ultimele 200 de cereri publicate, corpurile, metrii si orele propuse, langa marimea si creditele de azi. Din el PO alege pragurile pentru sprintul 16.
+  - Banii nu se schimba: scorul, creditele, S/M/L, zilele de raspuns si glisorul clientului sunt identice.
+- **Module / tabele**:
+  - tabel nou `request_size_estimates` + enum `RequestSizeEstimateStatus` (migratia `20261214120000_or8a_request_size_estimates`; rollback: `DROP TABLE request_size_estimates; DROP TYPE "RequestSizeEstimateStatus";`), docs/04;
+  - `packages/shared`: `size-estimate.ts` (metode, motive, semne, increderea, DTO-urile); `quoting-import.ts`: semnul `proposal`, `ImportPreviewPieceDto.origin`;
+  - backend `modules/quoting/estimate/`: `request-to-draft.ts` (propunerea, versiunea `or8a-1`), `estimate-widths.ts` (latimile pe tip de camera, cu test pe toate versiunile chestionarului), `reference-catalog.ts` (orele de referinta pe un catalog sintetic), `request-estimate.service.ts`, `GET /quoting/claims/:claimSlotId/estimate`, `GET /admin/sizing/estimate-report`; `quoting-import.service.ts` foloseste propunerea pentru bucatariile fara plan;
+  - toate calculele trec prin piscina din PR-1 (raportul cu cheia `platform:estimate-report`, cate doua odata, cel mult 40 pe citire);
+  - frontend: `components/quoting/claim-estimate.tsx` pe fisa de lucru, insigna in `import-from-request.tsx`, `admin/sizing/_components/estimate-report.tsx`, textele RO + EN (`Quoting.estimate`, `Quoting.import.originProposal` / `flags.proposal`, `Admin.sizing.report`).
+- **Variante prudente (fara DECIZIE NECESARA noua)**: orele firmei sunt tratate ca date de cost (doar cu `QUOTING_COSTS_VIEW`, ca la import); intervalul se memoreaza in proces, nu in baza; celula de pe fisa de lucru apare doar cu unealta folosibila (Silver / expirat → nimic, butonul importului arata deja motivul); raportul se cere la apasare.
+- **Revizia** (Workflow, 3 verificatori pe zone + sceptici, apoi doua revizii restranse ale reparatiilor): reparate cu test — U cu latura din mijloc scurta (bratele colturilor se suprapuneau si umflau metrii), testul raportului care cauta „lei” in textul de ajutor, erorile motorului (doar respingerea propunerii degradeaza la „interval indisponibil”, 503 si erorile de program ies mai departe), reincercarea doar la piscina ocupata / 429, versiunea cererii citita inainte si dupa camere, semnul tavanului doar cu coloana, oglinzile si cuierul la metrii de sus. Problemele mici ramase: docs/19 „Probleme cunoscute dupa OR-8a”.
+- **Teste**: shared 1.121, pricing 275 (vitest), tsc curat in pricing / backend / frontend, eslint backend curat; backend unit 2.491 (172 de suite), integrare pe o baza de proba 316 (41 de suite; `migrate deploy` + `migrate diff --exit-code` fara diferente); frontend vitest 2.380 (226 de fisiere), eslint pe fisierele schimbate cu `--max-warnings 0`. Dupa ultima reparatie a testelor: suitele `estimate` + garda motorului 33 / 33. Testele scorului (`score-invariance*`, `score-v6`, `score-v7`) neschimbate.
+- **Checklist de acceptare**: docs/20 §OR-8, „Checklist 8a” — bifat.
+
 ## Ofertare Rapida v3 — Sprint PR-1: calculul intr-o piscina de workeri (conditie inainte de productie) — 2026-12-14
 - **Obiectiv**: docs/20 §PR-1, docs/19 „Probleme cunoscute dupa OR-3” punctul 3 (inchis) — un calcul greu nu mai tine pe loc serverul: motorul ruleaza in `worker_threads`, cu coada limitata, limita pe firma si timp maxim pe cerere.
 - **Pe scurt, pentru un om netehnic**:

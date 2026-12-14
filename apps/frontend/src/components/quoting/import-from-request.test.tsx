@@ -199,4 +199,14 @@ describe('ImportFromRequestButton (OR-5a)', () => {
       expect([k, Object.keys(en.Quoting.import[k]).sort()]).toEqual([k, Object.keys(ro.Quoting.import[k]).sort()]);
     }
   });
+  it('OR-8a (D-OR-33): bucataria propusa din raspunsuri are insigna „Propunere — de verificat” si semnul ei; restul nu', async () => {
+    const kitchen = piece('room:k', 'KITCHEN', 'NEW', { origin: 'kitchenAnswers', sceneName: null, cabinets: [cab('k-0', 'buc_chiuveta', ['proposal']), cab('k-1', 'buc_sertare', ['proposal'])], sale: 2000 });
+    setup({ previews: [{ ...PREVIEW, pieces: [kitchen, { ...PREVIEW.pieces[0], origin: 'piece3d' }] } as unknown as ImportPreviewDto] });
+    await userEvent.click(await screen.findByTestId('import-from-request-open'));
+    const rows = await screen.findAllByTestId('import-piece');
+    expect(within(rows[0]).getByTestId('import-proposal').textContent).toBe(ro.Quoting.import.originProposal);
+    expect(within(rows[0]).getByTestId('import-proposal').getAttribute('title')).toBe(ro.Quoting.import.flagHints.proposal);
+    expect(within(rows[0]).getByTestId('import-flags').textContent).toContain(`${ro.Quoting.import.check}: ${ro.Quoting.import.flags.proposal}`);
+    expect(within(rows[1]).queryByTestId('import-proposal')).toBeNull();
+  });
 });

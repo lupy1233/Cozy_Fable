@@ -37,6 +37,7 @@ export const IMPORT_FLAG_CODES = [
   'kitchenPlan', // bucataria propusa (formatul 3D) — pozitiile de verificat
   'zonesDontFit', // dupa soclul firmei zonele nu mai incap: motorul lasa interiorul si fronturile in afara pretului (alege; pus de server dupa calcul)
   'ai', // OR-5: corpul a fost propus de AI (din schita firmei sau din cerere) — de verificat
+  'proposal', // OR-8a (D-OR-33): bucataria propusa din raspunsuri (fara plan 3D) — „propunere — de verificat”
 ] as const;
 export type ImportFlagCode = (typeof IMPORT_FLAG_CODES)[number];
 export const IMPORT_CHOOSE_FLAGS: readonly ImportFlagCode[] = ['front', 'product', 'zonesDontFit'];
@@ -175,7 +176,8 @@ export interface ImportRoomInput {
   answers: Record<string, unknown> | null;
 }
 
-export type ImportOrigin = 'piece3d' | 'kitchen3d';
+/** OR-8a (D-OR-33): `kitchenAnswers` = bucataria propusa din raspunsuri (fara `kitchen3d`), marcata „propunere — de verificat” */
+export type ImportOrigin = 'piece3d' | 'kitchen3d' | 'kitchenAnswers';
 
 /** Un corp propus: doar campurile hotarate de import (backendul completeaza restul din tipul motorului). */
 export interface ImportCabinetSpec {
@@ -703,6 +705,8 @@ export interface ImportPreviewCabinetDto {
 export interface ImportPreviewPieceDto {
   key: string;
   kind: string;
+  /** OR-8a: de unde vine piesa; `kitchenAnswers` = propunerea din raspunsuri („propunere — de verificat”) */
+  origin: ImportOrigin;
   title: string;
   /** numele camerei de ofertare (scena Studio cum o vede membrul, sau null = „Piese din cerere”) */
   sceneName: string | null;

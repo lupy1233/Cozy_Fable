@@ -231,6 +231,12 @@ function PieceRow({ piece: p, checked, onToggle }: { piece: ImportPreviewPieceDt
             </label>
             <span className="text-sm text-muted-foreground">{p.sceneName ?? t('looseRoom')}</span>
             <StatusBadge piece={p} />
+            {/* OR-8a (D-OR-33): bucataria propusa din raspunsuri, fara plan desenat */}
+            {p.origin === 'kitchenAnswers' && (
+              <Badge tone="amber" title={t('flagHints.proposal')} data-testid="import-proposal">
+                {t('originProposal')}
+              </Badge>
+            )}
             <span className="ml-auto text-sm tabular-nums">{p.sale === null ? '—' : money(p.sale)}</span>
           </div>
           <ul className="flex flex-col gap-0.5 text-sm text-muted-foreground">

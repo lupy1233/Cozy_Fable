@@ -3773,6 +3773,35 @@
       "goToYear": "Go to {year}"
     },
     "sizing": {
+      "report": {
+        "title": "Request volume against today's score",
+        "hint": "The last 200 published requests: cabinets, linear metres and production hours proposed from the answers, next to today's size and credits. No prices. The score does not change here.",
+        "load": "Show the report",
+        "loading": "Calculating volumes…",
+        "error": "The report could not be loaded.",
+        "sample": "{count, plural, one {# request} other {# requests}}",
+        "pending": "{count, plural, one {# volume not calculated yet — reload the report.} other {# volumes not calculated yet — reload the report.}}",
+        "refresh": "Reload",
+        "bySize": "Medians by today's S/M/L",
+        "size": "S/M/L",
+        "count": "Requests",
+        "cabinets": "Cabinets",
+        "linear": "Linear metres",
+        "hours": "Hours",
+        "rows": "Requests (newest first)",
+        "published": "Published",
+        "rooms": "Rooms",
+        "score": "Score",
+        "credits": "Credits",
+        "status": "Coverage",
+        "statusValue": {
+          "OK": "full",
+          "PARTIAL": "partial",
+          "FAILED": "none"
+        },
+        "none": "—",
+        "mapping": "Proposal version: {version}"
+      },
       "title": "Project sizing",
       "hint": "Points for each questionnaire option. The score sets the size (S/M/L, hence the deadline) and the credit cost of requests published from now on; existing claims keep their cost.",
       "preview": "Preview",
@@ -8953,6 +8982,64 @@
         "lowConfidence": "AI is not sure"
       }
     },
+      "estimate": {
+        "title": "Estimate at your prices",
+        "intro": "A rough guide, from the client's answers and your catalogue. It is not an offer, and the client does not see it.",
+        "loading": "Calculating the estimate…",
+        "net": "{low} – {high} excl. VAT",
+        "final": "{low} – {high} incl. VAT",
+        "confidence": {
+          "HIGH": "High confidence",
+          "MEDIUM": "Medium confidence",
+          "LOW": "Low confidence"
+        },
+        "confidenceHint": {
+          "HIGH": "Everything comes from pieces drawn in 3D.",
+          "MEDIUM": "The range is widened by 10%: part of it comes from answers, not from a drawing.",
+          "LOW": "The range is widened by 25%: some rooms are missing or rely on assumptions."
+        },
+        "toComplete": "{count, plural, one {# cabinet has a price to complete and is not in the range.} other {# cabinets have a price to complete and are not in the range.}}",
+        "costs": "Production cost {low} – {high} · labour {labourLow} – {labourHigh} · {hours} hours",
+        "rangeUnavailable": "The range could not be calculated with your catalogue (for example, no active board). The volume below still applies.",
+      "nothing": "Nothing to estimate from: no room has measurements or drawn pieces.",
+        "busy": "The calculation is busy right now. Try again in a few seconds.",
+        "retry": "Try again",
+        "error": "The estimate could not be calculated.",
+        "basis": "What it is based on",
+        "volume": "{cabinets, plural, one {# cabinet} other {# cabinets}} · {lower} m base · {upper} m wall · {tall} m tall · {fronts, plural, one {# front} other {# fronts}}",
+        "referenceHours": "About {hours} production hours on the platform's reference catalogue",
+        "fronts": "The ends of the range use the cheapest and the most expensive front in the requested category, from your catalogue.",
+        "covered": "Rooms estimated",
+        "excluded": "Rooms left out",
+        "roomLine": "{room}: {how}",
+        "method": {
+          "piece3d": "piece drawn in 3D",
+          "kitchen3d": "kitchen plan drawn in 3D",
+          "kitchenAnswers": "kitchen proposed from the answers — to check",
+          "widths": "from the client's widths"
+        },
+        "reason": {
+          "DESIGN_HELP": "the client asked for design",
+          "NO_ANSWERS": "no answers",
+          "UNKNOWN_FLOW": "unknown questionnaire",
+          "NO_MEASURES": "no measurements",
+          "FREE_FORM": "pieces described freely",
+          "INVALID": "the data cannot be read",
+          "TOO_COMPLEX": "too many compartments for one cabinet"
+        },
+        "assumptions": "Assumptions",
+        "flags": {
+          "NEAR_TYPE": "Some rooms use the cabinets of the closest room (storage room as kitchen, balcony as living room).",
+          "CORNER_DEDUCTED": "In L- or U-shaped kitchens the corner is counted once.",
+          "NO_WALL_CABINETS": "The client does not want wall cabinets.",
+          "APPLIANCE_SKIPPED": "Some appliances have no cabinet (for example a freestanding fridge).",
+          "TALL_FROM_CEILING": "Tall units are the ceiling height minus 40 cm.",
+          "DEFAULT_CEILING": "The ceiling height is missing; we used 2.60 m.",
+          "SPLIT_900": "Wide runs are split into cabinets of at most 90 cm.",
+          "PRODUCT_TO_COMPLETE": "Some pieces are bought in (sofa, armchair, basin) and have a price to complete.",
+          "ISLAND": "The island is a run of base cabinets along its length."
+        }
+      },
       "import": {
         "button": "Add the client's pieces to the offer",
         "readOnly": "The subscription has expired: projects are read-only.",
@@ -8979,6 +9066,7 @@
         "toComplete": "price to complete",
         "check": "To check",
         "choose": "Choose",
+        "originProposal": "Proposal — to check",
         "flags": {
           "decor": "the decor",
           "firmMaterial": "the material (company's recommendation)",
@@ -8991,7 +9079,8 @@
           "appliance": "the appliance",
           "kitchenPlan": "the kitchen plan",
           "zonesDontFit": "the compartments",
-          "ai": "the AI proposal"
+          "ai": "the AI proposal",
+          "proposal": "the proposal from the answers"
         },
         "flagHints": {
           "decor": "The client chose the category; the decor used is the company's default.",
@@ -9005,7 +9094,8 @@
           "appliance": "The appliance is not in the price; check the niche.",
           "kitchenPlan": "The wall position comes from the client's plan; check the measurements.",
           "zonesDontFit": "The firm's plinth makes the cabinet shorter and the compartments no longer fit: the interior and fronts are not priced. Raise the height, change the zones or the plinth.",
-          "ai": "The AI proposed this cabinet from the sketch or the request: check the type, sizes and materials."
+          "ai": "The AI proposed this cabinet from the sketch or the request: check the type, sizes and materials.",
+          "proposal": "Proposal — to check: the client did not draw the kitchen; the cabinets are proposed from their measurements and answers."
         },
         "problems": {
           "TOO_COMPLEX": "The piece has too many compartments for one cabinet. Add it by hand in the project.",

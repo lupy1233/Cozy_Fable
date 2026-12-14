@@ -23,6 +23,7 @@ import { usePreviewSizing, useSizingWeights, useUpdateSizingWeights } from '@/ho
 import { ApiError } from '@/lib/api';
 import { OldValue, ValueBox } from '../settings/_components/setting-controls';
 import { PreviewPanel, type PreviewState } from './_components/preview-panel';
+import { EstimateReport } from './_components/estimate-report';
 
 // E-admin-platform-25: punctele optiunilor din chestionar (project_sizing_config). Scorul
 // decide marimea S/M/L (termenul firmei) si costul in credite al cererilor publicate de acum
@@ -259,6 +260,9 @@ export default function AdminSizingPage() {
 
         <PreviewPanel state={previewState} data={preview.data} />
       </div>
+
+      {/* OR-8a: volumul propus din raspunsuri langa scorul de azi (pentru pragurile din sprintul 16) */}
+      <EstimateReport />
 
       <Dialog open={confirm} onOpenChange={setConfirm}>
         <DialogContent>
