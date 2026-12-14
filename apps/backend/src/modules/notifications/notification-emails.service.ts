@@ -1051,6 +1051,19 @@ export class NotificationEmailsService {
       }
       // e4: o firma a renuntat la preluare — fara numele firmei; cererea e din nou in piata
       case 'request.company_withdrew':
+        // PL-3 (decizia PO): cererea directa ramane doar a clientului; i se ofera trimiterea la toate firmele, nu automat
+        if (payload.direct === true) {
+          return {
+            subject: ro
+              ? `Firma a renunțat la cererea ta — ${subjTitle}`
+              : `The company stepped back from your request — ${subjTitle}`,
+            intro: ro
+              ? `Firma căreia i-ai trimis cererea „${requestTitle}” a renunțat la ea. Dacă vrei, o poți trimite la toate firmele din zona ta din pagina cererii; nu o trimitem automat.`
+              : `The company you sent your request “${requestTitle}” to stepped back from it. If you want, you can send it to all companies in your area from the request page; we don't do it automatically.`,
+            cta: ro ? 'Vezi cererea' : 'View the request',
+            path: `/${lang}/requests/${requestId}`,
+          };
+        }
         return {
           subject: ro
             ? `O firmă a renunțat la cererea ta — ${subjTitle}`
@@ -1062,6 +1075,18 @@ export class NotificationEmailsService {
           path: `/${lang}/requests/${requestId}`,
         };
       case 'request.expired':
+        if (payload.direct === true) {
+          return {
+            subject: ro
+              ? `Cererea ta a expirat — ${subjTitle}`
+              : `Your request expired — ${subjTitle}`,
+            intro: ro
+              ? `Cererea „${requestTitle}”, trimisă doar unei firme, a expirat fără o ofertă. Dacă vrei, o poți trimite la toate firmele din zona ta din pagina cererii; nu o trimitem automat.`
+              : `Your request “${requestTitle}”, sent to a single company, expired without an offer. If you want, you can send it to all companies in your area from the request page; we don't do it automatically.`,
+            cta: ro ? 'Vezi cererea' : 'View the request',
+            path: `/${lang}/requests/${requestId}`,
+          };
+        }
         return {
           subject: ro
             ? `Cererea ta a expirat — ${subjTitle}`

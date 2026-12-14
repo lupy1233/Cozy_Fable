@@ -4348,6 +4348,8 @@
         "expiry_reminder": "Cererea ta expiră curând",
         "no_coverage": "Cerere nouă fără nicio firmă în zonă — caută o firmă",
         "company_withdrew": "O firmă a renunțat — cererea e din nou disponibilă pentru alte firme",
+        "company_withdrew_DIRECT": "Firma a renunțat la cererea ta — dacă vrei, o poți trimite la toate firmele",
+        "expired_DIRECT": "Cererea ta a expirat — dacă vrei, o poți trimite la toate firmele",
         "new_in_area": "Cerere nouă în zona ta",
         "edited_after_claim": "Clientul a modificat cererea preluată — verifică detaliile"
       },

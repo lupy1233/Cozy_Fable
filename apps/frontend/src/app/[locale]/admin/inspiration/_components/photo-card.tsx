@@ -52,7 +52,8 @@ export function PhotoCard({
 }: {
   photo: InspirationPhotoDto;
   // PL-3: aprobarea / respingerea unei poze trimise de firma
-  onReview?: (decision: 'approve' | 'reject', reason?: string) => void;
+  // seenSubmittedAt: versiunea fixata la deschiderea dialogului de respingere (altfel cea de pe card)
+  onReview?: (decision: 'approve' | 'reject', reason?: string, seenSubmittedAt?: string | null) => void;
   reviewing?: boolean;
   onToggle: (patch: { published?: boolean; featured?: boolean }) => void;
   onDelete: () => void;
@@ -81,6 +82,8 @@ export function PhotoCard({
   const fromCompany = photo.source === 'COMPANY';
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
+  // versiunea vazuta cand s-a deschis dialogul: o reincarcare a listei in spatele dialogului nu o schimba
+  const [rejectVersion, setRejectVersion] = useState<string | null>(null);
 
   const usageParts = [
     requests > 0 ? t('usageRequests', { count: requests }) : null,
@@ -152,7 +155,7 @@ export function PhotoCard({
               </Button>
             )}
             {photo.reviewStatus !== 'REJECTED' && (
-              <Button type="button" size="sm" variant="outline" disabled={reviewing} onClick={() => setRejectOpen(true)}>
+              <Button type="button" size="sm" variant="outline" disabled={reviewing} onClick={() => { setRejectVersion(photo.submittedAt ?? null); setRejectOpen(true); }}>
                 {t('review.reject')}
               </Button>
             )}
@@ -219,7 +222,7 @@ export function PhotoCard({
                 variant="destructive"
                 disabled={reviewing || reason.trim().length < 3}
                 onClick={() => {
-                  onReview?.('reject', reason.trim());
+                  onReview?.('reject', reason.trim(), rejectVersion);
                   setRejectOpen(false);
                   setReason('');
                 }}

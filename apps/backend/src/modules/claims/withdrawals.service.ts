@@ -628,7 +628,7 @@ export class WithdrawalsService {
       include: {
         claimSlot: {
           include: {
-            request: { select: { title: true, status: true, clientUserId: true } },
+            request: { select: { title: true, status: true, clientUserId: true, directCompanyId: true } },
             quotes: { where: { status: 'ACCEPTED' }, select: { id: true } },
           },
         },
@@ -836,12 +836,13 @@ export class WithdrawalsService {
     tx: Tx,
     claimSlotId: string,
     requestId: string,
-    request: { title: string | null; clientUserId?: string | null },
+    request: { title: string | null; clientUserId?: string | null; directCompanyId?: string | null },
   ): Promise<void> {
     if (!request.clientUserId) return;
     await this.outbox.record(tx, `request.company_withdrew:${claimSlotId}`,
       'request.company_withdrew',
-      { requestId, requestTitle: request.title ?? '' },
+      // PL-3: cererea directa nu trece la alte firme — e-mailul ii ofera clientului trimiterea la toate firmele
+      { requestId, requestTitle: request.title ?? '', ...(request.directCompanyId ? { direct: true } : {}) },
       [request.clientUserId],
     );
   }

@@ -117,8 +117,8 @@ export default function AdminInspirationPage() {
                   onDelete={() => remove.mutate(p.id, { onError: fail })}
                   onUpload={(file) => upload.mutate({ id: p.id, file }, { onError: () => toast.error(t('uploadError')) })}
                   onEdit={() => setEditingId(p.id)}
-                  onReview={(decision, reason) =>
-                    review.mutate({ id: p.id, decision, reason, submittedAt: p.submittedAt ?? '' }, { onError: fail, onSuccess: () => toast.success(t(decision === 'approve' ? 'review.approved' : 'review.rejected')) })
+                  onReview={(decision, reason, seen) =>
+                    review.mutate({ id: p.id, decision, reason, submittedAt: seen ?? p.submittedAt ?? '' }, { onError: fail, onSuccess: () => toast.success(t(decision === 'approve' ? 'review.approved' : 'review.rejected')) })
                   }
                   reviewing={review.isPending && review.variables?.id === p.id}
                   uploading={upload.isPending && upload.variables?.id === p.id}

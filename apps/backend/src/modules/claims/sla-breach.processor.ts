@@ -63,7 +63,7 @@ export class SlaBreachProcessor extends WorkerHost {
     const result = await runTx(this.prisma, 'claim', async (tx) => {
       const claim = await tx.claimSlot.findUnique({
         where: { id: claimSlotId },
-        include: { request: { select: { status: true, deletedAt: true, title: true } } },
+        include: { request: { select: { status: true, deletedAt: true, title: true, clientUserId: true, directCompanyId: true } } },
       });
       if (!claim || claim.status !== 'ACTIVE') return null; // oferta trimisa / anulat
       await tx.$queryRaw`SELECT id FROM requests WHERE id = ${claim.requestId} FOR UPDATE`;
@@ -99,6 +99,15 @@ export class SlaBreachProcessor extends WorkerHost {
       const newExpiry = this.calendar.addWorkingDays(new Date(), REPUBLISH_EXPIRY_WORKING_DAYS);
       const republished = await republishAfterMassBreach(tx, claim.requestId, newExpiry);
       if (!republished) await recomputeRequestStatusAfterClaimChange(tx, claim.requestId);
+      // PL-3 (decizia PO): cererea directa nu ajunge la alte firme — clientul afla acum si i se ofera trimiterea la
+      // toate firmele (nu automat). Aceeasi cheie ca la renuntarea voluntara: o singura data pe preluare.
+      if (republished && claim.request.directCompanyId && claim.request.clientUserId) {
+        await this.outbox.record(tx, `request.company_withdrew:${claimSlotId}`,
+          'request.company_withdrew',
+          { requestId: claim.requestId, requestTitle: claim.request.title ?? '', direct: true },
+          [claim.request.clientUserId],
+        );
+      }
       // L1 (audit 2026-08-23): firma AFLA ca a ratat SLA — clopotel + email TINTIT membrilor
       // (inainte: broadcast aruncat de procesorul de notificari; firma pierdea credite si
       // puncte fara nicio instiintare).

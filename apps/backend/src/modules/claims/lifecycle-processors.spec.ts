@@ -192,6 +192,23 @@ describe('Lifecycle transactional event intents', () => {
     expect(h.bus.publish).not.toHaveBeenCalled();
   });
 
+  // PL-3 (decizia PO): firma tinta rateaza termenul unei cereri directe → nimeni nu o mai vede; clientul afla
+  // acum si i se ofera trimiterea la toate firmele (o cerere obisnuita nu trimite nimic clientului)
+  it.each([
+    ['directa', 'c1', true],
+    ['obisnuita', null, false],
+  ])('SLA ratat pe cererea %s, republicata → anuntul clientului: %s', async (_label, directCompanyId, expected) => {
+    const h = harness({ request: { deletedAt: null, status: 'CLAIMED_PARTIAL', title: 'Test', clientUserId: 'client1', directCompanyId } });
+    h.tx.claimSlot.count.mockResolvedValue(0);
+    h.tx.claimSlot.findMany = jest.fn().mockResolvedValue([{ companyId: 'c1' }]);
+    h.tx.requestCompanyExclusion = { upsert: jest.fn().mockResolvedValue({}) };
+    h.tx.request.update = jest.fn().mockResolvedValue({});
+    await h.sla.process({ data: { claimSlotId: 's1' } } as any);
+    expect(h.tx.request.update).toHaveBeenCalled();
+    const toClient = h.outbox.record.mock.calls.filter((c: any[]) => c[2] === 'request.company_withdrew');
+    expect(toClient).toEqual(expected ? [[h.tx, 'request.company_withdrew:s1', 'request.company_withdrew', { requestId: 'r1', requestTitle: 'Test', direct: true }, ['client1']]] : []);
+  });
+
   // E-admin-platform-15 (LIVE-11): slot demo / vechi fara RESERVE → tranzitia + penalizarea +
   // notificarea raman, fara consum; jobul nu mai arunca pe CHECK-ul reserved >= 0
   it('SLA pe slot fara RESERVE → SLA_EXPIRED + penalizare, fara consum, refunded=false', async () => {

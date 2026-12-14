@@ -9,7 +9,7 @@ vi.mock('@/hooks/use-notifications', () => ({}));
 vi.mock('@/hooks/use-socket', () => ({ useRealtimeSync: () => undefined }));
 vi.mock('@/i18n/routing', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const { executionStageTitle } = await import('./notification-bell');
+const { executionStageTitle, titleVariant } = await import('./notification-bell');
 // createTranslator si useTranslations au tipuri diferite pentru acelasi traducator
 type BellT = Parameters<typeof executionStageTitle>[0];
 
@@ -38,5 +38,21 @@ describe('executionStageTitle', () => {
     expect(executionStageTitle(tRo, {})).toBeNull();
     expect(executionStageTitle(tRo, { stage: 'PAINTING' })).toBeNull();
     expect(executionStageTitle(tRo, null)).toBeNull();
+  });
+});
+
+// PL-3 (decizia PO): la cererea directa, clopotelul ii ofera clientului trimiterea la toate firmele
+describe('titleVariant — cererea directa', () => {
+  it('DIRECT doar cu payload.direct; cheile exista in RO si EN', () => {
+    expect(titleVariant('request.company_withdrew', { direct: true })).toBe('DIRECT');
+    expect(titleVariant('request.expired', { direct: true })).toBe('DIRECT');
+    expect(titleVariant('request.company_withdrew', {})).toBeNull();
+    expect(titleVariant('request.expired', { requestId: 'r1' })).toBeNull();
+    for (const m of [ro, en]) {
+      const r = (m as unknown as { Notifications: { type: { request: Record<string, string> } } }).Notifications.type.request;
+      expect(r.company_withdrew_DIRECT).toBeTruthy();
+      expect(r.expired_DIRECT).toBeTruthy();
+      expect(r.company_withdrew_DIRECT).not.toMatch(/disponibil|available to other/);
+    }
   });
 });

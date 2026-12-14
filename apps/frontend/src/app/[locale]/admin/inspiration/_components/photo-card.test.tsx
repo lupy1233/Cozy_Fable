@@ -57,7 +57,23 @@ describe('PhotoCard — poze trimise de firme (PL-3)', () => {
     expect(confirm).toBeDisabled();
     fireEvent.change(screen.getByLabelText(a.review.rejectReasonLabel), { target: { value: '  Poza e neclară ' } });
     fireEvent.click(confirm);
-    expect(onReview).toHaveBeenCalledWith('reject', 'Poza e neclară');
+    expect(onReview).toHaveBeenCalledWith('reject', 'Poza e neclară', null);
+  });
+
+  it('revizia PL-3: respingerea trimite versiunea vazuta la deschiderea dialogului, nu una reincarcata intre timp', () => {
+    const onReview = vi.fn();
+    const card = (p: InspirationPhotoDto) => (
+      <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
+        <PhotoCard photo={p} onToggle={vi.fn()} onDelete={vi.fn()} onUpload={vi.fn()} onEdit={vi.fn()} uploading={false} onReview={onReview} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(card(photo({ submittedAt: '2026-12-14T10:00:00.000Z' } as Partial<InspirationPhotoDto>)));
+    fireEvent.click(screen.getByRole('button', { name: a.review.reject }));
+    // lista se reincarca in spatele dialogului: firma a trimis o versiune noua
+    rerender(card(photo({ submittedAt: '2026-12-14T10:05:00.000Z' } as Partial<InspirationPhotoDto>)));
+    fireEvent.change(screen.getByLabelText(a.review.rejectReasonLabel), { target: { value: 'Poza e neclară' } });
+    fireEvent.click(screen.getAllByRole('button', { name: a.review.rejectConfirm }).at(-1) as HTMLButtonElement);
+    expect(onReview).toHaveBeenCalledWith('reject', 'Poza e neclară', '2026-12-14T10:00:00.000Z');
   });
 
   it('firma fara plan: nota ca poza nu se vede public', () => {

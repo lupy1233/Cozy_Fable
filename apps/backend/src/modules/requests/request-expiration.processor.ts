@@ -39,7 +39,9 @@ export class RequestExpirationProcessor extends WorkerHost {
       });
       if (changed.count !== 1) return;
       const key = `request.expired:${requestId}:${request.expiresAt!.getTime()}`;
-      if (request.clientUserId) await this.outbox.record(tx, key, 'request.expired', { requestId }, [request.clientUserId]);
+      // PL-3: la o cerere directa, e-mailul ii ofera clientului trimiterea la toate firmele (nu se face automat)
+      const payload = { requestId, ...(request.directCompanyId ? { direct: true } : {}) };
+      if (request.clientUserId) await this.outbox.record(tx, key, 'request.expired', payload, [request.clientUserId]);
       await this.outbox.record(tx, `${key}:status`, 'request.status_changed', { requestId, status: 'EXPIRED' }, []);
     });
     this.logger.debug(`request ${requestId} expired`);

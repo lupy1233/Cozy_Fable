@@ -1135,6 +1135,26 @@ describe('NotificationEmailsService — PL-3, e-mailurile catre firma', () => {
     expect(texts(mail)[0]).toContain('firmele din zona ta');
   });
 
+  it('cererea directa: la renuntarea firmei si la expirare, clientului i se ofera trimiterea la toate firmele (nu automat)', async () => {
+    const client = { id: 'u1', email: 'client@example.test', name: 'Client de probă', languagePreference: 'RO' };
+    const clientEn = { id: 'u2', email: 'client-en@example.test', name: 'Test client', languagePreference: 'EN' };
+    const { service, mail } = makeService([client, clientEn]);
+    for (const type of ['request.company_withdrew', 'request.expired']) {
+      mail.send.mockClear();
+      await service.sendForEvent(type, ['u1', 'u2'], { requestId: 'r1', requestTitle: 'Bucătărie', clientUserId: 'u1', direct: true });
+      const [r, e] = texts(mail);
+      expect(r).toContain('o poți trimite la toate firmele din zona ta');
+      expect(r).toContain('nu o trimitem automat');
+      expect(r).not.toContain('disponibilă pentru alte firme');
+      expect(r).not.toContain('la dispoziția firmelor din zonă');
+      expect(e).toContain("we don't do it automatically");
+    }
+    // cererea obisnuita: textele de pana acum
+    mail.send.mockClear();
+    await service.sendForEvent('request.company_withdrew', ['u1'], { requestId: 'r1', requestTitle: 'Bucătărie', clientUserId: 'u1' });
+    expect(texts(mail)[0]).toContain('disponibilă pentru alte firme');
+  });
+
   it('portofoliul: doar titlurile fotografiilor (escapate, cel mult 5), fara cerere', async () => {
     const { service, mail } = makeService([ro], ['m1']);
     await service.sendForEvent('inspiration.portfolio_used', ['m1'], {

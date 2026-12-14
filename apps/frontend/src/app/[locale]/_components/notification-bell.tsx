@@ -141,7 +141,9 @@ export function executionStageTitle(t: BellT, payload: Payload): string | null {
 
 // Varianta de titlu per payload (ex. motivul inchiderii claimului, decizia admin) —
 // cheia `type.<tip>_<varianta>` cu fallback pe `type.<tip>`.
-function titleVariant(type: string, payload: Payload): string | null {
+export function titleVariant(type: string, payload: Payload): string | null {
+  // PL-3: cererea directa nu trece la alte firme — i se ofera clientului trimiterea la toate firmele
+  if (type === 'request.company_withdrew' || type === 'request.expired') return payload?.direct === true ? 'DIRECT' : null;
   if (type === 'claim.withdrawn') return str(payload, 'reason');
   if (type === 'withdrawal.decided') return payload?.approved === true ? 'APPROVED' : 'REJECTED';
   if (type === 'dispute.decided') return payload?.dismissed === true ? 'DISMISSED' : 'RESOLVED';

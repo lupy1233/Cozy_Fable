@@ -4348,6 +4348,8 @@
         "expiry_reminder": "Your request expires soon",
         "no_coverage": "New request with no company in the area — find a company",
         "company_withdrew": "A company stepped back — your request is available to other companies again",
+        "company_withdrew_DIRECT": "The company stepped back from your request — you can send it to all companies if you want",
+        "expired_DIRECT": "Your request expired — you can send it to all companies if you want",
         "new_in_area": "New request in your area",
         "edited_after_claim": "The client changed a claimed request — check the details"
       },
