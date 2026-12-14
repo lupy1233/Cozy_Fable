@@ -26,9 +26,11 @@ import { CatalogResolverService } from './catalog-resolver.service';
 import { importOfertareRapida } from './ofertare-rapida-import';
 import { QuotingAccessGuard } from './quoting-access.guard';
 import { QuotingCatalogService } from './quoting-catalog.service';
-import { QuotingProjectsService, priceDraft } from './quoting-projects.service';
+import { QuotingProjectsService } from './quoting-projects.service';
+import { priceDraft, testEngineService } from '../../test/engine-inline';
 import { QuotingWorkspaceController } from './quoting-workspace.controller';
 import { QuotingController } from './quoting.controller';
+import { QuotingEngineService } from './engine/quoting-engine.service';
 
 // OR-4 pe PostgreSQL real, prin HTTP (aplicatia Nest cu garzile reale ale rutelor, fara JWT: un middleware de test pune
 // membrul pe cerere, ca JwtAuthGuard). Dovedeste pe RASPUNSURILE din retea ce primeste spatiul de lucru:
@@ -158,6 +160,8 @@ const ORIGIN = 'http://localhost:3000';
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
+        // PR-1: piscina de calcul (configuratia implicita), oprita la app.close()
+        { provide: QuotingEngineService, useFactory: testEngineService },
         CatalogImportService,
         CompanyApprovedGuard,
         QuotingAccessGuard,
@@ -639,6 +643,8 @@ const ORIGIN = 'http://localhost:3000';
           CatalogResolverService,
           QuotingCatalogService,
           QuotingProjectsService,
+          // PR-1: piscina de calcul (configuratia implicita), oprita la app.close()
+          { provide: QuotingEngineService, useFactory: testEngineService },
           CatalogImportService,
           CompanyApprovedGuard,
           QuotingAccessGuard,

@@ -3,9 +3,7 @@ import {
   ENGINE_VERSION,
   MAX_NESTED_PIECES,
   catalogRowsFromLegacy,
-  cutList,
   nestedPieceCountV2,
-  priceOffer,
   priceSnapshot,
   ratesFromLegacySettings,
   type CompanyItemRow,
@@ -18,7 +16,9 @@ import { quotingDraftSchema, quotingRuleSectionsSchema, type QuotingDraft } from
 import { Prisma, type CompanyCatalogItem, type CompanyCatalogSelection, type PrismaClient } from '@prisma/client';
 import type { PrismaService } from '../../infra/prisma/prisma.service';
 import { CatalogResolverService, sectionsFromRow, supplierItemRow } from './catalog-resolver.service';
-import { priceDraft } from './quoting-projects.service';
+import { engineConfigSchema, enginePoolOptions } from '../../config/engine-config';
+import { EnginePool } from './engine/engine-pool';
+import { engineData } from './engine/quoting-engine.service';
 
 // OR-3 — migrarea primei firme din aplicatia veche (docs/19 §8.2). Sursa = exportul prin API-ul vechi
 // (/api/materiale, /api/setari, /api/sabloane, /api/oferte/:id), salvat de PO intr-un fisier JSON in afara depozitului.
@@ -144,15 +144,6 @@ export function draftFromLegacyOffer(o: LegacyOffer): { draft: QuotingDraft | nu
   return { draft: parsed.data, errors: [], dropped: [...dropped] };
 }
 
-// motorul vechi pe catalogul exportat (oracolul migrarii)
-function legacyTotals(draft: QuotingDraft, cat: Record<string, unknown>, today: string): Record<string, number> {
-  const offer = { camere: draft.camere, corpuri: draft.corpuri, extra: draft.extra ?? [], ajustari: draft.ajustari ?? {} };
-  const deb = cutList(clone(offer) as never, clone(cat) as never, { today }) as unknown as { peMaterial?: Record<string, { id: string; nesting?: { nrPlaci: number } }> };
-  const nestedSheets: Record<string, { nrPlaci: number }> = {};
-  for (const g of Object.values(deb.peMaterial ?? {})) if (g.nesting) nestedSheets[g.id] = { nrPlaci: g.nesting.nrPlaci };
-  return JSON.parse(JSON.stringify(priceOffer(clone(offer) as never, clone(cat) as never, { today, nestedSheets }))) as Record<string, number>;
-}
-
 // doar informativ (lista din raport); daca o diferenta e „asteptata” se decide prin recalcul (mig-2)
 function inactiveIdsIn(draft: QuotingDraft, cat: Record<string, unknown>): string[] {
   const text = JSON.stringify(draft);
@@ -242,11 +233,32 @@ function selectionDiff(cur: CompanyCatalogSelection, s: LegacyCatalogRows['selec
   return out;
 }
 
+/** ce foloseste importul din piscina de calcul (testele o pot inveli) */
+export type EngineRunner = Pick<EnginePool, 'run'>;
+
 export async function importOfertareRapida(
   prisma: PrismaClient,
+  opts: { companyId: string; data: OfertareRapidaExport; dryRun: boolean; today: string; userId?: string; overwrite?: boolean; engine?: EngineRunner },
+): Promise<ImportReport> {
+  // PR-1: motorul vechi (oracolul) si cel nou ruleaza in piscina de workeri, cu aceleasi limite ca serverul (configuratia
+  // QUOTING_ENGINE_*): o oferta care depaseste timpul apare in raport ca eroare, restul continua
+  const own = opts.engine ? null : new EnginePool(enginePoolOptions(engineConfigSchema.parse(process.env)));
+  try {
+    return await runImport(prisma, opts, opts.engine ?? own!);
+  } finally {
+    await own?.close();
+  }
+}
+
+async function runImport(
+  prisma: PrismaClient,
   opts: { companyId: string; data: OfertareRapidaExport; dryRun: boolean; today: string; userId?: string; overwrite?: boolean },
+  engine: EngineRunner,
 ): Promise<ImportReport> {
   const { companyId, data, dryRun, today } = opts;
+  const priceDraft = (draft: QuotingDraft, eng: EngineCatalog) =>
+    engine.run<Record<string, number>>({ kind: 'price', draft, eng: engineData(eng), today });
+  const legacyTotals = (draft: QuotingDraft, cat: Record<string, unknown>) => engine.run<Record<string, number>>({ kind: 'legacyTotals', draft, catalog: cat, today });
   const overwrite = opts.overwrite === true;
   const resolver = new CatalogResolverService(prisma as unknown as PrismaService);
   const errors: string[] = [];
@@ -320,7 +332,7 @@ export async function importOfertareRapida(
       continue;
     }
     try {
-      const vechi = legacyTotals(draft, cat, today);
+      const vechi = await legacyTotals(draft, cat);
       check.finalLegacy = Number(vechi.final);
       if (check.savedTotal !== null) check.savedTotalMatches = ban(check.savedTotal, check.finalLegacy);
       drafts.set(number, { offer: o, draft, legacy: vechi });
@@ -346,13 +358,13 @@ export async function importOfertareRapida(
   const strayInactive = (eng: EngineCatalog) => eng.items.filter((it) => !it.active && exportIds.has(it.engineId) && !exportInactive.has(it.engineId)).map((it) => it.engineId);
 
   // motorul nou pe catalogul citit din baza; fiecare oferta separat (mig-8: o eroare nu opreste raportul)
-  const compare = (check: OfferCheck, eng: EngineCatalog, platformEng: EngineCatalog) => {
+  const compare = async (check: OfferCheck, eng: EngineCatalog, platformEng: EngineCatalog) => {
     const item = drafts.get(check.number);
     if (!item) return null;
     const vechi = item.legacy;
     let nou: Record<string, number>;
     try {
-      nou = priceDraft(item.draft, eng, today) as Record<string, number>;
+      nou = await priceDraft(item.draft, eng);
     } catch (err) {
       check.errors.push(`motorul nou: ${(err as Error).message}`);
       check.status = 'ERROR';
@@ -365,7 +377,7 @@ export async function importOfertareRapida(
     if (!check.equalAtBan) {
       // mig-2: diferenta e „asteptata” doar daca dispare cand articolele inactive se taxeaza ca in aplicatia veche
       try {
-        const charged = priceDraft(item.draft, { ...eng, resolved: { ...eng.resolved, inactiveNotCharged: false } }, today) as Record<string, number>;
+        const charged = await priceDraft(item.draft, { ...eng, resolved: { ...eng.resolved, inactiveNotCharged: false } });
         const stray = strayInactive(eng);
         check.expected = stray.length === 0 && TOTAL_KEYS.every((k) => k in vechi && ban(vechi[k], charged[k]));
         if (check.expected) check.differences.push('asteptat: articole inactive netaxate (bifa „Activ”); taxate, totalurile sunt egale la ban');
@@ -375,7 +387,7 @@ export async function importOfertareRapida(
       }
     }
     try {
-      check.finalAtPlatformRate = Number((priceDraft(item.draft, platformEng, today) as Record<string, number>).final);
+      check.finalAtPlatformRate = Number((await priceDraft(item.draft, platformEng)).final);
     } catch {
       check.finalAtPlatformRate = null;
     }
@@ -643,12 +655,12 @@ export async function importOfertareRapida(
         const platformEng = await resolver.resolve(companyId, 'v1', tx as never, platformRates);
         for (const c of offers) {
           if (c.status !== 'NEW') {
-            if (c.status === 'EXISTS') compare(c, eng, platformEng);
+            if (c.status === 'EXISTS') await compare(c, eng, platformEng);
             continue;
           }
           const item = drafts.get(c.number);
           if (!item) continue;
-          const totals = compare(c, eng, platformEng);
+          const totals = await compare(c, eng, platformEng);
           if (!totals) continue;
           const o = item.offer;
           const contact = o.clientContact ?? {};

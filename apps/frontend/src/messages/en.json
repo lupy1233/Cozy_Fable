@@ -9519,6 +9519,8 @@
       "QUOTING_RULES_INVALID": "The rules did not pass validation. Correct the marked values.",
       "AI_PROVIDER_UNAVAILABLE": "The AI reader is not available right now. The read was not counted.",
       "QUOTING_AI_PROPOSAL_INVALID": "The proposal is no longer valid (expired or for another project). Read the sketch again.",
+      "QUOTING_ENGINE_BUSY": "The calculation server is busy right now. Try again in a few seconds.",
+      "QUOTING_ENGINE_TIMEOUT": "The calculation was stopped: it took too long or needed too much memory. The project is too large for a single calculation: split it into several projects or remove some cabinets, then try again.",
       "QUOTING_SKETCH_INVALID": "The sketch is not a checked image of this project.",
       "FILE_TYPE_NOT_ALLOWED": "The file type is not accepted.",
       "FILE_TOO_LARGE": "The file is too large."

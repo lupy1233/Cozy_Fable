@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
-import type { INestApplication } from '@nestjs/common';
+import { ServiceUnavailableException, type INestApplication } from '@nestjs/common';
+import { ERROR_CODES } from '@marketplace/shared';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -34,6 +35,8 @@ import { QUOTING_AI_CLIENT, QuotingAiProviderError, type QuotingAiCall, type Quo
 import { QuotingAiController } from './quoting-ai.controller';
 import { QuotingAiService } from './quoting-ai.service';
 import { QuotingChat3dService } from './quoting-chat3d.service';
+import { QuotingEngineService } from '../engine/quoting-engine.service';
+import { testEngineService } from '../../../test/engine-inline';
 
 // OR-7c pe PostgreSQL real, prin HTTP, cu un client Claude FALS (raspunsuri inregistrate; niciun apel real):
 //  - un mesaj = o operatie aplicata pe server; ciorna noua se intoarce, NU se salveaza (interfata o pune ca editare);
@@ -183,6 +186,8 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
+        // PR-1: piscina de calcul (configuratia implicita), oprita la app.close()
+        { provide: QuotingEngineService, useFactory: testEngineService },
         QuotingChat3dService,
         CatalogImportService,
         CompanyApprovedGuard,
@@ -330,6 +335,46 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
       expect((await send(p.id, f.users.OWNER, p.draft, '   ')).status).toBe(400);
       expect((await send(p.id, f.users.OWNER, p.draft, 'x'.repeat(1001))).status).toBe(400);
       expect(claude.calls).toHaveLength(0);
+    });
+  });
+
+  /* PR-1 (docs/20 §PR-1 regula 5): piscina de calcul ocupata — inainte de consum nimic numarat; dupa raspunsul AI consumul
+     se restituie (si cand restituirea pica de doua ori, raspunsul ramane 503-ul piscinei) */
+  describe('PR-1: serverul de calcul ocupat', () => {
+    const busy = () => new ServiceUnavailableException({ code: ERROR_CODES.QUOTING_ENGINE_BUSY, message: 'busy', details: { reason: 'QUEUE_FULL', retryAfterSec: 5 } });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('ocupat inainte de Claude: 503, fara apel, fara consum', async () => {
+      const f = await firm(5);
+      const p = await project(f);
+      jest.spyOn(app.get(QuotingEngineService), 'geometry').mockRejectedValue(busy());
+      const r = await send(p.id, f.users.OWNER, p.draft);
+      expect([r.status, (r.json as AnyRec).error]).toEqual([503, expect.objectContaining({ code: ERROR_CODES.QUOTING_ENGINE_BUSY })]);
+      expect(claude.calls).toHaveLength(0);
+      expect((await usage(f.users.OWNER)).used).toBe(0);
+    });
+
+    it('ocupat dupa raspunsul AI: 503, consumul restituit, evenimentul ramane SUCCEEDED; restituirea care pica de doua ori nu schimba raspunsul', async () => {
+      const f = await firm(5);
+      const p = await project(f);
+      const engine = app.get(QuotingEngineService);
+      const real = engine.geometry.bind(engine);
+      let calls = 0;
+      jest.spyOn(engine, 'geometry').mockImplementation((...a: Parameters<typeof real>) => (++calls > 1 ? Promise.reject(busy()) : real(...a)));
+      claude.next.push(() => reply('Am îngustat corpul.', [{ op: 'REDIMENSIONEAZA', corpId: 'k-b2', latimeMm: 700 }]));
+      const r = await send(p.id, f.users.OWNER, p.draft, 'corpul de 90 sa fie de 70');
+      expect([r.status, (r.json as AnyRec).error]).toEqual([503, expect.objectContaining({ code: ERROR_CODES.QUOTING_ENGINE_BUSY })]);
+      expect(claude.calls).toHaveLength(1);
+      expect((await usage(f.users.OWNER)).used).toBe(0);
+      expect((await events(f.companyId)).map((e) => e.status)).toEqual(['SUCCEEDED']);
+
+      calls = 0;
+      const ent = app.get(EntitlementsService);
+      jest.spyOn(ent, 'refund').mockRejectedValue(new Error('db down'));
+      claude.next.push(() => reply('Am îngustat corpul.', [{ op: 'REDIMENSIONEAZA', corpId: 'k-b2', latimeMm: 700 }]));
+      const again = await send(p.id, f.users.OWNER, p.draft, 'corpul de 90 sa fie de 70');
+      expect([again.status, (again.json as AnyRec).error]).toEqual([503, expect.objectContaining({ code: ERROR_CODES.QUOTING_ENGINE_BUSY })]);
+      expect(ent.refund).toHaveBeenCalledTimes(2);
     });
   });
 

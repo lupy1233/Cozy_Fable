@@ -2,13 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   DEFAULT_NUMBER_PREFIX,
   ENGINE_VERSION,
-  PricingInputError,
-  cutListV2,
-  priceOfferV2,
   priceSnapshot,
   salesOfferView,
-  supplyNeedsV2,
-  type CutListV2,
   type EngineCatalog,
 } from '@marketplace/pricing';
 import {
@@ -29,6 +24,7 @@ import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.serv
 import { bucharestToday, parseIfMatch, zodOrBadRequest } from './quoting.helpers';
 import { workspaceProjectView } from './quoting-workspace.view';
 import { catalogVisuals, withFrozenPlacements } from './scene/quoting-scene.model';
+import { QuotingEngineService } from './engine/quoting-engine.service';
 import { SETTING_EUR_RON_RATE } from '../quotes/quotes.constants';
 
 type Db = PrismaService | Prisma.TransactionClient;
@@ -157,82 +153,21 @@ export interface PricedDraft {
   totals: AnyRec;
 }
 
-// Intrarea motorului pentru o ciorna, aceeasi pentru pret, lista de debitare si necesar (OR-4 2b: documentele refac lista
-// si necesarul unei versiuni inghetate cu exact optiunile pretului ei — materialele proiectului, catalogul, ziua).
-type EngineInput = Pick<EngineCatalog, 'catalog' | 'resolved'>;
-const cloneJson = <T>(x: T): T => JSON.parse(JSON.stringify(x));
-function engineCall(draft: QuotingDraft, eng: EngineInput, today: string) {
-  const offer = { camere: draft.camere, corpuri: draft.corpuri, extra: draft.extra ?? [], ajustari: draft.ajustari ?? {} };
-  return { offer: () => cloneJson(offer) as never, catalog: eng.catalog as never, opts: { today, resolved: eng.resolved, projectMaterials: draft.materiale } };
-}
-const nestedSheetsOf = (cut: unknown): Record<string, { nrPlaci: number }> => {
-  const out: Record<string, { nrPlaci: number }> = {};
-  const groups = (cut as { peMaterial?: Record<string, { id: string; nesting?: { nrPlaci: number } }> }).peMaterial ?? {};
-  for (const g of Object.values(groups)) if (g.nesting) out[g.id] = { nrPlaci: g.nesting.nrPlaci };
-  return out;
-};
-const pricingBadRequest = (e: unknown): never => {
-  if (e instanceof PricingInputError) {
-    throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: e.message, details: { pricing: e.code } });
-  }
-  throw e;
-};
-
-// lista de debitare a unei ciorne (cu nesting)
-export function cutListForDraft(draft: QuotingDraft, eng: EngineInput, today: string): CutListV2 {
-  const c = engineCall(draft, eng, today);
-  try {
-    return cutListV2(c.offer(), c.catalog, c.opts);
-  } catch (e) {
-    return pricingBadRequest(e);
-  }
-}
-
-// necesarul pe furnizor, cu placile din nesting (ca pretul cu taxarea pe placi intregi)
-export function supplyNeedsForDraft(draft: QuotingDraft, eng: EngineInput, today: string, cut?: CutListV2) {
-  const c = engineCall(draft, eng, today);
-  try {
-    const list = cut ?? cutListV2(c.offer(), c.catalog, c.opts);
-    return supplyNeedsV2(c.offer(), c.catalog, { ...c.opts, nestedSheets: nestedSheetsOf(list) });
-  } catch (e) {
-    return pricingBadRequest(e);
-  }
-}
-
-// OR-7c: calculul fara lista de debitare, doar pentru geometria corpurilor (scena / planificatorul chatului AI pe 3D):
-// desenul corpurilor nu depinde de placile din nesting, doar totalurile.
-export function priceDraftGeometry(draft: QuotingDraft, eng: EngineInput, today: string): AnyRec {
-  const c = engineCall(draft, eng, today);
-  try {
-    return priceOfferV2(c.offer(), c.catalog, c.opts) as unknown as AnyRec;
-  } catch (e) {
-    return pricingBadRequest(e);
-  }
-}
-
-// Un calcul complet: lista de debitare (placile din nesting, pentru taxarea pe placi intregi), apoi totalurile.
-export function priceDraft(draft: QuotingDraft, eng: EngineCatalog, today: string): AnyRec {
-  const c = engineCall(draft, eng, today);
-  try {
-    const cut = cutListV2(c.offer(), c.catalog, c.opts);
-    const out = cloneJson(priceOfferV2(c.offer(), c.catalog, { ...c.opts, nestedSheets: nestedSheetsOf(cut) })) as AnyRec;
-    // avertizarile catalogului (ex. un articol implicit pe rol ignorat — runda 3) apar langa ale motorului; lista lor separata
-    // (avertizariCatalog) le lasa sa ajunga si la cine nu vede costurile: nu contin preturi (runda 4)
-    if (eng.warnings?.length) {
-      out.avertizari = [...eng.warnings, ...(Array.isArray(out.avertizari) ? out.avertizari : [])];
-      out.avertizariCatalog = [...eng.warnings];
-    }
-    return out;
-  } catch (e) {
-    return pricingBadRequest(e);
-  }
-}
+// PR-1: calculul ciornei (pret, debitare, necesar, geometrie) ruleaza in piscina de workeri (engine/), nu aici.
+// Amprenta datelor unui calcul: ciorna, datele motorului si ziua. Inghetarea calculeaza in afara tranzactiei si foloseste
+// rezultatul doar daca amprenta citita sub blocare e aceeasi (altfel calculul s-ar fi facut pe alte date).
+/** PR-1: calculul sub blocare la inghetare trebuie sa incapa in tranzactia de scriere (20 s) */
+const FREEZE_LOCKED_TIMEOUT_MS = 15_000;
+const freezeKey = (draft: QuotingDraft, eng: Pick<EngineCatalog, 'catalog' | 'resolved' | 'warnings'>, day: string) =>
+  JSON.stringify([draft, eng.catalog, eng.resolved, eng.warnings ?? [], day]);
+const STALE = Symbol('stale');
 
 @Injectable()
 export class QuotingProjectsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly resolver: CatalogResolverService,
+    private readonly calc: QuotingEngineService,
   ) {}
 
   viewCosts(ctx: CompanyContext): boolean {
@@ -455,7 +390,7 @@ export class QuotingProjectsService {
     let draft = bodyDraft && !readOnly ? this.parseDraft(pin ? restoreHiddenForNonViewer(bodyDraft, this.storedDraft(p)) : bodyDraft) : this.storedDraft(p);
     if (pin) draft = pinForNonViewer(draft, this.storedDraft(p));
     const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2');
-    const totals = priceDraft(draft, eng, bucharestToday());
+    const totals = await this.calc.price(draft, eng, bucharestToday(), ctx.companyId);
     // OR-4: angajatul primeste si detaliile pe corp pentru spatiul de lucru (desen, avertizari, „ce intra”), fara costuri
     const flag = usedSavedDraft ? { usedSavedDraft: true as const } : {};
     return viewCosts
@@ -480,7 +415,7 @@ export class QuotingProjectsService {
     const draft = this.parseDraft({ ...(body as AnyRec), extra: [], ajustari: {} });
     const viewCosts = this.viewCosts(ctx);
     const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2');
-    const totals = priceDraft(draft, eng, bucharestToday());
+    const totals = await this.calc.price(draft, eng, bucharestToday(), ctx.companyId);
     return viewCosts
       ? { engineVersion: ENGINE_VERSION, totals }
       : { engineVersion: ENGINE_VERSION, sales: salesOfferView(totals), ...workspaceProjectView(totals) };
@@ -519,50 +454,77 @@ export class QuotingProjectsService {
     return { engineVersion: ENGINE_VERSION, today: bucharestToday(), recipeSet: p.recipeSet, catalogStamp, snapshot: priceSnapshot(eng), catalogWarnings: [...(eng.warnings ?? [])] };
   }
 
-  // inghetarea: versiunea poarta datele, fotografia de pret, rezultatul si totalurile; nu se mai modifica
+  // inghetarea: versiunea poarta datele, fotografia de pret, rezultatul si totalurile; nu se mai modifica.
+  // PR-1: calculul (in piscina de workeri) se face intai in afara tranzactiei — fara randul proiectului blocat si fara o
+  // conexiune tinuta cat asteapta piscina; sub blocare se verifica ca ciorna, datele motorului si ziua sunt cele calculate.
+  // Daca s-au schimbat intre timp (alt membru, catalogul, regulile, cursul), a doua incercare calculeaza sub blocare, ca
+  // inainte de PR-1 (cu un timp maxim care incape in tranzactie): inghetarea nu pica din cauza schimbarilor concurente.
   async freeze(ctx: CompanyContext, userId: string, id: string) {
     const viewCosts = this.viewCosts(ctx);
-    return runTx(this.prisma, 'write', async (tx) => {
-      await lockIdempotentOperation(tx);
-      const locked = await tx.$queryRaw<{ id: string }[]>`
-        SELECT "id" FROM "quoting_projects" WHERE "id" = ${id} AND "company_id" = ${ctx.companyId} AND "deleted_at" IS NULL FOR UPDATE`;
-      if (!locked.length) throw new NotFoundException({ code: ERROR_CODES.QUOTING_PROJECT_NOT_FOUND, message: 'Quoting project not found' });
-      const p = await this.requireProject(ctx, id, tx);
-      if (p.status === 'ARCHIVED') {
-        throw new ConflictException({ code: ERROR_CODES.QUOTING_VERSION_IMMUTABLE, message: 'Archived projects cannot get new versions' });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const locked = attempt > 0;
+      let early: { totals: AnyRec; key: string } | null = null;
+      if (!locked) {
+        const p0 = await this.requireProject(ctx, id);
+        if (p0.status === 'ARCHIVED') {
+          throw new ConflictException({ code: ERROR_CODES.QUOTING_VERSION_IMMUTABLE, message: 'Archived projects cannot get new versions' });
+        }
+        const draft0 = this.storedDraft(p0);
+        const eng0 = await this.resolver.resolve(ctx.companyId, p0.recipeSet as 'v1' | 'v2');
+        const day = bucharestToday();
+        early = { totals: await this.calc.price(draft0, eng0, day, ctx.companyId), key: freezeKey(draft0, eng0, day) };
       }
-      const draft = this.storedDraft(p);
-      const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2', tx);
-      const totals = priceDraft(draft, eng, bucharestToday());
-      // OR-7a: fotografia tine si aspectul materialelor (culoare, luciu, fibra), iar datele tin locurile rezolvate din camera,
-      // ca 3D-ul versiunii (firma, client, cadrele trimise) sa nu se schimbe cand se schimba catalogul sau asezarea automata
-      const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng) };
-      const frozenData = withFrozenPlacements(draft, totals);
-      const last = await tx.quotingProjectVersion.aggregate({ where: { projectId: id }, _max: { versionNo: true } });
-      const v = await tx.quotingProjectVersion.create({
-        data: {
-          projectId: id,
-          versionNo: (last._max.versionNo ?? 0) + 1,
-          data: frozenData as unknown as Prisma.InputJsonValue,
-          priceSnapshot: snap as unknown as Prisma.InputJsonValue,
-          result: totals as Prisma.InputJsonValue,
-          engineVersion: ENGINE_VERSION,
-          costTotal: round2(totals.cost),
-          productsTotal: round2(totals.produse),
-          netTotal: round2(totals.net),
-          vatTotal: round2(totals.tva),
-          finalTotal: round2(totals.final),
-          currency: 'RON',
-          eurRonRate: new Prisma.Decimal(eng.resolved.rules.eurRate.toFixed(4)),
-          eurRonRateDate: eng.resolved.rules.eurRateUpdatedAt ? new Date(`${eng.resolved.rules.eurRateUpdatedAt}T00:00:00Z`) : null,
-          labourModePriced: eng.resolved.rules.labourPricedBy === 'B' ? 'B' : 'A',
-          createdByUserId: userId,
-        },
+      const out = await runTx(this.prisma, 'write', async (tx) => {
+        await lockIdempotentOperation(tx);
+        const rows = await tx.$queryRaw<{ id: string }[]>`
+          SELECT "id" FROM "quoting_projects" WHERE "id" = ${id} AND "company_id" = ${ctx.companyId} AND "deleted_at" IS NULL FOR UPDATE`;
+        if (!rows.length) throw new NotFoundException({ code: ERROR_CODES.QUOTING_PROJECT_NOT_FOUND, message: 'Quoting project not found' });
+        const p = await this.requireProject(ctx, id, tx);
+        if (p.status === 'ARCHIVED') {
+          throw new ConflictException({ code: ERROR_CODES.QUOTING_VERSION_IMMUTABLE, message: 'Archived projects cannot get new versions' });
+        }
+        const draft = this.storedDraft(p);
+        const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2', tx);
+        let totals: AnyRec;
+        if (early) {
+          if (freezeKey(draft, eng, bucharestToday()) !== early.key) return STALE;
+          totals = early.totals;
+        } else {
+          totals = await this.calc.price(draft, eng, bucharestToday(), ctx.companyId, { timeoutMs: FREEZE_LOCKED_TIMEOUT_MS });
+        }
+        // OR-7a: fotografia tine si aspectul materialelor (culoare, luciu, fibra), iar datele tin locurile rezolvate din camera,
+        // ca 3D-ul versiunii (firma, client, cadrele trimise) sa nu se schimbe cand se schimba catalogul sau asezarea automata
+        const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng) };
+        const frozenData = withFrozenPlacements(draft, totals);
+        const last = await tx.quotingProjectVersion.aggregate({ where: { projectId: id }, _max: { versionNo: true } });
+        const v = await tx.quotingProjectVersion.create({
+          data: {
+            projectId: id,
+            versionNo: (last._max.versionNo ?? 0) + 1,
+            data: frozenData as unknown as Prisma.InputJsonValue,
+            priceSnapshot: snap as unknown as Prisma.InputJsonValue,
+            result: totals as Prisma.InputJsonValue,
+            engineVersion: ENGINE_VERSION,
+            costTotal: round2(totals.cost),
+            productsTotal: round2(totals.produse),
+            netTotal: round2(totals.net),
+            vatTotal: round2(totals.tva),
+            finalTotal: round2(totals.final),
+            currency: 'RON',
+            eurRonRate: new Prisma.Decimal(eng.resolved.rules.eurRate.toFixed(4)),
+            eurRonRateDate: eng.resolved.rules.eurRateUpdatedAt ? new Date(`${eng.resolved.rules.eurRateUpdatedAt}T00:00:00Z`) : null,
+            labourModePriced: eng.resolved.rules.labourPricedBy === 'B' ? 'B' : 'A',
+            createdByUserId: userId,
+          },
+        });
+        const dto = this.versionDto(v, viewCosts, true);
+        if (getIdempotentOperation()?.transactional) await saveIdempotentResult(tx, dto);
+        return dto;
       });
-      const out = this.versionDto(v, viewCosts, true);
-      if (getIdempotentOperation()?.transactional) await saveIdempotentResult(tx, out);
-      return out;
-    });
+      if (out !== STALE) return out;
+    }
+    // nu se ajunge aici: a doua incercare nu intoarce STALE
+    throw new Error('freeze: unreachable');
   }
 
   async listVersions(ctx: CompanyContext, id: string) {

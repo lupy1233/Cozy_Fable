@@ -257,6 +257,12 @@ export const ERROR_CODES = {
   QUOTING_AI_PROPOSAL_INVALID: 'QUOTING_AI_PROPOSAL_INVALID',
   // OR-5: schita nu e a proiectului, nu e scanata curat sau nu e imagine (400; details.attachmentIds)
   QUOTING_SKETCH_INVALID: 'QUOTING_SKETCH_INVALID',
+  // PR-1: piscina de calcul e plina (coada, limita firmei), lucrarea a asteptat prea mult sau workerul a cazut — se
+  // poate reincerca (503, Retry-After; details.reason = QUEUE_FULL | KEY_LIMIT | WAITED_TOO_LONG | WORKER_LOST | CLOSED)
+  QUOTING_ENGINE_BUSY: 'QUOTING_ENGINE_BUSY',
+  // PR-1: calculul a fost oprit — a rulat peste timpul maxim sau peste memoria workerului: proiectul e prea greu
+  // (503, fara reincercare automata; details.reason = TIME | MEMORY, details.limitMs)
+  QUOTING_ENGINE_TIMEOUT: 'QUOTING_ENGINE_TIMEOUT',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

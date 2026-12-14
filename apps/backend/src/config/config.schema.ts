@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { engineConfigShape } from './engine-config';
 import { DEV_SMTP_PORTS, isDevSmtpHost, isNoReplyLocal, isReservedMailDomain, parseMailbox } from './mail-rules';
 
 // Validare env la boot — fail-fast (invarianta 3.13).
@@ -144,6 +145,8 @@ export const configSchema = z.object({
   ),
   // Stocarea throttlerului: Redis (partajat intre procese/sloturi) sau memorie (per proces).
   THROTTLER_STORE: z.enum(['redis', 'memory']).default('redis'),
+  // PR-1: piscina de calcul a Ofertarii (docs/20 §PR-1); o valoare in afara limitelor opreste pornirea
+  ...engineConfigShape,
 })
   .superRefine((cfg, ctx) => {
     if (cfg.DEPLOYMENT_MODE === 'standby' && cfg.RUN_MIGRATIONS) {

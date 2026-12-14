@@ -30,7 +30,8 @@ import { PrismaService } from '../../infra/prisma/prisma.service';
 import { runTx } from '../../infra/prisma/tx';
 import { QuotesService } from '../quotes/quotes.service';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
-import { QuotingProjectsService, priceDraft, seedNewProjectAdjustments } from './quoting-projects.service';
+import { QuotingProjectsService, seedNewProjectAdjustments } from './quoting-projects.service';
+import { QuotingEngineService } from './engine/quoting-engine.service';
 import { bucharestToday, zodOrBadRequest } from './quoting.helpers';
 
 /* OR-5a (D-OR-19, D-OR-24, D-OR-31…33) — piesele 3D ale clientului in proiectul de ofertare al preluarii, in doi pasi.
@@ -115,6 +116,8 @@ export class QuotingImportService {
     private readonly resolver: CatalogResolverService,
     private readonly projects: QuotingProjectsService,
     private readonly quotes: QuotesService,
+    // PR-1: pretul piesei de proba se calculeaza in piscina de workeri
+    private readonly engine: QuotingEngineService,
   ) {}
 
   /* ------------------------------------------------------------------ citirea cererii ------------------------------------------------------------------ */
@@ -284,7 +287,7 @@ export class QuotingImportService {
       ajustari: {},
       ...(stored?.materiale ? { materiale: stored.materiale } : {}),
     };
-    const calc = probe.corpuri.length ? priceDraft(probe, eng, bucharestToday()) : null;
+    const calc = probe.corpuri.length ? await this.engine.price(probe, eng, bucharestToday(), ctx.companyId) : null;
     const sales = calc ? salesOfferView(calc) : null;
     // corpurile cu zone pe care motorul nu le-a putut aplica (soclul firmei a micsorat carcasa): semnul „zonele nu încap”
     const zonesLost = new Set(

@@ -22,7 +22,8 @@ import { PdfBrowserHolder, documentRenderFailed, launchPdfBrowser, reportPdfRend
 import { OutboxService } from '../../outbox/outbox.service';
 import { CatalogResolverService, sectionsFromRow } from '../catalog-resolver.service';
 import { QuotingOnboardingService } from '../onboarding/quoting-onboarding.service';
-import { QuotingProjectsService, cutListForDraft, supplyNeedsForDraft } from '../quoting-projects.service';
+import { QuotingProjectsService } from '../quoting-projects.service';
+import { QuotingEngineService } from '../engine/quoting-engine.service';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
 import { cuttingPlanHtml, labelsHtml, offerHtml } from './quoting-documents.html';
 
@@ -99,6 +100,8 @@ export class QuotingDocumentsService implements OnModuleDestroy {
     private readonly projects: QuotingProjectsService,
     private readonly resolver: CatalogResolverService,
     private readonly outbox: OutboxService,
+    // PR-1: lista de debitare si necesarul se refac in piscina de workeri
+    private readonly engine: QuotingEngineService,
     // OR-4 2d: logo-ul firmei (antetul si oferta PDF); lipsa in testele care construiesc serviciul de mana = fara logo
     @Optional() private readonly logos?: QuotingOnboardingService,
   ) {}
@@ -278,23 +281,23 @@ export class QuotingDocumentsService implements OnModuleDestroy {
         return { bytes: await this.pdf(html), mimeType: MIME_PDF, filename };
       }
       case 'cut_list_csv': {
-        const list = cutListForDraft(draft, eng(), day);
+        const list = await this.engine.cutList(draft, eng(), day, ctx.companyId);
         return { bytes: Buffer.from(cutListCsv(list), 'utf8'), mimeType: MIME_CSV, filename };
       }
       case 'cutting_plan_pdf': {
         const e = eng();
-        const list = cutListForDraft(draft, e, day);
+        const list = await this.engine.cutList(draft, e, day, ctx.companyId);
         const html = cuttingPlanHtml({ title, rules: { kerfMm: e.resolved.rules.kerfMm, nestingMarginMm: e.resolved.rules.nestingMarginMm, minOffcutMm: e.resolved.rules.minOffcutMm }, list });
         return { bytes: await this.pdf(html), mimeType: MIME_PDF, filename };
       }
       case 'labels_pdf': {
-        const list = cutListForDraft(draft, eng(), day);
+        const list = await this.engine.cutList(draft, eng(), day, ctx.companyId);
         const html = labelsHtml({ title, labels: cutLabels(list) as unknown as Record<string, unknown>[] });
         return { bytes: await this.pdf(html, '8mm'), mimeType: MIME_PDF, filename };
       }
       case 'supplier_needs_csv':
       case 'supplier_needs_priced_csv': {
-        const needs = supplyNeedsForDraft(draft, eng(), day);
+        const needs = await this.engine.supplyNeeds(draft, eng(), day, ctx.companyId);
         return { bytes: Buffer.from(supplierNeedsCsv(needs, { withPrices: kind === 'supplier_needs_priced_csv' }), 'utf8'), mimeType: MIME_CSV, filename };
       }
     }

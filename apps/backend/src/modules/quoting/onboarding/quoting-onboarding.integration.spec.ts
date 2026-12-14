@@ -11,7 +11,7 @@ import { SupplierCatalogService } from '../../supplier-catalog/supplier-catalog.
 import { QUOTING_LOGO_ENTITY_TYPE, UploadsService } from '../../uploads/uploads.service';
 import { CatalogResolverService } from '../catalog-resolver.service';
 import { QuotingCatalogService } from '../quoting-catalog.service';
-import { priceDraft } from '../quoting-projects.service';
+import { priceDraft } from '../../../test/engine-inline';
 import { MAX_QUOTING_LOGO_UPLOADS, QuotingOnboardingService } from './quoting-onboarding.service';
 
 // OR-4 2d — asistentul de pornire pe PostgreSQL real (storage-ul e un dublu in memorie). Dovedeste:

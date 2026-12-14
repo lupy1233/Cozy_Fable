@@ -245,3 +245,11 @@ describe('health details token and listen host (E-admin-platform-56)', () => {
     expect(validateConfig({ ...required, LISTEN_HOST: '' }).LISTEN_HOST).toBeUndefined();
   });
 });
+
+describe('PR-1: piscina de calcul in schema de pornire', () => {
+  it('valorile implicite ajung in configuratie, una in afara limitelor opreste pornirea', () => {
+    const cfg = validateConfig({ ...required, QUOTING_ENGINE_TIMEOUT_MS: '20000' });
+    expect(cfg).toMatchObject({ QUOTING_ENGINE_TIMEOUT_MS: 20_000, QUOTING_ENGINE_QUEUE_MAX: 16, QUOTING_ENGINE_COMPANY_MAX: 8, QUOTING_ENGINE_MAX_HEAP_MB: 512 });
+    expect(() => validateConfig({ ...required, QUOTING_ENGINE_WORKERS: '0' })).toThrow(/QUOTING_ENGINE_WORKERS/);
+  });
+});

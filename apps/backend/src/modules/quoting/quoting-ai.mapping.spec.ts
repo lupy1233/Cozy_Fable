@@ -3,7 +3,7 @@ import { AI_RESPONSE_MAX_CHARS, aiSketchResponseSchema, quotingDraftSchema, read
 import { GOLDEN_TODAY, goldenCatalog } from '../../test/quoting-fixtures';
 import { AI_KITCHEN_FIXTURE, aiCabinet, aiMaterial } from '../../test/quoting-ai-fixtures';
 import { aiCabinetTypeIds, aiMaterialMenu, mapAiResponse } from './quoting-ai.mapping';
-import { priceDraft } from './quoting-projects.service';
+import { priceDraft } from '../../test/engine-inline';
 
 /* OR-5 — testul de aur al problemei PO: „fronturi PAL sus, MDF jos” scris in mentiuni ajunge pe corpuri fara corecturi de
    mana. Raspunsul AI e o inregistrare inventata (fara apel la Claude); catalogul e cel anonimizat (D-OR-5). */

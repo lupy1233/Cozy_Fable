@@ -34,6 +34,8 @@ import { QuotingProjectsService } from '../quoting-projects.service';
 import { QuotingController } from '../quoting.controller';
 import { QuotingSendController } from './quoting-send.controller';
 import { QuotingSendService } from './quoting-send.service';
+import { QuotingEngineService } from '../engine/quoting-engine.service';
+import { testEngineService } from '../../../test/engine-inline';
 
 // OR-6 pe PostgreSQL real, prin HTTP (garzile reale; membrul vine dintr-un antet de test, ca in celelalte teste OR-4/5a).
 // Firma preia o cerere (date inventate), importa piesele, ingheata si trimite prin QuotesService (real, cu UploadsService
@@ -204,6 +206,8 @@ const WARDROBE: PieceConfig3d = {
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
+        // PR-1: piscina de calcul (configuratia implicita), oprita la app.close()
+        { provide: QuotingEngineService, useFactory: testEngineService },
         QuotingImportService,
         QuotingSendService,
         CatalogImportService,

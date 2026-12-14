@@ -9519,6 +9519,8 @@
       "QUOTING_RULES_INVALID": "Regulile nu au trecut verificarea. Corectează valorile marcate.",
       "AI_PROVIDER_UNAVAILABLE": "Cititorul AI nu e disponibil acum. Citirea nu s-a numărat.",
       "QUOTING_AI_PROPOSAL_INVALID": "Propunerea nu mai e valabilă (expirată sau pentru alt proiect). Citește schița din nou.",
+      "QUOTING_ENGINE_BUSY": "Serverul de calcul e ocupat acum. Încearcă din nou în câteva secunde.",
+      "QUOTING_ENGINE_TIMEOUT": "Calculul a fost oprit: a durat prea mult sau a cerut prea multă memorie. Proiectul e prea mare pentru un singur calcul: împarte-l în mai multe proiecte sau scoate din corpuri, apoi încearcă din nou.",
       "QUOTING_SKETCH_INVALID": "Schița nu e o imagine verificată a acestui proiect.",
       "FILE_TYPE_NOT_ALLOWED": "Tipul fișierului nu e acceptat.",
       "FILE_TOO_LARGE": "Fișierul e prea mare."

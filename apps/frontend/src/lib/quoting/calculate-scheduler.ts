@@ -32,11 +32,18 @@ export const MAX_BLOCK_MS = 120_000;
 export interface SchedulerError {
   status?: number;
   retryAfterSec?: number;
+  code?: string;
 }
+
+// PR-1: calculul oprit pe server (timp / memorie depasite) — acelasi calcul ar fi oprit din nou si ar tine un worker
+// ocupat tot timpul maxim, deci nu se reia singur; doar „Reîncearcă” (sau urmatoarea editare)
+export const NON_RETRYABLE_CODES: ReadonlySet<string> = new Set(['QUOTING_ENGINE_TIMEOUT']);
 
 // eroare dupa care cererea se reia singura: fara raspuns (retea) sau eroare a serverului
 export function isTransientError(e: unknown): boolean {
-  const status = (e as SchedulerError | null)?.status;
+  const err = e as SchedulerError | null;
+  if (typeof err?.code === 'string' && NON_RETRYABLE_CODES.has(err.code)) return false;
+  const status = err?.status;
   return status === undefined || status === 0 || status === 408 || status >= 500;
 }
 

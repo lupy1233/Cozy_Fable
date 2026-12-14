@@ -27,6 +27,8 @@ import { QuotingImportController } from './quoting-import.controller';
 import { QuotingImportService } from './quoting-import.service';
 import { QuotingProjectsService } from './quoting-projects.service';
 import { QuotingController } from './quoting.controller';
+import { QuotingEngineService } from './engine/quoting-engine.service';
+import { testEngineService } from '../../test/engine-inline';
 
 // OR-5a pe PostgreSQL real, prin HTTP (garzile reale; membrul vine dintr-un antet de test, ca in celelalte teste OR-4):
 //  - cererea de proba (date inventate): un dulap cu coloane diferite, un pat si o masa intra in oferta in doi pasi;
@@ -168,6 +170,8 @@ const TABLE = defaultPieceConfig('TABLE');
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
+        // PR-1: piscina de calcul (configuratia implicita), oprita la app.close()
+        { provide: QuotingEngineService, useFactory: testEngineService },
         QuotingImportService,
         CatalogImportService,
         CompanyApprovedGuard,

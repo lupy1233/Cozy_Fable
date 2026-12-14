@@ -6,7 +6,7 @@ import {
   MAX_ZONE_CELLS as SCHEMA_MAX_ZONE_CELLS, MAX_ZONE_COLUMNS as SCHEMA_MAX_ZONE_COLUMNS, MAX_ZONE_COUNTS, MAX_ZONE_TOTAL as SCHEMA_MAX_ZONE_TOTAL, QUOTING_ZONE_FILLS, QUOTING_ZONE_TYPES,
   MAX_CABINET_COUNT as SCHEMA_MAX_CABINET_COUNT, MAX_CABINET_FRONTS as SCHEMA_MAX_CABINET_FRONTS, PRICING_INPUT_ERROR_CODES, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX,
 } from '@marketplace/shared';
-import { priceDraft } from './quoting-projects.service';
+import { priceDraft } from '../../test/engine-inline';
 
 // codurile din details.pricing ale unui 400 la calcul: lista din shared (contractul API) = lista motorului
 describe('codurile de eroare ale motorului de pret', () => {

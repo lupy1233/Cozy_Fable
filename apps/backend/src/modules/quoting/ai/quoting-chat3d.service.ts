@@ -23,7 +23,8 @@ import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
 import { CatalogResolverService } from '../catalog-resolver.service';
 import { aiCabinetTypeIds, aiMaterialMenu } from '../quoting-ai.mapping';
-import { QuotingProjectsService, draftForViewer, priceDraftGeometry } from '../quoting-projects.service';
+import { QuotingProjectsService, draftForViewer } from '../quoting-projects.service';
+import { QuotingEngineService } from '../engine/quoting-engine.service';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
 import { QUOTING_AI_CLIENT, QuotingAiProviderError, type QuotingAiClient } from './quoting-ai.client';
 import { applyChat3dOps, type ChatScene } from './quoting-chat3d.apply';
@@ -47,6 +48,13 @@ type AnyRec = Record<string, unknown>;
 const providerDown = (reason: string) =>
   new ServiceUnavailableException({ code: ERROR_CODES.AI_PROVIDER_UNAVAILABLE, message: 'The AI assistant is not available right now; the message was not counted', details: { reason } });
 
+/** PR-1: eroarea 503 a piscinei de calcul (QUOTING_ENGINE_BUSY / QUOTING_ENGINE_TIMEOUT) */
+const isEngineUnavailableHttp = (e: unknown): boolean => {
+  if (!(e instanceof ServiceUnavailableException)) return false;
+  const code = (e.getResponse() as AnyRec | undefined)?.code;
+  return code === ERROR_CODES.QUOTING_ENGINE_BUSY || code === ERROR_CODES.QUOTING_ENGINE_TIMEOUT;
+};
+
 @Injectable()
 export class QuotingChat3dService {
   constructor(
@@ -56,6 +64,8 @@ export class QuotingChat3dService {
     private readonly resolver: CatalogResolverService,
     private readonly projects: QuotingProjectsService,
     @Inject(QUOTING_AI_CLIENT) private readonly client: QuotingAiClient,
+    // PR-1: geometria corpurilor (scena) se calculeaza in piscina de workeri
+    private readonly engine: QuotingEngineService,
   ) {}
 
   async usage(ctx: CompanyContext): Promise<Chat3dUsageDto> {
@@ -87,9 +97,9 @@ export class QuotingChat3dService {
   }
 
   /** scena ciornei (geometria corpurilor din motor + asezarea pe pereti), aceeasi ca in spatiul de lucru */
-  private sceneOf(eng: EngineCatalog, today: string) {
-    return (draft: QuotingDraft): ChatScene => {
-      const result = priceDraftGeometry(draft, eng, today);
+  private sceneOf(eng: EngineCatalog, today: string, companyId: string) {
+    return async (draft: QuotingDraft): Promise<ChatScene> => {
+      const result = await this.engine.geometry(draft, eng, today, companyId);
       const input = sceneInputFromPriced(draft, result, (c) => String(c.nume ?? ''));
       return { rooms: buildScene(input.rooms, input.cabinets), cabinets: input.cabinets };
     };
@@ -105,8 +115,9 @@ export class QuotingChat3dService {
     const roomId = input.roomId && draft.camere.some((r) => r.id === input.roomId) ? input.roomId : null;
     const eng = await this.resolver.resolve(ctx.companyId, project.recipeSet as 'v1' | 'v2');
     const today = bucharestToday();
-    const sceneOf = this.sceneOf(eng, today);
-    const scene = sceneOf(draft);
+    const sceneOf = this.sceneOf(eng, today, ctx.companyId);
+    // PR-1: piscina ocupata sau timp depasit aici → 503, inainte de consum
+    const scene = await sceneOf(draft);
     const model = await this.model();
 
     // 3. consumul atomic
@@ -170,7 +181,19 @@ export class QuotingChat3dService {
     const id = randomUUID();
     await this.event({ id, companyId: ctx.companyId, userId, projectId, model: servedModel, status: 'SUCCEEDED', ...tokens, durationMs: Date.now() - started });
     const materials = new Map(aiMaterialMenu(eng, Number.MAX_SAFE_INTEGER).map((m) => [m.id, m.group] as const));
-    const applied = applyChat3dOps(draft, response.operatii, { scene: sceneOf, materials, typeIds: new Set(aiCabinetTypeIds()), activeRoomId: roomId }, (d) => this.projects.validateDraft(d));
+    let applied: Awaited<ReturnType<typeof applyChat3dOps>>;
+    try {
+      applied = await applyChat3dOps(draft, response.operatii, { scene: sceneOf, isUnavailable: isEngineUnavailableHttp, materials, typeIds: new Set(aiCabinetTypeIds()), activeRoomId: roomId }, (d) => this.projects.validateDraft(d));
+    } catch (e) {
+      // PR-1 (docs/20 §PR-1 regula 5): serverul de calcul ocupat dupa raspunsul AI e vina serverului, nu a firmei — consumul
+      // se restituie (evenimentul ramane SUCCEEDED: tokenii au fost folositi), raspunsul e 503-ul piscinei
+      if (isEngineUnavailableHttp(e)) {
+        const refund = () => this.entitlements.refund(ctx.companyId, CHAT3D_FEATURE, reserved.periodStart);
+        // o baza de date care pica de doua ori nu schimba raspunsul: clientul primeste tot 503-ul piscinei
+        await refund().catch(refund).catch(() => undefined);
+      }
+      throw e;
+    }
     const usage = await this.usage(ctx);
     const reply = maskFreeText(response.raspuns).trim();
     if (!applied.ok) {

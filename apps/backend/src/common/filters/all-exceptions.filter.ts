@@ -75,6 +75,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         else if (status === HttpStatus.BAD_REQUEST) code = ERROR_CODES.VALIDATION_ERROR;
         else if (status === HttpStatus.TOO_MANY_REQUESTS) code = ERROR_CODES.RATE_LIMITED;
       }
+      // PR-1: piscina de calcul plina → clientul reincearca dupa cateva secunde (details.retryAfterSec)
+      if (code === ERROR_CODES.QUOTING_ENGINE_BUSY) {
+        const sec = Number((details as { retryAfterSec?: unknown } | undefined)?.retryAfterSec);
+        res.setHeader('Retry-After', String(Number.isInteger(sec) && sec > 0 ? sec : 5));
+      }
     } else if (
       exception instanceof Prisma.PrismaClientKnownRequestError &&
       (exception.code === 'P2034' || isRawSerializationFailure(exception))

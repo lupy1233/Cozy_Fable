@@ -19,8 +19,9 @@ import { SupplierCatalogService } from '../supplier-catalog/supplier-catalog.ser
 import { CatalogResolverService } from './catalog-resolver.service';
 import { importOfertareRapida, type OfertareRapidaExport } from './ofertare-rapida-import';
 import { QuotingCatalogService } from './quoting-catalog.service';
-import * as projectsModule from './quoting-projects.service';
-import { QuotingProjectsService, priceDraft } from './quoting-projects.service';
+import { QuotingProjectsService } from './quoting-projects.service';
+import { priceDraft, testEngineService } from '../../test/engine-inline';
+import type { EngineRunner } from './ofertare-rapida-import';
 import { bucharestToday } from './quoting.helpers';
 import { QuotingController } from './quoting.controller';
 
@@ -34,7 +35,13 @@ const url = testDatabaseUrl();
   const entitlements = new EntitlementsService(prisma);
   const resolver = new CatalogResolverService(prisma);
   const catalog = new QuotingCatalogService(prisma, resolver, entitlements);
-  const projects = new QuotingProjectsService(prisma, resolver);
+  const engine = testEngineService();
+  const projects = new QuotingProjectsService(prisma, resolver, engine);
+  // PR-1: importul calculeaza in piscina; testele care schimba rezultatul motorului nou invelesc piscina reala
+  const priceSpy = (fn: (job: { kind: string }, real: () => Promise<unknown>) => Promise<unknown>): EngineRunner => ({
+    run: <T>(job: Parameters<EngineRunner['run']>[0], o?: Parameters<EngineRunner['run']>[1]) =>
+      (job.kind === 'price' ? fn(job, () => engine.pool.run(job, o)) : engine.pool.run(job, o)) as Promise<T>,
+  });
   const imports = new CatalogImportService(prisma);
   const supplierAdmin = new SupplierCatalogService(prisma);
   const controller = new QuotingController(projects, catalog, imports);
@@ -69,6 +76,7 @@ const url = testDatabaseUrl();
   const ban = (a: unknown, b: unknown) => Math.round(Number(a) * 100) === Math.round(Number(b) * 100);
 
   afterAll(async () => {
+    await engine.onModuleDestroy();
     await prisma.company.deleteMany({ where: { id: { in: companies } } });
     await prisma.catalogImportBatch.deleteMany({ where: { createdByUserId: { in: users } } });
     await prisma.supplierCatalogItem.deleteMany({ where: { supplierCode: { in: supplierCodes } } });
@@ -175,9 +183,8 @@ const url = testDatabaseUrl();
       // asteptata si se scria; acum recalculul cu inactivele taxate nu o explica → neasteptata, scrierea e refuzata
       const target = withInactive[0].number;
       let calls = 0;
-      const real = projectsModule.priceDraft;
-      const spy = jest.spyOn(projectsModule, 'priceDraft').mockImplementation((d, e, t) => {
-        const r = real(d, e, t);
+      const plusOne = priceSpy(async (_job, real) => {
+        const r = (await real()) as Record<string, unknown>;
         calls++;
         // apelurile 1–2 = oferta tinta (motorul nou + recalculul cu inactivele taxate); ofertele sunt luate in ordinea exportului
         return calls <= 2 ? { ...r, final: Number(r.final) + 1 } : r;
@@ -186,37 +193,39 @@ const url = testDatabaseUrl();
       const first = { ...inactive, oferte: [inactive.oferte![order.indexOf(target)], ...inactive.oferte!.filter((o) => o.numar !== target)] };
       try {
         const f2 = await firm();
-        const dry = await importOfertareRapida(prisma, { companyId: f2.companyId, data: first, dryRun: true, today: GOLDEN_TODAY });
+        const dry = await importOfertareRapida(prisma, { companyId: f2.companyId, data: first, dryRun: true, today: GOLDEN_TODAY, engine: plusOne });
         const t = dry.offers.find((o) => o.number === target)!;
         expect([t.usesInactive.length > 0, t.equalAtBan, t.expected]).toEqual([true, false, false]);
         expect(dry.errors.join(' ')).toContain(`oferta ${target}: diferente neasteptate`);
         calls = 0;
-        await expect(importOfertareRapida(prisma, { companyId: f2.companyId, data: first, dryRun: false, today: GOLDEN_TODAY })).rejects.toThrow(/erori/);
+        await expect(importOfertareRapida(prisma, { companyId: f2.companyId, data: first, dryRun: false, today: GOLDEN_TODAY, engine: plusOne })).rejects.toThrow(/erori/);
         await nothingWritten(f2.companyId);
       } finally {
-        spy.mockRestore();
+        calls = 0;
       }
     });
 
     it('mig-8: motorul nou arunca pe o oferta → raportul o listeaza, celelalte se verifica; scrierea e refuzata', async () => {
-      const spy = jest.spyOn(projectsModule, 'priceDraft').mockImplementationOnce(() => {
-        throw new Error('defect de test');
+      // primul calcul cu motorul nou (prima oferta) arunca; restul trec prin piscina reala
+      let failNext = true;
+      const once = priceSpy(async (_job, real) => {
+        if (failNext) {
+          failNext = false;
+          throw new Error('defect de test');
+        }
+        return real();
       });
-      try {
+      {
         const f = await firm();
-        const dry = await importOfertareRapida(prisma, { companyId: f.companyId, data: baza.data, dryRun: true, today: GOLDEN_TODAY });
+        const dry = await importOfertareRapida(prisma, { companyId: f.companyId, data: baza.data, dryRun: true, today: GOLDEN_TODAY, engine: once });
         const [bad, ...rest] = dry.offers;
         expect(bad.status).toBe('ERROR');
         expect(bad.errors.join(' ')).toContain('motorul nou: defect de test');
         expect(rest.length).toBeGreaterThan(0);
         expect(rest.every((o) => o.status === 'NEW' && o.equalAtBan === true)).toBe(true);
-        spy.mockImplementationOnce(() => {
-          throw new Error('defect de test');
-        });
-        await expect(importOfertareRapida(prisma, { companyId: f.companyId, data: baza.data, dryRun: false, today: GOLDEN_TODAY })).rejects.toThrow(/erori/);
+        failNext = true;
+        await expect(importOfertareRapida(prisma, { companyId: f.companyId, data: baza.data, dryRun: false, today: GOLDEN_TODAY, engine: once })).rejects.toThrow(/erori/);
         await nothingWritten(f.companyId);
-      } finally {
-        spy.mockRestore();
       }
     });
 
@@ -342,6 +351,49 @@ const url = testDatabaseUrl();
     const recalc = priceDraft(row.data as never, { ...din, items: [] } as never, bucharestToday()) as { final: number };
     expect(recalc.final).toBeCloseTo(v.totals.final, 2);
     expect(Number(row.finalTotal)).toBeCloseTo(recalc.final, 2);
+  });
+
+  /* PR-1: inghetarea calculeaza in piscina, in afara tranzactiei; sub blocare verifica ca a calculat exact ce ingheata */
+  it('PR-1: ciorna schimbata cat se calcula → se calculeaza din nou (sub blocare) si versiunea are pretul ciornei noi; datele motorului schimbate la fiecare citire → tot nu 409', async () => {
+    const { f, project } = await migratedFirm();
+    const owner = ctx(f, 'OWNER');
+    // o editare care schimba pretul (discountul in procente, citit de motor din discountVal / discountTip) scrisa „de alt membru” cat ruleaza calculul
+    const bump = async () => {
+      const p = await prisma.quotingProject.findUniqueOrThrow({ where: { id: project.id } });
+      const d = p.draft as { ajustari?: Record<string, unknown> };
+      const discountVal = Number(d.ajustari?.discountVal ?? 0) + 5;
+      await prisma.quotingProject.update({ where: { id: project.id }, data: { draft: { ...d, ajustari: { ...(d.ajustari ?? {}), discountTip: 'procent', discountVal } } as never, draftRevision: { increment: 1 } } });
+    };
+    const priceBefore = ((await projects.calculate(owner, project.id)) as unknown as { totals: { final: number } }).totals.final;
+    let edits = 1;
+    const racing = { price: async (...a: Parameters<typeof engine.price>) => { const r = await engine.price(...a); if (edits > 0) { edits--; await bump(); } return r; } };
+    const svc = new QuotingProjectsService(prisma, resolver, racing as never);
+    const v = (await svc.freeze(owner, f.users.OWNER, project.id)) as { versionNo: number; totals: { final: number } };
+    // pretul versiunii = calculul ciornei de acum (dupa editare), nu al celei citite la inceput
+    const now = (await projects.calculate(owner, project.id)) as unknown as { totals: { final: number } };
+    expect(v.totals.final).toBe(now.totals.final);
+    expect(v.totals.final).toBeLessThan(priceBefore);
+    const row = await prisma.quotingProjectVersion.findUniqueOrThrow({ where: { projectId_versionNo: { projectId: project.id, versionNo: v.versionNo } } });
+    const stored = await prisma.quotingProject.findUniqueOrThrow({ where: { id: project.id } });
+    expect((row.data as { ajustari: { discountVal: number } }).ajustari.discountVal).toBe((stored.draft as { ajustari: { discountVal: number } }).ajustari.discountVal);
+
+    // catalogul / regulile schimbate (aici: o avertizare in plus) intre fiecare citire din afara tranzactiei si cea de sub
+    // blocare: inainte, a doua nepotrivire dadea 409 „proiectul a fost schimbat de altcineva” desi ciorna era aceeasi
+    let n = 0;
+    const drifting = { resolve: async (companyId: string, set: 'v1' | 'v2', tx?: unknown) => {
+      const eng = await resolver.resolve(companyId, set, tx as never);
+      return tx ? eng : { ...eng, warnings: [...(eng.warnings ?? []), `schimbat ${++n}`] };
+    } };
+    const calls: { timeoutMs?: number }[] = [];
+    const watching = { price: (...a: Parameters<typeof engine.price>) => { calls.push(a[4] ?? {}); return engine.price(...a); } };
+    const svc2 = new QuotingProjectsService(prisma, drifting as never, watching as never);
+    const before = await prisma.quotingProjectVersion.count({ where: { projectId: project.id } });
+    const v2 = (await svc2.freeze(owner, f.users.OWNER, project.id)) as { versionNo: number; totals: { final: number } };
+    expect(v2.versionNo).toBe(v.versionNo + 1);
+    expect(await prisma.quotingProjectVersion.count({ where: { projectId: project.id } })).toBe(before + 1);
+    expect(v2.totals.final).toBe(now.totals.final);
+    // prima incercare in afara tranzactiei, a doua sub blocare, cu un timp care incape in tranzactie
+    expect(calls).toEqual([{}, { timeoutMs: 15_000 }]);
   });
 
   /* ------------------------------ reparatiile dupa review: catalogul firmei ------------------------------ */

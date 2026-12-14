@@ -580,3 +580,30 @@ describe('etapa 2a — bugetul pastrat dupa corectura ceasului', () => {
     expect(b.nextAt(t)).toBe(-Infinity);
   });
 });
+
+/* ------------------------------ PR-1: piscina de calcul pe server ------------------------------ */
+describe('PR-1 — 503 de la piscina de calcul', () => {
+  it('QUOTING_ENGINE_TIMEOUT nu se reia singur (acelasi calcul ar fi oprit din nou); QUOTING_ENGINE_BUSY se reia', async () => {
+    for (const [code, retried] of [['QUOTING_ENGINE_TIMEOUT', false], ['QUOTING_ENGINE_BUSY', true]] as const) {
+      const c = clock();
+      const starts: number[] = [];
+      const errors: { code: string; retrying: boolean }[] = [];
+      const s = new CalculateScheduler<{ v: number }, string>({
+        send: () => {
+          starts.push(c.now());
+          return Promise.reject({ status: 503, code });
+        },
+        onResult: () => undefined,
+        onError: (e, _d, info) => errors.push({ code: (e as { code: string }).code, retrying: info.retrying }),
+        now: c.now,
+        setTimer: c.setTimer,
+        clearTimer: c.clearTimer,
+      });
+      s.request({ v: 1 });
+      await c.flush();
+      await c.advance(60_000);
+      expect(errors[0]).toEqual({ code, retrying: retried });
+      expect(starts.length > 1).toBe(retried);
+    }
+  });
+});

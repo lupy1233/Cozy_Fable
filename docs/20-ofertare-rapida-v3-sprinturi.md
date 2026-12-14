@@ -1224,6 +1224,49 @@ Scrisa la inceputul sprintului 13 (2026-12-14), dupa contractul `sprint-delivery
 
 ---
 
+## Sprint PR-1 — calculul intr-o piscina de workeri (conditie inainte de productie)
+
+Scrisa la inceputul sprintului 14 (2026-12-14), dupa contractul `sprint-delivery`. Sursa: `docs/19`, „Probleme cunoscute dupa OR-3”, punctul 3 (calculul ruleaza in bucla de evenimente, cu masuratorile rundelor 4 si 5), §OR-8 de mai jos (8b cere piscina: estimarea ruleaza pe server la fiecare cerere publicata).
+
+**Obiectiv:** niciun calcul al motorului nu mai ruleaza in bucla de evenimente a procesului Nest. Pretul, lista de debitare (cu nesting), necesarul, geometria si oracolul migrarii ruleaza intr-o piscina `worker_threads` (1–2 workeri), cu o coada limitata, o limita pe firma si un timp maxim pe cerere. Peste timp, workerul e oprit si repornit; coada plina sau timpul depasit dau 503 cu un mesaj clar in interfata. Preturile raman identice (testele de aur si de paritate neschimbate).
+
+**Module**
+- `packages/pricing/src/compute/draft-compute.ts` (nou, functie pura, fara Node): compozitia de azi a backend-ului, mutata ca sa ruleze la fel in worker si in teste — intrarea motorului pentru o ciorna (`engineCall`), placile din nesting, `priceDraft` (debitare → pret pe placi intregi → avertizarile catalogului), `priceDraftGeometry`, `cutListForDraft`, `supplyNeedsForDraft`, `legacyTotals` (oracolul migrarii). Un singur punct de intrare: `computeDraft(job)`.
+- `packages/pricing/src/compute/engine-worker.ts` (nou, doar Node, NU e exportat din `index.ts` — pachetul se foloseste si in browser): workerul; primeste o lucrare, raspunde cu rezultatul sau cu eroarea (`PricingInputError` trimisa explicit: cod + mesaj).
+- backend `modules/quoting/engine/`: `engine-pool.ts` (piscina, clasa simpla, fara Nest — o foloseste si scriptul de migrare), `quoting-engine.service.ts` (providerul Nest: configuratia, erorile 503, oprirea la inchiderea modulului), testele.
+- Apelantii trec toti prin piscina: `/calculate`, `/estimate` (estimarea pe metru; estimarea OR-8a o va folosi la fel), inghetarea versiunii, documentele (lista de debitare, planul, etichetele, necesarul), previzualizarea importului OR-5a, pretul propus de AI (OR-5), scena chatului pe 3D (OR-7c), scriptul de mutare a ofertelor vechi (`import-ofertare-rapida.ts`). Un test de paza pica daca un fisier din `apps/backend/src` cheama motorul direct.
+- `packages/shared`: codurile `QUOTING_ENGINE_BUSY` si `QUOTING_ENGINE_TIMEOUT`.
+- frontend: textele `Quoting.apiErrors` (RO + EN); planificatorul calculului nu reincearca singur un `QUOTING_ENGINE_TIMEOUT` (acelasi calcul ar depasi din nou timpul), doar „Reîncearcă”.
+
+**Rute:** niciuna noua. **Tabele:** niciuna, fara migratii.
+
+**Presupuneri si reguli**
+1. Timpul maxim se numara de la intrarea in coada: o lucrare care a asteptat prea mult nu mai porneste (503 `QUOTING_ENGINE_BUSY`, `WAITED_TOO_LONG`); una care ruleaza peste timp e oprita (`worker.terminate()`) si workerul e repornit. Daca a rulat cel putin jumatate din timp, calculul insusi e prea greu: 503 `QUOTING_ENGINE_TIMEOUT` (`TIME`), pe care interfata nu il reia singura; altfel a asteptat mai mult decat a rulat: 503 `QUOTING_ENGINE_BUSY` (`WAITED_TOO_LONG`), care se reia. Memoria depasita (`resourceLimits`) → `QUOTING_ENGINE_TIMEOUT` (`MEMORY`); un worker cazut din alt motiv sau care nu poate porni → `QUOTING_ENGINE_BUSY` (`WORKER_LOST`); workerul e repornit. (Revizia PR-1: inainte, si lucrarile mici pornite tarziu, si workerii cazuti primeau „proiectul e prea mare”.)
+2. Coada plina → 503 `QUOTING_ENGINE_BUSY` imediat, cu `Retry-After`. Limita pe firma (lucrari in coada + in lucru) margineste cat ocupa o firma din coada; un worker eliberat ia lucrarea firmei cu cele mai putine lucrari in lucru (la egalitate, cea mai veche), deci o firma cu multe calcule grele nu tine pe loc alta firma (revizia PR-1: coada era FIFO).
+3. Inghetarea calculeaza intai in afara tranzactiei (fara blocare `FOR UPDATE` si fara conexiune tinuta cat asteapta piscina); in tranzactie verifica ca ciorna, datele motorului si ziua sunt aceleasi cu ale calculului. Daca s-au schimbat intre timp (alt membru, catalogul, regulile, cursul), a doua incercare calculeaza sub blocare, ca inainte de PR-1, cu cel mult 15 s (incape in tranzactia de scriere de 20 s): inghetarea nu pica din cauza schimbarilor concurente. (Revizia PR-1: varianta cu 409 la a doua nepotrivire pica in suita, cand alte teste schimbau datele comune in paralel.)
+4. Rezultatul trece intre fire prin clonare structurata; workerul face aceeasi copie JSON ca inainte unde o facea backend-ul (`priceDraft`), deci forma raspunsului nu se schimba. La worker pleaca doar `catalog`, `resolved` si avertizarile (fara randurile catalogului, care pot avea valori Decimal / Date).
+5. Pretul propus de AI la citirea schitei ramane informativ: o piscina ocupata lasa corpurile fara pret (ca o eroare a motorului), nu pierde citirea platita. Chatul pe 3D: calculul de dinainte de consum da 503 fara consum; daca piscina e ocupata dupa raspunsul AI (cat se aplica operatiile), consumul se restituie si raspunsul e 503 (vina serverului, nu a firmei).
+6. Scriptul de migrare foloseste aceeasi piscina (aceleasi limite din configuratie); o oferta care depaseste timpul apare in raport ca eroare, restul continua.
+7. Ce ramane pe firul principal (de masurat, nu de mutat in acest sprint): citirea zod a ciornei (cel mult 1 MB), catalogul din baza, `salesOfferView` / vederea angajatului, serializarea raspunsului.
+
+**Configuratia (productie)** — `config.schema.ts`, cu valori implicite sigure (o linie goala = valoarea implicita):
+- `QUOTING_ENGINE_WORKERS` — numarul de workeri, 1–4; implicit `min(2, nuclee − 1)`, cel putin 1;
+- `QUOTING_ENGINE_TIMEOUT_MS` — timpul maxim pe cerere (coada + calcul), 1.000–120.000; implicit 30.000 (cel mai greu proiect masurat, 550 de corpuri + 100 de retete × 50 de linii, ~11 s; vezi docs/19 punctul 3);
+- `QUOTING_ENGINE_QUEUE_MAX` — lucrari care pot astepta, 0–64; implicit 16;
+- `QUOTING_ENGINE_COMPANY_MAX` — lucrari ale unei firme (in coada + in lucru), 1–16; implicit 8 (un birou de 8 membri care calculeaza deodata nu primeste 503; doua firme in plin incap amandoua — gasit la integrare: cu 2, testul biroului de 8 membri si cel al chatului 3D primeau 503);
+- `QUOTING_ENGINE_MAX_HEAP_MB` — memoria unui worker, 128–4.096; implicit 512.
+
+**Acceptare**
+- [x] un calcul greu nu mai blocheaza alte cereri (test: o cerere mica primeste raspuns repede cat ruleaza un calcul greu; masurat inainte / dupa pe proiectele din `docs/19`)
+- [x] preturile sunt identice (testele de aur si de paritate neschimbate; test de paritate worker = in proces pe toate felurile de lucrari, si pe calea de eroare)
+- [x] timp depasit → worker oprit si repornit, urmatoarea lucrare reuseste; coada plina → 503 imediat; mesajele in interfata (RO + EN)
+- [x] toate locurile de calcul trec prin piscina (test de paza pe sursele backend)
+- [x] `docs/19`, punctul 3 din „Probleme cunoscute dupa OR-3” inchis
+
+**DECIZIE NECESARA:** niciuna de produs. Alese prudent (de confirmat de PO): valorile implicite din configuratie; restituirea consumului chatului 3D cand piscina e ocupata dupa raspunsul AI.
+
+---
+
 ## Sprint OR-7 — 3D (vizualizare → planificator → chat AI)
 
 **Obiectiv:**

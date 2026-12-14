@@ -19,8 +19,11 @@ export interface ChatScene {
   cabinets: readonly SceneCabinetInput[];
 }
 export interface ChatApplyDeps {
-  /** scena ciornei (calculul motorului + asezarea); arunca daca motorul refuza ciorna */
-  scene(draft: Draft): ChatScene;
+  /** scena ciornei (calculul motorului + asezarea); arunca daca motorul refuza ciorna. PR-1: calculul e in piscina de
+      workeri, deci scena poate veni asincron */
+  scene(draft: Draft): ChatScene | Promise<ChatScene>;
+  /** PR-1: o eroare a serverului de calcul (piscina ocupata, timp depasit) nu e un refuz al ciornei: iese din aplicare */
+  isUnavailable?(e: unknown): boolean;
   /** materialele firmei: id → grupa catalogului */
   materials: ReadonlyMap<string, string>;
   /** tipurile de corp pe care AI-ul le poate adauga */
@@ -143,11 +146,12 @@ function freeSpot(pr: planner3d.PlannerRoom, it: planner3d.PlannerItem, w: plann
 }
 
 /* ------------------------------ starea camerei ------------------------------ */
-function stateFor(deps: ChatApplyDeps, draft: Draft, roomId: string | undefined): { st: planner3d.PlannerState | null; scene: ChatScene } {
+async function stateFor(deps: ChatApplyDeps, draft: Draft, roomId: string | undefined): Promise<{ st: planner3d.PlannerState | null; scene: ChatScene }> {
   let scene: ChatScene;
   try {
-    scene = deps.scene(draft);
-  } catch {
+    scene = await deps.scene(draft);
+  } catch (e) {
+    if (deps.isUnavailable?.(e)) throw e;
     throw new Refuse('PRICING_FAILED');
   }
   const st = roomId ? planner3d.plannerState(scene, draft, roomId) : null;
@@ -157,9 +161,9 @@ function stateFor(deps: ChatApplyDeps, draft: Draft, roomId: string | undefined)
 const roomPlanned = (draft: Draft, roomId: string) => draft.corpuri.some((c) => c.cameraId === roomId && Array.isArray(c.amplasare) && c.amplasare.length > 0);
 
 /** dupa o schimbare de geometrie (stergere, redimensionare) intr-o camera planificata: laturile si perechile refacute */
-function resettle(deps: ChatApplyDeps, before: planner3d.PlannerState, draft: Draft, roomId: string, changed: ReadonlySet<string>): Draft {
+async function resettle(deps: ChatApplyDeps, before: planner3d.PlannerState, draft: Draft, roomId: string, changed: ReadonlySet<string>): Promise<Draft> {
   if (!roomPlanned(draft, roomId)) return draft;
-  const { st } = stateFor(deps, draft, roomId);
+  const { st } = await stateFor(deps, draft, roomId);
   if (!st) return draft;
   // o bucata schimbata care se suprapune acum (si nu se suprapunea inainte) → refuz
   const was = planner3d.overlappingKeys(before.pr);
@@ -179,10 +183,10 @@ function findCabinet(draft: Draft, id: string): Cabinet {
   return c;
 }
 
-function moveOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Draft {
+async function moveOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Promise<Draft> {
   const c = findCabinet(draft, op.corpId);
   const roomId = c.cameraId;
-  const { st } = stateFor(deps, draft, roomId);
+  const { st } = await stateFor(deps, draft, roomId);
   const key = planner3d.itemKey(c.id, op.bucata);
   const it = st?.pr.items.find((i) => i.key === key);
   if (!st || !it) throw new Refuse('NOT_MOVABLE', c.id);
@@ -202,7 +206,7 @@ function dims(op: Chat3dOp): Partial<Pick<Cabinet, 'latime' | 'inaltime' | 'adan
   return out;
 }
 
-function addOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): { draft: Draft; id: string } {
+async function addOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Promise<{ draft: Draft; id: string }> {
   if (!op.tip || !deps.typeIds.has(op.tip) || !draftEdit.isKnownType(op.tip)) throw new Refuse('UNKNOWN_TYPE');
   const roomId = op.cameraId || deps.activeRoomId || draft.camere[0]?.id;
   const room = roomId ? draft.camere.find((r) => r.id === roomId) : undefined;
@@ -219,45 +223,45 @@ function addOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): { draft: Draft;
   if (!rid) return { draft: next, id };
   // pe perete, ca adaugarea din 3D (commitAdd): intr-un loc liber; apoi, daca s-a cerut un loc anume, mutarea acolo
   // ca in planificator (`add`): scena de dinainte (fara corpul nou), starea pe ciorna cu corpul nou
-  const { scene } = stateFor(deps, draft, undefined);
+  const { scene } = await stateFor(deps, draft, undefined);
   const st = planner3d.plannerState(scene, next, rid);
   if (!st) return { draft: next, id };
   const placed = planner3d.commitAdd(next, st, id, op.langaCorpId ? planner3d.itemKey(op.langaCorpId, 0) : null) as Draft | null;
   if (!placed) throw new Refuse('NO_ROOM_ON_WALL', id);
   next = placed;
   if (op.langaCorpId || op.distantaDeLaStangaMm >= 0 || op.pereteId) {
-    next = moveOp(deps, next, { ...op, op: 'MUTA', corpId: id, bucata: 0, deplasareMm: 0 });
+    next = await moveOp(deps, next, { ...op, op: 'MUTA', corpId: id, bucata: 0, deplasareMm: 0 });
   }
   return { draft: next, id };
 }
 
-function removeOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Draft {
+async function removeOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Promise<Draft> {
   const c = findCabinet(draft, op.corpId);
   const roomId = c.cameraId;
-  const before = roomId && roomPlanned(draft, roomId) ? stateFor(deps, draft, roomId).st : null;
+  const before = roomId && roomPlanned(draft, roomId) ? (await stateFor(deps, draft, roomId)).st : null;
   const next = draftEdit.removeCabinets(draft, new Set([c.id])) as Draft;
   if (!before || !roomId || !next.camere.some((r) => r.id === roomId)) return next;
   return resettle(deps, before, next, roomId, new Set());
 }
 
-function resizeOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Draft {
+async function resizeOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Promise<Draft> {
   const c = findCabinet(draft, op.corpId);
   const patch = dims(op);
   if (!Object.keys(patch).length) throw new Refuse('BAD_DIMENSIONS', c.id);
   if (Object.entries(patch).every(([k, v]) => (c as AnyRec)[k] === v)) throw new Refuse('NOTHING_TO_CHANGE', c.id);
   const roomId = c.cameraId;
-  const before = roomId && roomPlanned(draft, roomId) ? stateFor(deps, draft, roomId).st : null;
+  const before = roomId && roomPlanned(draft, roomId) ? (await stateFor(deps, draft, roomId)).st : null;
   let next = draftEdit.updateCabinet(draft, c.id, patch) as Draft;
   if (!before || !roomId) return next;
-  next = keepBackAndLeft(deps, before, next, c.id, roomId);
+  next = await keepBackAndLeft(deps, before, next, c.id, roomId);
   return resettle(deps, before, next, roomId, new Set([c.id]));
 }
 
 /** dupa o redimensionare intr-o camera planificata: spatele ramane pe perete si fata stanga (privind peretele) pe loc —
    amplasarea e mijlocul corpului, deci altfel spatele ar intra in perete / s-ar desprinde de el, iar o ingustare ar
    deschide doua goluri (doua umpleri) in loc de unul */
-function keepBackAndLeft(deps: ChatApplyDeps, before: planner3d.PlannerState, draft: Draft, id: string, roomId: string): Draft {
-  const { st } = stateFor(deps, draft, roomId);
+async function keepBackAndLeft(deps: ChatApplyDeps, before: planner3d.PlannerState, draft: Draft, id: string, roomId: string): Promise<Draft> {
+  const { st } = await stateFor(deps, draft, roomId);
   const cab = draft.corpuri.find((x) => x.id === id) as AnyRec | undefined;
   if (!st || !cab || !Array.isArray(cab.amplasare)) return draft;
   const amplasare = [...(cab.amplasare as ScenePlacement[])];
@@ -351,7 +355,7 @@ function zonesOp(draft: Draft, op: Chat3dOp): Draft {
  * Aplica operatiile in ordine. Prima operatie care nu se poate aplica opreste tot: rezultatul spune care si de ce, iar
  * ciorna primita nu se schimba. `validate` = schema ciornei (aceeasi ca la salvare); `price` = calculul final.
  */
-export function applyChat3dOps(draft: Draft, ops: readonly Chat3dOp[], deps: ChatApplyDeps, validate: (d: Draft) => Draft): ChatApplyResult {
+export async function applyChat3dOps(draft: Draft, ops: readonly Chat3dOp[], deps: ChatApplyDeps, validate: (d: Draft) => Draft): Promise<ChatApplyResult> {
   let cur = draft;
   const applied: Chat3dAppliedOp[] = [];
   for (let i = 0; i < ops.length; i++) {
@@ -361,20 +365,20 @@ export function applyChat3dOps(draft: Draft, ops: readonly Chat3dOp[], deps: Cha
       let removedLabel = '';
       switch (op.op) {
         case 'MUTA':
-          cur = moveOp(deps, cur, op);
+          cur = await moveOp(deps, cur, op);
           break;
         case 'ADAUGA': {
-          const r = addOp(deps, cur, op);
+          const r = await addOp(deps, cur, op);
           cur = r.draft;
           cabinetId = r.id;
           break;
         }
         case 'STERGE':
           removedLabel = cabinetLabel(findCabinet(cur, op.corpId) as AnyRec);
-          cur = removeOp(deps, cur, op);
+          cur = await removeOp(deps, cur, op);
           break;
         case 'REDIMENSIONEAZA':
-          cur = resizeOp(deps, cur, op);
+          cur = await resizeOp(deps, cur, op);
           break;
         case 'MATERIAL':
           cur = materialOp(deps, cur, op);
@@ -398,8 +402,9 @@ export function applyChat3dOps(draft: Draft, ops: readonly Chat3dOp[], deps: Cha
   if (!ops.length) return { ok: true, draft, applied, changed: false };
   // calculul final: o ciorna pe care motorul o refuza nu ajunge la firma
   try {
-    deps.scene(cur);
-  } catch {
+    await deps.scene(cur);
+  } catch (e) {
+    if (deps.isUnavailable?.(e)) throw e;
     return { ok: false, index: ops.length - 1, op: ops[ops.length - 1].op, reason: 'PRICING_FAILED', cabinetId: null };
   }
   return { ok: true, draft: cur, applied, changed: true };

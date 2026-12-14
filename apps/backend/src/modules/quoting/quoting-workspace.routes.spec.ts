@@ -89,7 +89,7 @@ describe('QuotingWorkspaceController — lista rutelor (OR-4)', () => {
     const { QuotingProjectsService: Svc } = jest.requireActual<{ QuotingProjectsService: typeof QuotingProjectsService }>('./quoting-projects.service');
     const prisma = { quotingProject: { findFirst: jest.fn() } };
     const resolver = { resolve: jest.fn() };
-    const svc = new Svc(prisma as never, resolver as never);
+    const svc = new Svc(prisma as never, resolver as never, {} as never);
     await expect(svc.engine({ companyId: 'c1', memberRole: 'EMPLOYEE_MANAGED' } as never, 'p1')).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.quotingProject.findFirst).not.toHaveBeenCalled();
     expect(resolver.resolve).not.toHaveBeenCalled();

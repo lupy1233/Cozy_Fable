@@ -33,6 +33,8 @@ import { QuotingProjectsService } from '../quoting-projects.service';
 import * as pages from './quoting-documents.html';
 import { QuotingDocumentsController } from './quoting-documents.controller';
 import { QuotingDocumentsService } from './quoting-documents.service';
+import { QuotingEngineService } from '../engine/quoting-engine.service';
+import { testEngineService } from '../../../test/engine-inline';
 
 // OR-4 2b — documentele pe PostgreSQL real, prin HTTP (garzile reale; storage-ul e un dublu in memorie, ca octetii fisierelor
 // sa poata fi cititi). Dovedeste:
@@ -146,6 +148,8 @@ const url = testDatabaseUrl();
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
+        // PR-1: piscina de calcul (configuratia implicita), oprita la app.close()
+        { provide: QuotingEngineService, useFactory: testEngineService },
         QuotingDocumentsService,
         // OR-4 2d: logo-ul firmei (adresa presemnata in antet; in PDF incorporat) — aici fals, fara storage real
         { provide: QuotingOnboardingService, useValue: { logoUrl: async () => 'https://storage.example.test/logo.png?sig=x', logoDataUri: async () => null } },

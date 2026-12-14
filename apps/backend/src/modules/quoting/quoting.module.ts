@@ -26,12 +26,15 @@ import { QuotingImportService } from './quoting-import.service';
 import { QuotingWorkspaceController } from './quoting-workspace.controller';
 import { QuotingSendController } from './send/quoting-send.controller';
 import { QuotingSendService } from './send/quoting-send.service';
+import { QuotingEngineService } from './engine/quoting-engine.service';
 
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
   imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule, UploadsModule, QuotesModule],
   controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController, QuotingAiController, QuotingSendController],
   providers: [
+    // PR-1: piscina de calcul (worker_threads) — singura cale prin care serverul calculeaza o ciorna
+    QuotingEngineService,
     CatalogResolverService,
     QuotingCatalogService,
     QuotingProjectsService,

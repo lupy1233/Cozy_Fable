@@ -158,6 +158,17 @@ describe('erorile pe cod (api-error-codes-never-mapped)', () => {
     expect(text(new ApiError('SOME_NEW_CODE' as never, 409, 'english text'))).toBe(ro.Quoting.errors.generic);
     expect(text(new ApiError('SOME_NEW_CODE' as never, 502, 'english text'))).toBe(ro.Quoting.apiErrors.INTERNAL_ERROR);
   });
+
+  it('PR-1: piscina de calcul ocupata / calcul oprit → mesaje clare (nu „eroare pe server”), RO si EN', () => {
+    const { result } = renderHook(() => useQuotingErrorText(), { wrapper: wrap });
+    const busy = result.current(new ApiError('QUOTING_ENGINE_BUSY' as never, 503, 'busy', { reason: 'QUEUE_FULL', retryAfterSec: 5 }, 5));
+    const stopped = result.current(new ApiError('QUOTING_ENGINE_TIMEOUT' as never, 503, 'stopped', { reason: 'TIME', limitMs: 30_000 }));
+    expect(busy).toBe(ro.Quoting.apiErrors.QUOTING_ENGINE_BUSY);
+    expect(stopped).toBe(ro.Quoting.apiErrors.QUOTING_ENGINE_TIMEOUT);
+    expect([busy, stopped]).not.toContain(ro.Quoting.apiErrors.INTERNAL_ERROR);
+    expect(en.Quoting.apiErrors.QUOTING_ENGINE_BUSY).toMatch(/busy/);
+    expect(en.Quoting.apiErrors.QUOTING_ENGINE_TIMEOUT).toMatch(/stopped/);
+  });
 });
 
 /* ------------------------------ runda 2 ------------------------------ */

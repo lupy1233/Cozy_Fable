@@ -13,7 +13,7 @@ function harness(result: unknown) {
     attachment: { count: jest.fn(async () => 0) },
   };
   const projects = { viewCosts: () => true, requireProject: jest.fn(async () => ({ id: 'p1', number: 'P-1' })) };
-  const svc = new QuotingDocumentsService(prisma as never, { putObject } as never, projects as never, {} as never, {} as never);
+  const svc = new QuotingDocumentsService(prisma as never, { putObject } as never, projects as never, {} as never, {} as never, {} as never);
   return { svc, putObject };
 }
 

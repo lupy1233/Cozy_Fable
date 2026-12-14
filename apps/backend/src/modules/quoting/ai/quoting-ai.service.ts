@@ -48,7 +48,8 @@ import { UploadsService } from '../../uploads/uploads.service';
 import { CatalogResolverService } from '../catalog-resolver.service';
 import { aiCabinetTypeIds, mapAiResponse, type AiMappedRoom } from '../quoting-ai.mapping';
 import { QuotingImportService } from '../quoting-import.service';
-import { QuotingProjectsService, priceDraft } from '../quoting-projects.service';
+import { QuotingProjectsService } from '../quoting-projects.service';
+import { QuotingEngineService } from '../engine/quoting-engine.service';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
 import { QUOTING_AI_CLIENT, QuotingAiProviderError, type QuotingAiClient, type QuotingAiImage } from './quoting-ai.client';
 import { aiSystemPrompt, aiUserText } from './quoting-ai.prompt';
@@ -175,6 +176,8 @@ export class QuotingAiService {
     private readonly storage: StorageService,
     private readonly events: EventBusService,
     @Inject(QUOTING_AI_CLIENT) private readonly client: QuotingAiClient,
+    // PR-1: pretul propus se calculeaza in piscina de workeri
+    private readonly engine: QuotingEngineService,
   ) {}
 
   /* ------------------------------------------------------------------ contorul ------------------------------------------------------------------ */
@@ -386,7 +389,7 @@ export class QuotingAiService {
 
     const issuedAt = Date.now();
     const targetKey = target.projectId && !target.claimSlotId ? `project:${target.projectId}` : `claim:${target.claimSlotId}`;
-    const { rooms: roomDtos, totalSale } = this.priced(rooms, eng, target.materiale);
+    const { rooms: roomDtos, totalSale } = await this.priced(ctx.companyId, rooms, eng, target.materiale);
     const usage = await this.usage(ctx);
     return {
       readId,
@@ -408,14 +411,15 @@ export class QuotingAiService {
   }
 
   /** pretul de vanzare propus, pe corp (fara montaj / transport / discount; fara costuri — D-OR-26) */
-  private priced(rooms: AiMappedRoom[], eng: EngineCatalog, materiale?: QuotingDraft['materiale']) {
+  private async priced(companyId: string, rooms: AiMappedRoom[], eng: EngineCatalog, materiale?: QuotingDraft['materiale']) {
     const probe: QuotingDraft = { camere: rooms.map((r) => r.room), corpuri: rooms.flatMap((r) => r.cabinets), extra: [], ajustari: {}, ...(materiale ? { materiale } : {}) };
     let saleOf = new Map<string, number>();
     let toComplete = new Set<string>();
     if (probe.corpuri.length) {
-      // pretul propus e informativ: un calcul care pica nu strica o citire reusita (corpurile raman fara pret)
+      // pretul propus e informativ: un calcul care pica nu strica o citire reusita (corpurile raman fara pret).
+      // PR-1: la fel cand piscina de calcul e ocupata sau calculul depaseste timpul — citirea platita nu se pierde.
       try {
-        const calc = priceDraft(probe, eng, bucharestToday());
+        const calc = await this.engine.price(probe, eng, bucharestToday(), companyId);
         const sales = salesOfferView(calc);
         saleOf = new Map((sales.cabinets ?? []).map((c) => [c.cabinetId, Math.round(c.sale * c.quantity * 100) / 100]));
         toComplete = new Set((sales.toComplete ?? []).map((t) => t.cabinetId));

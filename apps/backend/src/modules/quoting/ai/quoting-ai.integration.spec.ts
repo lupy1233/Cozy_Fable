@@ -31,12 +31,14 @@ import { QuotingAccessGuard } from '../quoting-access.guard';
 import { QuotingCatalogService } from '../quoting-catalog.service';
 import { QuotingImportController } from '../quoting-import.controller';
 import { QuotingImportService } from '../quoting-import.service';
-import { QuotingProjectsService, priceDraft } from '../quoting-projects.service';
+import { QuotingProjectsService } from '../quoting-projects.service';
+import { priceDraft, testEngineService } from '../../../test/engine-inline';
 import { QuotingController } from '../quoting.controller';
 import { QUOTING_AI_CLIENT, QuotingAiProviderError, type QuotingAiCall, type QuotingAiClient, type QuotingAiResult } from './quoting-ai.client';
 import { QuotingAiController } from './quoting-ai.controller';
 import { QuotingAiService } from './quoting-ai.service';
 import { QuotingChat3dService } from './quoting-chat3d.service';
+import { QuotingEngineService } from '../engine/quoting-engine.service';
 
 // OR-5 pe PostgreSQL real, prin HTTP, cu un client Claude FALS (raspunsuri inregistrate; niciun apel real):
 //  - AUR: „fronturi PAL sus, MDF jos” in mentiuni → proiectul are suspendatele pe PAL si bazele pe MDF, fara corecturi;
@@ -216,6 +218,8 @@ const ok = (resp: unknown): Promise<QuotingAiResult> => Promise.resolve({ json: 
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
+        // PR-1: piscina de calcul (configuratia implicita), oprita la app.close()
+        { provide: QuotingEngineService, useFactory: testEngineService },
         QuotingImportService,
         QuotingAiService,
         QuotingChat3dService,
