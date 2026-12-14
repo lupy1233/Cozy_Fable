@@ -14,6 +14,8 @@ function toQuery(filters: InspirationFilters): string {
   if (filters.materials?.length) params.set('materials', filters.materials.join(','));
   if (filters.systems?.length) params.set('systems', filters.systems.join(','));
   if (filters.ids?.length) params.set('ids', filters.ids.join(','));
+  // PL-3: doar ideile unei firme (eticheta firmei din pin / lightbox)
+  if (filters.companyId) params.set('company', filters.companyId);
   const qs = params.toString();
   return qs ? `?${qs}` : '';
 }

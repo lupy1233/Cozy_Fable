@@ -263,6 +263,20 @@ export const ERROR_CODES = {
   // PR-1: calculul a fost oprit — a rulat peste timpul maxim sau peste memoria workerului: proiectul e prea greu
   // (503, fara reincercare automata; details.reason = TIME | MEMORY, details.limitMs)
   QUOTING_ENGINE_TIMEOUT: 'QUOTING_ENGINE_TIMEOUT',
+  // PL-3: lucrarea din portofoliu nu are o poza incarcata si verificata (doar pozele scanate curat ajung in Caietul de idei; 400)
+  INSPIRATION_PORTFOLIO_IMAGE_MISSING: 'INSPIRATION_PORTFOLIO_IMAGE_MISSING',
+  // PL-3: lucrarea e deja trimisa in Caietul de idei (o poza de inspiratie pe lucrare; 409, details.photoId)
+  INSPIRATION_ALREADY_SUBMITTED: 'INSPIRATION_ALREADY_SUBMITTED',
+  // PL-3: poza trimisa de o firma: adminul nu-i schimba firma, poza sau publicarea direct — doar aproba / respinge (409)
+  INSPIRATION_COMPANY_PHOTO_LOCKED: 'INSPIRATION_COMPANY_PHOTO_LOCKED',
+  // PL-3: slug-ul formularului cu brand e folosit de alta firma (409)
+  BRANDED_FORM_SLUG_TAKEN: 'BRANDED_FORM_SLUG_TAKEN',
+  // PL-3: slug rezervat (nume de ruta / al platformei; 400)
+  BRANDED_FORM_SLUG_RESERVED: 'BRANDED_FORM_SLUG_RESERVED',
+  // PL-3: formularul firmei nu e disponibil (oprit, fara plan, firma neaprobata; 409). Acelasi raspuns oricare ar fi motivul
+  BRANDED_FORM_UNAVAILABLE: 'BRANDED_FORM_UNAVAILABLE',
+  // PL-3: cererea directa nu se poate trimite in marketplace acum (nu e directa sau firma o are preluata; 409)
+  REQUEST_DIRECT_RELEASE_NOT_ALLOWED: 'REQUEST_DIRECT_RELEASE_NOT_ALLOWED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

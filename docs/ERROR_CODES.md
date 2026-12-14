@@ -185,3 +185,14 @@ Codurile sunt constante in `packages/shared`; frontend mapeaza cod → mesaj loc
 - `QUOTING_REQUEST_NOT_CLAIMED` (403) — OR-5a: importul pieselor clientului (`POST /quoting/claims/:claimSlotId/import-preview` si `/import`) fara un loc de preluare al firmei in `ACTIVE` / `OFFER_SENT`, sau la preluare limitata (cererea stearsa, locul care nu mai ocupa); nimic nu se citeste si nimic nu se scrie.
 - `QUOTING_IMPORT_SOURCE_CHANGED` (409) — OR-5a: o piesa bifata in pasul 1 s-a schimbat in cerere (amprenta alta) pana la „Adaugă”; `details: { keys }`. Interfata reincarca lista.
 - Rezervate pentru sprinturile urmatoare: `QUOTING_SEND_NOT_ALLOWED`, `QUOTING_ROOM_MAPPING_INCOMPLETE` (OR-6), `AI_PROVIDER_UNAVAILABLE` (OR-5; citirea esuata se ramburseaza).
+
+## Avantajele Platinum (PL-3, D-OR-36, 2026-12-14)
+- `INSPIRATION_PORTFOLIO_IMAGE_MISSING` (400) — firma trimite in Caietul de idei o poza de portofoliu fara imagine incarcata si scanata curat (`POST /companies/me/inspiration`), sau adminul aproba o poza fara imagine.
+- `INSPIRATION_ALREADY_SUBMITTED` (409) — poza de portofoliu e deja trimisa (un cartonas pe poza); `details: { photoId }`.
+- `INSPIRATION_COMPANY_PHOTO_LOCKED` (409) — adminul incearca sa schimbe firma, imaginea sau publicarea unei poze trimise de o firma; pentru ele exista doar aprobarea / respingerea (`POST /admin/inspiration/:id/approve|reject`).
+- `BRANDED_FORM_SLUG_TAKEN` (409) — `PUT /admin/companies/:companyId/branded-form` cu un slug al altei firme.
+- `BRANDED_FORM_SLUG_RESERVED` (400) — slug rezervat (nume de ruta sau al platformei: `admin`, `api`, `cozyhome` etc.; lista in `packages/shared/src/branded-form.schemas.ts`). Formatul gresit (litere mari, spatii, sub 3 / peste 40) da `VALIDATION_ERROR`.
+- `BRANDED_FORM_UNAVAILABLE` (409) — formularul nu e disponibil (oprit de admin, firma fara `BRANDED_REQUEST_FORM` in planul activ, firma neaprobata / stearsa) la: legarea ciornei (`POST /requests/drafts/:token/branded-form`), publicarea unei ciorne directe, modificarea brandului sau a logo-ului de catre firma. Acelasi cod oricare ar fi motivul; pagina publica `GET /branded-forms/:slug` raspunde in schimb `200 { available: false }`, la fel pentru un slug necunoscut.
+- `REQUEST_DIRECT_RELEASE_NOT_ALLOWED` (409) — `POST /requests/:id/send-to-marketplace` pe o cerere care nu e directa, nu e in `IN_MARKETPLACE` / `EXPIRED` sau are o preluare care ocupa locul (firma lucreaza la ea).
+- `CONCURRENT_MODIFICATION` (409) la `POST /admin/inspiration/:id/approve|reject` — corpul cere `submittedAt` (ISO 8601) vazut in lista admin; firma a modificat poza intre timp (etichete sau imagine noua rescriu `submittedAt`) → nimic nu se schimba, adminul reincarca lista.
+- Cererea directa a altei firme: lista / detaliul din marketplace si preluarea raspund `404 NOT_FOUND`, ca pentru o cerere inexistenta (fara „nu mai e disponibila”).

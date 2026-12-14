@@ -72,7 +72,10 @@ export function useCompanyDashboardStats(enabled = true) {
 }
 
 // Mutatie generica ce returneaza CompanyDto si actualizeaza cache-ul firmei
-function useCompanyMutation<TInput, TResult extends CompanyDto = CompanyDto>(fn: (input: TInput) => Promise<TResult>) {
+function useCompanyMutation<TInput, TResult extends CompanyDto = CompanyDto>(
+  fn: (input: TInput) => Promise<TResult>,
+  alsoInvalidate: readonly (readonly string[])[] = [],
+) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -80,6 +83,7 @@ function useCompanyMutation<TInput, TResult extends CompanyDto = CompanyDto>(fn:
       qc.setQueryData(MY_COMPANY_KEY, company);
       // h1: cardul „Pregătește-ți firma” de pe panou (dashboard-stats.setup) se actualizeaza pe loc
       qc.invalidateQueries({ queryKey: DASHBOARD_STATS_KEY });
+      for (const key of alsoInvalidate) qc.invalidateQueries({ queryKey: key });
     },
   });
 }
@@ -183,18 +187,23 @@ export function useUploadPortfolioImage() {
   });
 }
 
+// PL-3: poza noua / proiectul sters schimba si starea din Caietul de idei (din nou la verificare / scoasa)
+export const PORTFOLIO_IDEA_BOOK_KEYS = [['company', 'inspiration-submissions'], ['inspiration']] as const;
+
 export function useSetPortfolioImage() {
   return useCompanyMutation(({ id, attachmentId }: { id: string; attachmentId: string }) =>
     api<CompanyDto>(`/companies/me/portfolio/${id}/image`, {
       method: 'PUT',
       body: JSON.stringify({ attachmentId }),
     }),
+    PORTFOLIO_IDEA_BOOK_KEYS,
   );
 }
 
 export function useDeletePortfolioItem() {
-  return useCompanyMutation((id: string) =>
-    api<CompanyDto>(`/companies/me/portfolio/${id}`, { method: 'DELETE' }),
+  return useCompanyMutation(
+    (id: string) => api<CompanyDto>(`/companies/me/portfolio/${id}`, { method: 'DELETE' }),
+    PORTFOLIO_IDEA_BOOK_KEYS,
   );
 }
 

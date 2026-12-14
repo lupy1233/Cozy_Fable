@@ -4,6 +4,7 @@ import { PrismaService } from './prisma.service';
 import { withDeletedRecords } from './soft-delete';
 import { InspirationService } from '../../modules/inspiration/inspiration.service';
 import { InspirationBoardsService } from '../../modules/inspiration/boards.service';
+import { EntitlementsService } from '../../modules/entitlements/entitlements.service';
 import { testDatabaseUrl } from '../../test/db-guard';
 
 // E-admin-platform-14: doar host local (garda db-guard), altfel testele refuza sa porneasca
@@ -48,7 +49,7 @@ const url = testDatabaseUrl();
     await prisma.company.update({ where: { id: companyId }, data: { deletedAt: null } });
     await prisma.inspirationPhoto.create({ data: { id: photoId, companyId, title: 'Read policy', roomType: 'BEDROOM', published: true, imageUrl: 'https://example.invalid/test.jpg', colors: [], materials: [], systems: [] } });
     await prisma.inspirationBoard.create({ data: { id: boardId, userId, name: 'Read policy test', items: { create: { photoId } } } });
-    const inspiration = new InspirationService(prisma, {} as never, {} as never);
+    const inspiration = new InspirationService(prisma, {} as never, {} as never, new EntitlementsService(prisma));
     const boards = new InspirationBoardsService(prisma, inspiration);
     expect(await inspiration.listPublic({ ids: photoId })).toHaveLength(1);
     expect((await boards.detail(userId, boardId)).photos).toHaveLength(1);

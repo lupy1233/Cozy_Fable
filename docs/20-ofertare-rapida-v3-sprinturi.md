@@ -1462,6 +1462,79 @@ Stare: **8a LIVRAT** (sprintul 15, 2026-12-14); **8b LIVRAT** (sprintul 16, 2026
 
 ---
 
+## Sprint PL-3 — avantajele Platinum: portofoliul in Caietul de idei, formularul de cerere cu brandul firmei (D-OR-30)
+
+Scrisa la inceputul sprintului 17 (2026-12-14), dupa contractul `sprint-delivery`. Surse: D-OR-30, D-OR-8; cheile `PORTFOLIO_INSPIRATION` si `BRANDED_REQUEST_FORM` exista din PL-1. Hotararile noi: D-OR-36.
+
+**Obiectiv**
+- Firma cu `PORTFOLIO_INSPIRATION` alege poze din portofoliu; dupa aprobarea unui administrator, ele apar in „Caietul de idei” (`/inspiration`) cu numele firmei.
+- Firma cu `BRANDED_REQUEST_FORM`, pornita din Admin, are un formular de cerere cu brandul ei, la `cozyhome.ro/f/<slug>`. Cererea trimisa de acolo ajunge doar la acea firma si nu o costa credite.
+- O firma fara cheie nu are niciuna dintre ele. Nu exista scurgeri intre firme si nicio incorporare (iframe / script).
+
+**Raspunsurile PO de la inceput (date de orchestrator, 2026-12-14; „R” = recomandarea acceptata)**
+1. Firma alege poze din portofoliu, nu cate una pe proiect: fiecare poza aleasa e un cartonas separat, cu camera lui (dintr-un proiect pot iesi o bucatarie si un living).
+2. Fiecare poza trimisa trece prin aprobarea unui administrator.
+3. R: pozele firmelor apar amestecate in grila existenta, cu numele firmei, un link spre ideile firmei si filtrul „Firma”. Pozele „pe prima pagina” raman primele.
+4. R: daca firma iese din planul cu cheia, pozele ei se ascund (nu se sterg) si revin daca planul o include din nou. Cererile deja publicate le pastreaza.
+5. Adaugarea pozelor din Admin ramane, independenta de plan.
+6. Cererile NORMALE din marketplace: cand un client foloseste ca inspiratie o poza din portofoliul unei firme, cererea merge in marketplace ca de obicei, iar firma primeste un e-mail. E-mailul nu are datele clientului si nu ocoleste masca PL-2; respecta preferintele de e-mail si dezabonarea.
+7. R: clientul isi face cont Cozyhome la ultimul pas si accepta termenii Cozyhome; „prin Cozyhome” se vede mereu.
+8. R: logo, culoare, titlu si text de bun venit (RO / EN), editate de proprietar dupa pornire. Adminul le poate edita si el (PO pregateste versiuni dupa site-ul firmei).
+9. R: linkul `cozyhome.ro/f/<slug>`. Slug-ul il alege adminul (litere mici, cifre, cratima, unic, fara nume rezervate) si il poate schimba; linkul vechi nu mai merge.
+10. Doar link, FARA incorporare: fara iframe sau script, fara domenii permise; antetele anti-incadrare raman. Cererea din formularul firmei merge DOAR la acea firma, fara marketplace, GRATUIT (fara credite). Optiunea clientului „daca firma refuza sau nu raspunde la timp, o poate trimite in marketplace” ramane — de confirmat de PO.
+11. R: adminul porneste / opreste formularul pe fiecare firma; merge doar daca planul are cheia. Daca firma iese din plan, linkul arata „Formularul nu mai e disponibil” cu link spre cozyhome.ro. Cererile deja trimise raman la firma.
+
+**Partea 1 — portofoliul in Caiet**
+- `inspiration_photos` primeste `source` (`ADMIN` / `COMPANY`), `portfolio_item_id` (unic), `review_status` (`PENDING` / `APPROVED` / `REJECTED`, doar pentru `COMPANY`, CHECK in DB), `rejection_reason`, `submitted_at`, `reviewed_at`.
+- O poza a firmei se vede public (galerie, alegerea la cerere, colectii) doar cand: e aprobata, publicata, nestearsa, firma e aprobata si planul ei activ include `PORTFOLIO_INSPIRATION` (o singura conditie, `visiblePhotoWhere`, folosita peste tot).
+- Firma (`COMPANY_PROFILE_EDIT` + cheia): trimite, modifica (inapoi la verificare), retrage. Retragerea si lista merg si fara cheie.
+- Inlocuirea pozei proiectului trimite cartonasul inapoi la verificare; stergerea proiectului sterge cartonasul (soft).
+- Adminul: filtrul „De verificat”, „Aproba” / „Respinge” cu motiv (3–300 caractere), cu audit. Pozele firmelor nu se publica manual si nu li se schimba imaginea din Admin (409 `INSPIRATION_COMPANY_PHOTO_LOCKED`).
+- E-mailul catre firma (punctul 6): evenimentul `inspiration.portfolio_used`, doar e-mail, catre proprietar si manageri, cu cheia `inspiration.portfolio_used:<cerere>:<firma>` (o data pe cerere si firma, si la editare). Contine doar titlurile pozelor si numele firmei; fara titlul, orasul sau id-ul cererii. Nu se trimite pentru cererile directe (partea 2).
+
+**Partea 2 — formularul cu brandul firmei**
+- Tabel nou `company_branded_forms` (unul pe firma): `slug` unic, `enabled` (comutatorul adminului), `primary_color` (#RRGGBB), `title_ro` / `title_en`, `welcome_ro` / `welcome_en`. Logo-ul = atasament `BRANDED_FORM_LOGO` (imagine re-encodata, verificata dupa continut, max 2 MB, unul activ).
+- Formularul e disponibil doar daca: randul exista, `enabled`, firma e aprobata si nestearsa, planul activ include `BRANDED_REQUEST_FORM`. Altfel ruta publica raspunde la fel pentru slug necunoscut, oprit sau fara plan: „nu e disponibil”.
+- Pagina `/f/<slug>`: brandul firmei si „prin Cozyhome”, apoi formularul de cerere obisnuit, cu banda „Cererea merge doar la <firma>, prin Cozyhome”. Aceleasi reguli de date ale clientului ca formularul normal; contul si termenii Cozyhome la ultimul pas.
+- Cererea: `requests.direct_company_id` (firma care o primeste in exclusivitate; se goleste la trimiterea in marketplace) si `requests.branded_form_company_id` (de unde a venit; nu se schimba). Legarea se face pe server, la crearea ciornei din pagina firmei; editarea ciornei nu o poate schimba. La publicare formularul se reverifica.
+- Celelalte firme nu vad cererea directa nicaieri (marketplace, cautare, notificari de cereri noi, alerte de zona); fara anuntul „nicio firma in zona”.
+- **Cum o preia firma — variantă (a), recomandata, IN ASTEPTAREA raspunsului PO:** doar firma tinta o vede, o preia cu „Preia”, la 0 credite; termenul de raspuns, gratia de 30 de minute (PL-2) si persoana atribuita pornesc la preluare. Daca nu o preia sau renunta, clientul vede „Trimite in marketplace”: cererea devine una normala (cu credite), cu data de publicare si expirarea noi. Firma primeste e-mail la sosirea cererii directe.
+- Admin: pe pagina firmei, „Formularul cu brandul firmei”: comutatorul, slug-ul, culoarea, textele, logo-ul, linkul. Proprietarul (`COMPANY_PROFILE_EDIT`): aceleasi, fara comutator si fara slug, doar cand formularul e pornit.
+
+**Module**
+- `packages/shared`: schemele inspiratiei (trimitere, verificare), ale formularului (slug, setari, raspunsul public), codurile de eroare noi.
+- backend: `inspiration` (vizibilitatea, verificarea, `CompanyInspirationService`), `entitlements` (`companiesWithFeature`), `uploads` / `companies` (inlocuirea si stergerea proiectului), `notifications` (e-mailul portofoliului si al cererii directe), modul nou `branded-forms`, `requests` (ciorna, publicarea, trimiterea in marketplace), `marketplace` / `claims` (excluderea si preluarea gratuita).
+- frontend: `/inspiration` (filtrul „Firma”), Admin inspiratie (verificarea), portofoliul firmei (randul „Caietul de idei”), `/f/[slug]`, formularul de cerere (banda), Admin firma, setarile firmei, cererea clientului („Trimite in marketplace”), marketplace-ul firmei (eticheta „Cerere directa”).
+
+**Tabele**
+- `inspiration_photos`: coloanele de mai sus + enum-urile `inspiration_photo_source`, `inspiration_review_status` (migratie aditiva; randurile vechi = `ADMIN`).
+- `company_branded_forms` (nou).
+- `requests`: `direct_company_id`, `branded_form_company_id` (UUID NULL, FK `companies`, index).
+
+**Presupuneri**
+- „Planul are cheia” = abonamentul activ cel mai nou al firmei, aceeasi regula ca `EntitlementsService.forCompany`.
+- Antetul `X-Frame-Options: DENY` si `frame-ancestors 'none'` acopera deja toate paginile, deci si `/f/*`; un test il fixeaza.
+- Linkul vechi dupa schimbarea slug-ului raspunde „nu e disponibil” (nu redirectioneaza).
+
+**Plan de test manual**
+- Firma Platinum: trimite o poza din portofoliu → Admin o aproba → apare in Caiet cu numele firmei; filtrul „Firma” arata doar ideile ei. Firma trece pe Silver → poza dispare; inapoi pe Platinum → revine.
+- Un client foloseste poza intr-o cerere normala → firma primeste e-mailul, fara datele clientului.
+- Admin porneste formularul unei firme Platinum, alege slug-ul → `/f/<slug>` arata brandul; clientul trimite cererea → doar acea firma o vede, o preia fara credite. Alta firma din zona nu o vede.
+- Firma iese din Platinum → `/f/<slug>` arata „Formularul nu mai e disponibil”.
+
+**Checklist de acceptare**
+- [x] o firma fara cheie nu poate trimite poze, iar pozele ei aprobate nu apar public; cu cheia apar dupa aprobare (test integrare, Postgres real)
+- [x] e-mailul portofoliului nu contine datele cererii sau ale clientului
+- [x] slug-ul: format, unicitate, nume rezervate; linkul vechi nu mai merge
+- [x] ruta publica raspunde identic pentru necunoscut / oprit / fara plan
+- [x] cererea directa nu apare la alta firma pe nicio ruta; firma tinta o preia la 0 credite
+- [x] `/f/*` are antetele anti-incadrare (test)
+- [x] toate textele noi exista in RO si EN
+
+**Decizii PO (2026-12-14, prin orchestrator):** (1) preluarea cererii directe — varianta (a), cuvantul PO: „A”: cererea e vizibila doar firmei tinta, la 0 credite, firma apasa „Preia” ca de obicei; termenul, gratia PL-2 si responsabilul pornesc de la preluare. (2) Punctul 10, cuvintele PO: „Cand firma refuza, ii oferim clientului sa isi publice cererea pe marketplace, dar nu o facem automat” — la refuz (renuntare) si la termen depasit clientul vede „Trimite la toate firmele”; cererea devine una obisnuita (cu credite) doar daca clientul o alege, niciodata automat (D-OR-36).
+
+---
+
 ## Dupa OR-3: agentul care tine la zi preturile din catalogul comun (proiect separat, D-OR-10)
 
 Stare: **LOC REZERVAT** — proiect separat, nepornit.

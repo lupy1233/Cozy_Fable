@@ -954,6 +954,12 @@ export class CompaniesService {
   async deletePortfolioItem(userId: string, itemId: string): Promise<CompanyDto> {
     const member = await this.requireManager(userId, 'COMPANY_PROFILE_EDIT');
     const removedKeys = await runTx(this.prisma, 'write', async (tx) => {
+      // PL-3: lucrarea stearsa iese si din Caietul de idei (stergere logica: cererile si colectiile vechi o pot referi;
+      // poza ei dispare odata cu lucrarea). Inainte de stergere: FK-ul ar goli portfolio_item_id.
+      await tx.inspirationPhoto.updateMany({
+        where: { portfolioItemId: itemId, companyId: member.companyId, deletedAt: null },
+        data: { deletedAt: new Date(), published: false, attachmentId: null },
+      });
       const result = await tx.companyPortfolioItem.deleteMany({
         where: { id: itemId, companyId: member.companyId },
       });

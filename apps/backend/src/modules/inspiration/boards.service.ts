@@ -23,13 +23,15 @@ export class InspirationBoardsService {
   ) {}
 
   async list(userId: string): Promise<InspirationBoardDto[]> {
+    // PL-3: aceleasi reguli ca in Caiet (pozele firmelor iesite din Platinum se ascund si din colectii)
+    const visible = await this.inspiration.visiblePhotoWhere();
     const boards = await this.prisma.inspirationBoard.findMany({
       where: { userId },
       orderBy: { updatedAt: 'desc' },
       include: {
-        _count: { select: { items: { where: { photo: { deletedAt: null, published: true, company: { deletedAt: null } } } } } },
+        _count: { select: { items: { where: { photo: visible } } } },
         items: {
-          where: { photo: { deletedAt: null, published: true, company: { deletedAt: null } } },
+          where: { photo: visible },
           orderBy: { createdAt: 'desc' },
           take: 3,
           include: { photo: { include: { company: { select: { id: true, name: true } } } } },
@@ -54,7 +56,7 @@ export class InspirationBoardsService {
   async detail(userId: string, boardId: string): Promise<InspirationBoardDetailDto> {
     const board = await this.requireOwned(userId, boardId);
     const items = await this.prisma.inspirationBoardItem.findMany({
-      where: { boardId, photo: { deletedAt: null, published: true, company: { deletedAt: null } } },
+      where: { boardId, photo: await this.inspiration.visiblePhotoWhere() },
       orderBy: { createdAt: 'desc' },
       include: { photo: { include: { company: { select: { id: true, name: true } } } } },
     });

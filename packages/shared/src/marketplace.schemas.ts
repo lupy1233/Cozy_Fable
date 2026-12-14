@@ -85,6 +85,8 @@ export interface MarketplaceItemDto {
   activeClaims: number;
   maxClaims: number;
   alreadyClaimedByMyCompany: boolean;
+  // PL-3 (D-OR-36): cererea venita din formularul cu brandul firmei — o vede doar ea, preluarea e gratuita
+  direct?: boolean;
 }
 
 // --- Cerere care nu mai poate fi preluata (a1, PO 2026-11-13) ---

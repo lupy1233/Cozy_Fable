@@ -309,6 +309,8 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
               {request.creditCost != null ? t('availableCredits', { n: request.creditCost }) : '—'}
             </dd>
           </div>
+          {/* PL-3: cererea a venit prin formularul firmei — doar ea o vede, preluarea nu costa credite */}
+          {request.direct && <p className="rounded-md bg-sage-soft px-3 py-2 text-ui text-sage">{t('directHint')}</p>}
           {wallet.data && request.creditCost != null && (
             <div className="flex items-baseline justify-between gap-3 text-ui">
               <dt className="text-muted-foreground">
@@ -322,7 +324,7 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
             </div>
           )}
         </dl>
-        <ClaimCostSource estimateMinRon={request.budgetEstimateMinRon} creditValueRon={creditValueRon} />
+        <ClaimCostSource estimateMinRon={request.budgetEstimateMinRon} creditValueRon={creditValueRon} direct={request.direct} />
         <div className="flex items-center justify-between gap-3 text-ui">
           <span className="text-muted-foreground">
             {t('slots', { active: request.activeClaims, max: request.maxClaims })}

@@ -4140,6 +4140,31 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **Toate sprinturile ramase; inlocuieste „commitul propus, nu facut fara PO” din contractul `sprint-delivery` (`docs/20`) cu commitul local automat.
 
+### D-OR-36. Avantajele Platinum: portofoliul in Caietul de idei si formularul de cerere cu brandul firmei (2026-12-14; HOTARATA de PO pe 2026-12-14, inclusiv cele doua puncte confirmate ulterior; din D-OR-30 si D-OR-8)
+
+**Decizie (PO, 2026-12-14), cu cuvintele PO:** „Firma isi selecteaza lucrari din portofoliu, nu neaparat cate una per proiect pentru ca eu in caietul de idei vreau sa le dau clientilor un fel de pinterest si intr-un proiect poti avea o bucatarie frumoasa dar si un living frumos”; „aprobare in admin”; „Intra in marketplace dar firma primeste o notificare pe mail in care zice ca clientul a folosit ca inspiratie o poza din portofoliul ei”; „Doar link fara formular in pagina dar cine completeaza acest formular personalizat, cererea ajunge doar la firma respectiva si nu o costa nimic ca sa se ocupe de ea”. Celelalte puncte (3, 4, 7, 8, 9, 11) = recomandarile acceptate („R”). Raspunsurile complete: `docs/20`, sectiunea PL-3.
+
+**Portofoliul in Caietul de idei (`PORTFOLIO_INSPIRATION`):**
+- Firma alege poze din portofoliu; fiecare poza devine un cartonas separat, cu camera ei si etichete. Cartonasul apare doar dupa aprobarea unui admin; orice modificare il trimite din nou la verificare.
+- Cartonasele firmelor stau in grila obisnuita, cu numele firmei, link spre firma si filtrul „Firmă”; cele de pe prima pagina raman primele.
+- Firma iesita din plan: pozele ei trimise se ascund (nu se sterg) si revin cand planul revine; cererile publicate le pastreaza. Pozele puse din Admin raman independente de plan.
+- Cand un client foloseste o poza a firmei intr-o cerere obisnuita, firma primeste un e-mail (fara datele clientului si fara textele cererii; respecta preferintele de e-mail si dezabonarea), o data pe (cerere, firma).
+
+**Formularul cu brandul firmei (`BRANDED_REQUEST_FORM`):**
+- Doar link: `cozyhome.ro/f/<slug>`. Fara iframe si fara script de incadrat; raman `X-Frame-Options: DENY` si `frame-ancestors 'none'`.
+- Adminul porneste / opreste formularul pe firma si alege slug-ul (litere mici, cifre, cratima, 3–40, unic, fara numele rezervate). Schimbarea slug-ului opreste linkul vechi.
+- Formularul merge doar cat: e pornit + firma e aprobata + planul firmei are functia. Altfel linkul arata „Formularul nu mai e disponibil” cu link spre cozyhome.ro, acelasi mesaj pentru orice motiv.
+- Proprietarul (dreptul `COMPANY_PROFILE_EDIT`) editeaza logo-ul, culoarea, titlul si textul de bun venit RO/EN dupa pornire; adminul le poate edita oricand.
+- Clientul vede mereu „prin Cozyhome”, isi face cont Cozyhome la ultimul pas si accepta termenii Cozyhome; datele lui urmeaza aceleasi reguli ca la formularul obisnuit (inclusiv mascarea din perioada de gratie, D-OR-34).
+- Cererea trimisa prin formular merge DOAR la acea firma (`requests.direct_company_id`): nu apare in marketplace la alte firme (nici in lista, nici in detaliu, nici la preluare: 404 ca o cerere inexistenta), nu intra in anuntul „cereri noi in zona”. Firma tinta o vede imediat, si in afara razei, si o preia cu 0 credite. Firma tinta primeste un e-mail fara datele cererii.
+- Cererile deja trimise raman la firma si daca ea iese din Platinum.
+
+**Confirmate de PO pe 2026-12-14 (prin orchestrator):**
+1. **Cum preia firma cererea directa — (a)**, cuvantul PO: „A”. Implementat (a): firma o preia normal, la 0 credite; termenul de raspuns, cele 30 de minute de retragere gratuita (D-OR-34) si responsabilul pornesc de la preluare. Deci la o preluare gratuita se aplica regulile obisnuite: termenul depasit si retragerea dupa cele 30 de minute aduc penalizarile obisnuite. Varianta (b) (preluare automata la publicare, fara penalizari) NU s-a ales.
+2. **Punctul 10 — „Trimite în marketplace”**, cuvintele PO: „Cand firma refuza, ii oferim clientului sa isi publice cererea pe marketplace, dar nu o facem automat”. La refuz (firma renunta) si la termen depasit, clientul primeste doar OFERTA; trimiterea la toate firmele se face numai cand clientul o alege, niciodata automat. Implementat: daca firma nu a preluat cererea (sau a renuntat / cererea a expirat), clientul o poate trimite la toate firmele din zona; atunci devine o cerere obisnuita (cu credite). Pe ciorna, clientul o poate trimite la toate firmele inainte de publicare.
+
+**Impact:** `docs/04` (coloanele noi din `inspiration_photos`, tabelul `company_branded_forms`, coloanele `requests.direct_company_id` / `branded_form_company_id`), `docs/ERROR_CODES.md`, sprintul PL-3 (`docs/20`), termenii pentru firme (PO + avocat: cererea directa gratuita, pozele publice cu numele firmei).
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.

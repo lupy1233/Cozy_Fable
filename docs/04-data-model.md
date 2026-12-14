@@ -342,3 +342,17 @@ Migrarea `20261214180000_or8b_estimate_sizing` (expand, fara backfill; rollback 
 Pragurile se livreaza cu valori implicite derivate din cererile demo; PO le ajusteaza pe productie din raportul Admin → Marime proiect, apoi porneste comutatorul. Oprit (`SCORE`) = exact costul, marimea si zilele de azi.
 
 `request_size_estimates` (OR-8a): din 8b randul se scrie dupa fiecare publicare / editare, de coada `request-size-estimate` (BullMQ, 6 incercari), in afara tranzactiei; versiunea maparii devine `or8b-1` (randul de sus la L / U include coltul), deci volumele din 8a se recalculeaza la prima citire.
+
+## Actualizari 2026-12-14 (Ofertare Rapida v3, Sprint PL-3 — avantajele Platinum, D-OR-36)
+
+Migrarile `20261214200000_pl3_portfolio_inspiration` si `20261214210000_pl3_branded_request_form` (expand, fara backfill; rollback in comentariile fiecarei migratii).
+
+**Enum-uri noi:** `inspiration_photo_source` (ADMIN, COMPANY); `inspiration_review_status` (PENDING, APPROVED, REJECTED).
+
+| Tabel | Coloane noi | Note |
+|---|---|---|
+| inspiration_photos | source `inspiration_photo_source` NOT NULL DEFAULT 'ADMIN'; portfolio_item_id TEXT NULL UNIQUE (FK → company_portfolio_items ON DELETE SET NULL); review_status `inspiration_review_status` NULL; rejection_reason VARCHAR(300) NULL; submitted_at / reviewed_at TIMESTAMPTZ NULL | Pozele trimise de firme din portofoliu (`source = COMPANY`) asteapta aprobarea adminului; CHECK: `COMPANY` ⇔ `review_status` completat. O poza de portofoliu = cel mult un cartonas. Vizibile public doar APPROVED + nesterse + firma cu `PORTFOLIO_INSPIRATION` in planul activ (altfel ascunse, nu sterse). Pozele din Admin (`ADMIN`) nu depind de plan. Index `(source, review_status)`. |
+| company_branded_forms (NOU) | company_id TEXT PK (FK → companies ON DELETE CASCADE); slug VARCHAR(40) UNIQUE; enabled BOOLEAN NOT NULL DEFAULT false; primary_color VARCHAR(7) NULL; title_ro / title_en VARCHAR(80) NULL; welcome_ro / welcome_en VARCHAR(600) NULL; updated_by_user_id TEXT NULL; created_at / updated_at TIMESTAMPTZ | Formularul de cerere cu brandul firmei (`/f/<slug>`). CHECK-uri: slug `^[a-z0-9]+(-[a-z0-9]+)*$`, lungime 3–40 (numele rezervate se refuza in API); culoare `^#[0-9a-f]{6}$`. Disponibil doar cu `enabled` + firma APPROVED nestearsa + `BRANDED_REQUEST_FORM` in planul activ. Logo-ul = atasament `entity_type = 'BRANDED_FORM_LOGO'`, `entity_id = company_id` (presign, scanare, 2 MB, ca logo-ul din Ofertare). |
+| requests | direct_company_id TEXT NULL (FK → companies ON DELETE SET NULL, index); branded_form_company_id TEXT NULL (FK → companies ON DELETE SET NULL, index) | `direct_company_id` = cererea merge DOAR la aceasta firma (marketplace, preluare, anuntul „cereri noi” o exclud pentru celelalte firme; preluarea costa 0 credite). `branded_form_company_id` = formularul din care a pornit (ramane si dupa „Trimite in marketplace”, care goleste doar `direct_company_id`). CHECK: `direct_company_id IS NULL OR branded_form_company_id IS NULL OR direct_company_id = branded_form_company_id` (cheile se golesc pe rand la stergerea firmei). |
+
+**Evenimente noi (outbox, doar e-mail):** `inspiration.portfolio_used` (firma ale carei poze au fost folosite intr-o cerere obisnuita; payload doar `companyId` + titlurile pozelor), `request.direct_received` (firma tinta a unei cereri directe; payload doar `companyId`). Cheile: `inspiration.portfolio_used:<cerere>:<firma>`, `request.direct_received:<cerere>`.

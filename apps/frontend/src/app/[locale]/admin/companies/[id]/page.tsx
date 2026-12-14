@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { CompanyStatusBadge, RiskFlagPills } from '../../_components/company-status';
 import { Pill, type PillTone } from '../../_components/core-list-parts';
 import { UNSUSPEND_REASON_MIN, useUnsuspendCompanyWithReason } from './use-unsuspend-company';
+import { AdminBrandedFormPanel } from '@/components/branded-form/admin-branded-form-panel';
 
 const REJECT_REASON_MIN = 3;
 
@@ -194,6 +195,9 @@ export default function AdminCompanyDetailPage() {
               ))}
             </ul>
           </EvidenceSection>
+
+          {/* PL-3: formularul de cerere cu brandul firmei */}
+          <AdminBrandedFormPanel companyId={c.id} />
 
           <PortfolioSection
             title={t('portfolio')}

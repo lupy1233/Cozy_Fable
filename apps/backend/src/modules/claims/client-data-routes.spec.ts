@@ -20,6 +20,8 @@ import { QuotingImportController } from '../quoting/quoting-import.controller';
 import { QuotingWorkspaceController } from '../quoting/quoting-workspace.controller';
 import { QuotingController } from '../quoting/quoting.controller';
 import { QuotingSendController } from '../quoting/send/quoting-send.controller';
+import { CompanyInspirationController } from '../inspiration/inspiration.controller';
+import { CompanyBrandedFormController } from '../branded-forms/branded-forms.controller';
 
 // PL-2 (D-OR-34): fiecare ruta a firmei e clasificata dupa ce poate intoarce din datele
 // clientului. O ruta noua (sau un controller nou cu rolul COMPANY_USER) pica testul pana cand
@@ -92,13 +94,16 @@ const ROUTES: Record<string, Record<string, ClientDataClass>> = {
     ].map((n) => [n, 'NO_CLIENT_DATA' as ClientDataClass]),
   ),
   QuotingSendController: { sendOptions: 'GRACE_GATED', send: 'GRACE_GATED' },
+  // PL-3: pozele din portofoliul firmei si formularul cu brandul ei — date scrise de firma
+  CompanyInspirationController: { list: 'NO_CLIENT_DATA', submit: 'NO_CLIENT_DATA', update: 'NO_CLIENT_DATA', withdraw: 'NO_CLIENT_DATA' },
+  CompanyBrandedFormController: { get: 'NO_CLIENT_DATA', update: 'NO_CLIENT_DATA', presignLogo: 'NO_CLIENT_DATA', confirmLogo: 'NO_CLIENT_DATA', removeLogo: 'NO_CLIENT_DATA' },
 };
 
 const CONTROLLERS: { prototype: object; name: string }[] = [
   BillingController, PaymentsController, CompanyChatController, ClaimsController, ClaimLifecycleController,
   CompaniesController, CompanyDeliveryController, CompanyProjectCaseController, MarketplaceController, PenaltiesController,
   QuotesController, QuotingAiController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController,
-  QuotingWorkspaceController, QuotingController, QuotingSendController,
+  QuotingWorkspaceController, QuotingController, QuotingSendController, CompanyInspirationController, CompanyBrandedFormController,
 ];
 
 const rolesOf = (target: object): UserRole[] => (Reflect.getMetadata(ROLES_KEY, target) as UserRole[] | undefined) ?? [];

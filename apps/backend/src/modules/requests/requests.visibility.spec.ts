@@ -129,6 +129,8 @@ describe('RequestsService.getVisibilityForClient (E-client-9)', () => {
     await expect(service.getVisibilityForClient('client-1', 'r1')).resolves.toEqual({
       requestId: 'r1', projectVisibleInMarketplace: true, contactHolders: [], marketplaceClosedReason: null,
       coverage: 'COVERED', pastContactAccess: [],
+      // PL-3: cererea obisnuita nu e directa
+      directCompanyName: null,
     });
   });
 

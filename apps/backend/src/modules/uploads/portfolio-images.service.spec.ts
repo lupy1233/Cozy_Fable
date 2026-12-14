@@ -26,6 +26,8 @@ function setup(initial: Row[] = []) {
   let rows: Row[] = initial.map((r) => ({ ...r }));
   const db: any = {
     $queryRaw: jest.fn().mockResolvedValue([]),
+    // PL-3: poza noua pe o lucrare trimisa in Caiet o readuce la verificare
+    inspirationPhoto: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     attachment: {
       count: jest.fn(async ({ where }) => rows.filter((r) => matches(r, where)).length),
       create: jest.fn(async ({ data }) => { rows.push({ createdAt: new Date(), ...data }); return data; }),

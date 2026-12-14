@@ -73,6 +73,10 @@ export type DomainEvent =
   | 'request.company_withdrew'
   // g1 (etapa 9): cererea a fost publicata — doar clientul (e-mail, fara clopotel)
   | 'request.published'
+  // PL-3 (D-OR-36): un client a ales ca inspiratie o lucrare din portofoliul firmei — proprietarul si managerii (doar e-mail)
+  | 'inspiration.portfolio_used'
+  // PL-3: cerere noua prin formularul cu brandul firmei (doar la ea)
+  | 'request.direct_received'
   // g1 (etapa 9): cerere noua in zona firmei — membrii firmelor care o vad (clopotel cand
   // le devine vizibila; e-mailul e rezumatul zilnic, nu acest eveniment)
   | 'request.new_in_area'

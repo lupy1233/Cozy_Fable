@@ -1,4 +1,85 @@
 {
+  "BrandedForm": {
+    "metaTitle": "Quote request",
+    "loading": "Loading the form",
+    "unavailable": {
+      "title": "This form is no longer available",
+      "body": "The link you opened no longer leads to an active form. You can send a request to all companies on Cozyhome.",
+      "home": "Go to cozyhome.ro"
+    },
+    "defaultTitle": "Ask {company} for a quote",
+    "logoAlt": "{company} logo",
+    "via": "via Cozyhome",
+    "points": {
+      "onlyFirm": "Your request goes only to {company}, not to every company.",
+      "free": "It is free for you, like any request on Cozyhome.",
+      "account": "At the end you create a Cozyhome account and accept the Cozyhome terms."
+    },
+    "start": "Start your request",
+    "legal": "The request is sent through Cozyhome. Your data is handled under the Cozyhome <terms>Terms</terms> and <privacy>Privacy Policy</privacy>, as for any request.",
+    "apiErrors": {
+      "GENERIC": "We could not start the request. Please try again.",
+      "BRANDED_FORM_UNAVAILABLE": "This form is no longer available.",
+      "RATE_LIMITED": "Too many attempts. Wait a minute and try again."
+    },
+    "editor": {
+      "statusLive": "Live",
+      "statusOff": "Off",
+      "statusNoPlan": "Off: not in the plan",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "open": "Open",
+      "enabled": "Form turned on",
+      "planMissing": "The company's plan does not include the form now: the link shows “This form is no longer available”.",
+      "slug": "Link (cozyhome.ro/f/…)",
+      "slugHint": "Lowercase letters, digits and hyphens, 3 to 40 characters.",
+      "slugFormat": "Use lowercase letters, digits and hyphens (3–40 characters).",
+      "slugReserved": "This name is reserved. Choose another one.",
+      "slugChangeWarning": "After saving, the old link stops working.",
+      "color": "Company colour",
+      "colorHint": "Used on the top band and the button. Format #rrggbb.",
+      "colorPicker": "Pick a colour",
+      "colorFormat": "The colour has the form #rrggbb.",
+      "titleRo": "Title (Romanian)",
+      "titleEn": "Title (English)",
+      "welcomeRo": "Welcome text (Romanian)",
+      "welcomeEn": "Welcome text (English)",
+      "welcomeHint": "At most {max} characters.",
+      "create": "Create the form",
+      "save": "Save",
+      "logo": "Logo",
+      "logoPreview": "Form logo",
+      "logoNone": "No logo",
+      "logoPending": "The logo is being checked…",
+      "logoBlocked": "The logo was rejected by the check. Upload another one.",
+      "logoUpload": "Upload logo",
+      "logoRemove": "Remove logo",
+      "logoHint": "PNG, JPG or WebP, at most 2 MB.",
+      "apiErrors": {
+        "GENERIC": "We could not save. Please try again.",
+        "BRANDED_FORM_SLUG_TAKEN": "Another company already uses this link.",
+        "BRANDED_FORM_SLUG_RESERVED": "This name is reserved. Choose another one.",
+        "BRANDED_FORM_UNAVAILABLE": "The form is not turned on. The Cozyhome team turns it on.",
+        "VALIDATION_ERROR": "Check the values you entered.",
+        "PLAN_FEATURE_REQUIRED": "Your company's plan does not include the form.",
+        "FILE_TOO_LARGE": "The file is too large.",
+        "FILE_TYPE_NOT_ALLOWED": "This file type is not accepted.",
+        "NOT_FOUND": "Company not found."
+      }
+    },
+    "admin": {
+      "title": "Company branded form",
+      "hint": "The personal link cozyhome.ro/f/… Requests sent through it go only to this company, with no credits. It works only while the company's plan includes the form.",
+      "loadError": "We could not load the form settings."
+    },
+    "company": {
+      "title": "Your branded form",
+      "description": "A cozyhome.ro/f/… link you give to your clients. Requests sent through it come only to you and cost no credits.",
+      "locked": "The branded form is included only in the plan that has this feature.",
+      "notEnabled": "The Cozyhome team turns the form on when you ask. After that, you set your logo, colour and texts here.",
+      "readOnly": "Only people who can edit the company profile change the form."
+    }
+  },
   "Accessibility": {
     "close": "Close"
   },
@@ -418,6 +499,9 @@
     }
   },
   "Inspiration": {
+    "allFromCompany": "All ideas from this company",
+    "companyFilterUnknown": "One company",
+    "companyFilter": "Company: {name}",
     "imageUnavailable": "Photo unavailable",
     "title": "The Idea Book",
     "subtitle": "Real furniture, made by our partner companies. Save ideas into your collections and filter by type, colour, material or opening system.",
@@ -801,6 +885,34 @@
     "resetDoneCta": "Log in"
   },
   "Company": {
+    "navBrandedForm": "Your form",
+    "inspiration": {
+      "introEnabled": "Choose the portfolio works clients should see. Once an administrator checks them, they appear in the Idea Book with your company name.",
+      "introLocked": "Portfolio works can appear in the Idea Book, with your company name, only on the plan that includes this feature.",
+      "openIdeaBook": "Open the Idea Book",
+      "statusPending": "Under review",
+      "statusRejected": "Rejected",
+      "statusVisible": "In the Idea Book",
+      "statusHidden": "Hidden",
+      "inIdeaBook": "Idea Book:",
+      "rejectedReason": "Reason for rejection: {reason}",
+      "hiddenByPlan": "Approved but hidden: your company's plan no longer includes this feature. It comes back when the plan includes it again.",
+      "needsImage": "Add a photo to this work first.",
+      "editAction": "Edit card",
+      "submitAction": "Send to the Idea Book",
+      "withdrawAction": "Withdraw",
+      "editTitle": "Edit the Idea Book card",
+      "submitTitle": "Send this work to the Idea Book",
+      "dialogHint": "Each photo becomes its own card, with its room type. Clients can save it and use it as inspiration in their requests.",
+      "cardTitle": "Card title",
+      "roomType": "Room",
+      "roomTypePlaceholder": "Choose the room",
+      "titleError": "The title has between 3 and 150 characters.",
+      "roomTypeError": "Choose the room.",
+      "reviewNote": "The card appears after an administrator approves it. Any change sends it back for review.",
+      "saveEdit": "Save and resubmit",
+      "submitConfirm": "Send for review"
+    },
     "onboardingTitle": "Register your company",
     "onboardingSubtitle": "Fill in your company profile. Once an admin verifies it, client requests in your area become visible.",
     "name": "Company name",
@@ -883,6 +995,10 @@
       "radiusTooSmall": "The minimum radius is {min} km."
     },
     "apiErrors": {
+      "CONCURRENT_MODIFICATION": "Someone else changed this meanwhile. Reload the page and try again.",
+      "PLAN_FEATURE_REQUIRED": "Your company's plan does not include this feature.",
+      "INSPIRATION_ALREADY_SUBMITTED": "This work has already been sent to the Idea Book.",
+      "INSPIRATION_PORTFOLIO_IMAGE_MISSING": "This work has no checked photo yet. Add one and try again.",
       "CUI_ALREADY_REGISTERED": "A company with this tax ID is already registered.",
       "COMPANY_REAPPLY_BLOCKED": "After a rejection, you can apply again after 3 months.",
       "MEMBER_ALREADY_EXISTS": "This user is already part of a company.",
@@ -983,6 +1099,26 @@
     "quotingCostsMovedLink": "Open the rules"
   },
   "AdminInspiration": {
+    "review": {
+      "status": {
+        "PENDING": "To review",
+        "APPROVED": "Approved",
+        "REJECTED": "Rejected"
+      },
+      "fromCompany": "Sent by a company from its portfolio",
+      "planMissing": "The company's plan does not include the feature now: the photo is not shown publicly.",
+      "reason": "Reason: {reason}",
+      "approve": "Approve",
+      "reject": "Reject",
+      "rejectTitle": "Reject the photo",
+      "rejectHint": "The company sees the reason and can resubmit the card after changing it.",
+      "rejectReasonLabel": "Reason for rejection",
+      "rejectConfirm": "Reject",
+      "approved": "The photo appears in the Idea Book.",
+      "rejected": "The photo was rejected.",
+      "changed": "The company changed the photo meanwhile. The list was reloaded: check the new version again.",
+      "locked": "A photo sent by a company can only be approved or rejected."
+    },
     "title": "The Idea Book",
     "addTitle": "Add a piece",
     "fields": {
@@ -1014,6 +1150,7 @@
     "showAll": "Show all",
     "filterLabel": "Filter the work",
     "filter": {
+      "toReview": "To review",
       "all": "All",
       "published": "Published",
       "featured": "On the home page",
@@ -1157,6 +1294,21 @@
     "unsuspendPointsCancelled": "{points, plural, =0 {The company had no active penalty points.} one {# penalty point was cancelled.} other {# penalty points were cancelled.}}"
   },
   "Requests": {
+    "direct": {
+      "title": "Sent only to {company}",
+      "body": "You sent this request through {company}'s form. Only this company sees it.",
+      "releaseHint": "If the company has not taken it or has withdrawn, you can send it to all companies in the area.",
+      "release": "Send to all companies",
+      "cancel": "Cancel",
+      "releasing": "Sending…",
+      "confirmTitle": "Send the request to all companies in the area?",
+      "confirmBody": "The request no longer goes only to {company}: all companies in the area can see and take it, like any request.",
+      "listTag": "Only to {company}",
+      "apiErrors": {
+        "GENERIC": "We could not send the request to all companies. Please try again.",
+        "REQUEST_DIRECT_RELEASE_NOT_ALLOWED": "Not possible right now: the company is working on it or the request is no longer open."
+      }
+    },
     "loading": "Loading…",
     "newTitle": "New request",
     "sectionGeneral": "General details",
@@ -1343,6 +1495,7 @@
       "REQUEST_PUBLISH_CLIENT_ONLY": "Requests are published from a client account. Sign out of the company or admin account and sign in with a client account."
     },
     "visibility": {
+      "directOnly": "Only {company} sees the project. Other companies do not see the request.",
       "title": "Who can see this request",
       "projectLabel": "The project",
       "projectVisible": "Verified companies in your area can see the description, rooms, files, 3D scene, city, county and an approximate distance.",
@@ -1510,6 +1663,8 @@
     "repostWithChanges": "Repost with changes"
   },
   "Marketplace": {
+    "directHint": "The client sent this request through your form. Only you see it, and taking it costs no credits.",
+    "directFree": "Direct request — free",
     "title": "Available requests",
     "subtitle": "Requests eligible for your company. The exact address and the client’s details appear after you claim a request.",
     "availableCredits": "{n} credits",
@@ -3087,6 +3242,13 @@
         "JOB_RETRIED": "Retried a job",
         "INSPIRATION_PHOTO_CREATED": "Added a photo to the Idea Book",
         "INSPIRATION_PHOTO_UPDATED": "Changed a photo in the Idea Book",
+        "INSPIRATION_PHOTO_APPROVED": "Approved a company photo for the Idea Book",
+        "INSPIRATION_PHOTO_REJECTED": "Rejected a company photo for the Idea Book",
+        "BRANDED_FORM_UPDATED": "Changed the company branded form",
+        "BRANDED_FORM_LOGO_UPDATED": "Changed the company form logo",
+        "BRANDED_FORM_LOGO_REMOVED": "Removed the company form logo",
+        "BRANDED_FORM_ADMIN_UPDATED": "Changed a company branded form from Admin",
+        "REQUEST_SENT_TO_MARKETPLACE": "Sent a direct request to the marketplace",
         "INSPIRATION_PHOTO_IMAGE_SET": "Replaced the image of a photo",
         "INSPIRATION_PHOTO_UPLOAD_COMPLETED": "Uploaded an image",
         "INSPIRATION_PHOTO_DELETED": "Deleted a photo from the Idea Book"
@@ -4281,6 +4443,14 @@
     }
   },
   "Configurator": {
+    "direct": {
+      "label": "Who receives the request",
+      "onlyTo": "This request goes only to <b>{company}</b>, via Cozyhome — other companies do not see it.",
+      "releaseLater": "If the company does not answer in time or withdraws, you can then send it to all companies in the area.",
+      "releaseFromRequest": "You change the recipient from the request page.",
+      "toMarketplace": "Send it to all companies",
+      "toMarketplaceFailed": "We could not change the recipient. Please try again."
+    },
     "phone": {
       "countryCode": "Phone country code",
       "nationalNumber": "Phone number without country code"
@@ -4881,6 +5051,7 @@
       "quantityMax": "{max, plural, one {At most # unit.} other {At most # units.}}"
     },
     "apiErrors": {
+      "BRANDED_FORM_UNAVAILABLE": "The company's form is no longer available. Send the request to all companies from the band at the top.",
       "CONFIGURATOR_ANSWERS_INVALID": "Some answers couldn't be validated. Check the highlighted steps.",
       "CONFIGURATOR_FLOW_VERSION_UNSUPPORTED": "The questionnaire has been updated in the meantime. Redo the answers for the marked rooms.",
       "CONFIGURATOR_STATE_TOO_LARGE": "The request has grown too large to save. Trim some content and try again.",

@@ -50,6 +50,7 @@ import { RequestVisibilitySection } from '../../_components/request-visibility-c
 // Limitele de editare (docs/03 §4.3) + regula comuna cu garda paginii de editare
 import { MAX_POST_CLAIM_EDITS, MAX_PRE_CLAIM_EDITS, requestEditability } from './request-editability';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
+import { DirectRequestCard } from './direct-request-card';
 import { requestStartMode } from '@/components/configurator/review-facts-card';
 
 // Starile in care cererea are (sau a avut) firme, oferte si conversatii de deschis.
@@ -345,6 +346,8 @@ export default function RequestDetailPage() {
 
         <aside className="flex min-w-0 flex-col gap-5">
           {/* E-client-9: cine vede proiectul si cine detine datele de contact */}
+          {/* PL-3: trimisa prin formularul unei firme — doar acea firma o vede */}
+          {r.status !== 'DRAFT' && r.directCompany && <DirectRequestCard id={id} status={r.status} target={r.directCompany} />}
           {r.status !== 'DRAFT' && <RequestVisibilitySection requestId={id} />}
 
           {r.status !== 'DRAFT' && (

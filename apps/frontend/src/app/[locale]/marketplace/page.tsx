@@ -259,6 +259,8 @@ export default function MarketplacePage() {
                   <ContactSafeText text={r.description} />
                 </p>
                 <div className="flex flex-wrap gap-x-2 gap-y-1.5">
+                  {/* PL-3: trimisa prin formularul firmei — doar ea o vede, fara credite */}
+                  {r.direct && <RequestTag tone="sage" title={t('directHint')}>{t('directFree')}</RequestTag>}
                   <RequestTag>
                     {displayAddress({ city: r.city, county: r.county })}
                   </RequestTag>

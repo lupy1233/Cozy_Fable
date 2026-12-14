@@ -61,6 +61,8 @@ interface LockedRequest {
   credit_cost: number | null;
   // OR-8b (D-OR-20): zilele inghetate la publicare cand marimea vine din estimare; null = SLA_DAYS[marime], ca azi
   sla_working_days: number | null;
+  // PL-3 (D-OR-36): cererea din formularul cu brandul unei firme — o preia doar ea, fara credite
+  direct_company_id: string | null;
 }
 
 
@@ -163,12 +165,15 @@ export class ClaimsService {
         // id e TEXT (String @id), nu uuid → fara cast ::uuid (altfel text = uuid fail).
         const locked = await tx.$queryRaw<LockedRequest[]>`
           SELECT id, status, deleted_at, published_at, lat, lng, project_size,
-                 size_score AS project_score, credit_cost, sla_working_days
+                 size_score AS project_score, credit_cost, sla_working_days, direct_company_id
           FROM requests WHERE id = ${dto.requestId} FOR UPDATE`;
         const req = locked[0];
-        if (!req) {
+        // PL-3: cererea directa a altei firme nu exista pentru cine o cauta (acelasi 404 ca in marketplace)
+        const directCompanyId = req?.direct_company_id ?? null;
+        if (!req || (directCompanyId !== null && directCompanyId !== ctx.companyId)) {
           throw new NotFoundException({ code: ERROR_CODES.NOT_FOUND, message: 'Request not found' });
         }
+        const isDirect = directCompanyId === ctx.companyId;
         // 2. Status claimabil + cerere nestearsa (soft delete 3.12 / 4.15)
         if (req.deleted_at !== null || !claimable.includes(req.status)) {
           throw new HttpException(
@@ -190,7 +195,8 @@ export class ClaimsService {
           );
         }
         // 2b. Gating per plan (4.10): published_at + delay(plan) <= now, altfel GATING_NOT_OPEN.
-        if (req.published_at.getTime() + gatingMinutes * 60_000 > Date.now()) {
+        // PL-3: cererea directa e a firmei din clipa publicarii (fara intarzierea planului)
+        if (!isDirect && req.published_at.getTime() + gatingMinutes * 60_000 > Date.now()) {
           throw new ForbiddenException({
             code: ERROR_CODES.GATING_NOT_OPEN,
             message: 'Request not yet visible for your subscription plan',
@@ -232,7 +238,8 @@ export class ClaimsService {
         }
         // 4c. Arie de acoperire (4.8) — cel putin o locatie cu Haversine <= coverage_radius_km,
         //     masurat din punctul cererii aproximat pe grila (E-client-9, oglinda marketplace)
-        await this.assertCoverage(tx, ctx.companyId, req.lat, req.lng);
+        //     PL-3: cererea directa vine din formularul firmei, oriunde ar fi clientul
+        if (!isDirect) await this.assertCoverage(tx, ctx.companyId, req.lat, req.lng);
         // 4d. Regula 1-claim-activ-fara-oferta / cap manager (4.9)
         await this.assertAssignmentRules(tx, ctx, actingUserId, assignToUserId);
 
@@ -243,6 +250,7 @@ export class ClaimsService {
           new Date(),
           req.sla_working_days ?? SLA_DAYS[req.project_size],
         );
+        const claimCost = isDirect ? 0 : req.credit_cost;
         const slot = await tx.claimSlot.create({
           data: {
             requestId: req.id,
@@ -252,7 +260,8 @@ export class ClaimsService {
             status: 'ACTIVE',
             projectSizeSnapshot: req.project_size,
             projectScoreSnapshot: req.project_score,
-            claimCostCreditsSnapshot: req.credit_cost,
+            // PL-3 (D-OR-36): cererea directa nu costa credite (fara rezervare; decontarea nu are ce misca)
+            claimCostCreditsSnapshot: claimCost,
             slaDeadlineAt,
             assignDeadlineAt: assignToUserId
               ? null
@@ -260,13 +269,15 @@ export class ClaimsService {
           },
         });
         const thread = await tx.chatThread.create({ data: { claimSlotId: slot.id } });
-        await this.credits.reserve(
-          ctx.companyId,
-          req.credit_cost,
-          'CLAIM_RESERVE',
-          slot.id,
-          tx,
-        );
+        if (claimCost > 0) {
+          await this.credits.reserve(
+            ctx.companyId,
+            claimCost,
+            'CLAIM_RESERVE',
+            slot.id,
+            tx,
+          );
+        }
         await recomputeRequestStatusAfterClaimChange(tx, req.id, undefined, maxClaims);
         const display = await tx.request.findUnique({ where: { id: req.id }, select: { clientUserId: true } });
         const members = await tx.companyMember.findMany({ where: { companyId: ctx.companyId }, select: { userId: true } });

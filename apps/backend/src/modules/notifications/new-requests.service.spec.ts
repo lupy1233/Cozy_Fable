@@ -186,6 +186,8 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
     // 60 min (plan maxim) + 20 min recuperare + 30 s
     expect(now.getTime() - gte.getTime()).toBe((60 + 20) * 60_000 + 30_000);
     expect(ctx.prisma.request.findMany.mock.calls[0][0].where.status).toEqual({ in: expect.arrayContaining(['IN_MARKETPLACE']) });
+    // PL-3: cererile directe nu intra in anuntul de zona (firma tinta are e-mailul ei)
+    expect(ctx.prisma.request.findMany.mock.calls[0][0].where.directCompanyId).toBeNull();
   });
 
   it('firma fara membri activi → nimic scris', async () => {

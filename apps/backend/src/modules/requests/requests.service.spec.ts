@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { CURRENT_FLOW_VERSION, ERROR_CODES } from '@marketplace/shared';
 import { RequestsService } from './requests.service';
 
@@ -30,7 +30,7 @@ function setup() {
     requestContactDetection: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     // f6: publicarea reverifica ciorna sub lock (FOR UPDATE) in tranzactie; revizie A m2: editarea
     // reverifica starea + contoarele sub lock → implicit, randul blocat = cererea citita de findUnique
-    $queryRaw: jest.fn(async () => {
+    $queryRaw: jest.fn(async (): Promise<Record<string, unknown>[]> => {
       const r = (await prisma.request.findUnique()) as Record<string, unknown> | null;
       return r
         ? [{
@@ -38,6 +38,7 @@ function setup() {
             deleted_at: r.deletedAt ?? null,
             pre_claim_edits_used: r.preClaimEditsUsed ?? 0,
             post_claim_edits_used: r.postClaimEditsUsed ?? 0,
+            direct_company_id: r.directCompanyId ?? null,
           }]
         : [];
     }),
@@ -783,6 +784,8 @@ describe('RequestsService contact screening in free text', () => {
       EXP_ID,
       [{ photoId: PHOTO, note: 'nota', roomLocalId: 'k1' }],
       roomIds,
+      // PL-3: cererea obisnuita (nu directa) anunta firmele din pozele de portofoliu
+      true,
     );
   });
 
@@ -1143,5 +1146,50 @@ describe('RequestsService publish / edit — estimarea in locul scorului (OR-8b)
     const { service, sizeQueue } = prepare({ projectSize: 'MEDIUM', creditCost: 18, sizingSource: 'SCORE', slaWorkingDays: null });
     sizeQueue.add.mockRejectedValue(new Error('redis down'));
     await expect(service.publish('tok', content, 'A')).resolves.toEqual({ id: EXP_ID });
+  });
+});
+
+// PL-3 (D-OR-36): cererea din formularul cu brandul firmei
+describe('RequestsService publish — cererea directa (PL-3)', () => {
+  function prepare(available: boolean) {
+    const ctx = setup();
+    (ctx.prisma.request.findUnique as AnyMock).mockResolvedValue(baseRequest({ status: 'DRAFT', clientUserId: 'A', directCompanyId: 'c-direct' }));
+    // nicio firma in zona: la o cerere de marketplace ar pleca anuntul catre admini
+    ctx.prisma.$queryRaw.mockResolvedValue([{ covered: false }]);
+    const s = ctx.service as unknown as Record<string, unknown>;
+    for (const m of ['withAccountEmail', 'assertRoomAttachments', 'writeContactPreferences', 'writeInspirationPhotos', 'writeStudioScenes', 'writeVersion']) {
+      jest.spyOn(s as never, m as never).mockResolvedValue([] as never);
+    }
+    jest.spyOn(s as never, 'assertContactFormats' as never).mockReturnValue(undefined as never);
+    jest.spyOn(s as never, 'scalarData' as never).mockReturnValue({} as never);
+    jest.spyOn(s as never, 'resolveTitle' as never).mockReturnValue('Bucatarie Cluj' as never);
+    jest.spyOn(s as never, 'writeRooms' as never).mockResolvedValue(new Map() as never);
+    const brandedForms = { isAvailableForCompany: jest.fn().mockResolvedValue(available) };
+    s.brandedForms = brandedForms;
+    (ctx.tx as Record<string, unknown>).companyMember = { findMany: jest.fn().mockResolvedValue([{ userId: 'owner-1' }, { userId: 'manager-1' }]) };
+    return { ...ctx, brandedForms, s };
+  }
+  const content = { rooms: [], hasOwnProject: false, studioScenes: [], addressText: 'Str. X 1', city: 'Cluj-Napoca', county: 'Cluj' } as never;
+  const events = (outbox: { record: AnyMock }, type: string) => outbox.record.mock.calls.filter((c: unknown[]) => c[2] === type);
+
+  it('formularul firmei nu mai e disponibil → 409 BRANDED_FORM_UNAVAILABLE, nimic publicat', async () => {
+    const { service, tx, brandedForms } = prepare(false);
+    await expectCode(service.publish('tok', content, 'A'), ConflictException, 'BRANDED_FORM_UNAVAILABLE');
+    expect(brandedForms.isAvailableForCompany).toHaveBeenCalledWith('c-direct', tx);
+    expect(tx.request.update).not.toHaveBeenCalled();
+  });
+
+  it('disponibil → publicata, e-mail doar catre proprietar si manageri, fara datele cererii; fara anuntul de acoperire', async () => {
+    const { service, tx, outbox, prisma, s } = prepare(true);
+    await expect(service.publish('tok', content, 'A')).resolves.toEqual({ id: EXP_ID });
+    expect(tx.request.update.mock.calls[0][0].data.status).toBe('IN_MARKETPLACE');
+    const direct = events(outbox, 'request.direct_received');
+    expect(direct).toHaveLength(1);
+    expect(direct[0].slice(1)).toEqual([`request.direct_received:${EXP_ID}`, 'request.direct_received', { companyId: 'c-direct' }, ['owner-1', 'manager-1']]);
+    expect(events(outbox, 'request.no_coverage')).toHaveLength(0);
+    // acoperirea zonei nici nu se citeste pentru o cerere directa
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    // firmele din pozele de portofoliu nu sunt anuntate (cererea nu e in marketplace)
+    expect((s.writeInspirationPhotos as AnyMock).mock.calls[0][4]).toBe(false);
   });
 });

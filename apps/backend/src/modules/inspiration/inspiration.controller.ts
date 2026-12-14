@@ -13,12 +13,22 @@ import {
   BoardItemMetaDto,
   BoardMoveDto,
   BoardNameDto,
+  CompanyInspirationSubmitDto,
+  CompanyInspirationUpdateDto,
   ConfirmInspirationImageDto,
   CreateInspirationPhotoDto,
   ListInspirationQueryDto,
   PresignInspirationImageDto,
+  RejectInspirationPhotoDto,
+  ReviewInspirationPhotoDto,
   UpdateInspirationPhotoDto,
 } from './dto/inspiration.dto';
+import { CompanyApprovedGuard } from '../../common/guards/company-approved.guard';
+import { CompanyPermissionGuard, RequireCompanyPermission } from '../../common/guards/company-permission.guard';
+import { CurrentCompany } from '../../common/company-context/current-company.decorator';
+import type { CompanyContext } from '../../common/company-context/company-context';
+import { PlanFeatureGuard, RequirePlanFeature } from '../entitlements/plan-feature.guard';
+import { CompanyInspirationService } from './company-inspiration.service';
 import { InspirationBoardsService } from './boards.service';
 import { InspirationService } from './inspiration.service';
 
@@ -141,6 +151,19 @@ export class InspirationAdminController {
     return this.inspiration.update(id, dto);
   }
 
+  // PL-3: verificarea pozelor trimise de firme
+  @Audit('INSPIRATION_PHOTO_APPROVED', 'inspiration_photo')
+  @Post(':id/approve')
+  approve(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReviewInspirationPhotoDto) {
+    return this.inspiration.approve(id, dto.submittedAt);
+  }
+
+  @Audit('INSPIRATION_PHOTO_REJECTED', 'inspiration_photo')
+  @Post(':id/reject')
+  reject(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectInspirationPhotoDto) {
+    return this.inspiration.reject(id, dto.reason, dto.submittedAt);
+  }
+
   @Audit('INSPIRATION_PHOTO_DELETED', 'inspiration_photo')
   @Delete(':id')
   remove(@Param('id') id: string) {
@@ -164,5 +187,42 @@ export class InspirationAdminController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   completeImage(@Param('id', ParseUUIDPipe) id: string, @Param('attachmentId', ParseUUIDPipe) attachmentId: string) {
     return this.inspiration.completeImage(id, attachmentId);
+  }
+}
+
+// PL-3 (D-OR-36): lucrarile firmei in Caietul de idei. Lista o vede orice membru (starea verificarii); trimiterea si
+// modificarea cer planul cu PORTFOLIO_INSPIRATION si dreptul de a edita profilul (ca portofoliul); retragerea merge
+// si fara plan (firma isi poate scoate oricand lucrarile).
+@Controller('inspiration/company/submissions')
+@Roles(UserRole.COMPANY_USER)
+@UseGuards(CompanyApprovedGuard, CompanyPermissionGuard, PlanFeatureGuard)
+export class CompanyInspirationController {
+  constructor(private readonly submissions: CompanyInspirationService) {}
+
+  @Get()
+  list(@CurrentCompany() ctx: CompanyContext) {
+    return this.submissions.list(ctx.companyId);
+  }
+
+  @Post()
+  @RequireCompanyPermission('COMPANY_PROFILE_EDIT')
+  @RequirePlanFeature('PORTFOLIO_INSPIRATION')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  submit(@CurrentCompany() ctx: CompanyContext, @Body() dto: CompanyInspirationSubmitDto) {
+    return this.submissions.submit(ctx.companyId, dto);
+  }
+
+  @Patch(':id')
+  @RequireCompanyPermission('COMPANY_PROFILE_EDIT')
+  @RequirePlanFeature('PORTFOLIO_INSPIRATION')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  update(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: CompanyInspirationUpdateDto) {
+    return this.submissions.update(ctx.companyId, id, dto);
+  }
+
+  @Delete(':id')
+  @RequireCompanyPermission('COMPANY_PROFILE_EDIT')
+  withdraw(@CurrentCompany() ctx: CompanyContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.submissions.withdraw(ctx.companyId, id);
   }
 }

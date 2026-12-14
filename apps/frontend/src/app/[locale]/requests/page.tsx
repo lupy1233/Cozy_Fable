@@ -256,6 +256,10 @@ export default function MyRequestsPage() {
 
               {/* camerele cererii, orasul si vechimea */}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                {/* PL-3: trimisa prin formularul unei firme */}
+                {r.directCompanyName && (
+                  <span className="rounded-full bg-walnut/10 px-2.5 py-0.5 text-ui text-walnut">{t('direct.listTag', { company: r.directCompanyName })}</span>
+                )}
                 {r.roomTypes.slice(0, MAX_ROOM_CHIPS).map((rt, i) => (
                   <span key={`${rt}-${i}`} className="rounded-full bg-surface-3 px-2.5 py-0.5 text-ui">
                     {tc(`rooms.type.${rt}`)}

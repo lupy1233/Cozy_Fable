@@ -198,6 +198,8 @@ export default function InspirationPage() {
   );
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function InspirationGallery() {
   const t = useTranslations('Inspiration');
   const tc = useTranslations('Configurator');
@@ -217,6 +219,11 @@ function InspirationGallery() {
   const [materials, setMaterials] = useState<Material[]>([]);
   const [systems, setSystems] = useState<ItemSystem[]>([]);
   const [query, setQuery] = useState('');
+  // PL-3: filtrul "Firmă" — din ?company=<id> sau din lightbox; numele vine din pozele incarcate
+  const rawCompany = params.get('company') ?? '';
+  const [company, setCompany] = useState<{ id: string; name: string | null } | null>(
+    UUID_RE.test(rawCompany) ? { id: rawCompany, name: null } : null,
+  );
   // panoul de filtre deschis din consola (unul singur odata)
   const [openGroup, setOpenGroup] = useState<'color' | 'material' | 'system' | null>(null);
   // lightbox: indexul pin-ului deschis in lista vizibila (navigare ←/→)
@@ -228,6 +235,7 @@ function InspirationGallery() {
     colors,
     materials,
     systems,
+    companyId: company?.id,
   });
 
   const visible = useMemo(() => {
@@ -291,6 +299,15 @@ function InspirationGallery() {
       remove: () => setSystems(systems.filter((x) => x !== s)),
     })),
   ];
+  if (company) {
+    const name =
+      company.name ?? (photos.data?.pages ?? []).flat().find((p) => p.company.id === company.id)?.company.name;
+    activeFilters.unshift({
+      key: 'company',
+      label: name ? t('companyFilter', { name }) : t('companyFilterUnknown'),
+      remove: () => setCompany(null),
+    });
+  }
   const hasFilters = type !== null || activeFilters.length > 0;
 
   return (
@@ -443,6 +460,7 @@ function InspirationGallery() {
                     setColors([]);
                     setMaterials([]);
                     setSystems([]);
+                    setCompany(null);
                     setOpenGroup(null);
                   }}
                   className="inline-flex h-10 items-center gap-1.5 rounded-md px-2.5 font-medium text-crimson underline-offset-2 hover:underline"
@@ -529,6 +547,10 @@ function InspirationGallery() {
             savedByPhoto={savedByPhoto}
             authed={authed}
             onRequireAuth={requireAuth}
+            onFilterCompany={(c) => {
+              setOpenIndex(null);
+              setCompany({ id: c.id, name: c.name });
+            }}
           />
         )}
       </div>

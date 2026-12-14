@@ -1,4 +1,85 @@
 {
+  "BrandedForm": {
+    "metaTitle": "Cerere de ofertă",
+    "loading": "Se încarcă formularul",
+    "unavailable": {
+      "title": "Formularul nu mai e disponibil",
+      "body": "Linkul pe care l-ai deschis nu mai duce la un formular activ. Poți trimite o cerere tuturor firmelor de pe Cozyhome.",
+      "home": "Mergi la cozyhome.ro"
+    },
+    "defaultTitle": "Cere o ofertă de la {company}",
+    "logoAlt": "Logo {company}",
+    "via": "prin Cozyhome",
+    "points": {
+      "onlyFirm": "Cererea ajunge doar la {company}, nu la toate firmele.",
+      "free": "Pentru tine e gratuită, ca orice cerere pe Cozyhome.",
+      "account": "La final îți creezi un cont Cozyhome și accepți termenii Cozyhome."
+    },
+    "start": "Începe cererea",
+    "legal": "Cererea se trimite prin Cozyhome. Datele tale sunt tratate după <terms>Termenii</terms> și <privacy>Politica de confidențialitate</privacy> Cozyhome, la fel ca la orice cerere.",
+    "apiErrors": {
+      "GENERIC": "Nu am putut porni cererea. Încearcă din nou.",
+      "BRANDED_FORM_UNAVAILABLE": "Formularul nu mai e disponibil.",
+      "RATE_LIMITED": "Prea multe încercări. Așteaptă un minut și încearcă din nou."
+    },
+    "editor": {
+      "statusLive": "Activ",
+      "statusOff": "Oprit",
+      "statusNoPlan": "Oprit: planul nu îl include",
+      "copy": "Copiază linkul",
+      "copied": "Copiat",
+      "open": "Deschide",
+      "enabled": "Formular pornit",
+      "planMissing": "Planul firmei nu include acum formularul: linkul arată „Formularul nu mai e disponibil”.",
+      "slug": "Linkul (cozyhome.ro/f/…)",
+      "slugHint": "Litere mici, cifre și cratimă, între 3 și 40 de caractere.",
+      "slugFormat": "Folosește litere mici, cifre și cratimă (3–40 de caractere).",
+      "slugReserved": "Numele acesta e rezervat. Alege altul.",
+      "slugChangeWarning": "După salvare, linkul vechi nu mai funcționează.",
+      "color": "Culoarea firmei",
+      "colorHint": "Folosită pe bandă și pe buton. Formatul #rrggbb.",
+      "colorPicker": "Alege culoarea",
+      "colorFormat": "Culoarea are forma #rrggbb.",
+      "titleRo": "Titlu (română)",
+      "titleEn": "Titlu (engleză)",
+      "welcomeRo": "Text de bun venit (română)",
+      "welcomeEn": "Text de bun venit (engleză)",
+      "welcomeHint": "Cel mult {max} de caractere.",
+      "create": "Creează formularul",
+      "save": "Salvează",
+      "logo": "Logo",
+      "logoPreview": "Logo-ul formularului",
+      "logoNone": "Fără logo",
+      "logoPending": "Logo-ul se verifică…",
+      "logoBlocked": "Logo-ul a fost respins la verificare. Încarcă altul.",
+      "logoUpload": "Încarcă logo",
+      "logoRemove": "Șterge logo-ul",
+      "logoHint": "PNG, JPG sau WebP, cel mult 2 MB.",
+      "apiErrors": {
+        "GENERIC": "Nu am putut salva. Încearcă din nou.",
+        "BRANDED_FORM_SLUG_TAKEN": "Linkul acesta e folosit deja de altă firmă.",
+        "BRANDED_FORM_SLUG_RESERVED": "Numele acesta e rezervat. Alege altul.",
+        "BRANDED_FORM_UNAVAILABLE": "Formularul nu e pornit. Îl pornește echipa Cozyhome.",
+        "VALIDATION_ERROR": "Verifică valorile introduse.",
+        "PLAN_FEATURE_REQUIRED": "Abonamentul firmei nu include formularul.",
+        "FILE_TOO_LARGE": "Fișierul e prea mare.",
+        "FILE_TYPE_NOT_ALLOWED": "Tipul fișierului nu e acceptat.",
+        "NOT_FOUND": "Firma nu a fost găsită."
+      }
+    },
+    "admin": {
+      "title": "Formularul cu brandul firmei",
+      "hint": "Linkul personal cozyhome.ro/f/… Cererile trimise prin el ajung doar la această firmă, fără credite. Funcționează doar cât planul firmei include formularul.",
+      "loadError": "Nu am putut încărca setările formularului."
+    },
+    "company": {
+      "title": "Formularul cu brandul firmei",
+      "description": "Un link cozyhome.ro/f/… pe care îl dați clienților voștri. Cererile trimise prin el vin doar la voi și nu costă credite.",
+      "locked": "Formularul cu brandul firmei e inclus doar în planul care are această funcție.",
+      "notEnabled": "Formularul îl pornește echipa Cozyhome, la cererea voastră. După pornire, aici vă puneți logo-ul, culoarea și textele.",
+      "readOnly": "Doar cine poate edita profilul firmei schimbă formularul."
+    }
+  },
   "Accessibility": {
     "close": "Închide"
   },
@@ -418,6 +499,9 @@
     }
   },
   "Inspiration": {
+    "allFromCompany": "Toate ideile firmei",
+    "companyFilterUnknown": "O singură firmă",
+    "companyFilter": "Firmă: {name}",
     "imageUnavailable": "Fotografie indisponibilă",
     "title": "Caietul de idei",
     "subtitle": "Mobilier real, făcut de firmele partenere. Salvează-ți ideile în colecții și filtrează după tip, culoare, material sau sistemul de deschidere.",
@@ -801,6 +885,34 @@
     "resetDoneCta": "Intră în cont"
   },
   "Company": {
+    "navBrandedForm": "Formularul firmei",
+    "inspiration": {
+      "introEnabled": "Alege proiectele din portofoliu care merită văzute de clienți. După verificarea unui administrator, apar în Caietul de idei cu numele firmei.",
+      "introLocked": "Proiectele din portofoliu pot apărea în Caietul de idei, cu numele firmei, doar cu planul care include această funcție.",
+      "openIdeaBook": "Deschide Caietul de idei",
+      "statusPending": "Se verifică",
+      "statusRejected": "Respinsă",
+      "statusVisible": "În Caietul de idei",
+      "statusHidden": "Ascunsă",
+      "inIdeaBook": "Caietul de idei:",
+      "rejectedReason": "Motivul respingerii: {reason}",
+      "hiddenByPlan": "Aprobată, dar ascunsă: planul firmei nu mai include această funcție. Reapare când planul o include din nou.",
+      "needsImage": "Adaugă întâi o poză proiectului.",
+      "editAction": "Modifică fișa",
+      "submitAction": "Trimite în Caietul de idei",
+      "withdrawAction": "Retrage",
+      "editTitle": "Modifică fișa din Caietul de idei",
+      "submitTitle": "Trimite proiectul în Caietul de idei",
+      "dialogHint": "Fiecare fotografie devine o fișă separată, cu tipul camerei ei. Clienții o pot salva și folosi ca inspirație în cereri.",
+      "cardTitle": "Titlul fișei",
+      "roomType": "Camera",
+      "roomTypePlaceholder": "Alege camera",
+      "titleError": "Titlul are între 3 și 150 de caractere.",
+      "roomTypeError": "Alege camera.",
+      "reviewNote": "Fișa apare după ce un administrator o aprobă. Orice modificare o trimite din nou la verificare.",
+      "saveEdit": "Salvează și retrimite",
+      "submitConfirm": "Trimite la verificare"
+    },
     "onboardingTitle": "Înregistrează firma",
     "onboardingSubtitle": "Completează profilul firmei. După ce un administrator îl verifică, vezi cererile clienților din zona ta.",
     "name": "Denumire firmă",
@@ -883,6 +995,10 @@
       "radiusTooSmall": "Raza minimă este de {min} km."
     },
     "apiErrors": {
+      "CONCURRENT_MODIFICATION": "Altcineva a modificat între timp. Reîncarcă pagina și încearcă din nou.",
+      "PLAN_FEATURE_REQUIRED": "Abonamentul firmei nu include această funcție.",
+      "INSPIRATION_ALREADY_SUBMITTED": "Proiectul a fost deja trimis în Caietul de idei.",
+      "INSPIRATION_PORTFOLIO_IMAGE_MISSING": "Proiectul nu are încă o poză verificată. Adaug-o și încearcă din nou.",
       "CUI_ALREADY_REGISTERED": "Există deja o firmă înregistrată cu acest cod fiscal.",
       "COMPANY_REAPPLY_BLOCKED": "După o respingere, o nouă înscriere este posibilă abia după 3 luni.",
       "MEMBER_ALREADY_EXISTS": "Acest utilizator face deja parte dintr-o firmă.",
@@ -983,6 +1099,26 @@
     "quotingCostsMovedLink": "Deschide regulile"
   },
   "AdminInspiration": {
+    "review": {
+      "status": {
+        "PENDING": "De verificat",
+        "APPROVED": "Aprobată",
+        "REJECTED": "Respinsă"
+      },
+      "fromCompany": "Trimisă de firmă din portofoliu",
+      "planMissing": "Planul firmei nu include acum funcția: fotografia nu se vede public.",
+      "reason": "Motiv: {reason}",
+      "approve": "Aprobă",
+      "reject": "Respinge",
+      "rejectTitle": "Respinge fotografia",
+      "rejectHint": "Firma vede motivul și poate retrimite fișa după modificare.",
+      "rejectReasonLabel": "Motivul respingerii",
+      "rejectConfirm": "Respinge",
+      "approved": "Fotografia apare în Caietul de idei.",
+      "rejected": "Fotografia a fost respinsă.",
+      "changed": "Firma a modificat fotografia între timp. Lista s-a reîncărcat: verifică din nou varianta nouă.",
+      "locked": "Fotografia trimisă de o firmă se poate doar aproba sau respinge."
+    },
     "title": "Caietul de idei",
     "addTitle": "Adaugă o lucrare",
     "fields": {
@@ -1014,6 +1150,7 @@
     "showAll": "Arată toate",
     "filterLabel": "Filtrează lucrările",
     "filter": {
+      "toReview": "De verificat",
       "all": "Toate",
       "published": "Publicate",
       "featured": "Pe prima pagină",
@@ -1157,6 +1294,21 @@
     "unsuspendPointsCancelled": "{points, plural, =0 {Firma nu avea puncte de penalizare active.} one {# punct de penalizare a fost anulat.} few {# puncte de penalizare au fost anulate.} other {# de puncte de penalizare au fost anulate.}}"
   },
   "Requests": {
+    "direct": {
+      "title": "Trimisă doar la {company}",
+      "body": "Ai trimis cererea prin formularul {company}. Doar această firmă o vede.",
+      "releaseHint": "Dacă firma nu a preluat-o sau a renunțat, o poți trimite la toate firmele din zonă.",
+      "release": "Trimite la toate firmele",
+      "cancel": "Renunță",
+      "releasing": "Se trimite…",
+      "confirmTitle": "Trimiți cererea la toate firmele din zonă?",
+      "confirmBody": "Cererea nu mai merge doar la {company}: o văd și o pot prelua toate firmele din zonă, ca pe orice cerere.",
+      "listTag": "Doar la {company}",
+      "apiErrors": {
+        "GENERIC": "Nu am putut trimite cererea la toate firmele. Încearcă din nou.",
+        "REQUEST_DIRECT_RELEASE_NOT_ALLOWED": "Acum nu se poate: firma lucrează la cerere sau cererea nu mai e deschisă."
+      }
+    },
     "loading": "Se încarcă…",
     "newTitle": "Cerere nouă",
     "sectionGeneral": "Date generale",
@@ -1343,6 +1495,7 @@
       "REQUEST_PUBLISH_CLIENT_ONLY": "Cererile se publică dintr-un cont de client. Ieși din contul de firmă sau de administrator și intră cu un cont de client."
     },
     "visibility": {
+      "directOnly": "Doar {company} vede proiectul. Celelalte firme nu văd cererea.",
       "title": "Cine vede cererea",
       "projectLabel": "Proiectul",
       "projectVisible": "Firmele verificate din zona ta văd descrierea, camerele, fișierele, scena 3D, orașul, județul și o distanță aproximativă.",
@@ -1510,6 +1663,8 @@
     "repostWithChanges": "Republică cu modificări"
   },
   "Marketplace": {
+    "directHint": "Clientul v-a trimis cererea prin formularul vostru. Doar voi o vedeți, iar preluarea nu costă credite.",
+    "directFree": "Cerere directă — gratuită",
     "title": "Cereri disponibile",
     "subtitle": "Cereri eligibile pentru firma ta. Adresa exactă și datele clientului apar după preluare.",
     "availableCredits": "{n} credite",
@@ -3087,6 +3242,13 @@
         "JOB_RETRIED": "A reîncercat un job",
         "INSPIRATION_PHOTO_CREATED": "A adăugat o fotografie în Caietul de idei",
         "INSPIRATION_PHOTO_UPDATED": "A modificat o fotografie din Caietul de idei",
+        "INSPIRATION_PHOTO_APPROVED": "A aprobat o fotografie trimisă de o firmă în Caietul de idei",
+        "INSPIRATION_PHOTO_REJECTED": "A respins o fotografie trimisă de o firmă în Caietul de idei",
+        "BRANDED_FORM_UPDATED": "A modificat formularul cu brandul firmei",
+        "BRANDED_FORM_LOGO_UPDATED": "A schimbat logo-ul formularului firmei",
+        "BRANDED_FORM_LOGO_REMOVED": "A șters logo-ul formularului firmei",
+        "BRANDED_FORM_ADMIN_UPDATED": "A modificat din Admin formularul cu brandul unei firme",
+        "REQUEST_SENT_TO_MARKETPLACE": "A trimis în marketplace o cerere directă",
         "INSPIRATION_PHOTO_IMAGE_SET": "A schimbat imaginea unei fotografii",
         "INSPIRATION_PHOTO_UPLOAD_COMPLETED": "A încărcat o imagine",
         "INSPIRATION_PHOTO_DELETED": "A șters o fotografie din Caietul de idei"
@@ -4281,6 +4443,14 @@
     }
   },
   "Configurator": {
+    "direct": {
+      "label": "Cui merge cererea",
+      "onlyTo": "Cererea merge doar la <b>{company}</b>, prin Cozyhome — celelalte firme nu o văd.",
+      "releaseLater": "Dacă firma nu răspunde la timp sau renunță, o poți trimite apoi la toate firmele din zonă.",
+      "releaseFromRequest": "Destinatarul se schimbă din pagina cererii.",
+      "toMarketplace": "Trimite-o la toate firmele",
+      "toMarketplaceFailed": "Nu am putut schimba destinatarul. Încearcă din nou."
+    },
     "phone": {
       "countryCode": "Prefixul țării pentru telefon",
       "nationalNumber": "Numărul de telefon fără prefixul țării"
@@ -4881,6 +5051,7 @@
       "quantityMax": "{max, plural, one {Cel mult # bucată.} few {Cel mult # bucăți.} other {Cel mult # de bucăți.}}"
     },
     "apiErrors": {
+      "BRANDED_FORM_UNAVAILABLE": "Formularul firmei nu mai e disponibil. Trimite cererea la toate firmele din banda de sus.",
       "CONFIGURATOR_ANSWERS_INVALID": "Unele răspunsuri nu au putut fi validate. Verifică pașii marcați.",
       "CONFIGURATOR_FLOW_VERSION_UNSUPPORTED": "Chestionarul a fost actualizat între timp. Reia răspunsurile pentru camerele marcate.",
       "CONFIGURATOR_STATE_TOO_LARGE": "Cererea a devenit prea mare ca să fie salvată. Redu din conținut și încearcă din nou.",

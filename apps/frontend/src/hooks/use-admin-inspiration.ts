@@ -82,3 +82,24 @@ export function useUploadInspirationImage() {
     },
   });
 }
+
+// PL-3 (D-OR-36): verificarea pozelor trimise de firme din portofoliu
+export function useReviewInspiration() {
+  const qc = useQueryClient();
+  return useMutation({
+    // submittedAt = versiunea vazuta pe card; daca firma a schimbat-o intre timp, serverul raspunde 409
+    mutationFn: ({ id, decision, reason, submittedAt }: { id: string; decision: 'approve' | 'reject'; reason?: string; submittedAt: string }) =>
+      api<InspirationPhotoDto>(`/admin/inspiration/${id}/${decision}`, {
+        method: 'POST',
+        body: JSON.stringify(decision === 'reject' ? { reason, submittedAt } : { submittedAt }),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ['inspiration'] });
+    },
+    // 409: firma a schimbat poza intre timp → lista se reincarca, adminul vede varianta noua
+    onError: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+    },
+  });
+}

@@ -111,6 +111,27 @@ export class EntitlementsService {
     return (e.features[key] ?? PLAN_FEATURE_DEFAULTS[key]).enabled;
   }
 
+  // PL-3: dintre firmele date, cele care au azi functia — aceeasi rezolvare ca forCompany (abonamentul activ care expira
+  // ultimul, functiile lui), intr-o singura interogare pentru toata lista (filtrul public al Caietului de idei).
+  async companiesWithFeature(companyIds: string[], key: PlanFeatureKey, db: Db = this.prisma, now: Date = new Date()): Promise<Set<string>> {
+    const ids = [...new Set(companyIds)];
+    if (ids.length === 0) return new Set();
+    const subs = await db.subscription.findMany({
+      where: { companyId: { in: ids }, ...activeSubscriptionWhere(now) },
+      include: { plan: { include: { features: true } } },
+      orderBy: [{ companyId: 'asc' }, { expiresAt: 'desc' }],
+    });
+    const result = new Set<string>();
+    const seen = new Set<string>();
+    for (const sub of subs) {
+      if (seen.has(sub.companyId)) continue;
+      seen.add(sub.companyId);
+      const features = resolvePlanFeatures(sub.plan.features);
+      if ((features[key] ?? PLAN_FEATURE_DEFAULTS[key]).enabled) result.add(sub.companyId);
+    }
+    return result;
+  }
+
   // OR-3 (D-OR-12). Fara abonament activ: ultimul plan expirat decide intre READ_ONLY si NONE.
   // Retrogradarea (plan activ fara functie, dupa unul care o avea, de ex. Gold → Silver in grila PL-1): D-OR-16, mai jos.
   // Regula (D-OR-12 + PO 2026-12-10, „Doar citire si export” si la trecerea pe un plan fara functie):

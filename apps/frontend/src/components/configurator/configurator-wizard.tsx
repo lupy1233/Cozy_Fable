@@ -53,6 +53,8 @@ import {
 } from '@/stores/configurator-store';
 import { ClientOnlyNote, isNonClientRole } from './client-only-note';
 import { DesignHelpConfirmDialog } from './design-help-dialog';
+import { DirectRequestBanner } from './direct-request-banner';
+import { useAttachBrandedForm } from '@/hooks/use-branded-form';
 import { detailsPassValidation, DetailsStep } from './details-step';
 import { leavePublishNotice } from './publish-notice';
 import { roomInstanceLabels } from './room-payload';
@@ -382,18 +384,20 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     setBootstrapFailed(false);
     setCreatingDraft(true);
     return createDraftAsync({})
-      .then((res) => {
+      .then((res): string => {
         localStorage.setItem(DRAFT_TOKEN_KEY, res.draftToken);
         if (resetProgress) store.getState().reset();
         setTokenInStore(res.draftToken);
         setToken(res.draftToken);
         // E-admin-platform-8: doar un draft NOU conteaza (reutilizarea tokenului salvat, nu)
         track('wizard_start', locale);
+        return res.draftToken;
       })
       .catch((e: unknown) => {
         // Retry explicit: un serviciu indisponibil nu trebuie sa declanseze POST-uri in bucla.
         setBootstrapFailed(true);
         if (e instanceof ApiError && e.status === 429) setRateLimited(true);
+        return null;
       })
       .finally(() => setCreatingDraft(false));
   }, [createDraftAsync, locale, setTokenInStore, store]);
@@ -468,8 +472,11 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
 
   // "Incepe una noua": arunca draftul curent de pe server (altfel s-ar aduna
   // ciorne goale in cont — PO r5) si creeaza altul.
+  const attachBrandedForm = useAttachBrandedForm();
   const startFresh = () => {
     setResumePrompt(false);
+    // PL-3: ciorna pornita din formularul unei firme ramane a acelei firme si dupa „Incepe una noua”
+    const directSlug = draft.data?.directCompany?.slug ?? null;
     const oldToken = token ?? localStorage.getItem(DRAFT_TOKEN_KEY);
     localStorage.removeItem(DRAFT_TOKEN_KEY);
     // reset-ul readuce wizard-ul pe pasul "Cum pornim?"
@@ -478,7 +485,9 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     // best-effort: un esec de stergere nu blocheaza cererea noua (ciorna ramane
     // doar invizibila — listele de client exclud oricum status DRAFT)
     if (oldToken) discardDraft.mutate(oldToken);
-    void createAnonymousDraft(false);
+    void createAnonymousDraft(false).then((fresh) => {
+      if (fresh && directSlug) attachBrandedForm.mutate({ token: fresh, slug: directSlug });
+    });
   };
 
   // --- mod editare: memorie proprie (b8, pasul 1) ---
@@ -749,6 +758,7 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
         ? t('subtitle')
         : null;
   const editedRequest = isEdit ? (firstLoadedRequest.current ?? editRequest.data) : undefined;
+  const directTarget = (isEdit ? editRequest.data?.directCompany : draft.data?.directCompany) ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -828,6 +838,9 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
           applyStartMode('DESIGN_HELP');
         }}
       />
+
+      {/* PL-3: cererea din formularul cu brandul unei firme merge doar la ea */}
+      {directTarget && <DirectRequestBanner target={directTarget} token={isEdit ? null : token} />}
 
       <PhaseTrack labels={phaseLabels} current={phaseIndex} onSelect={goToPhase} />
 

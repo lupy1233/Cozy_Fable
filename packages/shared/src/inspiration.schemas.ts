@@ -40,7 +40,56 @@ export interface InspirationPhotoDto {
   createdAt: string;
   // doar in lista admin: cate cereri active si colectii folosesc poza
   usage?: { activeRequests: number; boards: number };
+  // PL-3, doar in lista admin: de unde vine poza si verificarea ei (COMPANY = trimisa de firma din portofoliu)
+  source?: InspirationPhotoSource;
+  reviewStatus?: InspirationReviewStatus | null;
+  rejectionReason?: string | null;
+  // PL-3, doar in lista admin: versiunea trimisa de firma (se trimite inapoi la aprobare / respingere)
+  submittedAt?: string | null;
+  // PL-3, doar in lista admin: firma are azi planul cu portofoliul in Caiet (altfel poza aprobata nu apare public)
+  companyHasPortfolioFeature?: boolean;
 }
+
+// --- PL-3 (D-OR-36): lucrarile trimise de firme in Caietul de idei ---
+
+export const INSPIRATION_PHOTO_SOURCES = ['ADMIN', 'COMPANY'] as const;
+export type InspirationPhotoSource = (typeof INSPIRATION_PHOTO_SOURCES)[number];
+export const INSPIRATION_REVIEW_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const;
+export type InspirationReviewStatus = (typeof INSPIRATION_REVIEW_STATUSES)[number];
+export const INSPIRATION_REJECTION_REASON_MAX = 300;
+
+// Firma alege o lucrare din portofoliu (o lucrare = o poza) si o eticheteaza ca in Caiet: camera, culori, materiale.
+export const companyInspirationSubmissionSchema = z.object({
+  portfolioItemId: z.string().uuid(),
+  title: z.string().trim().min(3, 'titleTooShort').max(150),
+  roomType: z.enum(ROOM_TYPES),
+  colors: z.array(z.enum(INSPIRATION_COLORS)).max(INSPIRATION_COLORS.length).default([]),
+  materials: z.array(z.enum(MATERIALS)).max(MATERIALS.length).default([]),
+});
+export type CompanyInspirationSubmissionInput = z.infer<typeof companyInspirationSubmissionSchema>;
+// modificarea etichetelor (lucrarea ramane aceeasi); orice modificare o trimite din nou la verificare
+export const companyInspirationUpdateSchema = companyInspirationSubmissionSchema.omit({ portfolioItemId: true });
+export type CompanyInspirationUpdateInput = z.infer<typeof companyInspirationUpdateSchema>;
+
+// Ce vede firma despre o lucrare trimisa. `publiclyVisible` = apare acum in Caiet (aprobata si planul o include).
+export interface CompanyInspirationSubmissionDto {
+  id: string;
+  portfolioItemId: string | null;
+  title: string;
+  roomType: (typeof ROOM_TYPES)[number];
+  colors: (typeof INSPIRATION_COLORS)[number][];
+  materials: (typeof MATERIALS)[number][];
+  imageUrl: string | null;
+  reviewStatus: InspirationReviewStatus;
+  rejectionReason: string | null;
+  publiclyVisible: boolean;
+  submittedAt: string | null;
+}
+
+export const inspirationRejectSchema = z.object({
+  reason: z.string().trim().min(3, 'reasonTooShort').max(INSPIRATION_REJECTION_REASON_MAX),
+});
+export type InspirationRejectInput = z.infer<typeof inspirationRejectSchema>;
 
 // Filtrele acceptate de GET /inspiration (toate optionale, combinabile).
 export interface InspirationFilters {
@@ -49,6 +98,8 @@ export interface InspirationFilters {
   materials?: (typeof MATERIALS)[number][];
   systems?: (typeof ITEM_SYSTEMS)[number][];
   ids?: string[];
+  // PL-3: toate ideile unei firme (linkul „Vezi ideile firmei”)
+  companyId?: string;
 }
 
 // --- Colectii de salvari (item 8, stil Pinterest) ---

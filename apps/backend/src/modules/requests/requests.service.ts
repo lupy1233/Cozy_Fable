@@ -40,6 +40,7 @@ import { screenRequestText, type ContactScreeningRow } from './contact-screening
 import { InjectQueue } from '@nestjs/bullmq';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -95,6 +96,9 @@ import type { RequestExpirationJob } from './request-expiration.processor';
 import type { AccessTokenPayload } from '../auth/auth.constants';
 import { requestExpiryReminderAt, scheduleRequestExpiryReminder } from './request-expiry-reminder';
 import { addressDetailsValue } from './address-details';
+import { recordPortfolioInspirationUse } from './portfolio-inspiration-notice';
+import { recordDirectRequestReceived } from './direct-request-notice';
+import { BrandedFormsService } from '../branded-forms/branded-forms.service';
 import { draftCityText, knownRoomTypes, MAX_LISTED_DRAFTS, MAX_LISTED_ROOMS } from './draft-list';
 
 // Statusuri in care editarea e blocata pentru ca exista deja oferte/negociere.
@@ -125,6 +129,9 @@ const ATTACHMENT_EDITABLE_STATUSES: RequestStatus[] = [
   'CLAIMED_FULL',
 ];
 
+// PL-3: cererea directa se poate trimite in marketplace cat timp e libera (nepreluata) sau a expirat
+const DIRECT_RELEASABLE_STATUSES: RequestStatus[] = ['IN_MARKETPLACE', 'EXPIRED'];
+
 @Injectable()
 export class RequestsService {
   private readonly logger = new Logger(RequestsService.name);
@@ -145,6 +152,8 @@ export class RequestsService {
     @Optional() @InjectQueue(QUEUE_REQUEST_SIZE_ESTIMATE) private readonly sizeEstimateQueue?: Queue,
     // OR-8b (D-OR-21): intervalul orientativ pentru client, din catalogul comun
     @Optional() private readonly clientPriceRange?: ClientPriceRangeService,
+    // PL-3 (D-OR-36): formularul cu brandul firmei; lipsa (teste vechi) = nicio cerere directa
+    @Optional() private readonly brandedForms?: BrandedFormsService,
   ) {}
 
   // OR-8b (D-OR-21): intervalul orientativ al cererii publicate, doar pentru proprietar; null = nu se arata nimic
@@ -273,6 +282,82 @@ export class RequestsService {
       data: { deletedAt: new Date(), draftTokenHash: null },
     });
     return { ok: true };
+  }
+
+  // ---- PL-3 (D-OR-36): formularul cu brandul firmei ----
+
+  // Pagina /f/<slug> leaga ciorna de firma (pe server, din slug — clientul nu poate alege alta firma). Editarea ciornei
+  // nu atinge legatura; publicarea o reverifica. Acelasi 409 pentru slug necunoscut, oprit sau fara plan.
+  async attachBrandedForm(token: string, slug: string, callerId: string | null): Promise<RequestDto> {
+    const request = await this.findByToken(token, callerId);
+    if (request.status !== 'DRAFT') {
+      throw new BadRequestException({ code: ERROR_CODES.REQUEST_NOT_EDITABLE, message: 'Only drafts can change their recipient' });
+    }
+    const target = await this.brandedForms?.resolveSlug(slug);
+    if (!target) throw this.brandedFormUnavailable();
+    const res = await this.prisma.request.updateMany({
+      where: { id: request.id, status: 'DRAFT', deletedAt: null },
+      data: { directCompanyId: target.companyId, brandedFormCompanyId: target.companyId },
+    });
+    if (res.count !== 1) throw new NotFoundException({ code: ERROR_CODES.DRAFT_TOKEN_INVALID, message: 'Draft token invalid' });
+    return this.toDto(request.id);
+  }
+
+  // „Trimite in marketplace” inainte de publicare: ciorna devine una obisnuita
+  async detachBrandedForm(token: string, callerId: string | null): Promise<RequestDto> {
+    const request = await this.findByToken(token, callerId);
+    if (request.status !== 'DRAFT') {
+      throw new BadRequestException({ code: ERROR_CODES.REQUEST_NOT_EDITABLE, message: 'Only drafts can change their recipient' });
+    }
+    const res = await this.prisma.request.updateMany({
+      where: { id: request.id, status: 'DRAFT', deletedAt: null },
+      data: { directCompanyId: null, brandedFormCompanyId: null },
+    });
+    if (res.count !== 1) throw new NotFoundException({ code: ERROR_CODES.DRAFT_TOKEN_INVALID, message: 'Draft token invalid' });
+    return this.toDto(request.id);
+  }
+
+  // Dupa publicare (punctul 10, de confirmat de PO): daca firma nu o preia, renunta sau cererea expira, clientul o trimite
+  // in marketplace. Doar fara nicio preluare ocupanta; devine o cerere obisnuita (credite, gating, raza), cu publicarea
+  // si expirarea de acum.
+  async sendToMarketplaceForClient(userId: string, id: string): Promise<RequestDto> {
+    const request = await this.findOwnedRequest(userId, id);
+    const now = new Date();
+    const expiresAt = this.calendar.addWorkingDays(now, EXPIRATION_WORKING_DAYS);
+    // ca la publicare: acoperirea se citeste inainte de tranzactie, orice eroare = fara anunt
+    const noCoverageAdminIds = request.directCompanyId && request.lat !== null && request.lng !== null
+      ? await this.noCoverageRecipients(request.lat, request.lng) : [];
+    const released = await runTx(this.prisma, 'claim', async (tx) => {
+      const [locked] = await tx.$queryRaw<{ status: RequestStatus; deleted_at: Date | null; direct_company_id: string | null }[]>`
+        SELECT status, deleted_at, direct_company_id FROM requests WHERE id = ${request.id} FOR UPDATE`;
+      if (!locked || locked.deleted_at !== null || (locked.direct_company_id ?? null) === null || !DIRECT_RELEASABLE_STATUSES.includes(locked.status)) {
+        return false;
+      }
+      const occupying = await tx.claimSlot.count({ where: { requestId: request.id, status: { in: OCCUPYING_CLAIM_STATUSES } } });
+      if (occupying > 0) return false;
+      await tx.request.update({
+        where: { id: request.id },
+        data: { directCompanyId: null, status: 'IN_MARKETPLACE', publishedAt: now, expiresAt },
+      });
+      // acum e o cerere de marketplace: firmele din pozele de inspiratie afla (cheia e aceeasi: o data pe cerere si firma)
+      const photos = await tx.requestInspirationPhoto.findMany({ where: { requestId: request.id }, select: { photoId: true } });
+      await recordPortfolioInspirationUse(tx, this.outbox, request.id, photos.map((p) => p.photoId));
+      await this.outbox.record(tx, `request.sent_to_marketplace:${request.id}`, 'request.status_changed', { requestId: request.id, status: 'IN_MARKETPLACE' }, []);
+      if (noCoverageAdminIds.length > 0) {
+        await this.outbox.record(tx, `request.no_coverage:${request.id}`, 'request.no_coverage',
+          { requestId: request.id, requestTitle: request.title ?? '', city: request.city, county: request.county }, noCoverageAdminIds);
+      }
+      return true;
+    });
+    if (!released) {
+      throw new ConflictException({ code: ERROR_CODES.REQUEST_DIRECT_RELEASE_NOT_ALLOWED, message: 'The request cannot be sent to the marketplace now' });
+    }
+    await this.scheduleExpiration(request.id, expiresAt);
+    return this.toDto(request.id);
+  }
+
+  private brandedFormUnavailable() {
+    return new ConflictException({ code: ERROR_CODES.BRANDED_FORM_UNAVAILABLE, message: 'The branded request form is not available' });
   }
 
   async patchDraft(
@@ -404,14 +489,21 @@ export class RequestsService {
     const title = this.resolveTitle(dto, processed.rooms, contactScreen.titleHasContact);
     // a6 / m1: acoperirea si adminii se citesc INAINTE de tranzactie, cu orice eroare = fara anunt
     // (o instructiune esuata in tranzactie ar strica toata publicarea)
-    const noCoverageAdminIds = await this.noCoverageRecipients(geo.lat, geo.lng);
+    const noCoverageAdminIds = request.directCompanyId ? [] : await this.noCoverageRecipients(geo.lat, geo.lng);
+    let directCompanyId: string | null = null;
     await runTx(this.prisma, 'write', async (tx) => {
       // f6: re-verificare sub lock — curatarea ciornelor vechi poate fi marcat-o stearsa intre
       // citirea prin token si aceasta tranzactie (aceeasi blocare ca DraftCleanupService)
-      const [locked] = await tx.$queryRaw<{ status: RequestStatus; deleted_at: Date | null }[]>`
-        SELECT status, deleted_at FROM requests WHERE id = ${request.id} FOR UPDATE`;
+      const [locked] = await tx.$queryRaw<{ status: RequestStatus; deleted_at: Date | null; direct_company_id: string | null }[]>`
+        SELECT status, deleted_at, direct_company_id FROM requests WHERE id = ${request.id} FOR UPDATE`;
       if (!locked || locked.status !== 'DRAFT' || locked.deleted_at !== null) {
         throw new NotFoundException({ code: ERROR_CODES.DRAFT_TOKEN_INVALID, message: 'Draft token invalid' });
+      }
+      // PL-3: cererea din formularul firmei pleaca doar daca formularul merge inca (plan, comutator, firma aprobata);
+      // altfel clientul alege: renunta la firma (cererea merge in marketplace) sau nu trimite
+      directCompanyId = locked.direct_company_id ?? null;
+      if (directCompanyId !== null && !(await this.brandedForms?.isAvailableForCompany(directCompanyId, tx))) {
+        throw this.brandedFormUnavailable();
       }
       await tx.request.update({
         where: { id: request.id },
@@ -438,7 +530,7 @@ export class RequestsService {
       });
       const roomIds = await this.writeRooms(tx, request.id, processed.rooms);
       await this.writeContactPreferences(tx, request.id, contacts);
-      await this.writeInspirationPhotos(tx, request.id, inspirationSelection, roomIds);
+      await this.writeInspirationPhotos(tx, request.id, inspirationSelection, roomIds, directCompanyId === null);
       await this.writeStudioScenes(tx, request.id, resolvePublicationScenes(studioScenes, processed.rooms, roomIds));
       await this.writeVersion(tx, request.id, saved, processed.rooms);
       if (contactScreen.rows.length > 0) {
@@ -447,12 +539,15 @@ export class RequestsService {
       await this.outbox.record(tx, `request.published:${request.id}`, 'request.status_changed', { requestId: request.id, status: 'IN_MARKETPLACE' }, []);
       // g1 (etapa 9): e-mail catre client „Cererea ta e publicata” (fara clopotel)
       await this.outbox.record(tx, `request.published:${request.id}:client`, 'request.published',
-        { requestId: request.id, requestTitle: title, clientUserId: userId, expiresAt: expiresAt.toISOString() },
+        // PL-3: la cererea directa, companyId → numele firmei tinta in e-mail (completat la livrare)
+        { requestId: request.id, requestTitle: title, clientUserId: userId, expiresAt: expiresAt.toISOString(), ...(directCompanyId !== null ? { companyId: directCompanyId } : {}) },
         [userId],
       );
+      // PL-3: cererea directa — firma tinta afla pe e-mail; nu e o cerere de marketplace (fara anuntul de acoperire)
+      if (directCompanyId !== null) await recordDirectRequestReceived(tx, this.outbox, request.id, directCompanyId);
       // a6-2: publicarea trece si fara nicio firma in zona; echipa Cozy Home e anuntata
       // (clopotel + e-mail adminilor) ca sa caute o firma acolo
-      if (noCoverageAdminIds.length > 0) {
+      if (directCompanyId === null && noCoverageAdminIds.length > 0) {
         await this.outbox.record(
           tx,
           `request.no_coverage:${request.id}`,
@@ -620,7 +715,7 @@ export class RequestsService {
       const roomIds = await this.writeRooms(tx, request.id, processed.rooms);
       await this.writeStudioScenes(tx, request.id, resolvePublicationScenes(studioScenes, processed.rooms, roomIds));
       await this.writeContactPreferences(tx, request.id, contacts);
-      await this.writeInspirationPhotos(tx, request.id, inspirationSelection, roomIds);
+      await this.writeInspirationPhotos(tx, request.id, inspirationSelection, roomIds, current.directCompanyId === null);
       await this.writeVersion(tx, request.id, saved, processed.rooms);
       if (contactScreen.rows.length > 0) {
         await tx.requestContactDetection.createMany({ data: contactScreen.rows });
@@ -737,6 +832,7 @@ export class RequestsService {
         rooms: { select: { roomType: true } },
         claims: { select: { status: true } },
         quotes: { select: { status: true } },
+        directCompany: { select: { name: true } },
       },
     });
     return rows.map((r) => ({
@@ -758,6 +854,7 @@ export class RequestsService {
       // o cerere finalizata arata "Nicio firma"
       activeClaims: r.claims.filter((c) => OCCUPYING_CLAIM_STATUSES.includes(c.status)).length,
       quotesCount: r.quotes.filter((q) => q.status !== 'DRAFT').length,
+      directCompanyName: r.directCompany?.name ?? null,
     }));
   }
 
@@ -866,7 +963,12 @@ export class RequestsService {
       // Interfata il foloseste doar cat proiectul e in piata.
       requestCoverage(this.prisma, request.lat, request.lng),
     ]);
+    // PL-3: cererea din formularul unei firme o vede doar acea firma (nu e in marketplace)
+    const directCompanyName = request.directCompanyId
+      ? ((await this.prisma.company.findUnique({ where: { id: request.directCompanyId }, select: { name: true } }))?.name ?? null)
+      : null;
     const projectVisibleInMarketplace =
+      !request.directCompanyId &&
       claimableStatuses(openAfterFirstOffer).includes(request.status) &&
       request.publishedAt !== null &&
       request.lat !== null &&
@@ -908,7 +1010,7 @@ export class RequestsService {
     }
     // a1: motivul cand proiectul nu mai e in piata (locuri ocupate / oferta acceptata / regula
     // primei oferte, doar cu comutatorul oprit / expirata); null cat e vizibil
-    const marketplaceClosedReason = projectVisibleInMarketplace
+    const marketplaceClosedReason = projectVisibleInMarketplace || request.directCompanyId
       ? null
       : (closedReasonFor({ status: request.status, occupied: slots.length, maxClaims, openAfterFirstOffer }) ?? 'CLOSED');
     // e4: firma a avut contactele daca, in clipa inchiderii (withdrawnAt, scris de decontare;
@@ -935,7 +1037,7 @@ export class RequestsService {
       }).clientVisible)
       .sort((a, b) => a.closedAt.getTime() - b.closedAt.getTime())
       .map(({ closedAt }) => ({ until: closedAt.toISOString() }));
-    return { requestId: id, projectVisibleInMarketplace, contactHolders, marketplaceClosedReason, coverage, pastContactAccess };
+    return { requestId: id, projectVisibleInMarketplace, contactHolders, marketplaceClosedReason, coverage, pastContactAccess, directCompanyName };
   }
 
   // a6 — Sumar: exista vreo firma care acopera adresa ciornei? Aceleasi verificari de acces ca
@@ -1676,11 +1778,15 @@ export class RequestsService {
     requestId: string,
     selection: InspirationSelection[] | undefined,
     roomIds: Map<string, string>,
+    // PL-3: cererea directa nu e in marketplace — firmele din pozele ei nu primesc e-mailul portofoliului
+    notifyPortfolio: boolean,
   ): Promise<void> {
     if (selection === undefined) return;
     await tx.requestInspirationPhoto.deleteMany({ where: { requestId } });
     if (selection.length > 0) {
       await tx.requestInspirationPhoto.createMany({ data: inspirationRows(requestId, selection, roomIds) });
+      // PL-3: firmele ale caror lucrari au inspirat cererea afla pe e-mail (o data pe cerere si firma)
+      if (notifyPortfolio) await recordPortfolioInspirationUse(tx, this.outbox, requestId, selection.map((s) => s.photoId));
     }
   }
 
@@ -1752,6 +1858,7 @@ export class RequestsService {
         contactPreferences: true,
         inspirationPhotos: { select: { photoId: true, note: true, requestRoomId: true } },
         studioScenes: { orderBy: { createdAt: 'asc' } },
+        directCompany: { select: { id: true, name: true, brandedForm: { select: { slug: true } } } },
       },
     });
     const attachments = await this.uploads.listForEntity(ENTITY_TYPE_REQUEST, id);
@@ -1824,6 +1931,9 @@ export class RequestsService {
         name: s.name,
         data: s.data as unknown as RequestStudioSceneData,
       })),
+      directCompany: request.directCompany
+        ? { companyId: request.directCompany.id, companyName: request.directCompany.name, slug: request.directCompany.brandedForm?.slug ?? null }
+        : null,
     };
   }
 }

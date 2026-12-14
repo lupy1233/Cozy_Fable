@@ -24,6 +24,7 @@ import { CompanySection } from './company-section';
 import { LocationsSection } from './locations-section';
 import { OfferPermissionsSection } from './offer-permissions-section';
 import { PortfolioSection } from './portfolio-section';
+import { BrandedFormSection } from './branded-form-section';
 import { SectionNav } from './section-nav';
 import { TeamSection } from './team-section';
 import { useScrollToHashSection } from './use-scroll-to-hash';
@@ -55,6 +56,7 @@ export function CompanyDashboard({ company }: { company: CompanyDto }) {
     { id: 'locations', label: t('locations') },
     { id: 'team', label: t('team') },
     { id: 'portfolio', label: t('portfolio') },
+    { id: 'branded-form', label: t('navBrandedForm') },
     { id: 'permissions', label: t('navPermissions') },
   ];
 
@@ -138,6 +140,7 @@ export function CompanyDashboard({ company }: { company: CompanyDto }) {
           <LocationsSection company={company} canManage={canEditProfile} />
           <TeamSection company={company} canManage={canManageMembers} />
           <PortfolioSection company={company} canManage={canEditProfile} />
+          <BrandedFormSection canManage={canEditProfile} />
           <OfferPermissionsSection company={company} isOwner={isOwner}>
             {/* OR-4 2c: comutatorul D-OR-26 sta acum pe pagina regulilor din Ofertare; aici ramane trimiterea */}
             <Card padding="lg" className="flex flex-col gap-1" data-testid="quoting-costs-moved">

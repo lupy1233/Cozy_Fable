@@ -62,7 +62,7 @@ const url = testDatabaseUrl();
   const writeAll = (requestId: string, rooms: ProcessedRoom[], selection: Parameters<typeof inspirationRows>[1]) =>
     prisma.$transaction(async (tx) => {
       const roomIds = await internals.writeRooms(tx, requestId, rooms);
-      await internals.writeInspirationPhotos(tx, requestId, selection, roomIds);
+      await internals.writeInspirationPhotos(tx, requestId, selection, roomIds, true);
       return roomIds;
     });
 

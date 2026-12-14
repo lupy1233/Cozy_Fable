@@ -49,7 +49,9 @@ export function RequestVisibilityCard({
           </div>
         ) : (
           <p className="text-ui text-muted-foreground">
-            {visibility.projectVisibleInMarketplace
+            {visibility.directCompanyName
+              ? t('directOnly', { company: visibility.directCompanyName })
+              : visibility.projectVisibleInMarketplace
               ? t('projectVisible')
               : reason
                 ? t(`closedReason.${reason}`)

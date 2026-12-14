@@ -15,6 +15,7 @@ export * from './billing.schemas';
 export * from './notification.schemas';
 export * from './admin.schemas';
 export * from './inspiration.schemas';
+export * from './branded-form.schemas';
 export * from './studio.schemas';
 export * from './studio-house';
 export * from './studio-house-walls';

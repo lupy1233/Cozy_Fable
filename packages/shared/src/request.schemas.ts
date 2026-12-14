@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { requestStudioSceneDataSchema, REQUEST_STUDIO_SCENES_MAX, type RequestStudioSceneDto } from './studio.schemas';
 import type { DashboardActionItemDto } from './dashboard.schemas';
 import { INSPIRATION_NOTE_MAX, MAX_REQUEST_INSPIRATION_PHOTOS } from './inspiration.schemas';
+import type { DirectRequestTargetDto } from './branded-form.schemas';
 import { APPROX_LENGTH_DECIMALS, APPROX_LENGTH_MAX_M, APPROX_LENGTH_MIN_M, hasAtMostDecimals } from './questionnaire/mapping';
 import {
   ATTACHMENT_STATUSES,
@@ -553,6 +554,8 @@ export interface RequestDto {
   configuratorState: unknown | null;
   // camerele 3D din Studio atasate la publish (feedback PO r3) — read-only
   studioScenes?: RequestStudioSceneDto[];
+  // PL-3 (D-OR-36): cererea din formularul cu brandul unei firme merge doar la ea (null = marketplace)
+  directCompany?: DirectRequestTargetDto | null;
 }
 
 export interface RequestListItemDto {
@@ -574,6 +577,8 @@ export interface RequestListItemDto {
   roomTypes: (typeof ROOM_TYPES)[number][];
   activeClaims: number;
   quotesCount: number;
+  // PL-3: cererea e doar la aceasta firma (formularul ei); null = in marketplace
+  directCompanyName?: string | null;
 }
 
 // d5 (PO d5-1): fila "Ciorne" din "Cererile mele" — doar ciornele legate de cont
@@ -612,6 +617,8 @@ export interface RequestVisibilityDto {
   // firmei, doar pana cand ("O firma a avut acces la datele tale pana pe …"). Optional pentru
   // un slot vechi.
   pastContactAccess?: { until: string }[];
+  // PL-3 (D-OR-36): cererea din formularul cu brandul unei firme — doar aceasta firma vede proiectul
+  directCompanyName?: string | null;
 }
 
 // a6 — acoperirea zonei (cardul "Cine vede cererea" + Sumar: POST /requests/drafts/:token/coverage)

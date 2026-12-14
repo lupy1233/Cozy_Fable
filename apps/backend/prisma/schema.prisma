@@ -543,6 +543,10 @@ model Company {
   quotingTemplates    QuotingTemplate[]
   featureUsage        CompanyFeatureUsage[]
   aiUsageEvents       AiUsageEvent[]
+  // PL-3: formularul de cerere cu brandul firmei (unul pe firma) si cererile primite prin el
+  brandedForm         CompanyBrandedForm?
+  directRequests      Request[] @relation("RequestDirectCompany")
+  brandedFormRequests Request[] @relation("RequestBrandedFormCompany")
 
   @@index([cui])
   @@index([status])
@@ -610,7 +614,9 @@ model CompanyPortfolioItem {
   imageUrl    String?  @map("image_url")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // PL-3: lucrarea trimisa in Caietul de idei (cel mult o poza de inspiratie pe lucrare)
+  inspirationPhoto InspirationPhoto?
 
   @@index([companyId])
   @@map("company_portfolio_items")
@@ -700,9 +706,15 @@ model Request {
   // e2-2: momentul finalizarii (DELIVERED_BY_COMPANY → COMPLETED, confirmata sau automata);
   // de aici curge fereastra de raportare in garantie. NULL la cererile finalizate inainte.
   completedAt        DateTime?     @map("completed_at") @db.Timestamptz()
+  // PL-3 (D-OR-36): cererea din formularul cu brandul firmei merge DOAR la aceasta firma, fara credite.
+  // Se goleste cand clientul o trimite in marketplace; branded_form_company_id ramane (de unde a venit).
+  directCompanyId      String?     @map("direct_company_id")
+  brandedFormCompanyId String?     @map("branded_form_company_id")
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
+  directCompany      Company?      @relation("RequestDirectCompany", fields: [directCompanyId], references: [id])
+  brandedFormCompany Company?      @relation("RequestBrandedFormCompany", fields: [brandedFormCompanyId], references: [id])
   rooms              RequestRoom[]
   contactPreferences RequestContactPreference[]
   versions           RequestVersion[]
@@ -722,7 +734,29 @@ model Request {
 
   @@index([clientUserId])
   @@index([status])
+  @@index([directCompanyId])
+  @@index([brandedFormCompanyId])
   @@map("requests")
+}
+
+// PL-3 (D-OR-36): formularul de cerere cu brandul firmei, la /f/<slug>. Merge doar cu enabled (comutatorul
+// adminului) + firma aprobata + planul activ cu BRANDED_REQUEST_FORM. Logo-ul = atasament BRANDED_FORM_LOGO.
+model CompanyBrandedForm {
+  companyId       String   @id @map("company_id")
+  slug            String   @unique @db.VarChar(40)
+  enabled         Boolean  @default(false)
+  primaryColor    String?  @map("primary_color") @db.VarChar(7)
+  titleRo         String?  @map("title_ro") @db.VarChar(80)
+  titleEn         String?  @map("title_en") @db.VarChar(80)
+  welcomeRo       String?  @map("welcome_ro") @db.VarChar(600)
+  welcomeEn       String?  @map("welcome_en") @db.VarChar(600)
+  updatedByUserId String?  @map("updated_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_branded_forms")
 }
 
 // Galeria de inspiratie (F6, item 3): fotografii reale de mobilier facut de
@@ -759,17 +793,46 @@ model InspirationPhoto {
   sourceUrl    String?            @map("source_url")
   published    Boolean            @default(false)
   featured     Boolean            @default(false)
+  // PL-3 (D-OR-36): ADMIN = adaugata din Admin (ca pana acum, fara legatura cu planul); COMPANY = trimisa de firma din
+  // portofoliul ei (o lucrare = o poza). Cele COMPANY apar public doar aprobate si doar cat firma are PORTFOLIO_INSPIRATION.
+  source          InspirationPhotoSource   @default(ADMIN)
+  // lucrarea din portofoliu (COMPANY); poza ei = attachmentId. NULL la ADMIN sau dupa stergerea lucrarii (poza e atunci stearsa logic)
+  portfolioItemId String?                  @unique @map("portfolio_item_id")
+  // doar la COMPANY: PENDING pana o aproba / respinge adminul; orice schimbare a firmei (etichete, poza) o readuce la PENDING
+  reviewStatus    InspirationReviewStatus? @map("review_status")
+  rejectionReason String?                  @map("rejection_reason") @db.VarChar(300)
+  submittedAt     DateTime?                @map("submitted_at") @db.Timestamptz()
+  reviewedAt      DateTime?                @map("reviewed_at") @db.Timestamptz()
   createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz()
   deletedAt    DateTime?          @map("deleted_at") @db.Timestamptz()
 
-  company    Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  requests   RequestInspirationPhoto[]
-  boardItems InspirationBoardItem[]
+  company       Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  portfolioItem CompanyPortfolioItem?     @relation(fields: [portfolioItemId], references: [id], onDelete: SetNull)
+  requests      RequestInspirationPhoto[]
+  boardItems    InspirationBoardItem[]
 
   @@index([roomType])
   @@index([companyId])
   @@index([published])
+  @@index([source, reviewStatus])
   @@map("inspiration_photos")
+}
+
+// PL-3: de unde vine o poza din Caietul de idei
+enum InspirationPhotoSource {
+  ADMIN
+  COMPANY
+
+  @@map("inspiration_photo_source")
+}
+
+// PL-3: verificarea adminului pentru pozele trimise de firme
+enum InspirationReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("inspiration_review_status")
 }
 
 // Pozele din galerie alese de client ca inspiratie pe o cerere (F6, item 3).
