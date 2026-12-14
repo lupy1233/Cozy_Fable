@@ -211,7 +211,7 @@ export function detailGroups(src: DetailSource): DetailGroup[] {
     company: { name: '' },
     header: {},
     rules: { validityDays: null, advancePercent: null, terms: null },
-    project: { number: '', title: '', client: { name: null, phone: null, email: null, addressText: null } },
+    project: { number: '', title: '' },
     version: { versionNo: 0, day: '2000-01-01' },
     vatRate: 0,
     draft: src.draft,

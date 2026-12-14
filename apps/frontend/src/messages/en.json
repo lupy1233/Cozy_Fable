@@ -9109,8 +9109,8 @@
       "note": {
         "label": "Your notes",
         "placeholder": "E.g.: PAL fronts on top, painted MDF below, white carcass, oak worktop",
-        "hint": "Materials written here take precedence over what the AI sees on the sketch. Do not write contact details.",
-        "hintRequest": "Materials written here take precedence over the client answers. Do not write contact details."
+        "hint": "Materials written here take precedence over what the AI sees on the sketch. Do not write the client's details here (name, phone, email, address).",
+        "hintRequest": "Materials written here take precedence over the client answers. Do not write the client's details here (name, phone, email, address)."
       },
       "sketch": {
         "button": "Read sketch with AI",
@@ -9118,6 +9118,7 @@
         "description": "Upload the sketch (photo or scan), write the materials you want and press “Read”. You get a list of cabinets to check; nothing enters the project until you press “Add”.",
         "drop": "Drop the sketch here or choose an image",
         "dropHint": "JPEG, PNG or WebP, up to {mb} MB. Counts towards the project files.",
+        "noClientData": "Do not upload the client's details: cover or crop out their name, phone, email and address on the sketch before uploading.",
         "uploading": "Uploading and checking the image…",
         "listLabel": "Project sketches",
         "delete": "Delete sketch",
@@ -9532,6 +9533,7 @@
       "title": "Quoting",
       "subtitle": "Your company’s quoting projects: units, prices and documents for the client.",
       "newPlaceholder": "Name of the new project",
+      "noClientData": "Do not write the client's details here (name, phone, email, address). Use a neutral title, e.g. \"L-shaped kitchen\".",
       "create": "New project",
       "empty": "No projects yet. Start the first one above.",
       "status_DRAFT": "Draft",
@@ -10571,6 +10573,7 @@
       "usageHint": "The 3D AI chat messages in your plan (separate from sketch reads). A message that fails on the provider side is not counted.",
       "placeholder": "E.g.: move the fridge 30 cm to the left; make the island 2.4 m",
       "inputLabel": "What do you want to change in the project",
+      "noClientData": "Do not write the client's details here (name, phone, email, address).",
       "send": "Send",
       "readOnly": "Read only: the AI assistant cannot change the project.",
       "notConfigured": "The AI assistant is not available right now.",

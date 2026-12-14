@@ -62,7 +62,9 @@ export interface OfferDocumentInput {
   // OR-4 2d: logo-ul firmei, incorporat (data:image/...;base64); altceva nu intra in document
   logo?: string | null;
   rules: { validityDays: number | null; advancePercent: number | null; terms: string | null };
-  project: { number: string; title: string; client: { name: string | null; phone: string | null; email: string | null; addressText: string | null } };
+  // D-OR-37 (sprintul 18b): fara datele clientului. Fisierul ramane in storage si il descarca oricine din firma vede
+  // proiectul; regulile de dezvaluire (D-OR-34) se schimba in timp, deci identitatea clientului nu intra in document
+  project: { number: string; title: string };
   version: { versionNo: number; day: string }; // ziua versiunii la Bucuresti (AAAA-LL-ZZ)
   vatRate: number; // fractie (0,21)
   draft: { camere?: unknown[]; corpuri?: unknown[]; extra?: unknown[] };
@@ -187,8 +189,6 @@ export function offerHtml(input: OfferDocumentInput): string {
   const h = input.header;
   const logo = safeLogo(input.logo);
   const contact = [h.phone ? `Tel. ${esc(h.phone)}` : '', esc(h.email), esc(h.address)].filter(Boolean);
-  const c = input.project.client;
-  const clientBits = [esc(c.name) || '—', esc(c.phone), esc(c.email)].filter(Boolean).join(' · ');
   const rows = m.groups
     .map(
       (g) => `<tr><td colspan="7" class="room">${esc(g.title)}</td></tr>${g.rows
@@ -208,7 +208,7 @@ export function offerHtml(input: OfferDocumentInput): string {
 <header class="top"><div class="id">${logo ? `<img class="logo" src="${logo}" alt="">` : ''}<div><div class="brand">${esc(input.company.name)}</div>${h.slogan ? `<div class="hint">${esc(h.slogan)}</div>` : ''}</div></div>
 <div class="contact">${contact.join('<br>')}</div></header>
 <div class="titlebar"><h1>Ofertă de preț</h1><div class="meta">Nr. ${esc(input.project.number)} / v${input.version.versionNo}<br>Data: ${roDate(input.version.day)}${m.validUntil ? `<br>Valabilă până la: ${roDate(m.validUntil)}` : ''}</div></div>
-<p class="client"><b>Client:</b> ${clientBits}${c.addressText ? `<br><b>Adresă:</b> ${esc(c.addressText)}` : ''}<br><b>Proiect:</b> ${esc(input.project.title) || '—'}</p>
+<p class="client"><b>Proiect:</b> ${esc(input.project.title) || '—'}</p>
 <table class="lines"><thead><tr><th class="num">#</th><th>Produs</th><th>Dimensiuni</th><th>Material / finisaj</th><th class="num">Cant.</th><th class="num">Preț unitar</th><th class="num">Valoare</th></tr></thead>
 <tbody>${rows || '<tr><td colspan="7">Nicio poziție în ofertă.</td></tr>'}</tbody></table>
 <table class="totals">

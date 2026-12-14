@@ -16,7 +16,7 @@ const draft = { camere: [], corpuri: [], extra: [], ajustari: {} } as unknown as
 const show = () =>
   render(
     <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
-      <PresentationView title="Bucătărie" clientName="Client de probă" today="2026-12-10" draft={draft} views={new Map()} totals={undefined} current onExit={() => {}} />
+      <PresentationView title="Bucătărie" today="2026-12-10" draft={draft} views={new Map()} totals={undefined} current onExit={() => {}} />
     </NextIntlClientProvider>,
   );
 

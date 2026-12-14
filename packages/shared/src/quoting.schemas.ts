@@ -561,14 +561,12 @@ export function uniqueCabinetIds<D extends { corpuri: { id: string }[] }>(draft:
   return camere === camereBefore ? { ...draft, corpuri } : { ...draft, corpuri, camere };
 }
 
+/* D-OR-37 (sprintul 18b): proiectul nu tine date despre clientii din afara platformei. Fara campuri client*: schema e
+   .strict(), deci un clientName / clientEmail / clientPhone / clientAddressText trimis = 400 VALIDATION_ERROR. */
 export const quotingProjectCreateSchema = z
   .object({
     title: shortText(200).min(1),
     recipeSet: z.enum(['v1', 'v2']).optional(),
-    clientName: shortText(200).nullable().optional(),
-    clientEmail: z.string().trim().max(254).email().nullable().optional(),
-    clientPhone: shortText(40).nullable().optional(),
-    clientAddressText: shortText(500).nullable().optional(),
     draft: quotingDraftSchema.optional(),
   })
   .strict();
@@ -578,10 +576,6 @@ export const quotingProjectUpdateSchema = z
   .object({
     title: shortText(200).min(1).optional(),
     status: z.enum(['DRAFT', 'ARCHIVED']).optional(),
-    clientName: shortText(200).nullable().optional(),
-    clientEmail: z.string().trim().max(254).email().nullable().optional(),
-    clientPhone: shortText(40).nullable().optional(),
-    clientAddressText: shortText(500).nullable().optional(),
     draft: quotingDraftSchema.optional(),
   })
   .strict();

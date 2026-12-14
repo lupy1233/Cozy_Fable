@@ -165,7 +165,7 @@ export function useQuotingEngine(projectId: string, userId: string | undefined, 
 export function useCreateQuotingProject() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { title: string; clientName?: string | null }) => api<QuotingProjectDto>('/quoting/projects', { method: 'POST', body: JSON.stringify(input) }),
+    mutationFn: (input: { title: string }) => api<QuotingProjectDto>('/quoting/projects', { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: (p) => {
       qc.setQueryData(QUOTING_KEYS.project(p.id), p);
       void qc.invalidateQueries({ queryKey: ['quoting', 'projects'] });

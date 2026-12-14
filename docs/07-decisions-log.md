@@ -4179,6 +4179,8 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact:** `docs/21` §6 (inventarul si planul sprintului de reparatie, inainte de productie), `docs/04` (coloanele `quoting_projects.client_*`), `docs/19` §8 (importul), sprintul 19.
 
+**Implementata (sprintul de reparatie 18b, 2026-12-14, `docs/20` §18b):** coloanele `quoting_projects.client_*` si `anonymized_at` scoase (migratie noua); schemele, API-ul, ecranele si PDF-ul ofertei fara datele clientului (si la proiectele din cerere: clientul se vede doar pe fisa preluarii, PDF-ul fiind un fisier pastrat); importul atelierului = „clean import” (fara client, contact, nume vechi de proiect si note; titlul „Oferta veche <numar>”); avertisment RO + EN la titlu, schite si nota pentru AI. Ramane la PO / avocat: regula din termenii pentru firme (`docs/21` §4 randul 2).
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.

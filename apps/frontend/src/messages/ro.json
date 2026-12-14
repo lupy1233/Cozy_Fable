@@ -9109,8 +9109,8 @@
       "note": {
         "label": "Mențiunile tale",
         "placeholder": "De ex.: fronturi PAL sus, MDF vopsit jos, corpul alb, blat stejar",
-        "hint": "Materialele scrise aici trec înaintea a ce vede AI pe schiță. Nu scrie date de contact.",
-        "hintRequest": "Materialele scrise aici trec înaintea răspunsurilor clientului. Nu scrie date de contact."
+        "hint": "Materialele scrise aici trec înaintea a ce vede AI pe schiță. Nu scrie aici datele clientului (nume, telefon, e-mail, adresă).",
+        "hintRequest": "Materialele scrise aici trec înaintea răspunsurilor clientului. Nu scrie aici datele clientului (nume, telefon, e-mail, adresă)."
       },
       "sketch": {
         "button": "Citește schița cu AI",
@@ -9118,6 +9118,7 @@
         "description": "Încarcă schița (poză sau scan), scrie ce materiale vrei și apasă „Citește”. Primești o listă de corpuri de verificat; nimic nu intră în proiect până nu apeși „Adaugă”.",
         "drop": "Trage aici schița sau alege o imagine",
         "dropHint": "JPEG, PNG sau WebP, până la {mb} MB. Se numără la fișierele proiectului.",
+        "noClientData": "Nu încărca datele clientului: acoperă sau taie de pe schiță numele, telefonul, e-mailul și adresa lui înainte de încărcare.",
         "uploading": "Se încarcă și se verifică imaginea…",
         "listLabel": "Schițele proiectului",
         "delete": "Șterge schița",
@@ -9532,6 +9533,7 @@
       "title": "Ofertare",
       "subtitle": "Proiectele de ofertare ale firmei: corpurile, prețul și documentele pentru client.",
       "newPlaceholder": "Numele proiectului nou",
+      "noClientData": "Nu scrie aici datele clientului (nume, telefon, e-mail, adresă). Folosește un titlu neutru, de ex. „Bucătărie în L”.",
       "create": "Proiect nou",
       "empty": "Niciun proiect încă. Pornește primul de mai sus.",
       "status_DRAFT": "Ciornă",
@@ -10571,6 +10573,7 @@
       "usageHint": "Mesajele chatului AI pe 3D din abonament (separate de citirile de schițe). Un mesaj cu eroare a furnizorului nu se numără.",
       "placeholder": "Ex.: mută frigiderul la stânga cu 30 cm; insula să fie de 2,4 m",
       "inputLabel": "Ce vrei să schimbi în proiect",
+      "noClientData": "Nu scrie aici datele clientului (nume, telefon, e-mail, adresă).",
       "send": "Trimite",
       "readOnly": "Doar citire: asistentul AI nu poate schimba proiectul.",
       "notConfigured": "Asistentul AI nu e disponibil acum.",

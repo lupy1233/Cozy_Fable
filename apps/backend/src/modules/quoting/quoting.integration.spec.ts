@@ -17,7 +17,7 @@ import { roleDefaultProblem, roleGroups } from '../supplier-catalog/catalog-item
 import { CatalogImportService } from '../supplier-catalog/catalog-import.service';
 import { SupplierCatalogService } from '../supplier-catalog/supplier-catalog.service';
 import { CatalogResolverService } from './catalog-resolver.service';
-import { importOfertareRapida, type OfertareRapidaExport } from './ofertare-rapida-import';
+import { importOfertareRapida, legacyProjectTitle, LEGACY_FREE_TEXT_KEYS, type ImportReport, type OfertareRapidaExport } from './ofertare-rapida-import';
 import { QuotingCatalogService } from './quoting-catalog.service';
 import { QuotingProjectsService } from './quoting-projects.service';
 import { priceDraft, testEngineService } from '../../test/engine-inline';
@@ -117,15 +117,19 @@ const url = testDatabaseUrl();
           expect(v.project.recipeSet).toBe('v1');
           expect(ban(v.finalTotal, o.finalNew)).toBe(true);
         }
-        // PO 2026-12-10: ciorna ramane ciorna; trimisa → arhivata cu statusul vechi, contactul, data si totalul salvat
+        // PO 2026-12-10: ciorna ramane ciorna; trimisa → arhivata cu statusul vechi, data si totalul salvat
+        // D-OR-37 (sprintul 18b): fara client / contact; titlul neutru, nu numele vechi al proiectului
         for (const pr of await prisma.quotingProject.findMany({ where: { companyId: f.companyId } })) {
           const src = data.oferte!.find((o) => o.numar === pr.number)!;
           const archived = src.status !== 'ciorna';
           expect([pr.number, pr.status, pr.legacyStatus]).toEqual([pr.number, archived ? 'ARCHIVED' : 'DRAFT', archived ? src.status : null]);
           expect(ban(pr.legacyTotal, src.total)).toBe(true);
-          expect([pr.clientName, pr.clientPhone, pr.clientEmail, pr.clientAddressText]).toEqual([src.client, src.clientContact!.telefon, src.clientContact!.email, src.clientContact!.adresa]);
+          expect(pr.title).toBe(legacyProjectTitle(pr.number));
           expect(pr.createdAt.toISOString()).toBe(`${src.data}T00:00:00.000Z`);
         }
+        // D-OR-37: exportul de proba are client, contact si nume de proiect pe fiecare oferta; nimic nu ajunge in baza / raport
+        expect([dry.clientDataSkipped, real.clientDataSkipped]).toEqual([real.offers.length, real.offers.length]);
+        expect(await clientDataLeaks(f.companyId, data, [dry, real])).toEqual([]);
         // contorul: max(numerele migrate, contorul scris de PO) → urmatorul numar continua
         const counter = await prisma.quotingNumberCounter.findUnique({ where: { companyId_year: { companyId: f.companyId, year } } });
         expect(counter?.lastValue).toBe(Math.max(40, ...real.offers.map((o) => Number(o.number.slice(-4)))));
@@ -138,6 +142,82 @@ const url = testDatabaseUrl();
       }
       expect(unexpected).toEqual([]);
       expect(offers).toBe(36);
+    });
+
+    // D-OR-37: valorile din campurile clientului (client, clientContact.*, proiect, note) cautate in tot ce a scris importul
+    // (proiecte, versiuni, loturi) si in rapoarte. Intoarce valorile gasite (gol = nimic personal nu a trecut)
+    async function clientDataLeaks(companyId: string, data: OfertareRapidaExport, reports: ImportReport[]): Promise<string[]> {
+      const needles = new Set<string>();
+      for (const o of data.oferte ?? []) {
+        const r = o as unknown as Record<string, unknown>;
+        for (const k of ['client', 'proiect', 'note']) if (typeof r[k] === 'string' && (r[k] as string).trim()) needles.add((r[k] as string).trim());
+        for (const v of Object.values((r.clientContact ?? {}) as Record<string, unknown>)) if (typeof v === 'string' && v.trim()) needles.add(v.trim());
+        // textul liber de pe corpuri si camere (observatii, indiciul de material, note)
+        for (const row of [...((r.corpuri ?? []) as Record<string, unknown>[]), ...((r.camere ?? []) as Record<string, unknown>[])]) {
+          for (const k of LEGACY_FREE_TEXT_KEYS) if (typeof row?.[k] === 'string' && (row[k] as string).trim()) needles.add((row[k] as string).trim());
+        }
+      }
+      // corpurile sabloanelor (revizia restransa 18b)
+      for (const t of data.sabloane ?? []) {
+        for (const row of (t.corpuri ?? []) as Record<string, unknown>[]) {
+          for (const k of LEGACY_FREE_TEXT_KEYS) if (typeof row?.[k] === 'string' && (row[k] as string).trim()) needles.add((row[k] as string).trim());
+        }
+      }
+      expect(needles.size).toBeGreaterThan(0);
+      const [projects, versions, batches, templates] = await Promise.all([
+        prisma.quotingProject.findMany({ where: { companyId } }),
+        prisma.quotingProjectVersion.findMany({ where: { project: { companyId } } }),
+        prisma.catalogImportBatch.findMany({ where: { companyId } }),
+        prisma.quotingTemplate.findMany({ where: { companyId } }),
+      ]);
+      const hay = JSON.stringify({ projects, versions, batches, templates, reports });
+      return [...needles].filter((n) => hay.includes(n));
+    }
+
+    it('D-OR-37 clean import: clientul, contactul, numele vechi al proiectului si notele nu intra nicaieri', async () => {
+      const f = await firm();
+      const data: OfertareRapidaExport = {
+        ...baza.data,
+        oferte: baza.data.oferte!.map((o, i) => ({
+          ...o,
+          client: `Client SANTINELA ${i}`,
+          clientContact: { telefon: `0799 555 ${String(i).padStart(3, '0')}`, email: `santinela${i}@example.invalid`, adresa: `Strada Santinela ${i}` },
+          proiect: `Bucatarie familia Santinela ${i}`,
+          note: `Sunati la 0799 555 ${String(i).padStart(3, '0')} dupa ora 18, Santinela ${i}`,
+          // revizia 18b: textul liber de pe corpuri si camere (observatiile de productie din aplicatia veche)
+          corpuri: (o.corpuri ?? []).map((c, k) => ({ ...(c as object), observatii: `Montaj la dna Santinela ${i}-${k}, tel. 0799 444 ${String(k).padStart(3, '0')}`, materialHint: `PAL ales de Santinela ${i}-${k}`, incredere: 'incredere-santinela-' + i })),
+          camere: (o.camere ?? []).map((c, k) => ({ ...(c as object), nota: `Camera copilului Santinela ${i}-${k}` })),
+        })) as OfertareRapidaExport['oferte'],
+        // un sablon cu text liber pe corpuri (revizia restransa 18b)
+        sabloane: [{ nume: 'Sablon de proba 18b', tipCamera: 'bucatarie', corpuri: [{ tip: 'baza', latime: 600, observatii: 'Sablon pentru dna Santinela, tel. 0799 333 000', nota: 'Nota sablon Santinela' }] }],
+      };
+      const dry = await importOfertareRapida(prisma, { companyId: f.companyId, data, dryRun: true, today: GOLDEN_TODAY });
+      const real = await importOfertareRapida(prisma, { companyId: f.companyId, data, dryRun: false, today: GOLDEN_TODAY });
+      expect(real.errors).toEqual([]);
+      expect(real.offers.length).toBeGreaterThan(0);
+      expect([dry.clientDataSkipped, real.clientDataSkipped]).toEqual([real.offers.length, real.offers.length]);
+      expect(await clientDataLeaks(f.companyId, data, [dry, real])).toEqual([]);
+      const rows = await prisma.quotingProject.findMany({ where: { companyId: f.companyId } });
+      expect(rows.length).toBe(real.offers.length);
+      for (const pr of rows) {
+        expect(pr.title).toBe(legacyProjectTitle(pr.number));
+        expect((pr.draft as Record<string, unknown>).note).toBeUndefined();
+        const d = pr.draft as { corpuri: Record<string, unknown>[]; camere: Record<string, unknown>[] };
+        for (const row of [...d.corpuri, ...d.camere]) for (const k of LEGACY_FREE_TEXT_KEYS) expect([pr.number, k, row[k]]).toEqual([pr.number, k, undefined]);
+      }
+      // raportul spune doar numele cheilor scoase, nu valorile
+      expect(real.offers.some((o) => o.differences.some((x) => x.includes('corpuri.observatii')))).toBe(true);
+      const tpl = await prisma.quotingTemplate.findMany({ where: { companyId: f.companyId } });
+      expect(tpl.map((t) => t.name)).toEqual(['Sablon de proba 18b']);
+      expect(tpl[0].cabinets).toEqual([{ tip: 'baza', latime: 600 }]);
+      // totalurile nu depind de textul scos: aceleasi ca la importul fara santinele
+      const plain = await firm();
+      const ref = await importOfertareRapida(prisma, { companyId: plain.companyId, data: baza.data, dryRun: true, today: GOLDEN_TODAY });
+      expect(real.offers.map((o) => [o.number, o.finalNew])).toEqual(ref.offers.map((o) => [o.number, o.finalNew]));
+      // coloanele clientului nu mai exista deloc in tabel (migratia 18b)
+      const cols = await prisma.$queryRaw<{ column_name: string }[]>`
+        SELECT column_name FROM information_schema.columns WHERE table_name = 'quoting_projects' AND (column_name LIKE 'client%' OR column_name = 'anonymized_at')`;
+      expect(cols).toEqual([]);
     });
 
     async function nothingWritten(companyId: string) {

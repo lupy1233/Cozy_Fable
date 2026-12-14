@@ -74,6 +74,13 @@ beforeEach(() => {
 });
 
 describe('PlannerChat (OR-7c)', () => {
+  it('D-OR-37: sub campul de scris, avertismentul „Nu scrie aici datele clientului”, legat de camp', () => {
+    render(<Harness />);
+    const warn = screen.getByTestId('planner-chat-no-client-data');
+    expect(warn).toHaveTextContent('Nu scrie aici datele clientului (nume, telefon, e-mail, adresă).');
+    expect(screen.getByTestId('planner-chat-input')).toHaveAttribute('aria-describedby', warn.id);
+  });
+
   it('un raspuns aplicat = o singura editare (un pas de anulare); anularea readuce ciorna', async () => {
     server.reply = async () => result({ status: 'APPLIED', reply: 'Am îngustat corpul.', ops: [{ op: 'REDIMENSIONEAZA', cabinetId: 'k-b2', label: 'Corp bază cu uși' }], draft: widened(start) });
     render(<Harness />);

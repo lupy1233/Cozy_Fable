@@ -2131,8 +2131,8 @@ model CompanyPricingRules {
   @@map("company_pricing_rules")
 }
 
-// §3.8 — proiectele de ofertare. client_* = PII doar pentru clientii din afara platformei
-// (invarianta 3.12: deleted_at + anonymized_at; citirile filtreaza deleted_at prin soft-delete.ts).
+// §3.8 — proiectele de ofertare. D-OR-37 (sprintul 18b): fara date despre clientii din afara platformei (fara client_*,
+// fara anonymized_at); clientul unei cereri se vede doar pe fisa preluarii. Citirile filtreaza deleted_at prin soft-delete.ts.
 model QuotingProject {
   id                   String               @id @default(uuid())
   companyId            String               @map("company_id")
@@ -2143,10 +2143,6 @@ model QuotingProject {
   requestId            String?              @map("request_id")
   claimSlotId          String?              @map("claim_slot_id")
   sourceRequestVersion Int?                 @map("source_request_version")
-  clientName           String?              @map("client_name")
-  clientEmail          String?              @map("client_email")
-  clientPhone          String?              @map("client_phone")
-  clientAddressText    String?              @map("client_address_text")
   // PO 2026-12-10: statusul din aplicatia veche (trimisa / acceptata / refuzata) si totalul salvat acolo (doar proiecte migrate)
   legacyStatus         String?              @map("legacy_status")
   legacyTotal          Decimal?             @map("legacy_total") @db.Decimal(12, 2)
@@ -2157,7 +2153,6 @@ model QuotingProject {
   createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz()
   deletedAt            DateTime?            @map("deleted_at") @db.Timestamptz()
-  anonymizedAt         DateTime?            @map("anonymized_at") @db.Timestamptz()
 
   company   Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
   request   Request?                @relation(fields: [requestId], references: [id], onDelete: SetNull)

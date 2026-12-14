@@ -199,6 +199,8 @@ export class QuotingProjectsService {
     return uniqueCabinetIds(parsed.success ? parsed.data : (p.draft as unknown as QuotingDraft));
   }
 
+  // D-OR-37 (sprintul 18b): fara date despre client. La proiectele din cerere, clientul se vede doar pe fisa preluarii
+  // (QuotesService.getClaimContext, regulile D-OR-34), niciodata dintr-o copie in proiect
   projectDto(p: QuotingProject, viewCosts: boolean, withDraft = true) {
     return {
       id: p.id,
@@ -209,7 +211,6 @@ export class QuotingProjectsService {
       requestId: p.requestId,
       claimSlotId: p.claimSlotId,
       sourceRequestVersion: p.sourceRequestVersion,
-      client: { name: p.clientName, email: p.clientEmail, phone: p.clientPhone, addressText: p.clientAddressText },
       // proiect migrat din aplicatia veche: statusul si totalul salvate acolo (PO 2026-12-10)
       legacyStatus: p.legacyStatus ?? null,
       legacyTotal: p.legacyTotal == null ? null : Number(p.legacyTotal),
@@ -303,10 +304,6 @@ export class QuotingProjectsService {
           number,
           title: input.title,
           recipeSet: input.recipeSet ?? 'v2',
-          clientName: input.clientName ?? null,
-          clientEmail: input.clientEmail ?? null,
-          clientPhone: input.clientPhone ?? null,
-          clientAddressText: input.clientAddressText ?? null,
           draft: seeded as unknown as Prisma.InputJsonValue,
           createdByUserId: userId,
         },
@@ -339,9 +336,6 @@ export class QuotingProjectsService {
     const data: Prisma.QuotingProjectUpdateManyMutationInput = { draftRevision: { increment: 1 } };
     if (input.title !== undefined) data.title = input.title;
     if (input.status !== undefined) data.status = input.status;
-    for (const k of ['clientName', 'clientEmail', 'clientPhone', 'clientAddressText'] as const) {
-      if (input[k] !== undefined) data[k] = input[k];
-    }
     if (input.draft) {
       const parsed = this.parseDraft(input.draft);
       // angajatul fara QUOTING_COSTS_VIEW nu vede si nu schimba liniile extra si montajul (raman cele stocate)

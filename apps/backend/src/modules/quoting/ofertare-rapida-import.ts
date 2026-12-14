@@ -35,15 +35,17 @@ import { engineData } from './engine/quoting-engine.service';
 //    implicit sters de firma e tot o divergenta; proba nu mai blocheaza randul firmei (doar un lacat consultativ);
 //  - a doua rulare nu suprascrie in tacere catalogul firmei: orice rand deja migrat care s-ar schimba (articole,
 //    selectii, roluri, reguli, arhivare) se listeaza, iar scrierea cere --overwrite (legacy-reimport-overwrites, mig-6);
-//  - ofertele trimise / acceptate / refuzate intra arhivate, cu statusul vechi, contactul, data si totalul salvat
+//  - ofertele trimise / acceptate / refuzate intra arhivate, cu statusul vechi, data si totalul salvat
 //    (PO 2026-12-10, mig-5).
+// Sprintul 18b (D-OR-37) — „clean import”: pe platforma nu intra date despre clientii din afara platformei. Din oferta
+// veche nu se citesc clientul, contactul, numele proiectului (de regula numele clientului) si notele (text liber);
+// titlul e mereu „Oferta veche <numar>”. Raportul numara doar ofertele care aveau astfel de date, fara sa le afiseze.
 
+// D-OR-37: doar campurile citite. Exportul vechi are si client, clientContact, proiect si note: nu se citesc niciodata
+// (cheile lor se verifica doar ca existente, in legacyClientDataKeys, pentru raport).
 export interface LegacyOffer {
   id?: string;
   numar?: string;
-  client?: string;
-  clientContact?: { telefon?: string; email?: string; adresa?: string };
-  proiect?: string;
   data?: string;
   status?: string;
   total?: number;
@@ -52,8 +54,32 @@ export interface LegacyOffer {
   corpuri?: unknown[];
   extra?: unknown[];
   ajustari?: Record<string, unknown>;
-  note?: string;
 }
+
+// D-OR-37: cheile ofertei vechi care pot purta date despre client. Nu se citeste valoarea, doar daca e completata.
+export const LEGACY_CLIENT_DATA_KEYS = ['client', 'clientContact', 'proiect', 'note'] as const;
+// D-OR-37 (revizia 18b): textul liber de pe corpurile / camerele vechi (observatiile de productie, indiciul de material si
+// increderea citirii AI, notele) si orice cheie de contact. Motorul nu le citeste (paritatea nu depinde de ele): nu se aduc.
+export const LEGACY_FREE_TEXT_KEYS = ['observatii', 'materialHint', 'incredere', 'nota', 'note', 'notite', 'comentariu', 'client', 'contact', 'telefon', 'email', 'adresa'] as const;
+const filled = (v: unknown): boolean =>
+  typeof v === 'string' ? v.trim() !== '' : !!v && typeof v === 'object' && Object.values(v as Record<string, unknown>).some(filled);
+const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map((x) => ((x ?? {}) as Record<string, unknown>)) : []);
+export function hasLegacyClientData(o: unknown): boolean {
+  const r = (o ?? {}) as Record<string, unknown>;
+  if (LEGACY_CLIENT_DATA_KEYS.some((k) => filled(r[k]))) return true;
+  return [...rows(r.corpuri), ...rows(r.camere)].some((x) => LEGACY_FREE_TEXT_KEYS.some((k) => filled(x[k])));
+}
+// scoate cheile de text liber dintr-un rand (corp / camera); numele cheilor scoase (completate) merg in raport, fara valori
+function withoutFreeText(row: Record<string, unknown>, prefix: string, dropped: Set<string>): Record<string, unknown> {
+  const out = { ...row };
+  for (const k of LEGACY_FREE_TEXT_KEYS) {
+    if (!(k in out)) continue;
+    if (filled(out[k])) dropped.add(`${prefix}.${k}`);
+    delete out[k];
+  }
+  return out;
+}
+export const legacyProjectTitle = (number: string) => `Oferta veche ${number}`;
 
 export interface OfertareRapidaExport {
   materiale: Record<string, unknown>;
@@ -97,6 +123,9 @@ export interface ImportReport {
   rates: { legacy: PlatformRates; platform: PlatformRates };
   errors: string[];
   batchId: string | null;
+  // D-OR-37: ofertele scrise (sau, in proba, care s-ar scrie) care aveau date despre client sau text liber (client,
+  // contact, nume de proiect, note, observatiile corpurilor) lasate deoparte
+  clientDataSkipped: number;
 }
 
 // cheile totalurilor motorului (aceleasi in motorul vechi si in v2); toate trebuie sa existe
@@ -128,17 +157,17 @@ export function draftFromLegacyOffer(o: LegacyOffer): { draft: QuotingDraft | nu
     return line;
   });
   const corpuri = (o.corpuri ?? []).map((c, i) => {
-    const r = { ...((c ?? {}) as Record<string, unknown>) };
+    const r = withoutFreeText((c ?? {}) as Record<string, unknown>, 'corpuri', dropped);
     if (!r.id) r.id = `c${i + 1}`;
     if (!r.tip) r.tip = 'custom';
     return r;
   });
   const parsed = quotingDraftSchema.safeParse({
-    camere: o.camere ?? [],
+    camere: rows(o.camere).map((c) => withoutFreeText(c, 'camere', dropped)),
     corpuri,
     extra,
     ajustari: o.ajustari ?? {},
-    ...(typeof o.note === 'string' && o.note ? { note: o.note.slice(0, 10_000) } : {}),
+    // D-OR-37: notele ofertei vechi (text liber) nu se aduc
   });
   if (!parsed.success) return { draft: null, errors: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`), dropped: [...dropped] };
   return { draft: parsed.data, errors: [], dropped: [...dropped] };
@@ -417,6 +446,7 @@ async function runImport(
     rates: { legacy: legacyRates, platform: platformRates },
     errors,
     batchId: null,
+    clientDataSkipped: 0,
   };
 
   try {
@@ -642,9 +672,10 @@ async function runImport(
             report.templates.existing++;
             continue;
           }
+          // D-OR-37: si corpurile sabloanelor fara textul liber (ca la oferte); numele cheilor scoase nu se raporteaza
           const cabinets = (t.corpuri ?? []).map((c) => {
             const { palId: _a, palFrontId: _b, blatId: _c, ...rest } = (c ?? {}) as Record<string, unknown>;
-            return rest;
+            return withoutFreeText(rest, 'sabloane', new Set<string>());
           });
           await tx.quotingTemplate.create({ data: { companyId, name, roomType: str(t.tipCamera, 40) ?? 'custom', roomOptions: json(t.optiuni ?? {}), cabinets: json(cabinets), createdByUserId: userId } });
           report.templates.created++;
@@ -663,13 +694,14 @@ async function runImport(
           const totals = await compare(c, eng, platformEng);
           if (!totals) continue;
           const o = item.offer;
-          const contact = o.clientContact ?? {};
+          // D-OR-37: numarate doar ofertele scrise (si in proba, pe acelasi drum), nu cele oprite de motor
+          if (hasLegacyClientData(o)) report.clientDataSkipped++;
           const p = await tx.quotingProject.create({
             data: {
-              companyId, number: c.number, legacyNumber: c.number, title: str(o.proiect, 200) ?? str(o.client, 200) ?? c.number,
+              // D-OR-37: titlu neutru, fara numele vechi al proiectului si fara datele clientului
+              companyId, number: c.number, legacyNumber: c.number, title: legacyProjectTitle(c.number),
               status: c.legacyStatus ? 'ARCHIVED' : 'DRAFT', legacyStatus: c.legacyStatus, legacyTotal: c.savedTotal !== null ? new Prisma.Decimal(c.savedTotal.toFixed(2)) : null,
-              recipeSet: 'v1', clientName: str(o.client, 200), clientPhone: str(contact.telefon, 40), clientEmail: str(contact.email, 254),
-              clientAddressText: str(contact.adresa, 500), draft: json(item.draft), createdByUserId: userId,
+              recipeSet: 'v1', draft: json(item.draft), createdByUserId: userId,
               ...(typeof o.data === 'string' && DATE_RE.test(o.data) ? { createdAt: new Date(`${o.data}T00:00:00Z`) } : {}),
             },
           });

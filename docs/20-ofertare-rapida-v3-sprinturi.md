@@ -1589,9 +1589,55 @@ Raspunsul PO: „A” = rescrierea istoricului local, cu numele scos si autorul 
 - [ ] push si PR spre `main` — doar dupa „da”-ul PO
 
 **10. Deciziile PO de dinaintea productiei** (detaliile in `docs/21`):
-1. **HOTARAT (D-OR-37, 2026-12-14):** pe platforma nu apar niciodata date despre clientii din afara platformei; cele existente se sterg, iar mutarea atelierului se face cu un „clean import”. Inventarul si planul sprintului de reparatie (inainte de productie): `docs/21` §6. Pana atunci `QUOTING_TOOL` ramane oprit pe productie, iar importul nu se ruleaza.
+1. **HOTARAT (D-OR-37, 2026-12-14):** pe platforma nu apar niciodata date despre clientii din afara platformei; cele existente se sterg, iar mutarea atelierului se face cu un „clean import”. Inventarul si planul sprintului de reparatie (inainte de productie): `docs/21` §6. Pana atunci `QUOTING_TOOL` ramane oprit pe productie, iar importul nu se ruleaza. **Implementat in sprintul 18b (sectiunea de mai jos).**
 2. **Politica de contact pe productie:** implicitul din cod e acum `AFTER_GRACE` (PL-2); randul `claim_contact_reveal_policy` de pe productie se verifica inainte de lansare si `AFTER_GRACE` se porneste dupa textul nou din regulile firmelor sau constient (`docs/21` §3.1 pasul 5).
 3. Textele juridice din `docs/21` §4: le preia PO.
+
+---
+
+## Sprint 18b (DOR-37) — fara date despre clientii din afara platformei; „clean import” (D-OR-37)
+
+Scrisa in sprintul de reparatie 18b (2026-12-14), dupa contractul `sprint-delivery`, inainte de cod. Sursa: `docs/07` D-OR-37 si inventarul din `docs/21` §6. Se face pe `ofertare-v3`, inainte de unire si de productie, si intra in PR-ul #41 (aprobat de PO).
+
+**Inainte de cod: module, tabele, presupuneri**
+- Module: `quoting` (proiecte, documente, importul atelierului), `packages/shared` (schemele proiectului), frontend `quoting` (lista, prezentarea, proiectul nou, dialogul schitelor).
+- Tabele: `quoting_projects` (se scot `client_name`, `client_email`, `client_phone`, `client_address_text`, `anonymized_at`). Nicio alta tabela.
+- Presupuneri (variantele prudente, notate in jurnal; niciuna nu schimba banii sau permisiunile):
+  1. **Migratie noua, nu modificarea celei din OR-3.** Migratia OR-3 e deja aplicata pe bazele de dezvoltare si de CI si e pe ramura publica; schimbarea ei ar strica suma de control (`prisma migrate` ar cere resetarea bazelor). Pe productie migratiile v3 nu au rulat: acolo cele doua se aplica una dupa alta, pe un tabel gol. Migratia goleste intai coloanele (`UPDATE … SET NULL`), apoi le scoate.
+  2. **PDF-ul ofertei nu contine identitatea clientului, nici la proiectele din cerere.** PDF-ul e un fisier pastrat, pe care il poate descarca oricine din firma vede proiectul; regulile de dezvaluire (D-OR-34: gratia, angajatul neatribuit, pastrarea dupa livrare, cererea stearsa) se schimba in timp, iar un fisier generat odata le-ar ingheta. Datele clientului din cerere se vad doar „live”, pe fisa preluarii (`QuotesService.getClaimContext`), ca pana acum. PDF-ul pastreaza titlul proiectului si caseta de semnatura „Client” goala.
+  3. **`anonymized_at` se sterge:** dupa scoaterea coloanelor clientului, proiectul nu mai are date personale prin constructie si niciun cod nu citea coloana.
+  4. **Clean import:** nu se citesc `client`, `clientContact`, `proiect` (numele vechi al proiectului, de regula numele clientului) si `note` (text liber); de pe corpuri si camere se scot `observatii`, `materialHint`, `incredere`, notele si cheile de contact (motorul nu le citeste; adaugat dupa revizie); titlul e mereu „Oferta veche <numar>”. Numele camerelor, corpurilor si liniilor extra raman (fara ele paritatea si lista de piese nu se pot verifica); raman in `docs/19` ca limita cunoscuta.
+  5. Textul liber si schitele: avertisment in interfata (RO + EN), fara detectare automata. Regula din termenii pentru firme ramane la avocat (`docs/21` §4 randul 2).
+
+**1. Obiectivul**
+- Nicio coloana, schema, ruta, ecran, PDF sau import nu mai tine date de contact ale clientilor din afara platformei.
+- Dupa sprint, `QUOTING_TOOL` se poate pune pe planuri si importul atelierului se poate rula ca „clean import” (`docs/21` §3.1, §3.4).
+
+**2. Impactul**
+- Backend: `QuotingProjectsService` (crearea, editarea, raspunsul fara `client`), `QuotingDocumentsService` + `quoting-documents.html.ts` (oferta fara randul clientului), `ofertare-rapida-import.ts` (clean import, si pentru textul liber de pe corpuri, camere si sabloane; raportul numara ofertele care aveau date de client sau text liber, fara sa le afiseze).
+- Shared: `quotingProjectCreateSchema` / `quotingProjectUpdateSchema` fara campurile `client*` (ambele `.strict()`: un camp trimis in plus = 400).
+- Frontend: lista proiectelor si prezentarea fara numele clientului; tipul `QuotingProjectDto` fara `client`; avertismentul „nu scrie aici datele clientului” la titlul proiectului nou, in dialogul schitelor (incarcare si nota) si sub campul chatului 3D.
+- DB: migratia `20261214220000_dor37_drop_external_client_data` (si titlul neutru + fara `note` pentru proiectele importate inainte de 18b).
+- Realtime, audit: nicio schimbare (auditul proiectelor nu copia campurile).
+- Securitate: mai putine date personale; PDF-urile deja generate in mediile de dezvoltare raman in storage (migratia nu poate sterge obiecte); pe productie nu exista.
+
+**3. Fisierele**: lista finala in CHANGELOG.
+
+**8. Planul de test manual**
+- Firma Gold: proiect nou (avertismentul sub titlu); proiectul nu arata nicaieri campuri de client; PDF-ul ofertei fara randul „Client:”.
+- Dialogul schitelor: avertismentul langa incarcare si langa nota; chatul 3D: avertismentul sub camp.
+- Importul: `--dry-run` pe exportul anonimizat → raportul numara ofertele cu date de client lasate deoparte; titlurile = „Oferta veche …”.
+
+**9. Checklistul de acceptare**
+- [x] coloanele scoase (migratie noua) si `migrate diff` fara diferente
+- [x] API: `clientName` / `clientEmail` / `clientPhone` / `clientAddressText` refuzate (400) la creare si editare; raspunsul fara `client`
+- [x] PDF-ul ofertei fara datele clientului (si la proiectele din cerere)
+- [x] clean import: testul cu valori-santinela in `client`, `clientContact`, `proiect`, `note`, pe corpuri, camere si sabloane nu gaseste nimic in randurile scrise
+- [x] avertismentul RO + EN in interfata
+- [x] suita completa, CI local, revizia independenta fara nimic mediu sau grav
+- [x] `docs/04`, `docs/19`, `docs/21`, CHANGELOG
+
+**10. DECIZIE NECESARA**: niciuna noua. Ramane la PO: regula din termenii pentru firme (avocat, `docs/21` §4 randul 2).
 
 ---
 

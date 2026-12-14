@@ -272,7 +272,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
             advancePercent: rules.advancePercent === null || rules.advancePercent === undefined ? null : Number(rules.advancePercent),
             terms: typeof rules.terms === 'string' ? rules.terms : null,
           },
-          project: { number: project.number, title: project.title, client: { name: project.clientName, phone: project.clientPhone, email: project.clientEmail, addressText: project.clientAddressText } },
+          project: { number: project.number, title: project.title },
           version: { versionNo: version.versionNo, day },
           vatRate: Number(snap.vatRate),
           draft,

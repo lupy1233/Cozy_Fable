@@ -38,7 +38,6 @@ function CompanyLogo({ src }: { src: string }) {
 
 export function PresentationView({
   title,
-  clientName,
   today,
   draft,
   views,
@@ -50,7 +49,6 @@ export function PresentationView({
   onExit,
 }: {
   title: string;
-  clientName: string | null;
   // ziua platformei (Europe/Bucharest), ca la aplicatia veche: data ofertei aratate
   today: string;
   draft: QuotingDraft;
@@ -104,9 +102,10 @@ export function PresentationView({
             <h1 className="font-serif text-2xl leading-tight" data-testid="presentation-title">
               {title}
             </h1>
-            {(clientName || date) && (
-              <p className="mt-1 text-ui text-muted-foreground" data-testid="presentation-client">
-                {[clientName, date].filter(Boolean).join(' · ')}
+            {/* D-OR-37: fara numele clientului, doar data ofertei */}
+            {date && (
+              <p className="mt-1 text-ui text-muted-foreground" data-testid="presentation-date">
+                {date}
               </p>
             )}
           </div>

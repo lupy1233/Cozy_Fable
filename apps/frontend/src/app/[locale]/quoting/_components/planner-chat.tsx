@@ -124,28 +124,35 @@ export function PlannerChat({ projectId, draft, roomId, readOnly, edit }: Planne
       {blocked ? (
         <p className="px-3 pb-2 pt-1 text-xs text-muted-foreground" data-testid="planner-chat-blocked">{blocked}</p>
       ) : (
-        <form className="flex items-end gap-1.5 px-3 pb-2 pt-1" onSubmit={submit}>
-          <textarea
-            className="min-h-[2.25rem] flex-1 resize-none rounded-md border border-border-2 bg-surface px-2 py-1.5 text-xs"
-            rows={1}
-            value={text}
-            maxLength={CHAT3D_MESSAGE_MAX}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-            placeholder={t('placeholder')}
-            aria-label={t('inputLabel')}
-            disabled={disabled}
-            data-testid="planner-chat-input"
-          />
-          <Button type="submit" size="sm" disabled={disabled || !text.trim()} aria-label={t('send')} data-testid="planner-chat-send">
-            {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
-          </Button>
-        </form>
+        <>
+          <form className="flex items-end gap-1.5 px-3 pb-0.5 pt-1" onSubmit={submit}>
+            <textarea
+              className="min-h-[2.25rem] flex-1 resize-none rounded-md border border-border-2 bg-surface px-2 py-1.5 text-xs"
+              rows={1}
+              value={text}
+              maxLength={CHAT3D_MESSAGE_MAX}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder={t('placeholder')}
+              aria-label={t('inputLabel')}
+              aria-describedby="planner-chat-no-client-data"
+              disabled={disabled}
+              data-testid="planner-chat-input"
+            />
+            <Button type="submit" size="sm" disabled={disabled || !text.trim()} aria-label={t('send')} data-testid="planner-chat-send">
+              {send.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Send className="h-4 w-4" aria-hidden />}
+            </Button>
+          </form>
+          {/* D-OR-37: mesajul pleaca la AI si ramane in proiect: fara datele clientului */}
+          <p id="planner-chat-no-client-data" className="px-3 pb-2 text-micro leading-tight text-muted-foreground" data-testid="planner-chat-no-client-data">
+            {t('noClientData')}
+          </p>
+        </>
       )}
     </section>
   );

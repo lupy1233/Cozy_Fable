@@ -30,6 +30,7 @@ vi.mock('@/hooks/use-quoting', async (orig) => {
         number: 'OF-0001',
         title: 'Bucătărie demo',
         status: 'DRAFT',
+        // D-OR-37: un raspuns vechi cu „client” (cache, server vechi) nu ajunge pe ecran
         client: { name: 'Client Demo', email: 'client@example.test', phone: '0700000000', addressText: 'Strada Exemplu 1' },
         recipeSet: 'v1',
         draftRevision: 1,
@@ -145,7 +146,7 @@ beforeEach(() => {
 });
 
 describe('modul de prezentare', () => {
-  it('doar preturile de vanzare, pe camere; numele clientului fara contact; fara ore, avertizari, cost; Esc revine', async () => {
+  it('doar preturile de vanzare, pe camere; fara datele clientului (D-OR-37); fara ore, avertizari, cost; Esc revine', async () => {
     renderWorkspace();
     const enter = screen.getByTestId('presentation-enter');
     await userEvent.click(enter);
@@ -153,9 +154,10 @@ describe('modul de prezentare', () => {
     expect(screen.queryByTestId('side-panel')).toBeNull();
     expect(screen.queryByTestId('totals')).toBeNull();
     expect(screen.getByTestId('presentation-exit')).toHaveFocus();
-    expect(within(p).getByTestId('presentation-client').textContent).toBe('Client Demo · 12 dec. 2026');
+    expect(within(p).getByTestId('presentation-date').textContent).toBe('12 dec. 2026');
+    expect(within(p).queryByTestId('presentation-client')).toBeNull();
     const text = p.textContent ?? '';
-    for (const hidden of ['client@example.test', '0700000000', 'Strada Exemplu', 'Avertizare', 'Ore', 'h', 'Cost']) expect(text, hidden).not.toContain(hidden === 'h' ? ' h ' : hidden);
+    for (const hidden of ['Client Demo', 'client@example.test', '0700000000', 'Strada Exemplu', 'Avertizare', 'Ore', 'h', 'Cost']) expect(text, hidden).not.toContain(hidden === 'h' ? ' h ' : hidden);
     expect(within(p).getAllByTestId('presentation-line')).toHaveLength(2);
     expect(within(p).getByTestId('presentation-other').textContent).toContain('50,00');
     expect(within(p).getByTestId('presentation-total-final').textContent).toContain('1.785,00');

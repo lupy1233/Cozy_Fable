@@ -147,7 +147,7 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
   const events = (companyId: string) => prisma.aiUsageEvent.findMany({ where: { companyId }, orderBy: { createdAt: 'asc' } });
   async function project(f: Firm) {
     const r = await http('POST', '/projects', f.users.OWNER, {
-      title: 'Proiect de probă', clientName: 'Nume Inventat', clientEmail: CANARY_EMAIL, clientPhone: CANARY_PHONE, clientAddressText: 'Strada Inventată 1', draft: kitchenDraft(),
+      title: 'Proiect de probă', draft: kitchenDraft(),
     });
     expect([r.status, r.text.slice(0, 300)]).toEqual([201, r.text.slice(0, 300)]);
     const id = String(r.json!.id);
@@ -262,7 +262,7 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
       await send(p.id, f.users.OWNER, p.draft, `mută frigiderul; sunați-mă la ${CANARY_PHONE}`);
       const sent = claude.calls[0];
       expect(sent.images).toEqual([]);
-      for (const leak of ['0722', '123 456', 'client.proba', 'Nume Inventat', 'Strada Inventată', CANARY_PRICE, '987654', 'Transport special', 'pretUnitar']) {
+      for (const leak of ['0722', '123 456', 'client.proba', CANARY_PRICE, '987654', 'Transport special', 'pretUnitar']) {
         expect([leak, sent.text.includes(leak), sent.system.includes(leak)]).toEqual([leak, false, false]);
       }
       // dar proiectul pleaca: corpurile, peretii, materialele firmei

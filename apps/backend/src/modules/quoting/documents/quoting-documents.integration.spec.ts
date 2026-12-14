@@ -117,7 +117,7 @@ const url = testDatabaseUrl();
     const s = await supplierAdmin.create(admin.id, { roleCode: 'HINGE', group: 'HARDWARE', supplierName: `Furnizor de proba ${tag}`, supplierCode: code, nameRo: 'Balama canar', unit: 'PIECE', listPrice: 456.7891, currency: 'RON' });
     await catalog.upsertSelection(ctx(f, 'OWNER'), s.id, { priceOverride: 987.6543 });
     await catalog.setRoleDefault(ctx(f, 'OWNER'), 'HINGE', { supplierItemId: s.id });
-    await prisma.quotingProject.update({ where: { id: p.id }, data: { title: 'Bucătărie Ștefan Țepeș, înaltă și îngustă', clientName: 'Client de probă Ăâî' } });
+    await prisma.quotingProject.update({ where: { id: p.id }, data: { title: 'Bucătărie Ștefan Țepeș, înaltă și îngustă' } });
     const v = (await projects.freeze(ctx(f, 'OWNER'), f.users.OWNER, p.id)) as { versionNo: number; totals: { final: number } };
     return { f, projectId: p.id, versionNo: v.versionNo, final: v.totals.final };
   }

@@ -10,7 +10,7 @@ function input(over: Partial<OfferDocumentInput> = {}): OfferDocumentInput {
     company: { name: 'Atelier de probă <SRL>' },
     header: { slogan: 'Mobilă pe măsură', phone: '0700 000 000', email: 'contact@example.test', address: 'Str. Exemplu 1' },
     rules: { validityDays: 30, advancePercent: 0.5, terms: 'Plata în două tranșe. Avans 40% la comandă. Garanție 24 de luni.' },
-    project: { number: 'OF-2026-0007', title: 'Bucătărie <b>test</b>', client: { name: 'Client de probă', phone: null, email: 'client@example.test', addressText: null } },
+    project: { number: 'OF-2026-0007', title: 'Bucătărie <b>test</b>' },
     version: { versionNo: 3, day: '2026-12-10' },
     vatRate: 0.21,
     draft: {
@@ -195,5 +195,17 @@ describe('logo-ul firmei pe oferta (OR-4 2d)', () => {
     expect(offerHtml(input({ logo: png }))).toContain(`<img class="logo" src="${png}" alt="">`);
     expect(offerHtml(input())).not.toContain('<img');
     expect(offerHtml(input({ logo: 'https://evil.example.test/x.png' }))).not.toContain('<img');
+  });
+
+  // Sprintul 18b (D-OR-37): oferta nu are randul clientului; un camp client strecurat (date vechi, apelant gresit) nu ajunge pe document
+  it('D-OR-37: fara datele clientului pe oferta', () => {
+    const leaked = { name: 'Client SANTINELA', phone: '0799 111 222', email: 'santinela@example.test', addressText: 'Strada Santinela 9' };
+    const html = offerHtml(input({ project: { number: 'OF-2026-0007', title: 'Bucătărie', client: leaked } as unknown as OfferDocumentInput['project'] }));
+    for (const v of Object.values(leaked)) expect(html).not.toContain(v);
+    expect(html).not.toContain('<b>Client:</b>');
+    expect(html).not.toContain('<b>Adresă:</b>');
+    expect(html).toContain('<b>Proiect:</b> Bucătărie');
+    // caseta de semnatura a clientului ramane, goala
+    expect(html).toContain('<div>Client<br>&nbsp;</div>');
   });
 });

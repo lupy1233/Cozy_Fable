@@ -622,6 +622,47 @@ const ORIGIN = 'http://localhost:3000';
     expect(list.json).toMatchObject({ error: { code: 'PLAN_FEATURE_REQUIRED' } });
   });
 
+  /* ------------------------------ D-OR-37 (sprintul 18b) ------------------------------ */
+  it('D-OR-37: crearea si editarea refuza campurile clientului (400, nimic scris); proiectul, lista si exportul nu au „client”', async () => {
+    const f = await firm();
+    await subscribe(f.companyId, await plan(true));
+    const owner = f.users.OWNER;
+    const santinela = { clientName: 'Client SANTINELA', clientEmail: 'santinela@example.invalid', clientPhone: '0799 555 000', clientAddressText: 'Strada Santinela 1' };
+    const before = await prisma.quotingProject.count({ where: { companyId: f.companyId } });
+    for (const [k, v] of Object.entries(santinela)) {
+      const r = await http('POST', '/projects', owner, { title: 'Bucatarie', [k]: v });
+      expect([k, r.status, (r.json?.error as Record<string, unknown> | undefined)?.code]).toEqual([k, 400, 'VALIDATION_ERROR']);
+    }
+    expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(before);
+    const created = await http('POST', '/projects', owner, { title: 'Bucatarie' });
+    expect(created.status).toBe(201);
+    const id = String(created.json!.id);
+    const rev = Number(created.json!.draftRevision);
+    for (const [k, v] of Object.entries(santinela)) {
+      const r = await fetch(`${base}/quoting/projects/${id}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'x-test-user': owner, origin: ORIGIN, 'if-match': String(rev) },
+        body: JSON.stringify({ [k]: v }),
+      });
+      expect([k, r.status, ((await r.json()) as { error?: { code?: string } }).error?.code]).toEqual([k, 400, 'VALIDATION_ERROR']);
+    }
+    expect((await prisma.quotingProject.findUniqueOrThrow({ where: { id } })).draftRevision).toBe(rev);
+    // control pozitiv: acelasi PUT, cu aceleasi antete, fara campuri client* → 200
+    const ok = await fetch(`${base}/quoting/projects/${id}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'x-test-user': owner, origin: ORIGIN, 'if-match': String(rev) },
+      body: JSON.stringify({ title: 'Bucatarie in L' }),
+    });
+    expect(ok.status).toBe(200);
+    expect((await prisma.quotingProject.findUniqueOrThrow({ where: { id } })).draftRevision).toBe(rev + 1);
+    for (const path of [`/projects/${id}`, '/projects', `/projects/${id}/export`]) {
+      const r = await http('GET', path, owner);
+      expect([path, r.status]).toEqual([path, 200]);
+      expect([path, /"client(Name|Email|Phone|AddressText)?"\s*:/.test(r.text)]).toEqual([path, false]);
+      for (const v of Object.values(santinela)) expect([path, r.text.includes(v)]).toEqual([path, false]);
+    }
+  });
+
   /* ------------------------------ limitele pe membru (R6) ------------------------------ */
   // Aplicatia de aici are garzile de productie pentru limite: ClientIpThrottlerGuard global (100 / min pe IP si ruta, inaintea
   // membrului) + limitele pe membru din quoting-throttle.ts; IP-ul vine din antetul de incredere (x-real-ip, peer loopback),

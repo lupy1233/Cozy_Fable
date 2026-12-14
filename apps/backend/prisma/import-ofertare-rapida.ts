@@ -30,7 +30,9 @@
 // articolului si numarul vechi al ofertei); daca firma a schimbat intre timp randuri deja migrate (pret, arhivare,
 // reguli, articole implicite, un articol vechi care ar trece intre catalogul comun si articolele proprii), rularea le
 // listeaza si refuza, iar --overwrite le suprascrie cu exportul (randul vechi al unui articol mutat se retrage).
-// Ofertele: ciorna → DRAFT; trimisa / acceptata / refuzata → ARCHIVED cu statusul vechi, contactul, data si totalul salvat.
+// Ofertele: ciorna → DRAFT; trimisa / acceptata / refuzata → ARCHIVED cu statusul vechi, data si totalul salvat.
+// „Clean import” (D-OR-37, sprintul 18b): clientul, contactul, numele vechi al proiectului si notele ofertei NU se aduc;
+// titlul e „Oferta veche <numar>”. Raportul spune doar cate oferte aveau astfel de date.
 // Raportul nu contine preturile catalogului sau date de contact (doar numere de oferta, totalurile ofertelor si diferente);
 // e totusi un fisier al firmei: se pastreaza in afara depozitului.
 import 'reflect-metadata';
@@ -61,6 +63,8 @@ function summary(r: ImportReport): string {
     `sabloane: ${r.templates.created} noi, ${r.templates.existing} existente`,
     `oferte: ${r.offers.length} (${r.offers.filter((o) => o.status === 'EXISTS').length} deja migrate); egale la ban: ${ok}; diferente asteptate (bifa „Activ”): ${expected}; NEASTEPTATE: ${bad.length}`,
     ...bad.map((o) => `  ${o.number}: ${o.differences.slice(0, 5).join('; ')}`),
+    // D-OR-37: doar numarul, niciodata valorile
+    `oferte cu date despre client sau text liber lasate deoparte (clean import: client, contact, nume de proiect, note, observatii / note de pe corpuri si camere): ${r.clientDataSkipped}`,
     `arhivate cu statusul vechi: ${r.offers.filter((o) => o.legacyStatus).length}; total salvat diferit de recalcul: ${r.offers.filter((o) => o.savedTotalMatches === false).map((o) => o.number).join(', ') || '-'}`,
     `curs: export ${r.rates.legacy.eurRate} (${r.rates.legacy.eurRateUpdatedAt ?? '-'}), platforma ${r.rates.platform.eurRate} (${r.rates.platform.eurRateUpdatedAt ?? '-'})`,
     `contor: ${r.counters.map((c) => `${c.year} → ${c.lastValue}`).join(', ') || '-'}`,

@@ -24,7 +24,7 @@ export interface QuotingProjectSummary {
   legacyNumber: string | null;
   title: string;
   status: 'DRAFT' | 'SENT' | 'ARCHIVED';
-  client: { name: string | null; email: string | null; phone: string | null; addressText: string | null };
+  // D-OR-37 (sprintul 18b): proiectul nu are date despre client (clientul unei cereri se vede doar pe fisa preluarii)
   legacyStatus: string | null;
   legacyTotal: number | null;
   recipeSet: string;

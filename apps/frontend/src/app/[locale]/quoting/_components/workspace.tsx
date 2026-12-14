@@ -398,7 +398,6 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
           {presenting ? (
             <PresentationView
               title={project.data.title}
-              clientName={project.data.client.name}
               today={access.today}
               draft={draft}
               views={views}

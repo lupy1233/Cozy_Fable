@@ -72,12 +72,18 @@ function ProjectList({ readOnly, canSetUp, accessBanner }: { readOnly: boolean; 
       {accessBanner}
       {canSetUp && <OnboardingCard />}
       {!readOnly && (
-        <form onSubmit={submit} className="flex flex-wrap items-center gap-2" data-testid="new-project">
-          <Input {...register('title')} placeholder={t('newPlaceholder')} aria-label={t('newPlaceholder')} maxLength={200} className="max-w-sm" />
-          <Button type="submit" variant="walnut" disabled={!isValid || create.isPending}>
-            <Plus className="h-4 w-4" />
-            {t('create')}
-          </Button>
+        <form onSubmit={submit} className="flex flex-col gap-1" data-testid="new-project">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input {...register('title')} placeholder={t('newPlaceholder')} aria-label={t('newPlaceholder')} aria-describedby="new-project-no-client-data" maxLength={200} className="max-w-sm" />
+            <Button type="submit" variant="walnut" disabled={!isValid || create.isPending}>
+              <Plus className="h-4 w-4" />
+              {t('create')}
+            </Button>
+          </div>
+          {/* D-OR-37: pe platforma nu stau date despre clientii din afara platformei */}
+          <p id="new-project-no-client-data" className="text-meta text-muted-foreground" data-testid="no-client-data">
+            {t('noClientData')}
+          </p>
         </form>
       )}
       {create.error ? <Alert tone="crimson">{errText(create.error)}</Alert> : null}
@@ -91,7 +97,6 @@ function ProjectList({ readOnly, canSetUp, accessBanner }: { readOnly: boolean; 
                   <Link href={`/quoting/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2" data-testid="project-row">
                     <span className="w-24 shrink-0 font-mono text-meta text-muted-foreground">{p.number}</span>
                     <span className="min-w-0 flex-1 truncate text-ui font-medium">{p.title}</span>
-                    {p.client.name && <span className="hidden max-w-[12rem] truncate text-meta text-muted-foreground sm:inline">{p.client.name}</span>}
                     <Badge tone={p.status === 'SENT' ? 'info' : p.status === 'ARCHIVED' ? 'outline' : 'muted'}>{t(`status_${p.status}`)}</Badge>
                     <span className="w-28 shrink-0 text-right text-meta text-muted-foreground">{f.date(p.updatedAt)}</span>
                   </Link>

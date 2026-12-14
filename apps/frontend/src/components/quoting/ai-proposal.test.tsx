@@ -119,6 +119,21 @@ describe('AiSketchButton — schita in proiect', () => {
     expect(screen.getByTestId('ai-read')).toBeEnabled();
   });
 
+  it('D-OR-37: avertismentul „nu incarca datele clientului” langa incarcare si in nota (RO + EN)', async () => {
+    setup();
+    await userEvent.click(screen.getByTestId('ai-sketch-open'));
+    expect(screen.getByTestId('sketch-no-client-data')).toHaveTextContent('Nu încărca datele clientului');
+    expect(screen.getByText(/Nu scrie aici datele clientului \(nume, telefon, e-mail, adresă\)/)).toBeInTheDocument();
+  });
+
+  it('D-OR-37: EN — the warning exists', async () => {
+    handler = (path) => (path === '/quoting/ai/usage' ? USAGE : path.endsWith('/sketches') ? SKETCHES : {});
+    mount(<AiSketchButton projectId={PROJECT} readOnly={false} draftSaved onImported={async () => true} />, en, 'en');
+    await userEvent.click(screen.getByTestId('ai-sketch-open'));
+    expect(screen.getByTestId('sketch-no-client-data')).toHaveTextContent("Do not upload the client's details");
+    expect(screen.getByText(/Do not write the client's details here/)).toBeInTheDocument();
+  });
+
   it('AUR „fronturi PAL sus, MDF jos”: mentiunea pleaca, propunerea arata materialele pe zone; „Adauga” trimite corpurile bifate', async () => {
     const { onImported } = setup();
     await userEvent.click(screen.getByTestId('ai-sketch-open'));

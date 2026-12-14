@@ -156,6 +156,10 @@ function AiSketchDialog({ projectId, draftSaved, onImported, onClose }: { projec
                 onAccept={(f) => void onFiles(f)}
                 onReject={(r) => toast.error(t(`sketch.rejected.${r[0].reason}`))}
               />
+              {/* D-OR-37: schita nu poarta datele clientului pe platforma */}
+              <p className="text-xs text-muted-foreground" data-testid="sketch-no-client-data">
+                {t('sketch.noClientData')}
+              </p>
               {upload.isPending && <p className="text-sm text-muted-foreground">{t('sketch.uploading')}</p>}
               {(sketches.data?.items.length ?? 0) > 0 && (
                 <ul className="flex flex-col gap-1.5" aria-label={t('sketch.listLabel')}>

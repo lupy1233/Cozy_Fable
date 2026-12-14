@@ -31,7 +31,7 @@ import { onSessionLost } from '@/lib/session-lost';
 const corp = (id: string, latime = 600) => ({ id, tip: 'buc_baza', latime, inaltime: 720, adancime: 560 });
 const draftOf = (corpuri: ReturnType<typeof corp>[]): QuotingDraft => ({ camere: [], corpuri, extra: [], ajustari: {} }) as unknown as QuotingDraft;
 const projectDto = (draft: QuotingDraft, rev: number) => ({
-  id: 'p1', number: 'OF-1', legacyNumber: null, title: 'Test', status: 'DRAFT', client: { name: null, email: null, phone: null, addressText: null },
+  id: 'p1', number: 'OF-1', legacyNumber: null, title: 'Test', status: 'DRAFT',
   legacyStatus: null, legacyTotal: null, recipeSet: 'v2', draftRevision: rev, draft, createdAt: 'x', updatedAt: 'x',
 });
 
