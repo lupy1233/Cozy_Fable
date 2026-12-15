@@ -385,7 +385,7 @@ export type {
 } from './v2/catalog-rows';
 export {
   MATERIAL_ROLES, buildEngineCatalog, engineItems, resolveRecipes, listFor, toNumber, catalogView, salesOfferView, priceSnapshot,
-  resolvedFromSnapshot, PRICE_SNAPSHOT_VERSION, UNITS_BY_GROUP, unitAllowed, convertCurrency, bucharestDay,
+  resolvedFromSnapshot, hasMoneyAmount, PRICE_SNAPSHOT_VERSION, UNITS_BY_GROUP, unitAllowed, convertCurrency, bucharestDay,
   attributesNeedCurrency, stampAttributeCurrencies, overridesNeedCurrency, stampOverrideCurrencies, effectiveSelectionCurrency,
   ROLE_EXTRA_GROUPS, acceptedGroups, roleDefaultMismatch
 } from './v2/catalog-rows';

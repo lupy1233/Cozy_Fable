@@ -24,7 +24,7 @@ export function parseMetres(text: string): number | null {
 // avertizarile estimarii, fiecare o data. Textul preturilor vechi se repeta pe fiecare corp: in locul lui sta lista lor
 // (stalePrices), o data. Cursul EUR lipsa (acelasi text pe fiecare corp care foloseste EUR) ramane o singura data pentru cine
 // vede costurile (runda 1 2a: articolele estimarii pot lipsi din proiect). Celorlalti serverul nu-l trimite deloc: textul se
-// termina in „0 lei”, deci e scos ca suma (WITH_MONEY); oricum nu apare in practica, cursul are o valoare implicita
+// termina in „0 lei”, deci e scos ca suma (hasMoneyAmount); oricum nu apare in practica, cursul are o valoare implicita
 // (DEFAULT_EUR_RON_RATE) — runda 2 2a, estimate-server-path-drops-cabinet-and-eur-warnings
 function ownWarnings(list: string[]): string[] {
   const out: string[] = [];

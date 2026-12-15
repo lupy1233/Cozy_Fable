@@ -1462,7 +1462,7 @@ Pentru un membru fara `QUOTING_COSTS_VIEW`:
 
 1. Se scoate intreg `costs`.
 2. Din `engineWarnings` se scot textele cu sume. Unele avertizari ale corpurilor contin „… s-a calculat cu 0 lei”. Se aplica
-   aceeasi regula ca `salesOfferView` (`CU_BANI`) si `quoting-workspace.view.ts` (`WITH_MONEY`).
+   aceeasi regula ca `salesOfferView` si `quoting-workspace.view.ts` (`hasMoneyAmount` din `@marketplace/pricing`).
 3. `products`, `net`, `vat`, `final` si `perMetre` raman. Sunt preturi de vanzare, nu costuri.
 4. Orele sunt vizibile dupa D-OR-18, dar nu sub cheia `hours`. Testele backendului (`quoting-workspace.view.spec.ts`,
    `quoting-workspace.integration.spec.ts`, `quoting.integration.spec.ts`) interzic cheile `hours`, `ore` si `cost.*` in

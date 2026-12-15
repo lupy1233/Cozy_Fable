@@ -118,8 +118,8 @@ function useObjectUrl(file: File | null): string | null {
       return;
     }
     const next = URL.createObjectURL(file);
-    // doar URL-uri blob: locale ajung in <img src> (CodeQL xss-through-dom)
-    setUrl(next.startsWith('blob:') ? next : null);
+    // encodeURI nu schimba un URL blob: valid; caracterele speciale nu pot ajunge neescapate in <img src> (CodeQL)
+    setUrl(encodeURI(next));
     return () => URL.revokeObjectURL(next);
   }, [file]);
   return url;

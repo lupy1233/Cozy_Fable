@@ -1,4 +1,4 @@
-import { isFurnitureShape, layoutFromResult, type CabinetLayout } from '@marketplace/pricing';
+import { hasMoneyAmount, isFurnitureShape, layoutFromResult, type CabinetLayout } from '@marketplace/pricing';
 
 type AnyRec = Record<string, unknown>;
 
@@ -10,8 +10,7 @@ type AnyRec = Record<string, unknown>;
 // niciodata o suma de manopera (nici valoarea A, nici valoarea B — modelul B e o suma in lei, fara ore —, nici tariful).
 // Cheia e `workHours`: testul OR-3 interzice cheia `hours` in raspunsurile angajatului (montajul pe ore, D-OR-15).
 
-// aceeasi regula ca salesOfferView (CU_BANI din catalog-rows.ts): o avertizare cu o suma de bani nu ajunge la angajat
-const WITH_MONEY = /\d[\d.,\s]*\s*(lei|ron|eur|%)/i;
+// aceeasi regula ca salesOfferView (hasMoneyAmount): o avertizare cu o suma de bani nu ajunge la angajat
 
 // avertizarile catalogului pe care motorul le repeta pe fiecare corp (aceeasi cauza pentru tot proiectul): nu se arata
 // pe randuri, ci o singura data la nivelul proiectului. Preturile neactualizate se arata din lista lor (stalePrices /
@@ -247,7 +246,7 @@ export function workspaceCabinetView(row: AnyRec): WorkspaceCabinetView | null {
     carcass: material(r.matCorp),
     front: frontMaterialOf(r),
     layout: workspaceLayout(safeLayout(r), numOrNull(r.H) ?? undefined),
-    warnings: strings(r.avertizari).filter((w) => !WITH_MONEY.test(w) && !isCatalogWideWarning(w)),
+    warnings: strings(r.avertizari).filter((w) => !hasMoneyAmount(w) && !isCatalogWideWarning(w)),
     workHours: round2(num(r.ore)),
     contents: {
       pieces: arr(r.panouri).map((p) => ({
@@ -282,7 +281,7 @@ export function workspaceProjectWarnings(totals: AnyRec): string[] {
   for (const room of Object.values((totals.camereCalc ?? {}) as Record<string, unknown>)) {
     for (const w of strings((room as AnyRec | null)?.avertizari)) if (!isStalePriceWarning(w)) out.add(w);
   }
-  return [...out].filter((w) => !WITH_MONEY.test(w));
+  return [...out].filter((w) => !hasMoneyAmount(w));
 }
 
 export function workspaceProjectView(totals: AnyRec): WorkspaceProjectView {

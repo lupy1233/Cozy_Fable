@@ -21,7 +21,8 @@ test('all furniture keeps working controls and snapshots after visual refinement
       for (const [key, attribute] of [['End', 'max'], ['Home', 'min']]) {
         const target = Number(await slider.getAttribute(attribute)) / 100;
         await slider.press(key);
-        await expect.poll(async () => (await config())[`${label.toLowerCase()}M`]).toBeCloseTo(target, 3);
+        // in CI 3D-ul se deseneaza pe procesor: dulapul de 6 m tine pagina ocupata 5-7 s, peste limita implicita de 5 s
+        await expect.poll(async () => (await config())[`${label.toLowerCase()}M`], { timeout: 20_000 }).toBeCloseTo(target, 3);
       }
     }
     // etapa 8: alegerea manerului apare doar cand piesa are fronturi (usi / sertare); o piesa doar cu

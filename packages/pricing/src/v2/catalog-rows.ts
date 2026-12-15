@@ -529,8 +529,20 @@ export function catalogView(cat: EngineCatalog, opts: { viewCosts: boolean; toda
 }
 
 /* rezultatul unei oferte pentru cine nu vede costurile: doar preturile de vanzare (lista de campuri permise) */
-/* fara `\s*` separat dupa clasa care contine deja spatii: doua cuantificatoare suprapuse = ReDoS polinomial (CodeQL) */
-const CU_BANI = /\d[\d.,\s]*(lei|ron|eur|%)/i;
+/* textul contine o suma de bani sau un procent: o cifra, apoi doar cifre / punct / virgula / spatii, apoi lei, ron, eur, %
+   (aceeasi regula ca /\d[\d.,\s]*(lei|ron|eur|%)/i, dar dintr-o singura trecere: expresia era patratica pe siruri lungi
+   de cifre, CodeQL js/polynomial-redos) */
+export function hasMoneyAmount(text: string): boolean {
+  let dupaCifra = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c >= '0' && c <= '9') { dupaCifra = true; continue; }
+    if (!dupaCifra || c === '.' || c === ',' || /\s/.test(c)) continue;
+    if (c === '%' || /^(lei|ron|eur)$/i.test(text.slice(i, i + 3))) return true;
+    dupaCifra = false;
+  }
+  return false;
+}
 export interface SalesOfferView {
   totals: { products: number; discount: number; afterDiscount: number; installation: number; transport: number; net: number; vat: number; final: number };
   rooms: { roomId: string; sale: number }[];
@@ -561,7 +573,7 @@ export function salesOfferView(t: AnyRec): SalesOfferView {
   }
   const livrare: AnyRec = t.livrare ?? {};
   /* role-default-warning-dropped-for-nonviewer-by-name (runda 4): avertizarile catalogului (avertizariCatalog, puse de
-     priceDraft) sunt construite doar din rol, numele articolului si motiv, fara preturi → nu trec prin CU_BANI, care
+     priceDraft) sunt construite doar din rol, numele articolului si motiv, fara preturi → nu trec prin hasMoneyAmount, care
      ar arunca numele cu cifre urmate de „Euro…” / „Ron…” / „%” */
   const catalogWarnings = new Set((Array.isArray(t.avertizariCatalog) ? t.avertizariCatalog : []).filter((w: unknown) => typeof w === 'string'));
   const data = livrare.data instanceof Date ? livrare.data.toISOString().slice(0, 10) : (typeof livrare.data === 'string' ? livrare.data.slice(0, 10) : null);
@@ -574,7 +586,7 @@ export function salesOfferView(t: AnyRec): SalesOfferView {
     cabinets: rezultate.map(x => ({ cabinetId: String(x.corp?.id ?? ''), type: String(x.corp?.tip ?? ''), quantity: Number(x.q) || 1, sale: n2(x.r?.costuri?.vanzare) })),
     extras: (Array.isArray(t.extraLinii) ? t.extraLinii : []).map((l: AnyRec) => ({ name: String(l.nume ?? ''), quantity: n2(l.cant), unitPrice: n2(l.pretUnit), value: n2(l.val) })),
     delivery: { workDays: Number(livrare.zileLucru) || 0, supplyDays: Number(livrare.zileAprovizionare) || 0, totalDays: Number(livrare.zileTotal) || 0, date: data },
-    warnings: (Array.isArray(t.avertizari) ? t.avertizari : []).filter((w: unknown) => typeof w === 'string' && (catalogWarnings.has(w) || !CU_BANI.test(w))),
+    warnings: (Array.isArray(t.avertizari) ? t.avertizari : []).filter((w: unknown) => typeof w === 'string' && (catalogWarnings.has(w) || !hasMoneyAmount(w))),
     stalePrices: (Array.isArray(t.preturiVechi) ? t.preturiVechi : []).map((p: AnyRec) => ({ id: String(p.id), name: String(p.nume ?? ''), days: Number(p.zile) || 0 })),
     toComplete: (Array.isArray(t.deCompletat) ? t.deCompletat : []).map((p: AnyRec) => ({ cabinetId: String(p.corpId ?? ''), name: String(p.nume ?? '') }))
   };
@@ -610,6 +622,16 @@ function caiNaN(x: unknown, cale: (string | number)[] = [], out: (string | numbe
   return out;
 }
 
+/* inversul lui caiNaN: JSON a scris null in locul lui NaN. Se reface o copie, fara nicio scriere dupa o cale venita din
+   jsonb (o cale cu `__proto__` ar fi ajuns la Object.prototype, CodeQL js/prototype-polluting-assignment) */
+function cuNaN<T>(x: T, cai: Set<string>, cale: (string | number)[] = []): T {
+  if (cai.size === 0) return x;
+  if (x === null) return (cai.has(JSON.stringify(cale)) ? NaN : null) as T;
+  if (Array.isArray(x)) return x.map((v, i) => cuNaN(v, cai, [...cale, i])) as T;
+  if (typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, cuNaN(v, cai, [...cale, k])])) as T;
+  return x;
+}
+
 export function priceSnapshot(cat: EngineCatalog): PriceSnapshot {
   const brut = {
     snapshotVersion: PRICE_SNAPSHOT_VERSION,
@@ -633,14 +655,7 @@ export function priceSnapshot(cat: EngineCatalog): PriceSnapshot {
 
 /* fotografia (citita din jsonb) → intrarea motorului, cu NaN-urile refacute */
 export function resolvedFromSnapshot(snap: PriceSnapshot): { catalog: LegacyCatalog; resolved: ResolvedCatalog } {
-  const s = prinJson(snap);
-  for (const cale of s.nanPaths ?? []) {
-    /* caile vin din jsonb: o cheie ca `__proto__` ar atinge Object.prototype (CodeQL prototype-polluting-assignment) */
-    if (!Array.isArray(cale) || cale.some(k => k === '__proto__' || k === 'constructor' || k === 'prototype')) continue;
-    let o: any = s;
-    for (const k of cale.slice(0, -1)) o = o?.[k];
-    if (o && typeof o === 'object') o[cale[cale.length - 1]] = NaN;
-  }
+  const s = cuNaN(prinJson(snap), new Set((snap.nanPaths ?? []).map(cale => JSON.stringify(cale))));
   const rules = s.rules;
   return {
     catalog: s.catalog,
