@@ -22,7 +22,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # testele din browser tin 24-32 min dupa cat de rapida e masina primita de la GitHub; cu imaginea si Trivy, 45 nu ajung
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
