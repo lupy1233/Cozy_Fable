@@ -529,7 +529,8 @@ export function catalogView(cat: EngineCatalog, opts: { viewCosts: boolean; toda
 }
 
 /* rezultatul unei oferte pentru cine nu vede costurile: doar preturile de vanzare (lista de campuri permise) */
-const CU_BANI = /\d[\d.,\s]*\s*(lei|ron|eur|%)/i;
+/* fara `\s*` separat dupa clasa care contine deja spatii: doua cuantificatoare suprapuse = ReDoS polinomial (CodeQL) */
+const CU_BANI = /\d[\d.,\s]*(lei|ron|eur|%)/i;
 export interface SalesOfferView {
   totals: { products: number; discount: number; afterDiscount: number; installation: number; transport: number; net: number; vat: number; final: number };
   rooms: { roomId: string; sale: number }[];
@@ -634,6 +635,8 @@ export function priceSnapshot(cat: EngineCatalog): PriceSnapshot {
 export function resolvedFromSnapshot(snap: PriceSnapshot): { catalog: LegacyCatalog; resolved: ResolvedCatalog } {
   const s = prinJson(snap);
   for (const cale of s.nanPaths ?? []) {
+    /* caile vin din jsonb: o cheie ca `__proto__` ar atinge Object.prototype (CodeQL prototype-polluting-assignment) */
+    if (!Array.isArray(cale) || cale.some(k => k === '__proto__' || k === 'constructor' || k === 'prototype')) continue;
     let o: any = s;
     for (const k of cale.slice(0, -1)) o = o?.[k];
     if (o && typeof o === 'object') o[cale[cale.length - 1]] = NaN;
