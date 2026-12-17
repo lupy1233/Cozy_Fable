@@ -64,6 +64,7 @@ export class CompanyApprovedGuard implements CanActivate {
       companyId: company.id,
       memberRole: member.role,
       status: suspensionExpired ? 'APPROVED' : company.status,
+      permissionSettings: { managedSeeQuotingCosts: company.quotingManagedSeeCosts },
     };
     return true;
   }

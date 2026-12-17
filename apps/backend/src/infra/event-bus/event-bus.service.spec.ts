@@ -34,9 +34,15 @@ describe('event delivery identity', () => {
     expect(socketPayload.requestTitle).not.toContain('0722');
     expect(jobPayload.requestTitle).not.toContain('0722');
     expect(socketPayload.requestTitle).toContain('Dulap');
-    // celelalte evenimente nu se ating
+    // PL-2 (D-OR-34): si celelalte evenimente (firma le poate primi in gratia de retragere
+    // gratuita; notificarile si e-mailurile nu se mai pot retrage)
     await bus.publish('quote.accepted', { requestTitle: 'Dulap 0722 123 456' }, ['m1'], 'e2');
-    expect(gateway.publishToActiveSessions.mock.calls[1][1].requestTitle).toBe('Dulap 0722 123 456');
+    expect(gateway.publishToActiveSessions.mock.calls[1][1].requestTitle).not.toContain('0722');
+    expect(queue.add.mock.calls[1][1].requestTitle).not.toContain('0722');
+    expect(gateway.publishToActiveSessions.mock.calls[1][1].requestTitle).toContain('Dulap');
+    // fara titlu → payload neatins
+    await bus.publish('claim.created', { requestId: 'r1' }, ['m1'], 'e3');
+    expect(gateway.publishToActiveSessions.mock.calls[2][1]).toEqual({ requestId: 'r1' });
   });
 });
 

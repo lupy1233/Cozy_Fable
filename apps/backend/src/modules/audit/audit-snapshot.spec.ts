@@ -1,3 +1,4 @@
+import { PLAN_FEATURE_KEYS } from '@marketplace/shared';
 import { Prisma } from '@prisma/client';
 import { auditSnapshot, auditUserAgent } from './audit-snapshot';
 
@@ -22,7 +23,7 @@ describe('Audit snapshot declared non-sensitive fields', () => {
     expect(auditSnapshot({ stripeSessionId: 'cs_test_123', paymentIntentId: 'pi_123', totalRon: 0, credits: null, isActive: false, invoiceNumber: 10, invoiceSeries: 'MM', invoiceLabel: 'MM-10', checkoutUrl: 'secret' })).toEqual({ stripeSessionId: 'cs_test_123', paymentIntentId: 'pi_123', totalRon: 0, credits: null, isActive: false, invoiceNumber: 10, invoiceSeries: 'MM', invoiceLabel: 'MM-10' });
   });
 
-  it.each([['vat_rate', '21'], ['trial_enabled', 'false'], ['trial_plan', 'PLATINUM'], ['invoice_series', 'MM']])('preserves explicitly reviewed setting %s', (key, value) => {
+  it.each([['vat_rate', '21'], ['trial_enabled', 'false'], ['trial_plan', 'PLATINUM'], ['invoice_series', 'MM'], ['quoting_ai_model', 'claude-sonnet-5-5'], ['quoting_ai_client_photos_enabled', 'true']])('preserves explicitly reviewed setting %s', (key, value) => {
     expect(auditSnapshot({ key, value })).toEqual({ key, value });
   });
 
@@ -31,6 +32,13 @@ describe('Audit snapshot declared non-sensitive fields', () => {
   });
 
   // E-admin-platform-4
+  // PL-2 (D-OR-34): raspunsul lui POST /claims/:id/reveal-client-data → ora alegerii si daca s-a schimbat ceva
+  it('keeps the client-data reveal moment and flag', () => {
+    const at = '2026-12-13T10:05:00.000Z';
+    expect(auditSnapshot({ claimSlotId: 'slot-1', revealedAt: at, changed: true })).toEqual({ claimSlotId: 'slot-1', revealedAt: at, changed: true });
+    expect(auditSnapshot({ claimSlotId: 'slot-1', revealedAt: null, changed: false })).toEqual({ claimSlotId: 'slot-1', revealedAt: null, changed: false });
+  });
+
   it('keeps seller readiness flags/codes but never the seller values', () => {
     const result = auditSnapshot({
       ready: false, stripeMode: 'test', eInvoicePendingCount: 3,
@@ -135,5 +143,14 @@ describe('Audit snapshot for subscription plans', () => {
     expect(auditSnapshot({ unsuspendReason: 42 })).toBeUndefined();
     // alt text liber ramane afara
     expect(auditSnapshot({ rejectionReason: 'text liber', note: 'text liber' })).toBeUndefined();
+  });
+});
+
+// PL-1: fiecare cheie din registru (si cele noi: AI_3D_CHAT, PORTFOLIO_INSPIRATION, BRANDED_REQUEST_FORM) intra in
+// jurnalul PLAN_UPDATED cu enabled / limit — schimbarile limitelor din Admin raman urmaribile.
+describe('Audit snapshot — every plan feature key (PL-1)', () => {
+  it('keeps enabled / limit for all PLAN_FEATURE_KEYS', () => {
+    const features = Object.fromEntries(PLAN_FEATURE_KEYS.map((k, i) => [k, { enabled: i % 2 === 0, limit: i }]));
+    expect(auditSnapshot({ id: 'plan-1', code: 'GOLD', features })).toEqual({ id: 'plan-1', code: 'GOLD', features });
   });
 });

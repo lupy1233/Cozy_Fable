@@ -14,10 +14,11 @@ import type Redis from 'ioredis';
 import { REDIS_CLIENT } from '../../infra/redis/redis.module';
 import { safeErrorSummary } from '../../common/logging/safe-error';
 import {
-  COMPANY_ROLE_PERMISSIONS,
+  COMPANY_PERMISSIONS,
   ERROR_CODES,
   SETTING_COMPANY_LOCATION_CHANGES_PER_DAY,
   can,
+  canInCompany,
   type CompanyPermission,
   SETTING_COMPANY_LOCATIONS_MAX,
   sortDashboardActions,
@@ -40,6 +41,8 @@ import { randomUUID } from 'node:crypto';
 import { activeMembershipWhere } from '../../common/company-context/active-membership';
 import { SubscriptionsService } from '../billing/subscriptions.service';
 import { SettingsService } from '../../common/settings/settings.service';
+import { maskFreeText } from '../../common/privacy/contact-masking';
+import { clientDataHiddenChecker } from '../quotes/claim-context-access';
 import { SETTING_DEFAULTS } from '../../common/settings/setting-defaults';
 import { REQUEST_SETTLED_STATUSES, SLA_GRACE_MS, SLA_WARNING_BEFORE_MS } from '../claims/claims.constants';
 import {
@@ -64,6 +67,7 @@ import type {
   RejectCompanyDto,
   UpdateCompanyDto,
   UpdateOfferPermissionsDto,
+  UpdateQuotingSettingsDto,
 } from './dto/company.dto';
 
 // h1 (revizuire M1): cel mult atatea geocodari esuate pe firma intr-o ora, apoi refuz fara
@@ -224,7 +228,18 @@ export class CompaniesService {
     // pot atribui) si toate termenele SLA apropiate; angajatii doar termenele lor.
     const isManager = can(member.role, 'CLAIMS_ASSIGN');
     const liveRequest = { deletedAt: null, status: { notIn: REQUEST_SETTLED_STATUSES } };
-    const actionSelect = { id: true, requestId: true, request: { select: { title: true } } } as const;
+    // PL-2: + campurile gratiei (titlul se mascheaza cat timp datele clientului sunt ascunse)
+    const actionSelect = {
+      id: true,
+      requestId: true,
+      status: true,
+      createdAt: true,
+      clientDataRevealedAt: true,
+      request: { select: { title: true, status: true } },
+    } as const;
+    const hiddenInGrace = await clientDataHiddenChecker(this.settings);
+    const titleOf = (c: Parameters<typeof hiddenInGrace>[0] & { request: { title: string | null } }) =>
+      hiddenInGrace(c) ? maskFreeText(c.request.title) : (c.request.title ?? '');
     const [byStatusRaw, perMemberRaw, wallet, consumed7, consumed30, penalties, quoteAgg, unassigned, slaDue, setup] =
       await Promise.all([
         this.prisma.claimSlot.groupBy({
@@ -298,7 +313,7 @@ export class CompaniesService {
         kind: 'UNASSIGNED_CLAIM' as const,
         requestId: c.requestId,
         claimSlotId: c.id,
-        title: c.request.title ?? '',
+        title: titleOf(c),
         count: null,
         dueAt: c.assignDeadlineAt?.toISOString() ?? null,
       })),
@@ -306,7 +321,7 @@ export class CompaniesService {
         kind: 'SLA_DUE_SOON' as const,
         requestId: c.requestId,
         claimSlotId: c.id,
-        title: c.request.title ?? '',
+        title: titleOf(c),
         count: null,
         dueAt: c.slaDeadlineAt?.toISOString() ?? null,
       })),
@@ -494,7 +509,9 @@ export class CompaniesService {
       suspendedUntil: company.suspendedUntil?.toISOString() ?? null,
       createdAt: company.createdAt.toISOString(),
       myRole,
-      permissions: [...COMPANY_ROLE_PERMISSIONS[myRole]],
+      // OR-4 2b (D-OR-26): dupa setarile firmei (acelasi loc ca garzile: canInCompany)
+      permissions: COMPANY_PERMISSIONS.filter((p) => canInCompany(myRole, p, { managedSeeQuotingCosts: company.quotingManagedSeeCosts })),
+      quotingManagedSeeCosts: company.quotingManagedSeeCosts,
       members: company.members.map((m) => ({
         id: m.id,
         userId: m.userId,
@@ -937,6 +954,12 @@ export class CompaniesService {
   async deletePortfolioItem(userId: string, itemId: string): Promise<CompanyDto> {
     const member = await this.requireManager(userId, 'COMPANY_PROFILE_EDIT');
     const removedKeys = await runTx(this.prisma, 'write', async (tx) => {
+      // PL-3: lucrarea stearsa iese si din Caietul de idei (stergere logica: cererile si colectiile vechi o pot referi;
+      // poza ei dispare odata cu lucrarea). Inainte de stergere: FK-ul ar goli portfolio_item_id.
+      await tx.inspirationPhoto.updateMany({
+        where: { portfolioItemId: itemId, companyId: member.companyId, deletedAt: null },
+        data: { deletedAt: new Date(), published: false, attachmentId: null },
+      });
       const result = await tx.companyPortfolioItem.deleteMany({
         where: { id: itemId, companyId: member.companyId },
       });
@@ -950,6 +973,16 @@ export class CompaniesService {
     });
     // fara fisiere orfane: poza lucrarii sterse dispare si din storage
     if (this.portfolioImages) await this.portfolioImages.deleteObjects(removedKeys);
+    return this.getMyCompany(userId);
+  }
+
+  // --- OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” — doar OWNER si MANAGER (PO 2026-12-12) ---
+  async updateQuotingSettings(userId: string, dto: UpdateQuotingSettingsDto): Promise<CompanyDto> {
+    const member = await this.requireManager(userId, 'QUOTING_CATALOG_MANAGE');
+    await this.prisma.company.update({
+      where: { id: member.companyId },
+      data: { quotingManagedSeeCosts: dto.managedSeeCosts },
+    });
     return this.getMyCompany(userId);
   }
 

@@ -5,6 +5,11 @@ import {
   MARKETPLACE_DISTANCE_DISPLAY_MODES,
   PLAN_CODE_RE,
   PRE_CLAIM_CONTACT_TEXT_POLICIES,
+  QUOTING_AI_MODELS,
+  CLIENT_PRICE_RANGE_SETTING_KEY,
+  ESTIMATE_SIZING_LIMITS,
+  ESTIMATE_SIZING_SETTING_KEYS,
+  SIZING_SOURCES,
 } from '@marketplace/shared';
 
 // Catalogul setarilor de sistem (system_settings): pe ce tema sta fiecare cheie, ce fel de
@@ -23,7 +28,8 @@ export type SettingUnit =
   | 'credits'
   | 'firms'
   | 'locations'
-  | 'changes';
+  | 'changes'
+  | 'hours';
 
 export type SettingSpec =
   | { kind: 'int'; unit: SettingUnit; min: number; max: number | null }
@@ -54,6 +60,13 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   { key: CLAIM_COST_SETTING_KEYS.min, group: 'claims', spec: int('credits', 1, CLAIM_COST_LIMITS.minMax) },
   { key: CLAIM_COST_SETTING_KEYS.max, group: 'claims', spec: int('credits', 0, CLAIM_COST_LIMITS.maxMax) },
   { key: 'claims_open_after_first_offer', group: 'claims', spec: { kind: 'bool' } },
+  // OR-8b (D-OR-20): marimea si termenul din ore, creditele din valoare; SCORE implicit, pragurile implicite 10 / 20 ore, 3 / 3 / 5 zile
+  { key: ESTIMATE_SIZING_SETTING_KEYS.source, group: 'claims', spec: { kind: 'enum', options: SIZING_SOURCES } },
+  { key: ESTIMATE_SIZING_SETTING_KEYS.mediumMinHours, group: 'claims', spec: { kind: 'decimal', unit: 'hours' } },
+  { key: ESTIMATE_SIZING_SETTING_KEYS.largeMinHours, group: 'claims', spec: { kind: 'decimal', unit: 'hours' } },
+  { key: ESTIMATE_SIZING_SETTING_KEYS.slaDaysSmall, group: 'claims', spec: int('days', ESTIMATE_SIZING_LIMITS.slaDaysMin, ESTIMATE_SIZING_LIMITS.slaDaysMax) },
+  { key: ESTIMATE_SIZING_SETTING_KEYS.slaDaysMedium, group: 'claims', spec: int('days', ESTIMATE_SIZING_LIMITS.slaDaysMin, ESTIMATE_SIZING_LIMITS.slaDaysMax) },
+  { key: ESTIMATE_SIZING_SETTING_KEYS.slaDaysLarge, group: 'claims', spec: int('days', ESTIMATE_SIZING_LIMITS.slaDaysMin, ESTIMATE_SIZING_LIMITS.slaDaysMax) },
   { key: 'bank_transfer_reminder_days', group: 'claims', spec: int('days', 0, 365) },
   { key: 'bank_transfer_expiry_days', group: 'claims', spec: int('days', 0, 365) },
   // oferte si proiecte
@@ -64,6 +77,11 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   // e1-3 (etapa 5): zile minime intre acceptare si „Marcheaza ca livrata” (0 = fara limita)
   { key: 'delivery_min_days_after_accept', group: 'quotes', spec: int('days', 0, 365) },
   { key: 'expired_offer_autoclose_enabled', group: 'quotes', spec: { kind: 'bool' } },
+  // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit implicit)
+  { key: 'quoting_ai_model', group: 'quotes', spec: { kind: 'enum', options: QUOTING_AI_MODELS } },
+  { key: 'quoting_ai_client_photos_enabled', group: 'quotes', spec: { kind: 'bool' } },
+  // OR-8b (D-OR-21): intervalul orientativ in lei pentru client (oprit implicit)
+  { key: CLIENT_PRICE_RANGE_SETTING_KEY, group: 'quotes', spec: { kind: 'bool' } },
   { key: 'expired_offer_autoclose_days', group: 'quotes', spec: int('days', 0, 365) },
   {
     key: 'expired_offer_autoclose_credit_outcome',

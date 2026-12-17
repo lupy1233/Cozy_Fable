@@ -41,10 +41,12 @@ export function AccountMenu({ role }: { role: SessionRole }) {
         <Button
           variant="outline"
           aria-label={t('accountMenu')}
-          className="h-10 gap-2.5 px-1.5 xl:pr-3"
+          className={role === 'COMPANY_USER' ? 'h-10 gap-2.5 px-1.5' : 'h-10 gap-2.5 px-1.5 xl:pr-3'}
         >
           {user?.name ? <Avatar name={user.name} size={28} /> : <CircleUserRound className="mx-1.5 size-4" />}
-          <span className="hidden min-w-0 flex-col items-start text-left leading-tight xl:flex">
+          {/* OR-4 2d: la firma, doar avatarul — cu „Ofertare” meniul firmei are 7 legaturi si numele nu mai incape langa ele
+              (header-ul are cel mult 1152 px); numele si firma raman in meniul deschis */}
+          <span className={role === 'COMPANY_USER' ? 'hidden' : 'hidden min-w-0 flex-col items-start text-left leading-tight xl:flex'}>
             <span className="max-w-[7rem] truncate text-ui font-medium">{user?.name ?? roleLabel}</span>
             <span className="max-w-[7rem] truncate text-meta font-normal text-muted-foreground">
               {role === 'COMPANY_USER' && company.data ? company.data.name : roleLabel}

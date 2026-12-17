@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { engineConfigShape } from './engine-config';
 import { DEV_SMTP_PORTS, isDevSmtpHost, isNoReplyLocal, isReservedMailDomain, parseMailbox } from './mail-rules';
 
 // Validare env la boot — fail-fast (invarianta 3.13).
@@ -38,6 +39,12 @@ export const configSchema = z.object({
   REDIS_PORT: z.coerce.number().int().positive(),
   // Optional — necesar pe hosting managed (Railway/Upstash); gol in dev local
   REDIS_PASSWORD: z.string().optional(),
+  // OR-5 (D-OR-8): cheia platformei pentru Claude; lipsa = citirea de schite e inactiva (fara consum din limita)
+  // o linie goala in .env (ANTHROPIC_API_KEY=) = nesetata, nu o eroare la pornire
+  ANTHROPIC_API_KEY: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().min(1).optional(),
+  ),
 
   S3_ENDPOINT: z.string().url(),
   S3_ACCESS_KEY: z.string().min(1),
@@ -138,6 +145,8 @@ export const configSchema = z.object({
   ),
   // Stocarea throttlerului: Redis (partajat intre procese/sloturi) sau memorie (per proces).
   THROTTLER_STORE: z.enum(['redis', 'memory']).default('redis'),
+  // PR-1: piscina de calcul a Ofertarii (docs/20 §PR-1); o valoare in afara limitelor opreste pornirea
+  ...engineConfigShape,
 })
   .superRefine((cfg, ctx) => {
     if (cfg.DEPLOYMENT_MODE === 'standby' && cfg.RUN_MIGRATIONS) {

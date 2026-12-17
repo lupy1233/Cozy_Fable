@@ -2,7 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AuthUser, LoginInput, RegisterInput } from '@marketplace/shared';
+import { useTranslations } from 'next-intl';
+import { useCallback, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { flushAllSaves, unsavedSummary } from '@/lib/quoting/saver-registry';
 import { adoptLocalOwner, clearUserLocalData, forgetLocalOwner } from '@/lib/session-cleanup';
 import { useSessionHint, useSetSessionHint } from '@/lib/session-hint-context';
 import { AUTH_QUERY_KEY, clearSessionLost } from '@/lib/session-lost';
@@ -81,10 +84,20 @@ export function useRegister() {
   });
 }
 
+// OR-4 c1 runda 2 (R2): deconectarea goleste ciornele de ofertare din fila. Intai se trimite ce e nesalvat (cel mult
+// LOGOUT_FLUSH_MS); daca tot ramane ceva, se cere confirmarea, cu cate proiecte si corpuri s-ar pierde („Anulează”
+// pastreaza sesiunea). O deconectare din ALTA fila nu poate intreba aici: registrul ofertarii (saver-registry) vede cheia
+// de proprietar stearsa si uita editarile nesalvate din fila asta FARA sa le trimita, apoi fila ajunge la login (runda 3,
+// R3-2; la fel la conectarea altui membru in alta fila).
+export const LOGOUT_FLUSH_MS = 2_000;
+
 export function useLogout() {
   const qc = useQueryClient();
   const setHint = useSetSessionHint();
-  return useMutation({
+  const t = useTranslations('Quoting.logout');
+  const [flushing, setFlushing] = useState(false);
+  const busy = useRef(false);
+  const m = useMutation({
     mutationFn: () => api<{ loggedOut: boolean }>('/auth/logout', { method: 'POST' }),
     // onSettled: si un logout esuat pe un calculator partajat sterge datele locale.
     // qc.clear acopera si ['auth']; guard-urile redirectioneaza pe me.isError (401).
@@ -96,6 +109,28 @@ export function useLogout() {
       setHint(null);
     },
   });
+  const rawMutate = m.mutate;
+  const mutate = useCallback(
+    (vars?: void, opts?: Parameters<typeof rawMutate>[1]) => {
+      // dublu clic in timpul salvarii: o singura deconectare
+      if (busy.current) return;
+      // nimic nesalvat in ofertare: imediat, ca inainte
+      if (unsavedSummary().projects === 0) {
+        rawMutate(vars, opts);
+        return;
+      }
+      busy.current = true;
+      setFlushing(true);
+      void flushAllSaves(LOGOUT_FLUSH_MS).then((left) => {
+        busy.current = false;
+        setFlushing(false);
+        if (left.projects > 0 && !window.confirm(t('unsaved', { projects: left.projects, cabinets: left.cabinets }))) return;
+        rawMutate(vars, opts);
+      });
+    },
+    [rawMutate, t],
+  );
+  return { ...m, mutate, isPending: m.isPending || flushing };
 }
 
 export function useVerifyEmail() {

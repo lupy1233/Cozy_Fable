@@ -33,6 +33,13 @@ export const FIRM_RULES_SETTING_KEYS = [
   'credit_value_ron',
   'claim_cost_min',
   'claim_cost_max',
+  // OR-8b (D-OR-20): cu estimarea pornita, zilele de raspuns pe marime vin din Admin
+  'sizing_source',
+  'estimate_size_medium_min_hours',
+  'estimate_size_large_min_hours',
+  'estimate_sla_days_small',
+  'estimate_sla_days_medium',
+  'estimate_sla_days_large',
   'trial_enabled',
   'trial_plan',
   'trial_duration_days',

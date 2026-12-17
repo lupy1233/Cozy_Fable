@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { disconnectRealtime } from '@/hooks/use-socket';
+import { clearQuotingMemory } from '@/lib/quoting/saver-registry';
 import { clearEditSessions, CONFIGURATOR_STORAGE_KEY, isAbandonedEditSnapshot } from '@/stores/configurator-keys';
 
 // Curatenia datelor locale ale unui user (SEC2-12, E-client-3): la logout si la
@@ -72,11 +73,20 @@ export async function clearUserLocalData(qc: QueryClient): Promise<void> {
   // editarile cererilor publicate tinute in tab (b8)
   clearEditSessions();
   disconnectRealtime();
+  // OR-4: ciornele de ofertare tinute in fila (salvarea automata), calculele programate si bugetul de calcul al
+  // membrului — ale contului anterior, nu ale celui nou. Registrul e mic (fara motorul de pret) si se goleste sincron:
+  // nu mai asteapta descarcarea codului ofertarii (runda 2, logout-cleanup-chunk-import-skips-studio-reset)
+  clearQuotingMemory();
 
   // m2: golire fara scriere — un reset cat timp memoria e a editarii ar rescrie in tab
-  // o editare goala (cheia tocmai stearsa), reluata apoi la redeschiderea cererii
-  const { clearConfiguratorMemory } = await import('@/stores/configurator-store');
-  clearConfiguratorMemory();
+  // o editare goala (cheia tocmai stearsa), reluata apoi la redeschiderea cererii.
+  // Un import esuat (retea) nu opreste pasii de dupa el
+  try {
+    const { clearConfiguratorMemory } = await import('@/stores/configurator-store');
+    clearConfiguratorMemory();
+  } catch {
+    // cheia persistata e deja stearsa mai sus; memoria paginii pleaca la reincarcare
+  }
 
   // scenele/piesele Studio raman (intrebare PO deschisa); doar pointerul la ciorna
   // din contul anterior dispare. Storage-ul Studio e async: set-ul inainte de

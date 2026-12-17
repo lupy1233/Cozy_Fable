@@ -124,3 +124,30 @@ describe('static showroom batching', () => {
     });
   }
 });
+
+// OR-7a: un material pe panou — panourile cu materiale diferite nu ajung in acelasi lot; fara cheie, loturile de pana acum
+describe('showroom batching with one material per panel (OR-7a)', () => {
+  const box = (x: number, role: 'SIDE' | 'DOOR_FRONT' = 'SIDE') => ({ role, x, y: 0.4, z: 0, w: 0.018, h: 0.8, d: 0.5 }) as never;
+  it('splits batches by material key and keeps every panel once', () => {
+    const panels = [box(0), box(0.5), box(1), box(1.5, 'DOOR_FRONT'), box(2, 'DOOR_FRONT')];
+    const keys = ['pal-alb', 'pal-stejar', 'pal-alb', 'mdf', 'pal-alb'];
+    const batches = createShowroomBatches(panels, false, true, (_p, i) => keys[i]);
+    try {
+      expect(batches.flatMap((b) => b.panelIndices).sort()).toEqual([0, 1, 2, 3, 4]);
+      for (const b of batches) expect(new Set(b.panelIndices.map((i) => keys[i]))).toEqual(new Set([b.materialKey]));
+      expect(batches.map((b) => b.materialKey).sort()).toEqual(['mdf', 'pal-alb', 'pal-alb', 'pal-stejar']);
+    } finally {
+      batches.forEach((b) => b.geometry.dispose());
+    }
+  });
+  it('without a key the batches are the same as before', () => {
+    const panels = [box(0), box(0.5), box(1.5, 'DOOR_FRONT')];
+    const a = createShowroomBatches(panels);
+    try {
+      expect(a.map((b) => b.key).sort()).toEqual(['SHOWROOM:false::Y', 'SHOWROOM:true::Y']);
+      expect(a.every((b) => b.materialKey === undefined)).toBe(true);
+    } finally {
+      a.forEach((b) => b.geometry.dispose());
+    }
+  });
+});

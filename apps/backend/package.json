@@ -14,6 +14,7 @@
     "seed:inspiration": "tsx prisma/seed-inspiration.ts",
     "seed:admin": "tsx prisma/seed-admin.ts",
     "cleanup:demo": "tsx prisma/cleanup-demo.ts",
+    "import:ofertare-rapida": "tsx prisma/import-ofertare-rapida.ts",
     "prisma": "prisma",
     "lint": "eslint \"src/**/*.ts\" \"prisma/**/*.ts\""
   },
@@ -21,8 +22,10 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@aws-sdk/client-s3": "^3.637.0",
     "@aws-sdk/s3-request-presigner": "^3.637.0",
+    "@marketplace/pricing": "workspace:*",
     "@marketplace/shared": "workspace:*",
     "@nestjs/bullmq": "^11.0.5",
     "@nestjs/common": "^11.1.18",

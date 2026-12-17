@@ -12,6 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
+import { BRANDED_FORM_SLUG_MAX } from '@marketplace/shared';
 import { IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { UserRole } from '@prisma/client';
 import { clientIpSourceOf, type ClientIpSource } from '../../common/http/client-ip';
@@ -65,6 +66,12 @@ export class DraftCoverageDto {
   country?: string;
 }
 
+class AttachBrandedFormDto {
+  @IsString()
+  @MaxLength(BRANDED_FORM_SLUG_MAX)
+  slug!: string;
+}
+
 @Controller('requests')
 @UseGuards(OptionalJwtAuthGuard)
 export class RequestsController {
@@ -112,6 +119,25 @@ export class RequestsController {
   @Delete('drafts/:token')
   discardDraft(@CurrentUser() user: AccessTokenPayload | undefined, @Param('token') token: string) {
     return this.requests.discardDraft(token, user?.sub ?? null);
+  }
+
+  // PL-3 (D-OR-36): pagina /f/<slug> leaga ciorna de formularul firmei (firma vine din slug, pe server)
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('drafts/:token/branded-form')
+  attachBrandedForm(
+    @CurrentUser() user: AccessTokenPayload | undefined,
+    @Param('token') token: string,
+    @Body() dto: AttachBrandedFormDto,
+  ) {
+    return this.requests.attachBrandedForm(token, dto.slug, user?.sub ?? null);
+  }
+
+  // inainte de publicare: clientul trimite cererea in marketplace in loc de firma
+  @Public()
+  @Delete('drafts/:token/branded-form')
+  detachBrandedForm(@CurrentUser() user: AccessTokenPayload | undefined, @Param('token') token: string) {
+    return this.requests.detachBrandedForm(token, user?.sub ?? null);
   }
 
   // Publicarea necesita autentificare (decizie: "fill as guest, login to publish").
@@ -205,6 +231,14 @@ export class RequestsController {
     return this.requests.getForClient(user.sub, id);
   }
 
+  // OR-8b (D-OR-21): intervalul orientativ in lei, doar proprietarul cererii publicate (calcul prin piscina, memorat)
+  @Roles(UserRole.CLIENT)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get(':id/price-range')
+  priceRange(@CurrentUser() user: AccessTokenPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.requests.priceRangeForClient(user.sub, id);
+  }
+
   // E-client-9: cardul "Cine vede cererea" — doar citire, proprietarul cererii.
   @Roles(UserRole.CLIENT)
   @Get(':id/visibility')
@@ -241,6 +275,15 @@ export class RequestsController {
   @Post(':id/repost')
   repostById(@CurrentUser() user: AccessTokenPayload, @Param('id') id: string) {
     return this.requests.repostForClient(user.sub, id);
+  }
+
+  // PL-3: cererea directa nepreluata (sau expirata) merge in marketplace, ca o cerere obisnuita
+  @Roles(UserRole.CLIENT)
+  @UseInterceptors(AuditInterceptor)
+  @Audit('REQUEST_SENT_TO_MARKETPLACE', 'request')
+  @Post(':id/send-to-marketplace')
+  sendToMarketplace(@CurrentUser() user: AccessTokenPayload, @Param('id', ParseUUIDPipe) id: string) {
+    return this.requests.sendToMarketplaceForClient(user.sub, id);
   }
 
   // f6-2: "Republica cu modificari" — continutul nou + republicarea intr-un singur pas, tot o

@@ -1,3 +1,4 @@
+import type { EstimateVolumeSummaryDto } from './size-estimate';
 import { z } from 'zod';
 import {
   BUDGET_RANGES,
@@ -70,6 +71,8 @@ export interface MarketplaceItemDto {
   county: string;
   size: (typeof PROJECT_SIZES)[number] | null;
   creditCost: number | null;
+  // OR-8b (D-OR-21): volumul estimat al versiunii curente, fara lei (null / lipsa = necalculat inca, sau slot vechi)
+  volume?: EstimateVolumeSummaryDto | null;
   includesPaidDesign: boolean;
   hasOwnProject: boolean;
   // Ambele calculate din punctul APROXIMAT al cererii (grila ~2 km, E-client-9):
@@ -82,6 +85,8 @@ export interface MarketplaceItemDto {
   activeClaims: number;
   maxClaims: number;
   alreadyClaimedByMyCompany: boolean;
+  // PL-3 (D-OR-36): cererea venita din formularul cu brandul firmei — o vede doar ea, preluarea e gratuita
+  direct?: boolean;
 }
 
 // --- Cerere care nu mai poate fi preluata (a1, PO 2026-11-13) ---

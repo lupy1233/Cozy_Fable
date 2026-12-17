@@ -1,4 +1,8 @@
-import { HttpException, Injectable, NotFoundException } from '@nestjs/common';
+import { HttpException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { QUEUE_REQUEST_SIZE_ESTIMATE } from '../../infra/queues/queues.module';
+import { enqueueMissingVolumes } from '../quoting/estimate/request-size-estimate.queue';
 import {
   ERROR_CODES,
   MARKETPLACE_DISTANCE_DISPLAY_MODES,
@@ -10,7 +14,10 @@ import {
   type RequestNoLongerClaimableDetails,
   type RequestStudioSceneData,
   sortByRoomOrder,
+  type EstimateStatus,
+  type EstimateVolumeSummaryDto,
 } from '@marketplace/shared';
+import { ESTIMATE_MAPPING_VERSION } from '../quoting/estimate/request-to-draft';
 import { Prisma, type RequestStatus } from '@prisma/client';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { BusinessCalendarService } from '../../infra/calendar/business-calendar.service';
@@ -68,9 +75,25 @@ interface MarketRow {
   has_own_project: boolean;
   desired_deadline_bucket: MarketplaceDetailDto['deadlineBucket'];
   published_at: Date;
-  distance_km: number;
+  // NULL doar la o cerere directa catre o firma fara locatii (PL-3)
+  distance_km: number | null;
   active_claims: bigint;
   already_claimed: boolean;
+  // OR-8b: zilele inghetate (estimarea); null = SLA_DAYS[marime]
+  sla_working_days: number | null;
+  // OR-8b (D-OR-21): volumul versiunii curente, fara lei; null = necalculat inca
+  vol_status: EstimateStatus | null;
+  vol_cabinets: number | null;
+  vol_linear_m: number | null;
+  vol_fronts: number | null;
+  // PL-3: cererea e directa catre firma care citeste (formularul cu brandul ei)
+  is_direct: boolean;
+}
+
+/** OR-8b (D-OR-21): volumul fara lei pentru firme (corpuri, metri, fronturi); null = necalculat */
+export function volumeSummaryOf(r: Pick<MarketRow, 'vol_status' | 'vol_cabinets' | 'vol_linear_m' | 'vol_fronts'>): EstimateVolumeSummaryDto | null {
+  if (r.vol_status === null || r.vol_cabinets === null) return null;
+  return { status: r.vol_status, cabinets: r.vol_cabinets, linearM: Math.round(Number(r.vol_linear_m ?? 0) * 10) / 10, fronts: r.vol_fronts ?? 0 };
 }
 
 @Injectable()
@@ -81,6 +104,8 @@ export class MarketplaceService {
     private readonly uploads: UploadsService,
     private readonly calendar: BusinessCalendarService,
     private readonly budgetEstimator: MarketplaceBudgetEstimator,
+    // OR-8b: volumul lipsa (cereri publicate inainte de OR-8b, lucrari esuate) se pune in coada la citire; lipsa = nimic
+    @Optional() @InjectQueue(QUEUE_REQUEST_SIZE_ESTIMATE) private readonly sizeEstimateQueue?: Queue,
   ) {}
 
   // Setarile care decid eligibilitatea — citite in paralel, fara cache (in oglinda cu claim-ul).
@@ -127,13 +152,15 @@ export class MarketplaceService {
         AND r.deleted_at IS NULL
         AND r.lat IS NOT NULL AND r.lng IS NOT NULL
         AND r.published_at IS NOT NULL
-        AND r.published_at + make_interval(mins => ${gatingMinutes}::int) <= now()
-        AND EXISTS (
+        -- PL-3: cererea directa e doar a firmei tinta (fara gating si fara raza); celelalte firme nu afla de ea
+        AND (r.direct_company_id IS NULL OR r.direct_company_id = ${companyId})
+        AND (r.direct_company_id = ${companyId} OR r.published_at + make_interval(mins => ${gatingMinutes}::int) <= now())
+        AND (r.direct_company_id = ${companyId} OR EXISTS (
           SELECT 1 FROM company_locations l
           WHERE l.company_id = ${companyId}
             AND (6371 * acos(LEAST(1, GREATEST(-1,
                   cos(radians(rp.lat)) * cos(radians(l.lat)) * cos(radians(l.lng) - radians(rp.lng))
-                  + sin(radians(rp.lat)) * sin(radians(l.lat)))))) <= l.coverage_radius_km)
+                  + sin(radians(rp.lat)) * sin(radians(l.lat)))))) <= l.coverage_radius_km))
         AND NOT EXISTS (SELECT 1 FROM request_company_exclusions e
               WHERE e.request_id = r.id AND e.company_id = ${companyId})
       LIMIT 1
@@ -171,6 +198,7 @@ export class MarketplaceService {
     const { maxClaims, claimable, distanceDisplay } = await this.readMarketSettings();
     const minBudgetRon = filter.minBudgetRon && filter.minBudgetRon > 0 ? filter.minBudgetRon : null;
     const rows = await this.queryRows(companyId, gatingMinutes, maxClaims, claimable, null, minBudgetRon);
+    void enqueueMissingVolumes(this.sizeEstimateQueue, rows.filter((r) => r.vol_status === null).map((r) => r.id));
     return rows.map((r) => this.toItem(r, maxClaims, distanceDisplay));
   }
 
@@ -190,10 +218,11 @@ export class MarketplaceService {
         message: 'Request not visible to your company',
       });
     }
+    if (row.vol_status === null) void enqueueMissingVolumes(this.sizeEstimateQueue, [row.id]);
     // a5: termenul estimat (aceeasi functie de zile lucratoare ca ClaimsService.create) si
     // regula "o preluare fara oferta de persoana" pentru cel care se uita (4.9)
     const estimatedSlaDeadlineAt = row.project_size
-      ? this.calendar.addWorkingDays(new Date(), SLA_DAYS[row.project_size]).toISOString()
+      ? this.calendar.addWorkingDays(new Date(), row.sla_working_days ?? SLA_DAYS[row.project_size]).toISOString()
       : null;
     const viewerBusy = viewerUserId
       ? await this.prisma.claimSlot.findFirst({
@@ -288,17 +317,22 @@ export class MarketplaceService {
       city: r.city,
       county: r.county,
       size: r.project_size,
-      creditCost: r.credit_cost,
+      // PL-3 (D-OR-36): preluarea unei cereri directe nu costa credite
+      creditCost: r.is_direct ? 0 : r.credit_cost,
+      // OR-8b (D-OR-21): volumul fara lei, inainte de preluare
+      volume: volumeSummaryOf(r),
       includesPaidDesign: r.includes_paid_design,
       hasOwnProject: r.has_own_project,
       // E-client-9: din punctul aproximat (grila ~2 km); km intregi sau doar banda
-      distanceKm: display === 'BAND' ? null : wholeKm(r.distance_km),
-      distanceBand: marketplaceDistanceBand(r.distance_km),
+      // PL-3: cererea directa trece si cand firma nu are nicio locatie (distanta NULL) → fara km, banda cea mai larga
+      distanceKm: display === 'BAND' || r.distance_km === null ? null : wholeKm(r.distance_km),
+      distanceBand: r.distance_km === null ? 'OVER_30' : marketplaceDistanceBand(r.distance_km),
       publishedAt: r.published_at.toISOString(),
       publishedAgoMinutes,
       activeClaims: Number(r.active_claims),
       maxClaims,
       alreadyClaimedByMyCompany: r.already_claimed,
+      direct: r.is_direct,
     };
   }
 
@@ -319,7 +353,9 @@ export class MarketplaceService {
       SELECT r.id, r.title, r.description, r.budget_range, r.budget_estimate_ron, r.budget_declared,
              r.city, r.county,
              r.project_size, r.credit_cost, r.includes_paid_design, r.has_own_project,
-             r.desired_deadline_bucket, r.published_at, d.distance_km,
+             r.desired_deadline_bucket, r.published_at, d.distance_km, r.sla_working_days,
+             vol.vol_status, vol.vol_cabinets, vol.vol_linear_m, vol.vol_fronts,
+             (r.direct_company_id IS NOT NULL) AS is_direct,
              (SELECT count(*) FROM claim_slots cs
                 WHERE cs.request_id = r.id AND cs.status::text IN ${OCCUPYING_SQL}) AS active_claims,
              EXISTS (SELECT 1 FROM claim_slots cs2
@@ -339,14 +375,25 @@ export class MarketplaceService {
           FROM company_locations l
           WHERE l.company_id = ${companyId}
         ) per_loc
-        WHERE per_loc.dist <= per_loc.radius
+        -- PL-3: la cererea directa distanta e cea mai mica, si in afara razei
+        WHERE per_loc.dist <= per_loc.radius OR r.direct_company_id = ${companyId}
       ) d
+      LEFT JOIN LATERAL (
+        SELECT e.status::text AS vol_status, e.cabinets AS vol_cabinets,
+               (e.linear_lower_m + e.linear_upper_m + e.linear_tall_m)::float8 AS vol_linear_m, e.fronts AS vol_fronts
+        FROM request_size_estimates e
+        WHERE e.request_id = r.id AND e.mapping_version = ${ESTIMATE_MAPPING_VERSION}
+          AND e.request_version = COALESCE((SELECT max(v.version) FROM request_versions v WHERE v.request_id = r.id), 0)
+        LIMIT 1
+      ) vol ON true
       WHERE r.status::text IN ${claimableSql}
         AND r.deleted_at IS NULL
         AND r.lat IS NOT NULL AND r.lng IS NOT NULL
         AND r.published_at IS NOT NULL
-        AND r.published_at + make_interval(mins => ${gatingMinutes}::int) <= now()
-        AND d.distance_km IS NOT NULL
+        -- PL-3 (D-OR-36): cererea directa o vede doar firma tinta, imediat (fara gating) si oriunde ar fi
+        AND (r.direct_company_id IS NULL OR r.direct_company_id = ${companyId})
+        AND (r.direct_company_id = ${companyId} OR r.published_at + make_interval(mins => ${gatingMinutes}::int) <= now())
+        AND (d.distance_km IS NOT NULL OR r.direct_company_id = ${companyId})
         AND NOT EXISTS (SELECT 1 FROM request_company_exclusions e
               WHERE e.request_id = r.id AND e.company_id = ${companyId})
         AND (SELECT count(*) FROM claim_slots cs3

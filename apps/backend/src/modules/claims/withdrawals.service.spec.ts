@@ -808,6 +808,12 @@ describe('WithdrawalsService — decontare prin ClaimSettlementService (E-admin-
     const clientEvents = (outbox: Any) =>
       outbox.record.mock.calls.filter((c: Any[]) => c[2] === 'request.company_withdrew');
 
+    it('PL-3: cererea directa → evenimentul poarta direct: true (e-mailul ii ofera clientului trimiterea la toate firmele)', async () => {
+      const { service, tx, outbox } = makeService(slot({ request: { lastEditAt: null, status: 'CLAIMED_PARTIAL', title: 'T', clientUserId: 'client1', directCompanyId: 'c1' } }));
+      await service.request(ctx, 'u1', 's1', { reasonType: 'VOLUNTARY_NO_REASON' } as Any);
+      expect(clientEvents(outbox)).toEqual([[tx, 'request.company_withdrew:s1', 'request.company_withdrew', { requestId: 'r1', requestTitle: 'T', direct: true }, ['client1']]]);
+    });
+
     it('retragere voluntara → un singur eveniment catre client, fara numele firmei', async () => {
       const { service, tx, outbox } = makeService(slot());
       await service.request(ctx, 'u1', 's1', { reasonType: 'VOLUNTARY_NO_REASON' } as Any);

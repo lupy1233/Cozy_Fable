@@ -94,6 +94,7 @@ import {
 import { deliveryTermText, touchedFieldKeys, warrantyText, type PreviousOfferFields } from './quotes.helpers';
 import { editableOfferFields } from '../companies/companies.constants';
 import { readClaimContactAccessSettings, resolveClaimContextAccess, type ClaimContextAccess } from './claim-context-access';
+import { ClientDataRevealService } from '../claims/client-data-reveal.service';
 import type { OfferFieldsDto } from './dto/quote.dto';
 import type { QuoteValidityJob } from './quote-validity.processor';
 import type { ConsultationExpiryJob } from './consultation-expiry.processor';
@@ -153,6 +154,10 @@ function maskDeclineNoteForCompany(quote: QuoteDto): QuoteDto {
     declineNote: quote.declineNote ? maskFreeText(quote.declineNote) : quote.declineNote,
     changeRequests: quote.changeRequests.map(maskChange),
     versions: quote.versions.map((v) => (v.changeRequest ? { ...v, changeRequest: maskChange(v.changeRequest) } : v)),
+    // PL-2 (D-OR-34): si raspunsul clientului la invitatia de consultatie (text liber al clientului)
+    consultationInvites: quote.consultationInvites.map((inv) =>
+      inv.clientResponseText ? { ...inv, clientResponseText: maskFreeText(inv.clientResponseText) } : inv,
+    ),
   };
 }
 // actiunile clientului prin lockedQuoteMutation (restul sunt ale firmei → chitanta mascata)
@@ -164,6 +169,12 @@ type Preloaded = { rate: number; vatRate: number; attachments: Map<string, Attac
 // cerere de modificare → firma)
 // g1 (etapa 9): actorUserId = cine a facut actiunea (scos din destinatari de procesorul de notificari)
 type QuoteEventExtra = { kind: 'NEW_VERSION' | 'CHANGE_REQUESTED'; version?: number; changeRequestId?: string; actorUserId?: string };
+// OR-6: carligul unealtei de ofertare — chemat IN tranzactia variantei, dupa ce varianta si atasamentele sunt scrise
+// (legatura quoting_project_sends + proiectul in SENT). Nu schimba nicio regula: se executa doar dupa ce toate au trecut;
+// o eroare in carlig anuleaza toata varianta.
+export interface QuoteWriteHooks {
+  afterVersion?: (tx: Tx, written: { quoteId: string; quoteVersionId: string; version: number }) => Promise<void>;
+}
 type MutationOutcome<T> = {
   result: T;
   next: QuoteFull;
@@ -212,6 +223,7 @@ export class QuotesService {
     ctx: CompanyContext,
     actingUserId: string,
     dto: CreateQuoteInput,
+    hooks?: QuoteWriteHooks,
   ): Promise<QuoteDto> {
     this.assertNotManaged(ctx);
     const slot = await this.prisma.claimSlot.findUnique({
@@ -278,6 +290,7 @@ export class QuotesService {
       });
       const roomPrices = await this.writeRoomPrices(tx, version.id, dto.roomPrices, roomTypes);
       const attachments = await this.relinkAttachments(tx, dto.attachmentIds, slot.id, version.id);
+      await hooks?.afterVersion?.(tx, { quoteId, quoteVersionId: version.id, version: version.version });
       await this.bumpRequestForward(tx, req, 'OFFERS_RECEIVED');
       await this.recordQuoteEvent(tx, 'quote.created', {
         quoteId,
@@ -393,6 +406,7 @@ export class QuotesService {
     actingUserId: string,
     quoteId: string,
     dto: ReviseQuoteInput,
+    hooks?: QuoteWriteHooks,
   ): Promise<QuoteDto> {
     this.assertNotManaged(ctx);
     const quote = await this.loadCompanyQuote(quoteId, ctx.companyId);
@@ -431,6 +445,7 @@ export class QuotesService {
       if (fulfilled.count === 0) throw this.changeNotPending();
       const roomPrices = await this.writeRoomPrices(tx, version.id, dto.roomPrices, roomTypes);
       const attachments = await this.relinkAttachments(tx, dto.attachmentIds, quote.claimSlotId, version.id);
+      await hooks?.afterVersion?.(tx, { quoteId: quote.id, quoteVersionId: version.id, version: version.version });
       const updatedAt = await this.reopenQuote(tx, quote.id, currency);
       const next = withStatus(
         withNewVersion(withChangeStatus(current, change.id, 'FULFILLED', respondedAt, version.id), version, roomPrices),
@@ -478,6 +493,7 @@ export class QuotesService {
     actingUserId: string,
     quoteId: string,
     dto: ExtraQuoteVersionInput,
+    hooks?: QuoteWriteHooks,
   ): Promise<QuoteDto> {
     this.assertNotManaged(ctx);
     const quote = await this.loadCompanyQuote(quoteId, ctx.companyId);
@@ -500,6 +516,7 @@ export class QuotesService {
       });
       const roomPrices = await this.writeRoomPrices(tx, version.id, dto.roomPrices, roomTypes);
       const attachments = await this.relinkAttachments(tx, dto.attachmentIds, quote.claimSlotId, version.id);
+      await hooks?.afterVersion?.(tx, { quoteId: quote.id, quoteVersionId: version.id, version: version.version });
       // conditionat pe SENT/EXPIRED: o varianta extra nu mai redeschide o oferta retrasa/acceptata/refuzata
       // a4: quotes.currency urmeaza moneda variantei curente (codul vechi citeste doar coloana ofertei)
       const reopened = await tx.quote.updateMany({
@@ -531,6 +548,7 @@ export class QuotesService {
     actingUserId: string,
     quoteId: string,
     dto: ExtraQuoteVersionInput,
+    hooks?: QuoteWriteHooks,
   ): Promise<QuoteDto> {
     this.assertNotManaged(ctx);
     const quote = await this.loadCompanyQuote(quoteId, ctx.companyId);
@@ -553,6 +571,7 @@ export class QuotesService {
       });
       const roomPrices = await this.writeRoomPrices(tx, version.id, dto.roomPrices, roomTypes);
       const attachments = await this.relinkAttachments(tx, dto.attachmentIds, quote.claimSlotId, version.id);
+      await hooks?.afterVersion?.(tx, { quoteId: quote.id, quoteVersionId: version.id, version: version.version });
       const updatedAt = await this.reopenQuote(tx, quote.id, currency);
       const next = withStatus(withNewVersion(current, version, roomPrices), 'SENT', { updatedAt, currency });
       return {
@@ -1200,6 +1219,8 @@ export class QuotesService {
       requestDeletedAt: req.deletedAt,
       slotCreatedAt: slot.createdAt,
       slotUpdatedAt: slot.updatedAt,
+      clientDataRevealedAt: slot.clientDataRevealedAt,
+      requestStatus: req.status,
       requestDeliveredAt: req.deliveredAt,
       claimedByUserId: slot.claimedByUserId,
       assignedToUserId: slot.assignedToUserId,
@@ -1334,7 +1355,13 @@ export class QuotesService {
         assignDeadlineAt: slot.assignDeadlineAt?.toISOString() ?? null,
       },
       // E-admin-platform-3: cazurile se deschid doar pe slotul castigator
-      projectCase: projectCase ? toProjectCaseDto(projectCase) : null,
+      // PL-2: nota clientului mascata cand acest membru nu vede datele clientului
+      projectCase: projectCase
+        ? (() => {
+            const dto = toProjectCaseDto(projectCase);
+            return hideText && dto.note ? { ...dto, note: maskFreeText(dto.note) } : dto;
+          })()
+        : null,
       firmActions: {
         claimCostCredits: slot.claimCostCreditsSnapshot,
         slaBreachAt: slaBreachAt(slot.slaDeadlineAt, slot.slaPausedAt)?.toISOString() ?? null,
@@ -1344,6 +1371,16 @@ export class QuotesService {
       visibility: 'FULL',
       clientHiddenReason: access.clientHiddenReason,
       clientVisibleFrom: access.clientVisibleFrom?.toISOString() ?? null,
+      // PL-2 (D-OR-34): butonul "Vezi datele acum" doar cand datele sunt ascunse de gratie si
+      // membrul poate renunta la retragerea gratuita (aceiasi ca la POST reveal-client-data)
+      clientDataReveal: {
+        canRevealNow:
+          access.clientHiddenReason === 'REVEAL_PENDING' &&
+          ClientDataRevealService.mayReveal(ctx, actingUserId, slot) &&
+          // revizia PL-2: cu o retragere la admin POST-ul ar da 409 WITHDRAWAL_PENDING — fara buton
+          (await this.prisma.claimWithdrawal.count({ where: { claimSlotId: slot.id, status: 'PENDING_ADMIN_REVIEW' } })) === 0,
+        revealedAt: slot.clientDataRevealedAt?.toISOString() ?? null,
+      },
     };
   }
 
@@ -1825,18 +1862,7 @@ export class QuotesService {
     // revizuire (interfata M1): varianta precedenta — o valoare retrimisa neschimbata nu e editare
     previous?: PreviousOfferFields,
   ): Promise<void> {
-    // h1-2: proprietarul trece mereu; firma fara niciun rand → matricea de la inscriere
-    let allowed: ReturnType<typeof editableOfferFields>;
-    if (role === 'OWNER') {
-      allowed = editableOfferFields(role, [], true);
-    } else {
-      const perms = await this.prisma.companyOfferFieldPermission.findMany({
-        where: { companyId, role },
-      });
-      const companyHasRows =
-        perms.length > 0 || (await this.prisma.companyOfferFieldPermission.count({ where: { companyId } })) > 0;
-      allowed = editableOfferFields(role, perms, companyHasRows);
-    }
+    const allowed = await this.editableFieldsFor(companyId, role);
     const touched = touchedFieldKeys(dto, previous);
     const denied = touched.filter((k) => !allowed.has(k));
     if (denied.length > 0) {
@@ -1846,6 +1872,18 @@ export class QuotesService {
         details: { fields: denied },
       });
     }
+  }
+
+  // h1-2: proprietarul trece mereu; firma fara niciun rand → matricea de la inscriere.
+  // OR-6: aceeasi citire pentru ecranul de trimitere al uneltei (motivul FIELDS_NOT_EDITABLE).
+  async editableFieldsFor(companyId: string, role: CompanyMemberRole): Promise<ReturnType<typeof editableOfferFields>> {
+    if (role === 'OWNER') return editableOfferFields(role, [], true);
+    const perms = await this.prisma.companyOfferFieldPermission.findMany({
+      where: { companyId, role },
+    });
+    const companyHasRows =
+      perms.length > 0 || (await this.prisma.companyOfferFieldPermission.count({ where: { companyId } })) > 0;
+    return editableOfferFields(role, perms, companyHasRows);
   }
 
   private async assertOwnSlot(ctx: CompanyContext, claimSlotId: string): Promise<void> {

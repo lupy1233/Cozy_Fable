@@ -25,7 +25,9 @@ function setup(role: string) {
     // h1 (etapa 11): pasii "Pregateste-ti firma" (testati in companies.setup.spec.ts)
     company: { findUnique: jest.fn().mockResolvedValue(null) },
   };
-  const service = new CompaniesService(prisma, {} as any, {} as any, {} as any);
+  // PL-2: politica de dezvaluire (titlul se mascheaza doar in gratie; aici ON_CLAIM)
+  const settings: any = { getString: async () => 'ON_CLAIM', getInt: async (_k: string, f: number) => f };
+  const service = new CompaniesService(prisma, {} as any, {} as any, settings);
   return { service, prisma, claimFindMany, assignDeadlineAt, slaDeadlineAt };
 }
 

@@ -10,10 +10,16 @@ import {
 import {
   CLAIM_CONTACT_REVEAL_POLICIES,
   CLAIM_COST_SETTING_KEYS,
+  CLIENT_PRICE_RANGE_SETTING_KEY,
+  ESTIMATE_SIZING_LIMITS,
+  ESTIMATE_SIZING_SETTING_KEYS,
+  estimateSizingReady,
+  resolveEstimateSizingRules,
   ERROR_CODES,
   MARKETPLACE_DISTANCE_DISPLAY_MODES,
   PLAN_CODE_RE,
   PLAN_FEATURE_KEYS,
+  isMeteredPlanFeature,
   resolvePlanFeatures,
   PRE_CLAIM_CONTACT_TEXT_POLICIES,
   SETTING_COMPANY_LOCATION_CHANGES_PER_DAY,
@@ -25,6 +31,7 @@ import {
   type AdminPlanDto,
   type AdminThresholdDto,
   type CreatePlanInput,
+  type PlanFeatureKey,
   type AdminMailTestResultDto,
   type AdminUserItemDto,
   type AuditLogPageDto,
@@ -35,6 +42,8 @@ import {
   type UpdatePlanInput,
   type UpdateThresholdInput,
   type UpsertCreditPackageInput,
+  QUOTING_AI_MODELS,
+  QUOTING_AI_SETTING_KEYS,
   isValidIban,
   isValidRoCui,
   normalizeIban,
@@ -92,6 +101,8 @@ function cleanPlanName(value: string | null | undefined): string | null {
 
 // Sprint 1 security-close: setarile noi care misca bani/notificari accepta doar valori
 // cunoscute (altfel un typo ar lasa procesorul no-op sau ar programa joburi aberante).
+// OR-8b: orele cu cel mult doua zecimale (punct)
+const ESTIMATE_DECIMAL = /^\d{1,5}(?:\.\d{1,2})?$/;
 const DAY_COUNT = /^(?:0|[1-9]\d{0,2})$/;
 const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> = {
   [SETTING_EXPIRED_OFFER_AUTOCLOSE_ENABLED]: (v) => v === 'true' || v === 'false',
@@ -134,6 +145,17 @@ const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> =
   // f6-1 (PO 2026-11-13): pastrarea ciornelor neatinse (zile); minim 1 — 0 ar sterge orice ciorna
   guest_draft_retention_days: (v) => /^[1-9]\d{0,3}$/.test(v) && Number(v) <= 3650,
   client_draft_retention_days: (v) => /^[1-9]\d{0,3}$/.test(v) && Number(v) <= 3650,
+  // OR-8b (D-OR-20 / D-OR-21): comutatoarele si pragurile estimarii; gol = nesetat
+  [ESTIMATE_SIZING_SETTING_KEYS.source]: (v) => v === 'SCORE' || v === 'ESTIMATE',
+  [ESTIMATE_SIZING_SETTING_KEYS.mediumMinHours]: (v) => v === '' || (ESTIMATE_DECIMAL.test(v) && Number(v) > 0 && Number(v) <= ESTIMATE_SIZING_LIMITS.hoursMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.largeMinHours]: (v) => v === '' || (ESTIMATE_DECIMAL.test(v) && Number(v) > 0 && Number(v) <= ESTIMATE_SIZING_LIMITS.hoursMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.slaDaysSmall]: (v) => v === '' || (/^[1-9]\d?$/.test(v) && Number(v) <= ESTIMATE_SIZING_LIMITS.slaDaysMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.slaDaysMedium]: (v) => v === '' || (/^[1-9]\d?$/.test(v) && Number(v) <= ESTIMATE_SIZING_LIMITS.slaDaysMax),
+  [ESTIMATE_SIZING_SETTING_KEYS.slaDaysLarge]: (v) => v === '' || (/^[1-9]\d?$/.test(v) && Number(v) <= ESTIMATE_SIZING_LIMITS.slaDaysMax),
+  [CLIENT_PRICE_RANGE_SETTING_KEY]: (v) => v === 'true' || v === 'false',
+  // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit pana la Politica actualizata)
+  [QUOTING_AI_SETTING_KEYS.model]: (v) => (QUOTING_AI_MODELS as readonly string[]).includes(v),
+  [QUOTING_AI_SETTING_KEYS.clientPhotos]: (v) => v === 'true' || v === 'false',
 };
 
 // escape minimal pentru valorile interpolate in HTML-ul emailurilor
@@ -457,6 +479,19 @@ export class AdminService {
         });
       }
     }
+    // OR-8b (D-OR-20): estimarea porneste doar cu pragurile complete (M < L, zilele), iar cu ea pornita
+    // pragurile nu se pot goli / strica: altfel publicarea ar cadea pe tacute pe scor
+    if ((Object.values(ESTIMATE_SIZING_SETTING_KEYS) as string[]).includes(key)) {
+      const rows = await this.prisma.systemSetting.findMany({ where: { key: { in: Object.values(ESTIMATE_SIZING_SETTING_KEYS) } }, select: { key: true, value: true } });
+      const next = resolveEstimateSizingRules({ ...Object.fromEntries(rows.map((r) => [r.key, r.value])), [key]: stored });
+      if (next.source === 'ESTIMATE' && !estimateSizingReady(next)) {
+        throw new BadRequestException({
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'Estimate sizing needs complete thresholds (medium < large hours, response days)',
+          details: [{ field: key, reason: 'ESTIMATE_THRESHOLDS_INCOMPLETE' }],
+        });
+      }
+    }
     const updated = await this.prisma.systemSetting.update({ where: { key }, data: { value: stored, updatedBy } });
     return { key: updated.key, value: updated.value };
   }
@@ -524,8 +559,15 @@ export class AdminService {
             isActive: dto.isActive ?? true,
           },
         });
+        // OR-3 / PL-1: un rand pentru fiecare cheie aleasa de admin (lipsa = inchisa); registrul, nu o lista scrisa de mana,
+        // ca o cheie noua sa nu fie uitata aici. La cheile contorizate limita vine din DTO (obligatorie acolo).
+        const f = dto.features as Partial<Record<PlanFeatureKey, { enabled: boolean; limit?: number | null }>>;
         await tx.subscriptionPlanFeature.createMany({
-          data: [{ planId: p.id, featureKey: 'MARKETPLACE_ACCESS', enabled: dto.features.MARKETPLACE_ACCESS.enabled }],
+          data: PLAN_FEATURE_KEYS.flatMap((key) => {
+            const v = f[key];
+            if (!v) return [];
+            return [{ planId: p.id, featureKey: key, enabled: v.enabled, ...(isMeteredPlanFeature(key) ? { limitValue: v.limit ?? 0 } : {}) }];
+          }),
         });
         return tx.subscriptionPlan.findUniqueOrThrow({ where: { id: p.id }, include: { features: true } });
       });
@@ -554,6 +596,10 @@ export class AdminService {
       for (const key of PLAN_FEATURE_KEYS) {
         const f = dto.features?.[key];
         if (!f) continue;
+        // OR-3 (D-OR-7): o cheie contorizata nu se salveaza fara limita (si DTO-ul o cere)
+        if (isMeteredPlanFeature(key) && (f.limit === null || f.limit === undefined)) {
+          throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: `${key} requires a limit`, details: { feature: key } });
+        }
         await tx.subscriptionPlanFeature.upsert({
           where: { planId_featureKey: { planId: id, featureKey: key } },
           update: { enabled: f.enabled, ...(f.limit !== undefined ? { limitValue: f.limit } : {}) },

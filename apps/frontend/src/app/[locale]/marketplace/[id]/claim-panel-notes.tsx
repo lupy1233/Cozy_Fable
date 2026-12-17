@@ -20,13 +20,16 @@ export function claimBlockedByRole(company: CompanyLike, permission: CompanyPerm
 export function ClaimCostSource({
   estimateMinRon,
   creditValueRon,
+  direct = false,
 }: {
   estimateMinRon: number | null | undefined;
   creditValueRon: number | null | undefined;
+  // PL-3: cererea directa costa 0 credite — nu exista „de unde vine costul”
+  direct?: boolean;
 }) {
   const t = useTranslations('Marketplace.claimPanel');
   const { lei } = useBudgetFormat();
-  if (typeof estimateMinRon !== 'number' || estimateMinRon <= 0) return null;
+  if (direct || typeof estimateMinRon !== 'number' || estimateMinRon <= 0) return null;
   const amount = lei(estimateMinRon);
   return (
     <p className="text-xs text-muted-foreground">

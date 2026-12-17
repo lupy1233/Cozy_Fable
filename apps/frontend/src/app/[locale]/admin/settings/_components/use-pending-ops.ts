@@ -212,6 +212,17 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     const gating = textValue(drafts, f('gating'), String(p.marketplaceGatingDelayMin)).trim();
     const access = boolValue(drafts, f('access'), p.features.MARKETPLACE_ACCESS.enabled);
     const active = boolValue(drafts, f('isActive'), p.isActive);
+    // OR-3: Ofertare rapida + citirile AI (limita lunara obligatorie la cheia contorizata)
+    const quoting = boolValue(drafts, f('quoting'), p.features.QUOTING_TOOL.enabled);
+    const aiReads = boolValue(drafts, f('aiReads'), p.features.AI_SKETCH_READS.enabled);
+    const aiLimitServer = String(p.features.AI_SKETCH_READS.limit ?? 0);
+    const aiLimit = textValue(drafts, f('aiLimit'), aiLimitServer).trim();
+    // PL-1: chatul AI pe 3D (limita lunara obligatorie) si avantajele Platinum
+    const chat3d = boolValue(drafts, f('chat3d'), p.features.AI_3D_CHAT.enabled);
+    const chat3dLimitServer = String(p.features.AI_3D_CHAT.limit ?? 0);
+    const chat3dLimit = textValue(drafts, f('chat3dLimit'), chat3dLimitServer).trim();
+    const portfolio = boolValue(drafts, f('portfolio'), p.features.PORTFOLIO_INSPIRATION.enabled);
+    const brandedForm = boolValue(drafts, f('brandedForm'), p.features.BRANDED_REQUEST_FORM.enabled);
     const items: ChangeItem[] = [];
     const tag = (label: string) => `${name} · ${label}`;
     if (nameRo !== (p.nameRo ?? '')) items.push({ label: tag(t('fields.nameRo')), from: text.shown(p.nameRo ?? ''), to: text.shown(nameRo) });
@@ -223,6 +234,23 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       items.push({ label: tag(t('fields.marketplaceAccess')), from: text.onOff(p.features.MARKETPLACE_ACCESS.enabled), to: text.onOff(access) });
     }
     if (active !== p.isActive) items.push({ label: tag(t('fields.active')), from: text.onOff(p.isActive), to: text.onOff(active) });
+    if (quoting !== p.features.QUOTING_TOOL.enabled) {
+      items.push({ label: tag(t('fields.quotingTool')), from: text.onOff(p.features.QUOTING_TOOL.enabled), to: text.onOff(quoting) });
+    }
+    if (aiReads !== p.features.AI_SKETCH_READS.enabled) {
+      items.push({ label: tag(t('fields.aiSketchReads')), from: text.onOff(p.features.AI_SKETCH_READS.enabled), to: text.onOff(aiReads) });
+    }
+    const okAiLimit = numeric(items, f('aiLimit'), tag(t('fields.aiSketchReadsLimit')), aiLimit, aiLimitServer, 0, INT4_MAX, null);
+    if (chat3d !== p.features.AI_3D_CHAT.enabled) {
+      items.push({ label: tag(t('fields.ai3dChat')), from: text.onOff(p.features.AI_3D_CHAT.enabled), to: text.onOff(chat3d) });
+    }
+    const okChat3dLimit = numeric(items, f('chat3dLimit'), tag(t('fields.ai3dChatLimit')), chat3dLimit, chat3dLimitServer, 0, INT4_MAX, null);
+    if (portfolio !== p.features.PORTFOLIO_INSPIRATION.enabled) {
+      items.push({ label: tag(t('fields.portfolioInspiration')), from: text.onOff(p.features.PORTFOLIO_INSPIRATION.enabled), to: text.onOff(portfolio) });
+    }
+    if (brandedForm !== p.features.BRANDED_REQUEST_FORM.enabled) {
+      items.push({ label: tag(t('fields.brandedRequestForm')), from: text.onOff(p.features.BRANDED_REQUEST_FORM.enabled), to: text.onOff(brandedForm) });
+    }
     if (items.length === 0) continue;
     ops.push({
       id: `plan.${p.id}`,
@@ -230,8 +258,8 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       title: name,
       code: p.code,
       items,
-      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive'] as const).map(f),
-      invalid: !(okPrice && okCredits && okGating),
+      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit', 'chat3d', 'chat3dLimit', 'portfolio', 'brandedForm'] as const).map(f),
+      invalid: !(okPrice && okCredits && okGating && okAiLimit && okChat3dLimit),
       // acelasi corp ca inainte: planul intreg, numele gol = fara nume (se afiseaza codul)
       run: () =>
         updatePlan.mutateAsync({
@@ -242,7 +270,14 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
           includedCredits: Number(credits),
           marketplaceGatingDelayMin: Number(gating),
           isActive: active,
-          features: { MARKETPLACE_ACCESS: { enabled: access } },
+          features: {
+            MARKETPLACE_ACCESS: { enabled: access },
+            QUOTING_TOOL: { enabled: quoting },
+            AI_SKETCH_READS: { enabled: aiReads, limit: Number(aiLimit) },
+            AI_3D_CHAT: { enabled: chat3d, limit: Number(chat3dLimit) },
+            PORTFOLIO_INSPIRATION: { enabled: portfolio },
+            BRANDED_REQUEST_FORM: { enabled: brandedForm },
+          },
         }),
     });
   }

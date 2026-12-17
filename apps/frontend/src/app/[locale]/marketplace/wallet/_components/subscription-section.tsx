@@ -1,6 +1,6 @@
 'use client';
 
-import type { EntitlementsDto, SubscriptionDetailDto, SubscriptionPlanDto } from '@marketplace/shared';
+import { cheapestPlanWithFeature, planFeatureUsable, type EntitlementsDto, type SubscriptionDetailDto, type SubscriptionPlanDto } from '@marketplace/shared';
 import { AlertTriangle, Check, Minus } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -12,7 +12,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SkeletonStatGrid, SkeletonText } from '@/components/ui/skeleton';
 import { useMoney } from '@/hooks/use-money';
 import { formatAmount } from '@/lib/money';
-import { planDisplayName } from '@/lib/plan-label';
+import { planDisplayName, planSentenceName } from '@/lib/plan-label';
 import { cn } from '@/lib/utils';
 
 const EXPIRING_DAYS = 7;
@@ -59,6 +59,12 @@ export function SubscriptionSection({
       : s.tier;
   };
 
+  // PL-1 (D-OR-24, D-OR-30): planul care deblocheaza Ofertarea (cel mai ieftin activ, cumparabil); fara el → doar textul
+  const quotingPlan = cheapestPlanWithFeature(plans, 'QUOTING_TOOL');
+  const quotingPlanName = quotingPlan
+    ? planSentenceName({ code: quotingPlan.tier, nameRo: quotingPlan.nameRo, nameEn: quotingPlan.nameEn }, locale) || quotingPlan.tier
+    : null;
+
   const gatingText = (minutes: number) =>
     minutes > 0 ? t('subscription.gatingInfo', { min: minutes }) : t('subscription.gatingNow');
 
@@ -104,6 +110,12 @@ export function SubscriptionSection({
                 {entitlements.features.MARKETPLACE_ACCESS.enabled
                   ? t('subscription.marketplaceAccess.included')
                   : t('subscription.marketplaceAccess.notIncluded')}
+              </p>
+            )}
+            {entitlements?.planCode && !entitlements.features.QUOTING_TOOL.enabled && (
+              <p className="mt-1 text-ui" data-testid="subscription-quoting-missing">
+                {t('subscription.quotingMissing')}
+                {quotingPlanName && <span className="font-medium"> {tb('availableWith', { plan: quotingPlanName })}</span>}
               </p>
             )}
             {expiring && (
@@ -183,6 +195,18 @@ export function SubscriptionSection({
                       ? t('subscription.planMarketplaceAccess.included')
                       : t('subscription.planMarketplaceAccess.notIncluded')}
                   </PlanFeature>
+                  {/* PL-1 (D-OR-30): Ofertarea, limitele AI si avantajele Platinum, din cheile planului (Admin) */}
+                  <PlanFeature included={p.features.QUOTING_TOOL.enabled}>
+                    {p.features.QUOTING_TOOL.enabled ? t('subscription.planFeatures.quoting') : t('subscription.planFeatures.noQuoting')}
+                  </PlanFeature>
+                  {planFeatureUsable(p.features, 'AI_SKETCH_READS') && (
+                    <PlanFeature>{t('subscription.planFeatures.aiSketchReads', { n: p.features.AI_SKETCH_READS.limit ?? 0 })}</PlanFeature>
+                  )}
+                  {planFeatureUsable(p.features, 'AI_3D_CHAT') && (
+                    <PlanFeature>{t('subscription.planFeatures.ai3dChat', { n: p.features.AI_3D_CHAT.limit ?? 0 })}</PlanFeature>
+                  )}
+                  {p.features.PORTFOLIO_INSPIRATION.enabled && <PlanFeature>{t('subscription.planFeatures.portfolio')}</PlanFeature>}
+                  {p.features.BRANDED_REQUEST_FORM.enabled && <PlanFeature>{t('subscription.planFeatures.brandedForm')}</PlanFeature>}
                 </ul>
                 {/* planul de 0 lei nu se cumpara online (409 PLAN_NOT_PURCHASABLE) — il activeaza adminul */}
                 {p.isFree ? (

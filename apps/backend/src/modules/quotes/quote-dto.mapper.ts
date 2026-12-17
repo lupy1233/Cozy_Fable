@@ -35,6 +35,8 @@ export const QUOTE_DTO_INCLUDE = {
       validityExtensions: { orderBy: { extendedAt: 'asc' as const } },
       // defalcarea pe camere (F7) — roomType pentru afisare directa la client
       roomPrices: { include: { room: { select: { roomType: true } } } },
+      // OR-7a: legatura cu versiunea inghetata din Ofertare Rapida (vizualizarea 3D a clientului)
+      quotingSend: { select: { id: true } },
     },
   },
   consultationInvites: { orderBy: { createdAt: 'asc' as const } },
@@ -168,6 +170,7 @@ export function toQuoteDto(
         mimeType: a.mimeType,
         downloadUrl: a.downloadUrl,
       })),
+      has3d: Boolean(v.quotingSend),
     };
   });
   const consultationInvites: ConsultationInviteDto[] = full.consultationInvites.map((i) => ({
@@ -244,6 +247,8 @@ export function withNewVersion(
     ...versionRow,
     changeRequests: [],
     validityExtensions: [],
+    // chitanta variantei noi: legatura cu Ofertarea (OR-7a) se citeste la urmatoarea incarcare
+    quotingSend: null,
     roomPrices: roomPrices.map((rp) => ({
       id: rp.id,
       quoteVersionId: versionRow.id,

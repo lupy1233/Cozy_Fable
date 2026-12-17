@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build:shared": "pnpm -F @marketplace/shared build",
+    "build:pricing": "pnpm -F @marketplace/pricing build",
     "dev:backend": "pnpm -F backend dev",
     "dev:frontend": "pnpm -F frontend dev",
     "lint": "pnpm -r --if-present lint",

@@ -29,6 +29,7 @@ import { distanceLabel } from '@/lib/marketplace-distance';
 import { cn } from '@/lib/utils';
 import { AccessBlocked, isSubscriptionInactive } from './_components/access-blocked';
 import { SubscriptionStatusNotice, useSubscriptionLapsed } from './_components/subscription-status-notice';
+import { EstimateVolumeTag } from './_components/estimate-volume-tag';
 import { RequestTag } from './_components/request-tag';
 import { SlotBars } from './_components/slot-bars';
 import { WorksheetButton } from './_components/worksheet-button';
@@ -258,11 +259,14 @@ export default function MarketplacePage() {
                   <ContactSafeText text={r.description} />
                 </p>
                 <div className="flex flex-wrap gap-x-2 gap-y-1.5">
+                  {/* PL-3: trimisa prin formularul firmei — doar ea o vede, fara credite */}
+                  {r.direct && <RequestTag tone="sage" title={t('directHint')}>{t('directFree')}</RequestTag>}
                   <RequestTag>
                     {displayAddress({ city: r.city, county: r.county })}
                   </RequestTag>
                   <RequestTag title={t('distanceHint')}>{distanceLabel(r, t)}</RequestTag>
                   {r.size && <RequestTag tone="walnut">{tr(`sizeValue.${r.size}`)}</RequestTag>}
+                  <EstimateVolumeTag volume={r.volume} />
                   {/* b11 / M2: doar suma aleasa de client, in lei; altfel "Buget nedeclarat" */}
                   <RequestTag title={budgetFormat.firmLabel(r)}>{budgetFormat.firmAmount(r)}</RequestTag>
                   {r.includesPaidDesign && <RequestTag tone="sage">{t('includesPaidDesign')}</RequestTag>}

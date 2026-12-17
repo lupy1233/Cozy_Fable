@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   InspirationColor,
   InspirationPhoto,
@@ -16,6 +16,7 @@ import {
   type InspirationPhotoDto,
 } from '@marketplace/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
+import { EntitlementsService } from '../entitlements/entitlements.service';
 import { StorageService } from '../../infra/storage/storage.service';
 import { UploadsService } from '../uploads/uploads.service';
 import {
@@ -45,13 +46,47 @@ function parseCsv<T extends string>(raw: string | undefined, allowed: readonly T
     .filter((v): v is T => set.has(v));
 }
 
+function lockedCompanyPhoto(): HttpException {
+  return new HttpException(
+    { code: ERROR_CODES.INSPIRATION_COMPANY_PHOTO_LOCKED, message: 'Company photos change only through the company or review' },
+    409,
+  );
+}
+
 @Injectable()
 export class InspirationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly uploads: UploadsService,
+    private readonly entitlements: EntitlementsService,
   ) {}
+
+  // PL-3 (D-OR-36): ce poate vedea publicul (Caiet, alegerea pe cerere, colectii). Pozele din Admin: ca pana acum.
+  // Pozele trimise de firme: doar aprobate, ale unei firme aprobate si doar cat planul ei activ are PORTFOLIO_INSPIRATION
+  // (aceeasi rezolvare ca EntitlementsService.forCompany). Iesirea din Platinum le ascunde, fara sa le stearga.
+  async visiblePhotoWhere(now: Date = new Date()): Promise<Prisma.InspirationPhotoWhereInput> {
+    const candidates = await this.prisma.inspirationPhoto.findMany({
+      where: { source: 'COMPANY', reviewStatus: 'APPROVED', published: true, deletedAt: null },
+      distinct: ['companyId'],
+      select: { companyId: true },
+    });
+    const allowed = await this.entitlements.companiesWithFeature(
+      candidates.map((c) => c.companyId),
+      'PORTFOLIO_INSPIRATION',
+      this.prisma,
+      now,
+    );
+    return {
+      published: true,
+      deletedAt: null,
+      company: { deletedAt: null },
+      OR: [
+        { source: 'ADMIN' },
+        { source: 'COMPANY', reviewStatus: 'APPROVED', companyId: { in: [...allowed] }, company: { status: 'APPROVED' } },
+      ],
+    };
+  }
 
   // ---- public ----
 
@@ -67,11 +102,12 @@ export class InspirationService {
       .slice(0, 50);
 
     const where: Prisma.InspirationPhotoWhereInput = {
-      published: true,
-      deletedAt: null,
-      company: { deletedAt: null },
-      // fara imagine nu are ce afisa publicul
-      OR: [{ imageUrl: { not: null } }, { attachmentId: { not: null } }],
+      AND: [
+        await this.visiblePhotoWhere(),
+        // fara imagine nu are ce afisa publicul
+        { OR: [{ imageUrl: { not: null } }, { attachmentId: { not: null } }] },
+      ],
+      ...(query.company ? { companyId: query.company } : {}),
       ...(roomType ? { roomType: roomType as RoomType } : {}),
       ...(colors.length ? { colors: { hasSome: colors as InspirationColor[] } } : {}),
       ...(materials.length ? { materials: { hasSome: materials as Material[] } } : {}),
@@ -98,7 +134,7 @@ export class InspirationService {
     if (ids.length === 0) return;
     const unique = [...new Set(ids)];
     const rows = await this.prisma.inspirationPhoto.findMany({
-      where: { id: { in: unique }, published: true, deletedAt: null, company: { deletedAt: null } },
+      where: { AND: [{ id: { in: unique } }, await this.visiblePhotoWhere()] },
       select: { id: true },
     });
     const found = new Set(rows.map((r) => r.id));
@@ -130,13 +166,30 @@ export class InspirationService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      // PL-3: intai cele care asteapta verificarea
+      orderBy: [{ reviewStatus: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }],
     });
     const usage = new Map(
       photos.map((p) => [p.id, { activeRequests: p._count.requests, boards: p._count.boardItems }]),
     );
     const dtos = await this.toDtos(photos);
-    return dtos.map((dto) => ({ ...dto, usage: usage.get(dto.id) }));
+    const review = new Map(photos.map((p) => [p.id, p]));
+    const withFeature = await this.entitlements.companiesWithFeature(
+      photos.filter((p) => p.source === 'COMPANY').map((p) => p.companyId),
+      'PORTFOLIO_INSPIRATION',
+    );
+    return dtos.map((dto) => {
+      const p = review.get(dto.id)!;
+      return {
+        ...dto,
+        usage: usage.get(dto.id),
+        source: p.source,
+        reviewStatus: p.reviewStatus,
+        rejectionReason: p.rejectionReason,
+        submittedAt: p.submittedAt?.toISOString() ?? null,
+        ...(p.source === 'COMPANY' ? { companyHasPortfolioFeature: withFeature.has(p.companyId) } : {}),
+      };
+    });
   }
 
   async create(dto: CreateInspirationPhotoDto): Promise<InspirationPhotoDto> {
@@ -160,7 +213,11 @@ export class InspirationService {
   }
 
   async update(id: string, dto: UpdateInspirationPhotoDto): Promise<InspirationPhotoDto> {
-    await this.findAlive(id);
+    const current = await this.findAlive(id);
+    // PL-3: la o poza a firmei adminul corecteaza etichetele; firma, poza si publicarea trec doar prin aprobare
+    if (current.source === 'COMPANY' && (dto.companyId !== undefined || dto.imageUrl !== undefined || dto.published !== undefined)) {
+      throw lockedCompanyPhoto();
+    }
     if (dto.companyId) await this.assertCompany(dto.companyId);
     const photo = await this.prisma.inspirationPhoto.update({
       where: { id },
@@ -193,7 +250,7 @@ export class InspirationService {
 
   // upload imagine prin fluxul presign standard (invarianta 3.4)
   async presignImage(id: string, dto: PresignInspirationImageDto) {
-    await this.findAlive(id);
+    await this.findAliveAdminPhoto(id);
     return this.uploads.presign(
       ENTITY_TYPE,
       id,
@@ -203,7 +260,7 @@ export class InspirationService {
   }
 
   async confirmImage(id: string, attachmentId: string): Promise<InspirationPhotoDto> {
-    await this.findAlive(id);
+    await this.findAliveAdminPhoto(id);
     const attachment = await this.uploads.confirm(ENTITY_TYPE, id, attachmentId);
     if (attachment.status !== 'SAFE') throw new BadRequestException({ code: ERROR_CODES.FILE_SCAN_BLOCKED, message: 'Image is not ready' });
     const photo = await this.prisma.inspirationPhoto.update({
@@ -215,12 +272,74 @@ export class InspirationService {
   }
 
   async completeImage(id: string, attachmentId: string) {
-    await this.findAlive(id);
+    await this.findAliveAdminPhoto(id);
     const attachment = await this.uploads.confirm(ENTITY_TYPE, id, attachmentId);
     return { ...attachment, downloadUrl: null };
   }
 
+  // PL-3: verificarea adminului pentru o poza trimisa de firma. Aprobarea o publica; respingerea o ascunde, cu motivul
+  // aratat firmei. O cerere schimbata intre timp de firma (alta stare) nu se suprascrie: 409.
+  // `seenSubmittedAt` = versiunea pe care a vazut-o adminul (`submittedAt` din lista admin). Orice schimbare a
+  // firmei (etichete, poza noua) rescrie `submittedAt`: decizia pe o versiune veche → 409, nu se publica nevazut.
+  async approve(id: string, seenSubmittedAt: string): Promise<InspirationPhotoDto> {
+    return this.review(id, 'APPROVED', null, seenSubmittedAt);
+  }
+
+  async reject(id: string, reason: string, seenSubmittedAt: string): Promise<InspirationPhotoDto> {
+    return this.review(id, 'REJECTED', reason.trim(), seenSubmittedAt);
+  }
+
+  private async review(
+    id: string,
+    status: 'APPROVED' | 'REJECTED',
+    reason: string | null,
+    seenSubmittedAt: string,
+  ): Promise<InspirationPhotoDto> {
+    const current = await this.findAlive(id);
+    if (current.source !== 'COMPANY') {
+      throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Only company photos are reviewed' });
+    }
+    const seen = new Date(seenSubmittedAt);
+    if (!current.submittedAt || Number.isNaN(seen.getTime()) || current.submittedAt.getTime() !== seen.getTime()) {
+      throw new HttpException({ code: ERROR_CODES.CONCURRENT_MODIFICATION, message: 'Photo changed meanwhile, reload' }, 409);
+    }
+    if (status === 'APPROVED' && !current.attachmentId) {
+      throw new BadRequestException({ code: ERROR_CODES.INSPIRATION_PORTFOLIO_IMAGE_MISSING, message: 'Photo has no image' });
+    }
+    // conditionat pe versiunea vazuta: o modificare a firmei intre citire si decizie nu e aprobata pe nevazute
+    const res = await this.prisma.inspirationPhoto.updateMany({
+      where: {
+        id,
+        deletedAt: null,
+        source: 'COMPANY',
+        reviewStatus: current.reviewStatus,
+        attachmentId: current.attachmentId,
+        submittedAt: current.submittedAt,
+      },
+      data: {
+        reviewStatus: status,
+        published: status === 'APPROVED',
+        rejectionReason: reason,
+        reviewedAt: new Date(),
+      },
+    });
+    if (res.count === 0) {
+      throw new HttpException({ code: ERROR_CODES.CONCURRENT_MODIFICATION, message: 'Photo changed meanwhile, reload' }, 409);
+    }
+    const photo = await this.prisma.inspirationPhoto.findUniqueOrThrow({
+      where: { id },
+      include: { company: { select: { id: true, name: true } } },
+    });
+    return (await this.toDtos([photo]))[0];
+  }
+
   // ---- helpers ----
+
+  private async findAliveAdminPhoto(id: string): Promise<InspirationPhoto> {
+    const photo = await this.findAlive(id);
+    if (photo.source === 'COMPANY') throw lockedCompanyPhoto();
+    return photo;
+  }
 
   private async findAlive(id: string): Promise<InspirationPhoto> {
     const photo = await this.prisma.inspirationPhoto.findFirst({

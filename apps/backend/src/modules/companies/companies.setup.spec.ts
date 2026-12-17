@@ -66,7 +66,9 @@ function setup(role: string, company: any) {
     user: { findMany: jest.fn().mockResolvedValue([]) },
     company: { findUnique: jest.fn().mockResolvedValue(company) },
   };
-  return { service: new CompaniesService(prisma, {} as any, {} as any, {} as any), prisma };
+  // PL-2: dashboardStats citeste politica de dezvaluire (titlul mascat in gratie)
+  const settings: any = { getString: async () => 'ON_CLAIM', getInt: async (_k: string, f: number) => f };
+  return { service: new CompaniesService(prisma, {} as any, {} as any, settings), prisma };
 }
 
 const counts = (c: Partial<Record<'portfolioItems' | 'locations' | 'members', number>>) => ({

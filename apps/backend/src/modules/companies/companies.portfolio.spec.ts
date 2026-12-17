@@ -15,6 +15,8 @@ function setup(opts: { role?: string; item?: Record<string, unknown> | null; ite
   const tx: any = {
     $executeRaw: jest.fn().mockResolvedValue(1),
     company,
+    // PL-3: lucrarea stearsa iese si din Caietul de idei
+    inspirationPhoto: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     companyPortfolioItem: {
       count: jest.fn().mockResolvedValue(opts.items ?? 0),
       create: jest.fn().mockResolvedValue({ id: 'item-new' }),

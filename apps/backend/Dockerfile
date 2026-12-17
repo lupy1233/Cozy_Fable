@@ -13,11 +13,14 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/backend/package.json apps/backend/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --frozen-lockfile --filter backend... --filter @marketplace/shared...
+COPY packages/pricing/package.json packages/pricing/
+RUN pnpm install --frozen-lockfile --filter backend... --filter @marketplace/shared... --filter @marketplace/pricing...
 
 COPY packages/shared packages/shared
+COPY packages/pricing packages/pricing
 COPY apps/backend apps/backend
 RUN pnpm -F @marketplace/shared build \
+  && pnpm -F @marketplace/pricing build \
   && pnpm -F backend exec prisma generate \
   && pnpm -F backend build
 

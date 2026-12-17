@@ -1,6 +1,22 @@
 // Codurile de eroare canonice (docs/ERROR_CODES.md, invarianta 3.10).
 // Frontend mapeaza codul la mesaje localizate; `message` din raspuns e doar fallback.
 
+// Codurile din `details.pricing` ale unui 400 VALIDATION_ERROR la calculul unui proiect de ofertare
+// (POST /quoting/projects/:id/calculate, /versions): eroarea de intrare a motorului de pret. Aceeasi lista ca
+// PRICING_ERROR_CODES din @marketplace/pricing (un test din backend le compara).
+export const PRICING_INPUT_ERROR_CODES = [
+  'TODAY_REQUIRED',
+  'NEGATIVE_DISCOUNT',
+  'INVALID_DISCOUNT',
+  'INSTALL_METHOD_CONFLICT',
+  'NO_SHEET_MATERIAL',
+  'TOO_MANY_PIECES',
+  'CABINET_COUNT_TOO_LARGE',
+  'DUPLICATE_ROOM_ID',
+  'TOO_MANY_RECIPE_LINES',
+] as const;
+export type PricingInputErrorCode = (typeof PRICING_INPUT_ERROR_CODES)[number];
+
 export const ERROR_CODES = {
   // Generale
   VALIDATION_ERROR: 'VALIDATION_ERROR',
@@ -77,6 +93,9 @@ export const ERROR_CODES = {
   WITHDRAWAL_GRACE_EXPIRED: 'WITHDRAWAL_GRACE_EXPIRED',
   WITHDRAWAL_ALREADY_DECIDED: 'WITHDRAWAL_ALREADY_DECIDED',
   CLAIM_NOT_WITHDRAWABLE: 'CLAIM_NOT_WITHDRAWABLE',
+  // PL-2 (D-OR-34): "Vezi datele acum" nu se aplica (politica ON_CLAIM, preluare inchisa/decontata,
+  // retragere in asteptare)
+  CLIENT_DATA_REVEAL_NOT_AVAILABLE: 'CLIENT_DATA_REVEAL_NOT_AVAILABLE',
   REQUEST_NOT_DELETABLE: 'REQUEST_NOT_DELETABLE',
 
   // Oferte
@@ -199,6 +218,65 @@ export const ERROR_CODES = {
   // a4 (2026-11-13) - refuz pe o oferta care nu mai e SENT (acceptata / retrasa / expirata /
   // inlocuita / deja refuzata) sau pe o cerere inchisa (409)
   QUOTE_NOT_DECLINABLE: 'QUOTE_NOT_DECLINABLE',
+
+  // OR-3 — Ofertare Rapida (docs/19 §11)
+  // proiect inexistent / sters / al altei firme (404)
+  QUOTING_PROJECT_NOT_FOUND: 'QUOTING_PROJECT_NOT_FOUND',
+  // salvarea ciornei cu If-Match vechi sau lipsa (409 / 428; details.currentRevision)
+  QUOTING_DRAFT_CONFLICT: 'QUOTING_DRAFT_CONFLICT',
+  // o versiune inghetata nu se modifica (409)
+  QUOTING_VERSION_IMMUTABLE: 'QUOTING_VERSION_IMMUTABLE',
+  // OR-4 2b (D-OR-28): proiectul are deja 50 de fisiere (schite, poze, documente); un document nou e refuzat (409;
+  // details.limit). Regenerarea aceluiasi document din aceeasi versiune il inlocuieste si nu e refuzata.
+  QUOTING_PROJECT_FILES_LIMIT: 'QUOTING_PROJECT_FILES_LIMIT',
+  // OR-5a: import din cerere fara loc de preluare activ al firmei sau la preluare limitata (403)
+  QUOTING_REQUEST_NOT_CLAIMED: 'QUOTING_REQUEST_NOT_CLAIMED',
+  // OR-5a: o piesa bifata s-a schimbat in cerere intre pasul 1 si pasul 2 al importului (409; details.keys)
+  QUOTING_IMPORT_SOURCE_CHANGED: 'QUOTING_IMPORT_SOURCE_CHANGED',
+  // OR-6: trimiterea unei versiuni nu e posibila acum (409; details.reason = QUOTING_SEND_BLOCK_REASONS / PATH_CHANGED /
+  // VAT_MODE / ROOM_SPLIT / IMAGE) — motivul se arata pe ecran. QUOTING_ROOM_MAPPING_INCOMPLETE ramane rezervat.
+  QUOTING_SEND_NOT_ALLOWED: 'QUOTING_SEND_NOT_ALLOWED',
+  QUOTING_ROOM_MAPPING_INCOMPLETE: 'QUOTING_ROOM_MAPPING_INCOMPLETE',
+  // OR-P (D-OR-32): versiunea are produse cu „pret de completat” (fara pret / inactive / lipsa din catalog); oferta
+  // pentru client (PDF, trimiterea din OR-6) e refuzata pana se completeaza pretul (409; details.items = [{corpId, nume}])
+  QUOTING_PRICE_TO_COMPLETE: 'QUOTING_PRICE_TO_COMPLETE',
+  // regulile firmei nu trec validarea (400; details = problemele pe sectiune)
+  QUOTING_RULES_INVALID: 'QUOTING_RULES_INVALID',
+  // limita lunara a unei chei contorizate atinsa (403; details.feature, details.limit, details.used)
+  PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
+  // articol de catalog inexistent / arhivat / al altei firme (404)
+  CATALOG_ITEM_NOT_FOUND: 'CATALOG_ITEM_NOT_FOUND',
+  // fisier de import ilizibil sau cu randuri invalide (400; details = randurile cu probleme)
+  CATALOG_IMPORT_INVALID: 'CATALOG_IMPORT_INVALID',
+  // D-OR-10: lotul previzualizat nu mai corespunde catalogului (alt import / o editare intre timp) (409)
+  CATALOG_IMPORT_STALE: 'CATALOG_IMPORT_STALE',
+  // OR-5: furnizorul AI nu raspunde / nu e configurat / raspunsul nu trece schema; citirea se restituie (503;
+  // details.reason = NOT_CONFIGURED | UNAVAILABLE | REFUSED | TRUNCATED | INVALID_RESPONSE)
+  AI_PROVIDER_UNAVAILABLE: 'AI_PROVIDER_UNAVAILABLE',
+  // OR-5: propunerea AI trimisa la „Adauga” nu are semnatura buna, e expirata sau nu e a firmei / proiectului (400)
+  QUOTING_AI_PROPOSAL_INVALID: 'QUOTING_AI_PROPOSAL_INVALID',
+  // OR-5: schita nu e a proiectului, nu e scanata curat sau nu e imagine (400; details.attachmentIds)
+  QUOTING_SKETCH_INVALID: 'QUOTING_SKETCH_INVALID',
+  // PR-1: piscina de calcul e plina (coada, limita firmei), lucrarea a asteptat prea mult sau workerul a cazut — se
+  // poate reincerca (503, Retry-After; details.reason = QUEUE_FULL | KEY_LIMIT | WAITED_TOO_LONG | WORKER_LOST | CLOSED)
+  QUOTING_ENGINE_BUSY: 'QUOTING_ENGINE_BUSY',
+  // PR-1: calculul a fost oprit — a rulat peste timpul maxim sau peste memoria workerului: proiectul e prea greu
+  // (503, fara reincercare automata; details.reason = TIME | MEMORY, details.limitMs)
+  QUOTING_ENGINE_TIMEOUT: 'QUOTING_ENGINE_TIMEOUT',
+  // PL-3: lucrarea din portofoliu nu are o poza incarcata si verificata (doar pozele scanate curat ajung in Caietul de idei; 400)
+  INSPIRATION_PORTFOLIO_IMAGE_MISSING: 'INSPIRATION_PORTFOLIO_IMAGE_MISSING',
+  // PL-3: lucrarea e deja trimisa in Caietul de idei (o poza de inspiratie pe lucrare; 409, details.photoId)
+  INSPIRATION_ALREADY_SUBMITTED: 'INSPIRATION_ALREADY_SUBMITTED',
+  // PL-3: poza trimisa de o firma: adminul nu-i schimba firma, poza sau publicarea direct — doar aproba / respinge (409)
+  INSPIRATION_COMPANY_PHOTO_LOCKED: 'INSPIRATION_COMPANY_PHOTO_LOCKED',
+  // PL-3: slug-ul formularului cu brand e folosit de alta firma (409)
+  BRANDED_FORM_SLUG_TAKEN: 'BRANDED_FORM_SLUG_TAKEN',
+  // PL-3: slug rezervat (nume de ruta / al platformei; 400)
+  BRANDED_FORM_SLUG_RESERVED: 'BRANDED_FORM_SLUG_RESERVED',
+  // PL-3: formularul firmei nu e disponibil (oprit, fara plan, firma neaprobata; 409). Acelasi raspuns oricare ar fi motivul
+  BRANDED_FORM_UNAVAILABLE: 'BRANDED_FORM_UNAVAILABLE',
+  // PL-3: cererea directa nu se poate trimite in marketplace acum (nu e directa sau firma o are preluata; 409)
+  REQUEST_DIRECT_RELEASE_NOT_ALLOWED: 'REQUEST_DIRECT_RELEASE_NOT_ALLOWED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

@@ -37,6 +37,12 @@ import { UploadStillPendingError } from '@/lib/upload-scan';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
 import { CompanySection } from './company-section';
 import { PortfolioImage } from './portfolio-image';
+import {
+  PortfolioInspirationIntro,
+  PortfolioInspirationRow,
+  usePortfolioInspiration,
+  type PortfolioInspirationState,
+} from './portfolio-inspiration';
 
 // h1 (etapa 11): o singura poza pe lucrare, incarcata din calculator. Aceleasi tipuri de imagine
 // ca la cerere (JPG / PNG / WebP — fara PDF / ZIP) si aceeasi limita de marime.
@@ -112,7 +118,8 @@ function useObjectUrl(file: File | null): string | null {
       return;
     }
     const next = URL.createObjectURL(file);
-    setUrl(next);
+    // encodeURI nu schimba un URL blob: valid; caracterele speciale nu pot ajunge neescapate in <img src> (CodeQL)
+    setUrl(encodeURI(next));
     return () => URL.revokeObjectURL(next);
   }, [file]);
   return url;
@@ -122,10 +129,13 @@ function PortfolioCard({
   item,
   canManage,
   onDelete,
+  inspiration,
 }: {
   item: PortfolioItemDto;
   canManage: boolean;
   onDelete: (item: PortfolioItemDto) => void;
+  // PL-3: starea lucrarii in Caietul de idei (doar pe pagina firmei)
+  inspiration?: PortfolioInspirationState;
 }) {
   const t = useTranslations('Company');
   const rejectText = useImageRejectText();
@@ -243,6 +253,7 @@ function PortfolioCard({
               )}
             </>
           )}
+          {inspiration && <PortfolioInspirationRow item={item} state={inspiration} canManage={canManage} />}
         </figcaption>
       </figure>
     </Card>
@@ -255,6 +266,7 @@ export function PortfolioSection({ company, canManage }: { company: CompanyDto; 
   const add = useAddPortfolioItem();
   const upload = useUploadPortfolioImage();
   const del = useDeletePortfolioItem();
+  const inspiration = usePortfolioInspiration();
   const fileId = useId();
   // formularul de adaugare sta intr-un dialog deschis din placa punctata
   const [addOpen, setAddOpen] = useState(false);
@@ -354,12 +366,13 @@ export function PortfolioSection({ company, canManage }: { company: CompanyDto; 
 
   return (
     <CompanySection id="portfolio" title={t('portfolio')} aside={t('portfolioHint')}>
+      <PortfolioInspirationIntro enabled={inspiration.enabled} />
       {company.portfolio.length === 0 && <p className="text-sm text-muted-foreground">{t('noPortfolio')}</p>}
 
       {(company.portfolio.length > 0 || canManage) && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(190px,100%),1fr))] gap-4">
           {company.portfolio.map((p) => (
-            <PortfolioCard key={p.id} item={p} canManage={canManage} onDelete={askDelete} />
+            <PortfolioCard key={p.id} item={p} canManage={canManage} onDelete={askDelete} inspiration={inspiration} />
           ))}
 
           {canManage && (

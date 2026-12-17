@@ -1,0 +1,115 @@
+{
+  "motor": "aplicatia veche, commit dff43fe",
+  "azi": "2026-07-22",
+  "corpuri": [
+    {
+      "id": "C1",
+      "tip": "buc_baza",
+      "latime": 600,
+      "cost": 961.49,
+      "vanzare": 1301,
+      "ore": 2.6077066666666666,
+      "repere": 8
+    },
+    {
+      "id": "C2",
+      "tip": "buc_chiuveta",
+      "latime": 800,
+      "cost": 1149.59,
+      "vanzare": 1559,
+      "ore": 2.3577066666666666,
+      "repere": 6
+    },
+    {
+      "id": "C3",
+      "tip": "buc_sertare",
+      "latime": 600,
+      "cost": 1214.37,
+      "vanzare": 1656,
+      "ore": 2.707706666666667,
+      "repere": 8
+    },
+    {
+      "id": "C4",
+      "tip": "buc_baza",
+      "latime": 680,
+      "cost": 993.26,
+      "vanzare": 1344,
+      "ore": 2.4077066666666664,
+      "repere": 7
+    },
+    {
+      "id": "C5",
+      "tip": "buc_colt",
+      "latime": 900,
+      "cost": 1957.04,
+      "vanzare": 2659,
+      "ore": 3.3365599999999995,
+      "repere": 12
+    },
+    {
+      "id": "U1",
+      "tip": "buc_suspendat",
+      "latime": 900,
+      "cost": 852.35,
+      "vanzare": 1152,
+      "ore": 2.257706666666667,
+      "repere": 7
+    },
+    {
+      "id": "U2",
+      "tip": "buc_suspendat",
+      "latime": 900,
+      "cost": 1020.5,
+      "vanzare": 1379,
+      "ore": 2.3577066666666666,
+      "repere": 7
+    }
+  ],
+  "camere": [
+    {
+      "id": "R1",
+      "cost": 565.55,
+      "vanzare": 770,
+      "blatPlaci": 1,
+      "blatMl": 3.92,
+      "imbinari": 1,
+      "cornisaMl": 2.14,
+      "ledMl": 1.8
+    }
+  ],
+  "totaluri": {
+    "cost": 8714.14,
+    "materiale": 4897.26,
+    "feronerie": 1295.53,
+    "manopera": 2521.35,
+    "produse": 11820,
+    "net": 11820,
+    "tva": 2482.2,
+    "final": 14302.2,
+    "ore": 19.93
+  },
+  "debitare": {
+    "repere": 56,
+    "peMaterial": [
+      {
+        "id": "pal_egger_w980",
+        "arie": 11.99,
+        "placiEstimate": 3,
+        "placiNesting": 3
+      },
+      {
+        "id": "pfl_alb_3",
+        "arie": 5.35,
+        "placiEstimate": 2,
+        "placiNesting": 2
+      },
+      {
+        "id": "mdf_vopsit_mat",
+        "arie": 4.72,
+        "placiEstimate": 0,
+        "placiNesting": null
+      }
+    ]
+  }
+}

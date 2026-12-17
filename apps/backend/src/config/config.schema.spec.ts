@@ -217,6 +217,12 @@ describe('client IP and throttler config (E-admin-platform-5)', () => {
 });
 
 describe('health details token and listen host (E-admin-platform-56)', () => {
+  it('OR-5: an empty ANTHROPIC_API_KEY line is unset (AI reads off), not a boot failure', () => {
+    expect(validateConfig({ ...required, ANTHROPIC_API_KEY: '' }).ANTHROPIC_API_KEY).toBeUndefined();
+    expect(validateConfig({ ...required, ANTHROPIC_API_KEY: '  ' }).ANTHROPIC_API_KEY).toBeUndefined();
+    expect(validateConfig({ ...required, ANTHROPIC_API_KEY: 'k' }).ANTHROPIC_API_KEY).toBe('k');
+  });
+
   it('treats an empty HEALTH_DETAILS_TOKEN as unset', () => {
     expect(validateConfig({ ...required, HEALTH_DETAILS_TOKEN: '' }).HEALTH_DETAILS_TOKEN).toBeUndefined();
     expect(validateConfig(required).HEALTH_DETAILS_TOKEN).toBeUndefined();
@@ -237,5 +243,13 @@ describe('health details token and listen host (E-admin-platform-56)', () => {
     expect(() => validateConfig({ ...required, LISTEN_HOST: 'localhost' })).toThrow(/LISTEN_HOST/);
     expect(validateConfig(required).LISTEN_HOST).toBeUndefined();
     expect(validateConfig({ ...required, LISTEN_HOST: '' }).LISTEN_HOST).toBeUndefined();
+  });
+});
+
+describe('PR-1: piscina de calcul in schema de pornire', () => {
+  it('valorile implicite ajung in configuratie, una in afara limitelor opreste pornirea', () => {
+    const cfg = validateConfig({ ...required, QUOTING_ENGINE_TIMEOUT_MS: '20000' });
+    expect(cfg).toMatchObject({ QUOTING_ENGINE_TIMEOUT_MS: 20_000, QUOTING_ENGINE_QUEUE_MAX: 16, QUOTING_ENGINE_COMPANY_MAX: 8, QUOTING_ENGINE_MAX_HEAP_MB: 512 });
+    expect(() => validateConfig({ ...required, QUOTING_ENGINE_WORKERS: '0' })).toThrow(/QUOTING_ENGINE_WORKERS/);
   });
 });

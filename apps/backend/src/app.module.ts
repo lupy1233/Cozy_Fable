@@ -27,12 +27,15 @@ import { ClaimsModule } from './modules/claims/claims.module';
 import { CompaniesModule } from './modules/companies/companies.module';
 import { HealthModule } from './modules/health/health.module';
 import { InspirationModule } from './modules/inspiration/inspiration.module';
+import { BrandedFormsModule } from './modules/branded-forms/branded-forms.module';
 import { StudioModule } from './modules/studio/studio.module';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { LegalModule } from './modules/legal/legal.module';
 import { PenaltiesModule } from './modules/penalties/penalties.module';
 import { QuotesModule } from './modules/quotes/quotes.module';
+import { QuotingModule } from './modules/quoting/quoting.module';
+import { SupplierCatalogModule } from './modules/supplier-catalog/supplier-catalog.module';
 import { RequestsModule } from './modules/requests/requests.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 
@@ -92,12 +95,16 @@ import { UploadsModule } from './modules/uploads/uploads.module';
     ClaimsModule,
     ChatModule,
     QuotesModule,
+    // OR-3: Ofertare Rapida (catalogul comun in Admin + spatiul de lucru al firmei)
+    SupplierCatalogModule,
+    QuotingModule,
     PenaltiesModule,
     FulfillmentModule,
     NotificationsModule,
     AdminModule,
     LegalModule,
     InspirationModule,
+    BrandedFormsModule,
     StudioModule,
     HealthModule,
   ],

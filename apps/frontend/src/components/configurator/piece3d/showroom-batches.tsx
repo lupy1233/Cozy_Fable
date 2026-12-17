@@ -24,6 +24,8 @@ export interface ShowroomBatch {
   front: boolean;
   surface: Panel3d['surface'];
   grainAxis: 'X' | 'Y' | 'Z';
+  // OR-7a: materialul pieselor din lot (cheia data de apelant: un material de catalog pe panou); lipsa = un singur material
+  materialKey?: string;
 }
 
 // Profil identic; overview reduce numai teselarea, niciodata panouri sau gabarite.
@@ -59,18 +61,22 @@ function materialFor(panel: Panel3d, overview: boolean, grain: boolean) {
 }
 
 // Un batch per material in interiorul aceleiasi piese: selectia/rotatia raman la grupul parinte.
-export function createShowroomBatches(panels: readonly Panel3d[], overview = false, grain = true): ShowroomBatch[] {
+// OR-7a: `materialKeyOf` = un material pe panou (culoarea / luciul / fibra din catalog); panourile cu chei diferite nu se
+// unesc in acelasi lot. Fara ea, comportamentul de pana acum (un singur FinishSpec pentru toata piesa).
+export function createShowroomBatches(panels: readonly Panel3d[], overview = false, grain = true, materialKeyOf?: (panel: Panel3d, index: number) => string): ShowroomBatch[] {
   const groups = new Map<string, { batch: Omit<ShowroomBatch, 'geometry'>; geometries: BufferGeometry[] }>();
   const result: ShowroomBatch[] = [];
   try {
     panels.forEach((panel, index) => {
       const descriptor = materialFor(panel, overview, grain);
-      const key = descriptor.material === 'SHOWROOM'
+      const materialKey = materialKeyOf?.(panel, index);
+      const base = descriptor.material === 'SHOWROOM'
         ? `${descriptor.material}:${descriptor.front}:${descriptor.surface ?? ''}:${descriptor.grainAxis}`
         : descriptor.material;
+      const key = materialKey === undefined ? base : `${base}|${materialKey}`;
       let group = groups.get(key);
       if (!group) {
-        group = { batch: { key, ...descriptor, panelIndices: [] }, geometries: [] };
+        group = { batch: { key, ...descriptor, ...(materialKey === undefined ? {} : { materialKey }), panelIndices: [] }, geometries: [] };
         groups.set(key, group);
       }
       const source = createShowroomPanelGeometry(panel, overview);

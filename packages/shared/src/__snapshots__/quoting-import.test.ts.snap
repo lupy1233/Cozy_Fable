@@ -1,0 +1,693 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`planForRoom — toate tipurile configuratorului > aurul pe tipuri (tip, mm, zone, semne) — instantaneul 1`] = `
+{
+  "ARMCHAIR": [
+    {
+      "adancime": 900,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 850,
+      "latime": 900,
+      "nume": "Fotoliu",
+      "optiuni": {},
+      "parte": "corp",
+      "polite": 0,
+      "produsId": null,
+      "semne": [
+        "product",
+      ],
+      "sertare": 0,
+      "tip": "prod_fotoliu",
+      "usi": 0,
+    },
+  ],
+  "BATHROOM_VANITY": [
+    {
+      "adancime": 500,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 510,
+      "latime": 1000,
+      "nume": "Mobilier lavoar",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "fara",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "pozitie": {
+        "inaltimeMontajMm": 200,
+        "ordine": 0,
+        "perete": "-",
+      },
+      "semne": [
+        "composite",
+        "decor",
+      ],
+      "sertare": 2,
+      "tip": "bai_masca_suspendata",
+      "usi": 0,
+    },
+    {
+      "adancime": 500,
+      "bara": false,
+      "cantitate": 1,
+      "inaltime": 150,
+      "latime": 1000,
+      "nume": "Lavoar",
+      "optiuni": {},
+      "parte": "lavoar",
+      "polite": 0,
+      "produsId": null,
+      "semne": [
+        "product",
+        "composite",
+      ],
+      "sertare": 0,
+      "tip": "prod_lavoar",
+      "usi": 0,
+    },
+  ],
+  "BED": [
+    {
+      "adancime": 2200,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 1000,
+      "latime": 1730,
+      "nume": "Pat",
+      "optiuni": {},
+      "parte": "corp",
+      "piesa": {
+        "baza": "LAMELE",
+        "depozitare": "NONE",
+        "tablie": true,
+        "tapitat": false,
+      },
+      "polite": 0,
+      "semne": [
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "mob_pat",
+      "usi": 0,
+    },
+  ],
+  "BENCH": [
+    {
+      "adancime": 400,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 450,
+      "latime": 1200,
+      "nume": "Băncuță",
+      "optiuni": {},
+      "parte": "corp",
+      "piesa": {
+        "stil": "SIMPLE",
+        "tapitat": false,
+      },
+      "polite": 0,
+      "semne": [
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "mob_banca",
+      "usi": 0,
+    },
+  ],
+  "BOOKCASE": [
+    {
+      "adancime": 350,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 1900,
+      "latime": 1600,
+      "nume": "Bibliotecă",
+      "optiuni": {
+        "soclu": "plinta",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "semne": [
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "liv_biblioteca",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 4,
+                "fill": "SHELVES",
+                "type": "OPEN",
+              },
+            ],
+          },
+          {
+            "cells": [
+              {
+                "count": 4,
+                "fill": "SHELVES",
+                "type": "OPEN",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "DESK": [
+    {
+      "adancime": 600,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 750,
+      "latime": 1400,
+      "nume": "Birou",
+      "optiuni": {},
+      "parte": "blat",
+      "polite": 0,
+      "semne": [
+        "composite",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "bir_birou",
+      "usi": 0,
+    },
+    {
+      "adancime": 560,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 712,
+      "latime": 420,
+      "nume": "Casetieră",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "fara",
+      },
+      "parte": "casetiera1",
+      "polite": 0,
+      "semne": [
+        "composite",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "bir_corp_sertare",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 3,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "DRESSER": [
+    {
+      "adancime": 450,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 800,
+      "latime": 1200,
+      "nume": "Comodă",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "plinta",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "semne": [
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "dor_comoda",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 3,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+          {
+            "cells": [
+              {
+                "count": 3,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "ENTRYWAY": [
+    {
+      "adancime": 420,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 350,
+      "latime": 1400,
+      "nume": "Bancă cu pantofar",
+      "optiuni": {
+        "deschidere": "fara",
+        "soclu": "plinta",
+      },
+      "parte": "banca",
+      "polite": 1,
+      "semne": [
+        "composite",
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "hol_pantofar",
+      "usi": 0,
+    },
+    {
+      "adancime": 18,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 1550,
+      "latime": 952,
+      "nume": "Cuier",
+      "optiuni": {},
+      "parte": "cuier",
+      "polite": 4,
+      "semne": [
+        "composite",
+      ],
+      "sertare": 0,
+      "tip": "hol_cuier",
+      "usi": 0,
+    },
+    {
+      "adancime": 25,
+      "bara": false,
+      "cantitate": 1,
+      "inaltime": 1410,
+      "latime": 448,
+      "nume": "Oglindă",
+      "optiuni": {},
+      "parte": "oglinda",
+      "piesa": {
+        "rama": true,
+      },
+      "polite": 0,
+      "semne": [
+        "composite",
+      ],
+      "sertare": 0,
+      "tip": "mob_oglinda",
+      "usi": 0,
+    },
+  ],
+  "NIGHTSTAND": [
+    {
+      "adancime": 400,
+      "bara": false,
+      "cantitate": 2,
+      "culoare": "STEJAR",
+      "inaltime": 450,
+      "latime": 450,
+      "nume": "Noptieră",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "plinta",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "semne": [
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "dor_noptiera",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 1,
+                "type": "DRAWERS",
+              },
+              {
+                "type": "OPEN",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "OTTOMAN": [
+    {
+      "adancime": 600,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 430,
+      "latime": 800,
+      "nume": "Taburet tapițat",
+      "optiuni": {},
+      "parte": "corp",
+      "polite": 0,
+      "produsId": null,
+      "semne": [
+        "product",
+      ],
+      "sertare": 0,
+      "tip": "prod_taburet_tapitat",
+      "usi": 0,
+    },
+  ],
+  "SHOE_CABINET": [
+    {
+      "adancime": 300,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 1100,
+      "latime": 800,
+      "nume": "Pantofar",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "plinta",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "semne": [
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "hol_pantofar",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 3,
+                "doorLeaves": 2,
+                "fill": "SHELVES",
+                "type": "DOOR",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "SIDEBOARD": [
+    {
+      "adancime": 450,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 750,
+      "latime": 1800,
+      "nume": "Bufet",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "plinta",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "semne": [
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "corp_baza",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 1,
+                "doorLeaves": 2,
+                "fill": "SHELVES",
+                "type": "DOOR",
+              },
+            ],
+          },
+          {
+            "cells": [
+              {
+                "count": 1,
+                "doorLeaves": 2,
+                "fill": "SHELVES",
+                "type": "DOOR",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "SOFA": [
+    {
+      "adancime": 950,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 850,
+      "latime": 2200,
+      "nume": "Canapea",
+      "optiuni": {},
+      "parte": "corp",
+      "polite": 0,
+      "produsId": null,
+      "semne": [
+        "product",
+      ],
+      "sertare": 0,
+      "tip": "prod_canapea",
+      "usi": 0,
+    },
+  ],
+  "TABLE": [
+    {
+      "adancime": 800,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 750,
+      "latime": 1400,
+      "nume": "Masă",
+      "optiuni": {},
+      "parte": "corp",
+      "piesa": {
+        "forma": "RECTANGULAR",
+        "picioare": 4,
+        "rama": true,
+      },
+      "polite": 0,
+      "semne": [
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "mob_masa",
+      "usi": 0,
+    },
+  ],
+  "TV_UNIT": [
+    {
+      "adancime": 400,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 350,
+      "latime": 1800,
+      "nume": "Comodă TV",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "plinta",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "semne": [
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "liv_comoda_tv",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 1,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+          {
+            "cells": [
+              {
+                "count": 1,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "WALL_CABINET": [
+    {
+      "adancime": 350,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 600,
+      "latime": 1200,
+      "nume": "Corp suspendat",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "fara",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "pozitie": {
+        "inaltimeMontajMm": 1200,
+        "ordine": 0,
+        "perete": "-",
+      },
+      "semne": [
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "corp_suspendat",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 1,
+                "doorLeaves": 1,
+                "fill": "SHELVES",
+                "type": "DOOR",
+              },
+            ],
+          },
+          {
+            "cells": [
+              {
+                "count": 1,
+                "doorLeaves": 1,
+                "fill": "SHELVES",
+                "type": "DOOR",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+  "WARDROBE": [
+    {
+      "adancime": 600,
+      "bara": false,
+      "cantitate": 1,
+      "culoare": "STEJAR",
+      "inaltime": 2300,
+      "latime": 2400,
+      "nume": "Dulap",
+      "optiuni": {
+        "deschidere": "push",
+        "soclu": "plinta",
+      },
+      "parte": "corp",
+      "polite": 0,
+      "semne": [
+        "plinth",
+        "decor",
+      ],
+      "sertare": 0,
+      "tip": "dor_dulap",
+      "usi": 0,
+      "zones": {
+        "columns": [
+          {
+            "cells": [
+              {
+                "count": 1,
+                "doorLeaves": 2,
+                "fill": "HANGING",
+                "type": "DOOR",
+              },
+              {
+                "count": 2,
+                "heightMm": 1000,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+          {
+            "cells": [
+              {
+                "count": 1,
+                "doorLeaves": 2,
+                "fill": "HANGING",
+                "type": "DOOR",
+              },
+              {
+                "count": 2,
+                "heightMm": 1000,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+          {
+            "cells": [
+              {
+                "count": 1,
+                "doorLeaves": 2,
+                "fill": "HANGING",
+                "type": "DOOR",
+              },
+              {
+                "count": 2,
+                "heightMm": 1000,
+                "type": "DRAWERS",
+              },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+}
+`;

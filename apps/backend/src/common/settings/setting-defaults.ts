@@ -1,4 +1,4 @@
-import { CLAIM_COST_DEFAULTS } from '@marketplace/shared';
+import { CLAIM_COST_DEFAULTS, QUOTING_AI_DEFAULT_MODEL } from '@marketplace/shared';
 
 // Valori implicite pentru cheile system_settings citite si de enforcement si de pagina publica
 // "Reguli pentru firme" (E-company-9). O singura sursa: fallback-ul din cod nu poate diverge de cel afisat.
@@ -9,9 +9,10 @@ export const SETTING_DEFAULTS = {
   // E-admin-platform-10 / a1 (PO 2026-11-13): cererea ramane claimabila dupa prima oferta
   // (varianta A) pana se ocupa locurile. Comutatorul ramane in Admin.
   claims_open_after_first_offer: true,
-  // E-company-3 (DECIZIE NECESARA PO): implicitele pastreaza W1 (contacte la claim) si I18
-  // (gratia de 30 min). AFTER_GRACE ascunde contactele in gratie; 0 = fara prag dupa livrare.
-  claim_contact_reveal_policy: 'ON_CLAIM',
+  // E-company-3; PL-2 (D-OR-34, aplicat dupa cuvintele PO, de confirmat): AFTER_GRACE e implicit —
+  // firma nu vede datele clientului in gratia de retragere gratuita (I18, 30 min) decat daca alege
+  // "Vezi datele acum". ON_CLAIM = W1 (contacte la claim). 0 = fara prag dupa livrare.
+  claim_contact_reveal_policy: 'AFTER_GRACE',
   completed_claim_contact_retention_days: 0,
   // E-admin-platform-45 (DECIZIE NECESARA PO): contacte scrise in texte libere. MASK = publicarea
   // trece, firmele fara acces vad tokenul; BLOCK = publicarea/editarea e refuzata (400).
@@ -38,6 +39,9 @@ export const SETTING_DEFAULTS = {
   legal_reaccept_existing_users: false,
   // e1-3 (PO 2026-11-13): "Marcheaza ca livrata" doar dupa N zile de la acceptare; 0 = fara limita
   delivery_min_days_after_accept: 7,
+  // OR-5 (D-OR-8 / D-OR-13): modelul Claude si pozele clientului la AI (OPRIT implicit, pana la Politica actualizata)
+  quoting_ai_model: QUOTING_AI_DEFAULT_MODEL,
+  quoting_ai_client_photos_enabled: false,
   // f6-1 (PO 2026-11-13): ciornele neatinse se sterg — vizitatori (fara cont) / clienti cu cont; minim 1
   guest_draft_retention_days: 7,
   client_draft_retention_days: 90,

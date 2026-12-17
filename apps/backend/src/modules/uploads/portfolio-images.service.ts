@@ -71,6 +71,12 @@ export class PortfolioImagesService {
     // relink verifica: randul exista in spatiul firmei (altfel NOT_FOUND) si e SAFE
     await this.uploads.relink([attachmentId], PORTFOLIO_ENTITY_TYPE, companyId, itemId, tx);
     const old = previous.filter((p) => p.id !== attachmentId);
+    // PL-3: lucrarea trimisa in Caietul de idei primeste poza noua, dar iese din public pana o aproba din nou adminul
+    // (o poza aprobata nu se poate schimba pe nevazute); in aceeasi tranzactie, sub acelasi lacat
+    await tx.inspirationPhoto.updateMany({
+      where: { portfolioItemId: itemId, deletedAt: null, attachmentId: { not: attachmentId } },
+      data: { attachmentId, reviewStatus: 'PENDING', published: false, rejectionReason: null, reviewedAt: null, submittedAt: new Date() },
+    });
     if (old.length > 0) {
       await tx.attachment.deleteMany({ where: { id: { in: old.map((o) => o.id) } } });
     }

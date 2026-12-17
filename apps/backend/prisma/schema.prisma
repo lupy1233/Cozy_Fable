@@ -475,6 +475,8 @@ model User {
   companyMemberships CompanyMember[]
   claimsCreated      ClaimSlot[]        @relation("ClaimClaimedBy")
   claimsAssigned     ClaimSlot[]        @relation("ClaimAssignedTo")
+  // PL-2 (D-OR-34): membrul care a ales "Vezi datele acum"
+  claimsClientDataRevealed ClaimSlot[]  @relation("ClaimClientDataRevealedBy")
   inspirationBoards  InspirationBoard[]
   chatThreadReads    ChatThreadRead[]
   studioDrafts       StudioDraft[]
@@ -507,6 +509,8 @@ model Company {
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   // g1-2 (etapa 9): pana unde a ajuns rezumatul zilnic „cereri noi in zona ta” (fara dubluri)
   newRequestsDigestUntil DateTime? @map("new_requests_digest_until") @db.Timestamptz()
+  // OR-4 2b (D-OR-26, PO 2026-12-12): „angajatii obisnuiti vad costurile” in Ofertare; pornita implicit (si firmele existente)
+  quotingManagedSeeCosts Boolean @default(true) @map("quoting_managed_see_costs")
 
   members             CompanyMember[]
   locations           CompanyLocation[]
@@ -526,6 +530,23 @@ model Company {
   reviews             Review[]
   billingOrders       MockBillingOrder[]
   inspirationPhotos   InspirationPhoto[]
+  // Ofertare Rapida v3 (OR-3)
+  catalogRoles        CatalogRole[]
+  catalogImports      CatalogImportBatch[]
+  catalogSelections   CompanyCatalogSelection[]
+  catalogItems        CompanyCatalogItem[]
+  catalogRoleDefaults CompanyRoleDefault[]
+  quantityRecipes     QuantityRecipe[]
+  pricingRules        CompanyPricingRules?
+  quotingProjects     QuotingProject[]
+  quotingCounters     QuotingNumberCounter[]
+  quotingTemplates    QuotingTemplate[]
+  featureUsage        CompanyFeatureUsage[]
+  aiUsageEvents       AiUsageEvent[]
+  // PL-3: formularul de cerere cu brandul firmei (unul pe firma) si cererile primite prin el
+  brandedForm         CompanyBrandedForm?
+  directRequests      Request[] @relation("RequestDirectCompany")
+  brandedFormRequests Request[] @relation("RequestBrandedFormCompany")
 
   @@index([cui])
   @@index([status])
@@ -593,7 +614,9 @@ model CompanyPortfolioItem {
   imageUrl    String?  @map("image_url")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  // PL-3: lucrarea trimisa in Caietul de idei (cel mult o poza de inspiratie pe lucrare)
+  inspirationPhoto InspirationPhoto?
 
   @@index([companyId])
   @@map("company_portfolio_items")
@@ -662,6 +685,10 @@ model Request {
   sizeScore          Int?          @map("size_score")
   projectSize        ProjectSize?  @map("project_size")
   creditCost         Int?          @map("credit_cost")
+  // OR-8b (D-OR-20): de unde vin marimea, creditele si zilele inghetate la publicare / editare; SCORE = punctajul de azi
+  sizingSource       RequestSizingSource @default(SCORE) @map("sizing_source")
+  // OR-8b: zilele lucratoare de raspuns inghetate (doar ESTIMATE); null = SLA_DAYS[project_size], ca azi
+  slaWorkingDays     Int?          @map("sla_working_days")
   preClaimEditsUsed  Int           @default(0) @map("pre_claim_edits_used")
   postClaimEditsUsed Int           @default(0) @map("post_claim_edits_used")
   lastEditAt         DateTime?     @map("last_edit_at") @db.Timestamptz()
@@ -679,12 +706,20 @@ model Request {
   // e2-2: momentul finalizarii (DELIVERED_BY_COMPANY → COMPLETED, confirmata sau automata);
   // de aici curge fereastra de raportare in garantie. NULL la cererile finalizate inainte.
   completedAt        DateTime?     @map("completed_at") @db.Timestamptz()
+  // PL-3 (D-OR-36): cererea din formularul cu brandul firmei merge DOAR la aceasta firma, fara credite.
+  // Se goleste cand clientul o trimite in marketplace; branded_form_company_id ramane (de unde a venit).
+  directCompanyId      String?     @map("direct_company_id")
+  brandedFormCompanyId String?     @map("branded_form_company_id")
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
+  directCompany      Company?      @relation("RequestDirectCompany", fields: [directCompanyId], references: [id])
+  brandedFormCompany Company?      @relation("RequestBrandedFormCompany", fields: [brandedFormCompanyId], references: [id])
   rooms              RequestRoom[]
   contactPreferences RequestContactPreference[]
   versions           RequestVersion[]
+  // OR-8a: volumul estimat al cererii, pe versiunea ei si versiunea maparii (fara lei, fara firma)
+  sizeEstimates      RequestSizeEstimate[]
   claims             ClaimSlot[]
   exclusions         RequestCompanyExclusion[]
   quotes             Quote[]
@@ -694,10 +729,34 @@ model Request {
   projectCases       RequestProjectCase[]
   contactDetections  RequestContactDetection[]
   executionStages    RequestExecutionStage[]
+  // OR-3: proiectele de ofertare importate din cerere
+  quotingProjects    QuotingProject[]
 
   @@index([clientUserId])
   @@index([status])
+  @@index([directCompanyId])
+  @@index([brandedFormCompanyId])
   @@map("requests")
+}
+
+// PL-3 (D-OR-36): formularul de cerere cu brandul firmei, la /f/<slug>. Merge doar cu enabled (comutatorul
+// adminului) + firma aprobata + planul activ cu BRANDED_REQUEST_FORM. Logo-ul = atasament BRANDED_FORM_LOGO.
+model CompanyBrandedForm {
+  companyId       String   @id @map("company_id")
+  slug            String   @unique @db.VarChar(40)
+  enabled         Boolean  @default(false)
+  primaryColor    String?  @map("primary_color") @db.VarChar(7)
+  titleRo         String?  @map("title_ro") @db.VarChar(80)
+  titleEn         String?  @map("title_en") @db.VarChar(80)
+  welcomeRo       String?  @map("welcome_ro") @db.VarChar(600)
+  welcomeEn       String?  @map("welcome_en") @db.VarChar(600)
+  updatedByUserId String?  @map("updated_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_branded_forms")
 }
 
 // Galeria de inspiratie (F6, item 3): fotografii reale de mobilier facut de
@@ -734,17 +793,46 @@ model InspirationPhoto {
   sourceUrl    String?            @map("source_url")
   published    Boolean            @default(false)
   featured     Boolean            @default(false)
+  // PL-3 (D-OR-36): ADMIN = adaugata din Admin (ca pana acum, fara legatura cu planul); COMPANY = trimisa de firma din
+  // portofoliul ei (o lucrare = o poza). Cele COMPANY apar public doar aprobate si doar cat firma are PORTFOLIO_INSPIRATION.
+  source          InspirationPhotoSource   @default(ADMIN)
+  // lucrarea din portofoliu (COMPANY); poza ei = attachmentId. NULL la ADMIN sau dupa stergerea lucrarii (poza e atunci stearsa logic)
+  portfolioItemId String?                  @unique @map("portfolio_item_id")
+  // doar la COMPANY: PENDING pana o aproba / respinge adminul; orice schimbare a firmei (etichete, poza) o readuce la PENDING
+  reviewStatus    InspirationReviewStatus? @map("review_status")
+  rejectionReason String?                  @map("rejection_reason") @db.VarChar(300)
+  submittedAt     DateTime?                @map("submitted_at") @db.Timestamptz()
+  reviewedAt      DateTime?                @map("reviewed_at") @db.Timestamptz()
   createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz()
   deletedAt    DateTime?          @map("deleted_at") @db.Timestamptz()
 
-  company    Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  requests   RequestInspirationPhoto[]
-  boardItems InspirationBoardItem[]
+  company       Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  portfolioItem CompanyPortfolioItem?     @relation(fields: [portfolioItemId], references: [id], onDelete: SetNull)
+  requests      RequestInspirationPhoto[]
+  boardItems    InspirationBoardItem[]
 
   @@index([roomType])
   @@index([companyId])
   @@index([published])
+  @@index([source, reviewStatus])
   @@map("inspiration_photos")
+}
+
+// PL-3: de unde vine o poza din Caietul de idei
+enum InspirationPhotoSource {
+  ADMIN
+  COMPANY
+
+  @@map("inspiration_photo_source")
+}
+
+// PL-3: verificarea adminului pentru pozele trimise de firme
+enum InspirationReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("inspiration_review_status")
 }
 
 // Pozele din galerie alese de client ca inspiratie pe o cerere (F6, item 3).
@@ -880,6 +968,49 @@ model RequestVersion {
   @@map("request_versions")
 }
 
+// OR-8b (D-OR-20): de unde vin marimea, creditele si zilele de raspuns ale unei cereri
+enum RequestSizingSource {
+  SCORE
+  ESTIMATE
+}
+
+// OR-8a (docs/20 §OR-8): volumul estimat al unei cereri — propunerea determinista de corpuri din raspunsuri si config3d.
+// Fara lei si fara firma (acelasi pentru toate firmele). Unic pe (cerere, versiunea cererii, versiunea maparii);
+// request_version = 0 cand cererea nu are inca un rand in request_versions. Se scrie la prima citire (8a) si dupa
+// publicare / editare printr-un eveniment (8b). Nu e un snapshot de bani: scorul si creditele nu il citesc in 8a.
+enum RequestSizeEstimateStatus {
+  OK
+  PARTIAL
+  FAILED
+}
+
+model RequestSizeEstimate {
+  id               String                    @id @default(uuid())
+  requestId        String                    @map("request_id")
+  requestVersion   Int                       @map("request_version")
+  mappingVersion   String                    @map("mapping_version")
+  engineVersion    String                    @map("engine_version")
+  referenceVersion String                    @map("reference_version")
+  cabinets         Int
+  linearLowerM     Decimal                   @map("linear_lower_m") @db.Decimal(8, 3)
+  linearUpperM     Decimal                   @map("linear_upper_m") @db.Decimal(8, 3)
+  linearTallM      Decimal                   @map("linear_tall_m") @db.Decimal(8, 3)
+  fronts           Int
+  // orele de referinta (catalogul sintetic al platformei); null = motorul nu le-a putut calcula
+  referenceHours   Decimal?                  @map("reference_hours") @db.Decimal(8, 2)
+  // camerele acoperite si excluse (tipul camerei, metoda, motivul, semnele) — fara text al clientului
+  coverage         Json
+  flags            String[]
+  status           RequestSizeEstimateStatus
+  computedAt       DateTime                  @default(now()) @map("computed_at") @db.Timestamptz()
+
+  request Request @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, requestVersion, mappingVersion])
+  @@index([requestId])
+  @@map("request_size_estimates")
+}
+
 model RequestRoom {
   id          String   @id @default(uuid())
   requestId   String   @map("request_id")
@@ -947,6 +1078,9 @@ model Attachment {
   storageKey String           @map("storage_key")
   status     AttachmentStatus @default(PENDING_UPLOAD)
   createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+
+  // OR-4 2b: documentul generat de unealta de ofertare care foloseste acest atasament (entity_type QUOTING_PROJECT)
+  quotingDocument QuotingDocument?
 
   @@index([entityType, entityId])
   @@map("attachments")
@@ -1108,6 +1242,10 @@ model ClaimSlot {
   claimCostCreditsSnapshot Int             @map("claim_cost_credits_snapshot")
   assignDeadlineAt         DateTime?       @map("assign_deadline_at") @db.Timestamptz()
   withdrawnAt              DateTime?       @map("withdrawn_at") @db.Timestamptz()
+  // PL-2 (D-OR-34): "Vezi datele acum" — firma vede datele clientului inainte de finalul
+  // gratiei si pierde retragerea gratuita. Scrise o singura data (WHERE ... IS NULL).
+  clientDataRevealedAt       DateTime?     @map("client_data_revealed_at") @db.Timestamptz()
+  clientDataRevealedByUserId String?       @map("client_data_revealed_by_user_id")
   createdAt                DateTime        @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt                DateTime        @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -1115,6 +1253,7 @@ model ClaimSlot {
   company        Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
   claimedBy      User                   @relation("ClaimClaimedBy", fields: [claimedByUserId], references: [id])
   assignedTo     User?                  @relation("ClaimAssignedTo", fields: [assignedToUserId], references: [id])
+  clientDataRevealedBy User?            @relation("ClaimClientDataRevealedBy", fields: [clientDataRevealedByUserId], references: [id], onDelete: SetNull)
   chatThread     ChatThread?
   // Ofertele slotului (1—N). quoteId de mai sus ramane denormalizat pentru indexul partial
   // "1 claim activ fara oferta" (3.1/4.9) — setat la trimiterea primei versiuni.
@@ -1124,6 +1263,9 @@ model ClaimSlot {
   projectCases   RequestProjectCase[]
 
   // O firma da claim o singura data per cerere (slot ne-anulat). Enforce in service.
+  // OR-3
+  quotingProjects QuotingProject[]
+
   @@index([requestId, status])
   @@index([companyId])
   @@index([assignedToUserId])
@@ -1243,6 +1385,9 @@ model Quote {
   consultationInvites PhysicalConsultationInvite[]
 
   // index partial unic quotes_one_live_per_claim_slot traieste DOAR in SQL (20260929213000)
+  // OR-3: versiunile de proiect trimise ca oferta
+  quotingSends QuotingProjectSend[]
+
   @@index([claimSlotId])
   @@index([requestId])
   @@index([companyId])
@@ -1292,6 +1437,8 @@ model QuoteVersion {
   answeredChanges    QuoteChangeRequest[]     @relation("ChangeAnsweredByVersion")
   validityExtensions QuoteValidityExtension[]
   roomPrices         QuoteVersionRoomPrice[]
+  // OR-3
+  quotingSend        QuotingProjectSend?
 
   @@unique([quoteId, version])
   @@index([quoteId])
@@ -1690,4 +1837,502 @@ model DomainEventOutbox {
   @@index([dispatchedAt, leaseUntil, createdAt])
   @@index([completedAt, dispatchedAt])
   @@map("domain_event_outbox")
+}
+
+// =====================================================================================
+// Ofertare Rapida v3, Sprint OR-3 (docs/19 §3, docs/20 OR-3, D-OR-6/7/10/12).
+// Catalogul comun (admin) + catalogul firmei + regulile + proiectele de ofertare.
+// Banii in NUMERIC; datele in TIMESTAMPTZ. Constrangerile pe care Prisma nu le poate
+// scrie (unic partial pe randurile platformei, CHECK „exact unul”, trigger-ul de
+// imuabilitate al versiunilor) sunt in migratia 20261210120000_ofertare_or3_data.
+// =====================================================================================
+
+enum CatalogItemGroup {
+  SHEET
+  MDF_FINISHED
+  GLASS
+  EDGE_BAND
+  WORKTOP
+  HARDWARE
+  CONSUMABLE
+  SERVICE
+  // OR-P (D-OR-32): produsele cumparate si revandute (canapea, fotoliu, lavoar ...)
+  PRODUCT
+
+  @@map("catalog_item_group")
+}
+
+enum CatalogItemUnit {
+  SHEET
+  M2
+  ML
+  PIECE
+  SET
+  BAR
+
+  @@map("catalog_item_unit")
+}
+
+// ESTIMATED = „de verificat” (articol nou sau pret neconfirmat, D-OR-10)
+enum CatalogPriceStatus {
+  LIST
+  ESTIMATED
+  CONFIRMED
+
+  @@map("catalog_price_status")
+}
+
+// D-OR-10: de unde vine pretul (agentul de preturi e un proiect separat, dupa OR-3)
+enum CatalogPriceSource {
+  MANUAL
+  FILE_IMPORT
+  AGENT
+
+  @@map("catalog_price_source")
+}
+
+// D-OR-10: orice schimbare de pret trece prin acelasi drum: previzualizare → aplicare
+enum CatalogImportStatus {
+  PREVIEW
+  APPLIED
+  DISCARDED
+
+  @@map("catalog_import_status")
+}
+
+enum QuotingProjectStatus {
+  DRAFT
+  SENT
+  ARCHIVED
+
+  @@map("quoting_project_status")
+}
+
+enum AiUsageStatus {
+  SUCCEEDED
+  FAILED
+  REFUSED_LIMIT
+
+  @@map("ai_usage_status")
+}
+
+// §3.1 — rolurile (company_id NULL = rolul platformei; code unic intre ele, index partial in SQL)
+model CatalogRole {
+  id          String           @id @default(uuid())
+  code        String
+  companyId   String?          @map("company_id")
+  group       CatalogItemGroup
+  nameRo      String           @map("name_ro")
+  nameEn      String           @map("name_en")
+  defaultUnit CatalogItemUnit  @map("default_unit")
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@map("catalog_roles")
+}
+
+// D-OR-10 — un lot de schimbari de pret (fisier CSV/XLSX, editare manuala, mai tarziu agentul).
+// company_id NULL = catalogul comun. `rows` = randurile citite; `diff` = previzualizarea;
+// `base_fingerprint` = amprenta randurilor atinse la previzualizare (aplicarea pe un catalog
+// schimbat intre timp → 409 CATALOG_IMPORT_STALE).
+model CatalogImportBatch {
+  id              String              @id @default(uuid())
+  companyId       String?             @map("company_id")
+  source          CatalogPriceSource
+  status          CatalogImportStatus @default(PREVIEW)
+  fileName        String?             @map("file_name")
+  rows            Json
+  diff            Json
+  summary         Json
+  baseFingerprint String              @map("base_fingerprint")
+  createdByUserId String              @map("created_by_user_id")
+  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+  appliedByUserId String?             @map("applied_by_user_id")
+  appliedAt       DateTime?           @map("applied_at") @db.Timestamptz()
+  discardedAt     DateTime?           @map("discarded_at") @db.Timestamptz()
+
+  company       Company?                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplierItems SupplierCatalogItem[]
+  companyItems  CompanyCatalogItem[]
+  selections    CompanyCatalogSelection[]
+
+  @@index([companyId, createdAt])
+  @@map("catalog_import_batches")
+}
+
+// §3.2 — catalogul comun (scris doar de admin). Unic pe (supplier_name, supplier_code) cand codul exista.
+model SupplierCatalogItem {
+  id                  String             @id @default(uuid())
+  roleCode            String             @map("role_code")
+  group               CatalogItemGroup
+  supplierName        String             @map("supplier_name")
+  supplierCode        String?            @map("supplier_code")
+  nameRo              String             @map("name_ro")
+  nameEn              String?            @map("name_en")
+  unit                CatalogItemUnit
+  listPrice           Decimal            @map("list_price") @db.Decimal(12, 4)
+  currency            QuoteCurrency
+  attributes          Json               @default("{}")
+  colorHex            String?            @map("color_hex")
+  textureAttachmentId String?            @map("texture_attachment_id")
+  gloss               String?
+  grain               String?
+  priceStatus         CatalogPriceStatus @default(ESTIMATED) @map("price_status")
+  priceUpdatedAt      DateTime           @default(now()) @map("price_updated_at") @db.Timestamptz()
+  // D-OR-10: proveninta pretului
+  priceSource         CatalogPriceSource @default(MANUAL) @map("price_source")
+  sourceUrl           String?            @map("source_url")
+  priceCheckedAt      DateTime?          @map("price_checked_at") @db.Timestamptz()
+  lastImportBatchId   String?            @map("last_import_batch_id")
+  isActive            Boolean            @default(true) @map("is_active")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz()
+
+  lastImportBatch CatalogImportBatch?       @relation(fields: [lastImportBatchId], references: [id], onDelete: SetNull)
+  selections      CompanyCatalogSelection[]
+  roleDefaults    CompanyRoleDefault[]
+
+  @@unique([supplierName, supplierCode])
+  @@index([roleCode])
+  @@index([group, isActive])
+  @@index([lastImportBatchId])
+  @@map("supplier_catalog_items")
+}
+
+// §3.3 — ce foloseste firma din catalogul comun; pretul firmei bate pretul de lista.
+// legacy_id = id-ul din aplicatia veche (migrare): cheia de idempotenta si id-ul articolului in motor.
+model CompanyCatalogSelection {
+  id                    String              @id @default(uuid())
+  companyId             String              @map("company_id")
+  supplierItemId        String              @map("supplier_item_id")
+  isActive              Boolean             @default(true) @map("is_active")
+  priceOverride         Decimal?            @map("price_override") @db.Decimal(12, 4)
+  currencyOverride      QuoteCurrency?      @map("currency_override")
+  variantPriceOverrides Json?               @map("variant_price_overrides")
+  priceStatus           CatalogPriceStatus? @map("price_status")
+  priceUpdatedAt        DateTime?           @map("price_updated_at") @db.Timestamptz()
+  priceSource           CatalogPriceSource? @map("price_source")
+  lastImportBatchId     String?             @map("last_import_batch_id")
+  legacyId              String?             @map("legacy_id")
+  position              Int?
+  createdAt             DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt             DateTime            @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplierItem    SupplierCatalogItem @relation(fields: [supplierItemId], references: [id], onDelete: Restrict)
+  lastImportBatch CatalogImportBatch? @relation(fields: [lastImportBatchId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, supplierItemId])
+  @@unique([companyId, legacyId])
+  @@index([supplierItemId])
+  @@index([lastImportBatchId])
+  @@map("company_catalog_selections")
+}
+
+// §3.4 — articolele proprii ale firmei (nu se sterg fizic: archived_at)
+model CompanyCatalogItem {
+  id                  String             @id @default(uuid())
+  companyId           String             @map("company_id")
+  roleCode            String             @map("role_code")
+  group               CatalogItemGroup
+  supplierName        String?            @map("supplier_name")
+  supplierCode        String?            @map("supplier_code")
+  nameRo              String             @map("name_ro")
+  nameEn              String?            @map("name_en")
+  unit                CatalogItemUnit
+  // NULL = pret lipsa / invalid in exportul vechi (motorul avertizeaza, ca azi)
+  listPrice           Decimal?           @map("list_price") @db.Decimal(12, 4)
+  currency            QuoteCurrency
+  attributes          Json               @default("{}")
+  colorHex            String?            @map("color_hex")
+  textureAttachmentId String?            @map("texture_attachment_id")
+  gloss               String?
+  grain               String?
+  priceStatus         CatalogPriceStatus @default(ESTIMATED) @map("price_status")
+  priceUpdatedAt      DateTime?          @map("price_updated_at") @db.Timestamptz()
+  priceSource         CatalogPriceSource @default(MANUAL) @map("price_source")
+  sourceUrl           String?            @map("source_url")
+  priceCheckedAt      DateTime?          @map("price_checked_at") @db.Timestamptz()
+  lastImportBatchId   String?            @map("last_import_batch_id")
+  legacyId            String?            @map("legacy_id")
+  position            Int?
+  isActive            Boolean            @default(true) @map("is_active")
+  archivedAt          DateTime?          @map("archived_at") @db.Timestamptz()
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company         Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lastImportBatch CatalogImportBatch?  @relation(fields: [lastImportBatchId], references: [id], onDelete: SetNull)
+  roleDefaults    CompanyRoleDefault[]
+
+  @@unique([companyId, legacyId])
+  @@index([companyId, group])
+  @@index([lastImportBatchId])
+  @@map("company_catalog_items")
+}
+
+// §3.5 — articolul implicit pe rol (CHECK in SQL: exact unul dintre supplier_item_id / company_item_id)
+model CompanyRoleDefault {
+  companyId      String   @map("company_id")
+  roleCode       String   @map("role_code")
+  supplierItemId String?  @map("supplier_item_id")
+  companyItemId  String?  @map("company_item_id")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplierItem SupplierCatalogItem? @relation(fields: [supplierItemId], references: [id], onDelete: Restrict)
+  // NoAction (verificat la sfarsitul instructiunii): stergerea firmei sterge in cascada si articolul si implicitul
+  companyItem  CompanyCatalogItem?  @relation(fields: [companyItemId], references: [id], onDelete: NoAction)
+
+  @@id([companyId, roleCode])
+  @@index([supplierItemId])
+  @@index([companyItemId])
+  @@map("company_role_defaults")
+}
+
+// §3.6 — retetele (company_id NULL = reteta platformei; a firmei, cu acelasi code + set, o suprascrie)
+model QuantityRecipe {
+  id            String   @id @default(uuid())
+  companyId     String?  @map("company_id")
+  code          String
+  appliesTo     String   @map("applies_to")
+  recipeSet     String   @map("recipe_set")
+  lines         Json
+  schemaVersion Int      @default(1) @map("schema_version")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code, recipeSet])
+  @@map("quantity_recipes")
+}
+
+// §3.7 — regulile firmei, pe sectiuni (validate cu schemele zod din packages/shared)
+model CompanyPricingRules {
+  companyId             String   @id @map("company_id")
+  simple                Json
+  advanced              Json
+  labour                Json
+  installationTransport Json     @map("installation_transport")
+  document              Json
+  schemaVersion         Int      @default(1) @map("schema_version")
+  updatedByUserId       String   @map("updated_by_user_id")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_pricing_rules")
+}
+
+// §3.8 — proiectele de ofertare. D-OR-37 (sprintul 18b): fara date despre clientii din afara platformei (fara client_*,
+// fara anonymized_at); clientul unei cereri se vede doar pe fisa preluarii. Citirile filtreaza deleted_at prin soft-delete.ts.
+model QuotingProject {
+  id                   String               @id @default(uuid())
+  companyId            String               @map("company_id")
+  number               String
+  legacyNumber         String?              @map("legacy_number")
+  title                String
+  status               QuotingProjectStatus @default(DRAFT)
+  requestId            String?              @map("request_id")
+  claimSlotId          String?              @map("claim_slot_id")
+  sourceRequestVersion Int?                 @map("source_request_version")
+  // PO 2026-12-10: statusul din aplicatia veche (trimisa / acceptata / refuzata) si totalul salvat acolo (doar proiecte migrate)
+  legacyStatus         String?              @map("legacy_status")
+  legacyTotal          Decimal?             @map("legacy_total") @db.Decimal(12, 2)
+  draft                Json
+  draftRevision        Int                  @default(0) @map("draft_revision")
+  recipeSet            String               @default("v2") @map("recipe_set")
+  createdByUserId      String               @map("created_by_user_id")
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz()
+  deletedAt            DateTime?            @map("deleted_at") @db.Timestamptz()
+
+  company   Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  request   Request?                @relation(fields: [requestId], references: [id], onDelete: SetNull)
+  claimSlot ClaimSlot?              @relation(fields: [claimSlotId], references: [id], onDelete: SetNull)
+  versions  QuotingProjectVersion[]
+  documents QuotingDocument[]
+  importSources QuotingImportSource[]
+
+  @@unique([companyId, number])
+  @@index([companyId, status, updatedAt])
+  @@index([requestId])
+  // OR-5a: un singur proiect nesters pe loc de preluare — index partial unic quoting_projects_one_live_per_claim_slot DOAR in SQL (20261213140000)
+  @@index([claimSlotId])
+  @@map("quoting_projects")
+}
+
+// OR-5a (D-OR-19): piesele din cerere importate in proiect (cheia = room:<request_room_id>). Starea ADDED / REMOVED (lot anulat);
+// amprenta = ce a ales clientul la import (o alta amprenta in cerere = piesa schimbata). Fara PII: doar id-uri si amprente.
+enum QuotingImportSourceStatus {
+  ADDED
+  REMOVED
+
+  @@map("quoting_import_source_status")
+}
+
+model QuotingImportSource {
+  id             String                     @id @default(uuid())
+  projectId      String                     @map("project_id")
+  sourceKey      String                     @map("source_key")
+  requestVersion Int?                       @map("request_version")
+  fingerprint    String
+  batchId        String                     @map("batch_id")
+  status         QuotingImportSourceStatus  @default(ADDED)
+  cabinetIds     String[]                   @map("cabinet_ids")
+  // starea piesei inainte de ultima actualizare (corpurile cu alegerile firmei, lotul, amprenta): anularea lotului o reface
+  previousState  Json?                      @map("previous_state")
+  createdAt      DateTime                   @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime                   @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project QuotingProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, sourceKey])
+  @@index([projectId, batchId])
+  @@map("quoting_import_sources")
+}
+
+// §3.9 — versiunile inghetate: niciun UPDATE (trigger BEFORE UPDATE in SQL)
+model QuotingProjectVersion {
+  id               String        @id @default(uuid())
+  projectId        String        @map("project_id")
+  versionNo        Int           @map("version_no")
+  data             Json
+  priceSnapshot    Json          @map("price_snapshot")
+  result           Json
+  engineVersion    String        @map("engine_version")
+  costTotal        Decimal       @map("cost_total") @db.Decimal(12, 2)
+  productsTotal    Decimal       @map("products_total") @db.Decimal(12, 2)
+  netTotal         Decimal       @map("net_total") @db.Decimal(12, 2)
+  vatTotal         Decimal       @map("vat_total") @db.Decimal(12, 2)
+  finalTotal       Decimal       @map("final_total") @db.Decimal(12, 2)
+  currency         QuoteCurrency
+  eurRonRate       Decimal       @map("eur_ron_rate") @db.Decimal(10, 4)
+  eurRonRateDate   DateTime?     @map("eur_ron_rate_date") @db.Date
+  labourModePriced String        @map("labour_mode_priced")
+  createdByUserId  String        @map("created_by_user_id")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+
+  project   QuotingProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  send      QuotingProjectSend?
+  documents QuotingDocument[]
+
+  @@unique([projectId, versionNo])
+  @@map("quoting_project_versions")
+}
+
+// OR-4 2b — documentele generate dintr-o versiune inghetata (docs/19 §2.2 QuotingDocumentsService, §3.12; D-OR-27, D-OR-28).
+// Fisierul e un atasament QUOTING_PROJECT (entity_id = proiectul), urcat de server si dat prin adresa presemnata.
+// Unic pe (versiune, fel): regenerarea aceluiasi fel din aceeasi versiune inlocuieste fisierul (nu ocupa un loc nou).
+// Necesarul pe furnizor are doua feluri: cu preturile de achizitie (doar pentru cine are QUOTING_COSTS_VIEW) si fara.
+model QuotingDocument {
+  id              String   @id @default(uuid())
+  companyId       String   @map("company_id")
+  projectId       String   @map("project_id")
+  versionId       String   @map("version_id")
+  kind            String
+  attachmentId    String   @unique @map("attachment_id")
+  withCosts       Boolean  @map("with_costs")
+  createdByUserId String   @map("created_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  project    QuotingProject        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  version    QuotingProjectVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  attachment Attachment            @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, kind])
+  @@index([projectId])
+  @@map("quoting_documents")
+}
+
+// §3.10 — legatura cu oferta trimisa (scrisa in OR-6; tabelele ofertelor raman neschimbate)
+model QuotingProjectSend {
+  id               String   @id @default(uuid())
+  projectVersionId String   @unique @map("project_version_id")
+  quoteId          String   @map("quote_id")
+  quoteVersionId   String   @unique @map("quote_version_id")
+  sentByUserId     String   @map("sent_by_user_id")
+  sentAt           DateTime @default(now()) @map("sent_at") @db.Timestamptz()
+
+  projectVersion QuotingProjectVersion @relation(fields: [projectVersionId], references: [id], onDelete: Cascade)
+  quote          Quote                 @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  quoteVersion   QuoteVersion          @relation(fields: [quoteVersionId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId])
+  @@map("quoting_project_sends")
+}
+
+// §3.11 — numerotarea pe firma si an (INSERT … ON CONFLICT DO UPDATE … RETURNING, in tranzactie)
+model QuotingNumberCounter {
+  companyId String @map("company_id")
+  year      Int
+  lastValue Int    @map("last_value")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, year])
+  @@map("quoting_number_counters")
+}
+
+// §3.11 — sabloanele de camera (fara materiale; cel mult 100 pe firma)
+model QuotingTemplate {
+  id              String    @id @default(uuid())
+  companyId       String    @map("company_id")
+  name            String
+  roomType        String    @map("room_type")
+  roomOptions     Json      @map("room_options")
+  cabinets        Json
+  createdByUserId String    @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  archivedAt      DateTime? @map("archived_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, archivedAt])
+  @@map("quoting_templates")
+}
+
+// §3.11 — consumul lunar (period_start = prima zi a lunii la ora Bucurestiului; CHECK used_count >= 0 in SQL)
+model CompanyFeatureUsage {
+  companyId   String   @map("company_id")
+  featureKey  String   @map("feature_key")
+  periodStart DateTime @map("period_start") @db.Date
+  usedCount   Int      @default(0) @map("used_count")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, featureKey, periodStart])
+  @@map("company_feature_usage")
+}
+
+// §3.11 — evenimentele AI: fara textul trimis, imagini sau raspunsul brut (doar id-urile atasamentelor)
+model AiUsageEvent {
+  id            String        @id @default(uuid())
+  companyId     String        @map("company_id")
+  userId        String        @map("user_id")
+  featureKey    String        @map("feature_key")
+  projectId     String?       @map("project_id")
+  requestId     String?       @map("request_id")
+  attachmentIds String[]      @default([]) @map("attachment_ids")
+  provider      String
+  model         String
+  status        AiUsageStatus
+  inputTokens   Int?          @map("input_tokens")
+  outputTokens  Int?          @map("output_tokens")
+  durationMs    Int?          @map("duration_ms")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@map("ai_usage_events")
 }

@@ -110,7 +110,7 @@ export class PdfBrowserHolder {
   }
 }
 
-export type PdfDocumentKind = 'quote' | 'proforma' | 'invoice';
+export type PdfDocumentKind = 'quote' | 'proforma' | 'invoice' | 'quoting_document';
 
 // g4 (revizie m6): frana in memorie — o singura incercare de alerta pe zi pe proces, ca o ruta GET
 // ratata repetat sa nu deschida o tranzactie de scriere la fiecare cerere. Exportat pentru teste.

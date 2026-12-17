@@ -27,7 +27,7 @@ function build(opts: { ownerId?: string; items?: Any[]; updateCount?: number; so
     },
     $transaction: jest.fn().mockResolvedValue([]),
   };
-  const inspiration: Any = { photosToDtos: jest.fn(async (ps: Any[]) => ps.map((p) => ({ id: p.id, imageUrl: null }))) };
+  const inspiration: Any = { visiblePhotoWhere: jest.fn(async () => ({ published: true, deletedAt: null })), photosToDtos: jest.fn(async (ps: Any[]) => ps.map((p) => ({ id: p.id, imageUrl: null }))) };
   const service = new InspirationBoardsService(prisma, inspiration);
   return { service, prisma };
 }

@@ -1,0 +1,684 @@
+// Ofertare Rapida v3, Sprint OR-3 — schemele de la granita API-ului (docs/19 §3, §5, §9.11).
+// Aici si nu in @marketplace/pricing: pachetul motorului nu are dependente (zod e in shared).
+// Tipurile tinta sunt cele din pricing (RuleSections, RecipeLine); campurile necunoscute se resping.
+import { z } from 'zod';
+import { importSourceSchema } from './quoting-import';
+
+const frac = (max = 10) => z.number().finite().min(0).max(max);
+const mm = z.number().finite().min(0).max(20_000);
+const lei = z.number().finite().min(0).max(10_000_000);
+const recordNum = (max = 100_000) => z.record(z.string().min(1).max(64), z.number().finite().min(0).max(max));
+const shortText = (max = 200) => z.string().trim().max(max);
+
+export const QUOTING_CURRENCIES = ['RON', 'EUR'] as const;
+/* OR-P (D-OR-32): PRODUCT = produsele cumparate si revandute de firma (canapea, fotoliu, lavoar...), pret pe bucata */
+export const CATALOG_ITEM_GROUPS = ['SHEET', 'MDF_FINISHED', 'GLASS', 'EDGE_BAND', 'WORKTOP', 'HARDWARE', 'CONSUMABLE', 'SERVICE', 'PRODUCT'] as const;
+export const CATALOG_ITEM_UNITS = ['SHEET', 'M2', 'ML', 'PIECE', 'SET', 'BAR'] as const;
+export const CATALOG_PRICE_STATUSES = ['LIST', 'ESTIMATED', 'CONFIRMED'] as const;
+export const CATALOG_PRICE_SOURCES = ['MANUAL', 'FILE_IMPORT', 'AGENT'] as const;
+export const QUOTING_PROJECT_STATUSES = ['DRAFT', 'SENT', 'ARCHIVED'] as const;
+export const LABOUR_B_CATEGORY_KEYS = ['CARCASS_PAL', 'FRONT_PAL', 'FRONT_MDF', 'GLASS', 'WORKTOP', 'EDGE_BAND', 'HARDWARE'] as const;
+export type CatalogItemGroupCode = (typeof CATALOG_ITEM_GROUPS)[number];
+
+/* D-OR-10: avertizarea de pret vechi (zile) */
+export const STALE_PRICE_DAYS_DEFAULT = 90;
+/* limitele de marime (aparare de payload-uri mari; ca la studio) */
+export const QUOTING_DRAFT_MAX_BYTES = 1_000_000;
+export const QUOTING_TEMPLATES_MAX = 100;
+/* company-recipe-count-unbounded-per-cabinet (OR-3 runda 4): fiecare cod de reteta al firmei adauga liniile lui la fiecare
+   corp calculat; cel mult atatea coduri pe firma, numarate pe ambele seturi (runda 5: un proiect v2 incarca v1 + v2;
+   platforma are 16 coduri in v1 si 26 in v2), ca la sabloane */
+export const QUOTING_RECIPES_MAX = 100;
+/* liniile unui cod de reteta (recipeInputSchema); MAX_RECIPE_LINES din @marketplace/pricing le acopera pe toate */
+export const QUOTING_RECIPE_LINES_MAX = 50;
+export const CATALOG_IMPORT_MAX_ROWS = 5_000;
+
+/* ------------------------------ regulile firmei pe sectiuni (§3.7, §9.11) ------------------------------ */
+const installConfigSchema = z
+  .object({
+    method: z.enum(['PERCENT', 'PER_CABINET', 'PER_ML', 'HOURS']),
+    percent: frac(1).optional(),
+    perCabinet: lei.optional(),
+    perMl: lei.optional(),
+    people: z.number().int().min(1).max(50).optional(),
+    hours: z.number().finite().min(0).max(10_000).optional(),
+  })
+  .strict();
+
+export const simpleRulesSchema = z
+  .object({
+    markup: z.object({ base: frac(), materials: frac(), hardware: frac(), labour: frac() }).strict().optional(),
+    labourRateValue: z.number().finite().min(0).max(100_000).nullable().optional(),
+    labourRateCurrency: z.enum(QUOTING_CURRENCIES).optional(),
+    roundingStep: z.number().finite().min(0).max(1_000).optional(),
+    vatRate: frac(1).optional(),
+    installPercentDefault: frac(1).optional(),
+    /* OR-4 2c: discountul propus unui proiect nou (pagina „Preturi si procente”). Motorul nu-l citeste: se scrie in
+       ajustarile ciornei la crearea proiectului, ca montajul si transportul implicite. procent: 0..100; valoare: lei */
+    defaultDiscount: z
+      .discriminatedUnion('tip', [
+        z.object({ tip: z.literal('procent'), value: z.number().finite().min(0).max(100) }).strict(),
+        z.object({ tip: z.literal('valoare'), value: lei }).strict(),
+      ])
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const advancedRulesSchema = z
+  .object({
+    sheetThicknessMm: mm.optional(),
+    frontGapMm: mm.optional(),
+    stackedGapMm: mm.optional(),
+    hingesByHeight: z
+      .array(z.object({ maxHeightMm: mm.nullable(), hinges: z.number().int().min(0).max(20) }).strict())
+      .min(1)
+      .max(20)
+      .optional(),
+    drawerBoxHeightMm: mm.optional(),
+    drawerDepthClearanceMm: mm.optional(),
+    ballSlideLengths: z.array(mm).max(50).optional(),
+    boxSystemLengths: z.array(mm).max(50).optional(),
+    corniceBandMm: mm.optional(),
+    slidingMedianReductionMm: mm.optional(),
+    compartmentMaxMm: mm.optional(),
+    worktopRails: z.boolean().optional(),
+    worktopWholeSheet: z.boolean().optional(),
+    plinthHeightKitchenMm: mm.nullable().optional(),
+    plinthHeightMm: mm.optional(),
+    plinthOtherRooms: shortText(40).optional(),
+    joinery: z.enum(['confirmat', 'demontabil']).optional(),
+    // aceleasi limite ca adaptorul setarilor vechi (sub 60 mm sertarul n-are inaltime)
+    drawerHeightUnderDoorsMm: mm.min(60).optional(),
+    endPanelExtraMm: mm.optional(),
+    fillerMaxMm: mm.optional(),
+    wasteSheet: frac(5).optional(),
+    wasteEdge: frac(5).optional(),
+    glassPriceSet: lei.optional(),
+    glassPriceFallback: lei.optional(),
+    stalePriceDays: z.number().int().min(1).max(3_650).optional(),
+    baseHours: recordNum(1_000).optional(),
+    baseHoursFallback: z.number().finite().min(0).max(1_000).optional(),
+    hourIncrements: recordNum(1_000).optional(),
+    sheetPricing: z.enum(['procent', 'placiIntregi']).optional(),
+    targetRatioPal: frac().optional(),
+    targetRatioMdf: frac().optional(),
+    // 0 ore pe zi → zile de lucru infinite (limita adaptorului vechi: minim 1)
+    workshopHoursPerDay: z.number().finite().min(1).max(24 * 50).optional(),
+    minWorkDays: z.number().int().min(0).max(365).optional(),
+    supplyDays: z.number().int().min(0).max(365).optional(),
+    holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(400).nullable().optional(),
+    defaultSheetLengthMm: mm.optional(),
+    nestingMarginMm: mm.optional(),
+    kerfMm: mm.optional(),
+    minOffcutMm: mm.optional(),
+  })
+  .strict();
+
+export const labourRulesSchema = z
+  .object({
+    labourMode: z.enum(['corp', 'operatii']).optional(),
+    opMinutes: recordNum(10_000).optional(),
+    activityRates: recordNum(100_000).nullable().optional(),
+    purchasedServices: z.array(z.enum(['CUTTING', 'EDGE_BANDING'])).max(2).optional(),
+    labourB: z
+      .object({
+        percent: z.object(Object.fromEntries(LABOUR_B_CATEGORY_KEYS.map((k) => [k, frac(20)])) as Record<(typeof LABOUR_B_CATEGORY_KEYS)[number], ReturnType<typeof frac>>).strict(),
+        excludeWaste: z.boolean(),
+        minPerPiece: lei,
+        minPerCabinet: lei,
+      })
+      .strict()
+      .optional(),
+    labourPricedBy: z.enum(['A', 'B']).optional(),
+    team: z
+      .object({ people: z.number().int().min(1).max(100), hoursPerDay: z.number().finite().min(0).max(24), efficiency: frac(2) })
+      .strict()
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const installationTransportRulesSchema = z
+  .object({
+    install: installConfigSchema.nullable().optional(),
+    transport: lei.optional(),
+    transportPerKm: lei.optional(),
+  })
+  .strict();
+
+export const documentRulesSchema = z
+  .object({
+    numberPrefix: z.string().trim().min(1).max(12).regex(/^[A-Za-z0-9_-]+$/).optional(),
+    validityDays: z.number().int().min(1).max(365).nullable().optional(),
+    advancePercent: frac(1).nullable().optional(),
+    terms: z.string().max(5_000).nullable().optional(),
+    header: z
+      .object({
+        slogan: shortText().nullable().optional(),
+        phone: shortText(40).nullable().optional(),
+        email: shortText(254).nullable().optional(),
+        address: shortText(300).nullable().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+  })
+  .strict();
+
+export const quotingRuleSectionsSchema = z
+  .object({
+    simple: simpleRulesSchema,
+    advanced: advancedRulesSchema,
+    labour: labourRulesSchema,
+    installationTransport: installationTransportRulesSchema,
+    document: documentRulesSchema,
+  })
+  .strict();
+export type QuotingRuleSectionsInput = z.infer<typeof quotingRuleSectionsSchema>;
+
+/* PUT pe o singura sectiune (pagina „Preturi si procente” trimite doar `simple`) */
+export const QUOTING_RULE_SECTION_KEYS = ['simple', 'advanced', 'labour', 'installationTransport', 'document'] as const;
+export type QuotingRuleSectionKey = (typeof QUOTING_RULE_SECTION_KEYS)[number];
+
+/* ------------------------------ catalogul (§3.2–3.6) ------------------------------ */
+/* moneda fiecarui pret se pastreaza langa el (OR-3 runda 2); lipsa = o completeaza serverul cu moneda in care e scris */
+const variantSchema = z
+  .object({ lengthMm: mm, code: shortText(80).nullable().optional(), price: lei.nullable(), currency: z.enum(QUOTING_CURRENCIES).nullable().optional() })
+  .strict();
+
+export const catalogItemAttributesSchema = z
+  .object({
+    brand: shortText(80).nullable().optional(),
+    widthMm: mm.nullable().optional(),
+    heightMm: mm.nullable().optional(),
+    thicknessMm: mm.nullable().optional(),
+    sheetLengthMm: mm.nullable().optional(),
+    backsplashPricePerMl: lei.nullable().optional(),
+    backsplashCurrency: z.enum(QUOTING_CURRENCIES).nullable().optional(),
+    unitLabel: shortText(20).nullable().optional(),
+    variants: z.array(variantSchema).max(50).nullable().optional(),
+  })
+  .strict();
+
+const roleCode = z.string().trim().min(2).max(64).regex(/^[A-Z][A-Z0-9_]*$/);
+const httpsUrl = z.string().trim().max(2_000).url().refine((u) => /^https?:\/\//i.test(u), 'http(s) only');
+
+export const catalogItemInputSchema = z
+  .object({
+    roleCode,
+    group: z.enum(CATALOG_ITEM_GROUPS),
+    supplierName: shortText(120).min(1),
+    supplierCode: shortText(80).min(1).nullable().optional(),
+    nameRo: shortText(300).min(1),
+    nameEn: shortText(300).nullable().optional(),
+    unit: z.enum(CATALOG_ITEM_UNITS),
+    listPrice: lei,
+    currency: z.enum(QUOTING_CURRENCIES),
+    attributes: catalogItemAttributesSchema.default({}),
+    colorHex: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+    textureAttachmentId: z.string().uuid().nullable().optional(),
+    gloss: z.enum(['MATTE', 'SATIN', 'GLOSS']).nullable().optional(),
+    grain: z.enum(['NONE', 'LENGTH', 'WIDTH']).nullable().optional(),
+    priceStatus: z.enum(CATALOG_PRICE_STATUSES).optional(),
+    sourceUrl: httpsUrl.nullable().optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict();
+export type CatalogItemInput = z.infer<typeof catalogItemInputSchema>;
+
+/* articolul propriu al firmei: furnizorul e optional */
+export const companyCatalogItemInputSchema = catalogItemInputSchema.extend({
+  supplierName: shortText(120).min(1).nullable().optional(),
+});
+export type CompanyCatalogItemInput = z.infer<typeof companyCatalogItemInputSchema>;
+
+export const catalogSelectionInputSchema = z
+  .object({
+    isActive: z.boolean().optional(),
+    priceOverride: lei.nullable().optional(),
+    currencyOverride: z.enum(QUOTING_CURRENCIES).nullable().optional(),
+    variantPriceOverrides: z
+      .array(z.object({ lengthMm: mm, price: lei, currency: z.enum(QUOTING_CURRENCIES).nullable().optional() }).strict())
+      .max(50)
+      .nullable()
+      .optional(),
+    /* firma confirma pretul („de verificat” → confirmat) */
+    confirmPrice: z.boolean().optional(),
+  })
+  .strict();
+export type CatalogSelectionInput = z.infer<typeof catalogSelectionInputSchema>;
+
+export const roleDefaultInputSchema = z
+  .object({
+    supplierItemId: z.string().uuid().nullable().optional(),
+    companyItemId: z.string().uuid().nullable().optional(),
+  })
+  .strict()
+  .refine((v) => Boolean(v.supplierItemId) !== Boolean(v.companyItemId), 'exactly one of supplierItemId / companyItemId');
+
+const conditionSchema = z
+  .object({
+    shape: z.array(shortText(40)).max(20).optional(),
+    notShape: z.array(shortText(40)).max(20).optional(),
+    opening: z.array(shortText(40)).max(20).optional(),
+    notOpening: z.array(shortText(40)).max(20).optional(),
+    drawerSystem: z.enum(['BALL_SLIDE', 'BOX_SYSTEM']).optional(),
+    socle: z.array(shortText(40)).max(20).optional(),
+    joinery: z.enum(['confirmat', 'demontabil']).optional(),
+    corner: z.boolean().optional(),
+    site: z.array(shortText(40)).max(20).optional(),
+    withHandle: z.boolean().optional(),
+    frontsEnabled: z.boolean().optional(),
+  })
+  .strict();
+
+export const recipeLineSchema = z
+  .object({
+    componentRole: roleCode,
+    qty: z.number().finite().min(0).max(10_000),
+    driver: z.enum([
+      'CABINET', 'DOOR', 'HINGE', 'DRAWER', 'HANDLE', 'SHELF', 'JOINT_POINT', 'LINEAR_M', 'AREA_M2', 'ADJACENT_PAIR', 'TALL_CABINET',
+      'LEG', 'COMPARTMENT', 'FILLER', 'END_PANEL', 'APPLIANCE_FRONT', 'WORKTOP_CUTOUT', 'WORKTOP_JOINT', 'LED_RUN', 'SLIDING_DOOR', 'ROOM',
+      // OR-P: piesele fara corp (baza patului, mecanismul de ridicare, picioarele de mobilier, oglinda)
+      'BED_BASE', 'BED_LIFT', 'FURNITURE_LEG', 'MIRROR',
+    ]),
+    measure: z
+      .enum(['EDGE_THIN', 'EDGE_THICK', 'BACK_PERIMETER', 'PLINTH', 'WORKTOP', 'LED', 'CORNICE', 'FRONT_AREA', 'GLASS_AREA', 'SLIDING_TRACK'])
+      .optional(),
+    step: z.number().finite().min(0).max(100_000).optional(),
+    rounding: z.enum(['NONE', 'CEIL', 'FLOOR', 'ROUND', 'ROUND2']).optional(),
+    condition: conditionSchema.optional(),
+    variantBy: z.enum(['SLIDE_LENGTH_FROM_DEPTH', 'PLINTH_HEIGHT', 'DOOR_HEIGHT']).optional(),
+    missingPolicy: z.enum(['WARN_EXCLUDE', 'SKIP', 'ZERO_PRICE', 'FALLBACK_FIRST_ACTIVE']),
+    group: shortText(40).optional(),
+    fallbackRecipe: shortText(80).optional(),
+  })
+  .strict();
+
+export const recipeInputSchema = z
+  .object({
+    code: z.string().trim().min(2).max(80).regex(/^[A-Z][A-Z0-9_]*\.[a-z0-9_]+$/),
+    appliesTo: shortText(64).min(1),
+    recipeSet: z.enum(['v1', 'v2']),
+    lines: z.array(recipeLineSchema).max(QUOTING_RECIPE_LINES_MAX),
+    isActive: z.boolean().default(true),
+  })
+  .strict();
+export type RecipeInput = z.infer<typeof recipeInputSchema>;
+
+/* o data calendaristica reala (2026-13-01 nu trece), nu in viitor (o zi de toleranta pentru fusul orar):
+   altfel aplicarea ar pica cu 500 la Invalid Date, iar o data viitoare ar ascunde avertizarea de pret vechi */
+export function isPastIsoDate(v: string, now: Date = new Date()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const t = new Date(`${v}T00:00:00Z`);
+  if (!Number.isFinite(t.getTime()) || t.toISOString().slice(0, 10) !== v) return false;
+  return t.getTime() <= now.getTime() + 86_400_000;
+}
+const pastIsoDate = z.string().refine((v) => isPastIsoDate(v), 'a real calendar date (YYYY-MM-DD), not in the future');
+
+/* un rand de import (CSV / XLSX) al catalogului comun sau al firmei — D-OR-10 */
+export const catalogImportRowSchema = z
+  .object({
+    supplierName: shortText(120).min(1),
+    supplierCode: shortText(80).min(1),
+    nameRo: shortText(300).min(1).optional(),
+    nameEn: shortText(300).optional(),
+    roleCode: roleCode.optional(),
+    group: z.enum(CATALOG_ITEM_GROUPS).optional(),
+    unit: z.enum(CATALOG_ITEM_UNITS).optional(),
+    listPrice: lei,
+    currency: z.enum(QUOTING_CURRENCIES),
+    sourceUrl: httpsUrl.optional(),
+    priceCheckedAt: pastIsoDate.optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict();
+export type CatalogImportRow = z.infer<typeof catalogImportRowSchema>;
+
+/* ------------------------------ proiectele (§3.8) ------------------------------ */
+const looseObject = z.record(z.string().max(64), z.unknown());
+/* usi / sertare / polite pe un corp: motorul face o bucla pe bucata pentru fiecare (usi-loop-before-piece-cap, OR-3 runda 3);
+   aceeasi limita e in @marketplace/pricing (MAX_CABINET_COUNT), care o verifica si pe ciornele stocate */
+export const MAX_CABINET_COUNT = 50;
+const cabinetCount = z.number().int().min(0).max(MAX_CABINET_COUNT).optional();
+/* fronts (o intrare pe front al corpului): aceeasi limita ca MAX_CABINET_FRONTS din @marketplace/pricing (runda 4) */
+export const MAX_CABINET_FRONTS = 4 * MAX_CABINET_COUNT;
+/* OR-7a (docs/20 §OR-7a): locurile in camera, in datele proiectului (versionate). Camera: X la dreapta, Y in sus, Z spre
+   privitor, mm; rotatia in jurul lui Y, multiplu de 90°. Scrise la inghetare (asezarea rezolvata din @marketplace/pricing,
+   buildScene), ca 3D-ul trimis clientului sa ramana acelasi; planificatorul (OR-7b) le scrie in ciorna. Motorul nu le citeste. */
+export const MAX_ROOM_WALLS = 12;
+const roomCoord = z.number().finite().min(-100_000).max(100_000);
+export const scenePlacementSchema = z
+  .object({ x: roomCoord, y: roomCoord, z: roomCoord, rot: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]), mirror: z.boolean().optional() })
+  .strict();
+export const roomWallSchema = z
+  .object({ id: z.string().min(1).max(20), x0: roomCoord, z0: roomCoord, x1: roomCoord, z1: roomCoord, heightMm: mm.optional() })
+  .strict();
+const roomSchema = z
+  .object({ id: z.string().min(1).max(64), tip: z.string().min(1).max(40), nume: shortText(120).optional(), optiuni: looseObject.optional(), pereti: z.array(roomWallSchema).max(MAX_ROOM_WALLS).optional() })
+  .passthrough();
+/* OR-Z (D-OR-31): zonele corpului (coloane × compartimente). Aceleasi limite ca in @marketplace/pricing (src/v2/zones.ts;
+   testul pricing-error-codes.spec le compara); peste ele motorul refuza corpul cu CABINET_COUNT_TOO_LARGE. Cotele sunt libere
+   (mm, fara grosimea placilor), ca in configuratorul 3D al clientului; lipsa = impartit egal */
+export const QUOTING_ZONE_TYPES = ['OPEN', 'DOOR', 'DRAWERS', 'FLAP'] as const;
+export const QUOTING_ZONE_FILLS = ['SHELVES', 'HANGING', 'SHOE_RACK'] as const;
+export const MAX_ZONE_COLUMNS = 10;
+export const MAX_ZONE_CELLS = 10;
+export const MAX_ZONE_COUNTS = { DRAWERS: 10, SHELVES: 20, HANGING: 3, SHOE_RACK: 10 } as const;
+export const MAX_ZONE_TOTAL = 50;
+const zoneCellSchema = z
+  .object({
+    type: z.enum(QUOTING_ZONE_TYPES),
+    fill: z.enum(QUOTING_ZONE_FILLS).optional(),
+    count: z.number().int().min(0).max(MAX_ZONE_COUNTS.SHELVES).optional(),
+    heightMm: mm.optional(),
+    doorLeaves: z.union([z.literal(1), z.literal(2)]).optional(),
+    joinAbove: z.boolean().optional(),
+    frontMaterialId: z.string().min(1).max(64).optional(),
+  })
+  .strict()
+  .superRefine((c, ctx) => {
+    const max = c.type === 'DRAWERS' ? MAX_ZONE_COUNTS.DRAWERS : c.fill ? MAX_ZONE_COUNTS[c.fill] : undefined;
+    if (c.count !== undefined && max !== undefined && c.count > max) ctx.addIssue({ code: 'custom', path: ['count'], message: `max ${max}` });
+    // sertarele, bara si raftul de pantofi au cel putin unul (ca zoneCountMin din motor); politele pot fi 0
+    const min = c.type === 'DRAWERS' || c.fill === 'HANGING' || c.fill === 'SHOE_RACK' ? 1 : 0;
+    if (c.count !== undefined && max !== undefined && c.count < min) ctx.addIssue({ code: 'custom', path: ['count'], message: `min ${min}` });
+  });
+export const cabinetZonesSchema = z
+  .object({
+    columns: z
+      .array(z.object({ widthMm: mm.optional(), cells: z.array(zoneCellSchema).min(1).max(MAX_ZONE_CELLS) }).strict())
+      .min(1)
+      .max(MAX_ZONE_COLUMNS),
+  })
+  .strict()
+  .superRefine((zones, ctx) => {
+    // usi + sertare + polite (+ bare) pe tot corpul, ca in motor (checkZoneLimits)
+    let total = 0;
+    for (const col of zones.columns) {
+      for (const c of col.cells) {
+        const implicit = c.type === 'DRAWERS' || c.fill === 'HANGING' || c.fill === 'SHOE_RACK' ? 1 : 0;
+        const counted = c.type === 'DRAWERS' || c.fill ? Math.max(c.type === 'DRAWERS' ? 1 : 0, c.count ?? implicit) : 0;
+        total += counted + (c.type === 'DOOR' ? (c.doorLeaves ?? 1) : c.type === 'FLAP' ? 1 : 0);
+      }
+    }
+    if (total > MAX_ZONE_TOTAL) ctx.addIssue({ code: 'custom', path: ['columns'], message: `max ${MAX_ZONE_TOTAL}` });
+  });
+export type CabinetZonesInput = z.infer<typeof cabinetZonesSchema>;
+/* OR-P (D-OR-32): piesele fara corp — aceleasi liste ca in motor (packages/pricing/src/v2/furniture-types.ts) */
+export const FURNITURE_BED_STORAGES = ['NONE', 'LIFT_UP', 'DRAWERS'] as const;
+export const FURNITURE_BED_BASES = ['LAMELE', 'SOMIERA'] as const;
+export const FURNITURE_TABLE_SHAPES = ['RECTANGULAR', 'ROUND', 'EXTENDABLE'] as const;
+export const FURNITURE_BENCH_STYLES = ['SIMPLE', 'WITH_STORAGE', 'WITH_SHOE_SPACE'] as const;
+export const FURNITURE_LEGS_MIN = 3;
+export const FURNITURE_LEGS_MAX = 8;
+export const FURNITURE_INSTALL_HOURS_MAX = 24;
+export const furniturePieceSchema = z
+  .object({
+    depozitare: z.enum(FURNITURE_BED_STORAGES).optional(),
+    baza: z.enum(FURNITURE_BED_BASES).optional(),
+    forma: z.enum(FURNITURE_TABLE_SHAPES).optional(),
+    stil: z.enum(FURNITURE_BENCH_STYLES).optional(),
+    tablie: z.boolean().optional(),
+    tapitat: z.boolean().optional(),
+    rama: z.boolean().optional(),
+    picioare: z.number().int().min(FURNITURE_LEGS_MIN).max(FURNITURE_LEGS_MAX).optional(),
+  })
+  .strict();
+export type FurniturePieceInput = z.infer<typeof furniturePieceSchema>;
+const cabinetSchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    tip: z.string().min(1).max(64),
+    cameraId: z.string().max(64).optional(),
+    latime: mm,
+    inaltime: mm,
+    adancime: mm,
+    cantitate: z.number().int().min(1).max(1_000).optional(),
+    usi: cabinetCount,
+    sertare: cabinetCount,
+    polite: cabinetCount,
+    fronts: z.array(z.unknown()).max(MAX_CABINET_FRONTS).optional(),
+    zones: cabinetZonesSchema.optional(),
+    // OR-P: optiunile piesei fara corp, produsul cumparat si montajul lui
+    piesa: furniturePieceSchema.optional(),
+    produsId: z.string().min(1).max(120).nullable().optional(),
+    montaj: z.boolean().optional(),
+    oreMontaj: z.number().finite().min(0).max(FURNITURE_INSTALL_HOURS_MAX).optional(),
+    // OR-5a: legatura cu piesa din cerere (importul in doi pasi; docs/19 §6.2)
+    sursa: importSourceSchema.optional(),
+    // OR-7a: locul fiecarei bucati in camera (cel mult cate bucati are corpul; restul se aseaza langa ultima)
+    amplasare: z.array(scenePlacementSchema).max(1_000).optional(),
+  })
+  .passthrough();
+const extraLineSchema = z
+  .object({
+    nume: shortText(300).optional(),
+    cod: shortText(80).optional(),
+    furnizor: shortText(120).optional(),
+    um: shortText(20).optional(),
+    cant: z.number().finite().min(0).max(100_000),
+    pret: lei,
+  })
+  .strict();
+
+/* ciorna editabila: camere, corpuri, extra, ajustari, materialele proiectului, note */
+/** Limitele ciornei (schema de mai jos); interfata se opreste inainte de ele (seria, sablonul, estimarea, dublarea). */
+export const MAX_DRAFT_CABINETS = 1_000;
+export const MAX_DRAFT_ROOMS = 50;
+
+/** Taie un text la cel mult `max` unitati UTF-16 fara sa rupa un caracter din doua unitati (un emoji): o jumatate singura
+ *  e refuzata de Postgres (jsonb) la salvare / inghetare. Folosit pentru id-uri si nume taiate (runda 1 2a). */
+export function cutAtCharBoundary(text: string, max: number): string {
+  let head = text.slice(0, Math.max(0, max));
+  if (/[\uD800-\uDBFF]$/.test(head)) head = head.slice(0, -1);
+  return head;
+}
+
+export const quotingDraftSchema = z
+  .object({
+    // duplicate-room-id (OR-3 runda 4): id-ul camerei e unic — motorul calculeaza corpurile si aduna costurile o data pe
+    // fiecare intrare; aceeasi regula e in @marketplace/pricing (DUPLICATE_ROOM_ID), pentru ciornele stocate si migrare
+    camere: z
+      .array(roomSchema)
+      .max(MAX_DRAFT_ROOMS)
+      .superRefine((camere, ctx) => {
+        const vazute = new Set<string>();
+        camere.forEach((c, i) => {
+          if (vazute.has(c.id)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, 'id'], message: `room id "${c.id}" is used by another room; room ids must be unique` });
+          vazute.add(c.id);
+        });
+      }),
+    corpuri: z.array(cabinetSchema).max(MAX_DRAFT_CABINETS),
+    extra: z.array(extraLineSchema).max(200).default([]),
+    ajustari: looseObject.default({}),
+    materiale: z.object({ palId: z.string().max(64).optional(), palFrontId: z.string().max(64).optional(), blatId: z.string().max(64).optional() }).strict().optional(),
+    note: z.string().max(10_000).optional(),
+  })
+  .strict();
+export type QuotingDraft = z.infer<typeof quotingDraftSchema>;
+
+/* OR-4 runda 2 (G5): id-uri de corp duplicate (proiecte vechi, clienti API). Lista, desenul si editarile ar lovi doua corpuri
+   deodata. Al doilea (si urmatoarele) primeste „<id>~2”, „<id>~3” … (taiat la 64 de caractere, fara sa loveasca alt id al
+   ciornei). Determinist: serverul il aplica la fiecare citire a ciornei salvate (GET, calculul ciornei salvate, versiuni,
+   export), deci toti membrii vad aceleasi id-uri, iar pretul ciornei salvate are aceleasi chei ca lista; deschiderea nu
+   scrie nimic. Ciorna fara duplicate ramane acelasi obiect.
+   Runda 3 (R3-5): pretul nu se schimba la redenumire. Listele de corpuri ale camerei (optiuni.cornisaMembri / ledMembri:
+   cornisa si banda LED doar pe o parte din suspendate) care tin id-ul vechi primesc si id-ul nou, deci acopera aceleasi
+   corpuri ca inainte. Taierea la 64 nu rupe un caracter din doua unitati UTF-16 (un emoji): o jumatate singura e refuzata
+   de Postgres (jsonb) la salvare / inghetare. */
+const CABINET_ID_MAX = 64;
+const ROOM_MEMBER_LISTS = ['cornisaMembri', 'ledMembri'] as const;
+
+const cutId = (id: string, room: number): string => cutAtCharBoundary(id, room);
+
+function withRenamedMembers(camere: unknown, renamed: Map<string, string[]>): unknown {
+  if (!Array.isArray(camere) || !renamed.size) return camere;
+  let changed = false;
+  const next = camere.map((cam: unknown) => {
+    const optiuni = cam && typeof cam === 'object' ? (cam as { optiuni?: unknown }).optiuni : undefined;
+    if (!optiuni || typeof optiuni !== 'object') return cam;
+    let opt = optiuni as Record<string, unknown>;
+    for (const key of ROOM_MEMBER_LISTS) {
+      const list = opt[key];
+      if (!Array.isArray(list)) continue;
+      const add = list.flatMap((m) => (typeof m === 'string' ? (renamed.get(m) ?? []) : [])).filter((id) => !list.includes(id));
+      if (!add.length) continue;
+      opt = { ...opt, [key]: [...list, ...add] };
+    }
+    if (opt === optiuni) return cam;
+    changed = true;
+    return { ...(cam as Record<string, unknown>), optiuni: opt };
+  });
+  return changed ? next : camere;
+}
+
+export function uniqueCabinetIds<D extends { corpuri: { id: string }[] }>(draft: D): D {
+  const ids = draft.corpuri.map((c) => c.id);
+  if (new Set(ids).size === ids.length) return draft;
+  const taken = new Set(ids);
+  const seen = new Set<string>();
+  const renamed = new Map<string, string[]>();
+  const corpuri = draft.corpuri.map((c) => {
+    if (!seen.has(c.id)) {
+      seen.add(c.id);
+      return c;
+    }
+    let k = 2;
+    let id = c.id;
+    do {
+      const suffix = `~${k++}`;
+      id = cutId(c.id, CABINET_ID_MAX - suffix.length) + suffix;
+    } while (taken.has(id));
+    taken.add(id);
+    seen.add(id);
+    renamed.set(c.id, [...(renamed.get(c.id) ?? []), id]);
+    return { ...c, id };
+  });
+  const camereBefore = (draft as { camere?: unknown }).camere;
+  const camere = withRenamedMembers(camereBefore, renamed);
+  return camere === camereBefore ? { ...draft, corpuri } : { ...draft, corpuri, camere };
+}
+
+/* D-OR-37 (sprintul 18b): proiectul nu tine date despre clientii din afara platformei. Fara campuri client*: schema e
+   .strict(), deci un clientName / clientEmail / clientPhone / clientAddressText trimis = 400 VALIDATION_ERROR. */
+export const quotingProjectCreateSchema = z
+  .object({
+    title: shortText(200).min(1),
+    recipeSet: z.enum(['v1', 'v2']).optional(),
+    draft: quotingDraftSchema.optional(),
+  })
+  .strict();
+export type QuotingProjectCreateInput = z.infer<typeof quotingProjectCreateSchema>;
+
+export const quotingProjectUpdateSchema = z
+  .object({
+    title: shortText(200).min(1).optional(),
+    status: z.enum(['DRAFT', 'ARCHIVED']).optional(),
+    draft: quotingDraftSchema.optional(),
+  })
+  .strict();
+export type QuotingProjectUpdateInput = z.infer<typeof quotingProjectUpdateSchema>;
+
+export const quotingTemplateInputSchema = z
+  .object({
+    name: shortText(120).min(1),
+    roomType: z.string().min(1).max(40),
+    roomOptions: looseObject.default({}),
+    /* fara materiale (ca azi): serverul curata corpurile la salvare (quoting-templates.clean.ts, OR-4 2c). Cel putin un
+       corp: un sablon gol nu se poate aplica (TEMPLATE_EMPTY in interfata) */
+    cabinets: z.array(cabinetSchema).min(1).max(200),
+  })
+  .strict();
+export type QuotingTemplateInput = z.infer<typeof quotingTemplateInputSchema>;
+/* OR-4 2c — editarea unui sablon (pagina sabloanelor): orice camp, cel putin unul */
+export const quotingTemplateUpdateSchema = quotingTemplateInputSchema
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+export type QuotingTemplateUpdateInput = z.infer<typeof quotingTemplateUpdateSchema>;
+
+/* OR-4 2b — documentele generate dintr-o versiune inghetata (QuotingDocumentsService, D-OR-27 / D-OR-28).
+   Necesarul pe furnizor are doua feluri: cu preturile de achizitie (doar cine are QUOTING_COSTS_VIEW dupa setarea firmei,
+   D-OR-26) si fara (cantitati si coduri, pentru oricine). Lista e aceeasi cu CHECK-ul din migratie. */
+export const QUOTING_DOCUMENT_KINDS = [
+  'offer_pdf',
+  'cut_list_csv',
+  'cutting_plan_pdf',
+  'labels_pdf',
+  'supplier_needs_csv',
+  'supplier_needs_priced_csv',
+] as const;
+export type QuotingDocumentKind = (typeof QUOTING_DOCUMENT_KINDS)[number];
+/* felurile care poarta preturi de achizitie: le genereaza, le vede si le descarca doar cine are QUOTING_COSTS_VIEW */
+export const QUOTING_PRICED_DOCUMENT_KINDS: readonly QuotingDocumentKind[] = ['supplier_needs_priced_csv'];
+/* D-OR-28: cel mult 50 de fisiere pe proiect (schite, poze si documente impreuna) */
+export const MAX_QUOTING_PROJECT_FILES = 50;
+
+export const quotingDocumentCreateSchema = z.object({ kind: z.enum(QUOTING_DOCUMENT_KINDS) }).strict();
+export type QuotingDocumentCreateInput = z.infer<typeof quotingDocumentCreateSchema>;
+
+export interface QuotingDocumentDto {
+  id: string;
+  versionId: string;
+  versionNo: number;
+  kind: QuotingDocumentKind;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdByUserId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface QuotingDocumentListDto {
+  items: QuotingDocumentDto[];
+  /* fisierele proiectului numarate la limita (toate, si cele pe care membrul nu le vede) si limita */
+  used: number;
+  limit: number;
+}
+/* antetul firmei pentru documente si pentru modul de prezentare (aceleasi date: regulile documentului + numele firmei) */
+export interface QuotingDocumentHeaderDto {
+  companyName: string;
+  slogan: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  validityDays: number | null;
+  /* OR-4 2d: logo-ul firmei (adresa presemnata, 5 minute) sau null */
+  logoUrl: string | null;
+}
+
+/* ------------------------------ OR-4 2d: asistentul de pornire ------------------------------ */
+/* logo-ul firmei (antetul documentelor si modul de prezentare): doar imagini, cel mult 2 MB, curatate la scan */
+export const QUOTING_LOGO_MAX_BYTES = 2 * 1024 * 1024;
+export const QUOTING_LOGO_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+/* valorile propuse de asistent pentru o firma noua (procentele si manopera); firma le schimba inainte de salvare.
+   DECIZIE NECESARA propusa (OR-4 2d): valorile sunt ale coordonatorului, de confirmat sau de mutat in Admin de PO. */
+export const QUOTING_ONBOARDING_PROPOSED = {
+  vatRate: 0.21,
+  markup: 0.3,
+  labourRateValue: 50,
+  labourRateCurrency: 'RON',
+} as const;
+export type QuotingLogoStatus = 'NONE' | 'PENDING' | 'SAFE' | 'BLOCKED';
+/* starea asistentului: totul dedus din date (fara tabel nou); fara preturi */
+export interface QuotingOnboardingStatusDto {
+  company: { name: string };
+  /* propunerile pasului 1: adresa din profilul firmei, e-mailul de facturare al firmei sau al membrului */
+  proposedHeader: { address: string | null; email: string | null };
+  headerSaved: boolean;
+  logo: { status: QuotingLogoStatus; url: string | null };
+  catalog: { commonAvailable: number; selected: number; ownItems: number; roleDefaults: number };
+  rulesSaved: boolean;
+  markupsSet: boolean;
+  labourRateSet: boolean;
+  projects: number;
+  latestProject: { id: string; title: string } | null;
+}
+/* „Folosesc catalogul comun”: cate articole s-au bifat acum si cate articole implicite pe rol s-au propus */
+export interface QuotingCommonCatalogResultDto {
+  selected: number;
+  roleDefaults: number;
+  commonAvailable: number;
+}

@@ -20,10 +20,34 @@ vi.mock('@/hooks/use-company', () => ({
   useDeletePortfolioItem: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null }),
 }));
 
+// PL-3: randul "Caietul de idei" de pe card — planul si trimiterile firmei, controlate din test
+const insp: { enabled: boolean; subs: unknown[] } = { enabled: false, subs: [] };
+const submitMutate = vi.fn();
+const withdrawMutate = vi.fn();
+vi.mock('@/hooks/use-billing', () => ({
+  useEntitlements: () => ({ data: { features: { PORTFOLIO_INSPIRATION: { enabled: insp.enabled } } } }),
+}));
+vi.mock('@/hooks/use-company-inspiration', () => ({
+  useCompanyInspirationSubmissions: () => ({ data: insp.subs }),
+  useSubmitCompanyInspiration: () => ({ mutate: submitMutate, isPending: false, error: null }),
+  useUpdateCompanyInspiration: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+  useWithdrawCompanyInspiration: () => ({ mutate: withdrawMutate, isPending: false, error: null }),
+}));
+vi.mock('@/components/billing/available-with-plan', () => ({
+  AvailableWithPlan: () => <span data-testid="available-with-plan" />,
+}));
+vi.mock('@/i18n/routing', () => ({
+  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
+
+// id-urile lucrarilor sunt UUID (ca in baza); schema trimiterii in Caiet le cere asa
+const P1 = '00000000-0000-4000-8000-000000000001';
+const P2 = '00000000-0000-4000-8000-000000000002';
+
 const company = {
   portfolio: [
-    { id: 'p1', title: 'Bucătărie albă', description: null, imageUrl: 'https://storage/get/k1', createdAt: '2026-01-01T00:00:00Z' },
-    { id: 'p2', title: 'Dressing', description: null, imageUrl: null, createdAt: '2026-01-01T00:00:00Z' },
+    { id: P1, title: 'Bucătărie albă', description: null, imageUrl: 'https://storage/get/k1', createdAt: '2026-01-01T00:00:00Z' },
+    { id: P2, title: 'Dressing', description: null, imageUrl: null, createdAt: '2026-01-01T00:00:00Z' },
   ],
 } as unknown as CompanyDto;
 
@@ -54,6 +78,8 @@ describe('PortfolioSection (h1)', () => {
     uploadAsync.mockReset();
     setImageMutate.mockReset();
     addState.error = null;
+    insp.enabled = false;
+    insp.subs = [];
   });
 
   // h1 (revizuire m4): reincercarea dupa o atasare picata refoloseste incarcarea
@@ -134,7 +160,7 @@ describe('PortfolioSection (h1)', () => {
     });
     setImageMutate.mockImplementationOnce((_input, opts) => opts?.onError?.(new ApiError('DATABASE_BUSY', 503, 'x')));
     renderSection();
-    fireEvent.change(screen.getByTestId('portfolio-replace-p1'), { target: { files: [png('noua.png')] } });
+    fireEvent.change(screen.getByTestId(`portfolio-replace-${P1}`), { target: { files: [png('noua.png')] } });
     const retry = await screen.findByRole('button', { name: c.portfolioImageRetry });
     fireEvent.click(retry);
     await waitFor(() => expect(setImageMutate).toHaveBeenCalledTimes(2));
@@ -195,9 +221,67 @@ describe('PortfolioSection (h1)', () => {
     uploadAsync.mockResolvedValue('att-2');
     renderSection();
     expect(screen.getByRole('button', { name: c.replacePortfolioImageAria.replace('{title}', 'Bucătărie albă') })).toBeInTheDocument();
-    const input = screen.getByTestId('portfolio-replace-p1');
+    const input = screen.getByTestId(`portfolio-replace-${P1}`);
     fireEvent.change(input, { target: { files: [png('noua.png')] } });
     await waitFor(() => expect(setImageMutate).toHaveBeenCalledTimes(1));
-    expect(setImageMutate.mock.calls[0][0]).toEqual({ id: 'p1', attachmentId: 'att-2' });
+    expect(setImageMutate.mock.calls[0][0]).toEqual({ id: P1, attachmentId: 'att-2' });
+  });
+});
+
+describe('PortfolioSection — Caietul de idei (PL-3)', () => {
+  const ci = ro.Company.inspiration;
+  beforeEach(() => {
+    insp.enabled = false;
+    insp.subs = [];
+    submitMutate.mockReset();
+    withdrawMutate.mockReset();
+  });
+
+  it('fara plan: textul cu planul care il include si niciun buton de trimitere', () => {
+    renderSection();
+    expect(screen.getByTestId('portfolio-inspiration-intro')).toHaveTextContent(ci.introLocked);
+    expect(screen.getByTestId('available-with-plan')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: ci.submitAction })).not.toBeInTheDocument();
+  });
+
+  it('cu plan: proiectul cu poza se trimite cu camera aleasa; cel fara poza are butonul oprit', async () => {
+    insp.enabled = true;
+    renderSection();
+    expect(screen.getByTestId('portfolio-inspiration-intro')).toHaveTextContent(ci.introEnabled);
+    const p1 = screen.getByTestId(`portfolio-inspiration-${P1}`);
+    const p2 = screen.getByTestId(`portfolio-inspiration-${P2}`);
+    expect(p2.querySelector('button')).toBeDisabled();
+    fireEvent.click(p1.querySelector('button') as HTMLButtonElement);
+    // fara camera: eroare pe camp, nimic trimis
+    fireEvent.click(screen.getByRole('button', { name: ci.submitConfirm }));
+    expect(await screen.findByText(ci.roomTypeError)).toBeInTheDocument();
+    expect(submitMutate).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(ci.roomType), { target: { value: 'KITCHEN' } });
+    fireEvent.click(screen.getByRole('button', { name: ci.submitConfirm }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalledTimes(1));
+    expect(submitMutate.mock.calls[0][0]).toMatchObject({ portfolioItemId: P1, title: 'Bucătărie albă', roomType: 'KITCHEN' });
+  });
+
+  it('aprobata dar ascunsa de plan: starea si nota; firma o poate retrage si fara plan', () => {
+    insp.subs = [
+      { id: 's1', portfolioItemId: P1, title: 'Bucătărie albă', roomType: 'KITCHEN', colors: [], materials: [], imageUrl: null, reviewStatus: 'APPROVED', rejectionReason: null, publiclyVisible: false, submittedAt: '2026-01-01T00:00:00Z' },
+    ];
+    renderSection();
+    const row = screen.getByTestId(`portfolio-inspiration-${P1}`);
+    expect(row).toHaveTextContent(ci.statusHidden);
+    expect(row).toHaveTextContent(ci.hiddenByPlan);
+    expect(screen.queryByRole('button', { name: ci.editAction })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: ci.withdrawAction }));
+    expect(withdrawMutate).toHaveBeenCalledWith('s1');
+  });
+
+  it('respinsa: motivul adminului apare pe card', () => {
+    insp.enabled = true;
+    insp.subs = [
+      { id: 's1', portfolioItemId: P1, title: 'Bucătărie albă', roomType: 'KITCHEN', colors: [], materials: [], imageUrl: null, reviewStatus: 'REJECTED', rejectionReason: 'Poza e neclară', publiclyVisible: false, submittedAt: '2026-01-01T00:00:00Z' },
+    ];
+    renderSection();
+    expect(screen.getByTestId(`portfolio-inspiration-${P1}`)).toHaveTextContent('Poza e neclară');
+    expect(screen.getByRole('button', { name: ci.editAction })).toBeInTheDocument();
   });
 });

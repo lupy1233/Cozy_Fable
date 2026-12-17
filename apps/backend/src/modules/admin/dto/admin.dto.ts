@@ -85,13 +85,31 @@ export class PlanFeatureUpdateDto {
   @IsOptional() @IsInt() @Min(0) @Max(2_147_483_647) limit?: number | null;
 }
 
-// la creare accesul la marketplace e obligatoriu (alegere explicita a adminului)
+// OR-3 (D-OR-7): la cheile contorizate (AI_SKETCH_READS) limita e obligatorie, >= 0, niciodata null
+export class MeteredPlanFeatureDto {
+  @IsBoolean() enabled: boolean;
+  @IsDefined() @IsInt() @Min(0) @Max(2_147_483_647) limit: number;
+}
+
+// la creare accesul la marketplace e obligatoriu (alegere explicita a adminului); unealta si citirile
+// AI sunt optionale (lipsa = inchise, limita 0)
 export class CreatePlanFeaturesDto {
   @IsDefined() @ValidateNested() @Type(() => PlanFeatureToggleDto) MARKETPLACE_ACCESS: PlanFeatureToggleDto;
+  @IsOptional() @ValidateNested() @Type(() => PlanFeatureToggleDto) QUOTING_TOOL?: PlanFeatureToggleDto;
+  @IsOptional() @ValidateNested() @Type(() => MeteredPlanFeatureDto) AI_SKETCH_READS?: MeteredPlanFeatureDto;
+  // PL-1: chatul AI pe 3D (contorizat) si avantajele Platinum (lipsa = inchise)
+  @IsOptional() @ValidateNested() @Type(() => MeteredPlanFeatureDto) AI_3D_CHAT?: MeteredPlanFeatureDto;
+  @IsOptional() @ValidateNested() @Type(() => PlanFeatureToggleDto) PORTFOLIO_INSPIRATION?: PlanFeatureToggleDto;
+  @IsOptional() @ValidateNested() @Type(() => PlanFeatureToggleDto) BRANDED_REQUEST_FORM?: PlanFeatureToggleDto;
 }
 
 export class UpdatePlanFeaturesDto {
   @IsOptional() @ValidateNested() @Type(() => PlanFeatureUpdateDto) MARKETPLACE_ACCESS?: PlanFeatureUpdateDto;
+  @IsOptional() @ValidateNested() @Type(() => PlanFeatureUpdateDto) QUOTING_TOOL?: PlanFeatureUpdateDto;
+  @IsOptional() @ValidateNested() @Type(() => MeteredPlanFeatureDto) AI_SKETCH_READS?: MeteredPlanFeatureDto;
+  @IsOptional() @ValidateNested() @Type(() => MeteredPlanFeatureDto) AI_3D_CHAT?: MeteredPlanFeatureDto;
+  @IsOptional() @ValidateNested() @Type(() => PlanFeatureUpdateDto) PORTFOLIO_INSPIRATION?: PlanFeatureUpdateDto;
+  @IsOptional() @ValidateNested() @Type(() => PlanFeatureUpdateDto) BRANDED_REQUEST_FORM?: PlanFeatureUpdateDto;
 }
 
 export class CreatePlanDto {

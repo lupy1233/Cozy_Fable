@@ -6,7 +6,9 @@ import { BILLING_MANAGER_ROLES } from '../billing/billing-recipients';
 // Evenimente doar pe e-mail: randul din `notifications` exista (tine minte livrarea e-mailului,
 // exact-o-data), dar NU apare in clopotel si nu intra in numarul de necitite.
 // request.published: clientul a publicat chiar el cererea.
-export const EMAIL_ONLY_EVENTS: ReadonlySet<string> = new Set(['request.published']);
+// PL-3: inspiration.portfolio_used — anuntul catre firma ca o poza din portofoliul ei a inspirat o cerere (cuvintele PO:
+// „firma primeste o notificare pe mail”); request.direct_received — cerere noua prin formularul cu brandul firmei.
+export const EMAIL_ONLY_EVENTS: ReadonlySet<string> = new Set(['request.published', 'inspiration.portfolio_used', 'request.direct_received']);
 
 // Cel care a facut actiunea (payload.actorUserId) nu primeste nici clopotel, nici e-mail.
 // Singurul loc unde se aplica: procesorul cozii de notificari.

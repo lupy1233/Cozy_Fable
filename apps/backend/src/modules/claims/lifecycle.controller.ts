@@ -13,6 +13,7 @@ import { CurrentCompany } from '../../common/company-context/current-company.dec
 import type { CompanyContext } from '../../common/company-context/company-context';
 import { ClarificationsService } from './clarifications.service';
 import { WithdrawalsService } from './withdrawals.service';
+import { ClientDataRevealService } from './client-data-reveal.service';
 import {
   AnswerClarificationDto,
   RequestClarificationDto,
@@ -29,7 +30,22 @@ export class ClaimLifecycleController {
   constructor(
     private readonly clarifications: ClarificationsService,
     private readonly withdrawals: WithdrawalsService,
+    private readonly reveal: ClientDataRevealService,
   ) {}
+
+  // PL-2 (D-OR-34): "Vezi datele acum" — firma renunta la retragerea gratuita ca sa vada
+  // datele clientului inainte de finalul gratiei. Idempotent prin natura (scris o singura
+  // data); auditul pastreaza membrul si ora (raspunsul nu are date ale clientului).
+  @Post(':id/reveal-client-data')
+  @Audit('CLAIM_CLIENT_DATA_REVEALED', 'claim_slot')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  revealClientData(
+    @CurrentCompany() ctx: CompanyContext,
+    @CurrentUser() user: AccessTokenPayload,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.reveal.reveal(ctx, user.sub, id);
+  }
 
   @Post(':id/clarifications')
   @Audit('CLARIFICATION_REQUESTED', 'claim_slot')

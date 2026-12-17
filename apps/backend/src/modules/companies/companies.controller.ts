@@ -19,6 +19,7 @@ import {
   SetPortfolioImageDto,
   UpdateCompanyDto,
   UpdateOfferPermissionsDto,
+  UpdateQuotingSettingsDto,
 } from './dto/company.dto';
 import { PresignAttachmentDto } from '../requests/dto/request.dto';
 
@@ -166,5 +167,15 @@ export class CompaniesController {
     @Body() dto: UpdateOfferPermissionsDto,
   ) {
     return this.companies.updateOfferPermissions(user.sub, dto);
+  }
+
+  // OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” in Ofertare — doar OWNER / MANAGER (enforce in service);
+  // schimba cine vede preturile de cost, deci e auditata (snapshot doar id-ul firmei si valoarea noua)
+  @Put('me/quoting-settings')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Audit('COMPANY_QUOTING_SETTINGS_UPDATED', 'company')
+  @UseInterceptors(AuditInterceptor)
+  updateQuotingSettings(@CurrentUser() user: AccessTokenPayload, @Body() dto: UpdateQuotingSettingsDto) {
+    return this.companies.updateQuotingSettings(user.sub, dto);
   }
 }

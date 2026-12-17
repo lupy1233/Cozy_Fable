@@ -111,6 +111,8 @@ export class NewRequestsService {
         deletedAt: null,
         // multimea larga (cu „dupa prima oferta”); regula exacta o aplica lista din marketplace
         status: { in: claimableStatuses(true) },
+        // PL-3: cererea directa (formularul firmei) are anuntul ei, doar catre firma tinta (request.direct_received)
+        directCompanyId: null,
         publishedAt: { gte: new Date(now.getTime() - maxGatingMin * 60_000 - SCAN_CATCH_UP_MS - VISIBILITY_SETTLE_MS) },
       },
       select: { id: true, publishedAt: true },

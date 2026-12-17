@@ -25,6 +25,8 @@ import { RequestInspirationByRoom } from '@/components/configurator/request-insp
 import { RoomSpecCard, RoomSpecNav } from '@/components/configurator/room-spec-card';
 import { useDisplayAddress } from '@/components/configurator/use-display-address';
 import { StudioScenesButton } from '@/components/studio/scene-button';
+import { ImportFromRequestButton } from '@/components/quoting/import-from-request';
+import { ClaimEstimateCard } from '@/components/quoting/claim-estimate';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -54,6 +56,7 @@ import { OfferBuilder } from '../../../_components/offer-builder';
 import { OfferCard } from '../../../_components/offer-card';
 import { useBudgetFormat } from '@/hooks/use-budget-format';
 import { RequestChangesNotice } from './request-changes-notice';
+import { ClientDataRevealButton } from './client-data-reveal-button';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -160,6 +163,8 @@ function ClaimWorkspace({
   // E-admin-platform-3: castigatorul vede acordul si poate raporta un proiect blocat
   const isWinner = c.quote?.status === 'ACCEPTED';
   const projectActive = c.requestStatus === 'ACCEPTED' || c.requestStatus === 'IN_EXECUTION';
+  // OR-5: camerele cererii pentru propunerea AI (cele cu piesa 3D intra de obicei prin „piesele clientului”)
+  const aiRooms = c.detail.rooms.map((r) => ({ id: r.id, roomType: r.roomType, has3d: !!((r.answers as Record<string, unknown> | null)?.config3d || (r.answers as Record<string, unknown> | null)?.kitchen3d) }));
 
   const selectTab = (next: TabId) => {
     setTab(next);
@@ -238,6 +243,10 @@ function ClaimWorkspace({
           className="min-w-0 flex-[999_1_560px]"
         >
           <div className={current === 'offer' ? 'flex flex-col gap-4' : 'hidden'}>
+            {/* OR-5a: piesele 3D ale clientului in proiectul de ofertare (doar cererea vazuta intreg) */}
+            {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} rooms={aiRooms} visible={current === 'offer'} />}
+            {/* OR-8a: estimarea cu preturile firmei, cu „Pe ce se bazează” (doar cererea vazuta intreg) */}
+            {c.visibility === 'FULL' && <ClaimEstimateCard claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} visible={current === 'offer'} />}
             {isWinner && c.quote && <AgreementCard quote={c.quote} requestStatus={c.requestStatus} mode="company" />}
             {c.quote ? (
               <OfferCard
@@ -297,6 +306,7 @@ function ClaimWorkspace({
               <h2 className="heading-section">{t('workspace.roomsSection')}</h2>
               {/* camera 3D din Studio (feedback PO r3) — amplasarea clientului */}
               <StudioScenesButton scenes={c.detail.studioScenes} />
+              {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} rooms={aiRooms} visible={current === 'project'} />}
               <RoomSpecNav rooms={c.detail.rooms} />
               {c.detail.rooms.map((room, i) => (
                 <RoomSpecCard key={room.id} room={room} index={i + 1} attachments={c.detail.attachments} />
@@ -650,6 +660,14 @@ function ClientCard({ ctx }: { ctx: ClaimQuoteContextDto }) {
           {t('workspace.clientSection')}
         </h2>
         <p className="text-sm text-muted-foreground">{text}</p>
+        {/* PL-2 (D-OR-34): datele apar singure la finalul gratiei sau la "Vezi datele acum" */}
+        {ctx.clientHiddenReason === 'REVEAL_PENDING' && (
+          <ClientDataRevealButton
+            claimSlotId={ctx.claimSlotId}
+            visibleFrom={ctx.clientVisibleFrom}
+            canRevealNow={ctx.clientDataReveal?.canRevealNow === true}
+          />
+        )}
       </Card>
     );
   }

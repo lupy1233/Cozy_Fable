@@ -64,6 +64,10 @@ const EMAILED_EVENTS = new Set([
   // La firma: responsabilul preluarii + proprietar/manageri (CLAIM_COMPANY_EMAIL_EVENTS).
   // request.new_in_area NU e aici: e-mailul firmei e rezumatul zilnic (sendNewRequestsDigest).
   'request.published',
+  // PL-3: o lucrare din portofoliul firmei aleasa ca inspiratie → proprietarul si managerii (tintele, doar e-mail)
+  'inspiration.portfolio_used',
+  // PL-3: cerere prin formularul cu brandul firmei → proprietarul si managerii (doar e-mail)
+  'request.direct_received',
   'delivery.confirmed',
   'review.created',
   'clarification.asked',
@@ -1047,6 +1051,19 @@ export class NotificationEmailsService {
       }
       // e4: o firma a renuntat la preluare — fara numele firmei; cererea e din nou in piata
       case 'request.company_withdrew':
+        // PL-3 (decizia PO): cererea directa ramane doar a clientului; i se ofera trimiterea la toate firmele, nu automat
+        if (payload.direct === true) {
+          return {
+            subject: ro
+              ? `Firma a renunțat la cererea ta — ${subjTitle}`
+              : `The company stepped back from your request — ${subjTitle}`,
+            intro: ro
+              ? `Firma căreia i-ai trimis cererea „${requestTitle}” a renunțat la ea. Dacă vrei, o poți trimite la toate firmele din zona ta din pagina cererii; nu o trimitem automat.`
+              : `The company you sent your request “${requestTitle}” to stepped back from it. If you want, you can send it to all companies in your area from the request page; we don't do it automatically.`,
+            cta: ro ? 'Vezi cererea' : 'View the request',
+            path: `/${lang}/requests/${requestId}`,
+          };
+        }
         return {
           subject: ro
             ? `O firmă a renunțat la cererea ta — ${subjTitle}`
@@ -1058,6 +1075,18 @@ export class NotificationEmailsService {
           path: `/${lang}/requests/${requestId}`,
         };
       case 'request.expired':
+        if (payload.direct === true) {
+          return {
+            subject: ro
+              ? `Cererea ta a expirat — ${subjTitle}`
+              : `Your request expired — ${subjTitle}`,
+            intro: ro
+              ? `Cererea „${requestTitle}”, trimisă doar unei firme, a expirat fără o ofertă. Dacă vrei, o poți trimite la toate firmele din zona ta din pagina cererii; nu o trimitem automat.`
+              : `Your request “${requestTitle}”, sent to a single company, expired without an offer. If you want, you can send it to all companies in your area from the request page; we don't do it automatically.`,
+            cta: ro ? 'Vezi cererea' : 'View the request',
+            path: `/${lang}/requests/${requestId}`,
+          };
+        }
         return {
           subject: ro
             ? `Cererea ta a expirat — ${subjTitle}`
@@ -1145,9 +1174,47 @@ export class NotificationEmailsService {
           path: `/${lang}/admin/requests/${requestId}`,
         };
       }
+      // PL-3 (D-OR-36): fara date ale clientului si fara cererea (titlu, loc, link): doar lucrarea aleasa. Firma gaseste
+      // cererea printre cele disponibile daca e in zona ei, ca orice alta cerere.
+      case 'inspiration.portfolio_used': {
+        const titles = Array.isArray(payload.photoTitles)
+          ? payload.photoTitles.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(0, 5)
+          : [];
+        const list = titles.map((v) => `„${esc(v)}”`).join(', ');
+        const many = titles.length > 1;
+        return {
+          subject: ro ? 'Un client s-a inspirat din portofoliul vostru' : 'A client was inspired by your portfolio',
+          intro: ro
+            ? `Un client a ales ca inspirație, într-o cerere nouă, ${many ? 'fotografiile' : 'fotografia'} ${list} din portofoliul firmei <strong>${companyName}</strong> din Caietul de idei. Dacă cererea e în zona voastră, o găsiți printre cererile disponibile.`
+            : `A client chose ${many ? 'the photos' : 'the photo'} ${list} from <strong>${companyName}</strong>'s portfolio in the Idea Book as inspiration for a new request. If the request is in your area, you will find it among the available requests.`,
+          cta: ro ? 'Vezi cererile disponibile' : 'See available requests',
+          path: `/${lang}/marketplace`,
+        };
+      }
+      // PL-3 (D-OR-36): fara date ale cererii sau ale clientului (masca PL-2 ramane la preluare); firma o vede in marketplace
+      case 'request.direct_received':
+        return {
+          subject: ro ? 'Cerere nouă prin formularul vostru' : 'New request through your form',
+          intro: ro
+            ? `Un client a trimis o cerere prin formularul firmei <strong>${companyName}</strong>, prin Cozyhome. Cererea e doar la voi și preluarea ei nu costă credite. O găsiți printre cererile disponibile, marcată „Cerere directă”.`
+            : `A client sent a request through <strong>${companyName}</strong>'s form, via Cozyhome. The request is only yours and claiming it costs no credits. You will find it among the available requests, marked “Direct request”.`,
+          cta: ro ? 'Vezi cererea' : 'View the request',
+          path: `/${lang}/marketplace`,
+        };
       // g1 (etapa 9): clientul afla ca cererea e publicata si pana cand ramane disponibila
       case 'request.published': {
         const until = esc(formatDateTime(payload.expiresAt, ro));
+        // PL-3: cererea trimisa prin formularul unei firme merge doar la acea firma
+        if (typeof payload.companyId === 'string' && companyName) {
+          return {
+            subject: ro ? `Cererea ta a fost trimisă — ${subjTitle}` : `Your request was sent — ${subjTitle}`,
+            intro: ro
+              ? `Cererea „${requestTitle}” a fost trimisă doar firmei <strong>${companyName}</strong>, prin Cozyhome.${until ? ` Rămâne deschisă până pe ${until}.` : ''} Te anunțăm când firma o preia.`
+              : `Your request “${requestTitle}” was sent only to <strong>${companyName}</strong>, via Cozyhome.${until ? ` It stays open until ${until}.` : ''} We'll let you know when the company claims it.`,
+            cta: ro ? 'Vezi cererea' : 'View the request',
+            path: `/${lang}/requests/${requestId}`,
+          };
+        }
         return {
           subject: ro
             ? `Cererea ta e publicată — ${subjTitle}`

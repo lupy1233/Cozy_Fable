@@ -2,10 +2,9 @@ import createMiddleware from 'next-intl/middleware';
 import { NextRequest, NextResponse } from 'next/server';
 import { routing } from './i18n/routing';
 import { CSP_REPORT_GROUP, CSP_REPORT_PATH, cspFromEnv } from './lib/csp';
+import { routesThroughIntl } from './lib/locale-routing';
 
 const intl = createMiddleware(routing);
-
-const LOCALE_PATH = /^\/(ro|en)(\/|$)/;
 
 // E-admin-platform-56: CSP cu nonce per cerere. Nonce-ul si politica merg pe headerele
 // CERERII (Next le citeste la randare si pune nonce-ul pe scripturile proprii; layout-ul
@@ -44,10 +43,10 @@ export default function middleware(req: NextRequest) {
   // headerele puse aici ajung la randare.
   const forwarded = new NextRequest(req, { headers });
 
-  // Rutele de limba trec prin next-intl; restul (ex. /xyz → 404-ul radacina) merg mai
-  // departe neschimbate, fara redirect de limba (ca inainte de CSP).
+  // Rutele de limba (si linkul /f/<slug>, PL-3) trec prin next-intl; restul (ex. /xyz → 404-ul
+  // radacina) merg mai departe neschimbate, fara redirect de limba (ca inainte de CSP).
   const res =
-    pathname === '/' || LOCALE_PATH.test(pathname)
+    routesThroughIntl(pathname)
       ? intl(forwarded)
       : NextResponse.next({ request: { headers } });
   return withCsp(res, csp);

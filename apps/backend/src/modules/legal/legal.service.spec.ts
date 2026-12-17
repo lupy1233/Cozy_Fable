@@ -99,7 +99,8 @@ describe('LegalService.getFirmRules', () => {
         maxClaimsPerRequest: 5,
         assignDeadlineMinutes: 60,
         openAfterFirstOffer: true,
-        contactRevealPolicy: 'ON_CLAIM',
+        // PL-2 (D-OR-34): AFTER_GRACE e implicit
+        contactRevealPolicy: 'AFTER_GRACE',
         completedContactRetentionDays: 0,
         claimCost: { min: 1, max: null, creditValueRon: 1000 },
       },
@@ -131,21 +132,21 @@ describe('LegalService.getFirmRules', () => {
     expect(off.claims.openAfterFirstOffer).toBe(false);
   });
 
-  it('E-company-3: contactRevealPolicy ON_CLAIM / retentie 0 implicit; valorile valide trec, cele invalide revin la implicit', async () => {
+  it('E-company-3 / PL-2: contactRevealPolicy AFTER_GRACE / retentie 0 implicit; valorile valide trec, cele invalide revin la implicit', async () => {
     const def = (await makeService({}, RULES).service.getFirmRules()).claims;
-    expect(def.contactRevealPolicy).toBe('ON_CLAIM');
+    expect(def.contactRevealPolicy).toBe('AFTER_GRACE');
     expect(def.completedContactRetentionDays).toBe(0);
     const set = await makeService(
-      { ...SETTINGS, claim_contact_reveal_policy: 'AFTER_GRACE', completed_claim_contact_retention_days: '90' },
+      { ...SETTINGS, claim_contact_reveal_policy: 'ON_CLAIM', completed_claim_contact_retention_days: '90' },
       RULES,
     ).service.getFirmRules();
-    expect(set.claims.contactRevealPolicy).toBe('AFTER_GRACE');
+    expect(set.claims.contactRevealPolicy).toBe('ON_CLAIM');
     expect(set.claims.completedContactRetentionDays).toBe(90);
     const bad = await makeService(
       { ...SETTINGS, claim_contact_reveal_policy: 'FOO', completed_claim_contact_retention_days: '-3' },
       RULES,
     ).service.getFirmRules();
-    expect(bad.claims.contactRevealPolicy).toBe('ON_CLAIM');
+    expect(bad.claims.contactRevealPolicy).toBe('AFTER_GRACE');
     expect(bad.claims.completedContactRetentionDays).toBe(0);
   });
 

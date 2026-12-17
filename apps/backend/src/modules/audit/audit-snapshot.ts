@@ -1,24 +1,26 @@
 import { Prisma } from '@prisma/client';
-import { PLAN_CODE_RE, PLAN_FEATURE_KEYS } from '@marketplace/shared';
+import { PLAN_CODE_RE, PLAN_FEATURE_KEYS, QUOTING_AI_MODELS, QUOTING_AI_SETTING_KEYS } from '@marketplace/shared';
 
 // Invarianta 3.9: schema explicita pentru snapshots, nu blacklist de secrete.
 // Campurile noi nu intra automat in audit; adaugarea lor cere review de sensibilitate.
 const IDS = new Set(['id', 'userId', 'companyId', 'requestId', 'claimSlotId', 'threadId', 'chatThreadId', 'messageId', 'quoteId', 'quoteVersionId', 'acceptedVersionId', 'attachmentId', 'withdrawalId', 'reviewId', 'disputeId', 'orderId', 'paymentId', 'planId', 'packageId', 'subscriptionId', 'invoiceId', 'createdByUserId', 'requestedByUserId', 'reviewedByUserId', 'resolvedByUserId', 'assignedToUserId', 'clientUserId', 'paymentIntentId', 'stripePaymentIntentId', 'stripeSessionId', 'anafUploadId', 'anafDownloadId']);
-const CODES = new Set(['status', 'role', 'memberRole', 'type', 'orderType', 'tier', 'planTier', 'currency', 'roomType', 'size', 'reasonType', 'ruleKey', 'paymentSource', 'source', 'invoiceSeries', 'invoiceLabel', 'queue', 'creditOutcome', 'reason', 'openedBy', 'response', 'termsVersion', 'privacyVersion', 'eInvoiceStatus', 'field', 'stripeMode', 'code', 'stage']);
+const CODES = new Set(['status', 'role', 'memberRole', 'type', 'orderType', 'tier', 'planTier', 'currency', 'roomType', 'size', 'reasonType', 'ruleKey', 'paymentSource', 'source', 'invoiceSeries', 'invoiceLabel', 'queue', 'creditOutcome', 'reason', 'openedBy', 'response', 'termsVersion', 'privacyVersion', 'eInvoiceStatus', 'field', 'stripeMode', 'code', 'stage', 'kind']);
 const NUMBERS = new Set(['amount', 'amountRon', 'price', 'priceRon', 'baseAmountRon', 'vatRate', 'vatAmountRon', 'totalRon', 'credits', 'includedCredits', 'bonusCredits', 'reservedCredits', 'availableCredits', 'claimCostCreditsSnapshot', 'points', 'pointsApplied', 'penaltyPoints', 'minScore', 'maxScore', 'gatingDelayMinutes', 'marketplaceGatingDelayMin', 'daysLeft', 'durationDays', 'sizeBytes', 'version', 'extraVersionsCount', 'count', 'invoiceNumber', 'rating', 'maxClaims', 'attempts', 'eInvoicePendingCount', 'weight', 'previousWeight', 'coverageRadiusKm', 'limit', 'limitValue']);
-const FLAGS = new Set(['ok', 'success', 'isActive', 'active', 'isTrial', 'published', 'featured', 'refunded', 'approved', 'suspended', 'disputed', 'dismissed', 'autoCompleted', 'hasStripeSession', 'stripeEnabled', 'readOnly', 'replayed', 'testMode', 'ready', 'isWorkingDay', 'isVatPayer', 'isFree', 'enabled', 'done']);
-const DATES = new Set(['createdAt', 'updatedAt', 'startedAt', 'expiresAt', 'confirmedAt', 'paidAt', 'reviewedAt', 'resolvedAt', 'acceptedAt', 'withdrawnAt', 'deliveredAt', 'suspendedAt', 'suspendedUntil', 'blockedAt', 'deletedAt', 'sentAt', 'validUntil', 'slaDeadlineAt', 'assignDeadlineAt', 'cancelledAt', 'termsAcceptedAt', 'eInvoiceUpdatedAt', 'date', 'paymentClaimedAt', 'transferExpiresAt']);
+const FLAGS = new Set(['ok', 'success', 'isActive', 'active', 'isTrial', 'published', 'featured', 'refunded', 'approved', 'suspended', 'disputed', 'dismissed', 'autoCompleted', 'hasStripeSession', 'stripeEnabled', 'readOnly', 'replayed', 'testMode', 'ready', 'isWorkingDay', 'isVatPayer', 'isFree', 'enabled', 'done', 'quotingManagedSeeCosts', 'changed']);
+const DATES = new Set(['createdAt', 'updatedAt', 'startedAt', 'expiresAt', 'confirmedAt', 'paidAt', 'reviewedAt', 'resolvedAt', 'acceptedAt', 'withdrawnAt', 'deliveredAt', 'suspendedAt', 'suspendedUntil', 'blockedAt', 'deletedAt', 'sentAt', 'validUntil', 'slaDeadlineAt', 'assignDeadlineAt', 'cancelledAt', 'termsAcceptedAt', 'eInvoiceUpdatedAt', 'date', 'paymentClaimedAt', 'transferExpiresAt', 'revealedAt']);
 // E-admin-platform-25: 'date' (zi din calendarul de lucru), 'isWorkingDay', 'weight' + 'previousWeight' (puncte marime proiect, inainte/dupa); 'name' ramane afara (text liber).
 // E-admin-platform-4: 'problems' (readiness) pastreaza doar field/reason — valorile seller_* nu intra in audit.
 // E-client-9: 'locations' + 'coverageRadiusKm' — auditul locatiilor firmei pastreaza doar id-urile si razele;
 // adresa (addressText/city/county) si coordonatele (lat/lng) raman afara (localizare).
 // E-company-19: 'isVatPayer' (PATCH /companies/me); numele/adresa firmei raman afara (text liber).
+// OR-4 2b (D-OR-26): 'quotingManagedSeeCosts' (PUT /companies/me/quoting-settings): cine vede preturile de cost in Ofertare.
+// OR-4 2b: 'kind' (felul documentului generat / sters din Ofertare: offer_pdf, cut_list_csv ...); adresa presemnata ramane afara.
 // E-company-24: 'paymentClaimedAt'/'transferExpiresAt' (comenzi prin transfer); billingEmail ramane afara (PII).
 // E-admin-platform-58: planuri ca date — 'code' (codul planului), 'features' + cheile din registru
 // (PLAN_FEATURE_KEYS) cu enabled/limit, 'isFree'; nameRo/nameEn raman afara (text liber, ca 'name').
 const CONTAINERS = new Set(['order', 'subscription', 'plan', 'package', 'company', 'user', 'request', 'quote', 'versions', 'attachments', 'withdrawal', 'review', 'dispute', 'result', 'items', 'metadata', 'problems', 'locations', 'features', ...PLAN_FEATURE_KEYS]);
 const NUMERIC_SETTINGS = new Set(['quote_validity_default_days', 'consultation_invite_expiry_days', 'company_penalty_threshold', 'company_suspension_months', 'eur_ron_rate', 'vat_rate', 'trial_duration_days', 'trial_bonus_credits', 'max_claims_per_request', 'expired_offer_autoclose_days', 'delivery_reminder_days_before', 'completed_claim_contact_retention_days', 'company_locations_max', 'company_location_changes_per_day', 'credit_value_ron', 'claim_cost_min', 'claim_cost_max', 'bank_transfer_reminder_days', 'bank_transfer_expiry_days', 'delivery_min_days_after_accept', 'guest_draft_retention_days', 'client_draft_retention_days']);
-const SETTING_KEYS = new Set([...NUMERIC_SETTINGS, 'trial_enabled', 'trial_plan', 'invoice_series', 'expired_offer_autoclose_enabled', 'claims_open_after_first_offer', 'expired_offer_autoclose_credit_outcome', 'seller_name', 'seller_cui', 'seller_reg_com', 'seller_address', 'seller_iban', 'legal_contact_email', 'legal_privacy_email', 'legal_identity_published', 'legal_reaccept_existing_users', 'claim_contact_reveal_policy', 'pre_claim_contact_text_policy', 'marketplace_distance_display']);
+const SETTING_KEYS = new Set([...NUMERIC_SETTINGS, 'trial_enabled', 'trial_plan', 'invoice_series', 'expired_offer_autoclose_enabled', 'claims_open_after_first_offer', 'expired_offer_autoclose_credit_outcome', 'seller_name', 'seller_cui', 'seller_reg_com', 'seller_address', 'seller_iban', 'legal_contact_email', 'legal_privacy_email', 'legal_identity_published', 'legal_reaccept_existing_users', 'claim_contact_reveal_policy', 'pre_claim_contact_text_policy', 'marketplace_distance_display', 'quoting_ai_model', 'quoting_ai_client_photos_enabled']);
 const OPAQUE = /^[a-zA-Z0-9_-]{1,128}$/;
 const NUMBER = /^-?\d{1,15}(?:\.\d{1,8})?$/;
 const SECRET_VALUE = /(?:secret|token|password|bearer)[\s:=_-]/i;
@@ -70,6 +72,9 @@ function settingValue(key: unknown, value: unknown): unknown {
   if (key === 'pre_claim_contact_text_policy' && (value === 'MASK' || value === 'BLOCK')) return value;
   if (key === 'marketplace_distance_display' && (value === 'KM' || value === 'BAND')) return value;
   if (key === 'trial_plan' && typeof value === 'string' && PLAN_CODE_RE.test(value)) return value;
+  // OR-5: modelul AI (din lista inchisa) si comutatorul pozelor clientului catre AI (D-OR-13)
+  if (key === QUOTING_AI_SETTING_KEYS.model && typeof value === 'string' && (QUOTING_AI_MODELS as readonly string[]).includes(value)) return value;
+  if (key === QUOTING_AI_SETTING_KEYS.clientPhotos && (value === true || value === false || value === 'true' || value === 'false')) return value;
   if (key === 'invoice_series' && typeof value === 'string' && /^[A-Z0-9-]{1,20}$/.test(value)) return value;
   return undefined;
 }

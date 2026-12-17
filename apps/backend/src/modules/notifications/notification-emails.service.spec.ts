@@ -1104,3 +1104,66 @@ describe('etapa 12: subiectele e-mailurilor sunt text curat, corpul ramane escap
     expect(html).toContain(long);
   });
 });
+
+// PL-3 (D-OR-36): e-mailurile catre firma nu duc datele cererii sau ale clientului (masca PL-2 ramane la preluare)
+describe('NotificationEmailsService — PL-3, e-mailurile catre firma', () => {
+  const ro = { id: 'm1', email: 'firma@example.test', name: 'Ana', languagePreference: 'RO' };
+  const en = { id: 'm2', email: 'firm@example.test', name: 'Ann', languagePreference: 'EN' };
+  const texts = (mail: { send: jest.Mock }) => mail.send.mock.calls.map((c: unknown[]) => `${String(c[1])} ${String(c[2])}`);
+
+  it('cerere directa: subiectul, „prin Cozyhome”, linkul spre cererile disponibile; fara text din cerere', async () => {
+    const { service, mail } = makeService([ro, en], ['m1', 'm2']);
+    await service.sendForEvent('request.direct_received', ['m1', 'm2'], { companyId: 'c1', companyName: 'A Mobila' });
+    const [r, e] = texts(mail);
+    expect(r).toContain('Cerere nouă prin formularul vostru');
+    expect(r).toContain('prin Cozyhome');
+    expect(r).toContain('nu costă credite');
+    expect(e).toContain('New request through your form');
+    expect(r).toMatch(/\/ro\/marketplace/);
+    for (const t of [r, e]) expect(t.replace(/https?:\/\/[^\s"<]+/g, '')).not.toMatch(/marketplace|lucrare/i);
+  });
+
+  it('clientul cererii directe: firma tinta numita, fara „firmele din zona”', async () => {
+    const client = { id: 'u1', email: 'client@example.test', name: 'Client de probă', languagePreference: 'RO' };
+    const { service, mail } = makeService([client]);
+    await service.sendForEvent('request.published', ['u1'], { requestId: 'r1', requestTitle: 'Bucătărie', clientUserId: 'u1', companyId: 'c1', companyName: 'Firma de probă', expiresAt: null });
+    const [r] = texts(mail);
+    expect(r).toContain('doar firmei <strong>Firma de probă</strong>');
+    expect(r).not.toContain('din zona ta');
+    mail.send.mockClear();
+    await service.sendForEvent('request.published', ['u1'], { requestId: 'r1', requestTitle: 'Bucătărie', clientUserId: 'u1', expiresAt: null });
+    expect(texts(mail)[0]).toContain('firmele din zona ta');
+  });
+
+  it('cererea directa: la renuntarea firmei si la expirare, clientului i se ofera trimiterea la toate firmele (nu automat)', async () => {
+    const client = { id: 'u1', email: 'client@example.test', name: 'Client de probă', languagePreference: 'RO' };
+    const clientEn = { id: 'u2', email: 'client-en@example.test', name: 'Test client', languagePreference: 'EN' };
+    const { service, mail } = makeService([client, clientEn]);
+    for (const type of ['request.company_withdrew', 'request.expired']) {
+      mail.send.mockClear();
+      await service.sendForEvent(type, ['u1', 'u2'], { requestId: 'r1', requestTitle: 'Bucătărie', clientUserId: 'u1', direct: true });
+      const [r, e] = texts(mail);
+      expect(r).toContain('o poți trimite la toate firmele din zona ta');
+      expect(r).toContain('nu o trimitem automat');
+      expect(r).not.toContain('disponibilă pentru alte firme');
+      expect(r).not.toContain('la dispoziția firmelor din zonă');
+      expect(e).toContain("we don't do it automatically");
+    }
+    // cererea obisnuita: textele de pana acum
+    mail.send.mockClear();
+    await service.sendForEvent('request.company_withdrew', ['u1'], { requestId: 'r1', requestTitle: 'Bucătărie', clientUserId: 'u1' });
+    expect(texts(mail)[0]).toContain('disponibilă pentru alte firme');
+  });
+
+  it('portofoliul: doar titlurile fotografiilor (escapate, cel mult 5), fara cerere', async () => {
+    const { service, mail } = makeService([ro], ['m1']);
+    await service.sendForEvent('inspiration.portfolio_used', ['m1'], {
+      companyId: 'c1', companyName: 'A Mobila', photoTitles: ['Bucătărie <b>albă</b>', 'a', 'b', 'c', 'd', 'e-al-saselea'],
+    });
+    const [r] = texts(mail);
+    expect(r).toContain('Un client s-a inspirat din portofoliul vostru');
+    expect(r).toContain('&lt;b&gt;albă&lt;/b&gt;');
+    expect(r).not.toContain('e-al-saselea');
+    expect(r).not.toMatch(/lucrare/i);
+  });
+});

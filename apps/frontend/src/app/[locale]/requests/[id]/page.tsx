@@ -13,7 +13,13 @@ import { useLoginRedirect } from '@/lib/use-login-redirect';
 import { RoleOnlyScreen } from '@/lib/require-auth';
 import { useMe } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
-import { useDeleteRequest, useRepostRequest, useRequest, useRequestVisibility } from '@/hooks/use-requests';
+import {
+  useDeleteRequest,
+  useRepostRequest,
+  useRequest,
+  useRequestPriceRange,
+  useRequestVisibility,
+} from '@/hooks/use-requests';
 import { useClientFulfillment } from '@/hooks/use-fulfillment';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { useLongDate } from '../../_components/use-long-date';
@@ -44,6 +50,7 @@ import { RequestVisibilitySection } from '../../_components/request-visibility-c
 // Limitele de editare (docs/03 §4.3) + regula comuna cu garda paginii de editare
 import { MAX_POST_CLAIM_EDITS, MAX_PRE_CLAIM_EDITS, requestEditability } from './request-editability';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
+import { DirectRequestCard } from './direct-request-card';
 import { requestStartMode } from '@/components/configurator/review-facts-card';
 
 // Starile in care cererea are (sau a avut) firme, oferte si conversatii de deschis.
@@ -102,6 +109,8 @@ export default function RequestDetailPage() {
   // aceeasi interogare ca in cardul „Cine vede cererea”: de aici vin firmele cu preluare
   // si cate dintre ele au trimis oferta (pentru banda „pasul urmator”)
   const visibility = useRequestVisibility(id, !!detail.data && detail.data.status !== 'DRAFT');
+  // OR-8b: intervalul orientativ (doar pe cererea publicata; nimic fara preturi in catalogul comun)
+  const priceRange = useRequestPriceRange(id, !!detail.data && detail.data.status !== 'DRAFT');
   const next = useRequestNextStep();
   const fmtLongDate = useLongDate();
   // e1: data acceptarii vine din panoul de dupa acceptare (doar dupa ce exista o oferta acceptata)
@@ -250,6 +259,16 @@ export default function RequestDetailPage() {
             >
               {/* b11: suma aleasa in lei (acelasi format ca in Sumar si la firma) sau 'Buget nedeclarat' */}
               <SheetCell label={t('field.budgetRange')}>{budgetFormat.amount(r)}</SheetCell>
+              {/* OR-8b (D-OR-21): intervalul din catalogul comun, larg si rotunjit, marcat orientativ */}
+              {priceRange.data?.range && (
+                <SheetCell label={t('field.priceRange')}>
+                  {budgetFormat.lei(priceRange.data.range.low)} – {budgetFormat.lei(priceRange.data.range.high)}
+                  <span className="mt-0.5 block text-ui font-normal text-muted-foreground">
+                    {t('field.priceRangeNote')}
+                    {priceRange.data.partial && <> · {t('field.priceRangePartial')}</>}
+                  </span>
+                </SheetCell>
+              )}
               {r.deadlineBucket && (
                 <SheetCell label={t('field.desiredDeadline')}>{t(`deadline.${r.deadlineBucket}`)}</SheetCell>
               )}
@@ -327,6 +346,8 @@ export default function RequestDetailPage() {
 
         <aside className="flex min-w-0 flex-col gap-5">
           {/* E-client-9: cine vede proiectul si cine detine datele de contact */}
+          {/* PL-3: trimisa prin formularul unei firme — doar acea firma o vede */}
+          {r.status !== 'DRAFT' && r.directCompany && <DirectRequestCard id={id} status={r.status} target={r.directCompany} />}
           {r.status !== 'DRAFT' && <RequestVisibilitySection requestId={id} />}
 
           {r.status !== 'DRAFT' && (

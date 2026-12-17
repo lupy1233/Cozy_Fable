@@ -210,6 +210,12 @@ export class UpdateOfferPermissionsDto {
   permissions: OfferFieldPermissionEntryDto[];
 }
 
+// OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” in Ofertare (doar OWNER / MANAGER o schimba)
+export class UpdateQuotingSettingsDto {
+  @IsBoolean()
+  managedSeeCosts: boolean;
+}
+
 export class RejectCompanyDto {
   @IsString()
   @MinLength(3)

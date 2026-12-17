@@ -78,3 +78,40 @@ describe('AppHeader — header randat din indiciul de sesiune', () => {
     expect(screen.queryByTestId('account')).toBeNull();
   });
 });
+
+// OR-4 2d (livrabilul 7): „Ofertare” in meniul firmei dupa accesul la unealta (planul + permisiunea QUOTING_USE pe care
+// o are orice rol din firma); fara unealta (NONE) sau cu accesul necitit (eroare) legatura nu apare
+describe('AppHeader — „Ofertare” in meniul firmei', () => {
+  const user = { id: 'u1', role: 'COMPANY_USER', email: 'firma@example.test' };
+  const routes = (quoting: unknown) => (path: string) => {
+    if (path === '/auth/me') return Promise.resolve({ user });
+    if (path === '/quoting/access') return quoting instanceof Error ? Promise.reject(quoting) : Promise.resolve(quoting);
+    return new Promise(() => {});
+  };
+  beforeEach(() => {
+    apiMock.mockReset();
+  });
+
+  it.each([
+    ['FULL', true],
+    ['READ_ONLY', true],
+    ['NONE', false],
+  ] as const)('acces %s → legatura %s', async (mode, shown) => {
+    apiMock.mockImplementation(routes({ mode, permissions: { viewCosts: true, manageCatalog: true } }));
+    renderHeader('COMPANY_USER');
+    await vi.waitFor(() => expect(apiMock.mock.calls.some(([p]) => p === '/quoting/access')).toBe(true));
+    if (shown) {
+      await vi.waitFor(() => expect(screen.getAllByRole('link', { name: ro.Nav.quoting })[0]).toHaveAttribute('href', '/quoting'));
+    } else {
+      await vi.waitFor(() => expect(screen.getAllByRole('link', { name: ro.Nav.marketplace }).length).toBeGreaterThan(0));
+      expect(screen.queryByRole('link', { name: ro.Nav.quoting })).toBeNull();
+    }
+  });
+
+  it('accesul in eroare: fara legatura (si fara reincercari)', async () => {
+    apiMock.mockImplementation(routes(new Error('down')));
+    renderHeader('COMPANY_USER');
+    await vi.waitFor(() => expect(apiMock.mock.calls.filter(([p]) => p === '/quoting/access')).toHaveLength(1));
+    expect(screen.queryByRole('link', { name: ro.Nav.quoting })).toBeNull();
+  });
+});

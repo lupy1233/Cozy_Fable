@@ -108,6 +108,8 @@ export class ClaimSettlementService {
     });
     const reserve = rows.find((r) => r.type === 'RESERVE');
     if (!reserve) {
+      // PL-3: preluarea gratuita a unei cereri directe nu are rezervare — nimic de semnalat
+      if (slot.claimCostCreditsSnapshot === 0) return { credit: 'SKIPPED_NO_RESERVE', amount: 0 };
       this.logger.warn(`settle ${slot.id} → ${args.to}: fara RESERVE in ledger, fara miscare de credite`);
       return { credit: 'SKIPPED_NO_RESERVE', amount: 0 };
     }

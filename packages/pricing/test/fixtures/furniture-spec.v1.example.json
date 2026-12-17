@@ -1,0 +1,119 @@
+{
+  "schema": "ofertare-rapida.furniture-spec",
+  "version": "1.0.0",
+  "units": "mm",
+  "_conventii": "Plan XY în mm, Z în sus. Pereți = segmente from→to (sens trigonometric). Corpurile se plasează relativ la perete: wallId + offset (de la wall.from, pe direcția peretelui) + elevation (baza corpului). Originea corpului = spate-stânga-jos. Conversie Three.js (Y sus, metri): X=x/1000, Y=z/1000, Z=-y/1000. Setările de preț (TVA, adaos, manoperă) NU sunt în spec — spec-ul spune ce se construiește, catalogul spune cât costă.",
+  "meta": {
+    "id": "exemplu-bucatarie-L",
+    "createdAt": "2026-09-12T10:00:00Z",
+    "generator": { "name": "planner3d", "version": "0.0.0" },
+    "client": "Exemplu"
+  },
+  "catalogRef": { "materialsHash": null, "typesVersion": "1" },
+  "defaults": {
+    "grosimeCorp": 18,
+    "rostFront": 2,
+    "inaltimePlinta": 120,
+    "retragerePlinta": 60,
+    "grosimeBlat": 38,
+    "iesireBlatFata": 30,
+    "iesireBlatCapatVizibil": 30,
+    "cotaJosSuspendate": 1450,
+    "latimeMaxUmplere": 100,
+    "tolerantaAdiacenta": 3,
+    "politicaLateralaVazuta": "panouCapat",
+    "materiale": {
+      "carcass": "pal_egger_w980",
+      "front": "mdf_vopsit_mat",
+      "countertop": "blat_pal38"
+    }
+  },
+  "rooms": [
+    {
+      "id": "R1",
+      "type": "bucatarie",
+      "name": "Bucătărie",
+      "walls": [
+        { "id": "W1", "from": [0, 0], "to": [3600, 0], "height": 2600 },
+        { "id": "W2", "from": [3600, 0], "to": [3600, 2400], "height": 2600 },
+        { "id": "W3", "from": [3600, 2400], "to": [0, 2400], "height": 2600 },
+        { "id": "W4", "from": [0, 2400], "to": [0, 0], "height": 2600 }
+      ],
+      "cabinets": [
+        {
+          "id": "C1", "type": "buc_baza",
+          "dims": { "w": 600, "h": 742, "d": 560 },
+          "params": { "polite": 1, "usi": 2, "sertare": 0 },
+          "options": { "deschidere": "balamale", "soclu": "plinta", "subBlat": true, "contrablat": true },
+          "placement": { "wallId": "W1", "offset": 20, "elevation": 0 },
+          "adjacency": { "left": { "kind": "wall", "id": "W4", "gap": 20 }, "right": { "kind": "cabinet", "id": "C2", "gap": 0 } },
+          "attachments": [ { "kind": "filler", "side": "left", "width": 20 } ]
+        },
+        {
+          "id": "C2", "type": "buc_chiuveta",
+          "dims": { "w": 800, "h": 742, "d": 560 },
+          "params": { "usi": 2 },
+          "options": { "soclu": "plinta", "subBlat": true, "contrablat": true },
+          "placement": { "wallId": "W1", "offset": 620, "elevation": 0 }
+        },
+        {
+          "id": "C3", "type": "buc_sertare",
+          "dims": { "w": 600, "h": 742, "d": 560 },
+          "params": { "sertare": 3 },
+          "options": { "tipSertar": "tandembox", "soclu": "plinta", "subBlat": true, "contrablat": true },
+          "placement": { "wallId": "W1", "offset": 1420, "elevation": 0 }
+        },
+        {
+          "id": "C4", "type": "buc_baza",
+          "dims": { "w": 680, "h": 742, "d": 560 },
+          "params": { "polite": 1, "usi": 2 },
+          "options": { "soclu": "plinta", "subBlat": true, "contrablat": true },
+          "placement": { "wallId": "W1", "offset": 2020, "elevation": 0 }
+        },
+        {
+          "id": "C5", "type": "buc_colt",
+          "dims": { "w": 900, "w2": 900, "h": 742, "d": 560 },
+          "params": { "polite": 1 },
+          "options": { "politaRotativa": true, "soclu": "plinta", "subBlat": true, "contrablat": true },
+          "placement": { "wallId": "W1", "offset": 2700, "elevation": 0, "secondWallId": "W2" },
+          "exposed": { "right": true }
+        },
+        {
+          "id": "U1", "type": "buc_suspendat",
+          "dims": { "w": 900, "h": 720, "d": 320 },
+          "params": { "polite": 2, "usi": 2 },
+          "options": {},
+          "placement": { "wallId": "W1", "offset": 20, "elevation": 1450 }
+        },
+        {
+          "id": "U2", "type": "buc_suspendat",
+          "dims": { "w": 900, "h": 720, "d": 320 },
+          "params": { "polite": 2, "usi": 2 },
+          "options": {},
+          "placement": { "wallId": "W1", "offset": 920, "elevation": 1450 },
+          "exposed": { "right": true }
+        }
+      ],
+      "appliances": [
+        { "id": "A1", "kind": "sink", "hostCabinetId": "C2", "cutout": { "w": 760, "d": 440 } },
+        { "id": "A2", "kind": "hob", "hostCabinetId": "C3", "cutout": { "w": 560, "d": 490 } }
+      ],
+      "runs": [
+        {
+          "id": "K1", "kind": "countertop", "material": "blat_pal38", "thickness": 38,
+          "members": ["C1", "C2", "C3", "C4", "C5"],
+          "segments": [
+            { "wallId": "W1", "from": 0, "to": 3600, "depth": 600 },
+            { "wallId": "W2", "from": 0, "to": 900, "depth": 600 }
+          ],
+          "joints": [ { "at": "W1/W2", "type": "butt" } ],
+          "backsplash": { "material": "contrablat_pal", "height": 40 }
+        },
+        { "id": "P1", "kind": "plinth", "material": "plinta_pvc", "height": 120, "members": ["C1", "C2", "C3", "C4", "C5"] },
+        { "id": "L1", "kind": "lighting", "members": ["U1", "U2"], "controller": "kit_led" },
+        { "id": "N1", "kind": "cornice", "members": ["U1", "U2"], "profile": "pelmet_mdf" }
+      ],
+      "_derivat_de_motor": "Valorile reale pe care le scoate motorul din acest spec (verificate de test/faza7.test.js pe catalogul îngheț din test/fixtures): corpuri de bază de 742 mm (+ plintă 120 + blat 38 = 900); blat 3,92 ml = 1 placă de 4100 + 1 îmbinare la colț (3 conectori), rest 0,18 ml, 2 decupaje; contrablat 4,48 ml (la colț urmează cei doi pereți întregi); plintă PVC 120 mm, 3,36 ml (la colț linia frontală e W+B−2D; fără retur, panoul de capăt coboară până la pardoseală); umplere 862×20 la C1 și 720×20 la U1, în material de front; panouri de capăt 862×580 (C5, pe brațul de pe W2, până la pardoseală) și 720×340 (U2 dreapta); bandă LED 1,8 ml + 1 driver + 1 întrerupător; fâșie de cornișă 2140×100. Îmbinare demontabilă. Costul, totalul și orele depind de catalog: cele pe catalogul anonimizat din teste sunt în fișierele de aur."
+    }
+  ]
+}

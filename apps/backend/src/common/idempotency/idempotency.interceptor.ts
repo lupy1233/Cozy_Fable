@@ -7,7 +7,7 @@ import type { Request, Response } from 'express';
 import { from, lastValueFrom, Observable } from 'rxjs';
 import type { AccessTokenPayload } from '../../modules/auth/auth.constants';
 import { PrismaService } from '../../infra/prisma/prisma.service';
-import { IDEMPOTENT_KEY } from './idempotent.decorator';
+import { IDEMPOTENT_KEY, type IdempotentOptions } from './idempotent.decorator';
 import { withIdempotentOperation } from './idempotent-operation';
 
 const DEDUP_TTL_MS = 24 * 60 * 60 * 1000;
@@ -25,19 +25,20 @@ export class IdempotencyInterceptor implements NestInterceptor {
   constructor(private readonly reflector: Reflector, private readonly prisma: PrismaService) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    const mode = this.reflector.getAllAndOverride<boolean | { transactional: boolean }>(IDEMPOTENT_KEY, [context.getHandler(), context.getClass()]);
+    const mode = this.reflector.getAllAndOverride<boolean | IdempotentOptions>(IDEMPOTENT_KEY, [context.getHandler(), context.getClass()]);
     if (!mode) return next.handle();
     const req = context.switchToHttp().getRequest<Request & { user?: AccessTokenPayload }>();
     const key = req.headers['idempotency-key'];
     if (typeof key !== 'string' || !UUID_V4.test(key)) throw new HttpException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Idempotency-Key must be a UUID v4' }, 400);
-    return from(this.execute(context, next, req, key.toLowerCase(), typeof mode === 'object' && mode.transactional));
+    const opts: IdempotentOptions = typeof mode === 'object' ? mode : {};
+    return from(this.execute(context, next, req, key.toLowerCase(), !!opts.transactional, opts.keepResponse !== false));
   }
 
   private conflict(message: string): ConflictException {
     return new ConflictException({ code: ERROR_CODES.IDEMPOTENCY_CONFLICT, message });
   }
 
-  private async execute(context: ExecutionContext, next: CallHandler, req: Request & { user?: AccessTokenPayload }, key: string, transactional: boolean): Promise<unknown> {
+  private async execute(context: ExecutionContext, next: CallHandler, req: Request & { user?: AccessTokenPayload }, key: string, transactional: boolean, keepResponse = true): Promise<unknown> {
     const userId = req.user?.sub ?? 'anonymous';
     // Include ID-ul concret: /quotes/A/accept si /quotes/B/accept nu sunt aceeasi actiune.
     const endpoint = `${req.method} ${(req.originalUrl || req.path).split('?')[0]}`;
@@ -64,7 +65,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
       if (existing.responseStatus === 0) {
         if (!transactional) throw this.conflict('Operation in progress or outcome awaiting verification; do not retry with a new key');
         receipt = existing;
-      } else return this.replay(context, existing);
+      } else return this.replay(context, existing, keepResponse);
     }
 
     let result: unknown;
@@ -90,7 +91,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
     }
     const data = {
       responseStatus: status,
-      responseBody: result == null ? Prisma.JsonNull : JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue,
+      // fara keepResponse se pastreaza doar erorile (coduri, fara continut), nu rezultatul
+      responseBody: (!keepResponse && !failure) || result == null ? Prisma.JsonNull : JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue,
       expiresAt: new Date(Date.now() + DEDUP_TTL_MS),
     };
     if (transactional) {
@@ -105,8 +107,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
     return result;
   }
 
-  private replay(context: ExecutionContext, receipt: { responseStatus: number; responseBody: Prisma.JsonValue }): unknown {
+  private replay(context: ExecutionContext, receipt: { responseStatus: number; responseBody: Prisma.JsonValue }, keepResponse = true): unknown {
     if (receipt.responseStatus >= 400) throw new HttpException(receipt.responseBody as object, receipt.responseStatus);
+    if (!keepResponse) throw this.conflict('The result of this operation is not kept; send a new Idempotency-Key to run it again');
     context.switchToHttp().getResponse<Response>().status(receipt.responseStatus);
     return receipt.responseBody;
   }

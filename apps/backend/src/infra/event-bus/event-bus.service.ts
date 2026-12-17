@@ -73,6 +73,10 @@ export type DomainEvent =
   | 'request.company_withdrew'
   // g1 (etapa 9): cererea a fost publicata — doar clientul (e-mail, fara clopotel)
   | 'request.published'
+  // PL-3 (D-OR-36): un client a ales ca inspiratie o lucrare din portofoliul firmei — proprietarul si managerii (doar e-mail)
+  | 'inspiration.portfolio_used'
+  // PL-3: cerere noua prin formularul cu brandul firmei (doar la ea)
+  | 'request.direct_received'
   // g1 (etapa 9): cerere noua in zona firmei — membrii firmelor care o vad (clopotel cand
   // le devine vizibila; e-mailul e rezumatul zilnic, nu acest eveniment)
   | 'request.new_in_area'
@@ -82,7 +86,10 @@ export type DomainEvent =
   | 'clarification.answered'
   | 'request.edited_after_claim'
   // h1 (etapa 11): un coleg a fost adaugat in firma — doar colegul adaugat (clopotel + e-mail)
-  | 'company.member_added';
+  | 'company.member_added'
+  // OR-5: o citire AI (schita / propunere din cerere) s-a terminat — doar cel care a cerut-o (contorul din interfata);
+  // fara continut, fara clopotel (actorul nu-si primeste propria notificare)
+  | 'quoting.ai_read.completed';
 
 // Invarianta 3.5: TOATE evenimentele trec prin publish() —
 // emite pe Socket.IO si pune in coada de notificari. Controllerele nu emit direct.
@@ -109,8 +116,10 @@ export class EventBusService {
     // destinatarilor unui eveniment privat nu acorda drept de broadcast.
     if (!unique && event !== 'request.status_changed') return;
     // g1 (etapa 9): anuntul „cerere noua in zona” ajunge la firme INAINTE de preluare → titlul
-    // (rehidratat brut de outbox) se mascheaza ca in lista din marketplace (fara date de contact)
-    if (event === 'request.new_in_area' && typeof payload.requestTitle === 'string') {
+    // (rehidratat brut de outbox) se mascheaza ca in lista din marketplace (fara date de contact).
+    // PL-2 (D-OR-34): la fel pentru ORICE eveniment — notificarile si e-mailurile nu se mai pot
+    // retrage, iar firmele le pot primi in gratia de retragere gratuita (titlul brut ramane pe fisa).
+    if (typeof payload.requestTitle === 'string') {
       payload = { ...payload, requestTitle: maskFreeText(payload.requestTitle) };
     }
     await this.gateway.publishToActiveSessions(event, payload, unique);

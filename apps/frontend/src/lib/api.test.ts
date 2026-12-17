@@ -142,3 +142,49 @@ describe('apiBlob (E-company-19: descarcare factura prin sesiune)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Retry-After pe ApiError (OR-4, calculul ofertarii la 429)', () => {
+  it('429 cu Retry-After → retryAfterSec in secunde; fara antet → undefined', async () => {
+    const body = JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'Too many requests' } });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(body, { status: 429, headers: { 'Retry-After': '17' } }))
+        .mockResolvedValueOnce(new Response(body, { status: 429 })),
+    );
+    await expect(api('/quoting/projects/p/calculate', { method: 'POST' })).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED', retryAfterSec: 17 });
+    const second = await api('/quoting/projects/p/calculate', { method: 'POST' }).catch((e: unknown) => e);
+    expect(second).toBeInstanceOf(ApiError);
+    expect((second as ApiError).retryAfterSec).toBeUndefined();
+  });
+});
+
+// etapa 2a (api-refresh-retry-resends-under-new-member): dupa refresh, sesiunea poate fi a altui membru
+describe('beforeRetry', () => {
+  it('fals dupa refresh → cererea NU se retrimite; eroarea e 401-ul primei incercari', async () => {
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(url.endsWith('/auth/refresh') ? new Response('{}', { status: 200 }) : new Response('{"error":{"code":"UNAUTHORIZED","message":"Expired"}}', { status: 401 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const beforeRetry = vi.fn(() => false);
+    await expect(api('/quoting/projects/p1', { method: 'PUT', body: '{}' }, { beforeRetry })).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
+    expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/quoting/projects/p1'))).toHaveLength(1);
+    expect(beforeRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('adevarat → se retrimite ca inainte; refresh esuat → predicatul nu se intreaba', async () => {
+    let n = 0;
+    const fetchMock = vi.fn((url: string) => {
+      if (url.endsWith('/auth/refresh')) return Promise.resolve(new Response('{}', { status: 200 }));
+      n += 1;
+      return Promise.resolve(n === 1 ? new Response('{}', { status: 401 }) : new Response('{"ok":true}', { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(api('/x', undefined, { beforeRetry: () => true })).resolves.toEqual({ ok: true });
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response('{}', { status: 401 }))));
+    const never = vi.fn(() => true);
+    await expect(api('/y', undefined, { beforeRetry: never })).rejects.toMatchObject({ status: 401 });
+    expect(never).not.toHaveBeenCalled();
+  });
+});

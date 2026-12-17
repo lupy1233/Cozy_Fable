@@ -7,6 +7,7 @@ import type {
   AnswerMap,
   AttachmentDto,
   BudgetEstimateDto,
+  ClientPriceRangeDto,
   ClientDashboardStatsDto,
   ConfiguratorContentInput,
   PresignUploadInput,
@@ -357,6 +358,18 @@ export function useRequest(id: string) {
     queryFn: async () => withoutRemoved(await api<RequestDto>(`/requests/${id}`)),
     refetchInterval: (query) => query.state.data?.attachments.some((a) => a.status === 'PENDING_SCAN') ? 2000 : false,
     enabled: !!id,
+  });
+}
+
+// OR-8b (D-OR-21): intervalul orientativ in lei al cererii publicate; { range: null } cand e oprit din
+// Admin sau catalogul comun nu are preturi pentru ce cere cererea (atunci nu se arata nimic).
+export function useRequestPriceRange(id: string, enabled = true) {
+  return useQuery({
+    queryKey: ['request', id, 'price-range'],
+    queryFn: () => api<ClientPriceRangeDto>(`/requests/${id}/price-range`),
+    enabled: !!id && enabled,
+    staleTime: 5 * 60_000,
+    retry: false,
   });
 }
 

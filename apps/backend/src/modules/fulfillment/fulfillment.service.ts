@@ -25,6 +25,7 @@ import type { CompanyContext } from '../../common/company-context/company-contex
 import type { DeliveryAutocompleteJob } from './delivery-autocomplete.processor';
 import { SettingsService } from '../../common/settings/settings.service';
 import { readClaimContactAccessSettings, resolveClaimContextAccess } from '../quotes/claim-context-access';
+import { resolveCompanyContactPerson } from './company-contact-person';
 
 // Decizia PO 2026-08-23 (pasul 5, F1): livrarea neconfirmata de client se confirma
 // AUTOMAT la 14 zile calendaristice de la delivered_at — altfel creditele castigatorului
@@ -72,10 +73,6 @@ export const EXECUTION_STAGE_EDITABLE_STATUSES: RequestStatus[] = ['ACCEPTED', '
 // e1-1 + review m4: starile in care clientul primeste contactul si datele firmei castigatoare
 export const CLIENT_CONTACT_STATUSES: RequestStatus[] = ['ACCEPTED', 'IN_EXECUTION', 'DELIVERED_BY_COMPANY', 'COMPLETED', 'DISPUTED'];
 
-type ContactUser = { name: string; email: string; phone: string | null; deletedAt: Date | null; blockedAt: Date | null; anonymizedAt: Date | null };
-function isActiveUser(u: ContactUser | null | undefined): u is ContactUser {
-  return !!u && !u.deletedAt && !u.blockedAt && !u.anonymizedAt;
-}
 
 // Sprint 8 — livrare → COMPLETED (cu consum credite castigator) + review + dispute (4.18).
 @Injectable()
@@ -419,7 +416,7 @@ export class FulfillmentService {
         id: true,
         acceptedAt: true,
         claimSlot: {
-          select: { status: true, createdAt: true, updatedAt: true, claimedByUserId: true, assignedToUserId: true },
+          select: { status: true, createdAt: true, updatedAt: true, claimedByUserId: true, assignedToUserId: true, clientDataRevealedAt: true },
         },
       },
     });
@@ -438,6 +435,8 @@ export class FulfillmentService {
       requestDeletedAt: request.deletedAt,
       slotCreatedAt: winning.claimSlot.createdAt,
       slotUpdatedAt: winning.claimSlot.updatedAt,
+      clientDataRevealedAt: winning.claimSlot.clientDataRevealedAt,
+      requestStatus: request.status,
       requestDeliveredAt: request.deliveredAt,
       claimedByUserId: winning.claimSlot.claimedByUserId,
       assignedToUserId: winning.claimSlot.assignedToUserId,
@@ -502,7 +501,7 @@ export class FulfillmentService {
         id: true,
         company: { select: { name: true } },
         claimSlot: {
-          select: { status: true, createdAt: true, updatedAt: true, claimedByUserId: true, assignedToUserId: true },
+          select: { status: true, createdAt: true, updatedAt: true, claimedByUserId: true, assignedToUserId: true, clientDataRevealedAt: true },
         },
       },
     });
@@ -520,6 +519,8 @@ export class FulfillmentService {
       requestDeletedAt: request.deletedAt,
       slotCreatedAt: winning.claimSlot.createdAt,
       slotUpdatedAt: winning.claimSlot.updatedAt,
+      clientDataRevealedAt: winning.claimSlot.clientDataRevealedAt,
+      requestStatus: request.status,
       requestDeliveredAt: request.deliveredAt,
       claimedByUserId: winning.claimSlot.claimedByUserId,
       assignedToUserId: winning.claimSlot.assignedToUserId,
@@ -626,30 +627,13 @@ export class FulfillmentService {
 
   // contactul = persoana atribuita → cel care a preluat → proprietarul firmei; primul cu cont
   // activ (nesters, neblocat, neanonimizat) care e inca membru al firmei castigatoare.
+  // PL-2: functia comuna (aceeasi alegere si pe cardul "Cine vede cererea")
   private async resolveClientContact(
     companyId: string,
     assignedToUserId: string | null,
     claimedByUserId: string,
   ): Promise<ClientFulfillmentDto['contact']> {
-    const userSelect = { name: true, email: true, phone: true, deletedAt: true, blockedAt: true, anonymizedAt: true } as const;
-    const candidates = [assignedToUserId, claimedByUserId].filter((id): id is string => !!id);
-    const members = candidates.length
-      ? await this.prisma.companyMember.findMany({
-          where: { companyId, userId: { in: candidates } },
-          select: { userId: true, user: { select: userSelect } },
-        })
-      : [];
-    for (const id of candidates) {
-      const user = members.find((m) => m.userId === id)?.user;
-      if (isActiveUser(user)) return { name: user.name, email: user.email, phone: user.phone || null };
-    }
-    const owners = await this.prisma.companyMember.findMany({
-      where: { companyId, role: 'OWNER' },
-      orderBy: { createdAt: 'asc' },
-      select: { user: { select: userSelect } },
-    });
-    const owner = owners.map((o) => o.user).find(isActiveUser);
-    return owner ? { name: owner.name, email: owner.email, phone: owner.phone || null } : null;
+    return resolveCompanyContactPerson(this.prisma, companyId, assignedToUserId, claimedByUserId);
   }
 
   private async loadStages(requestId: string): Promise<ExecutionStageDto[]> {

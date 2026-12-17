@@ -68,6 +68,7 @@ const ACCOUNT_PREFIXES = [
   '/dashboard',
   '/requests',
   '/company',
+  '/quoting',
   '/marketplace',
   '/admin',
   '/inspiration/boards',

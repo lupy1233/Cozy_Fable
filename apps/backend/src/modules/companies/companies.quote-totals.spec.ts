@@ -49,7 +49,9 @@ describe('CompaniesService.dashboardStats — quotesTotals', () => {
       user: { findMany: jest.fn().mockResolvedValue([]) },
       company: { findUnique: jest.fn().mockResolvedValue(null) },
     };
-    const service = new CompaniesService(prisma, {} as any, {} as any, {} as any);
+    // PL-2: dashboardStats citeste politica de dezvaluire (titlul mascat in gratie)
+    const settings: any = { getString: async () => 'ON_CLAIM', getInt: async (_k: string, f: number) => f };
+    const service = new CompaniesService(prisma, {} as any, {} as any, settings);
     const stats = await service.dashboardStats('u1');
     expect(stats.quotesSent).toBe(2);
     expect(stats.quotesTotals).toEqual({ RON: 8500, EUR: 8500 });

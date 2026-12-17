@@ -22,6 +22,8 @@ export const QUEUE_PROJECT_DEADLINES = 'project-deadlines';
 export const QUEUE_DRAFT_CLEANUP = 'draft-cleanup';
 // g1-2 (etapa 9): anuntul de cereri noi in zona firmei + rezumatul zilnic pe e-mail
 export const QUEUE_NEW_REQUESTS = 'new-requests';
+// OR-8b (docs/20 §OR-8, livrabilul 3): volumul estimat al cererii, calculat dupa publicare si dupa editari, prin piscina
+export const QUEUE_REQUEST_SIZE_ESTIMATE = 'request-size-estimate';
 
 @Global()
 @Module({
@@ -54,6 +56,7 @@ export const QUEUE_NEW_REQUESTS = 'new-requests';
     BullModule.registerQueue({ name: QUEUE_PROJECT_DEADLINES }),
     BullModule.registerQueue({ name: QUEUE_DRAFT_CLEANUP }),
     BullModule.registerQueue({ name: QUEUE_NEW_REQUESTS }),
+    BullModule.registerQueue({ name: QUEUE_REQUEST_SIZE_ESTIMATE }),
   ],
   exports: [BullModule],
 })

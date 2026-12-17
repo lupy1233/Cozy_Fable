@@ -31,6 +31,15 @@ describe('ClaimCostSource', () => {
     );
   }
 
+  it('PL-3: cererea directa (0 credite) nu arata de unde vine costul', () => {
+    const { container } = render(
+      <NextIntlClientProvider locale="ro" messages={ro}>
+        <ClaimCostSource estimateMinRon={33000} creditValueRon={1000} direct />
+      </NextIntlClientProvider>,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('bugetul minim estimat si valoarea unui credit, in lei', () => {
     show(33000, 1000);
     expect(

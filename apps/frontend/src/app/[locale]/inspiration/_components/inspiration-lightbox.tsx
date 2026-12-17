@@ -25,6 +25,7 @@ export function InspirationLightbox({
   savedByPhoto,
   authed,
   onRequireAuth,
+  onFilterCompany,
 }: {
   // lista pin-urilor vizibile (dupa filtrele active) — spatiul de navigare
   photos: InspirationPhotoDto[];
@@ -34,6 +35,8 @@ export function InspirationLightbox({
   savedByPhoto: Map<string, string[]>;
   authed: boolean;
   onRequireAuth: () => void;
+  // PL-3: "Toate ideile firmei" — filtreaza galeria pe firma pin-ului
+  onFilterCompany?: (company: { id: string; name: string }) => void;
 }) {
   const t = useTranslations('Inspiration');
   const tc = useTranslations('Configurator');
@@ -253,6 +256,15 @@ export function InspirationLightbox({
               <p className="text-xs text-muted-foreground">
                 {tc(`rooms.type.${photo.roomType}`)} · {t('byFirm', { name: photo.company.name })}
               </p>
+              {onFilterCompany && (
+                <button
+                  type="button"
+                  onClick={() => onFilterCompany(photo.company)}
+                  className="mt-1 text-xs font-medium text-walnut underline-offset-2 hover:underline"
+                >
+                  {t('allFromCompany')}
+                </button>
+              )}
               {/* linkul proiectului-sursa din portofoliul firmei */}
               {photo.sourceUrl && (
                 <a

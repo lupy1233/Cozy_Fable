@@ -1,7 +1,9 @@
 import type { ClaimClientHiddenReason, ClaimContactRevealPolicy, ClaimContextVisibility } from '@marketplace/shared';
-import type { ClaimSlotStatus, CompanyMemberRole } from '@prisma/client';
+import type { ClaimSlotStatus, CompanyMemberRole, RequestStatus } from '@prisma/client';
 import {
   OCCUPYING_CLAIM_STATUSES,
+  OPEN_CLAIM_STATUSES,
+  REQUEST_SETTLED_STATUSES,
   SETTING_CLAIM_CONTACT_REVEAL_POLICY,
   SETTING_COMPLETED_CLAIM_CONTACT_RETENTION_DAYS,
   VOLUNTARY_WITHDRAWAL_GRACE_MS,
@@ -9,6 +11,66 @@ import {
 import { SETTING_DEFAULTS } from '../../common/settings/setting-defaults';
 
 const DAY_MS = 86_400_000;
+
+// PL-2 (D-OR-34): finalul gratiei de retragere gratuita = 30 min de la preluare, oprit mai
+// devreme de "Vezi datele acum" (client_data_revealed_at). SINGURA formula a gratiei:
+// retragerea, previzualizarea ei, fisa de lucru si toate rutele firmei o folosesc.
+export function freeWithdrawalGraceEndsAt(slot: { createdAt: Date; clientDataRevealedAt: Date | null }): number {
+  const wallClock = slot.createdAt.getTime() + VOLUNTARY_WITHDRAWAL_GRACE_MS;
+  const revealed = slot.clientDataRevealedAt?.getTime();
+  return revealed !== undefined && revealed < wallClock ? revealed : wallClock;
+}
+
+export function isWithinFreeWithdrawalGrace(
+  slot: { createdAt: Date; clientDataRevealedAt: Date | null },
+  now: number,
+): boolean {
+  if (slot.clientDataRevealedAt) return false;
+  return now < freeWithdrawalGraceEndsAt(slot);
+}
+
+export interface ClientDataGraceInput {
+  revealPolicy: ClaimContactRevealPolicy;
+  slotStatus: ClaimSlotStatus;
+  requestStatus: RequestStatus;
+  slotCreatedAt: Date;
+  clientDataRevealedAt: Date | null;
+  now: number;
+}
+
+// PL-2 (D-OR-34): datele clientului sunt ascunse firmei cat timp firma poate renunta gratuit:
+// politica AFTER_GRACE, preluare deschisa pe o cerere nedecontata (o oferta acceptata inchide
+// renuntarea → datele apar), in cele 30 de minute si fara "Vezi datele acum".
+export function isClientDataHiddenInGrace(i: ClientDataGraceInput): boolean {
+  if (i.revealPolicy !== 'AFTER_GRACE') return false;
+  if (!OPEN_CLAIM_STATUSES.includes(i.slotStatus)) return false;
+  if (REQUEST_SETTLED_STATUSES.includes(i.requestStatus)) return false;
+  return isWithinFreeWithdrawalGrace({ createdAt: i.slotCreatedAt, clientDataRevealedAt: i.clientDataRevealedAt }, i.now);
+}
+
+// PL-2: verificarea pentru liste (citeste politica o data). Slotul are nevoie doar de statusuri,
+// ora preluarii si "Vezi datele acum".
+export interface ClientDataGraceSlot {
+  status: ClaimSlotStatus;
+  createdAt: Date;
+  clientDataRevealedAt: Date | null;
+  request: { status: RequestStatus };
+}
+export async function clientDataHiddenChecker(
+  settings: ContactAccessSettingsReader,
+  now: number = Date.now(),
+): Promise<(slot: ClientDataGraceSlot) => boolean> {
+  const [revealPolicy] = await readClaimContactAccessSettings(settings);
+  return (slot) =>
+    isClientDataHiddenInGrace({
+      revealPolicy,
+      slotStatus: slot.status,
+      requestStatus: slot.request.status,
+      slotCreatedAt: slot.createdAt,
+      clientDataRevealedAt: slot.clientDataRevealedAt,
+      now,
+    });
+}
 
 interface ContactAccessSettingsReader {
   getString(key: string, fallback: string): Promise<string>;
@@ -33,6 +95,9 @@ export interface ClaimContextAccessInput {
   requestDeletedAt: Date | null;
   slotCreatedAt: Date;
   slotUpdatedAt: Date;
+  // PL-2: "Vezi datele acum" si statusul cererii (o cerere decontata nu mai ascunde nimic)
+  clientDataRevealedAt: Date | null;
+  requestStatus: RequestStatus;
   requestDeliveredAt: Date | null;
   claimedByUserId: string;
   assignedToUserId: string | null;
@@ -80,10 +145,18 @@ export function resolveClaimContextAccess(i: ClaimContextAccessInput): ClaimCont
     const anchor = (i.requestDeliveredAt ?? i.slotUpdatedAt).getTime();
     if (anchor + i.retentionDays * DAY_MS <= i.now) return hidden('RETENTION_EXPIRED');
   }
-  // AFTER_GRACE: contactele apar dupa gratia de retragere gratuita (aceeasi constanta ca I18)
-  if (i.revealPolicy === 'AFTER_GRACE') {
-    const visibleFrom = i.slotCreatedAt.getTime() + VOLUNTARY_WITHDRAWAL_GRACE_MS;
-    if (i.now < visibleFrom) return hidden('REVEAL_PENDING', new Date(visibleFrom));
+  // AFTER_GRACE: contactele apar dupa gratia de retragere gratuita sau la "Vezi datele acum" (PL-2)
+  if (
+    isClientDataHiddenInGrace({
+      revealPolicy: i.revealPolicy,
+      slotStatus: i.slotStatus,
+      requestStatus: i.requestStatus,
+      slotCreatedAt: i.slotCreatedAt,
+      clientDataRevealedAt: i.clientDataRevealedAt,
+      now: i.now,
+    })
+  ) {
+    return hidden('REVEAL_PENDING', new Date(freeWithdrawalGraceEndsAt({ createdAt: i.slotCreatedAt, clientDataRevealedAt: null })));
   }
   return { visibility: 'FULL', clientVisible: true, clientHiddenReason: null, clientVisibleFrom: null };
 }

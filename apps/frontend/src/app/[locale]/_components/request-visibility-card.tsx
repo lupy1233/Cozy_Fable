@@ -49,7 +49,9 @@ export function RequestVisibilityCard({
           </div>
         ) : (
           <p className="text-ui text-muted-foreground">
-            {visibility.projectVisibleInMarketplace
+            {visibility.directCompanyName
+              ? t('directOnly', { company: visibility.directCompanyName })
+              : visibility.projectVisibleInMarketplace
               ? t('projectVisible')
               : reason
                 ? t(`closedReason.${reason}`)
@@ -97,6 +99,16 @@ export function RequestVisibilityCard({
                   <p className="text-muted-foreground">
                     {t(h.contactsVisibleFrom ? 'holderWillSee' : 'holderSees', { company: h.companyName })}
                   </p>
+                  {/* PL-2 (D-OR-34): persoana de contact a firmei, din clipa in care firma vede datele tale */}
+                  {h.companyContact && (
+                    <p className="break-words text-muted-foreground [overflow-wrap:anywhere]">
+                      {t('companyContact', {
+                        name: h.companyContact.name,
+                        email: h.companyContact.email,
+                      })}
+                      {h.companyContact.phone ? ` · ${h.companyContact.phone}` : ''}
+                    </p>
+                  )}
                 </li>
               );
             })}

@@ -1,5 +1,6 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { resolvePlanFeatures } from '@marketplace/shared';
 import type { CompanyContext, RequestWithCompany } from '../../common/company-context/company-context';
 import type { CompanyEntitlements, EntitlementsService } from './entitlements.service';
 import { PLAN_FEATURE_KEY, PlanFeatureGuard } from './plan-feature.guard';
@@ -16,7 +17,7 @@ const entitlements = (enabled: boolean): CompanyEntitlements => ({
   isTrial: false,
   expiresAt: new Date('2026-10-01T00:00:00Z'),
   gatingDelayMinutes: 30,
-  features: { MARKETPLACE_ACCESS: { enabled, limit: null } },
+  features: { ...resolvePlanFeatures([]), MARKETPLACE_ACCESS: { enabled, limit: null } },
 });
 
 function setup(feature: string | undefined, ctx: CompanyContext | undefined, loaded: CompanyEntitlements) {

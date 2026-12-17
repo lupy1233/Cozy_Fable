@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { InspirationPhotoDto } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog,
   DialogContent,
@@ -45,8 +47,14 @@ export function PhotoCard({
   onUpload,
   onEdit,
   uploading,
+  onReview,
+  reviewing = false,
 }: {
   photo: InspirationPhotoDto;
+  // PL-3: aprobarea / respingerea unei poze trimise de firma
+  // seenSubmittedAt: versiunea fixata la deschiderea dialogului de respingere (altfel cea de pe card)
+  onReview?: (decision: 'approve' | 'reject', reason?: string, seenSubmittedAt?: string | null) => void;
+  reviewing?: boolean;
   onToggle: (patch: { published?: boolean; featured?: boolean }) => void;
   onDelete: () => void;
   onUpload: (file: File) => void;
@@ -69,6 +77,13 @@ export function PhotoCard({
     else onDelete();
     closeDialog();
   };
+
+  // PL-3: poza trimisa de firma — firma, poza si publicarea trec doar prin verificare
+  const fromCompany = photo.source === 'COMPANY';
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  // versiunea vazuta cand s-a deschis dialogul: o reincarcare a listei in spatele dialogului nu o schimba
+  const [rejectVersion, setRejectVersion] = useState<string | null>(null);
 
   const usageParts = [
     requests > 0 ? t('usageRequests', { count: requests }) : null,
@@ -114,23 +129,54 @@ export function PhotoCard({
           {!photo.imageUrl && (
             <span className="text-amber">{photo.published ? t('statePublishedNoImage') : t('stateUnpublishedNoImage')}</span>
           )}
+          {fromCompany && (
+            <span className="flex flex-wrap items-center gap-1.5" data-testid="photo-review">
+              <Badge tone={photo.reviewStatus === 'APPROVED' ? 'sage' : photo.reviewStatus === 'REJECTED' ? 'crimson' : 'amber'}>
+                {t(`review.status.${photo.reviewStatus ?? 'PENDING'}`)}
+              </Badge>
+              <span className="text-muted-foreground">{t('review.fromCompany')}</span>
+            </span>
+          )}
+          {fromCompany && photo.companyHasPortfolioFeature === false && (
+            <span className="text-amber">{t('review.planMissing')}</span>
+          )}
+          {fromCompany && photo.reviewStatus === 'REJECTED' && photo.rejectionReason && (
+            <span className="text-crimson">{t('review.reason', { reason: photo.rejectionReason })}</span>
+          )}
           {photo.usage && (photo.imageUrl || inUse) && (
             <span className="text-muted-foreground">{inUse ? usageParts.join(' · ') : t('unused')}</span>
           )}
         </div>
-        <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 border-t border-background pt-2">
-          <label className={CHECK}>
-            <input
-              type="checkbox"
-              className="size-[18px] accent-walnut"
-              checked={photo.published}
-              onChange={(e) => {
-                if (!e.target.checked && inUse) ask('unpublish');
-                else onToggle({ published: e.target.checked });
-              }}
-            />
-            {t('published')}
-          </label>
+        {fromCompany && onReview && (
+          <div className="mt-auto flex flex-wrap gap-2 border-t border-background pt-2">
+            {photo.reviewStatus !== 'APPROVED' && (
+              <Button type="button" size="sm" disabled={reviewing || !photo.imageUrl} onClick={() => onReview('approve')}>
+                {t('review.approve')}
+              </Button>
+            )}
+            {photo.reviewStatus !== 'REJECTED' && (
+              <Button type="button" size="sm" variant="outline" disabled={reviewing} onClick={() => { setRejectVersion(photo.submittedAt ?? null); setRejectOpen(true); }}>
+                {t('review.reject')}
+              </Button>
+            )}
+          </div>
+        )}
+        <div className={cn('flex flex-wrap gap-x-4 gap-y-1 border-t border-background pt-2', !fromCompany && 'mt-auto')}>
+          {/* PL-3: poza firmei se publica doar prin aprobare; "pe prima pagina" ramane la admin */}
+          {!fromCompany && (
+            <label className={CHECK}>
+              <input
+                type="checkbox"
+                className="size-[18px] accent-walnut"
+                checked={photo.published}
+                onChange={(e) => {
+                  if (!e.target.checked && inUse) ask('unpublish');
+                  else onToggle({ published: e.target.checked });
+                }}
+              />
+              {t('published')}
+            </label>
+          )}
           <label className={CHECK}>
             <input
               type="checkbox"
@@ -146,7 +192,7 @@ export function PhotoCard({
             <button type="button" onClick={onEdit} className={cn(TEXT_ACTION, 'text-walnut')}>
               {t('editTags')}
             </button>
-            {photo.imageUrl && (
+            {photo.imageUrl && !fromCompany && (
               <label className={cn(TEXT_ACTION, 'text-walnut focus-within:ring-2 focus-within:ring-walnut')}>
                 {uploading ? t('uploading') : t('replaceImage')}
                 <FileInput onFile={onUpload} disabled={uploading} />
@@ -159,6 +205,34 @@ export function PhotoCard({
           </button>
         </div>
       </div>
+      {fromCompany && (
+        <Dialog open={rejectOpen} onOpenChange={(open) => !open && setRejectOpen(false)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t('review.rejectTitle')}</DialogTitle>
+              <DialogDescription>{t('review.rejectHint')}</DialogDescription>
+            </DialogHeader>
+            <Textarea rows={3} maxLength={300} value={reason} aria-label={t('review.rejectReasonLabel')} onChange={(e) => setReason(e.target.value)} />
+            <DialogFooter className="flex-col gap-2 sm:flex-row">
+              <Button type="button" variant="outline" onClick={() => setRejectOpen(false)}>
+                {t('cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={reviewing || reason.trim().length < 3}
+                onClick={() => {
+                  onReview?.('reject', reason.trim(), rejectVersion);
+                  setRejectOpen(false);
+                  setReason('');
+                }}
+              >
+                {t('review.rejectConfirm')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       <Dialog
         open={dialog.open}
         onOpenChange={(open) => {

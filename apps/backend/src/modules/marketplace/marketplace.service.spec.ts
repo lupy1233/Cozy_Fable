@@ -376,3 +376,13 @@ describe('MarketplaceService buget (b11)', () => {
     expect(budgetEstimator.estimateMinRon).not.toHaveBeenCalled();
   });
 });
+
+describe('MarketplaceService — cererea directa catre o firma fara locatii (revizia PL-3)', () => {
+  it('distanta NULL → fara km si banda cea mai larga (nu „1 km / sub 5 km”)', async () => {
+    const { service, prisma } = makeService();
+    prisma.$queryRaw.mockResolvedValue([{ ...ROW, distance_km: null, is_direct: true }]);
+    const [a] = await service.list('c1', 0);
+    expect(a.distanceKm).toBeNull();
+    expect(a.distanceBand).toBe('OVER_30');
+  });
+});
