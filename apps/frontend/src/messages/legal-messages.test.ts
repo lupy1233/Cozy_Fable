@@ -136,6 +136,8 @@ describe('texte juridice', () => {
     expect(typeof wd.contactsOnClaim).toBe('string');
     expect(typeof wd.contactsAfterGrace).toBe('string');
     expect(typeof wd.contactsRetention).toBe('string');
+    // D-OR-34: „Vezi datele acum” (aratate doar cu AFTER_GRACE)
+    for (const key of ['freeException', 'lateException', 'revealNow', 'contactPerson']) expect(typeof wd[key]).toBe('string');
     expect(Object.keys(rules.sections)).toHaveLength(FIRM_RULES_SECTIONS.length);
   });
 
@@ -150,6 +152,8 @@ describe('texte juridice', () => {
       'min', 'max',
       // i3 (etapa 12): termenele fara repetitii si consecintele fara „0 puncte” (calculate in componenta)
       'terms', 'slaMiss', 'withdrawalLate',
+      // D-OR-34: exceptia „Vezi datele acum” (gol cu ON_CLAIM)
+      'freeException', 'lateException',
       // unitatile de plural primesc doar {n}
       'n',
     ]);

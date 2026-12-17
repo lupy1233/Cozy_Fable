@@ -8584,7 +8584,7 @@
         },
         "service": {
           "h": "3. Ce oferă Platforma",
-          "b": "Platforma îți dă acces la cererile de mobilier publicate de Clienți în zona ta de lucru și la instrumentele cu care le preiei, discuți cu Clientul și trimiți oferte. Înainte de preluare vezi proiectul, orașul, județul și distanța aproximativă, fără datele de identificare și de contact ale Clientului. După preluare primești numele, adresa completă și datele de contact alese de Client.\n\nOperatorul este intermediar: nu este parte a contractului dintre Firmă și Client, nu acționează în numele Firmei, nu încasează prețul mobilierului și nu percepe comision din el.\n\nNu garantăm:\n\n• un număr minim de cereri în zona ta și nici că vei putea prelua o anumită cerere;\n• că datele din cerere (dimensiuni, buget, termen) sunt exacte. Estimările de buget sunt orientative;\n• că un Client va răspunde, va accepta oferta ta, va încheia contractul sau va plăti.\n\nNu îți restrângem dreptul de a oferi aceleași produse și servicii, în alte condiții, prin alte canale."
+          "b": "Platforma îți dă acces la cererile de mobilier publicate de Clienți în zona ta de lucru și la instrumentele cu care le preiei, discuți cu Clientul și trimiți oferte. Înainte de preluare vezi proiectul, orașul, județul și distanța aproximativă, fără datele de identificare și de contact ale Clientului. După preluare primești numele, adresa completă și datele de contact alese de Client, în momentul prevăzut în Regulile pentru firme.\n\nOperatorul este intermediar: nu este parte a contractului dintre Firmă și Client, nu acționează în numele Firmei, nu încasează prețul mobilierului și nu percepe comision din el.\n\nNu garantăm:\n\n• un număr minim de cereri în zona ta și nici că vei putea prelua o anumită cerere;\n• că datele din cerere (dimensiuni, buget, termen) sunt exacte. Estimările de buget sunt orientative;\n• că un Client va răspunde, va accepta oferta ta, va încheia contractul sau va plăti.\n\nNu îți restrângem dreptul de a oferi aceleași produse și servicii, în alte condiții, prin alte canale."
         },
         "fees": {
           "h": "4. Abonamente, credite și plată",
@@ -8592,7 +8592,7 @@
         },
         "claims": {
           "h": "5. Preluarea cererilor, oferte și termene",
-          "b": "Regulile de mai jos sunt detaliate, cu valorile în vigoare, în Regulile pentru firme:\n\n• costul în credite al unei preluări este afișat înainte de preluare și rămâne cel din momentul preluării;\n• o cerere poate fi preluată de un număr limitat de firme;\n• după preluare ai un termen de răspuns pentru a trimite oferta. Dacă îl depășești, preluarea expiră, creditele rezervate se consumă și Firma poate primi puncte de penalizare;\n• te poți retrage dintr-o preluare în condițiile și cu urmările prevăzute acolo;\n• creditele rezervate se consumă sau se restituie după felul în care se încheie preluarea (ofertă acceptată, ofertă refuzată, altă firmă aleasă, cerere ștearsă de Client).\n\nOferta trebuie să fie completă și corectă: prețul și moneda, modul în care este tratat TVA-ul, termenul de livrare, garanția, dacă transportul și montajul sunt incluse și, unde este cazul, costul proiectării. Oferta te obligă față de Client pe toată perioada ei de valabilitate.\n\nRefuzul ofertei de către Client este definitiv. Dacă un Client îți acceptă oferta, el primește datele de contact ale Firmei și ale persoanei care răspunde de proiect."
+          "b": "Regulile de mai jos sunt detaliate, cu valorile în vigoare, în Regulile pentru firme:\n\n• costul în credite al unei preluări este afișat înainte de preluare și rămâne cel din momentul preluării;\n• o cerere poate fi preluată de un număr limitat de firme;\n• după preluare ai un termen de răspuns pentru a trimite oferta. Dacă îl depășești, preluarea expiră, creditele rezervate se consumă și Firma poate primi puncte de penalizare;\n• te poți retrage dintr-o preluare în condițiile și cu urmările prevăzute acolo;\n• creditele rezervate se consumă sau se restituie după felul în care se încheie preluarea (ofertă acceptată, ofertă refuzată, altă firmă aleasă, cerere ștearsă de Client).\n\nOferta trebuie să fie completă și corectă: prețul și moneda, modul în care este tratat TVA-ul, termenul de livrare, garanția, dacă transportul și montajul sunt incluse și, unde este cazul, costul proiectării. Oferta te obligă față de Client pe toată perioada ei de valabilitate.\n\nRefuzul ofertei de către Client este definitiv. Clientul vede persoana de contact a Firmei din momentul prevăzut în Regulile pentru firme. Dacă îți acceptă oferta, el primește datele de contact ale Firmei și ale persoanei care răspunde de proiect."
         },
         "clients": {
           "h": "6. Obligațiile Firmei față de Clienți",
@@ -8901,9 +8901,13 @@
         },
         "withdrawals": {
           "h": "6. Retragerea din preluare",
-          "b": "Proprietarul și managerii firmei pot retrage oricând o preluare deschisă; ceilalți membri își pot retrage doar propria preluare, în primele {graceMinutes}. După ce clientul acceptă o ofertă, preluarea nu mai poate fi retrasă.\n\n• Retragere voluntară în primele {graceMinutes}: creditele se restituie integral, fără penalizare.\n• Retragere voluntară după {graceMinutes}: {withdrawalLate}.\n• I-ai scris clientului în aplicație (mesaj sau întrebare de clarificare) și nu ți-a răspuns de {unresponsiveHours}: retragerea se aprobă automat și creditele se restituie.\n• Cererea a fost modificată după preluare și nu ai trimis încă o ofertă după modificare: retragerea se aprobă automat și creditele se restituie.\n• Date de contact invalide, anulare cerută de client sau alt motiv: retragerea este analizată de administrator, iar până la decizie locul rămâne ocupat. Dacă este aprobată, creditele se restituie; dacă este respinsă, preluarea continuă.",
+          "b": "Proprietarul și managerii firmei pot retrage oricând o preluare deschisă; ceilalți membri își pot retrage doar propria preluare, în primele {graceMinutes}. După ce clientul acceptă o ofertă, preluarea nu mai poate fi retrasă.\n\n• Retragere voluntară în primele {graceMinutes}{freeException}: creditele se restituie integral, fără penalizare.\n• Retragere voluntară după {graceMinutes}{lateException}: {withdrawalLate}.\n• I-ai scris clientului în aplicație (mesaj sau întrebare de clarificare) și nu ți-a răspuns de {unresponsiveHours}: retragerea se aprobă automat și creditele se restituie.\n• Cererea a fost modificată după preluare și nu ai trimis încă o ofertă după modificare: retragerea se aprobă automat și creditele se restituie.\n• Date de contact invalide, anulare cerută de client sau alt motiv: retragerea este analizată de administrator, iar până la decizie locul rămâne ocupat. Dacă este aprobată, creditele se restituie; dacă este respinsă, preluarea continuă.",
           "contactsOnClaim": "Datele de contact ale clientului și adresa completă sunt vizibile firmei imediat după preluare, cât timp preluarea este activă. Angajații cu rol limitat le văd doar pe preluările lor.",
-          "contactsAfterGrace": "Datele de contact ale clientului și adresa completă devin vizibile după primele {graceMinutes} de la preluare, cât timp preluarea este activă. Angajații cu rol limitat le văd doar pe preluările lor.",
+          "contactsAfterGrace": "Numele clientului, datele lui de contact și adresa completă devin vizibile după primele {graceMinutes} de la preluare, cât timp preluarea este activă. Angajații cu rol limitat le văd doar pe preluările lor.",
+          "freeException": ", dacă nu ai ales „Vezi datele acum”",
+          "lateException": " sau, mai devreme, după ce ai ales „Vezi datele acum”",
+          "revealNow": "Firma poate alege să vadă datele clientului mai devreme, cu butonul „Vezi datele acum” din fișa preluării. Platforma cere o confirmare separată, pentru fiecare preluare. Din momentul confirmării, retragerea gratuită nu mai este posibilă pentru acea preluare, chiar dacă nu au trecut {graceMinutes}. Celelalte situații de mai sus în care creditele se restituie rămân valabile.",
+          "contactPerson": "Din momentul în care firma vede datele clientului, clientul vede persoana de contact a firmei: numele, emailul și, dacă este completat, telefonul.",
           "contactsRetention": "La {days} după livrare, datele de contact ale proiectelor finalizate rămân vizibile doar proprietarului și managerilor firmei.",
           "latePoints": "creditele se consumă, locul se eliberează pentru alte firme și firma primește {points, plural, one {# punct de penalizare} few {# puncte de penalizare} other {# de puncte de penalizare}}",
           "lateNoPoints": "creditele se consumă și locul se eliberează pentru alte firme"
@@ -8913,7 +8917,7 @@
           "b": "Firma primește puncte de penalizare doar pentru:",
           "items": {
             "SLA_MISS": "ofertă netrimisă în termenul de răspuns: {points}",
-            "VOLUNTARY_WITHDRAWAL": "retragere voluntară după perioada de grație: {points}"
+            "VOLUNTARY_WITHDRAWAL": "retragere voluntară după ce retragerea gratuită nu mai este posibilă: {points}"
           },
           "after": "Fiecare penalizare expiră separat, la {windowDays} după aplicare. Punctele active și data de expirare a fiecăreia sunt afișate în portofel."
         },
@@ -8928,6 +8932,7 @@
       },
       "summary": {
         "title": "Pe scurt: valorile în vigoare acum",
+        "voluntaryWithdrawalReveal": "Retragere voluntară după primele {graceMinutes} sau după „Vezi datele acum”",
         "rows": {
           "freeWithdrawal": "Retragere voluntară fără penalizare, cu creditele restituite",
           "slaMiss": "Termen de răspuns depășit cu peste {graceHours}",
@@ -8937,6 +8942,7 @@
         },
         "values": {
           "freeWithdrawal": "în primele {graceMinutes}",
+          "freeWithdrawalReveal": "în primele {graceMinutes}, dacă nu ai ales „Vezi datele acum”",
           "pointsAndCredits": "{points} de penalizare · creditele se consumă",
           "creditsConsumed": "creditele se consumă",
           "suspension": "la {threshold} active · {months}",

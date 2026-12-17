@@ -8584,7 +8584,7 @@
         },
         "service": {
           "h": "3. What the Platform offers",
-          "b": "The Platform gives you access to the furniture requests published by Clients in your working area and to the tools with which you claim them, talk to the Client and send offers. Before you claim, you see the project, the city, the county and the approximate distance, without the Client’s identification and contact details. After you claim, you receive the name, the full address and the contact details chosen by the Client.\n\nThe Operator is an intermediary: it is not a party to the contract between the Company and the Client, it does not act on behalf of the Company, it does not collect the price of the furniture and it does not charge a commission on it.\n\nWe do not guarantee:\n\n• a minimum number of requests in your area, or that you will be able to claim a particular request;\n• that the details in the request (dimensions, budget, deadline) are accurate. Budget estimates are indicative;\n• that a Client will reply, accept your offer, conclude the contract or pay.\n\nWe do not restrict your right to offer the same products and services, on other conditions, through other channels."
+          "b": "The Platform gives you access to the furniture requests published by Clients in your working area and to the tools with which you claim them, talk to the Client and send offers. Before you claim, you see the project, the city, the county and the approximate distance, without the Client’s identification and contact details. After you claim, you receive the name, the full address and the contact details chosen by the Client, at the moment set out in the Rules for firms.\n\nThe Operator is an intermediary: it is not a party to the contract between the Company and the Client, it does not act on behalf of the Company, it does not collect the price of the furniture and it does not charge a commission on it.\n\nWe do not guarantee:\n\n• a minimum number of requests in your area, or that you will be able to claim a particular request;\n• that the details in the request (dimensions, budget, deadline) are accurate. Budget estimates are indicative;\n• that a Client will reply, accept your offer, conclude the contract or pay.\n\nWe do not restrict your right to offer the same products and services, on other conditions, through other channels."
         },
         "fees": {
           "h": "4. Subscriptions, credits and payment",
@@ -8592,7 +8592,7 @@
         },
         "claims": {
           "h": "5. Claiming requests, offers and deadlines",
-          "b": "The rules below are set out in detail, with the values in force, in the Rules for firms:\n\n• the cost in credits of a claim is shown before you claim and stays the one from the moment of the claim;\n• a request can be claimed by a limited number of companies;\n• after you claim, you have a response deadline for sending the offer. If you miss it, the claim expires, the reserved credits are consumed and the Company may receive penalty points;\n• you can withdraw from a claim on the conditions and with the consequences set out there;\n• the reserved credits are consumed or refunded depending on how the claim ends (offer accepted, offer refused, another company chosen, request deleted by the Client).\n\nThe offer must be complete and accurate: the price and the currency, how VAT is treated, the delivery deadline, the warranty, whether transport and installation are included and, where applicable, the design cost. The offer binds you towards the Client for its entire validity period.\n\nThe Client’s refusal of the offer is final. If a Client accepts your offer, they receive the contact details of the Company and of the person responsible for the project."
+          "b": "The rules below are set out in detail, with the values in force, in the Rules for firms:\n\n• the cost in credits of a claim is shown before you claim and stays the one from the moment of the claim;\n• a request can be claimed by a limited number of companies;\n• after you claim, you have a response deadline for sending the offer. If you miss it, the claim expires, the reserved credits are consumed and the Company may receive penalty points;\n• you can withdraw from a claim on the conditions and with the consequences set out there;\n• the reserved credits are consumed or refunded depending on how the claim ends (offer accepted, offer refused, another company chosen, request deleted by the Client).\n\nThe offer must be complete and accurate: the price and the currency, how VAT is treated, the delivery deadline, the warranty, whether transport and installation are included and, where applicable, the design cost. The offer binds you towards the Client for its entire validity period.\n\nThe Client’s refusal of the offer is final. The Client sees the Company’s contact person from the moment set out in the Rules for firms. If they accept your offer, they receive the contact details of the Company and of the person responsible for the project."
         },
         "clients": {
           "h": "6. The Company’s obligations towards Clients",
@@ -8901,9 +8901,13 @@
         },
         "withdrawals": {
           "h": "6. Withdrawing from a claim",
-          "b": "The firm owner and managers can withdraw an open claim at any time; other members can withdraw only their own claim, within the first {graceMinutes}. Once the client accepts an offer, the claim can no longer be withdrawn.\n\n• Voluntary withdrawal within the first {graceMinutes}: the credits are fully refunded, with no penalty.\n• Voluntary withdrawal after {graceMinutes}: {withdrawalLate}.\n• You messaged the client in the app (a message or a clarification question) and they have not replied for {unresponsiveHours}: the withdrawal is approved automatically and your credits are refunded.\n• The request was changed after you claimed it and you have not sent an offer since the change: the withdrawal is approved automatically and your credits are refunded.\n• Invalid contact details, cancellation requested by the client or another reason: the withdrawal is reviewed by the administrator, and until the decision the slot stays occupied. If approved, the credits are refunded; if rejected, the claim continues.",
+          "b": "The firm owner and managers can withdraw an open claim at any time; other members can withdraw only their own claim, within the first {graceMinutes}. Once the client accepts an offer, the claim can no longer be withdrawn.\n\n• Voluntary withdrawal within the first {graceMinutes}{freeException}: the credits are fully refunded, with no penalty.\n• Voluntary withdrawal after {graceMinutes}{lateException}: {withdrawalLate}.\n• You messaged the client in the app (a message or a clarification question) and they have not replied for {unresponsiveHours}: the withdrawal is approved automatically and your credits are refunded.\n• The request was changed after you claimed it and you have not sent an offer since the change: the withdrawal is approved automatically and your credits are refunded.\n• Invalid contact details, cancellation requested by the client or another reason: the withdrawal is reviewed by the administrator, and until the decision the slot stays occupied. If approved, the credits are refunded; if rejected, the claim continues.",
           "contactsOnClaim": "The client's contact details and full address are visible to your firm right after the claim, for as long as the claim is active. Employees with a limited role see them only on their own claims.",
-          "contactsAfterGrace": "The client's contact details and full address become visible {graceMinutes} after the claim, for as long as the claim is active. Employees with a limited role see them only on their own claims.",
+          "contactsAfterGrace": "The client's name, contact details and full address become visible {graceMinutes} after the claim, for as long as the claim is active. Employees with a limited role see them only on their own claims.",
+          "freeException": ", if you have not chosen “See details now”",
+          "lateException": " or, earlier, once you have chosen “See details now”",
+          "revealNow": "The firm may choose to see the client's details earlier, with the “See details now” button on the claim page. The Platform asks for a separate confirmation for each claim. From the moment of confirmation, the free withdrawal is no longer possible for that claim, even if {graceMinutes} have not passed. The other situations above in which the credits are refunded still apply.",
+          "contactPerson": "From the moment the firm sees the client's details, the client sees the firm's contact person: the name, the email and, if provided, the phone number.",
           "contactsRetention": "{days} after delivery, the contact details of completed projects stay visible only to the firm's owner and managers.",
           "latePoints": "the credits are consumed, the slot is freed for other firms and the firm receives {points, plural, one {# penalty point} other {# penalty points}}",
           "lateNoPoints": "the credits are consumed and the slot is freed for other firms"
@@ -8913,7 +8917,7 @@
           "b": "The firm receives penalty points only for:",
           "items": {
             "SLA_MISS": "offer not sent within the response deadline: {points}",
-            "VOLUNTARY_WITHDRAWAL": "voluntary withdrawal after the grace period: {points}"
+            "VOLUNTARY_WITHDRAWAL": "voluntary withdrawal once the free withdrawal is no longer possible: {points}"
           },
           "after": "Each penalty expires separately, {windowDays} after it is applied. Active points and the expiry date of each are shown in the wallet."
         },
@@ -8928,6 +8932,7 @@
       },
       "summary": {
         "title": "In short: the values in force now",
+        "voluntaryWithdrawalReveal": "Voluntary withdrawal after the first {graceMinutes} or after “See details now”",
         "rows": {
           "freeWithdrawal": "Voluntary withdrawal with no penalty and credits refunded",
           "slaMiss": "Response deadline missed by more than {graceHours}",
@@ -8937,6 +8942,7 @@
         },
         "values": {
           "freeWithdrawal": "within the first {graceMinutes}",
+          "freeWithdrawalReveal": "within the first {graceMinutes}, if you have not chosen “See details now”",
           "pointsAndCredits": "{points} of penalty · credits are consumed",
           "creditsConsumed": "credits are consumed",
           "suspension": "at {threshold} active · {months}",

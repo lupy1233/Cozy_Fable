@@ -144,7 +144,7 @@ Azi `app-blue`, `app-green` si aliasul vechi `gateway-production-92ac` au domeni
 
 **Schimbarea unei valori care priveste firmele** (cost de preluare, termene, praguri de penalizare — Admin → Setari; `docs/07` D-E14-2): Termenii pentru firme promit un anunt cu cel putin 15 zile inainte. Ordinea: PO trimite e-mailul catre firme → asteapta 15 zile → schimba valoarea in Admin. Aplicatia nu trimite singura acest anunt.
 
-**Re-acceptarea termenilor**: versiunea e `2026-12-04` (`packages/shared/src/legal.ts`). Conturile noi o accepta la inscriere. Conturile existente sunt intrebate doar daca `legal_reaccept_existing_users` e `true` in `system_settings` (implicit `false`).
+**Re-acceptarea termenilor**: versiunea Termenilor e `2026-12-17`, a Politicii de confidentialitate `2026-12-04` (`packages/shared/src/legal.ts`). Conturile noi o accepta la inscriere. Conturile existente sunt intrebate doar daca `legal_reaccept_existing_users` e `true` in `system_settings` (implicit `false`).
 
 ## Lant de aprovizionare (E-admin-platform-56)
 

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## Regulile si Termenii pentru firme: „Vezi datele acum” (D-OR-34) — 2026-12-17
+- **Pe scurt, pentru un om netehnic**: inainte de lansare s-a vazut ca productia ascunde deja datele clientului in primele 30 de minute. Versiunea noua adauga butonul „Vezi datele acum”, care inchide retragerea gratuita. PO a hotarat ca butonul ramane; regulile publicate il descriu acum.
+- **Texte (RO + EN)**: Regulile pentru firme, sectiunea 6 (exceptia de la retragerea gratuita, confirmarea, persoana de contact aratata clientului), „Pe scurt” si penalizarile; Termenii pentru firme, sectiunile despre serviciu si preluari (trimitere la Reguli). Exceptia apare doar cu `claim_contact_reveal_policy` = `AFTER_GRACE`; cu `ON_CLAIM` butonul nu exista si textul nu il pomeneste. Termenii pentru clienti si Politica de confidentialitate: neschimbate.
+- **Versiunea**: `LEGAL_TERMS_VERSION` = `2026-12-17`. Fara migratii, fara schimbari de comportament.
+- **Ramas la PO**: verificarea cu avocatul si anuntul pe e-mail catre firmele deja inscrise (D-E14-2, 15 zile).
+- **Module / fisiere**: `firm-rules-article.tsx`, `ro.json` / `en.json`, `packages/shared/src/legal.ts`, testele lor, docs/07, docs/08, docs/21.
+
 ## Ofertare Rapida v3 — Sprint 18b (reparatie D-OR-37): fara date despre clientii din afara platformei, „clean import” — 2026-12-14
 - **Obiectiv**: docs/20 §18b, `docs/21` §6. Decizia PO D-OR-37: pe platforma nu apar niciodata date despre clientii din afara platformei; ce exista se sterge, mutarea atelierului se face cu un „clean import”. Facut pe `ofertare-v3`, inainte de unire si de productie (intra in PR-ul #41).
 - **Pe scurt, pentru un om netehnic**:

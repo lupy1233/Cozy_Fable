@@ -97,8 +97,12 @@ export function FirmRulesArticle({ children }: { children?: ReactNode }) {
     s === m && m === l ? 'all' : s === m ? 'smallMedium' : m === l ? 'mediumLarge' : s === l ? 'smallLarge' : 'distinct';
   const slaPoints = data.penalties.points.SLA_MISS;
   const withdrawalPoints = data.penalties.points.VOLUNTARY_WITHDRAWAL;
+  // D-OR-34: cu AFTER_GRACE exista „Vezi datele acum”, care inchide retragerea gratuita
+  const revealNow = data.claims.contactRevealPolicy === 'AFTER_GRACE';
   const bodyArgs = {
     ...args,
+    freeException: revealNow ? t('sections.withdrawals.freeException') : '',
+    lateException: revealNow ? t('sections.withdrawals.lateException') : '',
     terms: t(`sections.sla.terms.${termsKey}`, args),
     slaMiss: slaPoints > 0 ? t('sections.sla.missPoints', { points: slaPoints }) : t('sections.sla.missNoPoints'),
     withdrawalLate:
@@ -114,7 +118,7 @@ export function FirmRulesArticle({ children }: { children?: ReactNode }) {
       ? t('summary.values.pointsAndCredits', { points })
       : t('summary.values.creditsConsumed');
   const summaryValues: Record<(typeof FIRM_RULES_SUMMARY)[number], string> = {
-    freeWithdrawal: t('summary.values.freeWithdrawal', args),
+    freeWithdrawal: t(revealNow ? 'summary.values.freeWithdrawalReveal' : 'summary.values.freeWithdrawal', args),
     slaMiss: penaltyValue('SLA_MISS', args.slaMissPoints),
     voluntaryWithdrawal: penaltyValue('VOLUNTARY_WITHDRAWAL', args.withdrawalPoints),
     suspension: t('summary.values.suspension', args),
@@ -157,7 +161,11 @@ export function FirmRulesArticle({ children }: { children?: ReactNode }) {
         <dl>
           {FIRM_RULES_SUMMARY.map((key) => (
             <div key={key} className="grid gap-1 border-b border-border px-5 py-3 text-sm sm:grid-cols-2 sm:gap-6">
-              <dt className="text-muted-foreground">{t(`summary.rows.${key}`, args)}</dt>
+              <dt className="text-muted-foreground">
+                {key === 'voluntaryWithdrawal' && revealNow
+                  ? t('summary.voluntaryWithdrawalReveal', args)
+                  : t(`summary.rows.${key}`, args)}
+              </dt>
               <dd className="font-mono text-ui font-medium">{summaryValues[key]}</dd>
             </div>
           ))}
@@ -202,12 +210,18 @@ export function FirmRulesArticle({ children }: { children?: ReactNode }) {
                 <>
                   <p className={BODY_CLS}>
                     {t(
-                      data.claims.contactRevealPolicy === 'AFTER_GRACE'
+                      revealNow
                         ? 'sections.withdrawals.contactsAfterGrace'
                         : 'sections.withdrawals.contactsOnClaim',
                       args,
                     )}
                   </p>
+                  {revealNow && (
+                    <>
+                      <p className={BODY_CLS}>{t('sections.withdrawals.revealNow', args)}</p>
+                      <p className={BODY_CLS}>{t('sections.withdrawals.contactPerson')}</p>
+                    </>
+                  )}
                   {data.claims.completedContactRetentionDays > 0 && (
                     <p className={BODY_CLS}>
                       {t('sections.withdrawals.contactsRetention', {
