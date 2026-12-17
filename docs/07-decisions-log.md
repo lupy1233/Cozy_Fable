@@ -4128,6 +4128,8 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact: **Sprintul PL-2 (si actualizarea regulii e1-1 / D-E5-6 din `docs/03`); termenii pentru firme (PO + avocat).
 
+**Completare (PO, 2026-12-17), cu cuvintele PO:** „vreau sa ramana cum am stabilit cu butonul de vreau sa vad acum si renunt la anularea gratis, este ceva ce eu am decis, modificam termenii incat sa fie la zi cu aceasta modificare”. Productia avea deja `AFTER_GRACE`. Regulile pentru firme (sectiunea 6, „Pe scurt”, penalizarile) si Termenii pentru firme (sectiunile despre serviciu si preluari) descriu acum butonul; `LEGAL_TERMS_VERSION` = `2026-12-17`. Textul nu a fost verificat de un avocat. Preavizul de 15 zile (D-E14-2) pentru firmele deja inscrise tine de PO.
+
 ### D-OR-35. Procesul de lucru pentru sprinturile ramase (2026-12-12; HOTARATA de PO pe 2026-12-12)
 
 **Decizie (PO, 2026-12-12), cu cuvintele PO:**

@@ -72,7 +72,7 @@ describe('FirmRulesArticle', () => {
   it('regula cu 0 puncte nu apare in lista de penalizari', () => {
     renderArticle();
     expect(screen.getByText(/ofertă netrimisă în termenul de răspuns: 3 puncte/)).toBeInTheDocument();
-    expect(screen.queryByText(/retragere voluntară după perioada de grație/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/retragere voluntară după ce retragerea gratuită/)).not.toBeInTheDocument();
   });
 
   it('E-admin-platform-10: flag oprit → prima oferta inchide preluarea', () => {
@@ -98,6 +98,8 @@ describe('FirmRulesArticle', () => {
     expect(screen.queryByText(/devin vizibile după primele/)).not.toBeInTheDocument();
     expect(screen.queryByText(/după livrare, datele de contact/)).not.toBeInTheDocument();
     expect(screen.getByText(/I-ai scris clientului în aplicație/)).toBeInTheDocument();
+    // butonul nu exista cu ON_CLAIM → regulile nu il pomenesc
+    expect(screen.queryByText(/Vezi datele acum/)).not.toBeInTheDocument();
   });
 
   it('E-company-3: AFTER_GRACE + retentie 90 → contactele dupa gratie si pragul dupa livrare', () => {
@@ -113,6 +115,19 @@ describe('FirmRulesArticle', () => {
     expect(screen.getByText(/devin vizibile după primele 30 de minute de la preluare/)).toBeInTheDocument();
     expect(screen.queryByText(/sunt vizibile firmei imediat după preluare/)).not.toBeInTheDocument();
     expect(screen.getByText(/La 90 de zile după livrare/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['ro', [/în primele 30 de minute, dacă nu ai ales „Vezi datele acum”: creditele se restituie integral/, /retragerea gratuită nu mai este posibilă pentru acea preluare, chiar dacă nu au trecut 30 de minute/, /clientul vede persoana de contact a firmei/, /^Retragere voluntară după primele 30 de minute sau după „Vezi datele acum”$/, /^în primele 30 de minute, dacă nu ai ales „Vezi datele acum”$/]],
+    ['en', [/within the first 30 minutes, if you have not chosen “See details now”: the credits are fully refunded/, /no longer possible for that claim, even if 30 minutes have not passed/, /the client sees the firm's contact person/, /^Voluntary withdrawal after the first 30 minutes or after “See details now”$/, /^within the first 30 minutes, if you have not chosen “See details now”$/]],
+  ] as const)('D-OR-34 (%s): AFTER_GRACE → „Vezi datele acum” inchide retragerea gratuita, in text si in „Pe scurt”', (locale, texts) => {
+    state.rules = {
+      data: { ...FIXTURE, claims: { ...FIXTURE.claims, contactRevealPolicy: 'AFTER_GRACE' } },
+      isPending: false,
+      refetch: vi.fn(),
+    };
+    renderArticle(locale);
+    for (const text of texts) expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   it('E-company-21: implicitele (min 1, fara plafon) → fara propozitie despre intervalul costului', () => {

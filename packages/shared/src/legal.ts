@@ -3,7 +3,9 @@ import { z } from 'zod';
 // Versiunile textelor juridice publicate (Legal.* din messages). Se schimba DOAR la o modificare materiala revizuita juridic; orice schimbare cere re-acceptare de la toti userii.
 // 2026-12-04: Termeni separati pentru clienti si pentru firme (o singura versiune pentru ambele documente),
 // Politica de cookie-uri si destinatarii noi din Politica de confidentialitate.
-export const LEGAL_TERMS_VERSION = '2026-12-04';
+// 2026-12-17: „Vezi datele acum” in Regulile pentru firme (D-OR-34, hotararea PO) + trimiterile din Termenii
+// pentru firme. Termenii pentru clienti si Politica de confidentialitate nu s-au schimbat.
+export const LEGAL_TERMS_VERSION = '2026-12-17';
 export const LEGAL_PRIVACY_VERSION = '2026-12-04';
 
 export const legalAcceptSchema = z.object({
