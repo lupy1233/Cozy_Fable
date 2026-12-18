@@ -4347,7 +4347,7 @@
     "dashboardSubtitle": "Întâi ce are nevoie de tine, apoi cifrele platformei și ghidul consolei.",
     "queues": {
       "title": "De rezolvat",
-      "clear": "Nimic de rezolvat acum.",
+      "clearAt": "Nimic de rezolvat la:",
       "companies": {
         "label": "Firme de verificat",
         "waiting": "Așteaptă verificarea și o decizie.",

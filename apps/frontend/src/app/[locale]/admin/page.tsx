@@ -1,12 +1,24 @@
 'use client';
 
 import { REQUEST_STATUSES, type AdminKpiDto } from '@marketplace/shared';
-import { ArrowRight, Check } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  Check,
+  ClipboardList,
+  CreditCard,
+  FileText,
+  Scale,
+  ServerCog,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useKpi } from '@/hooks/use-admin';
 import { useBillingReadiness } from '@/hooks/use-billing';
+import { ActionCard, alignedCard, alignedGrid } from '@/components/ui/action-card';
 import { STATUS_TONE } from '@/components/ui/badge';
 import { Card, CardSection } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
@@ -63,15 +75,15 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
   const format = useFormatter();
 
   // cozile de lucru; count null = numarul nu se stie (server mai vechi / coada necitita)
-  const queues: { key: QueueKey; count: number | null; href: string }[] = [
-    { key: 'companies', count: adminCount(k, 'pendingCompanies'), href: '/admin/companies' },
-    { key: 'payments', count: adminCount(k, 'pendingPayments'), href: '/admin/payments' },
-    { key: 'disputes', count: adminCount(k, 'openDisputes'), href: '/admin/disputes' },
-    { key: 'withdrawals', count: adminCount(k, 'pendingWithdrawals'), href: '/admin/withdrawals' },
-    { key: 'cases', count: adminCount(k, 'openProjectCases'), href: '/admin/requests' },
+  const queues: { key: QueueKey; count: number | null; href: string; icon: LucideIcon }[] = [
+    { key: 'companies', count: adminCount(k, 'pendingCompanies'), href: '/admin/companies', icon: Building2 },
+    { key: 'payments', count: adminCount(k, 'pendingPayments'), href: '/admin/payments', icon: CreditCard },
+    { key: 'disputes', count: adminCount(k, 'openDisputes'), href: '/admin/disputes', icon: Scale },
+    { key: 'withdrawals', count: adminCount(k, 'pendingWithdrawals'), href: '/admin/withdrawals', icon: Undo2 },
+    { key: 'cases', count: adminCount(k, 'openProjectCases'), href: '/admin/requests', icon: ClipboardList },
     // zona „Export” a platilor: acolo stau cardurile contabile si saltul „De raportat”
-    { key: 'eInvoice', count: readiness.data?.eInvoicePendingCount ?? null, href: '/admin/payments#export' },
-    { key: 'jobs', count: adminCount(k, 'failedJobs'), href: '/admin/jobs' },
+    { key: 'eInvoice', count: readiness.data?.eInvoicePendingCount ?? null, href: '/admin/payments#export', icon: FileText },
+    { key: 'jobs', count: adminCount(k, 'failedJobs'), href: '/admin/jobs', icon: ServerCog },
   ];
 
   const companyRows = orderedEntries(k.companiesByStatus, COMPANY_STATUS_ORDER).map(([code, count]) => ({
@@ -95,6 +107,9 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
     bar: PLAN_BAR[r.code] ?? 'bg-walnut',
   }));
 
+  // ce asteapta (sau nu se stie) are card; ce e gol sta strans intr-un rand, sa nu ceara atentie
+  const open = queues.filter((q) => q.count === null || q.count > 0);
+  const clear = queues.filter((q) => q.count === 0);
   // design 2026-12-18: fraza de sus spune cate lucruri asteapta o hotarare (cozile cu numar cunoscut)
   const toDecide = queues.reduce((n, q) => n + (q.count ?? 0), 0);
 
@@ -112,29 +127,40 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
         <h2 id="admin-queues-title" className="heading-section">
           {t('queues.title')}
         </h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
-          {queues.map((q) => {
-            const hot = (q.count ?? 0) > 0;
-            return (
-              <Card key={q.key} asChild tone={hot ? 'amber' : 'default'} padding="none" interactive>
-                <Link
-                  href={q.href}
-                  className={cn('flex flex-col gap-1.5 px-5 py-[18px]', hot ? 'text-amber' : 'text-foreground')}
-                >
-                  <span className="text-meta font-medium uppercase tracking-[0.08em]">{t(`queues.${q.key}.label`)}</span>
-                  <span className="font-serif text-4xl leading-tight">{q.count === null ? '—' : format.number(q.count)}</span>
-                  <span className="text-ui">
-                    {q.count === null ? t('queues.unknown') : hot ? t(`queues.${q.key}.waiting`) : t('queues.clear')}
-                  </span>
-                  <span className="mt-1.5 inline-flex items-center gap-1.5 font-semibold">
-                    {hot ? t(`queues.${q.key}.cta`) : t(`queues.${q.key}.view`)}
-                    <ArrowRight aria-hidden className="size-4" />
-                  </span>
-                </Link>
-              </Card>
-            );
-          })}
-        </div>
+        {open.length > 0 && (
+          <div className={alignedGrid}>
+            {open.map((q) => (
+              <ActionCard
+                key={q.key}
+                icon={q.icon}
+                tone={q.count === null ? 'neutral' : q.key === 'jobs' ? 'danger' : 'attention'}
+                count={q.count === null ? '—' : format.number(q.count)}
+                title={t(`queues.${q.key}.label`)}
+                description={q.count === null ? t('queues.unknown') : t(`queues.${q.key}.waiting`)}
+                action={q.count === null ? t(`queues.${q.key}.view`) : t(`queues.${q.key}.cta`)}
+                href={q.href}
+              />
+            ))}
+          </div>
+        )}
+        {clear.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-border bg-surface-2 px-5 py-2">
+            <span className="inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground">
+              <Check aria-hidden className="size-4 shrink-0 text-sage" />
+              {t('queues.clearAt')}
+            </span>
+            {clear.map((q) => (
+              <Link
+                key={q.key}
+                href={q.href}
+                className="inline-flex min-h-10 items-center gap-1.5 text-sm font-medium text-ink-2 hover:text-walnut"
+              >
+                {t(`queues.${q.key}.label`)}
+                <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       <RulesInForce />
@@ -143,38 +169,44 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
         <h2 id="admin-figures-title" className="heading-section">
           {t('figures.title')}
         </h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(170px,100%),1fr))] gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <StatCard
+            figures="sans"
             href="/admin/requests"
             label={t('kpi.activeClaims')}
             value={format.number(k.activeClaims)}
             hint={t('figures.now')}
           />
           <StatCard
+            figures="sans"
             href="/admin/payments"
             label={t('kpi.activeSubscriptions')}
             value={format.number(k.activeSubscriptions)}
             hint={t('figures.now')}
           />
           <StatCard
+            figures="sans"
             href="/admin/payments"
             label={t('kpi.creditsBalance')}
             value={format.number(k.totalCreditsBalance)}
             hint={t('figures.allCompanies')}
           />
           <StatCard
+            figures="sans"
             href="/admin/requests"
             label={t('kpi.creditsReserved')}
             value={format.number(k.totalCreditsReserved)}
             hint={t('figures.inActiveClaims')}
           />
           <StatCard
+            figures="sans"
             href="/admin/payments"
             label={t('kpi.revenue')}
             value={tCommon('money', { amount: format.number(k.revenueRon) })}
             hint={t('figures.confirmedOrders')}
           />
           <StatCard
+            figures="sans"
             href="/admin/audit"
             label={t('kpi.audit')}
             value={format.number(k.auditEntries)}
@@ -183,7 +215,7 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
         </div>
       </section>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Breakdown title={t('kpi.companies')} rows={companyRows} />
         <Breakdown title={t('kpi.requests')} rows={requestRows} />
         <Breakdown title={t('kpi.subscriptionsByPlan')} rows={planRows} />
@@ -208,12 +240,12 @@ function ConsoleGuide() {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">{tg('intro')}</p>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(330px,100%),1fr))] gap-4">
+      <div className={alignedGrid}>
         {areas.map((area) => {
           const Icon = area.icon;
           const actions = areaActions(tg, area.key);
           return (
-            <Card key={area.key} as="article" padding="none" className="flex flex-col">
+            <Card key={area.key} as="article" padding="none" className={alignedCard[3]}>
               <div className="flex items-start gap-3 px-5 pt-[18px]">
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-walnut-soft text-walnut-deep">
                   <Icon aria-hidden className="size-[18px]" />
@@ -223,7 +255,7 @@ function ConsoleGuide() {
                   <p className="mt-0.5 text-ui text-muted-foreground">{tg(`areas.${area.key}.hint`)}</p>
                 </div>
               </div>
-              <ul className="flex flex-1 flex-col gap-1.5 px-5 py-3.5 text-ui">
+              <ul className="flex flex-col gap-1.5 px-5 py-3.5 text-ui">
                 {actions.map((action) => (
                   <li key={action} className="flex gap-2">
                     <Check aria-hidden className="mt-[3px] size-4 shrink-0 text-sage" />
@@ -294,7 +326,7 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
   const format = useFormatter();
   const max = Math.max(1, ...rows.map((r) => r.count));
   return (
-    <CardSection title={title} titleSize="section" padding="lg" bodyClassName="gap-2.5">
+    <CardSection title={title} titleSize="card" padding="md" bodyClassName="gap-2.5">
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('kpi.none')}</p>
       ) : (

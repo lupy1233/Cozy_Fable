@@ -18,6 +18,8 @@ export interface StatCardProps {
   /** card = cu chenar propriu; inline = in interiorul altui card (portofel, credite) */
   variant?: 'card' | 'inline';
   align?: 'start' | 'center';
+  /** sans = cifre de aceeasi inaltime (consola de admin) */
+  figures?: 'serif' | 'sans';
   className?: string;
 }
 
@@ -33,11 +35,12 @@ export function StatCard({
   trend,
   variant = 'card',
   align = 'start',
+  figures = 'serif',
   className,
 }: StatCardProps) {
   const inline = variant === 'inline';
   const valueClass = cn(
-    'font-serif tracking-[-0.02em]',
+    figures === 'sans' ? 'font-sans font-semibold tabular-nums tracking-[-0.02em]' : 'font-serif tracking-[-0.02em]',
     inline ? 'text-2xl' : 'mt-2 text-3xl',
     tone === 'muted' && 'text-muted-foreground',
     tone === 'danger' && 'text-crimson',

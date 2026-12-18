@@ -69,12 +69,21 @@ prefix `h-` / `text-` (tailwind-merge le-ar confunda cu height / culoare).
 | `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardBody`, `CardFooter` | orice container de suprafata; `tone` = default / muted / dashed / amber / crimson / sage / info; `asChild` + `interactive` pentru link-card |
 | `CardSection` | card cu titlu (`aria-labelledby`), actiuni in antet si corp in coloana; inlocuieste functiile locale `Section` |
 | `StatCard` | cifra-cheie (dashboard, admin, portofel); `variant="inline"` in interiorul altui card |
+| `ActionCard` | o coada care asteapta o actiune (tabloul de bord al adminului); se pune in `alignedGrid` |
 | `EmptyState` | gol, eroare sau blocaj; `variant` card / dashed / plain, `tone` neutral / warning / error |
 | `Skeleton`, `SkeletonText/Card/StatGrid/List/Table/Page`, `LoadingRegion` | incarcare; textul "Se incarca..." exista doar `sr-only` |
 | `QueryState`, `LoadError` | skeleton cat timp se incarca; dupa 15 s (`LOADING_TIMEOUT_MS`) sau la eroare -> "Reincearca" |
 | `PageHeader` | un singur `h1` per pagina, cu back-link, subtitlu, actiuni si meta |
 | `FilterChips` | filtre ca pastile: grup etichetat, `aria-pressed`, single / multiple / `allowDeselect` |
 | `Popover`, `DropdownMenu` | panouri ancorate (Radix): Escape, click in afara, focus; fara `animate-out` (vezi mai jos) |
+
+### Regula cardurilor in grila (2026-12-18, `action-card.tsx`)
+
+1. **Aceleasi coloane peste tot**: 1 pe telefon, 2 de la `sm`, 3 de la `xl` (`alignedGrid`). Fara `auto-fit` cu latimi diferite de la o sectiune la alta.
+2. **Aceleasi linii intr-un rand**: cardurile impart liniile grilei (`alignedCard[n]`, subgrid) si au exact n copii directi. Titlul pe doua randuri impinge la fel tot randul, deci butoanele raman la nivel.
+3. **Culoarea are un singur rol**: pe iconita spune starea (amber = asteapta o hotarare, crimson = ceva a picat), pe buton (walnut) spune unde se apasa. Titlul e `text-foreground`, explicatia `text-muted-foreground`. Textul nu ia culoarea starii.
+4. **Ce e gol nu cere atentie**: fara card, doar un rand discret cu legaturi.
+5. **Cifrele mari** sunt in DM Sans (`figureClass`, `StatCard figures="sans"`): in Marcellus cifrele au inaltimi diferite.
 
 Exit-animatiile Radix sunt omise intentionat: `Presence` asteapta `animationend`, iar in pane-ul de preview
 animatiile ingheata; panourile se inchid instant.

@@ -3,6 +3,8 @@
 import { ArrowRight } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
+import { figureClass } from '@/components/ui/action-card';
+import { cn } from '@/lib/utils';
 import { useSettings } from '@/hooks/use-admin';
 import { settingDef } from '../settings/_components/setting-catalog';
 import { useSettingText } from '../settings/_components/settings-drafts';
@@ -10,7 +12,7 @@ import { settingAnchor } from '../settings/_components/settings-themes';
 
 // Tabloul de bord (design 2026-12-18): cateva reguli de acum, la vedere, fiecare cu link la randul ei
 // din Setari. Doar citire; cheile care lipsesc din baza se sar. Cursul arata si data BNR.
-const KEYS = ['eur_ron_rate', 'vat_rate', 'credit_value_ron', 'max_claims_per_request', 'trial_duration_days'] as const;
+const KEYS = ['eur_ron_rate', 'vat_rate', 'credit_value_ron', 'max_claims_per_request', 'trial_duration_days', 'quote_validity_default_days'] as const;
 
 export function RulesInForce() {
   const t = useTranslations('Admin.home');
@@ -46,12 +48,12 @@ export function RulesInForce() {
           <ArrowRight aria-hidden className="size-4" />
         </Link>
       </div>
-      <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-px overflow-hidden rounded-xl border border-border bg-border">
+      <ul className="grid grid-cols-1 gap-px sm:grid-cols-2 xl:grid-cols-3 overflow-hidden rounded-xl border border-border bg-border">
         {rows.map((r) => (
           <li key={r.key} className="bg-surface">
             <Link href={`/admin/settings#${settingAnchor(r.key)}`} className="flex h-full flex-col gap-1 px-5 py-4 hover:bg-surface-2">
               <span className="text-ui text-muted-foreground">{r.label}</span>
-              <span className="font-serif text-2xl leading-tight">{r.value}</span>
+              <span className={cn(figureClass, 'text-2xl leading-tight')}>{r.value}</span>
               {r.hint && <span className="text-xs text-muted-foreground">{r.hint}</span>}
             </Link>
           </li>

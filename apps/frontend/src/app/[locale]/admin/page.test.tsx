@@ -114,11 +114,13 @@ describe('tabloul de bord al adminului', () => {
     for (const [label, count, href] of expected) {
       const card = queueCard(label);
       expect(card.getAttribute('href')).toBe(href);
-      expect(within(card).getByText(count)).toBeTruthy();
+      // cozile goale nu au card: stau in randul „Nimic de rezolvat la:”, doar cu numele
+      if (count !== '0') expect(within(card).getByText(count)).toBeTruthy();
     }
-    // coada cu ceva de facut isi spune actiunea; cea goala spune ca nu e nimic
+    // coada cu ceva de facut isi spune actiunea; cea goala e in randul discret
     expect(within(queueCard(q.withdrawals.label)).getByText(q.withdrawals.cta)).toBeTruthy();
-    expect(within(queueCard(q.payments.label)).getByText(q.clear)).toBeTruthy();
+    const clearRow = screen.getByText(q.clearAt).parentElement as HTMLElement;
+    expect(within(clearRow).getAllByRole('link').map((a) => a.textContent)).toEqual([q.payments.label, q.cases.label]);
   });
 
   it('un numar necunoscut apare ca linie, nu ca zero', async () => {
@@ -131,7 +133,7 @@ describe('tabloul de bord al adminului', () => {
       const card = queueCard(label);
       expect(within(card).getByText('—')).toBeTruthy();
       expect(within(card).getByText(q.unknown)).toBeTruthy();
-      expect(within(card).queryByText(q.clear)).toBeNull();
+      expect(within(card).getByText(/^Vezi /)).toBeTruthy();
     }
   });
 

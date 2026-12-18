@@ -4347,7 +4347,7 @@
     "dashboardSubtitle": "First what needs you, then the platform figures and the console guide.",
     "queues": {
       "title": "To resolve",
-      "clear": "Nothing to resolve right now.",
+      "clearAt": "Nothing to resolve in:",
       "companies": {
         "label": "Companies to verify",
         "waiting": "Waiting for review and a decision.",

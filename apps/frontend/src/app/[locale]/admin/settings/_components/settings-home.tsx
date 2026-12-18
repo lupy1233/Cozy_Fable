@@ -4,6 +4,7 @@ import { ArrowRight, Search } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { Link } from '@/i18n/routing';
+import { alignedCard, alignedGrid } from '@/components/ui/action-card';
 import type { AdminPlan, AdminThreshold } from '@/hooks/use-admin';
 import { planDisplayName } from '@/lib/plan-label';
 import { cn } from '@/lib/utils';
@@ -180,7 +181,7 @@ export function SettingsHome({ listed, plans, thresholds, sections, pendingIn, f
         </section>
       )}
 
-      <section aria-label={t('home.themesNav')} className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
+      <section aria-label={t('home.themesNav')} className={alignedGrid}>
         {themes.map((th) => {
           const b = badge(th.id);
           const rows = glanceRows(th.id);
@@ -188,28 +189,31 @@ export function SettingsHome({ listed, plans, thresholds, sections, pendingIn, f
             <a
               key={th.id}
               href={`#${th.id}`}
-              className="group flex flex-col gap-3.5 rounded-xl border border-border bg-surface p-5 transition-shadow hover:border-border-2 hover:shadow-md"
+              className={cn(alignedCard[3], 'group rounded-xl border border-border bg-surface p-5 shadow-sm transition-shadow hover:border-border-2 hover:shadow-md')}
             >
-              <span className="flex items-start justify-between gap-3">
-                <span className="flex flex-col gap-1">
-                  <span className="font-serif text-2xl leading-tight">{themeTitle(th.id)}</span>
-                  <span className="text-ui text-muted-foreground">{t(`themes.${th.id}.description`)}</span>
-                </span>
-                <span className={cn('shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-meta font-semibold', TONE[b.tone])}>{b.label}</span>
+              <span className="flex flex-col gap-1">
+                <span className="font-serif text-2xl leading-tight">{themeTitle(th.id)}</span>
+                <span className="text-ui text-muted-foreground">{t(`themes.${th.id}.description`)}</span>
               </span>
-              {rows.length > 0 && (
-                <dl className="flex flex-col border-t border-border">
+              {/* randul ramane si fara valori: cardul are mereu trei linii, ca vecinii lui */}
+              {rows.length === 0 ? (
+                <span aria-hidden />
+              ) : (
+                <dl className="mt-3.5 flex flex-col self-start border-t border-border">
                   {rows.map((r) => (
                     <div key={r.k} className="flex justify-between gap-3 border-b border-border py-2">
-                      <dt className="min-w-0 text-ui text-ink-2">{r.k}</dt>
-                      <dd className="shrink-0 text-right font-mono text-ui">{r.v}</dd>
+                      <dt className="min-w-0 flex-1 text-ui text-ink-2">{r.k}</dt>
+                      <dd className="max-w-[65%] text-right font-mono text-ui">{r.v}</dd>
                     </div>
                   ))}
                 </dl>
               )}
-              <span className="mt-auto inline-flex items-center gap-1.5 text-sm font-semibold text-walnut group-hover:text-walnut-deep">
-                {t('home.open')}
-                <ArrowRight aria-hidden className="size-4" />
+              <span className="mt-3.5 flex items-center justify-between gap-3 self-end">
+                <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-walnut group-hover:text-walnut-deep">
+                  {t('home.open')}
+                  <ArrowRight aria-hidden className="size-4" />
+                </span>
+                <span className={cn('shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-meta font-semibold', TONE[b.tone])}>{b.label}</span>
               </span>
             </a>
           );
