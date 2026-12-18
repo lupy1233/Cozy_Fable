@@ -113,7 +113,7 @@ function FiscalDataForm({ initial }: { initial: SellerDetailsDto }) {
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" size="lg" className="h-11" onClick={submit} disabled={save.isPending}>
+        <Button variant="walnut" type="button" size="lg" className="h-11" onClick={submit} disabled={save.isPending}>
           {t('settings.fiscal.save')}
         </Button>
         {dirty && <span className="text-ui text-amber">{t('settings.fiscal.unsaved')}</span>}

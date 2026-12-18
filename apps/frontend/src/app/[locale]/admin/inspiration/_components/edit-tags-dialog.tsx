@@ -82,7 +82,7 @@ export function EditTagsDialog({ photo, onClose }: { photo: InspirationPhotoDto;
           <Button type="button" variant="outline" onClick={onClose} disabled={update.isPending}>
             {t('cancel')}
           </Button>
-          <Button type="button" onClick={save} disabled={!titleOk || update.isPending}>
+          <Button variant="walnut" type="button" onClick={save} disabled={!titleOk || update.isPending}>
             {t('saveEdit')}
           </Button>
         </DialogFooter>

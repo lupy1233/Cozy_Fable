@@ -150,7 +150,7 @@ export function PhotoCard({
         {fromCompany && onReview && (
           <div className="mt-auto flex flex-wrap gap-2 border-t border-background pt-2">
             {photo.reviewStatus !== 'APPROVED' && (
-              <Button type="button" size="sm" disabled={reviewing || !photo.imageUrl} onClick={() => onReview('approve')}>
+              <Button variant="walnut" type="button" size="sm" disabled={reviewing || !photo.imageUrl} onClick={() => onReview('approve')}>
                 {t('review.approve')}
               </Button>
             )}
@@ -259,7 +259,7 @@ export function PhotoCard({
             <Button type="button" variant="outline" onClick={closeDialog}>
               {t('cancel')}
             </Button>
-            <Button type="button" variant={dialog.kind === 'unpublish' ? 'default' : 'destructive'} onClick={confirmPending}>
+            <Button type="button" variant={dialog.kind === 'unpublish' ? 'walnut' : 'destructive'} onClick={confirmPending}>
               {dialog.kind === 'unpublish' ? t('confirmUnpublish') : t('confirmDelete')}
             </Button>
           </DialogFooter>

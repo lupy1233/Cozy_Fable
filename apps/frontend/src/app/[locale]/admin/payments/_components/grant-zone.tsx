@@ -121,7 +121,7 @@ export function GrantZone() {
           </Field>
         </div>
         <div className="flex justify-end">
-          <Button size="lg" disabled={!canSubmit} onClick={() => setConfirmOpen(true)}>
+          <Button variant="walnut" size="lg" disabled={!canSubmit} onClick={() => setConfirmOpen(true)}>
             {t('grant.review')}
           </Button>
         </div>

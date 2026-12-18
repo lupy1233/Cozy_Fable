@@ -171,7 +171,7 @@ export default function AdminJobsPage() {
             <div className="min-w-0 flex-[1_1_360px] rounded-md bg-crimson-soft px-3 py-2.5 font-mono text-xs text-crimson [overflow-wrap:anywhere]">
               {j.failedReason ?? t('jobs.noReason')}
             </div>
-            <Button className="h-11 px-5" onClick={() => retryOne(j)} disabled={busy}>
+            <Button variant="walnut" className="h-11 px-5" onClick={() => retryOne(j)} disabled={busy}>
               {t('jobs.retry')}
             </Button>
           </div>
@@ -189,7 +189,7 @@ export default function AdminJobsPage() {
             <Button variant="outline" disabled={bulkRunning} onClick={() => setConfirmAll(false)}>
               {t('jobs.back')}
             </Button>
-            <Button disabled={bulkRunning || count === 0} onClick={() => void retryAll()}>
+            <Button variant="walnut" disabled={bulkRunning || count === 0} onClick={() => void retryAll()}>
               {t('jobs.retryAllCta')}
             </Button>
           </DialogFooter>

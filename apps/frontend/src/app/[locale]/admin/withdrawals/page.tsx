@@ -146,6 +146,7 @@ export default function AdminWithdrawalsPage() {
                 {t('reject')}
               </Button>
               <Button
+                variant="walnut"
                 className="h-11 px-5"
                 onClick={() => openDecision({ item: w, approve: true })}
                 disabled={review.isPending}
@@ -192,7 +193,7 @@ export default function AdminWithdrawalsPage() {
             {/* respingerea = decizie negativa → acelasi buton rosu ca la dispute si utilizatori;
                 `decision` e null in animatia de inchidere, de aceea comparatia explicita cu false */}
             <Button
-              variant={decision?.approve === false ? 'destructive' : 'default'}
+              variant={decision?.approve === false ? 'destructive' : 'walnut'}
               disabled={review.isPending}
               onClick={runDecision}
             >

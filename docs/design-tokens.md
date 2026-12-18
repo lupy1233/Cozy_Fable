@@ -79,9 +79,9 @@ prefix `h-` / `text-` (tailwind-merge le-ar confunda cu height / culoare).
 
 ### Regula cardurilor in grila (2026-12-18, `action-card.tsx`)
 
-1. **Aceleasi coloane peste tot**: 1 pe telefon, 2 de la `sm`, 3 de la `xl` (`alignedGrid`). Fara `auto-fit` cu latimi diferite de la o sectiune la alta.
+1. **Aceleasi coloane** la grilele de carduri din tabloul de bord si din prima pagina a Setarilor: 1 pe telefon, 2 de la `sm`, 3 de la `xl` (`alignedGrid`). Fara `auto-fit` cu latimi diferite de la o sectiune la alta.
 2. **Aceleasi linii intr-un rand**: cardurile impart liniile grilei (`alignedCard[n]`, subgrid) si au exact n copii directi. Titlul pe doua randuri impinge la fel tot randul, deci butoanele raman la nivel.
-3. **Culoarea are un singur rol**: pe iconita spune starea (amber = asteapta o hotarare, crimson = ceva a picat), pe buton (walnut) spune unde se apasa. Titlul e `text-foreground`, explicatia `text-muted-foreground`. Textul nu ia culoarea starii.
+3. **Culoarea are un singur rol**: pe iconita spune starea (amber = asteapta o hotarare, crimson = ceva a picat), pe buton (walnut) spune unde se apasa. Titlul e `text-foreground`, explicatia `text-muted-foreground`. Textul nu ia culoarea starii. In consola de admin orice buton principal e `variant="walnut"`, cel secundar `outline`, cel care sterge / respinge definitiv `destructive`; varianta neagra (`default`) nu se foloseste.
 4. **Ce e gol nu cere atentie**: fara card, doar un rand discret cu legaturi.
 5. **Cifrele mari** sunt in DM Sans (`figureClass`, `StatCard figures="sans"`): in Marcellus cifrele au inaltimi diferite.
 

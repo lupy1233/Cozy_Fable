@@ -215,7 +215,7 @@ export default function AdminUsersPage() {
               {t('blockCancel')}
             </Button>
             <Button
-              variant={action?.block === false ? 'default' : 'destructive'}
+              variant={action?.block === false ? 'walnut' : 'destructive'}
               size="lg"
               disabled={blockUser.isPending}
               onClick={() => {

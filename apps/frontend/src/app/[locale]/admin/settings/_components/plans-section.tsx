@@ -116,7 +116,7 @@ export function NewPlanForm() {
             <span className="text-sm">{t(labelKey)}</span>
           </div>
         ))}
-        <Button type="button" size="lg" className="h-11" onClick={submit} disabled={!codeValid || create.isPending}>
+        <Button variant="walnut" type="button" size="lg" className="h-11" onClick={submit} disabled={!codeValid || create.isPending}>
           {t('settings.newPlan.submit')}
         </Button>
       </div>

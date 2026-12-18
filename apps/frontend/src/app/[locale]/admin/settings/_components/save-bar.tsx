@@ -156,12 +156,12 @@ export function SaveDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 {t('cancel')}
               </Button>
-              <Button type="button" onClick={onConfirm}>
+              <Button variant="walnut" type="button" onClick={onConfirm}>
                 {t('confirmSave', { count })}
               </Button>
             </>
           ) : (
-            <Button type="button" variant={run.done ? 'default' : 'outline'} disabled={saving} onClick={onClose}>
+            <Button type="button" variant={run.done ? 'walnut' : 'outline'} disabled={saving} onClick={onClose}>
               {saving ? t('savingTitle') : t('close')}
             </Button>
           )}

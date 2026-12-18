@@ -181,7 +181,7 @@ export default function AdminCompaniesPage() {
                       </TD>
                       <TD className="text-right align-middle">
                         {/* firma in asteptare = randul cere o decizie → butonul plin; restul doar se consulta */}
-                        <Button asChild variant={pending ? 'default' : 'outline'} size="lg">
+                        <Button asChild variant={pending ? 'walnut' : 'outline'} size="lg">
                           <Link
                             href={`/admin/companies/${c.id}`}
                             aria-label={`${pending ? t('verify') : t('view')} — ${c.name}`}

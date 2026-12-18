@@ -153,6 +153,7 @@ export default function AdminDisputesPage() {
                 <div className="text-sm font-semibold">{t('resolveTitle')}</div>
                 <p className="text-ui text-muted-foreground">{t('resolveBody')}</p>
                 <Button
+                  variant="walnut"
                   className="mt-auto h-11 self-start px-5"
                   onClick={() => openDecision({ item: d, status: 'RESOLVED' })}
                   disabled={resolve.isPending}
@@ -194,7 +195,7 @@ export default function AdminDisputesPage() {
               {t('confirm.back')}
             </Button>
             <Button
-              variant={decision?.status === 'DISMISSED' ? 'destructive' : 'default'}
+              variant={decision?.status === 'DISMISSED' ? 'destructive' : 'walnut'}
               disabled={resolve.isPending}
               onClick={runDecision}
             >

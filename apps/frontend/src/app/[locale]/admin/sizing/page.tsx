@@ -276,7 +276,7 @@ export default function AdminSizingPage() {
             <Button variant="outline" onClick={() => setConfirm(false)}>
               {t('sizing.cancel')}
             </Button>
-            <Button disabled={!canSave} onClick={runSave}>
+            <Button variant="walnut" disabled={!canSave} onClick={runSave}>
               {t('sizing.save')}
             </Button>
           </DialogFooter>

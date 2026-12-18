@@ -387,7 +387,7 @@ export default function AdminCompanyDetailPage() {
               {t('confirm.cancel')}
             </Button>
             <Button
-              variant={decision === 'reject' ? 'destructive' : 'default'}
+              variant={decision === 'reject' ? 'destructive' : 'walnut'}
               size="lg"
               disabled={confirmDisabled}
               onClick={runDecision}

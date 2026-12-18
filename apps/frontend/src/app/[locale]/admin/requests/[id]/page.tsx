@@ -414,6 +414,7 @@ function CasesSection({ detail }: { detail: AdminRequestDetailDto }) {
                 {t('cancel')}
               </Button>
               <Button
+                variant="walnut"
                 size="lg"
                 onClick={() =>
                   dismiss.mutate(
