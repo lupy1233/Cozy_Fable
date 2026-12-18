@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,14 +24,10 @@ vi.mock('@/lib/require-auth', () => ({
   RoleOnlyScreen: () => null,
 }));
 vi.mock('@/i18n/routing', () => ({
-  Link: ({ children, href, className }: { children: ReactNode; href: string; className?: string }) => (
-    <a href={href} className={className}>
-      {children}
-    </a>
-  ),
+  Link: ({ children, ...rest }: { children: ReactNode; href: string }) => <a {...rest}>{children}</a>,
 }));
 
-const q = ro.Admin.queues;
+const q = ro.Admin.desk.queues;
 
 const baseKpi = {
   companiesByStatus: { PENDING_VERIFICATION: 2, APPROVED: 5 },
@@ -59,9 +55,8 @@ async function renderPage() {
   );
 }
 
-function queueCard(label: string) {
-  return screen.getByText(label).closest('a') as HTMLAnchorElement;
-}
+const row = (label: string) => screen.getByText(label).closest('a') as HTMLAnchorElement;
+const h1 = () => screen.getByRole('heading', { level: 1 }).textContent;
 
 describe('tabloul de bord al adminului', () => {
   beforeEach(() => {
@@ -70,89 +65,96 @@ describe('tabloul de bord al adminului', () => {
     settings = undefined;
   });
 
-  // design 2026-12-18: fraza de sus aduna cozile cu numar cunoscut (2 + 0 + 1 + 3 + 0 + 4 + 5)
-  it('titlul spune cate lucruri asteapta o hotarare', async () => {
+  // titlul aduna cozile cu numar cunoscut (2 + 0 + 1 + 3 + 0 + 4 + 5)
+  it('titlul spune cate lucruri asteapta o hotarare, iar scurtatura duce la facturi', async () => {
     await renderPage();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ai 15 lucruri de hotărât');
+    expect(h1()).toBe('Ai 15 lucruri de rezolvat');
+    expect(screen.getByRole('link', { name: 'Vezi cele 4 facturi' }).getAttribute('href')).toBe('/admin/payments#export');
   });
 
-  it('cand toate cozile sunt goale, titlul spune ca nu e nimic de hotarat', async () => {
-    kpi = { ...baseKpi, companiesByStatus: {}, openDisputes: 0, pendingWithdrawals: 0, failedJobs: 0 };
+  it('pluralul romanesc: unul, 20 „de”, zero', async () => {
+    kpi = { ...baseKpi, companiesByStatus: {}, openDisputes: 1, pendingWithdrawals: 0, failedJobs: 0 };
     readiness = { eInvoicePendingCount: 0 };
+    const one = await renderPage();
+    expect(h1()).toBe('Ai un lucru de rezolvat');
+    // fara facturi de raportat nu apare scurtatura
+    expect(screen.queryByText(/^Vezi /)).toBeNull();
+    one.unmount();
+
+    kpi = { ...kpi, openDisputes: 20 };
+    const twenty = await renderPage();
+    expect(h1()).toBe('Ai 20 de lucruri de rezolvat');
+    twenty.unmount();
+
+    kpi = { ...kpi, openDisputes: 0 };
     await renderPage();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nimic de hotărât acum');
+    expect(h1()).toBe('Totul este la zi');
+    expect(screen.getByText(ro.Admin.desk.allClear)).toBeTruthy();
   });
 
-  it('regulile in vigoare arata valorile de acum, cu data cursului BNR si link la randul din Setari', async () => {
+  it('regulile in vigoare arata valorile de acum, cu data cursului BNR si legatura la randul din Setari', async () => {
     settings = [
-      { key: 'eur_ron_rate', value: '5.0923' },
+      { key: 'eur_ron_rate', value: '5.3496' },
       { key: 'eur_ron_rate_date', value: '2026-12-17' },
       { key: 'vat_rate', value: '21' },
       { key: 'credit_value_ron', value: '1000' },
     ];
     await renderPage();
-    const section = screen.getByRole('heading', { name: ro.Admin.home.rulesTitle }).closest('section') as HTMLElement;
-    const rate = within(section).getByText('5.0923 lei / EUR').closest('a') as HTMLAnchorElement;
+    const section = screen.getByRole('region', { name: ro.Admin.desk.rules });
+    const rate = within(section).getByText('5,3496 lei / EUR').closest('a') as HTMLAnchorElement;
     expect(rate.getAttribute('href')).toBe('/admin/settings#s-eur_ron_rate');
-    expect(within(rate).getByText('De la BNR, din 17 decembrie')).toBeTruthy();
+    expect(within(rate).getByText('BNR · 17 dec.')).toBeTruthy();
     expect(within(section).getByText('21 %')).toBeTruthy();
+    expect(within(section).getByText('1.000 lei')).toBeTruthy();
     // o cheie lipsa din baza nu apare
-    expect(within(section).queryByText(ro.Admin.settings.items.trial_duration_days.label)).toBeNull();
+    expect(within(section).queryByText(ro.Admin.settings.short.trial_duration_days)).toBeNull();
   });
 
   it('arata toate cele sapte cozi, fiecare cu numarul si cu legatura ei', async () => {
     await renderPage();
-    const expected: [string, string, string][] = [
-      [q.companies.label, '2', '/admin/companies'],
-      [q.payments.label, '0', '/admin/payments'],
-      [q.disputes.label, '1', '/admin/disputes'],
-      [q.withdrawals.label, '3', '/admin/withdrawals'],
-      [q.cases.label, '0', '/admin/requests'],
-      [q.eInvoice.label, '4', '/admin/payments#export'],
+    const open: [string, string, string][] = [
       [q.jobs.label, '5', '/admin/jobs'],
+      [q.eInvoice.label, '4', '/admin/payments#export'],
+      [q.withdrawals.label, '3', '/admin/withdrawals'],
+      [q.companies.label, '2', '/admin/companies?status=PENDING_VERIFICATION'],
+      [q.disputes.label, '1', '/admin/disputes'],
     ];
-    for (const [label, count, href] of expected) {
-      const card = queueCard(label);
-      expect(card.getAttribute('href')).toBe(href);
-      // cozile goale nu au card: stau in randul „Nimic de rezolvat la:”, doar cu numele
-      if (count !== '0') expect(within(card).getByText(count)).toBeTruthy();
+    for (const [label, count, href] of open) {
+      expect(row(label).getAttribute('href')).toBe(href);
+      expect(within(row(label)).getByText(count)).toBeTruthy();
     }
-    // coada cu ceva de facut isi spune actiunea; cea goala e in randul discret
-    expect(within(queueCard(q.withdrawals.label)).getByText(q.withdrawals.cta)).toBeTruthy();
-    const clearRow = screen.getByText(q.clearAt).parentElement as HTMLElement;
-    expect(within(clearRow).getAllByRole('link').map((a) => a.textContent)).toEqual([q.payments.label, q.cases.label]);
+    // ordinea implicita: dupa volum
+    const tasks = screen.getByRole('region', { name: ro.Admin.desk.tasks });
+    const names = () => [...tasks.querySelectorAll('[data-queue] b')].map((b) => b.textContent);
+    expect(names()).toEqual(open.map(([label]) => label));
+    fireEvent.change(within(tasks).getByRole('combobox'), { target: { value: 'alpha' } });
+    expect(names()).toEqual(open.map(([label]) => label).sort((a, b) => a.localeCompare(b, 'ro')));
+    // cozile goale stau in subsol, cu legatura lor
+    const footer = tasks.querySelector('footer') as HTMLElement;
+    expect([...footer.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      [q.payments.clear, '/admin/payments'],
+      [q.cases.clear, '/admin/requests'],
+    ]);
+    expect(footer.textContent).toContain('La zi cu plățile și cazurile raportate');
   });
 
-  it('un numar necunoscut apare ca linie, nu ca zero', async () => {
+  it('un numar necunoscut apare ca linie, nu ca zero, si nu se numara', async () => {
     // server mai vechi (fara campurile noi) + starea facturarii inca neincarcata
     delete kpi.pendingWithdrawals;
     kpi.failedJobs = null;
     readiness = undefined;
     await renderPage();
+    expect(h1()).toBe('Ai 3 lucruri de rezolvat');
     for (const label of [q.withdrawals.label, q.jobs.label, q.eInvoice.label]) {
-      const card = queueCard(label);
-      expect(within(card).getByText('—')).toBeTruthy();
-      expect(within(card).getByText(q.unknown)).toBeTruthy();
-      expect(within(card).getByText(/^Vezi /)).toBeTruthy();
+      expect(within(row(label)).getByText('—')).toBeTruthy();
+      expect(within(row(label)).getByText(ro.Admin.desk.unknown)).toBeTruthy();
     }
   });
 
-  it('ghidul consolei descrie fiecare zona, cu actiunile ei si cu legatura spre pagina', async () => {
+  it('fara nicio coada citita titlul nu spune ca totul e la zi', async () => {
+    kpi = { ...baseKpi, companiesByStatus: {}, openDisputes: 0, pendingWithdrawals: null, failedJobs: null };
+    readiness = undefined;
     await renderPage();
-    const guide = screen.getByRole('region', { name: ro.Admin.guide.title });
-    const areas = ADMIN_AREAS.filter((a) => a.key !== 'dashboard');
-    expect(areas.length).toBe(13);
-    const guideAreas = ro.Admin.guide.areas as unknown as Record<string, { hint: string; actions: Record<string, string> }>;
-    const nav = ro.Admin.nav as Record<string, string>;
-    for (const area of areas) {
-      const texts = guideAreas[area.key];
-      expect(Object.keys(texts.actions).length).toBeGreaterThan(0);
-      expect(within(guide).getByText(texts.hint)).toBeTruthy();
-      for (const action of Object.values(texts.actions)) {
-        expect(within(guide).getByText(action)).toBeTruthy();
-      }
-      const link = within(guide).getByRole('link', { name: `${ro.Admin.guide.open}: ${nav[area.key]}` });
-      expect(link.getAttribute('href')).toBe(area.href);
-    }
+    expect(h1()).toBe(ro.Admin.desk.unknownTitle);
   });
 });

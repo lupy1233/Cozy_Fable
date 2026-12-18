@@ -8,6 +8,8 @@ import en from '../../../../../messages/en.json';
 import ro from '../../../../../messages/ro.json';
 import { EstimateReport } from './estimate-report';
 
+vi.mock('@/i18n/routing', () => ({ Link: () => null }));
+
 // OR-8a — raportul din Admin → Marime proiect: volumul langa scorul de azi, fara lei (cereri de proba inventate).
 const calls: string[] = [];
 let data: EstimateReportDto;

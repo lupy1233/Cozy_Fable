@@ -1186,6 +1186,12 @@
     "createdUploadFailed": "Lucrarea a fost adăugată, dar imaginea nu s-a încărcat. Încarc-o din listă."
   },
   "AdminCompanies": {
+    "statusPlural": {
+      "PENDING_VERIFICATION": "În așteptare",
+      "APPROVED": "Aprobate",
+      "REJECTED": "Respinse",
+      "SUSPENDED": "Suspendate"
+    },
     "title": "Verificarea firmelor",
     "filterAll": "Toate",
     "filterPending": "În așteptare",
@@ -3114,14 +3120,108 @@
     }
   },
   "Admin": {
-    "home": {
-      "title": "{count, plural, =0 {Nimic de hotărât acum} one {Ai # lucru de hotărât} few {Ai # lucruri de hotărât} other {Ai # de lucruri de hotărât}}",
-      "lead": "Cozile de mai jos așteaptă un răspuns de la tine. Fiecare duce direct la pagina unde hotărăști.",
-      "leadClear": "Toate cozile sunt goale. Cifrele platformei și ghidul consolei sunt mai jos.",
-      "rulesTitle": "Reguli în vigoare",
-      "rulesAll": "Toate setările",
-      "rateHint": "De la BNR, din {date}",
-      "rateManual": "Scris de mână"
+    "desk": {
+      "title": "{count, plural, =0 {Totul este la zi} one {Ai un lucru de rezolvat} few {Ai # lucruri de rezolvat} other {Ai # de lucruri de rezolvat}}",
+      "unknownTitle": "Nu am putut citi toate listele",
+      "seeInvoices": "{count, plural, one {Vezi factura} few {Vezi cele # facturi} other {Vezi cele # de facturi}}",
+      "tasks": "De rezolvat",
+      "order": {
+        "label": "Ordonează categoriile",
+        "volume": "După volum",
+        "alpha": "Alfabetic"
+      },
+      "queues": {
+        "eInvoice": {
+          "label": "Facturi de raportat",
+          "note": "De transmis în e-Factura (SPV)",
+          "clear": "facturile"
+        },
+        "payments": {
+          "label": "Plăți în așteptare",
+          "note": "Comenzi care necesită confirmare",
+          "clear": "plățile"
+        },
+        "jobs": {
+          "label": "Sarcini automate eșuate",
+          "note": "Verifică erorile înainte de a reîncerca",
+          "clear": "sarcinile automate"
+        },
+        "companies": {
+          "label": "Firme de verificat",
+          "note": "Date și documente de înscriere",
+          "clear": "firmele"
+        },
+        "disputes": {
+          "label": "Dispute deschise",
+          "note": "Recenzii care necesită o decizie",
+          "clear": "disputele"
+        },
+        "withdrawals": {
+          "label": "Retrageri de decis",
+          "note": "Firme care vor să renunțe la o preluare",
+          "clear": "retragerile"
+        },
+        "cases": {
+          "label": "Cazuri raportate",
+          "note": "Proiecte cu o problemă semnalată",
+          "clear": "cazurile raportate"
+        }
+      },
+      "unknown": "Numărul nu a putut fi citit acum.",
+      "clear": "La zi cu",
+      "and": "și",
+      "allClear": "Nu așteaptă nimic o decizie de la tine.",
+      "rules": "Reguli în vigoare",
+      "allSettings": "Toate setările",
+      "rateFromBnr": "BNR · {date}",
+      "rateManual": "Introdus manual",
+      "figures": {
+        "title": "Platforma în cifre",
+        "activeClaims": "Preluări active",
+        "activeSubscriptions": "Abonamente active",
+        "revenue": "Venit facturat",
+        "creditsBalance": "Soldul creditelor",
+        "creditsReserved": "Credite rezervate",
+        "audit": "Înregistrări în audit",
+        "hint": {
+          "activeClaims": "Acum",
+          "activeSubscriptions": "Acum",
+          "revenue": "Din comenzile confirmate",
+          "creditsBalance": "La toate firmele",
+          "creditsReserved": "În preluări active",
+          "audit": "De la lansare"
+        }
+      },
+      "states": {
+        "title": "Distribuția pe stări",
+        "companies": "Firme",
+        "requests": "Cereri",
+        "subscriptions": "Abonamente active",
+        "none": "Nimic de afișat încă."
+      }
+    },
+    "shell": {
+      "skip": "Sari la conținut",
+      "menu": "Meniu",
+      "closeMenu": "Închide meniul",
+      "toggleMenu": "Comută meniul",
+      "guide": "Ghidul consolei",
+      "guideHere": "Pe această pagină: {page}",
+      "unread": "{count, plural, one {Notificări: # necitită} few {Notificări: # necitite} other {Notificări: # de necitite}}",
+      "invoicesToReport": "{count, plural, one {O factură de raportat} few {# facturi de raportat} other {# de facturi de raportat}}",
+      "eInvoice": "e-Factura (SPV)",
+      "new": "Necitită",
+      "language": "Limba consolei",
+      "languageHint": "Alegerea se păstrează și la următoarea vizită.",
+      "platformSettings": "Configurarea platformei"
+    },
+    "ui": {
+      "cancel": "Renunță",
+      "loading": "Se încarcă…",
+      "slow": "Durează mai mult decât de obicei.",
+      "reload": "Reîncarcă pagina",
+      "loadFailed": "Nu am putut încărca datele.",
+      "retry": "Reîncearcă"
     },
     "console": "Consolă admin",
     "dashboard": "Tablou de bord",
@@ -3138,22 +3238,8 @@
       "settings": "Setări",
       "jobs": "Joburi",
       "requests": "Cereri",
-      "calendar": "Calendar lucru",
+      "calendar": "Calendar de lucru",
       "sizing": "Mărime proiect"
-    },
-    "kpi": {
-      "activeClaims": "Preluări active",
-      "openDisputes": "Dispute deschise",
-      "pendingPayments": "Plăți în așteptare",
-      "activeSubscriptions": "Abonamente active",
-      "creditsBalance": "Credite (sold)",
-      "creditsReserved": "Credite rezervate",
-      "revenue": "Venit facturat",
-      "audit": "Intrări în audit",
-      "companies": "Firme după status",
-      "requests": "Cereri după status",
-      "subscriptionsByPlan": "Abonamente active pe plan",
-      "none": "Nimic de afișat încă."
     },
     "audit": {
       "filterAction": "Filtrează după acțiune…",
@@ -3344,11 +3430,79 @@
       }
     },
     "settings": {
+      "help": {
+        "button": "Cum se salvează?",
+        "title": "Salvarea setărilor",
+        "body": "Modifică o valoare, apoi folosește bara de jos pentru a compara versiunea anterioară cu cea nouă. Datele fiscale se salvează separat.",
+        "note": "Modificările nesalvate rămân când treci de la o categorie la alta și se pierd dacă închizi pagina."
+      },
+      "discarded": "Am restabilit valorile anterioare.",
+      "back": "Înapoi",
+      "applyHint": "Schimbările se aplică după confirmare.",
+      "apply": "Aplică",
+      "packs": {
+        "onSale": "{list} de credite, indiferent de plan.",
+        "none": "Niciun pachet nu este pus în vânzare.",
+        "edit": "Modifică pachetele",
+        "noVat": "Prețurile sunt fără TVA.",
+        "active": "Pus în vânzare"
+      },
+      "trialCard": {
+        "duration": "Durata pentru firmele noi este de {duration}.",
+        "off": "Perioada de probă este oprită: firmele noi nu primesc un plan gratuit.",
+        "edit": "Modifică perioada"
+      },
+      "shortValue": {
+        "claim_contact_reveal_policy": {
+          "ON_CLAIM": "După preluare",
+          "AFTER_GRACE": "După 30 de minute"
+        },
+        "expired_offer_autoclose_enabled": {
+          "true": "Pornită",
+          "false": "Oprită"
+        },
+        "legal_identity_published": {
+          "true": "Pornită",
+          "false": "Oprită"
+        },
+        "legal_reaccept_existing_users": {
+          "true": "Pornită",
+          "false": "Oprită"
+        }
+      },
+      "short": {
+        "trial_duration_days": "Perioada de probă",
+        "quote_validity_default_days": "Valabilitatea ofertei",
+        "delivery_min_days_after_accept": "Termen minim de livrare",
+        "expired_offer_autoclose_enabled": "Închidere automată",
+        "claim_contact_reveal_policy": "Contact client",
+        "legal_identity_published": "Identitate publică",
+        "legal_reaccept_existing_users": "Reacceptare termeni"
+      },
       "home": {
-        "searchLabel": "Caută în setări",
-        "searchPlaceholder": "Caută: curs, TVA, credite, penalizări, termeni…",
-        "shortcuts": "Des folosite",
-        "noResults": "Nicio setare nu se potrivește cu „{query}”.",
+        "quick": {
+          "eur_ron_rate": "Curs euro",
+          "plans": "Planuri de abonament",
+          "credit_value_ron": "Valoarea unui credit",
+          "trial_duration_days": "Perioada de probă",
+          "fiscal": "Date fiscale"
+        },
+        "tools": {
+          "mail": "E-mail",
+          "mailNote": "Test de livrare",
+          "errors": "Erori",
+          "errorsNote": "Test de raportare"
+        },
+        "size": {
+          "SMALL": "S",
+          "MEDIUM": "M",
+          "LARGE": "L"
+        },
+        "thresholdFrom": "{min}+ puncte",
+        "test": "Test",
+        "searchPlaceholder": "Caută după nume sau valoare…",
+        "shortcuts": "Folosite des",
+        "noResults": "Nicio categorie găsită pentru „{query}”. Încearcă „TVA” sau „credite”.",
         "results": "Rezultate",
         "open": "Deschide",
         "pending": "{count, plural, one {# modificare nesalvată} few {# modificări nesalvate} other {# de modificări nesalvate}}",
@@ -3356,53 +3510,86 @@
         "incomplete": "De completat",
         "values": "{count, plural, one {# valoare} few {# valori} other {# de valori}}",
         "plans": "{count, plural, one {# plan} few {# planuri} other {# de planuri}}",
-        "thresholdsGlance": "Mărimea {size}",
         "thresholdRange": "{min} – {max} puncte",
-        "noEffect": "Fără efect",
-        "extraPages": "Ponderile din chestionar și zilele libere au paginile lor:",
         "allSettings": "Toate setările",
-        "themesNav": "Teme",
-        "breadcrumb": "Firul paginii"
+        "themesNav": "Schimbă categoria"
       },
       "themes": {
         "money": {
+          "note": "Gestionează cursul valutar și informațiile de pe facturi.",
           "title": "Bani și facturare",
-          "description": "Datele firmei tale de pe facturi, TVA-ul și cursul euro."
+          "description": "Curs valutar, TVA și date fiscale."
         },
         "requests": {
+          "note": "Costul unei preluări și limitele pe cerere.",
           "title": "Cereri și preluări",
-          "description": "Cât costă o cerere, câte firme o pot prelua și cum se plătește prin transfer."
+          "description": "Costul unei preluări și limitele pe cerere."
         },
         "offers": {
+          "note": "Termene, invitații și livrare.",
           "title": "Oferte și proiecte",
-          "description": "Termene pentru oferte, invitații, livrare și închiderea automată."
+          "description": "Termene, invitații și livrare."
         },
         "subscriptions": {
+          "note": "Planuri, pachete și perioadă de probă.",
           "title": "Abonamente și credite",
-          "description": "Planurile, pachetele de credite și perioada de probă."
+          "description": "Planuri, pachete și perioadă de probă."
         },
         "firms": {
+          "note": "Penalizări, suspendări și locații.",
           "title": "Reguli pentru firme",
-          "description": "Penalizări, suspendare, datele clientului și locațiile firmelor."
+          "description": "Penalizări, suspendări și locații."
         },
         "sizing": {
+          "note": "Praguri de punctaj pentru fiecare mărime.",
           "title": "Mărimea proiectelor",
-          "description": "Pragurile S, M și L, din care iese termenul de răspuns al firmei."
+          "description": "Praguri de punctaj pentru fiecare mărime."
         },
         "legal": {
+          "note": "Identitatea operatorului și termenii de utilizare.",
           "title": "Juridic",
-          "description": "Identitatea operatorului, adresele de e-mail legale și Termenii."
+          "description": "Identitatea operatorului și termenii de utilizare."
         },
         "tools": {
+          "note": "Teste pentru e-mail și raportarea erorilor.",
           "title": "Instrumente de test",
-          "description": "Un e-mail sau o eroare de test. Nu schimbă nicio setare."
+          "description": "Teste pentru e-mail și raportarea erorilor."
         }
       },
       "plansTable": {
-        "caption": "Planurile unul lângă altul. Apasă pe o valoare ca s-o schimbi.",
+        "hints": {
+          "names": "Fără nume, se afișează codul planului.",
+          "priceRon": "0 = plan gratuit: nu se cumpără online, îl acorzi din Plăți sau prin perioada de probă.",
+          "includedCredits": "Se adaugă la fiecare reînnoire.",
+          "aiReads": "Câte citiri pe lună calendaristică. Limita 0 nu permite utilizări, chiar dacă funcția este activă.",
+          "chat3d": "Câte răspunsuri pe lună calendaristică, separat de citiri. Limita 0 nu permite utilizări, chiar dacă funcția este activă."
+        },
+        "notes": {
+          "priceRon": "fără TVA",
+          "includedCredits": "la fiecare reînnoire"
+        },
+        "rows": {
+          "priceRon": "Preț lunar",
+          "includedCredits": "Credite incluse",
+          "access": "Acces la marketplace",
+          "quoting": "Ofertare rapidă",
+          "aiReads": "Citiri de schițe cu AI",
+          "chat3d": "Chat AI pe 3D",
+          "portfolio": "Portofoliu în Caietul de idei",
+          "brandedForm": "Formular cu brandul firmei",
+          "isActive": "Disponibil pentru cumpărare"
+        },
+        "enabled": "Funcție activă",
+        "inactive": "Inactiv",
+        "active": "Activ",
+        "stopped": "Oprit",
+        "no": "Nu",
+        "yes": "Da",
+        "compare": "Compară planurile",
+        "shown": "Plan afișat",
+        "caption": "Prețurile sunt lunare, fără TVA. Selectează o valoare pentru a o modifica.",
         "feature": "Ce primește firma",
-        "names": "Nume",
-        "limit": "Limită pe lună"
+        "names": "Denumiri"
       },
       "system": "Setări de sistem",
       "penaltyRules": "Reguli de penalizare",
@@ -3420,10 +3607,11 @@
       "mailHint": "Trimite un email de test către adresa ta de administrator ca să verifici că furnizorul SMTP livrează în inbox.",
       "mailTestButton": "Trimite email de test",
       "bnr": {
-        "fromBnr": "Curs BNR din {date}.",
-        "manual": "Curs scris de mână, nu cel de la BNR.",
-        "schedule": "Se actualizează singur în fiecare zi, după ora 13:00, când BNR publică cursul. O valoare scrisă de mână ține doar până la următoarea actualizare.",
-        "refresh": "Actualizează acum de la BNR",
+        "enter": "Introdu manual",
+        "fromBnr": "BNR · {date} · Actualizare automată în zilele lucrătoare",
+        "manual": "Introdus manual · Se înlocuiește la următoarea actualizare de la BNR",
+        "schedule": "O valoare introdusă manual ține doar până la următoarea actualizare de la BNR (zilnic, după ora 13:00).",
+        "refresh": "Actualizează de la BNR",
         "updated": "Curs actualizat: 1 EUR = {rate} lei (BNR, {date}).",
         "unchanged": "Cursul e deja cel mai nou publicat de BNR ({date}).",
         "unavailable": "BNR nu răspunde acum. Cursul a rămas neschimbat; încearcă mai târziu.",
@@ -3442,7 +3630,10 @@
       "monitoringServerFailed": "Eroarea de test nu a fost generată. Încearcă din nou peste un minut.",
       "monitoringClientDisabled": "Trackerul de erori din browser nu este configurat în acest build.",
       "fiscal": {
-        "title": "Date fiscale (furnizor pe facturi)",
+        "separate": "Datele fiscale se salvează separat de restul setărilor.",
+        "frozen": "Facturile deja emise își păstrează datele inițiale.",
+        "edit": "Modifică datele",
+        "summary": "Denumire, CUI, registrul comerțului, sediu social și IBAN.",
         "hint": "Apar pe fiecare factură și în instrucțiunile de transfer bancar. Se îngheață pe factură la confirmarea plății; modificarea lor nu schimbă facturile deja emise.",
         "name": "Denumire legală",
         "cui": "CUI / CIF",
@@ -3451,7 +3642,6 @@
         "iban": "IBAN",
         "save": "Salvează datele fiscale",
         "saved": "Datele fiscale au fost salvate.",
-        "ready": "Datele de facturare sunt complete.",
         "errors": {
           "MISSING": "Câmp obligatoriu.",
           "PLACEHOLDER": "Valoare de exemplu din instalare — înlocuiește-o cu datele reale.",
@@ -3461,10 +3651,6 @@
         "unsaved": "Datele fiscale au modificări nesalvate."
       },
       "weightsLink": "Punctele opțiunilor se editează în Mărime proiect",
-      "planHint": "Planurile sunt date: codul nu se mai schimbă, prețul poate fi 0 (plan gratuit, acordat de admin), iar accesul la marketplace se alege pe fiecare plan.",
-      "freeBadge": "Gratuit",
-      "inactiveBadge": "Inactiv",
-      "freeHint": "Planul de 0 lei nu se cumpără online; îl acorzi din Plăți → Abonamente sau prin setarea trial_plan.",
       "fields": {
         "code": "Cod",
         "codeHint": "Codul: majuscule, cifre și _ (ex. START), 2–32 de caractere. Nu se mai poate schimba după creare.",
@@ -3476,17 +3662,13 @@
         "quotingTool": "Ofertare rapidă",
         "aiSketchReads": "Citiri de schițe cu AI",
         "aiSketchReadsLimit": "Citiri AI pe lună",
-        "aiSketchReadsHint": "Obligatoriu: câte citiri pe lună calendaristică (ora României). 0 = niciuna.",
         "perMonth": "/ lună",
         "ai3dChat": "Chat AI pe 3D",
         "ai3dChatLimit": "Răspunsuri AI în chatul 3D pe lună",
-        "ai3dChatHint": "Obligatoriu: câte răspunsuri AI în chatul 3D pe lună calendaristică (ora României), separat de citiri. 0 = niciunul.",
         "portfolioInspiration": "Portofoliul firmei în Caietul de idei",
         "brandedRequestForm": "Formular de cerere cu brandul firmei",
-        "platinumPerksHint": "Se pot porni de acum pe plan; firmele le primesc când funcțiile sunt gata (etapa următoare).",
         "active": "Activ",
         "planPrice": "Preț fără TVA",
-        "planPriceHint": "0 = plan gratuit.",
         "planCredits": "Credite incluse",
         "packageCredits": "Credite",
         "packagePrice": "Preț fără TVA",
@@ -3498,8 +3680,7 @@
         "submit": "Creează planul",
         "created": "Plan creat."
       },
-      "subtitle": "Regulile platformei, pe secțiuni. Fiecare valoare are un nume, o unitate și o explicație.",
-      "navLabel": "Secțiunile setărilor",
+      "subtitle": "Caută o regulă sau alege o categorie.",
       "sections": {
         "currency": {
           "title": "Curs euro – leu",
@@ -3778,13 +3959,12 @@
       "on": "pornit",
       "off": "oprit",
       "emptyValue": "gol",
-      "savedValue": "Valoarea salvată:",
-      "was": "Salvat: {value}",
+      "was": "Anterior {value}",
       "problems": {
         "integer": "Scrie un număr întreg, fără zecimale.",
         "min": "Valoarea minimă este {min}.",
         "range": "Valoarea trebuie să fie între {min} și {max}.",
-        "decimal": "Scrie un număr; pentru zecimale folosește punctul (de exemplu 5.2).",
+        "decimal": "Scrie un număr, de exemplu 5,35.",
         "email": "Adresa de email nu este validă.",
         "planCode": "Codul planului are majuscule, cifre și _, între 2 și 32 de caractere.",
         "costRange": "Costul maxim trebuie să fie 0 (fără plafon) sau cel puțin cât costul minim."
@@ -3797,14 +3977,12 @@
       "ruleActive": "Regulă activă",
       "ruleInactive": "Regulă oprită",
       "packageTitle": "{credits, plural, one {Pachet de # credit} few {Pachet de # credite} other {Pachet de # de credite}}",
-      "packageInactive": "Inactiv.",
       "unsaved": "{count, plural, one {# modificare nesalvată} few {# modificări nesalvate} other {# de modificări nesalvate}}",
-      "changeSummary": "{label}, {from} → {to}.",
-      "andMore": "{count, plural, one {Și încă una.} few {Și încă #.} other {Și încă #.}}",
+      "changeSummary": "{label} · {from} → {to}",
       "fixInvalid": "Corectează valorile marcate cu roșu înainte de salvare.",
       "discard": "Renunță",
-      "saveChanges": "Salvează modificările…",
-      "confirmTitle": "{count, plural, one {Salvezi # modificare?} few {Salvezi # modificări?} other {Salvezi # de modificări?}}",
+      "saveChanges": "Verifică și salvează",
+      "confirmTitle": "Confirmă modificările",
       "confirmBody": "Valorile se trimit pe rând și se aplică imediat pe platformă.",
       "confirmSave": "{count, plural, one {Salvează # modificare} few {Salvează # modificări} other {Salvează # de modificări}}",
       "cancel": "Renunță",
@@ -4006,9 +4184,7 @@
       "body": "Cumpărările și confirmările de plată sunt oprite până completezi datele fiscale reale ale platformei.",
       "cta": "Completează datele fiscale",
       "testModeTitle": "Stripe este în MOD TEST",
-      "testModeBody": "Plățile cu card nu sunt reale și nu primesc număr de factură.",
-      "eInvoicePending": "{n, plural, one {# factură așteaptă} few {# facturi așteaptă} other {# de facturi așteaptă}} raportarea în e-Factura (SPV).",
-      "eInvoiceCta": "Vezi plățile"
+      "testModeBody": "Plățile cu card nu sunt reale și nu primesc număr de factură."
     },
     "calendar": {
       "title": "Calendar de lucru",
@@ -4116,14 +4292,14 @@
       "search": "Caută o întrebare sau o opțiune",
       "noMatch": "Nicio întrebare sau opțiune nu se potrivește căutării.",
       "clearSearch": "Șterge căutarea",
-      "rangeNote": "Fiecare opțiune valorează între 0 și 100 de puncte. Întrebările apar cu numele din formular, iar codul tehnic rămâne în dreapta, pentru dezvoltatori.",
+      "rangeNote": "Fiecare opțiune valorează între 0 și 100 de puncte. Codul tehnic apare când ții cursorul pe nume.",
       "pointsUnit": "pct",
       "invalidValues": "Fiecare opțiune valorează un număr întreg între 0 și 100.",
       "previewMatches": "Previzualizarea de alături corespunde exact acestor modificări.",
       "previewAgain": "Previzualizează din nou",
       "previewIdle": "Schimbă punctele unei opțiuni, apoi previzualizează efectul asupra cererilor recente.",
       "discardAll": "Renunță la toate",
-      "savePoints": "Salvează punctele…",
+      "savePoints": "Salvează punctele",
       "sizeCol": "Mărime",
       "changedSizeLabel": "Cereri care își schimbă mărimea",
       "changedCostLabel": "Cereri care își schimbă costul în credite",
@@ -4344,62 +4520,6 @@
       "config": "Configurare"
     },
     "navPending": "{count} de rezolvat",
-    "dashboardSubtitle": "Întâi ce are nevoie de tine, apoi cifrele platformei și ghidul consolei.",
-    "queues": {
-      "title": "De rezolvat",
-      "clearAt": "Nimic de rezolvat la:",
-      "companies": {
-        "label": "Firme de verificat",
-        "waiting": "Așteaptă verificarea și o decizie.",
-        "cta": "Verifică",
-        "view": "Vezi firmele"
-      },
-      "payments": {
-        "label": "Plăți în așteptare",
-        "waiting": "Comenzi încă neconfirmate.",
-        "cta": "Confirmă",
-        "view": "Vezi plățile"
-      },
-      "disputes": {
-        "label": "Dispute deschise",
-        "waiting": "Așteaptă o rezolvare.",
-        "cta": "Rezolvă",
-        "view": "Vezi disputele"
-      },
-      "unknown": "Numărul nu a putut fi citit acum.",
-      "withdrawals": {
-        "label": "Retrageri de decis",
-        "waiting": "Firme care vor să renunțe la o preluare.",
-        "cta": "Decide",
-        "view": "Vezi retragerile"
-      },
-      "cases": {
-        "label": "Proiecte cu un caz raportat",
-        "waiting": "Clientul sau firma a semnalat o problemă.",
-        "cta": "Deschide",
-        "view": "Vezi proiectele"
-      },
-      "eInvoice": {
-        "label": "Facturi de raportat în e-Factura",
-        "waiting": "Facturi emise, încă neraportate la ANAF.",
-        "cta": "Raportează",
-        "view": "Vezi facturile"
-      },
-      "jobs": {
-        "label": "Sarcini automate eșuate",
-        "waiting": "Ceva automat nu a mers și așteaptă o reîncercare.",
-        "cta": "Reîncearcă",
-        "view": "Vezi sarcinile"
-      }
-    },
-    "figures": {
-      "title": "Platforma în cifre",
-      "now": "acum",
-      "allCompanies": "la toate firmele",
-      "inActiveClaims": "în preluări active",
-      "confirmedOrders": "din comenzile confirmate",
-      "sinceLaunch": "de la lansare"
-    },
     "list": {
       "pagination": "Paginare",
       "prev": "Înapoi",

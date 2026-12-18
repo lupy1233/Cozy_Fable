@@ -14,15 +14,15 @@ export function ClaimCostNote() {
   const { data } = useSettings();
   const rules = resolveClaimCostRules(Object.fromEntries((data ?? []).map((s) => [s.key, s.value])));
   // cheile de setari sunt coduri tehnice: mici, in mono (mesajele le marcheaza cu <code>)
-  const code = (chunks: ReactNode) => <code className="font-mono text-meta">{chunks}</code>;
+  const code = (chunks: ReactNode) => <code className="adm-mono">{chunks}</code>;
   return (
-    <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-      <p>{t('settings.creditCostNote', { creditValue: format.number(rules.creditValueRon) })}</p>
-      <p>
+    <div>
+      <small>{t('settings.creditCostNote', { creditValue: format.number(rules.creditValueRon) })}</small>
+      <small>
         {rules.max === null
           ? t.rich('settings.creditCostNoMax', { min: rules.min, code })
           : t.rich('settings.creditCostRange', { min: rules.min, max: rules.max, code })}
-      </p>
+      </small>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { useState, type ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminPlan } from '@/hooks/use-admin';
 import ro from '../../../../../messages/ro.json';
 import { PlansTable } from './plans-table';
@@ -18,6 +18,18 @@ vi.mock('@/i18n/routing', () => ({
     </a>
   ),
 }));
+
+// dialogurile verifica valorile cu usePendingOps, care pregateste si cererile de salvare
+vi.mock('@/hooks/use-admin', () => {
+  const save = () => ({ mutateAsync: vi.fn() });
+  return {
+    useUpdateSetting: save,
+    useUpdatePenaltyRule: save,
+    useUpdatePlan: save,
+    useUpdatePackage: save,
+    useUpdateThreshold: save,
+  };
+});
 
 const intl = (children: ReactNode) => (
   <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
@@ -99,7 +111,7 @@ describe('prima pagina a setarilor', () => {
     renderHome();
     const money = screen.getByText(ro.Admin.settings.themes.money.title).closest('a') as HTMLAnchorElement;
     expect(money.getAttribute('href')).toBe('#money');
-    expect(within(money).getByText('5.0923 lei / EUR')).toBeTruthy();
+    expect(within(money).getByText('5,0923 lei / EUR')).toBeTruthy();
     expect(within(money).getByText('21 %')).toBeTruthy();
     // datele fiscale necompletate se vad pe cartonas
     expect(within(money).getByText(ro.Admin.settings.home.incomplete)).toBeTruthy();
@@ -126,7 +138,7 @@ describe('prima pagina a setarilor', () => {
   it('cautarea fara rezultat o spune', () => {
     renderHome();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzz' } });
-    expect(screen.getByText('Nicio setare nu se potrivește cu „zzzz”.')).toBeTruthy();
+    expect(screen.getByText(/Nicio categorie găsită pentru „zzzz”/)).toBeTruthy();
   });
 });
 
@@ -142,26 +154,57 @@ describe('tabelul planurilor', () => {
       });
     return (
       <SettingsDraftProvider value={{ drafts, setField, problems: {}, failures: {}, busy: false }}>
-        <PlansTable plans={plans} />
+        <PlansTable plans={plans} data={{ settings: [], rules: [], plans, packages: [], thresholds: [] }} />
         <output data-testid="drafts">{JSON.stringify(drafts)}</output>
       </SettingsDraftProvider>
     );
   }
+  const drafts = () => JSON.parse(screen.getByTestId('drafts').textContent ?? '{}');
+  const rows = ro.Admin.settings.plansTable.rows;
 
-  it('un plan pe coloana; o valoare schimbata merge in campul de lucru al planului ei', () => {
+  beforeEach(() => {
     render(intl(<Harness plans={[plan('s', 'SILVER', 899), plan('p', 'PLATINUM', 2999, true)]} />));
-    const table = screen.getByRole('table');
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
-    const price = screen.getByRole('textbox', { name: `${ro.Admin.settings.fields.planPrice} · Platinum` });
-    fireEvent.change(price, { target: { value: '3199' } });
-    expect(JSON.parse(screen.getByTestId('drafts').textContent ?? '{}')).toEqual({ [FIELD.plan('p', 'priceRon')]: '3199' });
-    expect(screen.getByText('Salvat: 2999')).toBeTruthy();
   });
 
-  it('comutatoarele Platinum arata starea fiecarui plan', () => {
-    render(intl(<Harness plans={[plan('s', 'SILVER', 899), plan('p', 'PLATINUM', 2999, true)]} />));
-    const label = ro.Admin.settings.fields.portfolioInspiration;
-    expect(screen.getByRole('switch', { name: `${label} · Silver` }).getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByRole('switch', { name: `${label} · Platinum` }).getAttribute('aria-checked')).toBe('true');
+  it('un plan pe coloana; pretul se schimba in dialog si merge in campul de lucru al planului ei', () => {
+    expect(within(screen.getByRole('table')).getAllByRole('columnheader')).toHaveLength(3);
+    fireEvent.click(screen.getByRole('button', { name: `Platinum · ${rows.priceRon} · 2.999 lei` }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '3199' } });
+    // cat timp dialogul e deschis nu se schimba nimic pe pagina
+    expect(drafts()).toEqual({});
+    fireEvent.click(within(dialog).getByRole('button', { name: ro.Admin.settings.apply }));
+    expect(drafts()).toEqual({ [FIELD.plan('p', 'priceRon')]: '3199' });
+    expect(screen.getByText('Anterior 2.999 lei')).toBeTruthy();
+  });
+
+  it('o valoare gresita nu se poate aplica; renuntarea nu lasa nimic in urma', () => {
+    fireEvent.click(screen.getByRole('button', { name: `Silver · ${rows.includedCredits} · 15` }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '1,5' } });
+    expect(within(dialog).getByText(ro.Admin.settings.problems.integer)).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: ro.Admin.settings.apply }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: ro.Admin.ui.cancel }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(drafts()).toEqual({});
+  });
+
+  it('avantajele Platinum se schimba pe loc, direct din tabel', () => {
+    const cell = (name: string, value: string) => screen.getByRole('button', { name: `${name} · ${rows.portfolio} · ${value}` });
+    expect(cell('Platinum', 'Da').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(cell('Silver', 'Nu'));
+    expect(drafts()).toEqual({ [FIELD.plan('s', 'portfolio')]: true });
+    fireEvent.click(cell('Silver', 'Da'));
+    expect(drafts()).toEqual({});
+  });
+
+  it('functia contorizata are comutatorul si limita in acelasi dialog', () => {
+    fireEvent.click(screen.getByRole('button', { name: `Silver · ${rows.chat3d} · 30 / lună` }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: '45' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: ro.Admin.settings.apply }));
+    expect(drafts()).toEqual({ [FIELD.plan('s', 'chat3d')]: false, [FIELD.plan('s', 'chat3dLimit')]: '45' });
+    expect(screen.getByRole('button', { name: `Silver · ${rows.chat3d} · Oprit` })).toBeTruthy();
   });
 });

@@ -1,16 +1,20 @@
 'use client';
 
-import { useLocale, useTranslations } from 'next-intl';
-import { Badge } from '@/components/ui/badge';
-import { type AdminPlan } from '@/hooks/use-admin';
+import { Check, Gem, Minus, Pencil } from 'lucide-react';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useId, useState, type ReactNode } from 'react';
+import type { AdminPlan } from '@/hooks/use-admin';
 import { planDisplayName } from '@/lib/plan-label';
 import { cn } from '@/lib/utils';
-import { BigSwitch, ValueBox } from './setting-controls';
+import { Badge, CheckField, TextInput, Tile, type Tone } from '../../_ui';
+import { DraftDialog } from './draft-dialog';
+import { ValueNote } from './setting-controls';
 import { FIELD, boolValue, textValue, useSettingText, useSettingsDraft, type PlanProp } from './settings-drafts';
+import type { SettingsData } from './use-pending-ops';
 
-// Planurile unul langa altul (design 2026-12-18): un rand pe ce primeste firma, o coloana pe plan.
-// Aceleasi campuri de lucru ca inainte (FIELD.plan), deci salvarea, verificarea si bara de jos nu se schimba.
-// Oricate planuri: tabelul se deruleaza pe orizontala cand nu incape.
+// Planurile unul langa altul: un rand pe ce primeste firma, o coloana pe plan. Orice valoare e un
+// buton: Da / Nu se schimba pe loc, numerele si numele intr-un dialog mic. Aceleasi campuri de lucru
+// (FIELD.plan) ca inainte, deci verificarea, salvarea si bara de jos nu se schimba.
 type TextProp = 'nameRo' | 'nameEn' | 'priceRon' | 'includedCredits' | 'aiLimit' | 'chat3dLimit';
 type ToggleProp = 'access' | 'isActive' | 'quoting' | 'aiReads' | 'chat3d' | 'portfolio' | 'brandedForm';
 
@@ -50,145 +54,261 @@ function serverToggle(plan: AdminPlan, prop: ToggleProp): boolean {
   }
 }
 
-// Randurile tabelului: [cheia textului, tipul, campul (campurile)]
 type Row =
-  | { kind: 'text'; label: string; hint?: string; prop: TextProp; unit?: string; text?: boolean }
-  | { kind: 'toggle'; label: string; hint?: string; prop: ToggleProp }
-  | { kind: 'metered'; label: string; hint?: string; toggle: ToggleProp; limit: TextProp };
+  | { id: 'priceRon' | 'includedCredits'; kind: 'number'; note: true }
+  | { id: ToggleProp; kind: 'toggle' }
+  | { id: 'aiReads' | 'chat3d'; kind: 'metered'; limit: 'aiLimit' | 'chat3dLimit' };
 
-export function PlansTable({ plans }: { plans: AdminPlan[] }) {
+const ROWS: readonly Row[] = [
+  { id: 'priceRon', kind: 'number', note: true },
+  { id: 'includedCredits', kind: 'number', note: true },
+  { id: 'access', kind: 'toggle' },
+  { id: 'quoting', kind: 'toggle' },
+  { id: 'aiReads', kind: 'metered', limit: 'aiLimit' },
+  { id: 'chat3d', kind: 'metered', limit: 'chat3dLimit' },
+  { id: 'portfolio', kind: 'toggle' },
+  { id: 'brandedForm', kind: 'toggle' },
+  { id: 'isActive', kind: 'toggle' },
+];
+
+// culoarea pictogramei dupa codul planului; un plan nou primeste albastru
+const GEM: Record<string, Tone> = { SILVER: 'silver', GOLD: 'orange', PLATINUM: 'green' };
+
+type Editing = { plan: AdminPlan; row: 'names' | 'priceRon' | 'includedCredits' | 'aiReads' | 'chat3d' };
+
+export function PlansTable({ plans, data }: { plans: AdminPlan[]; data: SettingsData }) {
   const t = useTranslations('Admin.settings');
   const locale = useLocale();
-  const text = useSettingText();
+  const format = useFormatter();
   const { drafts, setField, problems, failures, busy } = useSettingsDraft();
+  const [shownId, setShownId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  // pe telefon se vede un singur plan; pe ecrane mari coloana lui e doar usor colorata
+  const chosen = plans.find((p) => p.id === shownId) ?? plans[0];
 
-  const rows: Row[] = [
-    { kind: 'text', label: t('fields.nameRo'), prop: 'nameRo', text: true },
-    { kind: 'text', label: t('fields.nameEn'), prop: 'nameEn', text: true },
-    { kind: 'text', label: t('fields.planPrice'), hint: t('fields.planPriceHint'), prop: 'priceRon', unit: text.unit('ron') },
-    { kind: 'text', label: t('fields.planCredits'), prop: 'includedCredits', unit: text.unit('credits') },
-    { kind: 'toggle', label: t('fields.marketplaceAccess'), prop: 'access' },
-    { kind: 'toggle', label: t('fields.quotingTool'), prop: 'quoting' },
-    { kind: 'metered', label: t('fields.aiSketchReads'), hint: t('fields.aiSketchReadsHint'), toggle: 'aiReads', limit: 'aiLimit' },
-    { kind: 'metered', label: t('fields.ai3dChat'), hint: t('fields.ai3dChatHint'), toggle: 'chat3d', limit: 'chat3dLimit' },
-    { kind: 'toggle', label: t('fields.portfolioInspiration'), prop: 'portfolio' },
-    { kind: 'toggle', label: t('fields.brandedRequestForm'), prop: 'brandedForm' },
-    { kind: 'toggle', label: t('fields.active'), prop: 'isActive' },
-  ];
+  const text = (plan: AdminPlan, prop: TextProp) => textValue(drafts, FIELD.plan(plan.id, prop), serverText(plan, prop)).trim();
+  const on = (plan: AdminPlan, prop: ToggleProp) => boolValue(drafts, FIELD.plan(plan.id, prop), serverToggle(plan, prop));
+  const number = (raw: string) => (raw !== '' && Number.isFinite(Number(raw)) ? format.number(Number(raw)) : raw || '—');
+  // numele de lucru, ca antetul sa arate schimbarea inainte de salvare
+  const nameOf = (plan: AdminPlan) =>
+    planDisplayName({ ...plan, nameRo: text(plan, 'nameRo') || null, nameEn: text(plan, 'nameEn') || null }, locale);
 
-  const box = (plan: AdminPlan, prop: TextProp, label: string, opts: { unit?: string; text?: boolean }) => {
-    const field = FIELD.plan(plan.id, prop as PlanProp);
-    const server = serverText(plan, prop);
-    const raw = textValue(drafts, field, server);
-    const changed = (opts.text ? raw : raw.trim()) !== server;
-    const problem = problems[field];
-    return (
-      <div className="flex flex-col gap-1">
-        <ValueBox
-          value={raw}
-          onChange={(v) => setField(field, v, server)}
-          unit={opts.unit}
-          changed={changed}
-          invalid={!!problem}
-          disabled={busy}
-          maxLength={opts.text ? 60 : undefined}
-          inputMode={opts.text ? 'text' : 'numeric'}
-          variant={opts.text ? 'fill' : 'fillNumber'}
-          ariaLabel={`${label} · ${planDisplayName(plan, locale)}`}
-        />
-        {problem ? (
-          <span className="text-xs text-crimson">{problem}</span>
-        ) : (
-          changed && <span className="text-xs text-amber">{t('was', { value: text.shown(server) })}</span>
-        )}
-      </div>
-    );
+  // ce scrie intr-o celula, din valorile de lucru sau din cele salvate
+  const cell = (plan: AdminPlan, row: Row, saved: boolean): { words: string; view: ReactNode; tone?: 'yes' | 'muted' } => {
+    const str = (p: TextProp) => (saved ? serverText(plan, p) : text(plan, p));
+    const flag = (p: ToggleProp) => (saved ? serverToggle(plan, p) : on(plan, p));
+    if (row.kind === 'number') {
+      const n = number(str(row.id));
+      const words = row.id === 'priceRon' ? `${n} ${t('units.ron')}` : n;
+      return { words, view: words };
+    }
+    const enabled = flag(row.id);
+    if (row.kind === 'metered') {
+      if (!enabled)
+        return {
+          words: t('plansTable.stopped'),
+          view: (
+            <>
+              <Minus size={16} />
+              {t('plansTable.stopped')}
+            </>
+          ),
+        };
+      const words = `${number(str(row.limit))} ${t('fields.perMonth')}`;
+      return { words, view: words };
+    }
+    const tone = enabled ? 'yes' : 'muted';
+    if (row.id === 'isActive') {
+      const words = t(enabled ? 'plansTable.active' : 'plansTable.inactive');
+      return {
+        words,
+        tone,
+        view: (
+          <Badge tone={enabled ? 'green' : ''} dot={enabled}>
+            {words}
+          </Badge>
+        ),
+      };
+    }
+    const words = t(enabled ? 'plansTable.yes' : 'plansTable.no');
+    return {
+      words,
+      tone,
+      view: (
+        <>
+          {enabled ? <Check size={17} /> : <Minus size={16} />}
+          {words}
+        </>
+      ),
+    };
   };
 
-  const toggle = (plan: AdminPlan, prop: ToggleProp, label: string) => {
-    const saved = serverToggle(plan, prop);
-    const checked = boolValue(drafts, FIELD.plan(plan.id, prop as PlanProp), saved);
-    return (
-      <div className="flex items-center gap-2">
-        <BigSwitch
-          checked={checked}
-          onChange={(v) => setField(FIELD.plan(plan.id, prop as PlanProp), v, saved)}
-          label={`${label} · ${planDisplayName(plan, locale)}`}
-          disabled={busy}
-        />
-        <span className={cn('text-sm', checked !== saved ? 'font-medium text-amber' : 'text-muted-foreground')}>
-          {text.onOff(checked)}
-        </span>
-      </div>
-    );
-  };
+  const fieldsOf = (plan: AdminPlan, row: Row): string[] =>
+    (row.kind === 'metered' ? [row.id, row.limit] : [row.id]).map((prop) => FIELD.plan(plan.id, prop as PlanProp));
 
   return (
-    <div className="flex flex-col gap-3 py-4">
-      <p className="text-ui text-muted-foreground">{t('plansTable.caption')}</p>
+    <>
+      {plans.length > 0 && (
+        <div className="adm-picker" role="group" aria-label={t('plansTable.shown')}>
+          {plans.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={p.id === chosen.id}
+              className={cn('adm-tag', p.id === chosen.id && 'adm-selected')}
+              onClick={() => setShownId(p.id)}
+            >
+              {nameOf(p)}
+            </button>
+          ))}
+        </div>
+      )}
       {plans.map((p) =>
         failures[`plan.${p.id}`] ? (
-          <p key={p.id} role="alert" className="text-xs text-crimson">
-            {planDisplayName(p, locale)}: {failures[`plan.${p.id}`]}
-          </p>
+          <small key={p.id} role="alert" className="adm-error">
+            {nameOf(p)}: {failures[`plan.${p.id}`]}
+          </small>
         ) : null,
       )}
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table
-          className="w-full table-fixed border-separate border-spacing-0 text-sm"
-          style={{ minWidth: `${11 + plans.length * 8.5}rem` }}
-        >
-          <colgroup>
-            <col className="w-44" />
-            {plans.map((p) => (
-              <col key={p.id} />
-            ))}
-          </colgroup>
+      <div className="adm-card adm-tablebox" tabIndex={0} role="region" aria-label={t('plansTable.compare')}>
+        <table className="adm-table adm-plans" style={{ minWidth: Math.max(620, plans.length * 156 + 148) }}>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-10 border-b border-border bg-surface-2 px-3 py-3 text-left text-meta font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                {t('plansTable.feature')}
-              </th>
+              <th scope="col">{t('plansTable.feature')}</th>
               {plans.map((p) => (
-                <th key={p.id} scope="col" className="border-b border-border bg-surface-2 px-3 py-3 text-left align-bottom">
-                  <span className="flex flex-col gap-1">
-                    <span className="font-serif text-xl font-normal leading-tight">{planDisplayName(p, locale)}</span>
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-mono text-meta font-normal text-muted-foreground">{p.code}</span>
-                      {p.isFree && <Badge tone="sage">{t('freeBadge')}</Badge>}
-                      {!p.isActive && <Badge tone="muted">{t('inactiveBadge')}</Badge>}
-                    </span>
-                  </span>
+                <th key={p.id} scope="col" className={p.id === chosen.id ? 'adm-chosen' : undefined}>
+                  <button
+                    type="button"
+                    className="adm-flex"
+                    title={p.code}
+                    disabled={busy}
+                    onClick={() => {
+                      setShownId(p.id);
+                      setEditing({ plan: p, row: 'names' });
+                    }}
+                  >
+                    <Tile icon={Gem} tone={GEM[p.code] ?? 'blue'} />
+                    <b>{nameOf(p)}</b>
+                    <Pencil size={13} />
+                  </button>
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.kind === 'metered' ? row.toggle : row.prop}>
-                <th scope="row" className="sticky left-0 z-10 border-b border-border bg-surface px-3 py-3 text-left align-top font-medium">
-                  {row.label}
-                  {row.hint && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{row.hint}</span>}
+            {ROWS.map((row) => (
+              <tr key={row.id}>
+                <th scope="row">
+                  {t(`plansTable.rows.${row.id}`)}
+                  {row.kind === 'number' && <small>{t(`plansTable.notes.${row.id}`)}</small>}
                 </th>
-                {plans.map((p) => (
-                  <td key={p.id} className="border-b border-border px-3 py-3 align-top">
-                    {row.kind === 'text' && box(p, row.prop, row.label, { unit: row.unit, text: row.text })}
-                    {row.kind === 'toggle' && toggle(p, row.prop, row.label)}
-                    {row.kind === 'metered' && (
-                      <div className="flex flex-col gap-2">
-                        {toggle(p, row.toggle, row.label)}
-                        {box(p, row.limit, `${row.label} · ${t('plansTable.limit')}`, { unit: t('fields.perMonth') })}
-                      </div>
-                    )}
-                  </td>
-                ))}
+                {plans.map((p) => {
+                  const fields = fieldsOf(p, row);
+                  const changed = fields.some((f) => f in drafts);
+                  const problem = fields.map((f) => problems[f]).find(Boolean);
+                  const now = cell(p, row, false);
+                  return (
+                    <td key={p.id} className={p.id === chosen.id ? 'adm-chosen' : undefined}>
+                      <button
+                        type="button"
+                        className={cn('adm-cell', changed && 'adm-changed', now.tone && `adm-${now.tone}`)}
+                        aria-label={`${nameOf(p)} · ${t(`plansTable.rows.${row.id}`)} · ${now.words}`}
+                        aria-pressed={row.kind === 'toggle' ? on(p, row.id) : undefined}
+                        disabled={busy}
+                        onFocus={() => setShownId(p.id)}
+                        onClick={() =>
+                          row.kind === 'toggle'
+                            ? setField(FIELD.plan(p.id, row.id), !on(p, row.id), serverToggle(p, row.id))
+                            : setEditing({ plan: p, row: row.id })
+                        }
+                      >
+                        {now.view}
+                        <span className="adm-pen">
+                          <Pencil size={14} />
+                        </span>
+                      </button>
+                      {(changed || problem) && <ValueNote error={problem} was={cell(p, row, true).words} />}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">{t('fields.platinumPerksHint')}</p>
-      <p className="text-xs text-muted-foreground">{t('freeHint')}</p>
+      <DraftDialog
+        open={!!editing}
+        onClose={() => setEditing(null)}
+        data={data}
+        title={editing ? `${t(editing.row === 'names' ? 'plansTable.names' : `plansTable.rows.${editing.row}`)} · ${nameOf(editing.plan)}` : ''}
+        hint={editing && t(`plansTable.hints.${editing.row}`)}
+      >
+        {editing && <PlanFields {...editing} />}
+      </DraftDialog>
+    </>
+  );
+}
+
+// Campurile din dialog: numele (RO, EN), un numar, sau comutatorul si limita unei functii contorizate.
+function PlanFields({ plan, row }: Editing) {
+  const t = useTranslations('Admin.settings');
+  const text = useSettingText();
+  const { drafts, setField } = useSettingsDraft();
+  if (row === 'names')
+    return (
+      <>
+        <PlanInput plan={plan} prop="nameRo" label={t('fields.nameRo')} words />
+        <PlanInput plan={plan} prop="nameEn" label={t('fields.nameEn')} words />
+      </>
+    );
+  if (row === 'priceRon') return <PlanInput plan={plan} prop="priceRon" label={t('fields.planPrice')} unit={text.unit('ron')} />;
+  if (row === 'includedCredits')
+    return <PlanInput plan={plan} prop="includedCredits" label={t('fields.planCredits')} unit={text.unit('credits')} />;
+  const saved = serverToggle(plan, row);
+  const limit = row === 'aiReads' ? ('aiLimit' as const) : ('chat3dLimit' as const);
+  return (
+    <>
+      <CheckField
+        label={t('plansTable.enabled')}
+        checked={boolValue(drafts, FIELD.plan(plan.id, row), saved)}
+        onChange={(e) => setField(FIELD.plan(plan.id, row), e.target.checked, saved)}
+      />
+      <PlanInput
+        plan={plan}
+        prop={limit}
+        label={t(row === 'aiReads' ? 'fields.aiSketchReadsLimit' : 'fields.ai3dChatLimit')}
+        unit={t('fields.perMonth')}
+      />
+    </>
+  );
+}
+
+function PlanInput({ plan, prop, label, unit, words }: { plan: AdminPlan; prop: TextProp; label: string; unit?: string; words?: boolean }) {
+  const { drafts, setField, problems, busy } = useSettingsDraft();
+  const { shown } = useSettingText();
+  const id = useId();
+  const field = FIELD.plan(plan.id, prop);
+  const server = serverText(plan, prop);
+  const raw = textValue(drafts, field, server);
+  const changed = (words ? raw : raw.trim()) !== server;
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <TextInput
+        id={id}
+        type="text"
+        inputMode={words ? 'text' : 'numeric'}
+        maxLength={words ? 60 : undefined}
+        autoComplete="off"
+        value={raw}
+        unit={unit}
+        changed={changed}
+        invalid={!!problems[field]}
+        disabled={busy}
+        aria-describedby={`${id}-note`}
+        onChange={(e) => setField(field, e.target.value, server)}
+      />
+      <ValueNote id={`${id}-note`} error={problems[field]} was={changed ? shown(server) : undefined} />
     </div>
   );
 }

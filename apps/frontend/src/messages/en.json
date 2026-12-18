@@ -1186,6 +1186,12 @@
     "createdUploadFailed": "The work was added, but the image did not upload. Upload it from the list."
   },
   "AdminCompanies": {
+    "statusPlural": {
+      "PENDING_VERIFICATION": "Pending",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "SUSPENDED": "Suspended"
+    },
     "title": "Company verification",
     "filterAll": "All",
     "filterPending": "Pending",
@@ -3114,14 +3120,108 @@
     }
   },
   "Admin": {
-    "home": {
-      "title": "{count, plural, =0 {Nothing to decide right now} one {You have # thing to decide} other {You have # things to decide}}",
-      "lead": "The queues below are waiting for your answer. Each one takes you straight to the page where you decide.",
-      "leadClear": "All queues are empty. Platform figures and the console guide are below.",
-      "rulesTitle": "Rules in force",
-      "rulesAll": "All settings",
-      "rateHint": "From the BNR, rate of {date}",
-      "rateManual": "Typed in by hand"
+    "desk": {
+      "title": "{count, plural, =0 {Everything is up to date} one {You have one thing to resolve} other {You have # things to resolve}}",
+      "unknownTitle": "We could not read every list",
+      "seeInvoices": "{count, plural, one {View the invoice} other {View the # invoices}}",
+      "tasks": "To resolve",
+      "order": {
+        "label": "Sort the categories",
+        "volume": "By volume",
+        "alpha": "Alphabetical"
+      },
+      "queues": {
+        "eInvoice": {
+          "label": "Invoices to report",
+          "note": "To be sent to e-Factura (SPV)",
+          "clear": "invoices"
+        },
+        "payments": {
+          "label": "Pending payments",
+          "note": "Orders that need confirmation",
+          "clear": "payments"
+        },
+        "jobs": {
+          "label": "Failed automatic tasks",
+          "note": "Check the errors before retrying",
+          "clear": "automatic tasks"
+        },
+        "companies": {
+          "label": "Companies to verify",
+          "note": "Sign-up details and documents",
+          "clear": "companies"
+        },
+        "disputes": {
+          "label": "Open disputes",
+          "note": "Reviews that need a decision",
+          "clear": "disputes"
+        },
+        "withdrawals": {
+          "label": "Withdrawals to decide",
+          "note": "Companies that want to give up a claim",
+          "clear": "withdrawals"
+        },
+        "cases": {
+          "label": "Reported cases",
+          "note": "Projects with a reported problem",
+          "clear": "reported cases"
+        }
+      },
+      "unknown": "The number could not be read right now.",
+      "clear": "Up to date:",
+      "and": "and",
+      "allClear": "Nothing is waiting for your decision.",
+      "rules": "Rules in force",
+      "allSettings": "All settings",
+      "rateFromBnr": "BNR · {date}",
+      "rateManual": "Entered manually",
+      "figures": {
+        "title": "The platform in numbers",
+        "activeClaims": "Active claims",
+        "activeSubscriptions": "Active subscriptions",
+        "revenue": "Invoiced revenue",
+        "creditsBalance": "Credit balance",
+        "creditsReserved": "Reserved credits",
+        "audit": "Audit entries",
+        "hint": {
+          "activeClaims": "Now",
+          "activeSubscriptions": "Now",
+          "revenue": "From confirmed orders",
+          "creditsBalance": "Across all companies",
+          "creditsReserved": "In active claims",
+          "audit": "Since launch"
+        }
+      },
+      "states": {
+        "title": "Breakdown by state",
+        "companies": "Companies",
+        "requests": "Requests",
+        "subscriptions": "Active subscriptions",
+        "none": "Nothing to show yet."
+      }
+    },
+    "shell": {
+      "skip": "Skip to content",
+      "menu": "Menu",
+      "closeMenu": "Close the menu",
+      "toggleMenu": "Toggle the menu",
+      "guide": "Console guide",
+      "guideHere": "On this page: {page}",
+      "unread": "{count, plural, one {Notifications: # unread} other {Notifications: # unread}}",
+      "invoicesToReport": "{count, plural, one {One invoice to report} other {# invoices to report}}",
+      "eInvoice": "e-Factura (SPV)",
+      "new": "Unread",
+      "language": "Console language",
+      "languageHint": "Your choice is kept for your next visit.",
+      "platformSettings": "Platform settings"
+    },
+    "ui": {
+      "cancel": "Cancel",
+      "loading": "Loading…",
+      "slow": "This is taking longer than usual.",
+      "reload": "Reload the page",
+      "loadFailed": "We could not load the data.",
+      "retry": "Try again"
     },
     "console": "Admin console",
     "dashboard": "Dashboard",
@@ -3138,22 +3238,8 @@
       "settings": "Settings",
       "jobs": "Jobs",
       "requests": "Requests",
-      "calendar": "Business calendar",
+      "calendar": "Working calendar",
       "sizing": "Project sizing"
-    },
-    "kpi": {
-      "activeClaims": "Active claims",
-      "openDisputes": "Open disputes",
-      "pendingPayments": "Pending payments",
-      "activeSubscriptions": "Active subscriptions",
-      "creditsBalance": "Credits (balance)",
-      "creditsReserved": "Credits reserved",
-      "revenue": "Invoiced revenue",
-      "audit": "Audit entries",
-      "companies": "Companies by status",
-      "requests": "Requests by status",
-      "subscriptionsByPlan": "Active subscriptions by plan",
-      "none": "Nothing to show yet."
     },
     "audit": {
       "filterAction": "Filter by action…",
@@ -3344,11 +3430,79 @@
       }
     },
     "settings": {
+      "help": {
+        "button": "How does saving work?",
+        "title": "Saving settings",
+        "body": "Change a value, then use the bar at the bottom to compare the previous version with the new one. Tax details are saved separately.",
+        "note": "Unsaved changes stay when you move between categories and are lost if you close the page."
+      },
+      "discarded": "The previous values were restored.",
+      "back": "Back",
+      "applyHint": "Changes take effect after confirmation.",
+      "apply": "Apply",
+      "packs": {
+        "onSale": "{list} credits, regardless of plan.",
+        "none": "No package is on sale.",
+        "edit": "Change the packages",
+        "noVat": "Prices are without VAT.",
+        "active": "On sale"
+      },
+      "trialCard": {
+        "duration": "New companies get {duration}.",
+        "off": "The trial period is off: new companies do not receive a free plan.",
+        "edit": "Change the period"
+      },
+      "shortValue": {
+        "claim_contact_reveal_policy": {
+          "ON_CLAIM": "After claiming",
+          "AFTER_GRACE": "After 30 minutes"
+        },
+        "expired_offer_autoclose_enabled": {
+          "true": "On",
+          "false": "Off"
+        },
+        "legal_identity_published": {
+          "true": "On",
+          "false": "Off"
+        },
+        "legal_reaccept_existing_users": {
+          "true": "On",
+          "false": "Off"
+        }
+      },
+      "short": {
+        "trial_duration_days": "Trial period",
+        "quote_validity_default_days": "Quote validity",
+        "delivery_min_days_after_accept": "Minimum delivery time",
+        "expired_offer_autoclose_enabled": "Automatic closing",
+        "claim_contact_reveal_policy": "Client contact",
+        "legal_identity_published": "Public identity",
+        "legal_reaccept_existing_users": "Terms re-acceptance"
+      },
       "home": {
-        "searchLabel": "Search settings",
-        "searchPlaceholder": "Search: rate, VAT, credits, penalties, terms…",
-        "shortcuts": "Often used",
-        "noResults": "No setting matches “{query}”.",
+        "quick": {
+          "eur_ron_rate": "Euro rate",
+          "plans": "Subscription plans",
+          "credit_value_ron": "Value of one credit",
+          "trial_duration_days": "Trial period",
+          "fiscal": "Tax details"
+        },
+        "tools": {
+          "mail": "E-mail",
+          "mailNote": "Delivery test",
+          "errors": "Errors",
+          "errorsNote": "Reporting test"
+        },
+        "size": {
+          "SMALL": "S",
+          "MEDIUM": "M",
+          "LARGE": "L"
+        },
+        "thresholdFrom": "{min}+ points",
+        "test": "Test",
+        "searchPlaceholder": "Search by name or value…",
+        "shortcuts": "Used often",
+        "noResults": "No category found for “{query}”. Try “VAT” or “credits”.",
         "results": "Results",
         "open": "Open",
         "pending": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
@@ -3356,53 +3510,86 @@
         "incomplete": "To complete",
         "values": "{count, plural, one {# value} other {# values}}",
         "plans": "{count, plural, one {# plan} other {# plans}}",
-        "thresholdsGlance": "Size {size}",
         "thresholdRange": "{min} – {max} points",
-        "noEffect": "No effect",
-        "extraPages": "Questionnaire weights and days off have their own pages:",
         "allSettings": "All settings",
-        "themesNav": "Themes",
-        "breadcrumb": "Breadcrumb"
+        "themesNav": "Change category"
       },
       "themes": {
         "money": {
+          "note": "Manage the exchange rate and the details shown on invoices.",
           "title": "Money and invoicing",
-          "description": "Your company details on invoices, VAT and the euro rate."
+          "description": "Exchange rate, VAT and tax details."
         },
         "requests": {
+          "note": "The cost of a claim and the limits per request.",
           "title": "Requests and claims",
-          "description": "What a request costs, how many firms can claim it and how bank transfers work."
+          "description": "The cost of a claim and the limits per request."
         },
         "offers": {
+          "note": "Deadlines, invitations and delivery.",
           "title": "Offers and projects",
-          "description": "Deadlines for offers, invitations, delivery and automatic closing."
+          "description": "Deadlines, invitations and delivery."
         },
         "subscriptions": {
+          "note": "Plans, packages and trial period.",
           "title": "Subscriptions and credits",
-          "description": "Plans, credit packages and the trial period."
+          "description": "Plans, packages and trial period."
         },
         "firms": {
+          "note": "Penalties, suspensions and locations.",
           "title": "Rules for firms",
-          "description": "Penalties, suspension, client details and firm locations."
+          "description": "Penalties, suspensions and locations."
         },
         "sizing": {
+          "note": "Score thresholds for each size.",
           "title": "Project size",
-          "description": "The S, M and L thresholds that set the firm’s response deadline."
+          "description": "Score thresholds for each size."
         },
         "legal": {
+          "note": "The operator’s identity and the terms of use.",
           "title": "Legal",
-          "description": "Operator identity, legal e-mail addresses and the Terms."
+          "description": "The operator’s identity and the terms of use."
         },
         "tools": {
+          "note": "Tests for e-mail and error reporting.",
           "title": "Test tools",
-          "description": "A test e-mail or a test error. Changes no setting."
+          "description": "Tests for e-mail and error reporting."
         }
       },
       "plansTable": {
-        "caption": "The plans side by side. Click a value to change it.",
+        "hints": {
+          "names": "Without a name, the plan code is shown.",
+          "priceRon": "0 = free plan: it cannot be bought online; grant it from Payments or through the trial period.",
+          "includedCredits": "Added at every renewal.",
+          "aiReads": "Readings per calendar month. A limit of 0 allows no use, even if the feature is on.",
+          "chat3d": "Replies per calendar month, separate from readings. A limit of 0 allows no use, even if the feature is on."
+        },
+        "notes": {
+          "priceRon": "without VAT",
+          "includedCredits": "at every renewal"
+        },
+        "rows": {
+          "priceRon": "Monthly price",
+          "includedCredits": "Included credits",
+          "access": "Marketplace access",
+          "quoting": "Quick quoting",
+          "aiReads": "AI sketch readings",
+          "chat3d": "AI chat on 3D",
+          "portfolio": "Portfolio in the Ideas book",
+          "brandedForm": "Form with the company’s brand",
+          "isActive": "Available for purchase"
+        },
+        "enabled": "Feature on",
+        "inactive": "Inactive",
+        "active": "Active",
+        "stopped": "Off",
+        "no": "No",
+        "yes": "Yes",
+        "compare": "Compare the plans",
+        "shown": "Plan shown",
+        "caption": "Prices are monthly, without VAT. Select a value to change it.",
         "feature": "What the firm gets",
-        "names": "Name",
-        "limit": "Monthly limit"
+        "names": "Names"
       },
       "system": "System settings",
       "penaltyRules": "Penalty rules",
@@ -3420,10 +3607,11 @@
       "mailHint": "Send a test email to your admin address to check that the SMTP provider delivers to the inbox.",
       "mailTestButton": "Send test email",
       "bnr": {
-        "fromBnr": "BNR rate of {date}.",
-        "manual": "Rate typed by hand, not the BNR one.",
-        "schedule": "It updates by itself every day, after 13:00, when BNR publishes the rate. A value typed by hand only lasts until the next update.",
-        "refresh": "Update from BNR now",
+        "enter": "Enter manually",
+        "fromBnr": "BNR · {date} · Updated automatically on working days",
+        "manual": "Entered manually · Replaced by the next BNR update",
+        "schedule": "A value entered manually only lasts until the next BNR update (daily, after 13:00).",
+        "refresh": "Update from BNR",
         "updated": "Rate updated: 1 EUR = {rate} lei (BNR, {date}).",
         "unchanged": "The rate is already the latest one published by BNR ({date}).",
         "unavailable": "BNR is not responding right now. The rate was left unchanged; try again later.",
@@ -3442,7 +3630,10 @@
       "monitoringServerFailed": "The test error was not raised. Try again in a minute.",
       "monitoringClientDisabled": "The browser error tracker is not configured in this build.",
       "fiscal": {
-        "title": "Tax details (seller on invoices)",
+        "separate": "Tax details are saved separately from the other settings.",
+        "frozen": "Invoices already issued keep their original details.",
+        "edit": "Edit details",
+        "summary": "Name, tax ID, trade register, registered office and IBAN.",
         "hint": "Shown on every invoice and in the bank-transfer instructions. They are frozen on the invoice when a payment is confirmed; changing them does not alter invoices already issued.",
         "name": "Legal name",
         "cui": "Tax ID (CUI)",
@@ -3451,7 +3642,6 @@
         "iban": "IBAN",
         "save": "Save tax details",
         "saved": "Tax details saved.",
-        "ready": "Billing details are complete.",
         "errors": {
           "MISSING": "Required.",
           "PLACEHOLDER": "Sample value from setup — replace it with the real details.",
@@ -3461,10 +3651,6 @@
         "unsaved": "The fiscal details have unsaved changes."
       },
       "weightsLink": "Option points are edited under Project sizing",
-      "planHint": "Plans are data: the code cannot change, the price can be 0 (free plan, granted by an admin), and marketplace access is chosen per plan.",
-      "freeBadge": "Free",
-      "inactiveBadge": "Inactive",
-      "freeHint": "A 0 RON plan cannot be bought online; grant it from Payments → Subscriptions or through the trial_plan setting.",
       "fields": {
         "code": "Code",
         "codeHint": "Code: uppercase letters, digits and _ (e.g. START), 2–32 characters. It cannot be changed after creation.",
@@ -3476,17 +3662,13 @@
         "quotingTool": "Quick quoting",
         "aiSketchReads": "AI sketch reads",
         "aiSketchReadsLimit": "AI reads per month",
-        "aiSketchReadsHint": "Required: reads per calendar month (Romania time). 0 = none.",
         "perMonth": "/ month",
         "ai3dChat": "AI chat on 3D",
         "ai3dChatLimit": "AI replies in the 3D chat per month",
-        "ai3dChatHint": "Required: AI replies in the 3D chat per calendar month (Romania time), separate from reads. 0 = none.",
         "portfolioInspiration": "Company portfolio in The Idea Book",
         "brandedRequestForm": "Request form with the company’s brand",
-        "platinumPerksHint": "Can be switched on per plan now; companies get them once the features are ready (next stage).",
         "active": "Active",
         "planPrice": "Price excluding VAT",
-        "planPriceHint": "0 = free plan.",
         "planCredits": "Included credits",
         "packageCredits": "Credits",
         "packagePrice": "Price excluding VAT",
@@ -3498,8 +3680,7 @@
         "submit": "Create plan",
         "created": "Plan created."
       },
-      "subtitle": "The platform rules, by section. Every value has a name, a unit and an explanation.",
-      "navLabel": "Settings sections",
+      "subtitle": "Search for a rule or choose a category.",
       "sections": {
         "currency": {
           "title": "Euro – leu rate",
@@ -3778,13 +3959,12 @@
       "on": "on",
       "off": "off",
       "emptyValue": "empty",
-      "savedValue": "Saved value:",
-      "was": "Saved: {value}",
+      "was": "Previously {value}",
       "problems": {
         "integer": "Enter a whole number, without decimals.",
         "min": "The minimum value is {min}.",
         "range": "The value must be between {min} and {max}.",
-        "decimal": "Enter a number; use a dot for decimals (for example 5.2).",
+        "decimal": "Enter a number, for example 5.35.",
         "email": "The email address is not valid.",
         "planCode": "The plan code has capital letters, digits and _, between 2 and 32 characters.",
         "costRange": "The maximum cost must be 0 (no cap) or at least the minimum cost."
@@ -3797,14 +3977,12 @@
       "ruleActive": "Rule active",
       "ruleInactive": "Rule off",
       "packageTitle": "{credits, plural, one {Package of # credit} other {Package of # credits}}",
-      "packageInactive": "Inactive.",
       "unsaved": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
-      "changeSummary": "{label}, {from} → {to}.",
-      "andMore": "{count, plural, one {And one more.} other {And # more.}}",
+      "changeSummary": "{label} · {from} → {to}",
       "fixInvalid": "Correct the values marked in red before saving.",
       "discard": "Discard",
-      "saveChanges": "Save changes…",
-      "confirmTitle": "{count, plural, one {Save # change?} other {Save # changes?}}",
+      "saveChanges": "Review and save",
+      "confirmTitle": "Confirm the changes",
       "confirmBody": "The values are sent one by one and apply to the platform right away.",
       "confirmSave": "{count, plural, one {Save # change} other {Save # changes}}",
       "cancel": "Cancel",
@@ -4006,9 +4184,7 @@
       "body": "Purchases and payment confirmations are paused until you enter the platform's real tax details.",
       "cta": "Enter tax details",
       "testModeTitle": "Stripe is in TEST MODE",
-      "testModeBody": "Card payments are not real and get no invoice number.",
-      "eInvoicePending": "{n, plural, one {# invoice is} other {# invoices are}} waiting to be reported to e-Factura (SPV).",
-      "eInvoiceCta": "View payments"
+      "testModeBody": "Card payments are not real and get no invoice number."
     },
     "calendar": {
       "title": "Business calendar",
@@ -4116,14 +4292,14 @@
       "search": "Search for a question or an option",
       "noMatch": "No question or option matches the search.",
       "clearSearch": "Clear the search",
-      "rangeNote": "Each option is worth between 0 and 100 points. Questions appear with the names from the form, and the technical code stays on the right, for developers.",
+      "rangeNote": "Each option is worth between 0 and 100 points. The technical code appears when you hover over the name.",
       "pointsUnit": "pts",
       "invalidValues": "Each option is worth a whole number between 0 and 100.",
       "previewMatches": "The preview alongside matches exactly these changes.",
       "previewAgain": "Preview again",
       "previewIdle": "Change the points of an option, then preview the effect on recent requests.",
       "discardAll": "Discard all",
-      "savePoints": "Save the points…",
+      "savePoints": "Save the points",
       "sizeCol": "Size",
       "changedSizeLabel": "Requests that change size",
       "changedCostLabel": "Requests that change their credit cost",
@@ -4344,62 +4520,6 @@
       "config": "Configuration"
     },
     "navPending": "{count} to resolve",
-    "dashboardSubtitle": "First what needs you, then the platform figures and the console guide.",
-    "queues": {
-      "title": "To resolve",
-      "clearAt": "Nothing to resolve in:",
-      "companies": {
-        "label": "Companies to verify",
-        "waiting": "Waiting for review and a decision.",
-        "cta": "Review",
-        "view": "View companies"
-      },
-      "payments": {
-        "label": "Pending payments",
-        "waiting": "Orders not confirmed yet.",
-        "cta": "Confirm",
-        "view": "View payments"
-      },
-      "disputes": {
-        "label": "Open disputes",
-        "waiting": "Waiting to be resolved.",
-        "cta": "Resolve",
-        "view": "View disputes"
-      },
-      "unknown": "The count could not be read right now.",
-      "withdrawals": {
-        "label": "Withdrawals to decide",
-        "waiting": "Companies that want to give up a claim.",
-        "cta": "Decide",
-        "view": "See withdrawals"
-      },
-      "cases": {
-        "label": "Projects with a reported case",
-        "waiting": "The client or the company flagged a problem.",
-        "cta": "Open",
-        "view": "See projects"
-      },
-      "eInvoice": {
-        "label": "Invoices to report in e-Factura",
-        "waiting": "Issued invoices not yet reported to ANAF.",
-        "cta": "Report",
-        "view": "See invoices"
-      },
-      "jobs": {
-        "label": "Failed automatic tasks",
-        "waiting": "Something automatic failed and is waiting for a retry.",
-        "cta": "Retry",
-        "view": "See tasks"
-      }
-    },
-    "figures": {
-      "title": "The platform in figures",
-      "now": "now",
-      "allCompanies": "across all companies",
-      "inActiveClaims": "in active claims",
-      "confirmedOrders": "from confirmed orders",
-      "sinceLaunch": "since launch"
-    },
     "list": {
       "pagination": "Pagination",
       "prev": "Previous",

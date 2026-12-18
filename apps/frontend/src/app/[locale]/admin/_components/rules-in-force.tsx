@@ -1,64 +1,57 @@
 'use client';
 
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Building2, ChevronRight, Coins, Euro, Percent, Timer, type LucideIcon } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
-import { figureClass } from '@/components/ui/action-card';
-import { cn } from '@/lib/utils';
 import { useSettings } from '@/hooks/use-admin';
-import { settingDef } from '../settings/_components/setting-catalog';
-import { useSettingText } from '../settings/_components/settings-drafts';
+import { Card, Head, LoadFailed } from '../_ui';
+import { useSettingValue } from '../settings/_components/setting-value';
 import { settingAnchor } from '../settings/_components/settings-themes';
+import { CalendarDays } from '../_ui/icons';
 
-// Tabloul de bord (design 2026-12-18): cateva reguli de acum, la vedere, fiecare cu link la randul ei
-// din Setari. Doar citire; cheile care lipsesc din baza se sar. Cursul arata si data BNR.
-const KEYS = ['eur_ron_rate', 'vat_rate', 'credit_value_ron', 'max_claims_per_request', 'trial_duration_days', 'quote_validity_default_days'] as const;
+// Tabloul de bord: cateva reguli de acum, la vedere, fiecare cu legatura la randul ei din Setari.
+// Doar citire; cheile care lipsesc din baza se sar. Cursul arata si data BNR.
+const RULES: readonly (readonly [string, LucideIcon])[] = [
+  ['eur_ron_rate', Euro],
+  ['vat_rate', Percent],
+  ['credit_value_ron', Coins],
+  ['max_claims_per_request', Building2],
+  ['trial_duration_days', Timer],
+  ['quote_validity_default_days', CalendarDays],
+];
 
 export function RulesInForce() {
-  const t = useTranslations('Admin.home');
-  const text = useSettingText();
+  const t = useTranslations('Admin.desk');
+  const { short, shown } = useSettingValue();
   const format = useFormatter();
   const settings = useSettings();
-  if (!settings.data) return null;
-
-  const byKey = new Map(settings.data.map((s) => [s.key, s.value]));
+  const byKey = new Map((settings.data ?? []).map((s) => [s.key, s.value]));
   const rateDate = byKey.get('eur_ron_rate_date') ?? '';
-  const rows = KEYS.filter((k) => byKey.has(k)).map((key) => {
-    const value = byKey.get(key) ?? '';
-    const spec = settingDef(key)?.spec;
-    const unit = spec && (spec.kind === 'int' || spec.kind === 'decimal') ? ` ${text.unit(spec.unit)}` : '';
-    let hint: string | null = null;
-    if (key === 'eur_ron_rate') {
-      hint = /^\d{4}-\d{2}-\d{2}$/.test(rateDate)
-        ? t('rateHint', { date: format.dateTime(new Date(`${rateDate}T12:00:00`), { day: 'numeric', month: 'long' }) })
-        : t('rateManual');
-    }
-    return { key, label: text.label(key), value: value.trim() === '' ? text.shown(value) : `${value}${unit}`, hint };
-  });
-  if (rows.length === 0) return null;
+  const rateNote = /^\d{4}-\d{2}-\d{2}$/.test(rateDate)
+    ? t('rateFromBnr', { date: format.dateTime(new Date(`${rateDate}T12:00:00`), { day: 'numeric', month: 'short' }) })
+    : t('rateManual');
 
   return (
-    <section aria-labelledby="admin-rules-title" className="flex flex-col gap-3.5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="admin-rules-title" className="heading-section">
-          {t('rulesTitle')}
-        </h2>
-        <Link href="/admin/settings" className="inline-flex items-center gap-1.5 text-sm font-semibold text-walnut hover:text-walnut-deep">
-          {t('rulesAll')}
-          <ArrowRight aria-hidden className="size-4" />
+    <Card className="adm-rules" aria-labelledby="admin-rules-title">
+      <Head id="admin-rules-title" title={t('rules')}>
+        <Link href="/admin/settings" className="adm-link">
+          {t('allSettings')} <ArrowRight size={16} />
         </Link>
-      </div>
-      <ul className="grid grid-cols-1 gap-px sm:grid-cols-2 xl:grid-cols-3 overflow-hidden rounded-xl border border-border bg-border">
-        {rows.map((r) => (
-          <li key={r.key} className="bg-surface">
-            <Link href={`/admin/settings#${settingAnchor(r.key)}`} className="flex h-full flex-col gap-1 px-5 py-4 hover:bg-surface-2">
-              <span className="text-ui text-muted-foreground">{r.label}</span>
-              <span className={cn(figureClass, 'text-2xl leading-tight')}>{r.value}</span>
-              {r.hint && <span className="text-xs text-muted-foreground">{r.hint}</span>}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+      </Head>
+      {settings.isError && <LoadFailed onRetry={() => void settings.refetch()} />}
+      {RULES.filter(([key]) => byKey.has(key)).map(([key, Icon]) => (
+        <Link key={key} href={`/admin/settings#${settingAnchor(key)}`} className="adm-row">
+          <Icon size={18} />
+          <div className="adm-grow">
+            {short(key)}
+            {key === 'eur_ron_rate' && <small>{rateNote}</small>}
+          </div>
+          <b>{shown(key, byKey.get(key) ?? '')}</b>
+          <span className="adm-arrow">
+            <ChevronRight size={18} />
+          </span>
+        </Link>
+      ))}
+    </Card>
   );
 }

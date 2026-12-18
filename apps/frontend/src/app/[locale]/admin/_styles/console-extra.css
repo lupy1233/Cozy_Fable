@@ -1,0 +1,400 @@
+/*
+ * Consola de admin — completari la designul Ivoriu (2026-12-18).
+ * console.css = foaia de stil a prototipului, cu clasele prefixate .adm-* si regulile pe elemente
+ * inchise in :where(.adm). Aici stau doar partile care lipsesc din prototip, construite din aceleasi
+ * variabile: dialoguri Radix, butoane periculoase, campuri lungi, stari, paginare, pagini de detaliu.
+ */
+
+/* resetul site-ului schimba textul-indiciu; prototipul il lasa pe cel al browserului */
+:where(.adm) input::placeholder,
+:where(.adm) textarea::placeholder {
+  color: hsl(var(--muted-foreground));
+  opacity: 1;
+}
+
+/* ---- dialog ---- */
+.adm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.adm-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 41;
+  margin: auto;
+  height: fit-content;
+  overflow: auto;
+  background: var(--adm-sheet);
+  font: 450 14px/1.5 var(--adm-sans);
+  font-variant-numeric: tabular-nums;
+}
+.adm-dialog:focus {
+  outline: none;
+}
+.adm-dialog.adm-wide {
+  width: min(720px, calc(100% - 24px));
+}
+.adm-dialogtext {
+  display: grid;
+  gap: 10px;
+  color: var(--adm-sub);
+}
+
+/* ---- actiuni ---- */
+.adm-danger {
+  color: var(--adm-bad);
+  border-color: hsl(var(--crimson) / .35);
+}
+.adm-danger:hover {
+  background: var(--adm-pink);
+  border-color: var(--adm-bad);
+}
+.adm-link.adm-error {
+  color: var(--adm-bad);
+}
+.adm-btn:disabled,
+.adm-tag:disabled,
+.adm-cell:disabled {
+  pointer-events: none;
+}
+.adm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.adm-actions.adm-end {
+  justify-content: flex-end;
+}
+
+/* ---- campuri ---- */
+.adm-formfield {
+  min-width: 0;
+}
+.adm-formfield > small {
+  margin-top: 5px;
+}
+.adm-formfield > small.adm-error,
+small.adm-error {
+  color: var(--adm-bad);
+}
+.adm-field select,
+.adm-field textarea {
+  width: 100%;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--adm-ink);
+  font: inherit;
+  font-size: 15px;
+}
+.adm-field select {
+  height: 42px;
+  appearance: none;
+  text-overflow: ellipsis;
+}
+.adm-field textarea {
+  min-height: 92px;
+  padding: 10px 0;
+  line-height: 1.5;
+  resize: vertical;
+}
+.adm-selectbox > svg {
+  pointer-events: none;
+}
+.adm-selectbox select {
+  margin-right: -24px;
+  padding-right: 24px;
+}
+.adm-switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  flex: none;
+  border-radius: 100px;
+  background: hsl(var(--border-2));
+}
+.adm-switch::after {
+  content: "";
+  position: absolute;
+  inset: -9px 0;
+}
+.adm-switch > span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 2px hsl(var(--hairline) / .2);
+  transition: transform 0.15s;
+}
+.adm-switch[aria-checked="true"] {
+  background: var(--adm-action);
+}
+.adm-switch[aria-checked="true"] > span {
+  transform: translateX(18px);
+}
+.adm-switchline {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 42px;
+  font-weight: 600;
+}
+.adm-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.adm-fieldset > legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+/* ---- mesaje si stari ---- */
+.adm-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid hsl(var(--hairline) / .08);
+}
+.adm-notice > svg {
+  margin-top: 1px;
+}
+.adm-notice > .adm-grow {
+  color: var(--adm-ink);
+}
+.adm-notice > .adm-grow > b {
+  display: block;
+}
+.adm-alerts {
+  margin-bottom: var(--adm-gap);
+}
+.adm-loading {
+  display: grid;
+  align-content: center;
+  gap: 18px;
+  min-height: 212px;
+  padding: var(--adm-in);
+}
+.adm-bone {
+  height: 14px;
+  border-radius: 7px;
+  background: hsl(var(--surface-3));
+  animation: adm-bone 1.4s ease-in-out infinite alternate;
+}
+@keyframes adm-bone {
+  to {
+    opacity: 0.5;
+  }
+}
+.adm-empty > * + * {
+  margin-top: 10px;
+}
+.adm-pager {
+  margin-top: 16px;
+}
+.adm-gapabove {
+  margin-top: var(--adm-gap);
+}
+.adm-flexnote {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---- meniu, notificari, ghid ---- */
+.adm-trailtext {
+  max-width: 34vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-read {
+  opacity: 0.7;
+}
+.adm-unread {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--adm-action);
+}
+.adm-checklist {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-checklist > li {
+  display: flex;
+  gap: 10px;
+}
+.adm-checklist svg {
+  margin-top: 2px;
+  color: hsl(var(--sage));
+}
+
+/* ---- tabele ---- */
+.adm-table.adm-compact {
+  min-width: 0;
+}
+.adm-table .adm-num {
+  text-align: right;
+}
+
+@media (max-width: 650px) {
+  .adm-notice {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-bone {
+    animation: none;
+  }
+}
+
+/* ---- mesajele scurte (sonner), in forma din design, doar in consola ---- */
+body:has(.adm-root) [data-sonner-toaster] {
+  --width: max-content !important;
+  right: auto !important;
+  left: 50% !important;
+  bottom: 24px !important;
+  width: max-content !important;
+  max-width: 95vw;
+  transform: translateX(-50%);
+}
+body:has(.adm-root) [data-sonner-toast] {
+  right: auto !important;
+  left: 0 !important;
+  width: max-content !important;
+  max-width: 95vw;
+  padding: 12px 18px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: hsl(var(--primary)) !important;
+  color: white !important;
+  box-shadow: none !important;
+  font: 450 14px/1.5 "DM Sans Variable", sans-serif !important;
+}
+
+/* ---- masurile pseudo-elementelor ca in prototip (resetul site-ului le include marginea) ---- */
+:where(.adm, .adm *)::before,
+:where(.adm, .adm *)::after {
+  box-sizing: content-box;
+}
+
+/* ---- setari ---- */
+.adm-anchor {
+  scroll-margin-top: 96px;
+}
+.adm-cardnote {
+  padding: 16px var(--adm-in) 0;
+  font-size: 13px;
+  color: var(--adm-sub);
+}
+.adm-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.adm-control.adm-wide {
+  width: 300px;
+}
+.adm-twofields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.adm-twofields .adm-field {
+  margin-top: 6px;
+}
+.adm-control > .adm-note:empty,
+.adm-dialogbody .adm-note:empty,
+.adm-twofields .adm-note:empty {
+  display: none;
+}
+.adm-setting b.adm-mono,
+.adm-setting > div:first-child > b {
+  display: block;
+  font-weight: 600;
+}
+.adm-warntext {
+  color: var(--adm-warning);
+}
+.adm-oktext {
+  color: hsl(var(--sage));
+}
+.adm-results {
+  margin-bottom: 24px;
+}
+.adm-loading.adm-inner {
+  border: 0;
+  box-shadow: none;
+  min-height: 0;
+}
+.adm-fieldset + .adm-fieldset {
+  padding-top: 18px;
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-fieldset > .adm-flex {
+  margin-top: 10px;
+}
+
+@media (max-width: 650px) {
+  .adm-control.adm-wide {
+    width: 100%;
+  }
+}
+
+/* ---- pagina cu panou lateral lipit (Marime proiect, fisa firmei) ---- */
+.adm-withside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--adm-gap);
+  align-items: start;
+}
+.adm-side-panel {
+  position: sticky;
+  top: 96px;
+  max-height: calc(100vh - 120px);
+  overflow: auto;
+  border-radius: var(--adm-radius);
+}
+.adm-foottop {
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-tight .adm-setting {
+  padding-block: 10px;
+}
+.adm-tabletitle {
+  margin-bottom: 10px;
+}
+.adm-scrollbox {
+  max-height: 520px;
+}
+.adm-scrollbox thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+@media (max-width: 1199px) {
+  .adm-withside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-withside > .adm-side-panel {
+    order: -1;
+    position: static;
+    max-height: none;
+  }
+}

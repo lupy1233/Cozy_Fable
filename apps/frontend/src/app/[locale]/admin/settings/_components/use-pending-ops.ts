@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { CLAIM_COST_SETTING_KEYS, type PenaltyRuleDto, type SettingDto } from '@marketplace/shared';
 import {
   type AdminCreditPackage,
@@ -82,6 +82,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
   const tp = useTranslations('Penalties');
   const tr = useTranslations('Requests');
   const locale = useLocale();
+  const format = useFormatter();
   const text = useSettingText();
   const updateSetting = useUpdateSetting();
   const updateRule = useUpdatePenaltyRule();
@@ -92,17 +93,19 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
   const ops: PendingOp[] = [];
   const problems: Record<string, string> = {};
 
-  const withUnit = (value: string, unit: SettingUnit | null) =>
-    unit ? `${text.shown(value)} ${text.unit(unit)}` : text.shown(value);
+  // numerele in scrierea limbii (1.000 · 5,3496); ce nu e numar ramane cum a fost scris
+  const spoken = (value: string) =>
+    value.trim() !== '' && Number.isFinite(Number(value)) ? format.number(Number(value), { maximumFractionDigits: 6 }) : text.shown(value);
+  const withUnit = (value: string, unit: SettingUnit | null) => (unit ? `${spoken(value)} ${text.unit(unit)}` : spoken(value));
 
   // --- setari de sistem ---
   const planLabel = (code: string) => {
     const plan = data.plans?.find((p) => p.code === code);
     return plan ? planDisplayName(plan, locale) : text.shown(code);
   };
-  const display = (def: SettingDef | undefined, key: string, value: string, side: 'from' | 'to'): string => {
+  const display = (def: SettingDef | undefined, key: string, value: string): string => {
     const spec = def?.spec;
-    if (spec?.kind === 'int' || spec?.kind === 'decimal') return side === 'to' ? withUnit(value, spec.unit) : text.shown(value);
+    if (spec?.kind === 'int' || spec?.kind === 'decimal') return withUnit(value, spec.unit);
     if (spec?.kind === 'bool') return text.onOff(value === 'true');
     if (spec?.kind === 'enum') return text.option(key, value);
     if (spec?.kind === 'plan') return planLabel(value);
@@ -126,7 +129,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       section: s.section,
       title: label,
       code: text.hasLabel(s.key) ? s.key : null,
-      items: [{ label, from: display(def, s.key, s.value, 'from'), to: display(def, s.key, value, 'to') }],
+      items: [{ label, from: display(def, s.key, s.value), to: display(def, s.key, value) }],
       fields: [field],
       invalid: !!problem,
       run: () => updateSetting.mutateAsync({ key: s.key, value }),
@@ -167,7 +170,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
         problems[pointsField] = text.problem(problem);
         invalid = true;
       }
-      items.push({ label: name, from: String(r.points), to: withUnit(points, 'points') });
+      items.push({ label: name, from: withUnit(String(r.points), 'points'), to: withUnit(points, 'points') });
     }
     if (active !== r.isActive) {
       items.push({ label: `${name} · ${t('ruleActive')}`, from: text.onOff(r.isActive), to: text.onOff(active) });
@@ -199,7 +202,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     if (raw === server) return true;
     const problem = checkInt(raw, min, max);
     if (problem) problems[field] = text.problem(problem);
-    items.push({ label, from: text.shown(server), to: withUnit(raw, unit) });
+    items.push({ label, from: withUnit(server, unit), to: withUnit(raw, unit) });
     return !problem;
   };
 
@@ -331,7 +334,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       }
       items.push({
         label: tag(t('fields.thresholdMax')),
-        from: serverMax === '' ? t('noMax') : serverMax,
+        from: serverMax === '' ? t('noMax') : withUnit(serverMax, 'points'),
         to: max === '' ? t('noMax') : withUnit(max, 'points'),
       });
     }

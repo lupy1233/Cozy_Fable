@@ -1,30 +1,15 @@
 'use client';
 
-import { Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 import type { SizingWeightDto } from '@marketplace/shared';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { PageHeader } from '@/components/ui/page-header';
-import { SkeletonCard } from '@/components/ui/skeleton';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toaster';
 import { usePreviewSizing, useSizingWeights, useUpdateSizingWeights } from '@/hooks/use-admin';
 import { ApiError } from '@/lib/api';
-import { AdminPageHelp } from '../_components/page-help';
-import { OldValue, ValueBox } from '../settings/_components/setting-controls';
-import { PreviewPanel, type PreviewState } from './_components/preview-panel';
+import { ActionBar, Btn, ConfirmDialog, Empty, LoadFailed, Loading, PageHead, SearchInput, TextInput } from '../_ui';
+import { SettingsSection, ValueNote, ValueRow } from '../settings/_components/setting-controls';
 import { EstimateReport } from './_components/estimate-report';
+import { PreviewPanel, type PreviewState } from './_components/preview-panel';
 
 // E-admin-platform-25: punctele optiunilor din chestionar (project_sizing_config). Scorul
 // decide marimea S/M/L (termenul firmei) si costul in credite al cererilor publicate de acum
@@ -81,7 +66,6 @@ export default function AdminSizingPage() {
   const [previewedKey, setPreviewedKey] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [query, setQuery] = useState('');
-  const searchId = useId();
 
   const rows = useMemo(() => weights.data ?? [], [weights.data]);
   const groups = useMemo(() => {
@@ -160,73 +144,13 @@ export default function AdminSizingPage() {
   const previewState: PreviewState = preview.isPending ? 'loading' : changes.length === 0 ? 'idle' : previewed ? 'ready' : 'stale';
 
   return (
-    <div className="flex max-w-[1180px] flex-col gap-6">
-      <PageHeader title={t('sizing.title')} subtitle={<span className="block max-w-[780px]">{t('sizing.hint')}</span>} />
-      <AdminPageHelp area="sizing" />
-
-      {/* sub bara sticky a layout-ului admin (65px) */}
-      {dirty && (
-        <div
-          role="status"
-          className="sticky top-[73px] z-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 rounded-xl border border-brass bg-surface px-5 py-3.5 shadow-sheet"
-        >
-          <div className="min-w-0 flex-[1_1_280px] text-sm">
-            <span className="font-semibold">
-              {changes.length === 0 ? t('sizing.noChanges') : `${t('sizing.dirty', { count: changes.length })}.`}
-            </span>{' '}
-            {invalid ? (
-              <span className="text-crimson">{t('sizing.invalidValues')}</span>
-            ) : changes.length > 0 ? (
-              <span className="text-muted-foreground">{previewed ? t('sizing.previewMatches') : t('sizing.previewRequired')}</span>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap gap-2.5">
-            <Button type="button" variant="ghost" size="lg" className="h-11" onClick={discardAll}>
-              {t('sizing.discardAll')}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              className="h-11"
-              disabled={changes.length === 0 || invalid || preview.isPending}
-              onClick={runPreview}
-            >
-              {preview.isPending ? t('sizing.previewing') : previewed ? t('sizing.previewAgain') : t('sizing.preview')}
-            </Button>
-            <Button type="button" variant="walnut" size="lg" className="h-11" disabled={!canSave} onClick={() => setConfirm(true)}>
-              {t('sizing.savePoints')}
-            </Button>
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <div className="flex min-w-0 flex-1 flex-col gap-5">
-          <label
-            htmlFor={searchId}
-            className="flex h-11 items-center gap-2 rounded-md border border-border-2 bg-surface px-3 transition-colors focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/5"
-          >
-            <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="sr-only">{t('sizing.search')}</span>
-            <input
-              id={searchId}
-              type="search"
-              value={query}
-              placeholder={t('sizing.search')}
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-10 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-2"
-            />
-          </label>
-
-          {weights.isLoading && (
-            <>
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-            </>
-          )}
-          {weights.isError && <Alert tone="crimson">{errorMessage(weights.error)}</Alert>}
+    <>
+      <PageHead title={t('sizing.title')} note={t('sizing.hint')} />
+      <div className="adm-withside">
+        <div className="adm-col">
+          <SearchInput label={t('sizing.search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          {weights.isLoading && <Loading rows={10} />}
+          {weights.isError && <LoadFailed onRetry={() => void weights.refetch()}>{errorMessage(weights.error)}</LoadFailed>}
 
           {visibleGroups.map((g) => (
             <WeightGroup
@@ -243,21 +167,9 @@ export default function AdminSizingPage() {
           ))}
 
           {weights.data && visibleGroups.length === 0 && (
-            <EmptyState
-              variant="dashed"
-              size="sm"
-              title={t('sizing.noMatch')}
-              action={
-                q ? (
-                  <Button type="button" variant="outline" size="sm" onClick={() => setQuery('')}>
-                    {t('sizing.clearSearch')}
-                  </Button>
-                ) : undefined
-              }
-            />
+            <Empty title={t('sizing.noMatch')}>{q && <Btn onClick={() => setQuery('')}>{t('sizing.clearSearch')}</Btn>}</Empty>
           )}
-
-          {weights.data && <p className="text-ui text-muted-foreground">{t('sizing.rangeNote')}</p>}
+          {weights.data && <small>{t('sizing.rangeNote')}</small>}
         </div>
 
         <PreviewPanel state={previewState} data={preview.data} />
@@ -266,23 +178,43 @@ export default function AdminSizingPage() {
       {/* OR-8a: volumul propus din raspunsuri langa scorul de azi (pentru pragurile din sprintul 16) */}
       <EstimateReport />
 
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('sizing.confirmTitle')}</DialogTitle>
-            <DialogDescription>{t('sizing.confirmBody', { count: changes.length })}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(false)}>
-              {t('sizing.cancel')}
-            </Button>
-            <Button variant="walnut" disabled={!canSave} onClick={runSave}>
-              {t('sizing.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+      {dirty && (
+        <ActionBar
+          title={changes.length === 0 ? t('sizing.noChanges') : t('sizing.dirty', { count: changes.length })}
+          note={
+            invalid
+              ? t('sizing.invalidValues')
+              : changes.length > 0
+                ? previewed
+                  ? t('sizing.previewMatches')
+                  : t('sizing.previewRequired')
+                : undefined
+          }
+        >
+          <Btn variant="link" onClick={discardAll}>
+            {t('sizing.discardAll')}
+          </Btn>
+          {/* salvarea cere o previzualizare reusita a exact acestor modificari */}
+          <Btn variant={previewed ? 'link' : 'plain'} disabled={changes.length === 0 || invalid || preview.isPending} onClick={runPreview}>
+            {preview.isPending ? t('sizing.previewing') : previewed ? t('sizing.previewAgain') : t('sizing.preview')}
+          </Btn>
+          <Btn disabled={!canSave} onClick={() => setConfirm(true)}>
+            {t('sizing.savePoints')}
+          </Btn>
+        </ActionBar>
+      )}
+
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title={t('sizing.confirmTitle')}
+        description={t('sizing.confirmBody', { count: changes.length })}
+        confirmLabel={t('sizing.save')}
+        onConfirm={runSave}
+        busy={save.isPending}
+        disabled={!canSave}
+      />
+    </>
   );
 }
 
@@ -309,56 +241,43 @@ function WeightGroup({
   onChange: (row: SizingWeightDto, next: string) => void;
 }) {
   const t = useTranslations('Admin.sizing');
-  const titleId = useId();
+  const id = useId();
   return (
-    <Card as="section" padding="none" aria-labelledby={titleId}>
-      <div className="border-b border-border px-6 py-4">
-        <h2
-          id={titleId}
-          title={title ? groupKey : undefined}
-          data-code={groupKey}
-          className={title ? 'heading-section' : 'data-mono'}
-        >
+    <SettingsSection
+      id={id}
+      title={
+        <span title={title ? groupKey : undefined} data-code={groupKey} className={title ? undefined : 'adm-mono'}>
           {title ?? groupKey}
-        </h2>
-        {help && <p className="mt-1 text-ui text-muted-foreground">{help}</p>}
-      </div>
-      <div className="px-6 pb-3 pt-1.5">
+        </span>
+      }
+      description={help}
+    >
+      <div className="adm-tight">
         {items.map((r) => {
           const value = draft[r.id] ?? String(r.weight);
           const changed = draft[r.id] !== undefined && draft[r.id] !== String(r.weight);
           const label = optionLabel(r.option);
           const inputId = `sz-${r.id}`;
           return (
-            <div
-              key={r.id}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-background py-2.5 last:border-b-0"
-            >
-              <label
-                htmlFor={inputId}
-                title={label ? r.option : undefined}
-                data-code={r.option}
-                className="min-w-0 flex-[1_1_200px]"
-              >
-                {label ?? <span className="font-mono text-ui">{r.option}</span>}
-              </label>
-              <div className="flex items-center gap-3">
-                {changed && <OldValue>{r.weight}</OldValue>}
-                <ValueBox
-                  id={inputId}
-                  value={value}
-                  onChange={(next) => onChange(r, next)}
-                  unit={t('pointsUnit')}
-                  changed={changed}
-                  invalid={isBad(value)}
-                  disabled={disabled}
-                  maxLength={3}
-                />
-              </div>
-            </div>
+            <ValueRow key={r.id} htmlFor={inputId} code={r.option} mono={!label} label={label ?? r.option} changed={changed}>
+              <TextInput
+                id={inputId}
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={3}
+                value={value}
+                unit={t('pointsUnit')}
+                invalid={isBad(value)}
+                disabled={disabled}
+                aria-describedby={`${inputId}-note`}
+                onChange={(e) => onChange(r, e.target.value)}
+              />
+              <ValueNote id={`${inputId}-note`} was={changed ? `${r.weight} ${t('pointsUnit')}` : undefined} />
+            </ValueRow>
           );
         })}
       </div>
-    </Card>
+    </SettingsSection>
   );
 }

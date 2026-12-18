@@ -14,7 +14,7 @@ export interface SettingsTheme {
 }
 
 export const SETTINGS_THEMES: readonly SettingsTheme[] = [
-  { id: 'money', sections: ['fiscal', 'billing', 'currency'], glance: ['eur_ron_rate', 'vat_rate', 'invoice_series'] },
+  { id: 'money', sections: ['currency', 'billing', 'fiscal'], glance: ['eur_ron_rate', 'vat_rate', 'invoice_series'] },
   { id: 'requests', sections: ['claims'], glance: ['credit_value_ron', 'max_claims_per_request', 'bank_transfer_expiry_days'] },
   {
     id: 'offers',

@@ -1,21 +1,20 @@
 import {
   Building2,
-  CalendarDays,
   ClipboardList,
-  CreditCard,
   Images,
   LayoutDashboard,
   Ruler,
   Scale,
   ScrollText,
   ServerCog,
-  Settings,
+  Settings2,
   ShieldAlert,
   Undo2,
   Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { AdminKpiDto } from '@marketplace/shared';
+import { CalendarDays, CreditCard } from '../_ui/icons';
 
 // Zonele consolei, intr-un singur loc (2026-12-10): meniul din stanga, ghidul de pe tabloul de
 // bord si caseta „Ce poti face aici” de pe fiecare pagina citesc aceeasi lista. Textele stau in
@@ -72,7 +71,7 @@ export const ADMIN_AREAS: readonly AdminArea[] = [
   // continut
   { key: 'inspiration', href: '/admin/inspiration', icon: Images, group: 'content' },
   // configurare
-  { key: 'settings', href: '/admin/settings', icon: Settings, group: 'config' },
+  { key: 'settings', href: '/admin/settings', icon: Settings2, group: 'config' },
   // E-admin-platform-25: punctele optiunilor din chestionar si calendarul de lucru (punti)
   { key: 'sizing', href: '/admin/sizing', icon: Ruler, group: 'config' },
   { key: 'calendar', href: '/admin/calendar', icon: CalendarDays, group: 'config' },
