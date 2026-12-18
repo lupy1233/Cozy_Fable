@@ -14,7 +14,7 @@
   - [x] Stilurile publice neschimbate
   - [x] RO si EN
   - [x] Verificat in consola reala, cu sesiunea PO (doar citire; ferestrele si salvarile au fost probate cu raspunsuri simulate)
-  - [ ] Aspectul confirmat de PO
+  - [x] Aspectul confirmat de PO (2026-12-18)
 
 ## Consola de admin redesenata: Setari pe teme, tabel de planuri, tabloul de bord cu ce e de hotarat — 2026-12-18
 - **Obiectiv**: cererea PO: „o consola de admin mult mai frumoasa si usor de citit / umblat prin setari”, intai un Claude Design (https://claude.ai/artifact/UYMUHF5XwCQyLfCDxwkYoZ), apoi in site. Hotararea: `docs/07` D-E15-5.
