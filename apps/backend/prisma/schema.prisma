@@ -547,6 +547,9 @@ model Company {
   brandedForm         CompanyBrandedForm?
   directRequests      Request[] @relation("RequestDirectCompany")
   brandedFormRequests Request[] @relation("RequestBrandedFormCompany")
+  // D-E15-3: site-ul firmei (cu acordul ei) si pozele aduse de acolo, in asteptarea alegerii firmei
+  siteSource          CompanySiteSource?
+  sitePhotos          CompanySitePhoto[]
 
   @@index([cui])
   @@index([status])
@@ -777,6 +780,63 @@ enum InspirationColor {
   MULTICOLOR
 
   @@map("inspiration_color")
+}
+
+// D-E15-3 (PO 2026-12-18): adresa site-ului, scrisa de firma, si acordul ei pentru copierea pozelor.
+// consent_at NULL = fara acord (niciodata dat sau retras): nu se citeste nimic.
+model CompanySiteSource {
+  companyId       String                   @id @map("company_id")
+  websiteUrl      String                   @map("website_url") @db.VarChar(300)
+  consentAt       DateTime?                @map("consent_at") @db.Timestamptz()
+  consentUserId   String?                  @map("consent_user_id")
+  // versiunea textului de langa bifa (COMPANY_SITE_CONSENT_VERSION)
+  consentVersion  String?                  @map("consent_version") @db.VarChar(20)
+  status          CompanySiteImportStatus?
+  // codul esecului (COMPANY_SITE_FAILURES), doar la FAILED
+  failure         String?                  @db.VarChar(40)
+  requestedAt     DateTime?                @map("requested_at") @db.Timestamptz()
+  lastRunAt       DateTime?                @map("last_run_at") @db.Timestamptz()
+  lastAdded       Int                      @default(0) @map("last_added")
+  createdAt       DateTime                 @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime                 @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_site_sources")
+}
+
+// O poza adusa de pe site. Fisierul = attachments (entity_type COMPANY_SITE_PHOTO, entity_id = firma) pana o alege firma.
+// Randul ramane si dupa alegere / respingere: amprenta impiedica propunerea aceleiasi poze.
+model CompanySitePhoto {
+  id           String                 @id @default(uuid())
+  companyId    String                 @map("company_id")
+  sourceUrl    String                 @map("source_url") @db.VarChar(2000)
+  contentHash  String                 @map("content_hash") @db.Char(64)
+  attachmentId String?                @unique @map("attachment_id")
+  status       CompanySitePhotoStatus @default(NEW)
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, contentHash])
+  @@index([companyId, status])
+  @@map("company_site_photos")
+}
+
+enum CompanySiteImportStatus {
+  QUEUED
+  DONE
+  FAILED
+
+  @@map("company_site_import_status")
+}
+
+enum CompanySitePhotoStatus {
+  NEW
+  ADDED
+  DISMISSED
+
+  @@map("company_site_photo_status")
 }
 
 model InspirationPhoto {

@@ -7,6 +7,7 @@ import {
   PRE_CLAIM_CONTACT_TEXT_POLICIES,
   QUOTING_AI_MODELS,
   CLIENT_PRICE_RANGE_SETTING_KEY,
+  COMPANY_SITE_PHOTOS_SETTING_KEY,
   ESTIMATE_SIZING_LIMITS,
   ESTIMATE_SIZING_SETTING_KEYS,
   SIZING_SOURCES,
@@ -104,6 +105,8 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   { key: 'marketplace_distance_display', group: 'contact', spec: { kind: 'enum', options: MARKETPLACE_DISTANCE_DISPLAY_MODES } },
   { key: 'company_locations_max', group: 'contact', spec: int('locations', 1, 100) },
   { key: 'company_location_changes_per_day', group: 'contact', spec: int('changes', 1, 1000) },
+  // D-E15-3: pozele de pe site-ul firmei (oprit pana sunt actualizati Termenii pentru firme)
+  { key: COMPANY_SITE_PHOTOS_SETTING_KEY, group: 'contact', spec: { kind: 'bool' } },
   // f6-1 (etapa 9): cat se pastreaza o ciorna neatinsa (vizitator / client cu cont); minim 1
   { key: 'guest_draft_retention_days', group: 'contact', spec: int('days', 1, 3650) },
   { key: 'client_draft_retention_days', group: 'contact', spec: int('days', 1, 3650) },

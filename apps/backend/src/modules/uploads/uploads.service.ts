@@ -32,10 +32,12 @@ export const PORTFOLIO_ENTITY_TYPE = 'COMPANY_PORTFOLIO';
 export const QUOTING_LOGO_ENTITY_TYPE = 'QUOTING_LOGO';
 // PL-3: logo-ul formularului de cerere cu brandul firmei (public pe /f/<slug>; aceleasi reguli ca logo-ul ofertei)
 export const BRANDED_FORM_LOGO_ENTITY_TYPE = 'BRANDED_FORM_LOGO';
+// D-E15-3: poza adusa de pe site-ul firmei, pana o alege firma (privata; entity_id = company_id)
+export const COMPANY_SITE_PHOTO_ENTITY_TYPE = 'COMPANY_SITE_PHOTO';
 // logo-urile au limita lor (2 MB) si dupa re-encodare
 const LOGO_ENTITY_TYPES: readonly string[] = [QUOTING_LOGO_ENTITY_TYPE, BRANDED_FORM_LOGO_ENTITY_TYPE];
 // OR-5: schitele proiectului (QUOTING_PROJECT) — continutul trebuie sa fie imaginea declarata (pleaca la AI)
-const STRICT_CONTENT_ENTITY_TYPES: readonly string[] = [PORTFOLIO_ENTITY_TYPE, QUOTING_LOGO_ENTITY_TYPE, BRANDED_FORM_LOGO_ENTITY_TYPE, 'QUOTING_PROJECT'];
+const STRICT_CONTENT_ENTITY_TYPES: readonly string[] = [PORTFOLIO_ENTITY_TYPE, COMPANY_SITE_PHOTO_ENTITY_TYPE, QUOTING_LOGO_ENTITY_TYPE, BRANDED_FORM_LOGO_ENTITY_TYPE, 'QUOTING_PROJECT'];
 
 // E-client-9 (C7-3): cheile de dupa confirm/scan NU mai contin numele fisierului (poate
 // contine numele/adresa clientului); extensia vine din MIME-ul verificat.

@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## Pozele de pe site-ul firmei, pentru portofoliu si Caietul de idei (construita, oprita) — 2026-12-18
+- **Obiectiv**: cererea PO: „sa putem sa luam noi automat pozele de pe site-ul firmelor cu abonament platina si sa le dam posibilitatea doar lor sa apara in caietul de idei”. Hotararea: `docs/07` D-E15-3; descrierea si textul propus pentru Termeni: `docs/22`.
+- **Cum merge**: firma isi scrie adresa si isi da acordul in „Firma mea” → Portofoliu; pozele gasite stau intr-o zona privata; firma alege ce intra in portofoliu; de acolo, trimiterea si aprobarea raman cele din D-OR-36.
+- **Oprit implicit**: setarea `company_site_photos_enabled` (Admin → Setari), verificata in API, in job si in interfata. Se porneste dupa ce textul din Termeni e verificat de avocat si aprobat de PO.
+- **Module si tabele atinse**: server — modul nou `company-site-photos` (citire sigura, cautare, serviciu, rute, coada `company-site-photos`), `uploads` (tip nou de fisier, dimensiunile pozei), `admin` (setarea, coada), `audit`; tabele noi `company_site_sources`, `company_site_photos` (migrarea `20261218120000_company_site_photos`); pachetul comun — `company-site-photos.ts`, 3 coduri de eroare; interfata — cardul din portofoliu, panoul „Site-ul firmei” din fisa firmei (Admin), setarea si numele cozii.
+- **Securitate**: adresa vine de la firma → doar http(s) pe porturile obisnuite, adresa IP verificata la conectare si la fiecare redirectionare, plafoane de marime si timp, pozele refacute fara EXIF / GPS.
+- **Fara**: schimbari in Termenii publicati sau in `LEGAL_TERMS_VERSION`.
+- **Teste**: `site-fetch.spec.ts` (server ostil), `company-site-photos.integration.spec.ts` (PostgreSQL real), `company-site-photos.test.ts`, `site-photos.test.tsx`.
+- **Checklist de acceptare**:
+  - [x] Oprita din Admin: firma nu vede nimic, serverul nu citeste nimic
+  - [x] Fara bifa sau cu o adresa gresita nu porneste nimic
+  - [x] Poza gasita nu e publica pana nu o alege firma
+  - [x] Retragerea sterge pozele nealese, si in timpul unei cautari; merge si fara plan
+  - [x] Adresele interne sunt refuzate, direct sau prin redirectionare
+  - [x] RO si EN
+  - [ ] Probata cu un cont de firma real (PO)
+  - [ ] Textul din Termeni verificat de avocat si aprobat de PO
+
 ## Consola de admin in designul „Ivoriu”, pe toate paginile — 2026-12-18
 - **Obiectiv**: cererea PO: toate paginile de admin dupa prototipul aprobat „Ivoriu”, fara nicio functie pierduta. Hotararea: `docs/07` D-E15-6. Inlocuieste aspectul din intrarea de mai jos (`ActionCard` si `AdminPageHelp` au fost sterse; notele de ajutor sunt in „Ghidul consolei”).
 - **Cadrul** (`admin/_shell`): meniu fix in stanga (panou cu focus inchis pe telefon), antet cu cale, limba, notificari, cont, ghid.

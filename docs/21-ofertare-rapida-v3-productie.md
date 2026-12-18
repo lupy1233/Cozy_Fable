@@ -99,6 +99,7 @@ In afara randului 5 (text pus pe 2026-12-17), nimic din textele publicate nu s-a
 | 4 | **Intervalul pentru client** (D-OR-21) | fraza „orientativ, ofertele firmelor pot diferi” nu creeaza o obligatie de pret | `client_price_range_enabled` | `docs/20` §OR-8 |
 | 5 | **Perioada de gratie si „Vezi datele acum”** (D-OR-34, PL-2) | datele clientului ascunse 30 de minute; „Vezi datele acum” inchide renuntarea gratuita; contactele firmei ajung la client in acelasi moment | **text pus in pagini pe 2026-12-17, la cererea PO** (`LEGAL_TERMS_VERSION` = `2026-12-17`), neverificat de avocat; ramane anuntul cu 15 zile inainte catre firmele deja inscrise (D-E14-2) | `Legal.firmRules`, `Legal.firmTerms`; `docs/20` §PL-2 |
 | 6 | **Termenii pentru firme: avantajele Platinum** (D-OR-36) | cererea directa gratuita (0 credite) cu regulile obisnuite de termen si penalizare; pozele din portofoliu publice cu numele firmei (termenii de azi, `firmTerms` ranking.b si content.b, spun ca galeria e aleasa de administrator si ca nu exista plasare platita); trimiterea in marketplace doar la alegerea clientului | aprobarea pozelor din portofoliu (§3.3) si promovarea Platinum | `docs/07` D-OR-36; `docs/20` §PL-3 |
+| 7 | **Termenii pentru firme: pozele de pe site-ul firmei** (D-E15-3) | acordul firmei pentru copierea pozelor, retragerea, garantia drepturilor | `company_site_photos_enabled` | `docs/22-poze-site-firma.md` §3 |
 
 ## 5. Dupa lansare: verificari rapide
 - `GET /api/v1/health/ready` raspunde `ok`; jurnalul de pornire arata migratiile aplicate si „SMTP verify ok”.

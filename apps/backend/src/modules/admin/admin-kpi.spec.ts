@@ -27,7 +27,7 @@ describe('AdminService.getKpi — cozile de lucru', () => {
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };
@@ -37,8 +37,8 @@ describe('AdminService.getKpi — cozile de lucru', () => {
     const kpi = await service.getKpi();
     expect(kpi.pendingWithdrawals).toBe(7);
     expect(kpi.openProjectCases).toBe(5);
-    // 17 cozi, cate un job esuat in fiecare
-    expect(kpi.failedJobs).toBe(17);
+    // 18 cozi, cate un job esuat in fiecare
+    expect(kpi.failedJobs).toBe(18);
     expect(prisma.claimWithdrawal.count).toHaveBeenCalledWith({ where: { status: 'PENDING_ADMIN_REVIEW' } });
     expect(prisma.requestProjectCase.count).toHaveBeenCalledWith({ where: { status: 'OPEN' } });
     // cifrele existente raman

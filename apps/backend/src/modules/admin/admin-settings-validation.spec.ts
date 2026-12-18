@@ -18,7 +18,7 @@ describe('AdminService.updateSetting - validare chei noi', () => {
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };
@@ -29,6 +29,8 @@ describe('AdminService.updateSetting - validare chei noi', () => {
     ['quoting_ai_model', 'claude-opus-5-5'],
     ['quoting_ai_model', 'claude-sonnet-5-5'],
     ['quoting_ai_client_photos_enabled', 'true'],
+    ['company_site_photos_enabled', 'true'],
+    ['company_site_photos_enabled', 'false'],
     ['quoting_ai_client_photos_enabled', 'false'],
     ['expired_offer_autoclose_enabled', 'false'],
     ['expired_offer_autoclose_credit_outcome', 'REFUND'],
@@ -96,6 +98,7 @@ describe('AdminService.updateSetting - validare chei noi', () => {
     ['quoting_ai_model', 'gpt-5'],
     ['quoting_ai_model', 'claude-opus-5-5-20260401'],
     ['quoting_ai_client_photos_enabled', 'da'],
+    ['company_site_photos_enabled', 'da'],
     ['expired_offer_autoclose_credit_outcome', 'refund'],
     ['expired_offer_autoclose_credit_outcome', ''],
     ['expired_offer_autoclose_days', '-1'],
@@ -216,7 +219,7 @@ describe('AdminService.updateSetting - intervalul claim_cost_min/claim_cost_max'
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };
@@ -269,7 +272,7 @@ describe('AdminService.updateSetting - trial_plan', () => {
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };

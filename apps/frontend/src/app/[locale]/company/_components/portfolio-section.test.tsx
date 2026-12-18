@@ -33,6 +33,8 @@ vi.mock('@/hooks/use-company-inspiration', () => ({
   useUpdateCompanyInspiration: () => ({ mutate: vi.fn(), isPending: false, error: null }),
   useWithdrawCompanyInspiration: () => ({ mutate: withdrawMutate, isPending: false, error: null }),
 }));
+// D-E15-3: cardul are testele lui (site-photos.test.tsx)
+vi.mock('./site-photos', () => ({ SitePhotos: () => null }));
 vi.mock('@/components/billing/available-with-plan', () => ({
   AvailableWithPlan: () => <span data-testid="available-with-plan" />,
 }));

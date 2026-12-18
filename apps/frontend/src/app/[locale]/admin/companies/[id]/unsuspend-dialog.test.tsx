@@ -26,6 +26,8 @@ const company = {
   riskFlags: [],
 };
 
+// D-E15-3: site-ul firmei nu conteaza aici
+vi.mock('@/hooks/use-company-site-photos', () => ({ useAdminCompanySite: () => ({ data: null }) }));
 vi.mock('@/hooks/use-company', () => ({
   useAdminCompany: () => ({ isPending: false, isError: false, data: company }),
   useApproveCompany: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isSuccess: false, isError: false }),
