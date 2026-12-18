@@ -87,7 +87,6 @@ describe('prima pagina a setarilor', () => {
         <SettingsHome
           listed={listed}
           plans={[plan('s', 'SILVER', 899), plan('g', 'GOLD', 1499)]}
-          packages={[]}
           thresholds={[]}
           sections={sections}
           pendingIn={(s) => pending[s] ?? 0}
@@ -105,7 +104,9 @@ describe('prima pagina a setarilor', () => {
     // datele fiscale necompletate se vad pe cartonas
     expect(within(money).getByText(ro.Admin.settings.home.incomplete)).toBeTruthy();
     const subs = screen.getByText(ro.Admin.settings.themes.subscriptions.title).closest('a') as HTMLAnchorElement;
-    expect(within(subs).getByText('Silver 899 · Gold 1499')).toBeTruthy();
+    // un rand pe plan: pretul pe luna si creditele incluse
+    expect(within(subs).getByText('899 lei · 15 credite')).toBeTruthy();
+    expect(within(subs).getByText('Gold')).toBeTruthy();
   });
 
   it('modificarile nesalvate se vad pe tema lor', () => {

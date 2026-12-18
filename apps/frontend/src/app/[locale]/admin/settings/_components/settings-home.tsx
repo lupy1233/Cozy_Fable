@@ -4,7 +4,7 @@ import { ArrowRight, Search } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { Link } from '@/i18n/routing';
-import type { AdminCreditPackage, AdminPlan, AdminThreshold } from '@/hooks/use-admin';
+import type { AdminPlan, AdminThreshold } from '@/hooks/use-admin';
 import { planDisplayName } from '@/lib/plan-label';
 import { cn } from '@/lib/utils';
 import { settingDef } from './setting-catalog';
@@ -16,7 +16,6 @@ import { SETTINGS_THEMES, foldText, settingAnchor, themeOfSection, type ThemeId 
 export interface SettingsHomeProps {
   listed: { key: string; value: string; section: SectionId }[];
   plans: AdminPlan[] | undefined;
-  packages: AdminCreditPackage[] | undefined;
   thresholds: AdminThreshold[] | undefined;
   /** sectiunile care apar (o tema fara nicio sectiune vizibila nu are cartonas) */
   sections: readonly SectionId[];
@@ -32,7 +31,7 @@ const SHORTCUTS: { key: string; href: string }[] = [
   { key: 'fiscal', href: '#fiscal' },
 ];
 
-export function SettingsHome({ listed, plans, packages, thresholds, sections, pendingIn, fiscalReady }: SettingsHomeProps) {
+export function SettingsHome({ listed, plans, thresholds, sections, pendingIn, fiscalReady }: SettingsHomeProps) {
   const t = useTranslations('Admin.settings');
   const locale = useLocale();
   const text = useSettingText();
@@ -93,15 +92,14 @@ export function SettingsHome({ listed, plans, packages, thresholds, sections, pe
       .filter((key) => byKey.has(key))
       .map((key) => ({ k: text.label(key), v: shownValue(key, byKey.get(key) ?? '') }));
     if (id === 'subscriptions') {
+      // un rand pe plan activ (pret pe luna si credite incluse); un rand lung ar iesi din cartonas
       const active = (plans ?? []).filter((p) => p.isActive);
-      if (active.length > 0) {
-        rows.unshift({
-          k: t('home.plansGlance'),
-          v: active.map((p) => `${planDisplayName(p, locale)} ${p.priceRon}`).join(' · '),
-        });
-      }
-      const pk = (packages ?? []).filter((p) => p.isActive);
-      if (pk.length > 0) rows.splice(1, 0, { k: t('home.packagesGlance'), v: pk.map((p) => p.credits).join(' · ') });
+      return active
+        .map((p) => ({
+          k: planDisplayName(p, locale),
+          v: `${p.priceRon} ${text.unit('ron')} · ${p.includedCredits} ${text.unit('credits')}`,
+        }))
+        .slice(0, 3);
     }
     if (id === 'sizing') {
       for (const th of [...(thresholds ?? [])].sort((a, b) => a.minScore - b.minScore)) {
@@ -123,6 +121,8 @@ export function SettingsHome({ listed, plans, packages, thresholds, sections, pe
     }
     if (id === 'tools') return { label: t('home.noEffect'), tone: 'plain' };
     if (id === 'subscriptions' && plans) return { label: t('home.plans', { count: plans.length }), tone: 'plain' };
+    // pragurile S / M / L nu sunt chei din system_settings: numaram pragurile
+    if (id === 'sizing') return { label: t('home.values', { count: thresholds?.length ?? 0 }), tone: 'plain' };
     const count = listed.filter((s) => theme?.sections.includes(s.section)).length;
     return { label: t('home.values', { count }), tone: 'plain' };
   };

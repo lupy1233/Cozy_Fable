@@ -299,7 +299,6 @@ export default function AdminSettingsPage() {
             <SettingsHome
               listed={listed}
               plans={plans.data}
-              packages={packages.data}
               thresholds={thresholds.data}
               sections={sections}
               pendingIn={pendingIn}

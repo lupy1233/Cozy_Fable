@@ -242,7 +242,7 @@ JWT_ACCESS_SECRET / JWT_REFRESH_SECRET / PAYMENT_WEBHOOK_SECRET / IP_HASH_SALT  
 # LISTEN_HOST                                  # nu se seteaza in Railway: start-combined.sh pune 127.0.0.1
 # BNR_RATES_URL=https://curs.bnr.ro/nbrfxrates.xml   # 2026-12-10 (docs/07 D-E15-1); optional, doar https; nesetat = adresa asta.
 #   Serverul citeste cursul EUR la pornire si zilnic la 13:15 / 16:15 (ora Romaniei) → trebuie sa poata iesi catre curs.bnr.ro.
-#   Dupa lansare: Admin → Setari → Oferte arata „Curs BNR din <data>”; un esec apare in Admin → Joburi (coada exchange-rate).
+#   Dupa lansare: Admin → Setari → Bani si facturare arata „Curs BNR din <data>”; un esec apare in Admin → Joburi (coada exchange-rate).
 RAILWAY_DOCKERFILE_PATH=apps/backend/Dockerfile
 ```
 

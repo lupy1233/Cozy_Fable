@@ -12,7 +12,8 @@
   - [x] Valorile nesalvate raman la trecerea intre teme (aceeasi ruta)
   - [x] Tabelul de planuri salveaza prin aceeasi bara de jos
   - [x] Tabloul de bord: titlul cu numarul si „Reguli in vigoare”
-  - [ ] Verificat in browser ca admin de PO
+  - [x] Verificat vizual in browser cu datele din copia locala, intr-o pagina de proba fara cont (stearsa): prima pagina, temele, valorile pastrate intre teme, tabelul de planuri, tabloul de bord, telefonul
+  - [ ] Verificat in browser ca admin de PO (cu contul lui)
 
 ## Intarzierea pe plan (gating) stearsa de tot — 2026-12-11
 - **Obiectiv**: cererea PO din 2026-12-11: „vreau sa facem o schimbare si sa stergem de tot functia de gating, sa nu mai existe”. Din 2026-11-13 intarzierea era 0 la toate planurile, dar mecanismul (coloana, campul din Admin, verificarea la preluare) ramasese. Acum nu mai exista deloc. Hotararea: `docs/07` D-E15-4.

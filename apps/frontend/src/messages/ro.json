@@ -3356,8 +3356,6 @@
         "incomplete": "De completat",
         "values": "{count, plural, one {# valoare} few {# valori} other {# de valori}}",
         "plans": "{count, plural, one {# plan} few {# planuri} other {# de planuri}}",
-        "plansGlance": "Prețuri pe lună",
-        "packagesGlance": "Pachete de credite",
         "thresholdsGlance": "Mărimea {size}",
         "thresholdRange": "{min} – {max} puncte",
         "noEffect": "Fără efect",
@@ -3520,7 +3518,7 @@
         },
         "quotes": {
           "title": "Oferte și proiecte",
-          "description": "Termene implicite pentru oferte, invitații și proiectele acceptate, plus cursul euro – leu."
+          "description": "Termene implicite pentru oferte, invitații și proiectele acceptate."
         },
         "trial": {
           "title": "Perioada de probă",

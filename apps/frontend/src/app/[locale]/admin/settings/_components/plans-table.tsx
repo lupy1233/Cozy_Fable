@@ -134,10 +134,19 @@ export function PlansTable({ plans }: { plans: AdminPlan[] }) {
         ) : null,
       )}
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full min-w-[640px] border-separate border-spacing-0 text-sm">
+        <table
+          className="w-full table-fixed border-separate border-spacing-0 text-sm"
+          style={{ minWidth: `${13 + plans.length * 11}rem` }}
+        >
+          <colgroup>
+            <col className="w-52" />
+            {plans.map((p) => (
+              <col key={p.id} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-10 w-[30%] border-b border-border bg-surface-2 px-4 py-3 text-left text-meta font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <th scope="col" className="sticky left-0 z-10 border-b border-border bg-surface-2 px-4 py-3 text-left text-meta font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                 {t('plansTable.feature')}
               </th>
               {plans.map((p) => (

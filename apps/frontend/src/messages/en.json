@@ -3356,8 +3356,6 @@
         "incomplete": "To complete",
         "values": "{count, plural, one {# value} other {# values}}",
         "plans": "{count, plural, one {# plan} other {# plans}}",
-        "plansGlance": "Monthly prices",
-        "packagesGlance": "Credit packages",
         "thresholdsGlance": "Size {size}",
         "thresholdRange": "{min} – {max} points",
         "noEffect": "No effect",
@@ -3520,7 +3518,7 @@
         },
         "quotes": {
           "title": "Quotes and projects",
-          "description": "Default deadlines for offers, invitations and accepted projects, plus the euro – leu rate."
+          "description": "Default deadlines for offers, invitations and accepted projects."
         },
         "trial": {
           "title": "Trial period",
