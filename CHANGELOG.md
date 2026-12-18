@@ -13,7 +13,7 @@
   - [x] Toate paginile de admin pe setul comun
   - [x] Stilurile publice neschimbate
   - [x] RO si EN
-  - [ ] Verificat in consola reala, cu sesiunea PO (capturile s-au facut cu raspunsuri simulate ale serverului)
+  - [x] Verificat in consola reala, cu sesiunea PO (doar citire; ferestrele si salvarile au fost probate cu raspunsuri simulate)
   - [ ] Aspectul confirmat de PO
 
 ## Consola de admin redesenata: Setari pe teme, tabel de planuri, tabloul de bord cu ce e de hotarat — 2026-12-18

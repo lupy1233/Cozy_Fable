@@ -71,7 +71,8 @@ export default function AdminSizingPage() {
   const groups = useMemo(() => {
     const map = new Map<string, SizingWeightDto[]>();
     for (const r of rows) map.set(r.key, [...(map.get(r.key) ?? []), r]);
-    return [...map.entries()];
+    // serverul le da alfabetic; camera sau piesa e punctajul de baza, deci sta prima
+    return [...map.entries()].sort(([a], [b]) => Number(b === 'ROOM_TYPE') - Number(a === 'ROOM_TYPE'));
   }, [rows]);
 
   const invalid = Object.values(draft).some(isBad);
