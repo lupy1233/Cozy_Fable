@@ -22,6 +22,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { LoadError } from '@/components/ui/query-state';
 import { SkeletonList } from '@/components/ui/skeleton';
+import { AdminPageHelp } from '../_components/page-help';
 
 // rezultatul ultimei reincercari, aratat ca mesaj de stare deasupra listei
 type Notice = { kind: 'one' } | { kind: 'all'; ok: number; failed: number } | { kind: 'error' };
@@ -44,7 +45,8 @@ export default function AdminJobsPage() {
     null,
   );
   const busy = retry.isPending || bulkRunning;
-  const queueLabel = (queue: string) => (t.has(`jobs.queues.${queue}`) ? t(`jobs.queues.${queue}`) : queue);
+  const hasQueueLabel = (queue: string) => t.has(`jobs.queues.${queue}`);
+  const queueLabel = (queue: string) => (hasQueueLabel(queue) ? t(`jobs.queues.${queue}`) : queue);
   const strong = (chunks: ReactNode) => <span className="font-semibold text-crimson">{chunks}</span>;
 
   const retryOne = (j: JobDto) => {
@@ -107,6 +109,7 @@ export default function AdminJobsPage() {
           )
         }
       />
+      <AdminPageHelp area="jobs" />
 
       {notice?.kind === 'one' && (
         <Alert tone="sage" role="status" icon={<Check aria-hidden />} title={t('jobs.retried')}>
@@ -139,9 +142,17 @@ export default function AdminJobsPage() {
         <Card key={`${j.queue}-${j.id}`} as="article" padding="none" className="flex flex-col border-crimson/30">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border px-6 py-4">
             <div className="flex min-w-0 flex-col gap-0.5">
-              <h2 className="text-lead font-semibold">{queueLabel(j.queue)}</h2>
+              {/* numele cozii in cuvinte, cu codul in tooltip; o coada fara eticheta isi arata codul in titlu */}
+              <h2
+                className="text-lead font-semibold"
+                title={hasQueueLabel(j.queue) ? j.queue : undefined}
+                data-code={j.queue}
+              >
+                {queueLabel(j.queue)}
+              </h2>
+              {/* numele si numarul jobului nu au alta eticheta: raman, mici si estompate */}
               <div className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                {j.queue} · {j.name} · #{j.id}
+                {j.name} · #{j.id}
               </div>
             </div>
             <div className="text-right">

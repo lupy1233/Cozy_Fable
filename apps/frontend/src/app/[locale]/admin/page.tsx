@@ -1,11 +1,12 @@
 'use client';
 
 import { REQUEST_STATUSES, type AdminKpiDto } from '@marketplace/shared';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/routing';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useKpi } from '@/hooks/use-admin';
+import { useBillingReadiness } from '@/hooks/use-billing';
 import { STATUS_TONE } from '@/components/ui/badge';
 import { Card, CardSection } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
@@ -13,9 +14,12 @@ import { QueryState } from '@/components/ui/query-state';
 import { SkeletonCard, SkeletonStatGrid } from '@/components/ui/skeleton';
 import { StatCard } from '@/components/ui/stat-card';
 import { cn } from '@/lib/utils';
+import { ADMIN_AREAS, adminCount, areaActions } from './_components/admin-areas';
 
 // Tabloul de bord (design 2026-11): intai cozile de lucru — ce asteapta o decizie —, apoi
 // cifrele platformei. Fiecare cifra e link catre lista ei. Totul vine din /admin/kpi.
+// 2026-12-10 (PO): toate cozile au card (retrageri, cazuri raportate, e-Factura, sarcini esuate),
+// iar la final sta ghidul consolei — fiecare zona cu actiunile ei, in cuvinte simple.
 export default function AdminDashboardPage() {
   const t = useTranslations('Admin');
   // f4: fara sesiune → login cu intoarcere; alt rol → ecranul de acces
@@ -46,20 +50,27 @@ export default function AdminDashboardPage() {
   );
 }
 
-type QueueKey = 'companies' | 'payments' | 'disputes';
+type QueueKey = 'companies' | 'payments' | 'disputes' | 'withdrawals' | 'cases' | 'eInvoice' | 'jobs';
 
 function KpiContent({ k }: { k: AdminKpiDto }) {
+  // facturile de raportat vin din starea facturarii (aceeasi cerere ca banda de sus)
+  const readiness = useBillingReadiness();
   const t = useTranslations('Admin');
   const tCommon = useTranslations('Common');
   const tCompanies = useTranslations('AdminCompanies');
   const tRequests = useTranslations('Requests');
   const format = useFormatter();
 
-  // cozile de lucru: doar cele pentru care KPI-ul da un numar
-  const queues: { key: QueueKey; count: number; href: string }[] = [
-    { key: 'companies', count: k.companiesByStatus?.PENDING_VERIFICATION ?? 0, href: '/admin/companies' },
-    { key: 'payments', count: k.pendingPayments, href: '/admin/payments' },
-    { key: 'disputes', count: k.openDisputes, href: '/admin/disputes' },
+  // cozile de lucru; count null = numarul nu se stie (server mai vechi / coada necitita)
+  const queues: { key: QueueKey; count: number | null; href: string }[] = [
+    { key: 'companies', count: adminCount(k, 'pendingCompanies'), href: '/admin/companies' },
+    { key: 'payments', count: adminCount(k, 'pendingPayments'), href: '/admin/payments' },
+    { key: 'disputes', count: adminCount(k, 'openDisputes'), href: '/admin/disputes' },
+    { key: 'withdrawals', count: adminCount(k, 'pendingWithdrawals'), href: '/admin/withdrawals' },
+    { key: 'cases', count: adminCount(k, 'openProjectCases'), href: '/admin/requests' },
+    // zona „Export” a platilor: acolo stau cardurile contabile si saltul „De raportat”
+    { key: 'eInvoice', count: readiness.data?.eInvoicePendingCount ?? null, href: '/admin/payments#export' },
+    { key: 'jobs', count: adminCount(k, 'failedJobs'), href: '/admin/jobs' },
   ];
 
   const companyRows = orderedEntries(k.companiesByStatus, COMPANY_STATUS_ORDER).map(([code, count]) => ({
@@ -91,7 +102,7 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
         </h2>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
           {queues.map((q) => {
-            const hot = q.count > 0;
+            const hot = (q.count ?? 0) > 0;
             return (
               <Card key={q.key} asChild tone={hot ? 'amber' : 'default'} padding="none" interactive>
                 <Link
@@ -99,8 +110,10 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
                   className={cn('flex flex-col gap-1.5 px-5 py-[18px]', hot ? 'text-amber' : 'text-foreground')}
                 >
                   <span className="text-meta font-medium uppercase tracking-[0.08em]">{t(`queues.${q.key}.label`)}</span>
-                  <span className="font-serif text-4xl leading-tight">{format.number(q.count)}</span>
-                  <span className="text-ui">{hot ? t(`queues.${q.key}.waiting`) : t('queues.clear')}</span>
+                  <span className="font-serif text-4xl leading-tight">{q.count === null ? '—' : format.number(q.count)}</span>
+                  <span className="text-ui">
+                    {q.count === null ? t('queues.unknown') : hot ? t(`queues.${q.key}.waiting`) : t('queues.clear')}
+                  </span>
                   <span className="mt-1.5 inline-flex items-center gap-1.5 font-semibold">
                     {hot ? t(`queues.${q.key}.cta`) : t(`queues.${q.key}.view`)}
                     <ArrowRight aria-hidden className="size-4" />
@@ -161,7 +174,61 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
         <Breakdown title={t('kpi.requests')} rows={requestRows} />
         <Breakdown title={t('kpi.subscriptionsByPlan')} rows={planRows} />
       </div>
+
+      <ConsoleGuide />
     </>
+  );
+}
+
+// Ghidul consolei: fiecare zona cu ce se poate face in ea (aceleasi texte ca in caseta
+// „Ce poti face aici” de pe fiecare pagina si ca indicatiile din meniu).
+function ConsoleGuide() {
+  const t = useTranslations('Admin');
+  const tg = useTranslations('Admin.guide');
+  const areas = ADMIN_AREAS.filter((a) => a.key !== 'dashboard');
+  return (
+    <section aria-labelledby="admin-guide-title" className="flex flex-col gap-3.5">
+      <div>
+        <h2 id="admin-guide-title" className="heading-section">
+          {tg('title')}
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">{tg('intro')}</p>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(330px,100%),1fr))] gap-4">
+        {areas.map((area) => {
+          const Icon = area.icon;
+          const actions = areaActions(tg, area.key);
+          return (
+            <Card key={area.key} as="article" padding="none" className="flex flex-col">
+              <div className="flex items-start gap-3 px-5 pt-[18px]">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-walnut-soft text-walnut-deep">
+                  <Icon aria-hidden className="size-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="font-semibold leading-tight">{t(`nav.${area.key}`)}</h3>
+                  <p className="mt-0.5 text-ui text-muted-foreground">{tg(`areas.${area.key}.hint`)}</p>
+                </div>
+              </div>
+              <ul className="flex flex-1 flex-col gap-1.5 px-5 py-3.5 text-ui">
+                {actions.map((action) => (
+                  <li key={action} className="flex gap-2">
+                    <Check aria-hidden className="mt-[3px] size-4 shrink-0 text-sage" />
+                    <span>{action}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href={area.href}
+                className="flex min-h-11 items-center gap-1.5 border-t border-border px-5 py-2.5 text-sm font-semibold text-walnut hover:text-walnut-deep"
+              >
+                {tg('open')}: {t(`nav.${area.key}`)}
+                <ArrowRight aria-hidden className="size-4" />
+              </Link>
+            </Card>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

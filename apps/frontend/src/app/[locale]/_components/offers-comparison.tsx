@@ -158,7 +158,8 @@ export function OffersComparison({
     live.map((c) => ({ id: c.th.claimSlotId, workingDays: c.v!.deliveryWorkingDays })),
   );
 
-  // cursul folosit (setarea fixa eur_ron_rate, fara data; acelasi pentru toate ofertele) — afisat cand avem euro
+  // cursul folosit (BNR, cu data lui — PO 2026-12-10; fara data doar cand a fost scris de mana in Admin;
+  // acelasi pentru toate ofertele) — afisat cand avem euro
   // m7: nota cu cursul doar cand cursul e pozitiv
   const eurCol = cols.find((c) => c.v && c.currency === 'EUR' && c.convertible);
   const showDesign = cols.some((c) => c.v && (c.v.designFee != null || c.v.designIncludes));
@@ -351,7 +352,18 @@ export function OffersComparison({
   );
   const rateNote = eurCol && (
     <p className="border-t border-border bg-surface-2 px-4 py-3 text-ui text-muted-foreground sm:px-5">
-      {t('rateNote', { rate: formatRate(eurCol.rate, locale) })}
+      {eurCol.quote?.eurRonRateDate
+        ? t('rateNoteBnr', {
+            rate: formatRate(eurCol.rate, locale),
+            // zi calendaristica (YYYY-MM-DD): amiaza UTC o tine in aceeasi zi la Bucuresti
+            date: format.dateTime(new Date(`${eurCol.quote.eurRonRateDate}T12:00:00Z`), {
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+              timeZone: APP_TIME_ZONE,
+            }),
+          })
+        : t('rateNote', { rate: formatRate(eurCol.rate, locale) })}
     </p>
   );
 

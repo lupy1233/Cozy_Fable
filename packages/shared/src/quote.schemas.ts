@@ -406,6 +406,8 @@ export interface QuoteDto {
   versionsUsed: number;
   versionLimitReached: boolean;
   eurRonRate: number;
+  /** PO 2026-12-10: data cursului BNR (YYYY-MM-DD); null = curs scris de mana din Admin */
+  eurRonRateDate: string | null;
   versions: QuoteVersionDto[];
   consultationInvites: ConsultationInviteDto[];
   createdAt: string;

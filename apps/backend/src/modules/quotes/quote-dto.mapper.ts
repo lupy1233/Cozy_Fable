@@ -19,7 +19,7 @@ import {
   type QuoteVersion,
 } from '@prisma/client';
 import { VAT_RATE_DEFAULT } from '../billing/vat';
-import { amountWithVat, convertCurrency, deliveryWorkingDays } from './quotes.helpers';
+import { amountWithVat, asEurRonRate, convertCurrency, deliveryWorkingDays, type EurRonRate } from './quotes.helpers';
 
 // E-company-2: maparea QuoteDto e pura (fara I/O) — chitanta idempotenta si raspunsul
 // actiunilor pe oferta se construiesc in memorie, fara recitiri in tranzactie (~150 ms/query
@@ -93,10 +93,11 @@ function answeredByVersionNumber(full: QuoteFull, c: QuoteChangeRequest, request
 export function toQuoteDto(
   full: QuoteFull,
   attachmentsByVersion: Map<string, AttachmentDto[]>,
-  rate: number,
+  rateInput: number | EurRonRate,
   now: number = Date.now(),
   vatRatePercent: number = VAT_RATE_DEFAULT,
 ): QuoteDto {
+  const { rate, date: rateDate } = asEurRonRate(rateInput);
   const versions: QuoteVersionDto[] = full.versions.map((v) => {
     const currency = versionCurrency(v, full.currency);
     const price = Number(v.price);
@@ -216,6 +217,7 @@ export function toQuoteDto(
     versionsUsed,
     versionLimitReached: versionsUsed >= MAX_QUOTE_VERSIONS,
     eurRonRate: rate,
+    eurRonRateDate: rateDate,
     versions,
     consultationInvites,
     createdAt: full.createdAt.toISOString(),

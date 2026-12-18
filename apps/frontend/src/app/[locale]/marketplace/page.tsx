@@ -47,8 +47,7 @@ type DistanceFilter = 'ANY' | MarketplaceDistanceBand;
 const FILTERS: Filter[] = ['all', 'open', 'mine'];
 const SORTS: Sort[] = ['newest', 'cheapest'];
 
-// Starile pe care datele le pot distinge. Asteptarea impusa de plan (gating) nu apare
-// aici: API-ul nu intoarce cererile pe care planul firmei inca nu le poate prelua.
+// Starile pe care datele le pot distinge (nicio asteptare pe plan din 2026-12-11, D-E15-4).
 type CardState = 'mine' | 'full' | 'short' | 'open';
 
 const isFull = (r: MarketplaceItemDto) => r.activeClaims >= r.maxClaims;

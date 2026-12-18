@@ -88,10 +88,11 @@ import {
   QUOTE_ATTACHMENT_ENTITY,
   SETTING_CONSULTATION_DAYS,
   SETTING_EUR_RON_RATE,
+  SETTING_EUR_RON_RATE_DATE,
   SETTING_VALIDITY_DAYS,
   WITHDRAW_WINDOW_WORKING_DAYS,
 } from './quotes.constants';
-import { deliveryTermText, touchedFieldKeys, warrantyText, type PreviousOfferFields } from './quotes.helpers';
+import { deliveryTermText, touchedFieldKeys, warrantyText, type EurRonRate, type PreviousOfferFields } from './quotes.helpers';
 import { editableOfferFields } from '../companies/companies.constants';
 import { readClaimContactAccessSettings, resolveClaimContextAccess, type ClaimContextAccess } from './claim-context-access';
 import { ClientDataRevealService } from '../claims/client-data-reveal.service';
@@ -164,7 +165,7 @@ function maskDeclineNoteForCompany(quote: QuoteDto): QuoteDto {
 const CLIENT_ACTIONS: ReadonlySet<QuoteAction> = new Set<QuoteAction>(['REQUEST_CHANGE', 'CONSULTATION_RESPOND']);
 type RoomTypes = Map<string, RoomPriceInput['roomType']>;
 // Pre-citiri facute IN AFARA tranzactiei (cursul, cota TVA + atasamentele versiunilor existente).
-type Preloaded = { rate: number; vatRate: number; attachments: Map<string, AttachmentDto[]> };
+type Preloaded = { rate: EurRonRate; vatRate: number; attachments: Map<string, AttachmentDto[]> };
 // a4: ce spune evenimentul quote.updated (alege destinatarii e-mailului: varianta noua → client,
 // cerere de modificare → firma)
 // g1 (etapa 9): actorUserId = cine a facut actiunea (scos din destinatari de procesorul de notificari)
@@ -2053,8 +2054,13 @@ export class QuotesService {
     return this.settings.getInt(SETTING_VALIDITY_DAYS, DEFAULT_VALIDITY_DAYS);
   }
 
-  private async eurRonRate(): Promise<number> {
-    return this.settings.getNumber(SETTING_EUR_RON_RATE, DEFAULT_EUR_RON_RATE);
+  // PO 2026-12-10: cursul BNR al zilei + data lui (goala/invalida = curs scris de mana → null)
+  private async eurRonRate(): Promise<EurRonRate> {
+    const [rate, date] = await Promise.all([
+      this.settings.getNumber(SETTING_EUR_RON_RATE, DEFAULT_EUR_RON_RATE),
+      this.settings.getString(SETTING_EUR_RON_RATE_DATE, ''),
+    ]);
+    return { rate, date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null };
   }
 
   // a3: cota de TVA = aceeasi sursa ca facturile si preturile planurilor (system_settings.vat_rate)
@@ -2180,7 +2186,7 @@ export class QuotesService {
   // ===== mapare DTO =====
   // E-company-2: 1 query pentru oferta + 1 pentru atasamentele tuturor versiunilor; maparea e
   // pura (quote-dto.mapper.ts).
-  async getQuoteDto(quoteId: string, eurRonRate?: number, db: Tx = this.prisma): Promise<QuoteDto> {
+  async getQuoteDto(quoteId: string, eurRonRate?: number | EurRonRate, db: Tx = this.prisma): Promise<QuoteDto> {
     const quote = await this.loadQuoteDtoFull(quoteId, db);
     const [rate, vatRate, attachments] = await Promise.all([
       eurRonRate ?? this.eurRonRate(),

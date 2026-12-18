@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
+import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonPage } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -33,6 +34,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { CodeUnder, Pill, daysSinceDateOnly } from '../../_components/core-list-parts';
+import { AdminPageHelp } from '../../_components/page-help';
 import { useQuoteDate } from '../../../_components/use-quote-terms';
 
 const NOTE_MIN = 10;
@@ -80,18 +82,12 @@ export default function AdminRequestDetailPage() {
 
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-6">
-      <header className="flex flex-col gap-2.5">
-        <Link
-          href="/admin/requests"
-          className="inline-flex min-h-11 items-center self-start text-sm text-walnut hover:underline"
-        >
-          ← {t('back')}
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3.5 gap-y-2.5">
-            <h1 className="min-w-0 break-words font-serif text-3xl leading-tight tracking-[0.01em]">
-              {d.title || tr('untitled')}
-            </h1>
+      {/* acelasi antet ca pe liste: linkul inapoi + starea si semnalele sus, titlul proiectului
+          dedesubt, inchiderea proiectului in dreapta titlului */}
+      <PageHeader
+        back={{ href: '/admin/requests', label: t('back') }}
+        meta={
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
             <CodeUnder code={d.status}>
               <StatusBadge status={d.status} label={tr(`statusValue.${d.status}`)} />
             </CodeUnder>
@@ -106,9 +102,12 @@ export default function AdminRequestDetailPage() {
               </Pill>
             )}
           </div>
-          {d.closable && <CloseProjectDialog detail={d} amount={winnerSlot?.claimCostCreditsSnapshot ?? 0} />}
-        </div>
-      </header>
+        }
+        title={d.title || tr('untitled')}
+        titleClassName="min-w-0 break-words"
+        actions={d.closable && <CloseProjectDialog detail={d} amount={winnerSlot?.claimCostCreditsSnapshot ?? 0} />}
+      />
+      <AdminPageHelp area="requests" />
 
       <Card
         as="section"
@@ -203,8 +202,12 @@ export default function AdminRequestDetailPage() {
                           <div className="font-medium">
                             {t.has(`creditType.${m.type}`) ? t(`creditType.${m.type}`) : m.type}
                           </div>
-                          {/* motivul din registru: cod tehnic, mic, sub eticheta */}
-                          {m.reason && <div className="font-mono text-micro text-muted-foreground">{m.reason}</div>}
+                          {/* motivul din registru, sub tip: in cuvinte, cu codul in tooltip */}
+                          {m.reason && (
+                            <div>
+                              <LedgerReason code={m.reason} />
+                            </div>
+                          )}
                         </TD>
                         <TD className="text-right align-middle font-mono text-ui tabular-nums">{m.amount}</TD>
                       </TR>
@@ -217,6 +220,27 @@ export default function AdminRequestDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+// Motivul unei miscari de credite, in cuvinte, cu codul tehnic in tooltip: intai textele paginii
+// (Admin.requests.creditReason.<COD>), apoi cele din istoricul de credite al firmei
+// (Billing.history.reason.<COD>). Un cod fara text ramane vizibil.
+function LedgerReason({ code }: { code: string }) {
+  const t = useTranslations('Admin.requests');
+  const tb = useTranslations('Billing');
+  const label = t.has(`creditReason.${code}`)
+    ? t(`creditReason.${code}`)
+    : tb.has(`history.reason.${code}`)
+      ? tb(`history.reason.${code}`)
+      : null;
+  if (!label) {
+    return <span className="font-mono text-micro font-normal text-muted-foreground">{code}</span>;
+  }
+  return (
+    <span title={code} data-code={code} className="text-ui font-normal text-muted-foreground">
+      {label}
+    </span>
   );
 }
 
@@ -572,6 +596,9 @@ function TimelineLabel({ entry }: { entry: AdminTimelineEntryDto }) {
   const t = useTranslations('Admin.requests');
   const tm = useTranslations('Marketplace');
   const tf = useTranslations('Fulfillment.projectCase');
+  // aceleasi etichete ca in pagina de audit / lista de utilizatori
+  const ta = useTranslations('Admin.audit');
+  const tu = useTranslations('AdminUsers');
   const p = entry.params;
   const s = (k: string) => (p[k] == null ? '' : String(p[k]));
   switch (entry.kind) {
@@ -585,7 +612,11 @@ function TimelineLabel({ entry }: { entry: AdminTimelineEntryDto }) {
             type: t.has(`creditType.${s('type')}`) ? t(`creditType.${s('type')}`) : s('type'),
             amount: s('amount'),
           })}
-          <span className="ml-1 font-mono text-micro font-normal text-muted-foreground">{s('reason')}</span>
+          {s('reason') && (
+            <span className="block">
+              <LedgerReason code={s('reason')} />
+            </span>
+          )}
         </span>
       );
     case 'CASE_OPENED':
@@ -594,13 +625,23 @@ function TimelineLabel({ entry }: { entry: AdminTimelineEntryDto }) {
       return <span>{t('timeline.CASE_RESPONDED', { response: t(`response.${s('response')}`) })}</span>;
     case 'CASE_RESOLVED':
       return <span>{t('timeline.CASE_RESOLVED', { status: t(`caseStatus.${s('status')}`) })}</span>;
-    case 'AUDIT':
+    case 'AUDIT': {
+      // rolul si actiunea in cuvinte unde exista eticheta; codul actiunii ramane in tooltip
+      const role = s('role');
+      const action = s('action');
       return (
         <span>
-          {t('timeline.AUDIT', { role: s('role') || '—' })}
-          <span className="ml-1 font-mono text-micro">{s('action')}</span>
+          {t('timeline.AUDIT', { role: role ? (tu.has(`role.${role}`) ? tu(`role.${role}`) : role) : '—' })}{' '}
+          {ta.has(`actions.${action}`) ? (
+            <span title={action} data-code={action}>
+              {ta(`actions.${action}`)}
+            </span>
+          ) : (
+            <span className="font-mono text-micro">{action}</span>
+          )}
         </span>
       );
+    }
     case 'QUOTE_VERSION_SENT':
       return <span>{t('timeline.QUOTE_VERSION_SENT', { company: s('company'), version: s('version') })}</span>;
     case 'CLAIMED':

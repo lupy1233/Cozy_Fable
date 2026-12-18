@@ -134,7 +134,7 @@ _Completata la 2026-11-13 de D-E4-8 (variantele raman toate vizibile, fiecare cu
 
 **Impact: **subscription_plans.marketplace_gating_delay_minutes.
 
-_Înlocuită la 2026-11-13 de D-E1-2 (PO a1-2): fără întârziere pe plan, 0 la toate planurile._
+_Înlocuită la 2026-11-13 de D-E1-2 (PO a1-2): fără întârziere pe plan, 0 la toate planurile. La 2026-12-11 (D-E15-4) mecanismul a fost șters de tot._
 
 ### Î3. Transparență gating
 
@@ -372,6 +372,8 @@ _Completata la 2026-11-13 de D-E4-6 (PO g0-11): la cererile cu proiectare, pretu
 
 _Completata la 2026-11-13 de D-E4-8: moneda e a variantei (`quote_versions.currency`), aleasa de firma la fiecare varianta; `quotes.currency` = moneda ultimei variante. Cursul ramane `eur_ron_rate`, fara data (D-E4-12)._
 
+_Completata la 2026-12-10 de D-E15-1: cursul se citeste zilnic de la BNR si se afiseaza cu data lui; conversia ramane informativa._
+
 ### D-v6-13. Ceas nou la re-publicare
 
 **Decizie: **Cererea revenită în marketplace după ratare SLA în masă primește un nou ceas de 5 zile lucrătoare.
@@ -451,6 +453,8 @@ _Completata la 2026-11-13 de D-E1-5 (PO e2-1): un caz de proiect OPEN opreste fi
 **Decizie: **Toate planurile vad cererile imediat ce apar („vreau sa nu mai existe acest gatekeep de minute, toate tier-urile sa primeasca ofertele imediat cum apar.”). Intarzierea pe plan e 0 la toate planurile; coloana `subscription_plans.marketplace_gating_delay_minutes` si setarea din Admin raman, daca se vrea vreodata inapoi.
 
 **Impact: **Inlocuieste Î2; Î3 ramane fara obiect. docs/03 4.10. Seed: 0 la SILVER/GOLD/PLATINUM. Pe productie valorile se pun la 0 din Admin la lansare (dupa ce se noteaza cele gasite).
+
+_Completata la 2026-12-11 de D-E15-4: coloana, setarea din Admin si codul `GATING_NOT_OPEN` au fost sterse de tot._
 
 ### D-E1-3. Responsabilul implicit e cel care preia (2026-11-13, PO a5-1)
 
@@ -837,6 +841,8 @@ _Completata la 2026-11-13 de D-E3-4 (PO d1-1): camera bifata nu mai primeste pie
 **Rationale: **Cursul e o setare fixa din Admin, fara istoric; nu s-a inventat o coloana noua.
 
 **Impact: **Daca PO vrea data, varianta propusa de agentul de server: expunerea `system_settings.updated_at` pentru cheia `eur_ron_rate` pe `QuoteDto`.
+
+_Inlocuita la 2026-12-10 de D-E15-1: cursul vine zilnic de la BNR si are data lui (`eur_ron_rate_date`)._
 
 ### D-E4-13. Insigna „cel mai mic” langa o oferta veche: regula prudenta (2026-11-13, aleasa de agenti, de confirmat de PO)
 
@@ -4182,6 +4188,48 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 **Impact:** `docs/21` §6 (inventarul si planul sprintului de reparatie, inainte de productie), `docs/04` (coloanele `quoting_projects.client_*`), `docs/19` §8 (importul), sprintul 19.
 
 **Implementata (sprintul de reparatie 18b, 2026-12-14, `docs/20` §18b):** coloanele `quoting_projects.client_*` si `anonymized_at` scoase (migratie noua); schemele, API-ul, ecranele si PDF-ul ofertei fara datele clientului (si la proiectele din cerere: clientul se vede doar pe fisa preluarii, PDF-ul fiind un fisier pastrat); importul atelierului = „clean import” (fara client, contact, nume vechi de proiect si note; titlul „Oferta veche <numar>”); avertisment RO + EN la titlu, schite si nota pentru AI. Ramane la PO / avocat: regula din termenii pentru firme (`docs/21` §4 randul 2).
+### D-E15-1. Cursul EUR vine zilnic de la BNR, cu data lui (2026-12-10, PO; detaliile = alegerea coordonatorului, de confirmat de PO)
+
+**Decizie: **Cererea PO: „cursul de la euro sa fie luat zilnic de la BNR”. Serverul citeste cursul EUR din fluxul public al Bancii Nationale (`https://curs.bnr.ro/nbrfxrates.xml`) in fiecare zi la 13:15 si la 16:15, ora Romaniei, si o data la pornire. Scrie valoarea in `eur_ron_rate` si data cursului in setarea noua `eur_ron_rate_date`. Tabelul de comparare a ofertelor si PDF-ul ofertei arata „Curs BNR din <data>: 1 EUR = … lei”. Alese de coordonator, de confirmat de PO:
+
+- **Conversia ramane informativa** (D-v6-12) si se calculeaza la afisare cu cursul curent, nu cu cel din ziua ofertei. Urmare: suma convertita a unei oferte in euro deja trimise (pe ecran si pe un PDF descarcat din nou) se poate schimba de la o zi la alta. Suma contractuala, in moneda aleasa de firma, nu se schimba. Daca PO vrea cursul inghetat pe fiecare varianta de oferta, e o schimbare separata (coloana noua pe `quote_versions`).
+- **Fara istoric**: se tine doar ultimul curs si data lui. Schimbarile raman in jurnalul de audit (`SETTING_UPDATED`, cu valoarea dinainte si cea noua).
+- **Zile fara curs nou** (weekend, sarbatori legale): ramane ultimul curs publicat, cu data lui. Serverul nu se intoarce niciodata la o data mai veche si respinge o valoare in afara intervalului 1–20 lei.
+- **Schimbarea de mana din Admin ramane posibila**, pentru cazul in care BNR nu raspunde. Valoarea pusa de mana tine pana la urmatoarea citire reusita si se afiseaza fara data („Curs informativ”). In Admin → Setari → Oferte apare si butonul „Actualizeaza acum de la BNR”.
+- **Cand citirea nu merge**: jobul esuat se vede in Admin → Joburi (coada `exchange-rate`), iar daca cursul ajunge mai vechi de 6 zile adminii primesc o notificare la clopotel, cel mult una pe zi.
+
+**Rationale: **Pana acum cursul era un numar pus de mana (5,2), fara data (D-E4-12), deci ramanea in urma fara sa se vada. BNR publica un curs pe zi lucratoare, in jurul orei 13:00; a doua citire, la 16:15, acopera o publicare intarziata. Fluxul a fost verificat pe 2026-12-10: adresa veche `www.bnr.ro/nbrfxrates.xml` redirectioneaza spre pagina de start, cea buna e pe `curs.bnr.ro`.
+
+**Impact: **Inlocuieste D-E4-12 si completeaza D-E4-8 / D-v6-12 (`docs/03` 4.13). Modul nou `apps/backend/src/modules/exchange-rate/`; coada `exchange-rate`; migrarea `20261218100000_eur_ron_rate_date` (un rand de setare); `POST /admin/exchange-rate/refresh`; `QuoteDto.eurRonRateDate`; eroarea `EXCHANGE_RATE_SOURCE_UNAVAILABLE`; evenimentul `exchange_rate.stale`; variabila optionala `BNR_RATES_URL` (doar https). Serverul face o cerere noua spre exterior, catre `curs.bnr.ro`: fara date personale, fara redirectionari urmate, cel mult 10 secunde si 200.000 de caractere citite. La prima pornire dupa lansare cursul din baza (5,2 sau ce a pus PO) e inlocuit cu cel BNR.
+
+### D-E15-2. Consola de admin: o singura lista de zone, cu „ce poti face aici” (2026-12-10, PO a cerut claritate; forma = alegerea coordonatorului)
+
+**Decizie: **Cererea PO: „sa imi fie mai usor sa inteleg toate actiunile pe care le pot face”. Zonele consolei (firme, dispute, retrageri, plati, cereri, utilizatori, date de contact detectate, audit, caietul de idei, setari, punctaj, calendar, joburi) sunt descrise intr-un singur loc (`admin/_components/admin-areas.ts`), din care se construiesc meniul, ghidul de pe prima pagina si caseta „Ce poti face aici” de pe fiecare pagina. Prima pagina arata tot ce asteapta o hotarare a adminului: firme de aprobat, plati de confirmat, dispute, retrageri, cazuri de proiect deschise, facturi de raportat si joburi esuate. Codurile tehnice (chei de setari, coduri de actiune) trec in spatele etichetei, acolo unde exista o eticheta tradusa.
+
+**Rationale: **Inventarul celor 15 pagini a aratat ca actiunile existau, dar nu erau spuse nicaieri: prima pagina numara doar trei din cele sapte cozi, iar paginile aratau coduri in loc de cuvinte.
+
+**Impact: **Doar claritate: nicio putere noua pentru admin, nicio ruta noua, nicio regula schimbata. `AdminKpiDto` are trei numaratori noi, optionale (`pendingWithdrawals`, `openProjectCases`, `failedJobs`). Verificarea rolului ADMIN se face acum si in `admin/layout.tsx`, pentru toate paginile (serverul verifica oricum fiecare ruta). Doua rute de server raman fara ecran, ca inainte: `POST /admin/credit-packages` si `GET /admin/credits/ledger-check`.
+
+### D-E15-3. Poze luate automat de pe site-urile firmelor cu abonament Platina, doar ele in Caietul de idei — DECIZIE NECESARA (2026-12-10, cerere PO; nimic implementat)
+
+**Decizie: **Cererea PO: „sa luam noi automat pozele de pe site-ul firmelor cu abonament platina si sa le dam posibilitatea doar lor sa apara in caietul de idei”. Nu s-a scris cod pentru ea. Patru puncte trebuie hotarate de PO inainte:
+
+- **DECIZIE NECESARA — Termenii pentru firme.** Sectiunea 10 spune ca toate firmele sunt supuse acelorasi reguli (D-E14-6), iar Regulamentul (UE) 2019/1150 cere ca un tratament diferit intre firme sa fie descris in termeni. „Doar Platina apare in Caietul de idei” este un asemenea tratament. Trebuie scris in Termenii pentru firme si in descrierea abonamentelor, cu anuntul de 15 zile din D-E14-2. Formularea = avocat.
+- **DECIZIE NECESARA — acordul firmei si adresa site-ului.** `companies` nu are un camp pentru site. Cine il completeaza (firma, in profil, sau adminul)? Copierea pozelor pe serverele platformei cere acordul firmei care le detine: o bifa explicita in profil, sau o clauza in termeni? Fara acord nu se copiaza nimic.
+- **DECIZIE NECESARA — publicare automata sau dupa verificare.** O idee din Caiet are obligatoriu tipul camerei, iar filtrele folosesc culori, materiale si sisteme; un site nu le spune. Variante: (a) pozele intra intr-o coada si adminul le eticheteaza si le publica; (b) firma isi alege si isi eticheteaza singura pozele aduse; (c) publicare directa, cu o eticheta generala. Tot aici: ce se intampla cu sigle, poze cu oameni sau poze care nu sunt ale firmei.
+- **DECIZIE NECESARA — pozele de acum si pierderea abonamentului.** Local, toate cele 70 de idei sunt ale unei firme fara cont si fara abonament (D-E14-6); pe productie Caietul e gol. Raman, dispar, sau firma isi face cont si abonament? Cand o firma nu mai are Platina: pozele ei se ascund imediat, dupa o perioada, sau raman? Ce se intampla cu ideile deja alese de clienti in cereri (propunere: raman vizibile in cererea respectiva)?
+
+**Rationale: **Regula proiectului: nu inventam reguli si nu ascundem golurile. Fiecare punct schimba ce vad firmele si clientii sau ce promit termenii.
+
+**Impact: **Constrangeri tehnice deja stabilite, pentru cand se hotaraste: dreptul se leaga de o functie de plan (`packages/shared/src/plan-features.ts`), nu de codul `PLATINUM` scris in cod, ca sa poata fi dat din Admin; regula de vizibilitate se schimba in acelasi loc pentru lista publica, pentru alegerea in cerere si pentru colectii (`inspiration.service.ts`); pozele se copiaza in stocarea proprie, trecute prin `sanitizeImage`, nu se afiseaza direct de pe site-ul firmei (CSP-ul permite azi o singura gazda externa); citirea unui site strain se face doar pe http(s), cu blocarea adreselor private si locale dupa rezolvarea numelui si la fiecare redirectionare, cu limite de marime, de numar de poze si de timp.
+
+### D-E15-4. Intarzierea pe plan (gating) stearsa de tot (2026-12-11, PO)
+
+**Decizie: **„vreau sa facem o schimbare si sa stergem de tot functia de gating, sa nu mai existe”. Intarzierea pe plan (4.10) nu mai exista nici ca setare: coloana `subscription_plans.marketplace_gating_delay_minutes` se sterge (migrarea `20261218110000_drop_plan_gating_delay`), campul dispare din Admin → Setari → Planuri si din API, iar codul de eroare `GATING_NOT_OPEN` iese din `ERROR_CODES`. Orice cerere publicata se vede si se poate prelua imediat de orice firma eligibila (raza, excluderi, locuri libere, abonament cu `MARKETPLACE_ACCESS` — neschimbate).
+
+**Rationale: **Din 2026-11-13 (D-E1-2) intarzierea era 0 la toate planurile; mecanismul pastrat „daca se vrea vreodata inapoi” nu mai e dorit.
+
+**Impact: **Inlocuieste partea „coloana si setarea din Admin raman” din D-E1-2. Alegeri de coordonator, de confirmat: (1) coloana se sterge in aceeasi lansare, nu intr-o lansare separata — proiectul de productie nu mai are sloturi blue/green; migrarea ruleaza la pornire (`start-combined.sh`), iar cat timp imaginea veche mai serveste (pana trece health-ul celei noi) ea da eroare la orice citire de plan, inclusiv in garda de abonament — lista, detaliul si preluarea din marketplace, pentru toate firmele; daca imaginea noua nu trece de health, eroarea tine pana la SQL-ul de rollback. HOTARAT de PO la 2026-12-11 („In lansarea asta”): coloana se sterge in aceasta lansare, intr-o ora linistita, cu SQL-ul de rollback la indemana (alternativa respinsa: coloana pastrata o lansare si stearsa la urmatoarea); (2) un corp de cerere de la Admin care mai trimite `marketplaceGatingDelayMin` (pagina veche, nereincarcata) primeste 400; (3) pe cardurile de abonament ale firmei dispare randul „Acces imediat la cererile noi”; (4) Termenii pentru firme spun deja ca toate planurile vad cererile imediat ce sunt publicate si pastreaza rezerva „daca introducem o intarziere, o anuntam” — nu i-am schimbat (text juridic, cu versiune). Fara schimbari de preturi, credite sau acces la marketplace. docs/02 3.5, docs/03 4.8 / 4.10 / 4.14, docs/04, docs/ERROR_CODES.md.
 
 # 9. Checklist uman: ce faci acum
 

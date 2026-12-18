@@ -10,13 +10,13 @@ import { NotificationEmailsService, type NewRequestDigestItem } from './notifica
 
 // g1-2 (PO, etapa 9): firmele afla de cererile noi din zona lor:
 // 1) CLOPOTEL imediat ce cererea le devine vizibila (scanare la un minut). Vizibilitatea NU se
-//    rescrie aici: e chiar lista din marketplace (MarketplaceService.list) cu intarzierea planului
-//    (0 / 30 / 60 min), raza, excluderile si locurile libere — firma primeste anuntul doar pentru
+//    rescrie aici: e chiar lista din marketplace (MarketplaceService.list) cu raza, excluderile si
+//    locurile libere (fara intarziere pe plan din 2026-12-11, D-E15-4) — firma primeste anuntul doar pentru
 //    ce ar vedea si in lista. Eligibilitatea firmei = aceleasi garzi ca ruta marketplace-ului
 //    (firma aprobata / suspendare expirata + abonament activ cu MARKETPLACE_ACCESS).
 //    Exact-o-data pe (cerere, firma): cheia outbox `request.new_in_area:<cerere>:<firma>`.
 //    Cost (revizie M1): lista din marketplace se cere pentru o firma DOAR cand o cerere tocmai i-a
-//    devenit vizibila (publicare + intarzierea planului ei in ultimele SCAN_CATCH_UP_MS) si perechea
+//    devenit vizibila (publicare in ultimele SCAN_CATCH_UP_MS) si perechea
 //    nu a fost deja verificata; o rulare fara nimic nou = 1 interogare.
 // 2) REZUMAT ZILNIC pe e-mail (08:00, ora Romaniei): cererile anuntate firmei in ultimele 24 h,
 //    inca vizibile, intr-un singur e-mail catre proprietar + manageri. Nicio cerere de doua ori:
@@ -32,8 +32,6 @@ export const SCAN_CATCH_UP_MS = 20 * 60 * 1000;
 export const VISIBILITY_SETTLE_MS = 30 * 1000;
 // Firmele eligibile (abonament + plan) se recitesc cel mult o data la 5 minute.
 export const ELIGIBLE_CACHE_MS = 5 * 60 * 1000;
-// Intarzierea maxima presupusa pana la prima citire a planurilor
-const DEFAULT_MAX_GATING_MIN = 60;
 export const DIGEST_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export function newInAreaKey(requestId: string, companyId: string): string {
@@ -43,7 +41,6 @@ export function newInAreaKey(requestId: string, companyId: string): string {
 export interface EligibleCompany {
   id: string;
   name: string;
-  gatingMinutes: number;
   digestUntil: Date | null;
 }
 
@@ -51,7 +48,6 @@ export interface EligibleCompany {
 export class NewRequestsService {
   private readonly logger = new Logger(NewRequestsService.name);
   private eligibleCache: { at: number; companies: EligibleCompany[] } | null = null;
-  private maxGatingMin = DEFAULT_MAX_GATING_MIN;
   // perechile (cerere, firma) deja verificate in aceasta instanta → cheie → momentul verificarii
   private readonly checked = new Map<string, number>();
 
@@ -64,7 +60,7 @@ export class NewRequestsService {
   ) {}
 
   // Firmele care pot deschide azi marketplace-ul (in oglinda cu CompanyApprovedGuard +
-  // SubscriptionActiveGuard), cu intarzierea planului. O singura interogare (cu relatiile ei),
+  // SubscriptionActiveGuard). O singura interogare (cu relatiile ei),
   // indiferent de numarul de firme: abonamentul activ cel mai lung + planul + functiile lui, exact
   // ca EntitlementsService.forCompany (acelasi predicat activeSubscriptionWhere, aceeasi rezolvare
   // a functiilor), iar MARKETPLACE_ACCESS se verifica prin EntitlementsService.has.
@@ -83,7 +79,7 @@ export class NewRequestsService {
           where: activeSubscriptionWhere(now),
           orderBy: { expiresAt: 'desc' },
           take: 1,
-          select: { plan: { select: { marketplaceGatingDelayMin: true, features: true } } },
+          select: { plan: { select: { features: true } } },
         },
       },
     });
@@ -93,7 +89,7 @@ export class NewRequestsService {
       if (!plan) continue;
       const e = { features: resolvePlanFeatures(plan.features) } as CompanyEntitlements;
       if (!this.entitlements.has(e, 'MARKETPLACE_ACCESS')) continue;
-      out.push({ id: c.id, name: c.name, gatingMinutes: plan.marketplaceGatingDelayMin ?? 0, digestUntil: c.newRequestsDigestUntil });
+      out.push({ id: c.id, name: c.name, digestUntil: c.newRequestsDigestUntil });
     }
     return out;
   }
@@ -105,7 +101,7 @@ export class NewRequestsService {
     return companies;
   }
 
-  private recentRequests(now: Date, maxGatingMin: number) {
+  private recentRequests(now: Date) {
     return this.prisma.request.findMany({
       where: {
         deletedAt: null,
@@ -113,7 +109,7 @@ export class NewRequestsService {
         status: { in: claimableStatuses(true) },
         // PL-3: cererea directa (formularul firmei) are anuntul ei, doar catre firma tinta (request.direct_received)
         directCompanyId: null,
-        publishedAt: { gte: new Date(now.getTime() - maxGatingMin * 60_000 - SCAN_CATCH_UP_MS - VISIBILITY_SETTLE_MS) },
+        publishedAt: { gte: new Date(now.getTime() - SCAN_CATCH_UP_MS - VISIBILITY_SETTLE_MS) },
       },
       select: { id: true, publishedAt: true },
     });
@@ -122,17 +118,10 @@ export class NewRequestsService {
   // Clopotelul „cerere noua in zona ta”. Intoarce cate anunturi noi s-au scris.
   async scanNewInArea(now: Date = new Date()): Promise<number> {
     this.pruneChecked(now);
-    let windowMin = this.maxGatingMin;
-    let recent = await this.recentRequests(now, windowMin);
+    const recent = await this.recentRequests(now);
     if (recent.length === 0) return 0; // cazul obisnuit: o singura interogare
     const companies = await this.cachedEligible(now);
     if (companies.length === 0) return 0;
-    this.maxGatingMin = Math.max(DEFAULT_MAX_GATING_MIN, ...companies.map((c) => c.gatingMinutes));
-    if (this.maxGatingMin > windowMin) {
-      // un plan cu intarziere mai mare decat fereastra folosita → recitire o data, cu fereastra corecta
-      windowMin = this.maxGatingMin;
-      recent = await this.recentRequests(now, windowMin);
-    }
 
     // perechile scadente: cererea a devenit vizibila firmei in (acum − recuperare, acum − 30 s]
     const dueByCompany = new Map<string, Set<string>>();
@@ -142,7 +131,7 @@ export class NewRequestsService {
     for (const company of companies) {
       for (const r of recent) {
         if (!r.publishedAt) continue;
-        const visibleAt = r.publishedAt.getTime() + company.gatingMinutes * 60_000;
+        const visibleAt = r.publishedAt.getTime();
         if (visibleAt > latest || visibleAt <= earliest) continue;
         const key = newInAreaKey(r.id, company.id);
         if (this.checked.has(key)) continue;
@@ -167,9 +156,9 @@ export class NewRequestsService {
       if (!due) continue;
       const pending = [...due].filter((id) => !done.has(newInAreaKey(id, company.id)));
       if (pending.length === 0) continue;
-      // lista din marketplace = regula de vizibilitate (intarziere, raza, excluderi, locuri)
+      // lista din marketplace = regula de vizibilitate (raza, excluderi, locuri)
       const pendingSet = new Set(pending);
-      const visible = (await this.marketplace.list(company.id, company.gatingMinutes)).filter((i) => pendingSet.has(i.id));
+      const visible = (await this.marketplace.list(company.id)).filter((i) => pendingSet.has(i.id));
       // verificata (vizibila sau nu — in afara razei, exclusa, plina) → nu se mai cere lista pentru ea
       for (const id of pending) this.checked.set(newInAreaKey(id, company.id), now.getTime());
       if (visible.length === 0) continue;
@@ -226,7 +215,7 @@ export class NewRequestsService {
       const freshIds = new Set(fresh.map((e) => e.requestId));
       // revizie m1: INTAI lista (o eroare aici nu misca marcajul → reluarea jobului trimite rezumatul),
       // doar cererile inca vizibile, cu datele din lista marketplace-ului (titlu mascat)
-      const items: NewRequestDigestItem[] = (await this.marketplace.list(company.id, company.gatingMinutes))
+      const items: NewRequestDigestItem[] = (await this.marketplace.list(company.id))
         .filter((i) => freshIds.has(i.id))
         .map((i) => ({ requestId: i.id, title: i.title, city: i.city, county: i.county }));
       if (items.length === 0) continue;

@@ -18,6 +18,7 @@ import { SkeletonPage, SkeletonTable } from '@/components/ui/skeleton';
 import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table';
 import { CompanyStatusBadge, RiskFlagPills } from '../_components/company-status';
 import { ListPager, SearchBox, pageSlice } from '../_components/core-list-parts';
+import { AdminPageHelp } from '../_components/page-help';
 
 const STATUSES = [
   { key: '', label: 'filterAll' },
@@ -89,6 +90,7 @@ export default function AdminCompaniesPage() {
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-6">
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <AdminPageHelp area="companies" />
 
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <FilterChips

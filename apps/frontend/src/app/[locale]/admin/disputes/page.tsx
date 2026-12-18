@@ -26,6 +26,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { LoadError } from '@/components/ui/query-state';
 import { SkeletonList, SkeletonPage } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
+import { AdminPageHelp } from '../_components/page-help';
 
 type Decision = { item: AdminDisputeItemDto; status: 'RESOLVED' | 'DISMISSED' };
 const STARS = [1, 2, 3, 4, 5] as const;
@@ -73,14 +74,13 @@ export default function AdminDisputesPage() {
   return (
     <div className="flex w-full max-w-[920px] flex-col gap-6">
       <PageHeader title={t('title')} subtitle={<span className="block text-lead">{t('subtitle')}</span>} />
+      <AdminPageHelp area="disputes" />
 
-      {/* API-ul da doar disputele deschise → o singura lista, cu antetul din macheta (fara „Inchise”) */}
-      <div className="flex border-b border-border-2">
-        <h2 className="-mb-px inline-flex min-h-12 items-center gap-2 border-b-2 border-foreground px-4 text-sm font-semibold">
-          {t('open')}
-          {list.data && <span className="font-mono text-xs font-normal">{list.data.length}</span>}
-        </h2>
-      </div>
+      {/* API-ul da doar disputele deschise → o singura lista, cu titlu simplu (nu arata ca un tab) */}
+      <h2 className="heading-section">
+        {t('open')}
+        {list.data && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{list.data.length}</span>}
+      </h2>
 
       {list.isPending && <SkeletonList rows={3} variant="cards" />}
       {list.isError && <LoadError onRetry={() => void list.refetch()} />}

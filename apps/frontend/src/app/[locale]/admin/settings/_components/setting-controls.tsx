@@ -259,7 +259,7 @@ function PlanCodeControl({
   );
 }
 
-// Randul unei setari de sistem: nume omenesc, explicatie, codul tehnic mic si controlul potrivit.
+// Randul unei setari de sistem: nume omenesc (cheia tehnica in tooltip), explicatie si controlul potrivit.
 export function SettingRow({ settingKey, server }: { settingKey: string; server: string }) {
   const { drafts, setField, problems, failures, busy } = useSettingsDraft();
   const text = useSettingText();
@@ -347,19 +347,28 @@ export function SettingRow({ settingKey, server }: { settingKey: string; server:
     );
   }
   const kind = spec?.kind ?? 'text';
+  const codeTitle = text.hasLabel(settingKey) ? settingKey : undefined;
 
   return (
     <div className={ROW}>
       <div className="min-w-0 flex-[1_1_320px]">
+        {/* cheia tehnica a setarii sta in tooltip (title) si in data-code, nu sub nume; o setare
+            fara nume omenesc isi arata cheia chiar ca eticheta */}
         {kind === 'bool' ? (
-          <div className="font-semibold">{label}</div>
+          <div className="font-semibold" title={codeTitle} data-code={settingKey}>
+            {label}
+          </div>
         ) : (
-          <label htmlFor={controlId} className={cn('font-semibold', !text.hasLabel(settingKey) && 'font-mono text-ui font-medium')}>
+          <label
+            htmlFor={controlId}
+            title={codeTitle}
+            data-code={settingKey}
+            className={cn('font-semibold', !text.hasLabel(settingKey) && 'font-mono text-ui font-medium')}
+          >
             {label}
           </label>
         )}
         {help && <p className="text-ui text-muted-foreground">{help}</p>}
-        {text.hasLabel(settingKey) && <div className="font-mono text-meta text-muted-foreground">{settingKey}</div>}
         {note && (
           <p id={noteId} role="alert" className="mt-1 text-xs text-crimson">
             {note}
@@ -396,11 +405,16 @@ export function PenaltyRuleRow({ rule }: { rule: PenaltyRuleDto }) {
   return (
     <div className={ROW}>
       <div className="min-w-0 flex-[1_1_320px]">
-        <label htmlFor={controlId} className={cn('font-semibold', !known && 'font-mono text-ui font-medium')}>
+        {/* codul regulii: in tooltip cand regula are nume, altfel chiar eticheta */}
+        <label
+          htmlFor={controlId}
+          title={known ? rule.ruleKey : undefined}
+          data-code={rule.ruleKey}
+          className={cn('font-semibold', !known && 'font-mono text-ui font-medium')}
+        >
           {label}
         </label>
         {t.has(`rules.${rule.ruleKey}`) && <p className="text-ui text-muted-foreground">{t(`rules.${rule.ruleKey}`)}</p>}
-        {known && <div className="font-mono text-meta text-muted-foreground">{rule.ruleKey}</div>}
         {note && (
           <p id={noteId} role="alert" className="mt-1 text-xs text-crimson">
             {note}

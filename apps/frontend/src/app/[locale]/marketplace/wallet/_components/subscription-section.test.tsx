@@ -37,13 +37,12 @@ const plan = (tier: string, name: string, priceRon: number, credits: number, fea
   vatRon: Math.round(priceRon * 0.21),
   totalRon: Math.round(priceRon * 1.21),
   includedCredits: credits,
-  gatingDelayMinutes: 0,
   features,
 });
 const PLANS = [plan('SILVER', 'Silver', 899, 15, silverF), plan('GOLD', 'Gold', 1499, 50, goldF), plan('PLATINUM', 'Platinum', 2999, 120, platinumF)];
-const silverSub = { planId: 'silver', tier: 'SILVER', status: 'ACTIVE', expiresAt: '2027-01-12T10:00:00.000Z', daysLeft: 30, isTrial: false, gatingDelayMinutes: 0 } as SubscriptionDetailDto;
+const silverSub = { planId: 'silver', tier: 'SILVER', status: 'ACTIVE', expiresAt: '2027-01-12T10:00:00.000Z', daysLeft: 30, isTrial: false } as SubscriptionDetailDto;
 const ent = (planCode: string, features: PlanFeaturesDto) =>
-  ({ planId: planCode.toLowerCase(), planCode, nameRo: null, nameEn: null, isFree: false, isTrial: false, expiresAt: null, gatingDelayMinutes: 0, features, lastExpired: null }) as EntitlementsDto;
+  ({ planId: planCode.toLowerCase(), planCode, nameRo: null, nameEn: null, isFree: false, isTrial: false, expiresAt: null, features, lastExpired: null }) as EntitlementsDto;
 
 const view = (entitlements: EntitlementsDto, locale: 'ro' | 'en' = 'ro') =>
   render(

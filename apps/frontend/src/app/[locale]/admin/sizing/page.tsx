@@ -21,6 +21,7 @@ import {
 import { toast } from '@/components/ui/toaster';
 import { usePreviewSizing, useSizingWeights, useUpdateSizingWeights } from '@/hooks/use-admin';
 import { ApiError } from '@/lib/api';
+import { AdminPageHelp } from '../_components/page-help';
 import { OldValue, ValueBox } from '../settings/_components/setting-controls';
 import { PreviewPanel, type PreviewState } from './_components/preview-panel';
 import { EstimateReport } from './_components/estimate-report';
@@ -161,6 +162,7 @@ export default function AdminSizingPage() {
   return (
     <div className="flex max-w-[1180px] flex-col gap-6">
       <PageHeader title={t('sizing.title')} subtitle={<span className="block max-w-[780px]">{t('sizing.hint')}</span>} />
+      <AdminPageHelp area="sizing" />
 
       {/* sub bara sticky a layout-ului admin (65px) */}
       {dirty && (
@@ -284,7 +286,9 @@ export default function AdminSizingPage() {
   );
 }
 
-// O intrebare din chestionar cu optiunile ei: numele din formular, codul tehnic in dreapta.
+// O intrebare din chestionar cu optiunile ei: numele din formular; codurile tehnice stau in
+// tooltip (title) si in data-code. Ce nu are nume omenesc isi arata codul. Cautarea le gaseste
+// in continuare si dupa cod.
 function WeightGroup({
   groupKey,
   title,
@@ -308,14 +312,16 @@ function WeightGroup({
   const titleId = useId();
   return (
     <Card as="section" padding="none" aria-labelledby={titleId}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border px-6 py-4">
-        <div className="min-w-0">
-          <h2 id={titleId} className={title ? 'heading-section' : 'data-mono'}>
-            {title ?? groupKey}
-          </h2>
-          {help && <p className="mt-1 text-ui text-muted-foreground">{help}</p>}
-        </div>
-        {title && <span className="font-mono text-meta text-muted-foreground">{groupKey}</span>}
+      <div className="border-b border-border px-6 py-4">
+        <h2
+          id={titleId}
+          title={title ? groupKey : undefined}
+          data-code={groupKey}
+          className={title ? 'heading-section' : 'data-mono'}
+        >
+          {title ?? groupKey}
+        </h2>
+        {help && <p className="mt-1 text-ui text-muted-foreground">{help}</p>}
       </div>
       <div className="px-6 pb-3 pt-1.5">
         {items.map((r) => {
@@ -328,14 +334,13 @@ function WeightGroup({
               key={r.id}
               className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-background py-2.5 last:border-b-0"
             >
-              <label htmlFor={inputId} className="min-w-0 flex-[1_1_200px]">
-                {label ? (
-                  <>
-                    {label} <span className="ml-1 font-mono text-meta text-muted-foreground">{r.option}</span>
-                  </>
-                ) : (
-                  <span className="font-mono text-ui">{r.option}</span>
-                )}
+              <label
+                htmlFor={inputId}
+                title={label ? r.option : undefined}
+                data-code={r.option}
+                className="min-w-0 flex-[1_1_200px]"
+              >
+                {label ?? <span className="font-mono text-ui">{r.option}</span>}
               </label>
               <div className="flex items-center gap-3">
                 {changed && <OldValue>{r.weight}</OldValue>}

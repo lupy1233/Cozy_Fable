@@ -125,13 +125,12 @@ export class MarketplaceService {
     return { maxClaims, openAfterFirstOffer, claimable: claimableStatuses(openAfterFirstOffer), distanceDisplay };
   }
 
-  // a1 — cererea nu mai e in piata: firma care o ACOPERA pe raza (si nu e exclusa, iar gating-ul
-  // a trecut — deci ar fi putut-o vedea) afla motivul (409 REQUEST_NO_LONGER_CLAIMABLE). Altfel
+  // a1 — cererea nu mai e in piata: firma care o ACOPERA pe raza (si nu e exclusa — deci ar fi
+  // putut-o vedea) afla motivul (409 REQUEST_NO_LONGER_CLAIMABLE). Altfel
   // (cerere inexistenta, stearsa, nepublicata, in afara razei, firma exclusa) apelantul ramane
   // pe 404-ul generic: nu dezvaluim existenta cererii unei firme care n-ar fi vazut-o.
   private async throwIfClosedForCoveringFirm(
     companyId: string,
-    gatingMinutes: number,
     requestId: string,
     maxClaims: number,
     openAfterFirstOffer: boolean,
@@ -152,9 +151,9 @@ export class MarketplaceService {
         AND r.deleted_at IS NULL
         AND r.lat IS NOT NULL AND r.lng IS NOT NULL
         AND r.published_at IS NOT NULL
-        -- PL-3: cererea directa e doar a firmei tinta (fara gating si fara raza); celelalte firme nu afla de ea
+        -- PL-3: cererea directa e doar a firmei tinta (fara raza); celelalte firme nu afla de ea
         AND (r.direct_company_id IS NULL OR r.direct_company_id = ${companyId})
-        AND (r.direct_company_id = ${companyId} OR r.published_at + make_interval(mins => ${gatingMinutes}::int) <= now())
+        AND r.published_at <= now()
         AND (r.direct_company_id = ${companyId} OR EXISTS (
           SELECT 1 FROM company_locations l
           WHERE l.company_id = ${companyId}
@@ -185,34 +184,32 @@ export class MarketplaceService {
   // Listare cereri eligibile pentru firma (4.8/4.10/4.11):
   // - status claimabil (3.1; + OFFERS_RECEIVED/NEGOTIATION doar cu claims_open_after_first_offer=true)
   //   si nestearsa (deleted_at IS NULL, 3.12)
-  // - gating plan trecut (published_at + delay <= now)
+  // - publicata (published_at <= now); din 2026-12-11 nicio intarziere pe plan (D-E15-4)
   // - Haversine <= coverage_radius_km pe cel putin o locatie a firmei
   // - firma neexclusa (request_company_exclusions)
   // - sub max claim-uri active
   // b11-3: filtrul de buget minim (glisorul firmei) se aplica pe server, pe suma din cerere
   async list(
     companyId: string,
-    gatingMinutes: number,
     filter: { minBudgetRon?: number } = {},
   ): Promise<MarketplaceItemDto[]> {
     const { maxClaims, claimable, distanceDisplay } = await this.readMarketSettings();
     const minBudgetRon = filter.minBudgetRon && filter.minBudgetRon > 0 ? filter.minBudgetRon : null;
-    const rows = await this.queryRows(companyId, gatingMinutes, maxClaims, claimable, null, minBudgetRon);
+    const rows = await this.queryRows(companyId, maxClaims, claimable, null, minBudgetRon);
     void enqueueMissingVolumes(this.sizeEstimateQueue, rows.filter((r) => r.vol_status === null).map((r) => r.id));
     return rows.map((r) => this.toItem(r, maxClaims, distanceDisplay));
   }
 
   async detail(
     companyId: string,
-    gatingMinutes: number,
     requestId: string,
     viewerUserId?: string,
   ): Promise<MarketplaceDetailDto> {
     const { maxClaims, claimable, distanceDisplay, openAfterFirstOffer } = await this.readMarketSettings();
-    const rows = await this.queryRows(companyId, gatingMinutes, maxClaims, claimable, requestId);
+    const rows = await this.queryRows(companyId, maxClaims, claimable, requestId);
     const row = rows[0];
     if (!row) {
-      await this.throwIfClosedForCoveringFirm(companyId, gatingMinutes, requestId, maxClaims, openAfterFirstOffer);
+      await this.throwIfClosedForCoveringFirm(companyId, requestId, maxClaims, openAfterFirstOffer);
       throw new NotFoundException({
         code: ERROR_CODES.NOT_FOUND,
         message: 'Request not visible to your company',
@@ -341,7 +338,6 @@ export class MarketplaceService {
   // (rp = centrul celulei, floor + 0.5) — identic cu assertCoverage din claims.service.
   private queryRows(
     companyId: string,
-    gatingMinutes: number,
     maxClaims: number,
     claimable: RequestStatus[],
     requestId: string | null,
@@ -390,9 +386,9 @@ export class MarketplaceService {
         AND r.deleted_at IS NULL
         AND r.lat IS NOT NULL AND r.lng IS NOT NULL
         AND r.published_at IS NOT NULL
-        -- PL-3 (D-OR-36): cererea directa o vede doar firma tinta, imediat (fara gating) si oriunde ar fi
+        -- PL-3 (D-OR-36): cererea directa o vede doar firma tinta, oriunde ar fi
         AND (r.direct_company_id IS NULL OR r.direct_company_id = ${companyId})
-        AND (r.direct_company_id = ${companyId} OR r.published_at + make_interval(mins => ${gatingMinutes}::int) <= now())
+        AND r.published_at <= now()
         AND (d.distance_km IS NOT NULL OR r.direct_company_id = ${companyId})
         AND NOT EXISTS (SELECT 1 FROM request_company_exclusions e
               WHERE e.request_id = r.id AND e.company_id = ${companyId})

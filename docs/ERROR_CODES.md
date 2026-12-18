@@ -38,11 +38,11 @@ Codurile sunt constante in `packages/shared`; frontend mapeaza cod → mesaj loc
 
 ## Claim (3.1, 4.8, 4.9)
 - `CLAIM_NOT_ALLOWED` — status nu e in setul preluabil din 3.1 (din 2026-11-13, PO a1-1: IN_MARKETPLACE/CLAIMED_PARTIAL/OFFERS_RECEIVED/NEGOTIATION; doar IN_MARKETPLACE/CLAIMED_PARTIAL cu `claims_open_after_first_offer=false`).
-- `REQUEST_NO_LONGER_CLAIMABLE` (409, a1 2026-11-13) — `GET /marketplace/requests/:id`: cererea nu mai poate fi preluata; `details: { reason: SLOTS_FULL | OFFER_ACCEPTED | FIRST_OFFER_RULE | EXPIRED | CLOSED, myClaimSlotId: string | null }` (`myClaimSlotId` = preluarea firmei pe cerere, pentru link spre fisa ei). Trimis doar firmei care acopera cererea pe raza, nu e exclusa si a trecut de intarzierea planului; altfel (inexistenta, stearsa, in afara razei, exclusa) ramane 404 `NOT_FOUND`. Firma nu primeste alte date despre cerere.
+- `REQUEST_NO_LONGER_CLAIMABLE` (409, a1 2026-11-13) — `GET /marketplace/requests/:id`: cererea nu mai poate fi preluata; `details: { reason: SLOTS_FULL | OFFER_ACCEPTED | FIRST_OFFER_RULE | EXPIRED | CLOSED, myClaimSlotId: string | null }` (`myClaimSlotId` = preluarea firmei pe cerere, pentru link spre fisa ei). Trimis doar firmei care acopera cererea pe raza, nu e exclusa si vede cererea publicata; altfel (inexistenta, stearsa, in afara razei, exclusa) ramane 404 `NOT_FOUND`. Firma nu primeste alte date despre cerere.
 - `CLAIM_SLOTS_FULL` — deja 3 claim-uri active.
 - `INSUFFICIENT_CREDITS` · `SUBSCRIPTION_INACTIVE` · `OUT_OF_COVERAGE_AREA`
 - `SUBSCRIPTION_INACTIVE` (403) — din 2026-11-13 (h2) are `details.lastExpired` = `{ planCode, nameRo, nameEn, expiredAt }` (ultimul abonament incheiat) sau `null` (firma n-a avut niciodata abonament). Garda sta doar pe `POST /claims` (preluare noua) si pe lista/detaliul din marketplace; `GET /claims/mine` si `POST /claims/:id/assign` nu mai cer abonament activ (PO h2-1).
-- `GATING_NOT_OPEN` (403) — published_at + delay-ul planului (4.10) nu a trecut inca; verificat si in tranzactia de claim (L0-B).
+- ~~`GATING_NOT_OPEN`~~ (403) — SCOS la 2026-12-11 (D-E15-4): intarzierea pe plan nu mai exista, deci codul nu se mai trimite si nu mai e in `ERROR_CODES`.
 - `COMPANY_EXCLUDED_FROM_REQUEST` (request_company_exclusions)
 - `ACTIVE_CLAIM_WITHOUT_OFFER_EXISTS` — regula 1-claim-activ.
 - `MANAGER_UNASSIGNED_CAP_REACHED` — cap claim-uri neatribuite.

@@ -80,7 +80,7 @@ export interface MarketplaceItemDto {
   distanceKm: number | null;
   distanceBand: MarketplaceDistanceBand;
   publishedAt: string;
-  // Transparenta gating (4.10): doar timpul scurs de la publicare, fara mentiuni de plan.
+  // Timpul scurs de la publicare (fara mentiuni de plan; nicio intarziere pe plan, D-E15-4).
   publishedAgoMinutes: number;
   activeClaims: number;
   maxClaims: number;

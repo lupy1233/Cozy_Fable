@@ -1741,8 +1741,6 @@
       "extend": "Renew",
       "perMonth": "/ 30 days, VAT included",
       "includedCredits": "{n} credits included",
-      "gatingInfo": "Access to new requests after {min} min",
-      "gatingNow": "Immediate access to new requests",
       "extendHint": "If you already have an active subscription, the new plan applies right away and the 30 days are added to your remaining days — nothing is lost.",
       "marketplaceAccess": {
         "included": "Access to available requests: included in your plan",
@@ -1826,7 +1824,6 @@
       "IDEMPOTENCY_CONFLICT": "Conflicting request. Please retry.",
       "VALIDATION_ERROR": "Invalid data.",
       "INTERNAL_ERROR": "Something went wrong. Please try again.",
-      "GATING_NOT_OPEN": "This request is not yet available for your subscription plan. Please check back shortly.",
       "CONCURRENT_MODIFICATION": "Someone else changed this request at the same time. Please retry.",
       "NOT_FOUND": "This request is no longer available.",
       "PROJECT_NOT_CLOSABLE": "The order can no longer be closed in its current state.",
@@ -2312,6 +2309,7 @@
       "included": "included in the price",
       "notIncluded": "not included",
       "rateNote": "Rate used: 1 EUR = {rate} lei.",
+      "rateNoteBnr": "BNR rate of {date}: 1 EUR = {rate} lei.",
       "actionsTitle": "Offer and conversation"
     },
     "offersSubtitleFor": "{request} · your request's journey with every company that claimed it.",
@@ -3352,6 +3350,16 @@
       "mailTitle": "Transactional email",
       "mailHint": "Send a test email to your admin address to check that the SMTP provider delivers to the inbox.",
       "mailTestButton": "Send test email",
+      "bnr": {
+        "fromBnr": "BNR rate of {date}.",
+        "manual": "Rate typed by hand, not the BNR one.",
+        "schedule": "It updates by itself every day, after 13:00, when BNR publishes the rate. A value typed by hand only lasts until the next update.",
+        "refresh": "Update from BNR now",
+        "updated": "Rate updated: 1 EUR = {rate} lei (BNR, {date}).",
+        "unchanged": "The rate is already the latest one published by BNR ({date}).",
+        "unavailable": "BNR is not responding right now. The rate was left unchanged; try again later.",
+        "failed": "The rate could not be updated right now. Try again."
+      },
       "mailTestSent": "Test email sent to {email}. Check the inbox and the Spam folder.",
       "mailTestFailed": "The SMTP server refused the message ({error}). Check the SMTP_* variables on the active slot.",
       "mailFrom": "Sender: {from}",
@@ -3395,7 +3403,6 @@
         "nameEn": "Name (EN)",
         "price": "Price (RON, excl. VAT)",
         "credits": "Credits",
-        "gating": "Access delay (min)",
         "marketplaceAccess": "Marketplace access and claims",
         "quotingTool": "Quick quoting",
         "aiSketchReads": "AI sketch reads",
@@ -3412,8 +3419,6 @@
         "planPrice": "Price excluding VAT",
         "planPriceHint": "0 = free plan.",
         "planCredits": "Included credits",
-        "planGating": "Delay for new requests",
-        "planGatingHint": "Minutes from publishing until the firm sees the request. 0 = right away.",
         "packageCredits": "Credits",
         "packagePrice": "Price excluding VAT",
         "thresholdMin": "Minimum score",
@@ -3440,7 +3445,7 @@
         },
         "quotes": {
           "title": "Quotes and projects",
-          "description": "Default time limits for quotes, invitations and accepted projects."
+          "description": "Default deadlines for offers, invitations and accepted projects, plus the euro – leu rate."
         },
         "trial": {
           "title": "Trial period",
@@ -3526,7 +3531,7 @@
         },
         "eur_ron_rate": {
           "label": "Euro – leu rate",
-          "help": "The fixed rate used to show quote amounts to the client in the other currency as well."
+          "help": "The rate used to show offer amounts to the client in the other currency too. It is taken from BNR automatically, every day."
         },
         "delivery_reminder_days_before": {
           "label": "Reminder before delivery",
@@ -3787,7 +3792,8 @@
         "offer-expiry-settlement": "Closing of expired offers",
         "project-deadlines": "Project delivery deadlines",
         "draft-cleanup": "Old draft clean-up",
-        "new-requests": "New requests in companies' areas"
+        "new-requests": "New requests in companies' areas",
+        "exchange-rate": "Euro rate from BNR"
       }
     },
     "requests": {
@@ -3869,6 +3875,9 @@
         "RESERVE": "Reserve",
         "REFUND": "Refund",
         "CONSUME": "Consume"
+      },
+      "creditReason": {
+        "CLAIM_RESERVE": "Reserved when the request was claimed"
       },
       "close": {
         "title": "Close the project",
@@ -4262,7 +4271,7 @@
       "config": "Configuration"
     },
     "navPending": "{count} to resolve",
-    "dashboardSubtitle": "First what needs you, then the platform’s figures.",
+    "dashboardSubtitle": "First what needs you, then the platform figures and the console guide.",
     "queues": {
       "title": "To resolve",
       "clear": "Nothing to resolve right now.",
@@ -4283,6 +4292,31 @@
         "waiting": "Waiting to be resolved.",
         "cta": "Resolve",
         "view": "View disputes"
+      },
+      "unknown": "The count could not be read right now.",
+      "withdrawals": {
+        "label": "Withdrawals to decide",
+        "waiting": "Companies that want to give up a claim.",
+        "cta": "Decide",
+        "view": "See withdrawals"
+      },
+      "cases": {
+        "label": "Projects with a reported case",
+        "waiting": "The client or the company flagged a problem.",
+        "cta": "Open",
+        "view": "See projects"
+      },
+      "eInvoice": {
+        "label": "Invoices to report in e-Factura",
+        "waiting": "Issued invoices not yet reported to ANAF.",
+        "cta": "Report",
+        "view": "See invoices"
+      },
+      "jobs": {
+        "label": "Failed automatic tasks",
+        "waiting": "Something automatic failed and is waiting for a retry.",
+        "cta": "Retry",
+        "view": "See tasks"
       }
     },
     "figures": {
@@ -4298,6 +4332,144 @@
       "prev": "Previous",
       "next": "Next",
       "range": "{from}–{to} of {total}"
+    },
+    "confirm": {
+      "cancel": "Back",
+      "final": "This decision cannot be changed afterwards."
+    },
+    "guide": {
+      "title": "Console guide",
+      "intro": "Everything you can do as an administrator, by area. Click an area to open it.",
+      "open": "Open",
+      "help": {
+        "title": "What you can do here",
+        "show": "Show",
+        "hide": "Hide",
+        "note": "Good to know"
+      },
+      "areas": {
+        "dashboard": {
+          "hint": "What is waiting for your decision, and the platform figures."
+        },
+        "companies": {
+          "hint": "Check new companies and decide whether they join the platform.",
+          "actions": {
+            "0": "Approve a company after checking its details: tax ID, members, locations and portfolio.",
+            "1": "Reject a company, with a written reason.",
+            "2": "Lift a company's suspension, with a reason that stays in the log.",
+            "3": "Search by name or tax ID and filter by status."
+          },
+          "note": "A suspension is never set by hand: it comes automatically from penalty points."
+        },
+        "disputes": {
+          "hint": "A review under 3 stars opens a dispute; you decide what happens to the review.",
+          "actions": {
+            "0": "Resolve the dispute: the review stays as the client wrote it.",
+            "1": "Dismiss the dispute: the review is deleted for good and the client can leave a new one.",
+            "2": "See the project timeline before deciding and leave a resolution note."
+          },
+          "note": "The decision cannot be changed afterwards. The client and the company are notified."
+        },
+        "withdrawals": {
+          "hint": "Companies that want to give up a claim for “Other reason” are waiting for your decision.",
+          "actions": {
+            "0": "Approve the withdrawal: the company gets its credits back, with no penalty, and the slot is freed.",
+            "1": "Reject the withdrawal: the claim stays active, with its deadline.",
+            "2": "Leave a note the company can see."
+          },
+          "note": "The decision cannot be changed afterwards. The company is notified."
+        },
+        "payments": {
+          "hint": "Company orders, subscriptions and everything the accountant needs.",
+          "actions": {
+            "0": "Confirm a bank transfer payment: the invoice is issued and the company receives its purchase.",
+            "1": "Cancel an order that has not been paid yet.",
+            "2": "Download the invoice as a PDF and update the e-Factura (ANAF) status.",
+            "3": "Grant a company a subscription, with or without the included credits.",
+            "4": "Under “Subscriptions” you see the active subscriptions; under “Export for the accountant” you see how many invoices are still to be reported and download the monthly export."
+          },
+          "note": "Card payments are confirmed automatically, through Stripe."
+        },
+        "requests": {
+          "hint": "Projects with an accepted offer: reported cases, missed deadlines, closing.",
+          "actions": {
+            "0": "See a project's parties, timeline, claims and credit movements.",
+            "1": "Close a stuck project and choose what happens to the company's credits: refunded or consumed.",
+            "2": "Close a reported case that needs no further action, with a note."
+          },
+          "note": "Closing a project stays in the log and cannot be undone."
+        },
+        "users": {
+          "hint": "All accounts: clients, company members and administrators.",
+          "actions": {
+            "0": "Search an account by name or email and filter by role.",
+            "1": "Block an account: it can no longer sign in and its sessions are closed at once.",
+            "2": "Unblock a blocked account."
+          },
+          "note": "Administrator accounts cannot be blocked from here."
+        },
+        "contactDetections": {
+          "hint": "Phone numbers, emails or links found in the free text of requests.",
+          "actions": {
+            "0": "See what was found, in which request, and what happened to the text.",
+            "1": "Open the request straight from the list."
+          },
+          "note": "This page is read-only. The rule (mask or block) is chosen in Settings."
+        },
+        "audit": {
+          "hint": "The log of important actions: who, what and when.",
+          "actions": {
+            "0": "Filter by action or by role.",
+            "1": "Jump from each row to the list it refers to."
+          },
+          "note": "The log cannot be edited or deleted."
+        },
+        "inspiration": {
+          "hint": "The photos in the public “Ideas notebook” gallery and on the home page.",
+          "actions": {
+            "0": "Add a photo with a title, company, room and tags.",
+            "1": "Publish or unpublish a photo and feature it.",
+            "2": "Change a photo's tags or image.",
+            "3": "Delete a photo from the gallery."
+          }
+        },
+        "settings": {
+          "hint": "The platform rules: prices, deadlines, penalties, plans and fiscal data.",
+          "actions": {
+            "0": "Fill in the platform's fiscal data, used on invoices.",
+            "1": "Change the rules: VAT, claim cost, offer deadlines, trial period, penalties.",
+            "2": "Edit subscription plans, credit packages and size thresholds.",
+            "3": "See the euro – leu rate, taken daily from BNR, and update it on demand.",
+            "4": "Send a test email."
+          },
+          "note": "Changes gather in the bottom bar and are saved together, after a confirmation."
+        },
+        "sizing": {
+          "hint": "The points of each questionnaire answer, which give the project size.",
+          "actions": {
+            "0": "Change the points of the questionnaire options.",
+            "1": "Preview the effect before saving.",
+            "2": "Save the points, after a confirmation."
+          },
+          "note": "Saving is only possible after a preview of the same values."
+        },
+        "calendar": {
+          "hint": "Days off and bridge days, used to compute deadlines in working days.",
+          "actions": {
+            "0": "Add a day off or a bridge day.",
+            "1": "Change a day's type or delete it.",
+            "2": "Check on which day a deadline of a number of working days falls."
+          }
+        },
+        "jobs": {
+          "hint": "Automatic tasks that failed: emails, deadlines, the BNR rate.",
+          "actions": {
+            "0": "See which task failed and why.",
+            "1": "Retry one task or all of them at once."
+          },
+          "note": "An empty list means everything is working."
+        }
+      }
     }
   },
   "Unsubscribe": {
@@ -4421,6 +4593,9 @@
       },
       "credits": {
         "ledger_mismatch": "Credit wallets do not match the ledger — check the daily report"
+      },
+      "exchange_rate": {
+        "stale": "The euro rate has not been updated from BNR for several days — check it in Settings"
       },
       "execution": {
         "stage_updated": "The company ticked an order stage"

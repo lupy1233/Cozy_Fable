@@ -23,7 +23,7 @@ function make(stored: Record<string, string>) {
     },
   };
   const q = {} as never;
-  const service = new AdminService(prisma as never, {} as never, {} as never, {} as never, q, q, q, q, q, q, q, q, q, q, q, q, q, q, q, q);
+  const service = new AdminService(prisma as never, {} as never, {} as never, {} as never, q, q, q, q, q, q, q, q, q, q, q, q, q, q, q, q, q);
   return { service, prisma };
 }
 

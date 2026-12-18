@@ -185,6 +185,7 @@ export function useRealtimeSync(): void {
     s.on('dispute.opened', onBell);
     // E-admin-platform-15: alerta zilnica ledger vs portofel (admini)
     s.on('credits.ledger_mismatch', onBell);
+    s.on('exchange_rate.stale', onBell);
     // a6: cerere publicata fara nicio firma in zona (admini)
     s.on('request.no_coverage', onBell);
     // g4: PDF-urile nu se pot genera (admini, o data pe zi)
@@ -246,6 +247,7 @@ export function useRealtimeSync(): void {
       s.off('payment.pending', onBell);
       s.off('dispute.opened', onBell);
       s.off('credits.ledger_mismatch', onBell);
+      s.off('exchange_rate.stale', onBell);
       s.off('request.no_coverage', onBell);
       s.off('documents.pdf_failed', onBell);
       s.off('quote.expired', onQuote);

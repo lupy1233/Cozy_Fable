@@ -21,6 +21,7 @@ import { LoadError } from '@/components/ui/query-state';
 import { Select } from '@/components/ui/select';
 import { SkeletonTable } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { AdminPageHelp } from '../_components/page-help';
 
 // E-admin-platform-45 (F2-16): telefoane/emailuri/linkuri gasite in textele libere ale
 // cererilor la publicare/editare. Lista read-only; fragmentele vin partial ascunse de server.
@@ -56,6 +57,7 @@ export default function AdminContactDetectionsPage() {
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-6">
       <PageHeader title={t('title')} subtitle={<span className="block max-w-3xl text-lead">{t('hint')}</span>} />
+      <AdminPageHelp area="contactDetections" />
 
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <Field label={t('col.kinds')} className="w-full sm:w-48">

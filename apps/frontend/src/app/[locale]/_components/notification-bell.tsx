@@ -103,6 +103,8 @@ const TYPE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   'sla.expiring_soon': AlarmClock,
   // E-admin-platform-15: verificarea zilnica ledger vs portofel (doar admini)
   'credits.ledger_mismatch': AlertTriangle,
+  // 2026-12-10: cursul euro de la BNR a ramas vechi (doar admini)
+  'exchange_rate.stale': AlertTriangle,
   // a6 (etapa 5): cerere publicata fara nicio firma in zona (doar admini)
   'request.no_coverage': MapPinOff,
   // e4 (etapa 7): o firma a renuntat la preluare (doar clientul)
@@ -200,6 +202,8 @@ function hrefFor(type: string, payload: Payload, role: string | undefined): stri
     if (type === 'dispute.opened') return '/admin/disputes';
     // E-admin-platform-15: raportul zilnic de credite → pagina de joburi (operare)
     if (type === 'credits.ledger_mismatch') return '/admin/jobs';
+    // 2026-12-10: cursul euro vechi → randul cursului din Setari
+    if (type === 'exchange_rate.stale') return '/admin/settings#quotes';
     // g4: PDF-urile pica → pagina de joburi / operare (jurnalul serverului)
     if (type === 'documents.pdf_failed') return '/admin/jobs';
     // a6: cererea fara nicio firma in zona → detaliul cererii din Admin

@@ -45,7 +45,6 @@ class Rollback extends Error {}
         code: `T_A6_${randomUUID().slice(0, 8).toUpperCase().replace(/-/g, '')}`,
         priceRon: 299,
         includedCredits: 0,
-        marketplaceGatingDelayMin: 30,
       },
     });
     // null = niciun rand de functie (registrul il trateaza ca dezactivat)

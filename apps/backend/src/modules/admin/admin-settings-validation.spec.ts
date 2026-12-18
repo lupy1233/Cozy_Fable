@@ -9,6 +9,7 @@ describe('AdminService.updateSetting - validare chei noi', () => {
       systemSetting: {
         findUnique: jest.fn().mockResolvedValue(key ? { key, value: 'x' } : null),
         update: jest.fn().mockImplementation(({ where, data }) => Promise.resolve({ key: where.key, value: data.value })),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     };
     const queue = {} as never;
@@ -17,7 +18,7 @@ describe('AdminService.updateSetting - validare chei noi', () => {
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };
@@ -79,6 +80,10 @@ describe('AdminService.updateSetting - validare chei noi', () => {
     ['bank_transfer_reminder_days', '7'],
     ['bank_transfer_expiry_days', '0'],
     ['bank_transfer_expiry_days', '7'],
+    // PO 2026-12-10: cursul euro scris de mana (intre citirile BNR)
+    ['eur_ron_rate', '5.3494'],
+    ['eur_ron_rate', ' 5 '],
+    ['eur_ron_rate', '4.97'],
   ])('%s = %p este acceptat', async (key, value) => {
     const { service, prisma } = makeService(key);
     const res = await service.updateSetting(key, value, 'admin-1');
@@ -153,10 +158,33 @@ describe('AdminService.updateSetting - validare chei noi', () => {
     ['claim_cost_max', 'abc'],
     ['claim_cost_max', '1001'],
     ['claim_cost_max', '05'],
+    // PO 2026-12-10: cursul euro — doar un numar plauzibil; data cursului o scrie doar jobul BNR
+    ['eur_ron_rate', '0'],
+    ['eur_ron_rate', ''],
+    ['eur_ron_rate', 'abc'],
+    ['eur_ron_rate', '5,35'],
+    ['eur_ron_rate', '-5.2'],
+    ['eur_ron_rate', '52'],
+    ['eur_ron_rate', '5.34945'],
+    ['eur_ron_rate_date', '2026-12-09'],
+    ['eur_ron_rate_date', ''],
   ])('%s = %p este respins cu 400 fara scriere', async (key, value) => {
     const { service, prisma } = makeService(key);
     await expect(service.updateSetting(key, value, 'admin-1')).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.systemSetting.update).not.toHaveBeenCalled();
+  });
+
+  it('cursul euro scris de mana sterge data BNR (nu mai e cursul unei zile anume)', async () => {
+    const { service, prisma } = makeService('eur_ron_rate');
+    await service.updateSetting('eur_ron_rate', '5.1', 'admin-1');
+    expect(prisma.systemSetting.updateMany).toHaveBeenCalledWith({ where: { key: 'eur_ron_rate_date' }, data: { value: '', updatedBy: 'admin-1' } });
+    expect(prisma.systemSetting.update).toHaveBeenCalledWith({ where: { key: 'eur_ron_rate' }, data: { value: '5.1', updatedBy: 'admin-1' } });
+  });
+
+  it('alte setari nu ating data cursului', async () => {
+    const { service, prisma } = makeService('max_claims_per_request');
+    await service.updateSetting('max_claims_per_request', '2', 'admin-1');
+    expect(prisma.systemSetting.updateMany).not.toHaveBeenCalled();
   });
 
   it('cheile existente fara regula raman neschimbate (valoare nemodificata)', async () => {
@@ -188,7 +216,7 @@ describe('AdminService.updateSetting - intervalul claim_cost_min/claim_cost_max'
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };
@@ -241,7 +269,7 @@ describe('AdminService.updateSetting - trial_plan', () => {
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };

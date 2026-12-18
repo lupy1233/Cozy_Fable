@@ -94,6 +94,7 @@ function quote(
     versionsUsed: 1,
     versionLimitReached: false,
     eurRonRate: RATE,
+    eurRonRateDate: null,
     versions: [v],
     consultationInvites: [],
     createdAt: new Date().toISOString(),
@@ -240,7 +241,7 @@ describe('OffersComparison', () => {
     expect(screen.getByText(/1 EUR = 4,97 lei/)).toBeTruthy();
   });
 
-  it('cursul de sub tabel nu promite o data (setare fixa eur_ron_rate)', () => {
+  it('un curs scris de mana in Admin (fara data BNR) nu promite o data', () => {
     wrap(
       <OffersComparison
         threads={[thread('t1', 's1', 'Firma A')]}
@@ -248,6 +249,19 @@ describe('OffersComparison', () => {
       />,
     );
     expect(screen.getByText('Curs folosit: 1 EUR = 4,97 lei.')).toBeTruthy();
+  });
+
+  // PO 2026-12-10: cursul vine zilnic de la BNR si isi arata data
+  it('cursul BNR isi arata data sub tabel', () => {
+    wrap(
+      <OffersComparison
+        threads={[thread('t1', 's1', 'Firma A')]}
+        quoteByClaim={new Map([
+          ['s1', { ...quote('s1', 3900, {}, { currency: 'EUR' }), eurRonRate: 5.3494, eurRonRateDate: '2026-12-09' }],
+        ])}
+      />,
+    );
+    expect(screen.getByText('Curs BNR din 9 decembrie 2026: 1 EUR = 5,3494 lei.')).toBeTruthy();
   });
 
   it('totalul in lei cu TVA e totalWithVat de la server (aceeasi suma ca pe card)', () => {

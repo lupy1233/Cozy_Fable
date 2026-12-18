@@ -25,7 +25,6 @@ type PlanRow = {
   nameEn: string | null;
   priceRon: number;
   includedCredits: number;
-  marketplaceGatingDelayMin: number;
   isActive: boolean;
   features: { planId: string; featureKey: string; enabled: boolean; limitValue: number | null }[];
 };
@@ -84,7 +83,7 @@ function makeService(initial: PlanRow[] = []) {
     {} as never,
     {} as never,
     {} as never,
-    queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+    queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
   );
   return { service, prisma, tx, plans };
 }
@@ -97,7 +96,6 @@ const GOLD: PlanRow = {
   nameEn: null,
   priceRon: 399,
   includedCredits: 50,
-  marketplaceGatingDelayMin: 30,
   isActive: true,
   features: [{ planId: 'plan-gold', featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }],
 };
@@ -107,7 +105,6 @@ const createInput = {
   nameRo: ' Test gratuit ',
   priceRon: 0,
   includedCredits: 0,
-  marketplaceGatingDelayMin: 60,
   features: { MARKETPLACE_ACCESS: { enabled: false } },
 };
 
@@ -123,7 +120,6 @@ describe('AdminService — planuri (E-admin-platform-58)', () => {
       nameEn: null,
       priceRon: 0,
       includedCredits: 0,
-      marketplaceGatingDelayMin: 60,
       isActive: true,
       isFree: true,
       features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
@@ -216,11 +212,16 @@ describe('CreatePlanDto / UpdatePlanDto (E-admin-platform-58)', () => {
     await expect(errorsOf(UpdatePlanDto, { priceRon: -1 })).resolves.toContain('priceRon');
   });
 
-  it('valori peste INT4 (limit / gating) → 400, nu 500 din Postgres', async () => {
-    await expect(errorsOf(CreatePlanDto, { ...createInput, marketplaceGatingDelayMin: 2_147_483_648 })).resolves.toContain('marketplaceGatingDelayMin');
+  it('valori peste INT4 (limit / credite) → 400, nu 500 din Postgres', async () => {
     await expect(errorsOf(UpdatePlanDto, { features: { MARKETPLACE_ACCESS: { enabled: true, limit: 2_147_483_648 } } })).resolves.toContain('features');
     await expect(errorsOf(UpdatePlanDto, { features: { MARKETPLACE_ACCESS: { enabled: true, limit: 5 } } })).resolves.toEqual([]);
-    await expect(errorsOf(UpdatePlanDto, { includedCredits: 2_147_483_648, marketplaceGatingDelayMin: 2_147_483_648 })).resolves.toEqual(['includedCredits', 'marketplaceGatingDelayMin']);
+    await expect(errorsOf(UpdatePlanDto, { includedCredits: 2_147_483_648 })).resolves.toEqual(['includedCredits']);
+  });
+
+  // D-E15-4: intarzierea pe plan nu mai exista — campul vechi e refuzat, nu ignorat in tacere
+  it('marketplaceGatingDelayMin trimis → 400 (camp necunoscut)', async () => {
+    await expect(errorsOf(CreatePlanDto, { ...createInput, marketplaceGatingDelayMin: 0 })).resolves.toEqual(['marketplaceGatingDelayMin']);
+    await expect(errorsOf(UpdatePlanDto, { marketplaceGatingDelayMin: 30 })).resolves.toEqual(['marketplaceGatingDelayMin']);
   });
 
   it('OR-3: AI_SKETCH_READS cere limit intreg >= 0 (si la creare, si la update)', async () => {

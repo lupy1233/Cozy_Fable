@@ -29,7 +29,6 @@ const sub = (planOver: Record<string, unknown> = {}, over: Record<string, unknow
     nameRo: 'Aur',
     nameEn: 'Gold',
     priceRon: 399,
-    marketplaceGatingDelayMin: 30,
     features: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }],
     ...planOver,
   },
@@ -61,7 +60,6 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       isFree: false,
       isTrial: false,
       expiresAt: null,
-      gatingDelayMinutes: null,
       features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
     });
     expect(service.has(e, 'MARKETPLACE_ACCESS')).toBe(false);
@@ -77,7 +75,6 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       nameRo: 'Aur',
       nameEn: 'Gold',
       isFree: false,
-      gatingDelayMinutes: 30,
       features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
     });
     expect(service.has(e, 'MARKETPLACE_ACCESS')).toBe(true);
@@ -123,7 +120,6 @@ describe('EntitlementsService (E-admin-platform-58)', () => {
       isFree: true,
       isTrial: true,
       expiresAt: '2026-09-20T10:00:00.000Z',
-      gatingDelayMinutes: 30,
       features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
       lastExpired: null,
     });

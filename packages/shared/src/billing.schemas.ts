@@ -52,7 +52,6 @@ export interface SubscriptionPlanDto {
   vatRon: number;
   totalRon: number;
   includedCredits: number;
-  gatingDelayMinutes: number;
   features: PlanFeaturesDto;
 }
 
@@ -66,7 +65,6 @@ export interface EntitlementsDto {
   isFree: boolean;
   isTrial: boolean;
   expiresAt: string | null;
-  gatingDelayMinutes: number | null;
   features: PlanFeaturesDto;
   // h2 (2026-11-13): fara abonament activ — ultimul abonament al firmei si data la care s-a
   // incheiat (mesajul comun "Abonamentul X a expirat pe ..."). null cand exista abonament
@@ -91,7 +89,6 @@ export interface SubscriptionDetailDto {
   startedAt: string;
   expiresAt: string;
   daysLeft: number; // ceil; 0 cand expira azi
-  gatingDelayMinutes: number;
 }
 
 // Instructiuni de plata (doar cand Stripe e dezactivat): transfer bancar catre platforma,

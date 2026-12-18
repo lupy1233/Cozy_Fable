@@ -56,6 +56,8 @@ export type DomainEvent =
   | 'claim.assign_warning'
   // E-admin-platform-15: verificarea zilnica ledger vs portofel a gasit neconcordante (admini)
   | 'credits.ledger_mismatch'
+  // 2026-12-10: cursul euro de la BNR a ramas vechi (doar adminii; clopotel o data pe zi, fara e-mail)
+  | 'exchange_rate.stale'
   // E-company-24: plata prin transfer bancar — date de plata + proforma, reminder, anulare
   // automata (OWNER/MANAGER) si "Am platit" (admini)
   | 'payment.transfer_instructions'

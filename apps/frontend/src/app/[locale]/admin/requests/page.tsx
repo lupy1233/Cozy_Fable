@@ -18,6 +18,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { Tabs } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { CodeUnder, ListPager, Pill, SearchBox, daysSinceDateOnly } from '../_components/core-list-parts';
+import { AdminPageHelp } from '../_components/page-help';
 
 // Contorul unui tab = totalul listei lui (prima pagina, acelasi hook si aceeasi cheie de query
 // ca lista). Se monteaza doar pentru admin, ca alt rol sa nu loveasca API-ul de patru ori.
@@ -63,6 +64,7 @@ export default function AdminRequestsPage() {
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-6">
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <AdminPageHelp area="requests" />
 
       {/* wrap-reverse: pe ecran ingust cautarea urca deasupra, iar taburile raman lipite de linie
           (cu wrap-reverse, items-start inseamna aliniere la baza randului) */}

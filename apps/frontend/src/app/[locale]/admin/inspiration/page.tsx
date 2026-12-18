@@ -20,6 +20,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { LoadError } from '@/components/ui/query-state';
 import { SkeletonList, SkeletonPage } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
+import { AdminPageHelp } from '../_components/page-help';
 import { AddPhotoForm } from './_components/add-photo-form';
 import { EditTagsDialog } from './_components/edit-tags-dialog';
 import { PhotoCard } from './_components/photo-card';
@@ -75,6 +76,7 @@ export default function AdminInspirationPage() {
   return (
     <div className="flex max-w-[1180px] flex-col gap-6">
       <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <AdminPageHelp area="inspiration" />
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <div className="flex min-w-0 flex-1 flex-col gap-4">

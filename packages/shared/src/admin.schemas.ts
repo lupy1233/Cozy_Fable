@@ -23,6 +23,13 @@ export interface AdminKpiDto {
   totalCreditsReserved: number;
   revenueRon: number; // suma totalurilor comenzilor CONFIRMED
   auditEntries: number;
+  // 2026-12-10: cozile care lipseau din tabloul de bord. Optionale: un server mai vechi nu le trimite.
+  /** retrageri din preluari care asteapta decizia adminului */
+  pendingWithdrawals?: number;
+  /** proiecte acceptate cu un caz raportat, inca deschis */
+  openProjectCases?: number;
+  /** joburi automate esuate (toate cozile); null = cozile nu au putut fi citite */
+  failedJobs?: number | null;
 }
 
 export interface AuditLogDto {
@@ -45,6 +52,14 @@ export interface AuditLogPageDto {
 export interface SettingDto {
   key: string;
   value: string;
+}
+
+// PO 2026-12-10: rezultatul actualizarii cursului euro–leu de la BNR (POST /admin/exchange-rate/refresh)
+export interface ExchangeRateRefreshDto {
+  status: 'UPDATED' | 'UNCHANGED';
+  rate: number;
+  /** data cursului BNR, YYYY-MM-DD */
+  date: string;
 }
 
 export interface PenaltyRuleDto {
@@ -87,7 +102,6 @@ export interface AdminPlanDto {
   nameEn: string | null;
   priceRon: number;
   includedCredits: number;
-  marketplaceGatingDelayMin: number;
   isActive: boolean;
   isFree: boolean;
   features: PlanFeaturesDto;
@@ -115,7 +129,6 @@ export const createPlanSchema = z.object({
   nameEn: planNameSchema.optional(),
   priceRon: z.number().int().min(0).max(10_000_000),
   includedCredits: z.number().int().min(0).max(100000),
-  marketplaceGatingDelayMin: z.number().int().min(0).max(2_147_483_647),
   isActive: z.boolean().optional(),
   // obligatoriu: accesul la marketplace e o alegere explicita la crearea planului
   features: z.object({
@@ -145,7 +158,6 @@ const meteredPlanFeatureInputSchema = z.object({
 export const updatePlanSchema = z.object({
   priceRon: z.number().int().min(0).max(10_000_000).optional(),
   includedCredits: z.number().int().min(0).max(2_147_483_647).optional(),
-  marketplaceGatingDelayMin: z.number().int().min(0).max(2_147_483_647).optional(),
   isActive: z.boolean().optional(),
   nameRo: planNameSchema.nullable().optional(),
   nameEn: planNameSchema.nullable().optional(),

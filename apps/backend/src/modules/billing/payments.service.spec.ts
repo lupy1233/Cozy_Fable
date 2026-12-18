@@ -115,7 +115,7 @@ function makePrisma(order: any | null, opts: { activeSub?: any; noActiveSubscrip
       findMany: jest.fn().mockResolvedValue([]),
     },
     subscriptionPlan: {
-      findUnique: jest.fn().mockResolvedValue({ id: 'plan-gold', tier: 'GOLD', code: 'GOLD', priceRon: 399, includedCredits: 50, isActive: true, marketplaceGatingDelayMin: 0 }),
+      findUnique: jest.fn().mockResolvedValue({ id: 'plan-gold', tier: 'GOLD', code: 'GOLD', priceRon: 399, includedCredits: 50, isActive: true }),
       findMany: jest.fn().mockResolvedValue([{ id: 'plan-gold', tier: 'GOLD', code: 'GOLD' }]),
     },
     creditPackage: {
@@ -846,7 +846,7 @@ describe('PaymentsService — credite doar cu abonament activ (h2)', () => {
 describe('PaymentsService — planuri ca date (E-admin-platform-58)', () => {
   it('plan de 0 lei → 409 PLAN_NOT_PURCHASABLE, fara comanda si fara Stripe', async () => {
     const prisma = makePrisma(null);
-    prisma.subscriptionPlan.findUnique.mockResolvedValue({ id: 'plan-free', tier: null, code: 'TEST_FREE', priceRon: 0, includedCredits: 0, isActive: true, marketplaceGatingDelayMin: 60 });
+    prisma.subscriptionPlan.findUnique.mockResolvedValue({ id: 'plan-free', tier: null, code: 'TEST_FREE', priceRon: 0, includedCredits: 0, isActive: true });
     const stripe = makeStripe(true);
     const { service } = build(prisma, stripe);
     await expect(service.purchaseSubscription('c1', 'u1', { planId: 'plan-free' })).rejects.toMatchObject({
@@ -881,16 +881,16 @@ describe('PaymentsService — planuri ca date (E-admin-platform-58)', () => {
   it('listPlans: cod, nume, isFree, functii si totaluri cu TVA', async () => {
     const prisma = makePrisma(null);
     prisma.subscriptionPlan.findMany = jest.fn().mockResolvedValue([
-      { id: 'plan-free', code: 'TEST_FREE', tier: null, nameRo: 'Gratuit', nameEn: null, priceRon: 0, includedCredits: 0, marketplaceGatingDelayMin: 60, features: [] },
-      { id: 'plan-silver', code: 'SILVER', tier: 'SILVER', nameRo: null, nameEn: null, priceRon: 149, includedCredits: 15, marketplaceGatingDelayMin: 60, features: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }] },
-      { id: 'plan-platinum', code: 'PLATINUM', tier: 'PLATINUM', nameRo: null, nameEn: null, priceRon: 899, includedCredits: 120, marketplaceGatingDelayMin: 0, features: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }] },
+      { id: 'plan-free', code: 'TEST_FREE', tier: null, nameRo: 'Gratuit', nameEn: null, priceRon: 0, includedCredits: 0, features: [] },
+      { id: 'plan-silver', code: 'SILVER', tier: 'SILVER', nameRo: null, nameEn: null, priceRon: 149, includedCredits: 15, features: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }] },
+      { id: 'plan-platinum', code: 'PLATINUM', tier: 'PLATINUM', nameRo: null, nameEn: null, priceRon: 899, includedCredits: 120, features: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }] },
     ]);
     const { subscriptions } = build(prisma, makeStripe(false));
     const plans = await subscriptions.listPlans();
     expect(prisma.subscriptionPlan.findMany).toHaveBeenCalledWith({ where: { isActive: true }, include: { features: true }, orderBy: { priceRon: 'asc' } });
     expect(plans[0]).toEqual({
       id: 'plan-free', tier: 'TEST_FREE', nameRo: 'Gratuit', nameEn: null, priceRon: 0, isFree: true,
-      vatRate: 21, vatRon: 0, totalRon: 0, includedCredits: 0, gatingDelayMinutes: 60,
+      vatRate: 21, vatRon: 0, totalRon: 0, includedCredits: 0,
       features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, ...PL1_CLOSED },
     });
     expect(plans[1]).toMatchObject({ tier: 'SILVER', isFree: false, vatRon: 31.29, totalRon: 180.29, features: { MARKETPLACE_ACCESS: { enabled: true, limit: null } } });

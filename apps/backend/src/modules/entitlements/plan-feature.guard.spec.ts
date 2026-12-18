@@ -16,7 +16,6 @@ const entitlements = (enabled: boolean): CompanyEntitlements => ({
   isFree: false,
   isTrial: false,
   expiresAt: new Date('2026-10-01T00:00:00Z'),
-  gatingDelayMinutes: 30,
   features: { ...resolvePlanFeatures([]), MARKETPLACE_ACCESS: { enabled, limit: null } },
 });
 

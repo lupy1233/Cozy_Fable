@@ -19,7 +19,9 @@ import {
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ClaimCostNote } from '../_components/claim-cost-note';
+import { AdminPageHelp } from '../_components/page-help';
 import { PackageRow, ThresholdRow } from './_components/catalog-rows';
+import { BnrRateNote } from './_components/bnr-rate-note';
 import { FiscalDataSection } from './_components/fiscal-section';
 import { NewPlanForm, PlanCard } from './_components/plans-section';
 import { SaveBar, SaveDialog, type RunState } from './_components/save-bar';
@@ -175,6 +177,9 @@ export default function AdminSettingsPage() {
 
   const listed = listedSettings(settings.data);
   const rowsOf = (section: SectionId) => listed.filter((s) => s.section === section);
+  // data cursului BNR (YYYY-MM-DD); goala = curs scris de mana
+  const rawRateDate = settings.data?.find((s) => s.key === 'eur_ron_rate_date')?.value ?? '';
+  const bnrRateDate = /^\d{4}-\d{2}-\d{2}$/.test(rawRateDate) ? rawRateDate : null;
   // o tema fara nicio cheie in baza de date nu apare (dupa ce setarile s-au incarcat sau au esuat)
   const hasRows = (section: SectionId) => settings.isPending || rowsOf(section).length > 0;
   const shown: Record<SectionId, boolean> = {
@@ -207,7 +212,11 @@ export default function AdminSettingsPage() {
       <SettingsSection id={id} {...sectionText(id)}>
         {settings.isPending && <SkeletonText lines={3} className="py-4" />}
         {rowsOf(id).map((s) => (
-          <SettingRow key={s.key} settingKey={s.key} server={s.value} />
+          <Fragment key={s.key}>
+            <SettingRow settingKey={s.key} server={s.value} />
+            {/* PO 2026-12-10: cursul vine de la BNR — sursa, data si actualizarea la cerere */}
+            {s.key === 'eur_ron_rate' && <BnrRateNote rateDate={bnrRateDate} />}
+          </Fragment>
         ))}
         {extra}
       </SettingsSection>
@@ -217,6 +226,7 @@ export default function AdminSettingsPage() {
     <SettingsDraftProvider value={{ drafts, setField, problems, failures, busy }}>
       <div className="flex max-w-[1180px] flex-col gap-6">
         <PageHeader title={t('nav.settings')} subtitle={t('settings.subtitle')} />
+        <AdminPageHelp area="settings" />
 
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
           <nav

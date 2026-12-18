@@ -25,7 +25,7 @@ function version(over: Partial<QuoteVersionDto> = {}): QuoteVersionDto {
 function quote(over: Partial<QuoteDto> = {}): QuoteDto {
   return {
     id: 'q1', claimSlotId: 's1', requestId: 'r1', companyId: 'c1', companyName: 'Firma A', currency: 'RON',
-    status: 'ACCEPTED', extraVersionsCount: 0, versionsUsed: 1, versionLimitReached: false, eurRonRate: 4.975,
+    status: 'ACCEPTED', extraVersionsCount: 0, versionsUsed: 1, versionLimitReached: false, eurRonRate: 4.975, eurRonRateDate: null,
     versions: [version()], consultationInvites: [], createdAt: '2026-11-10T10:00:00.000Z',
     // 22:30 UTC pe 13 nov = 14 nov, 00:30 in Bucuresti
     acceptedAt: '2026-11-13T22:30:00.000Z', acceptedVersionId: 'v1', declinedAt: null, declineReason: null,

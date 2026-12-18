@@ -14,6 +14,8 @@ import { LoadError } from '@/components/ui/query-state';
 import { Select } from '@/components/ui/select';
 import { SkeletonTable } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { CodeUnder } from '../_components/core-list-parts';
+import { AdminPageHelp } from '../_components/page-help';
 
 // Actiunile auditate (codurile din @Audit / AuditService), grupate pentru filtrul „Actiune”.
 // Eticheta omeneasca vine din Admin.audit.actions.<COD>; un cod necunoscut se afiseaza ca atare.
@@ -185,8 +187,10 @@ export default function AdminAuditPage() {
     return [...seen].sort();
   }, [items, action]);
 
-  const actionLabel = (code: string) => (t.has(`audit.actions.${code}`) ? t(`audit.actions.${code}`) : code);
-  const entityLabel = (type: string) => (t.has(`audit.entities.${type}`) ? t(`audit.entities.${type}`) : type);
+  const hasActionLabel = (code: string) => t.has(`audit.actions.${code}`);
+  const hasEntityLabel = (type: string) => t.has(`audit.entities.${type}`);
+  const actionLabel = (code: string) => (hasActionLabel(code) ? t(`audit.actions.${code}`) : code);
+  const entityLabel = (type: string) => (hasEntityLabel(type) ? t(`audit.entities.${type}`) : type);
   const roleLabel = (r: string | null) =>
     r === null || r === 'SYSTEM' ? t('audit.system') : tu.has(`role.${r}`) ? tu(`role.${r}`) : r;
 
@@ -196,6 +200,7 @@ export default function AdminAuditPage() {
         title={t('nav.audit')}
         subtitle={<span className="block max-w-3xl text-lead">{t('audit.subtitle')}</span>}
       />
+      <AdminPageHelp area="audit" />
 
       <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <Field label={t('audit.action')} className="w-full sm:w-72">
@@ -282,6 +287,14 @@ export default function AdminAuditPage() {
             <TBody>
               {rows.map((a) => {
                 const href = entityHref(a.entityType, a.entityId);
+                // tipul entitatii in cuvinte (cu link spre lista ei, unde exista); codul sta in tooltip
+                const entity = !a.entityType ? null : href ? (
+                  <Link href={href} className="font-medium text-walnut underline-offset-4 hover:underline">
+                    {entityLabel(a.entityType)}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{entityLabel(a.entityType)}</span>
+                );
                 return (
                   <TR key={a.id}>
                     <TD className="whitespace-nowrap font-mono text-xs">
@@ -289,28 +302,44 @@ export default function AdminAuditPage() {
                     </TD>
                     <TD>
                       <span className="block font-medium">{roleLabel(a.role)}</span>
-                      <span className="block font-mono text-meta text-muted-foreground">
-                        {a.userId ? `#${a.userId.slice(0, 8)}` : t('audit.automatic')}
-                      </span>
+                      {/* jurnalul nu are numele contului: ramane identificatorul scurt, cu cel intreg in tooltip */}
+                      {a.userId ? (
+                        <span
+                          title={a.userId}
+                          data-code={a.userId}
+                          className="block font-mono text-meta text-muted-foreground"
+                        >
+                          #{a.userId.slice(0, 8)}
+                        </span>
+                      ) : (
+                        <span className="block text-meta text-muted-foreground">{t('audit.automatic')}</span>
+                      )}
                     </TD>
                     <TD>
-                      <span className="block">{actionLabel(a.action)}</span>
-                      <span className="block font-mono text-meta text-muted-foreground">{a.action}</span>
+                      {/* codul actiunii sta in tooltip cand exista eticheta; fara eticheta ramane codul */}
+                      {hasActionLabel(a.action) ? (
+                        <CodeUnder code={a.action}>{actionLabel(a.action)}</CodeUnder>
+                      ) : (
+                        <span className="font-mono text-ui">{a.action}</span>
+                      )}
                     </TD>
                     <TD>
                       {a.entityType ? (
                         <>
-                          {href ? (
-                            <Link href={href} className="font-medium text-walnut underline-offset-4 hover:underline">
-                              {entityLabel(a.entityType)}
-                            </Link>
+                          {hasEntityLabel(a.entityType) ? (
+                            <CodeUnder code={a.entityType}>{entity}</CodeUnder>
                           ) : (
-                            <span className="font-medium">{entityLabel(a.entityType)}</span>
+                            entity
                           )}
-                          <span className="block font-mono text-meta text-muted-foreground">
-                            {a.entityType}
-                            {a.entityId && ` · #${a.entityId.slice(0, 8)}`}
-                          </span>
+                          {a.entityId && (
+                            <span
+                              title={a.entityId}
+                              data-code={a.entityId}
+                              className="block font-mono text-meta text-muted-foreground"
+                            >
+                              #{a.entityId.slice(0, 8)}
+                            </span>
+                          )}
                         </>
                       ) : (
                         <span className="text-muted-foreground">—</span>

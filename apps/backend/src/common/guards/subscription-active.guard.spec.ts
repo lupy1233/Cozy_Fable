@@ -5,8 +5,8 @@ import { freezeClock, restoreClock } from '../../test/clock';
 import type { CompanyContext, RequestWithCompany } from '../company-context/company-context';
 import { SubscriptionActiveGuard } from './subscription-active.guard';
 
-// E-admin-platform-14 — caracterizare SubscriptionActiveGuard (4.8/4.10): claim-ul cere abonament
-// ACTIV neexpirat; garda ataseaza subscriptionId si intarzierea de gating din plan pe context.
+// E-admin-platform-14 — caracterizare SubscriptionActiveGuard (4.8): claim-ul cere abonament
+// ACTIV neexpirat; garda ataseaza subscriptionId si functiile planului pe context.
 // E-admin-platform-58: abonamentul vine prin EntitlementsService; planul trebuie sa includa
 // MARKETPLACE_ACCESS (altfel 403 PLAN_FEATURE_REQUIRED).
 
@@ -27,7 +27,6 @@ const plan = (over: Record<string, unknown> = {}) => ({
   nameRo: null,
   nameEn: null,
   priceRon: 399,
-  marketplaceGatingDelayMin: 30,
   features: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }],
   ...over,
 });
@@ -93,7 +92,7 @@ describe('SubscriptionActiveGuard (E-admin-platform-14 + 58)', () => {
     expect(req.companyContext?.subscriptionId).toBeUndefined();
   });
 
-  it('abonament activ → true + subscriptionId, gatingDelayMinutes si entitlements pe context', async () => {
+  it('abonament activ → true + subscriptionId si entitlements pe context (fara intarziere, D-E15-4)', async () => {
     const { guard, context, req, findFirst } = setup(ctx(), {
       id: 'sub1',
       isTrial: false,
@@ -103,7 +102,6 @@ describe('SubscriptionActiveGuard (E-admin-platform-14 + 58)', () => {
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(req.companyContext).toMatchObject({
       subscriptionId: 'sub1',
-      gatingDelayMinutes: 30,
       entitlements: { planCode: 'GOLD', features: { MARKETPLACE_ACCESS: { enabled: true, limit: null } } },
     });
     expect(findFirst).toHaveBeenCalledWith({

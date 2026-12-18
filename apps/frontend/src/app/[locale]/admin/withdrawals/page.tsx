@@ -25,6 +25,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { LoadError } from '@/components/ui/query-state';
 import { SkeletonList, SkeletonPage } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
+import { AdminPageHelp } from '../_components/page-help';
 
 type Decision = { item: AdminWithdrawalItemDto; approve: boolean };
 
@@ -76,14 +77,13 @@ export default function AdminWithdrawalsPage() {
   return (
     <div className="flex w-full max-w-[920px] flex-col gap-6">
       <PageHeader title={t('title')} subtitle={<span className="block text-lead">{t('subtitle')}</span>} />
+      <AdminPageHelp area="withdrawals" />
 
-      {/* API-ul da doar retragerile in asteptare → o singura lista, cu antetul din macheta (fara istoric) */}
-      <div className="flex border-b border-border-2">
-        <h2 className="-mb-px inline-flex min-h-12 items-center gap-2 border-b-2 border-foreground px-4 text-sm font-semibold">
-          {t('pending')}
-          {list.data && <span className="font-mono text-xs font-normal">{list.data.length}</span>}
-        </h2>
-      </div>
+      {/* API-ul da doar retragerile in asteptare → o singura lista, cu titlu simplu (nu arata ca un tab) */}
+      <h2 className="heading-section">
+        {t('pending')}
+        {list.data && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{list.data.length}</span>}
+      </h2>
 
       {list.isPending && <SkeletonList rows={3} variant="cards" />}
       {list.isError && <LoadError onRetry={() => void list.refetch()} />}
@@ -189,7 +189,13 @@ export default function AdminWithdrawalsPage() {
             <Button variant="outline" disabled={review.isPending} onClick={() => setDecision(null)}>
               {t('confirm.back')}
             </Button>
-            <Button disabled={review.isPending} onClick={runDecision}>
+            {/* respingerea = decizie negativa → acelasi buton rosu ca la dispute si utilizatori;
+                `decision` e null in animatia de inchidere, de aceea comparatia explicita cu false */}
+            <Button
+              variant={decision?.approve === false ? 'destructive' : 'default'}
+              disabled={review.isPending}
+              onClick={runDecision}
+            >
               {decision?.approve ? t('confirm.approveCta') : t('confirm.rejectCta')}
             </Button>
           </DialogFooter>

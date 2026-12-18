@@ -93,7 +93,7 @@ const ok = (resp: unknown): Promise<QuotingAiResult> => Promise.resolve({ json: 
   async function plan(aiLimit: number | null) {
     const p = await prisma.subscriptionPlan.create({
       data: {
-        code: `OR5_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, marketplaceGatingDelayMin: 0, isActive: false,
+        code: `OR5_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, isActive: false,
         features: {
           create: [
             { featureKey: 'QUOTING_TOOL', enabled: true, limitValue: null },

@@ -573,7 +573,7 @@ const url = testDatabaseUrl();
   async function plan(features: { QUOTING_TOOL?: boolean; AI_SKETCH_READS?: number | null }) {
     const p = await prisma.subscriptionPlan.create({
       data: {
-        code: `OR3_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, marketplaceGatingDelayMin: 0, isActive: false,
+        code: `OR3_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, isActive: false,
         features: {
           create: [
             { featureKey: 'QUOTING_TOOL', enabled: !!features.QUOTING_TOOL, limitValue: null },

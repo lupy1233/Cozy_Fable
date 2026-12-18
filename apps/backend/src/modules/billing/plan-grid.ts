@@ -3,7 +3,7 @@ import { PLAN_FEATURE_KEYS, isMeteredPlanFeature, type PlanFeatureKey } from '@m
 
 // PL-1 (D-OR-30, D-OR-8): grila de pornire Silver / Gold / Platinum. Valori de seed, toate modificabile din Admin:
 // numele si preturile sunt date (provizorii), nu cod. Creditele incluse raman cele de dinainte (15 / 50 / 120).
-// a1 (PO 2026-11-13): fara intarziere de acces pe plan (gating 0); coloana si setarea din Admin raman.
+// D-E15-4 (PO 2026-12-11): intarzierea pe plan (gating) nu mai exista — toate planurile vad cererile imediat.
 // AI_3D_CHAT (D-OR-8 punctul 3): propunerea PL-1, unitatea = un raspuns AI in chatul 3D; 30 Gold, 150 Platinum.
 export interface PlanGridEntry {
   code: 'SILVER' | 'GOLD' | 'PLATINUM';
@@ -11,7 +11,6 @@ export interface PlanGridEntry {
   nameEn: string;
   priceRon: number;
   includedCredits: number;
-  marketplaceGatingDelayMin: number;
   // fiecare cheie din registru, scrisa explicit (o cheie lipsa din grila = inchisa)
   features: Record<PlanFeatureKey, { enabled: boolean; limit: number | null }>;
 }
@@ -27,7 +26,6 @@ export const PLAN_GRID: readonly PlanGridEntry[] = Object.freeze([
     nameEn: 'Silver',
     priceRon: 899,
     includedCredits: 15,
-    marketplaceGatingDelayMin: 0,
     features: {
       MARKETPLACE_ACCESS: ON,
       QUOTING_TOOL: OFF,
@@ -43,7 +41,6 @@ export const PLAN_GRID: readonly PlanGridEntry[] = Object.freeze([
     nameEn: 'Gold',
     priceRon: 1499,
     includedCredits: 50,
-    marketplaceGatingDelayMin: 0,
     features: {
       MARKETPLACE_ACCESS: ON,
       QUOTING_TOOL: ON,
@@ -59,7 +56,6 @@ export const PLAN_GRID: readonly PlanGridEntry[] = Object.freeze([
     nameEn: 'Platinum',
     priceRon: 2999,
     includedCredits: 120,
-    marketplaceGatingDelayMin: 0,
     features: {
       MARKETPLACE_ACCESS: ON,
       QUOTING_TOOL: ON,
@@ -98,7 +94,6 @@ export async function seedPlanGrid(db: Db, grid: readonly PlanGridEntry[] = PLAN
         nameEn: p.nameEn,
         priceRon: p.priceRon,
         includedCredits: p.includedCredits,
-        marketplaceGatingDelayMin: p.marketplaceGatingDelayMin,
         features: { create: PLAN_FEATURE_KEYS.map((key) => ({ featureKey: key, ...featureRow(key, p.features[key]) })) },
       },
     });

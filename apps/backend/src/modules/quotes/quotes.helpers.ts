@@ -4,7 +4,7 @@ import { buildAmounts } from '../billing/vat';
 import type { OfferFieldsDto } from './dto/quote.dto';
 
 // Conversie informativa RON↔EUR (D-v6-12). Suma contractuala ramane in moneda firmei;
-// clientul vede ambele valori prin cursul fix configurabil (eur_ron_rate).
+// clientul vede ambele valori prin cursul BNR al zilei (setarea eur_ron_rate, PO 2026-12-10).
 export function convertCurrency(
   amount: number,
   currency: QuoteCurrency,
@@ -15,6 +15,17 @@ export function convertCurrency(
     return { eur: round2(amount), ron: round2(amount * eurRonRate) };
   }
   return { ron: round2(amount), eur: round2(eurRonRate > 0 ? amount / eurRonRate : 0) };
+}
+
+// PO 2026-12-10: cursul vine zilnic de la BNR si isi poarta data (null = curs scris de mana din Admin).
+export interface EurRonRate {
+  rate: number;
+  /** data cursului BNR, YYYY-MM-DD */
+  date: string | null;
+}
+
+export function asEurRonRate(input: number | EurRonRate): EurRonRate {
+  return typeof input === 'number' ? { rate: input, date: null } : input;
 }
 
 // Campurile de oferta atinse de un DTO → field_key-uri pentru verificarea matricei (4.13).

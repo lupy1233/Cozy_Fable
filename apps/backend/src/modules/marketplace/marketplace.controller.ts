@@ -10,8 +10,8 @@ import type { CompanyContext } from '../../common/company-context/company-contex
 import { MarketplaceService } from './marketplace.service';
 import { MarketplaceListQueryDto } from './dto/marketplace-list-query.dto';
 
-// Marketplace pentru firme APPROVED cu abonament activ. Gating delay vine din plan (4.10);
-// a1 (PO 2026-11-13): 0 pe toate planurile, mecanismul ramane pentru setarea din Admin.
+// Marketplace pentru firme APPROVED cu abonament activ. Toate planurile vad cererile imediat ce
+// sunt publicate (D-E15-4: intarzierea pe plan a fost scoasa de tot).
 @Controller('marketplace')
 @Roles(UserRole.COMPANY_USER)
 @UseGuards(CompanyApprovedGuard, SubscriptionActiveGuard)
@@ -21,7 +21,7 @@ export class MarketplaceController {
   // b11-3: ?minBudgetRon= (glisorul de buget minim), filtrat pe server
   @Get('requests')
   list(@CurrentCompany() ctx: CompanyContext, @Query() query: MarketplaceListQueryDto) {
-    return this.marketplace.list(ctx.companyId, ctx.gatingDelayMinutes ?? 0, { minBudgetRon: query.minBudgetRon });
+    return this.marketplace.list(ctx.companyId, { minBudgetRon: query.minBudgetRon });
   }
 
   // a5: utilizatorul curent → regula "o preluare fara oferta de persoana" in dialogul de preluare
@@ -31,6 +31,6 @@ export class MarketplaceController {
     @CurrentUser() user: AccessTokenPayload,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.marketplace.detail(ctx.companyId, ctx.gatingDelayMinutes ?? 0, id, user.sub);
+    return this.marketplace.detail(ctx.companyId, id, user.sub);
   }
 }

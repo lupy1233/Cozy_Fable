@@ -1741,8 +1741,6 @@
       "extend": "Prelungește",
       "perMonth": "/ 30 de zile, TVA inclus",
       "includedCredits": "{n} credite incluse",
-      "gatingInfo": "Acces la cererile noi după {min} min",
-      "gatingNow": "Acces imediat la cererile noi",
       "extendHint": "Dacă ai deja un abonament activ, noul plan se aplică imediat, iar cele 30 de zile se adaugă la zilele rămase — nu pierzi nimic.",
       "marketplaceAccess": {
         "included": "Acces la cererile disponibile: inclus în planul tău",
@@ -1826,7 +1824,6 @@
       "IDEMPOTENCY_CONFLICT": "Cerere conflictuală. Reîncearcă.",
       "VALIDATION_ERROR": "Date invalide.",
       "INTERNAL_ERROR": "A apărut o eroare. Încearcă din nou.",
-      "GATING_NOT_OPEN": "Cererea nu este încă disponibilă pentru planul tău de abonament. Revino puțin mai târziu.",
       "CONCURRENT_MODIFICATION": "Altcineva a modificat cererea în același timp. Reîncearcă.",
       "NOT_FOUND": "Cererea nu mai este disponibilă.",
       "PROJECT_NOT_CLOSABLE": "Comanda nu mai poate fi închisă în starea actuală.",
@@ -2312,6 +2309,7 @@
       "included": "inclus în preț",
       "notIncluded": "nu e inclus",
       "rateNote": "Curs folosit: 1 EUR = {rate} lei.",
+      "rateNoteBnr": "Curs BNR din {date}: 1 EUR = {rate} lei.",
       "actionsTitle": "Oferta și conversația"
     },
     "offersSubtitleFor": "{request} · drumul cererii tale la fiecare firmă care a preluat-o.",
@@ -3352,6 +3350,16 @@
       "mailTitle": "Email tranzacțional",
       "mailHint": "Trimite un email de test către adresa ta de administrator ca să verifici că furnizorul SMTP livrează în inbox.",
       "mailTestButton": "Trimite email de test",
+      "bnr": {
+        "fromBnr": "Curs BNR din {date}.",
+        "manual": "Curs scris de mână, nu cel de la BNR.",
+        "schedule": "Se actualizează singur în fiecare zi, după ora 13:00, când BNR publică cursul. O valoare scrisă de mână ține doar până la următoarea actualizare.",
+        "refresh": "Actualizează acum de la BNR",
+        "updated": "Curs actualizat: 1 EUR = {rate} lei (BNR, {date}).",
+        "unchanged": "Cursul e deja cel mai nou publicat de BNR ({date}).",
+        "unavailable": "BNR nu răspunde acum. Cursul a rămas neschimbat; încearcă mai târziu.",
+        "failed": "Nu am putut actualiza cursul acum. Încearcă din nou."
+      },
       "mailTestSent": "Email de test trimis către {email}. Verifică inboxul și folderul Spam.",
       "mailTestFailed": "Serverul SMTP a refuzat trimiterea ({error}). Verifică variabilele SMTP_* pe slotul activ.",
       "mailFrom": "Expeditor: {from}",
@@ -3395,7 +3403,6 @@
         "nameEn": "Nume (EN)",
         "price": "Preț (lei, fără TVA)",
         "credits": "Credite",
-        "gating": "Întârziere acces (min)",
         "marketplaceAccess": "Acces la marketplace și preluări",
         "quotingTool": "Ofertare rapidă",
         "aiSketchReads": "Citiri de schițe cu AI",
@@ -3412,8 +3419,6 @@
         "planPrice": "Preț fără TVA",
         "planPriceHint": "0 = plan gratuit.",
         "planCredits": "Credite incluse",
-        "planGating": "Întârziere la cererile noi",
-        "planGatingHint": "Minute de la publicare până când firma vede cererea. 0 = imediat.",
         "packageCredits": "Credite",
         "packagePrice": "Preț fără TVA",
         "thresholdMin": "Scor minim",
@@ -3440,7 +3445,7 @@
         },
         "quotes": {
           "title": "Oferte și proiecte",
-          "description": "Termene implicite pentru oferte, invitații și proiectele acceptate."
+          "description": "Termene implicite pentru oferte, invitații și proiectele acceptate, plus cursul euro – leu."
         },
         "trial": {
           "title": "Perioada de probă",
@@ -3526,7 +3531,7 @@
         },
         "eur_ron_rate": {
           "label": "Curs euro – leu",
-          "help": "Cursul fix cu care sumele din oferte sunt arătate clientului și în cealaltă monedă."
+          "help": "Cursul cu care sumele din oferte sunt arătate clientului și în cealaltă monedă. Se ia singur de la BNR, în fiecare zi."
         },
         "delivery_reminder_days_before": {
           "label": "Reamintire înainte de livrare",
@@ -3787,7 +3792,8 @@
         "offer-expiry-settlement": "Închiderea ofertelor expirate",
         "project-deadlines": "Termenele de livrare ale proiectelor",
         "draft-cleanup": "Curățarea ciornelor vechi",
-        "new-requests": "Cereri noi în zona firmelor"
+        "new-requests": "Cereri noi în zona firmelor",
+        "exchange-rate": "Cursul euro de la BNR"
       }
     },
     "requests": {
@@ -3869,6 +3875,9 @@
         "RESERVE": "Rezervare",
         "REFUND": "Returnare",
         "CONSUME": "Consum"
+      },
+      "creditReason": {
+        "CLAIM_RESERVE": "Rezervare la preluarea cererii"
       },
       "close": {
         "title": "Închide proiectul",
@@ -4262,7 +4271,7 @@
       "config": "Configurare"
     },
     "navPending": "{count} de rezolvat",
-    "dashboardSubtitle": "Întâi ce are nevoie de tine, apoi cifrele platformei.",
+    "dashboardSubtitle": "Întâi ce are nevoie de tine, apoi cifrele platformei și ghidul consolei.",
     "queues": {
       "title": "De rezolvat",
       "clear": "Nimic de rezolvat acum.",
@@ -4283,6 +4292,31 @@
         "waiting": "Așteaptă o rezolvare.",
         "cta": "Rezolvă",
         "view": "Vezi disputele"
+      },
+      "unknown": "Numărul nu a putut fi citit acum.",
+      "withdrawals": {
+        "label": "Retrageri de decis",
+        "waiting": "Firme care vor să renunțe la o preluare.",
+        "cta": "Decide",
+        "view": "Vezi retragerile"
+      },
+      "cases": {
+        "label": "Proiecte cu un caz raportat",
+        "waiting": "Clientul sau firma a semnalat o problemă.",
+        "cta": "Deschide",
+        "view": "Vezi proiectele"
+      },
+      "eInvoice": {
+        "label": "Facturi de raportat în e-Factura",
+        "waiting": "Facturi emise, încă neraportate la ANAF.",
+        "cta": "Raportează",
+        "view": "Vezi facturile"
+      },
+      "jobs": {
+        "label": "Sarcini automate eșuate",
+        "waiting": "Ceva automat nu a mers și așteaptă o reîncercare.",
+        "cta": "Reîncearcă",
+        "view": "Vezi sarcinile"
       }
     },
     "figures": {
@@ -4298,6 +4332,144 @@
       "prev": "Înapoi",
       "next": "Înainte",
       "range": "{from}–{to} din {total}"
+    },
+    "confirm": {
+      "cancel": "Înapoi",
+      "final": "Decizia nu mai poate fi schimbată."
+    },
+    "guide": {
+      "title": "Ghidul consolei",
+      "intro": "Tot ce poți face ca administrator, pe zone. Apasă pe o zonă ca să o deschizi.",
+      "open": "Deschide",
+      "help": {
+        "title": "Ce poți face aici",
+        "show": "Arată",
+        "hide": "Ascunde",
+        "note": "De știut"
+      },
+      "areas": {
+        "dashboard": {
+          "hint": "Ce așteaptă o decizie de la tine și cifrele platformei."
+        },
+        "companies": {
+          "hint": "Verifici firmele noi și hotărăști dacă intră pe platformă.",
+          "actions": {
+            "0": "Aprobi o firmă după ce îi verifici datele: CUI, membri, locații și portofoliu.",
+            "1": "Respingi o firmă, cu un motiv scris.",
+            "2": "Ridici suspendarea unei firme, cu un motiv care rămâne în jurnal.",
+            "3": "Cauți după nume sau CUI și filtrezi după stare."
+          },
+          "note": "Suspendarea nu se pune de mână: vine singură din punctele de penalizare."
+        },
+        "disputes": {
+          "hint": "O recenzie sub 3 stele deschide o dispută; tu hotărăști ce se întâmplă cu recenzia.",
+          "actions": {
+            "0": "Rezolvi disputa: recenzia rămâne așa cum a scris-o clientul.",
+            "1": "Respingi disputa: recenzia se șterge definitiv, iar clientul poate lăsa una nouă.",
+            "2": "Vezi cronologia proiectului înainte să decizi și lași o notă de rezolvare."
+          },
+          "note": "Decizia nu mai poate fi schimbată. Clientul și firma primesc o notificare."
+        },
+        "withdrawals": {
+          "hint": "Firmele care vor să renunțe la o preluare din „Alt motiv” așteaptă decizia ta.",
+          "actions": {
+            "0": "Aprobi retragerea: firma primește creditele înapoi, fără penalizare, iar locul se eliberează.",
+            "1": "Respingi retragerea: preluarea rămâne activă, cu termenul ei.",
+            "2": "Lași o notă pe care firma o vede."
+          },
+          "note": "Decizia nu mai poate fi schimbată. Firma primește o notificare."
+        },
+        "payments": {
+          "hint": "Comenzile firmelor, abonamentele și tot ce are nevoie contabilul.",
+          "actions": {
+            "0": "Confirmi o plată prin transfer bancar: se emite factura și firma primește ce a cumpărat.",
+            "1": "Anulezi o comandă încă neplătită.",
+            "2": "Descarci factura în PDF și actualizezi starea e-Factura (ANAF).",
+            "3": "Acorzi unei firme un abonament, cu sau fără creditele incluse.",
+            "4": "În „Abonamente” vezi abonamentele active; în „Export pentru contabil” vezi câte facturi mai sunt de raportat și descarci exportul lunar."
+          },
+          "note": "Plățile cu cardul se confirmă singure, prin Stripe."
+        },
+        "requests": {
+          "hint": "Proiectele cu ofertă acceptată: cazuri raportate, termene depășite, închidere.",
+          "actions": {
+            "0": "Vezi părțile, cronologia, preluările și mișcările de credite ale unui proiect.",
+            "1": "Închizi un proiect blocat și alegi ce se întâmplă cu creditele firmei: se întorc sau se consumă.",
+            "2": "Închizi un caz raportat care nu cere altă măsură, cu o notă."
+          },
+          "note": "Închiderea unui proiect rămâne în jurnal și nu se poate anula."
+        },
+        "users": {
+          "hint": "Toate conturile: clienți, membri de firmă și administratori.",
+          "actions": {
+            "0": "Cauți un cont după nume sau e-mail și filtrezi după rol.",
+            "1": "Blochezi un cont: nu se mai poate autentifica, iar sesiunile lui se închid imediat.",
+            "2": "Deblochezi un cont blocat."
+          },
+          "note": "Conturile de administrator nu pot fi blocate de aici."
+        },
+        "contactDetections": {
+          "hint": "Telefoane, e-mailuri sau linkuri găsite în textele libere ale cererilor.",
+          "actions": {
+            "0": "Vezi ce a fost găsit, în ce cerere și ce s-a întâmplat cu textul.",
+            "1": "Deschizi cererea direct din listă."
+          },
+          "note": "Pagina e doar de citit. Regula (mascare sau blocare) se alege în Setări."
+        },
+        "audit": {
+          "hint": "Jurnalul acțiunilor importante: cine, ce și când.",
+          "actions": {
+            "0": "Filtrezi după acțiune sau după rol.",
+            "1": "Ajungi din fiecare rând la lista pe care o privește."
+          },
+          "note": "Jurnalul nu poate fi modificat sau șters."
+        },
+        "inspiration": {
+          "hint": "Pozele din galeria publică „Caietul de idei” și de pe prima pagină.",
+          "actions": {
+            "0": "Adaugi o poză cu titlu, firmă, cameră și etichete.",
+            "1": "Publici sau retragi o poză și o scoți în evidență.",
+            "2": "Schimbi etichetele sau imaginea unei poze.",
+            "3": "Ștergi o poză din galerie."
+          }
+        },
+        "settings": {
+          "hint": "Regulile platformei: prețuri, termene, penalizări, planuri și date fiscale.",
+          "actions": {
+            "0": "Completezi datele fiscale ale platformei, folosite pe facturi.",
+            "1": "Schimbi regulile: TVA, costul preluărilor, termenele ofertelor, perioada de probă, penalizările.",
+            "2": "Editezi planurile de abonament, pachetele de credite și pragurile de mărime.",
+            "3": "Vezi cursul euro – leu, luat zilnic de la BNR, și îl actualizezi la cerere.",
+            "4": "Trimiți un e-mail de test."
+          },
+          "note": "Modificările se adună în bara de jos și se salvează împreună, după o confirmare."
+        },
+        "sizing": {
+          "hint": "Punctele fiecărui răspuns din chestionar, din care iese mărimea proiectului.",
+          "actions": {
+            "0": "Schimbi punctele opțiunilor din chestionar.",
+            "1": "Previzualizezi efectul înainte să salvezi.",
+            "2": "Salvezi punctele, după o confirmare."
+          },
+          "note": "Salvarea e posibilă doar după o previzualizare a acelorași valori."
+        },
+        "calendar": {
+          "hint": "Zilele libere și punțile, după care se calculează termenele în zile lucrătoare.",
+          "actions": {
+            "0": "Adaugi o zi liberă sau o punte.",
+            "1": "Schimbi tipul unei zile sau o ștergi.",
+            "2": "Verifici în ce zi cade un termen de un număr de zile lucrătoare."
+          }
+        },
+        "jobs": {
+          "hint": "Sarcinile automate care au eșuat: e-mailuri, termene, cursul BNR.",
+          "actions": {
+            "0": "Vezi ce sarcină a eșuat și din ce motiv.",
+            "1": "Reîncerci o sarcină sau pe toate odată."
+          },
+          "note": "O listă goală înseamnă că totul merge."
+        }
+      }
     }
   },
   "Unsubscribe": {
@@ -4421,6 +4593,9 @@
       },
       "credits": {
         "ledger_mismatch": "Neconcordanță între portofelele de credite și registru — verifică raportul zilnic"
+      },
+      "exchange_rate": {
+        "stale": "Cursul euro nu a mai fost actualizat de la BNR de câteva zile — verifică în Setări"
       },
       "execution": {
         "stage_updated": "Firma a bifat o etapă a comenzii"

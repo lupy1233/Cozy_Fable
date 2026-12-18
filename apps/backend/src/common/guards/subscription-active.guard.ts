@@ -5,7 +5,7 @@ import type { RequestWithCompany } from '../company-context/company-context';
 
 // 4.8 — eligibilitate claim cere abonament activ. h2 (2026-11-13): se pune DOAR pe preluarea
 // noua (si pe lista/detaliul marketplace-ului); lucrul pe preluarile existente nu o cere. Ruleaza DUPA CompanyApprovedGuard
-// (citeste companyContext) si ataseaza gatingDelayMinutes din planul abonamentului (4.10).
+// (citeste companyContext) si ataseaza abonamentul + functiile planului pe context.
 // E-admin-platform-58: abonamentul + planul vin din EntitlementsService (predicatul unic
 // activeSubscriptionWhere); planul trebuie sa includa si MARKETPLACE_ACCESS.
 @Injectable()
@@ -43,7 +43,6 @@ export class SubscriptionActiveGuard implements CanActivate {
     }
 
     ctx.subscriptionId = e.subscriptionId;
-    ctx.gatingDelayMinutes = e.gatingDelayMinutes ?? 0;
     ctx.entitlements = e;
     return true;
   }

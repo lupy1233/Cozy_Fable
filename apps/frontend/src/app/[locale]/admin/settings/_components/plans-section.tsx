@@ -34,7 +34,6 @@ export function PlanCard({ plan }: { plan: AdminPlan }) {
     nameEn: plan.nameEn ?? '',
     priceRon: String(plan.priceRon),
     includedCredits: String(plan.includedCredits),
-    gating: String(plan.marketplaceGatingDelayMin),
     aiLimit: String(plan.features.AI_SKETCH_READS.limit ?? 0),
     chat3dLimit: String(plan.features.AI_3D_CHAT.limit ?? 0),
   };
@@ -98,7 +97,6 @@ export function PlanCard({ plan }: { plan: AdminPlan }) {
         {box('nameEn', t('fields.nameEn'), { text: true })}
         {box('priceRon', t('fields.planPrice'), { unit: text.unit('ron'), hint: t('fields.planPriceHint') })}
         {box('includedCredits', t('fields.planCredits'), { unit: text.unit('credits') })}
-        {box('gating', t('fields.planGating'), { unit: text.unit('minutes'), hint: t('fields.planGatingHint') })}
       </div>
       <div className="flex flex-wrap gap-x-8 gap-y-3">
         {toggle('access', t('fields.marketplaceAccess'), access, plan.features.MARKETPLACE_ACCESS.enabled)}
@@ -140,7 +138,7 @@ export function NewPlanForm() {
   const t = useTranslations('Admin');
   const text = useSettingText();
   const create = useCreatePlan();
-  const empty = { code: '', nameRo: '', nameEn: '', price: 0, credits: 0, gating: 60, access: false, quoting: false, aiReads: false, aiLimit: 0, chat3d: false, chat3dLimit: 0, portfolio: false, brandedForm: false };
+  const empty = { code: '', nameRo: '', nameEn: '', price: 0, credits: 0, access: false, quoting: false, aiReads: false, aiLimit: 0, chat3d: false, chat3dLimit: 0, portfolio: false, brandedForm: false };
   const [v, setV] = useState(empty);
   const codeValid = PLAN_CODE_RE.test(v.code);
   const submit = () => {
@@ -152,7 +150,6 @@ export function NewPlanForm() {
         nameEn: v.nameEn.trim() || undefined,
         priceRon: v.price,
         includedCredits: v.credits,
-        marketplaceGatingDelayMin: v.gating,
         features: {
           MARKETPLACE_ACCESS: { enabled: v.access },
           QUOTING_TOOL: { enabled: v.quoting },
@@ -174,7 +171,7 @@ export function NewPlanForm() {
       },
     );
   };
-  const number = (key: 'price' | 'credits' | 'gating' | 'aiLimit' | 'chat3dLimit', label: string, unit: string) => (
+  const number = (key: 'price' | 'credits' | 'aiLimit' | 'chat3dLimit', label: string, unit: string) => (
     <Field label={`${label} (${unit})`}>
       <Input
         type="number"
@@ -208,7 +205,6 @@ export function NewPlanForm() {
         </Field>
         {number('price', t('settings.fields.planPrice'), text.unit('ron'))}
         {number('credits', t('settings.fields.planCredits'), text.unit('credits'))}
-        {number('gating', t('settings.fields.planGating'), text.unit('minutes'))}
         {number('aiLimit', t('settings.fields.aiSketchReadsLimit'), t('settings.fields.perMonth'))}
         {number('chat3dLimit', t('settings.fields.ai3dChatLimit'), t('settings.fields.perMonth'))}
       </div>

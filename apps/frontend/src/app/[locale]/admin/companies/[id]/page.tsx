@@ -22,11 +22,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonPage } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { CompanyStatusBadge, RiskFlagPills } from '../../_components/company-status';
 import { Pill, type PillTone } from '../../_components/core-list-parts';
+import { AdminPageHelp } from '../../_components/page-help';
 import { UNSUSPEND_REASON_MIN, useUnsuspendCompanyWithReason } from './use-unsuspend-company';
 import { AdminBrandedFormPanel } from '@/components/branded-form/admin-branded-form-panel';
 
@@ -124,22 +126,20 @@ export default function AdminCompanyDetailPage() {
 
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-6">
-      <header className="flex flex-col gap-2.5">
-        <Link
-          href="/admin/companies"
-          className="inline-flex min-h-11 items-center self-start text-sm text-walnut hover:underline"
-        >
-          ← {t('back')}
-        </Link>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <h1 className="page-title min-w-0 break-words">{c.name}</h1>
-          <CompanyStatusBadge status={c.status} />
-        </div>
-        <p className="text-sm text-muted-foreground">
-          {t('registeredWhen', { when: relative(c.createdAt) })}
-          {pending && ` ${t('decisionIntro')}`}
-        </p>
-      </header>
+      {/* acelasi antet ca pe liste: linkul inapoi + starea sus, numele firmei ca titlu */}
+      <PageHeader
+        back={{ href: '/admin/companies', label: t('back') }}
+        meta={<CompanyStatusBadge status={c.status} />}
+        title={c.name}
+        titleClassName="min-w-0 break-words"
+        subtitle={
+          <>
+            {t('registeredWhen', { when: relative(c.createdAt) })}
+            {pending && ` ${t('decisionIntro')}`}
+          </>
+        }
+      />
+      <AdminPageHelp area="companies" />
 
       <div className="flex flex-wrap items-start gap-6">
         {/* dovezile */}

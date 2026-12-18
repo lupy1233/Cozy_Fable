@@ -68,7 +68,8 @@ export function listedSettings(settings: SettingDto[] | undefined): { key: strin
     section: d.group,
   }));
   const other = (settings ?? [])
-    .filter((s) => !s.key.startsWith('seller_') && !settingDef(s.key))
+    // eur_ron_rate_date: data cursului BNR, scrisa doar de jobul zilnic (apare sub randul cursului)
+    .filter((s) => !s.key.startsWith('seller_') && s.key !== 'eur_ron_rate_date' && !settingDef(s.key))
     .map((s) => ({ key: s.key, value: s.value, section: 'other' as const }));
   return [...known, ...other];
 }
@@ -209,7 +210,6 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     const nameEn = textValue(drafts, f('nameEn'), p.nameEn ?? '');
     const price = textValue(drafts, f('priceRon'), String(p.priceRon)).trim();
     const credits = textValue(drafts, f('includedCredits'), String(p.includedCredits)).trim();
-    const gating = textValue(drafts, f('gating'), String(p.marketplaceGatingDelayMin)).trim();
     const access = boolValue(drafts, f('access'), p.features.MARKETPLACE_ACCESS.enabled);
     const active = boolValue(drafts, f('isActive'), p.isActive);
     // OR-3: Ofertare rapida + citirile AI (limita lunara obligatorie la cheia contorizata)
@@ -229,7 +229,6 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     if (nameEn !== (p.nameEn ?? '')) items.push({ label: tag(t('fields.nameEn')), from: text.shown(p.nameEn ?? ''), to: text.shown(nameEn) });
     const okPrice = numeric(items, f('priceRon'), tag(t('fields.planPrice')), price, String(p.priceRon), 0, PLAN_PRICE_MAX, 'ron');
     const okCredits = numeric(items, f('includedCredits'), tag(t('fields.planCredits')), credits, String(p.includedCredits), 0, INT4_MAX, 'credits');
-    const okGating = numeric(items, f('gating'), tag(t('fields.planGating')), gating, String(p.marketplaceGatingDelayMin), 0, INT4_MAX, 'minutes');
     if (access !== p.features.MARKETPLACE_ACCESS.enabled) {
       items.push({ label: tag(t('fields.marketplaceAccess')), from: text.onOff(p.features.MARKETPLACE_ACCESS.enabled), to: text.onOff(access) });
     }
@@ -258,8 +257,8 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       title: name,
       code: p.code,
       items,
-      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit', 'chat3d', 'chat3dLimit', 'portfolio', 'brandedForm'] as const).map(f),
-      invalid: !(okPrice && okCredits && okGating && okAiLimit && okChat3dLimit),
+      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit', 'chat3d', 'chat3dLimit', 'portfolio', 'brandedForm'] as const).map(f),
+      invalid: !(okPrice && okCredits && okAiLimit && okChat3dLimit),
       // acelasi corp ca inainte: planul intreg, numele gol = fara nume (se afiseaza codul)
       run: () =>
         updatePlan.mutateAsync({
@@ -268,7 +267,6 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
           nameEn: nameEn.trim() || null,
           priceRon: Number(price),
           includedCredits: Number(credits),
-          marketplaceGatingDelayMin: Number(gating),
           isActive: active,
           features: {
             MARKETPLACE_ACCESS: { enabled: access },

@@ -6,6 +6,7 @@ import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonPage } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
+import { AdminPageHelp } from '../_components/page-help';
 import { AccountingCards } from './_components/accounting-cards';
 import { GrantZone } from './_components/grant-zone';
 import { OrdersZone, type OrderStatusFilter } from './_components/orders-zone';
@@ -58,6 +59,7 @@ export default function AdminPaymentsPage() {
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-6">
       <PageHeader title={t('title')} subtitle={<span className="block max-w-3xl text-lead">{t('stripeNote')}</span>} />
+      <AdminPageHelp area="payments" />
 
       <Tabs
         panelId={PANEL_ID}
@@ -78,18 +80,16 @@ export default function AdminPaymentsPage() {
         className="flex scroll-mt-24 flex-col gap-6"
       >
         {zone === 'orders' && (
-          <>
-            <OrdersZone
-              status={status}
-              onStatusChange={setStatus}
-              eInvoiceOnly={eInvoiceOnly}
-              onEInvoiceOnlyChange={setEInvoiceOnly}
-            />
-            <AccountingCards onShowToReport={showToReport} />
-          </>
+          <OrdersZone
+            status={status}
+            onStatusChange={setStatus}
+            eInvoiceOnly={eInvoiceOnly}
+            onEInvoiceOnlyChange={setEInvoiceOnly}
+          />
         )}
         {zone === 'subscriptions' && <SubscriptionsZone />}
         {zone === 'grant' && <GrantZone />}
+        {/* cardurile pentru contabil stau doar aici (inainte apareau si sub „Comenzi”) */}
         {zone === 'export' && <AccountingCards onShowToReport={showToReport} />}
       </div>
     </div>

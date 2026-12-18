@@ -10,7 +10,6 @@ export interface CompanyContext {
   status: CompanyStatus;
   // setat de SubscriptionActiveGuard
   subscriptionId?: string;
-  gatingDelayMinutes?: number;
   // E-admin-platform-58: planul activ + functiile lui (SubscriptionActiveGuard / PlanFeatureGuard)
   entitlements?: CompanyEntitlements;
   // OR-3 (D-OR-12): FULL / READ_ONLY / NONE, setat de QuotingAccessGuard pe rutele /quoting

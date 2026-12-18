@@ -24,6 +24,8 @@ export const QUEUE_DRAFT_CLEANUP = 'draft-cleanup';
 export const QUEUE_NEW_REQUESTS = 'new-requests';
 // OR-8b (docs/20 §OR-8, livrabilul 3): volumul estimat al cererii, calculat dupa publicare si dupa editari, prin piscina
 export const QUEUE_REQUEST_SIZE_ESTIMATE = 'request-size-estimate';
+// 2026-12-10 (PO): cursul euro–leu citit zilnic de la BNR
+export const QUEUE_EXCHANGE_RATE = 'exchange-rate';
 
 @Global()
 @Module({
@@ -57,6 +59,7 @@ export const QUEUE_REQUEST_SIZE_ESTIMATE = 'request-size-estimate';
     BullModule.registerQueue({ name: QUEUE_DRAFT_CLEANUP }),
     BullModule.registerQueue({ name: QUEUE_NEW_REQUESTS }),
     BullModule.registerQueue({ name: QUEUE_REQUEST_SIZE_ESTIMATE }),
+    BullModule.registerQueue({ name: QUEUE_EXCHANGE_RATE }),
   ],
   exports: [BullModule],
 })

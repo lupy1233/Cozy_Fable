@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Select } from '@/components/ui/select';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { useAdminCalendar } from '@/hooks/use-admin';
+import { AdminPageHelp } from '../_components/page-help';
 import { todayInBucharest, useCalendarFormat } from './_components/calendar-utils';
 import { DeadlineCheck } from './_components/deadline-check';
 import { HolidaysSection } from './_components/holidays-section';
@@ -68,6 +69,7 @@ export default function AdminCalendarPage() {
           </Field>
         }
       />
+      <AdminPageHelp area="calendar" />
 
       {calendar.data?.coverage
         .filter((c) => c.missing.length > 0)

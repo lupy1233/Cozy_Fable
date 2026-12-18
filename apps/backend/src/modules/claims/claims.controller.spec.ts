@@ -55,7 +55,6 @@ const ACTIVE_SUB = {
     nameRo: null,
     nameEn: null,
     priceRon: 399,
-    marketplaceGatingDelayMin: 30,
     features: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }],
   },
 };
@@ -94,8 +93,9 @@ describe('ClaimsController — bariera de abonament doar pe preluarea noua (h2)'
     });
   });
 
-  it('cu abonament activ: preluarea noua trece si primeste gating-ul planului pe context', async () => {
+  it('cu abonament activ: preluarea noua trece si primeste abonamentul pe context', async () => {
     const req = await runGuards('create', ACTIVE_SUB);
-    expect(req.companyContext).toMatchObject({ subscriptionId: 'sub1', gatingDelayMinutes: 30 });
+    expect(req.companyContext).toMatchObject({ subscriptionId: 'sub1' });
+    expect(req.companyContext).not.toHaveProperty('gatingDelayMinutes');
   });
 });

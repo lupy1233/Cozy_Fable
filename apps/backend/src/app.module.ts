@@ -28,6 +28,7 @@ import { CompaniesModule } from './modules/companies/companies.module';
 import { HealthModule } from './modules/health/health.module';
 import { InspirationModule } from './modules/inspiration/inspiration.module';
 import { BrandedFormsModule } from './modules/branded-forms/branded-forms.module';
+import { ExchangeRateModule } from './modules/exchange-rate/exchange-rate.module';
 import { StudioModule } from './modules/studio/studio.module';
 import { MarketplaceModule } from './modules/marketplace/marketplace.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -105,6 +106,7 @@ import { UploadsModule } from './modules/uploads/uploads.module';
     LegalModule,
     InspirationModule,
     BrandedFormsModule,
+    ExchangeRateModule,
     StudioModule,
     HealthModule,
   ],

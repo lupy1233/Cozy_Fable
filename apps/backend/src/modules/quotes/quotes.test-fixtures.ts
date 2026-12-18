@@ -271,6 +271,8 @@ export function makeService(opts: ServiceOpts = {}) {
   const settings: Any = {
     getInt: jest.fn().mockResolvedValue(14),
     getNumber: jest.fn((key: string) => Promise.resolve(key === 'vat_rate' ? 21 : 5.2)),
+    // PO 2026-12-10: data cursului BNR (goala = curs scris de mana)
+    getString: jest.fn().mockResolvedValue(''),
   };
   const outbox: Any = { record: jest.fn().mockResolvedValue(undefined) };
   const calendar: Any = {

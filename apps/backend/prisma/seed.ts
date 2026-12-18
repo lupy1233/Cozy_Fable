@@ -207,6 +207,8 @@ const SYSTEM_SETTINGS: Record<string, string> = {
   company_penalty_threshold: '12',
   company_suspension_months: '6',
   eur_ron_rate: '5.2',
+  // PO 2026-12-10: data cursului BNR; goala pana la prima citire (o scrie jobul zilnic)
+  eur_ron_rate_date: '',
   vat_rate: '21',
   trial_enabled: 'true',
   trial_plan: 'GOLD',

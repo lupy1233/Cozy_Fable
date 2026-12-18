@@ -195,7 +195,7 @@ const READY: Record<string, string> = {
     await processor.computeFor(frozenReq);
 
     backfill.addBulk.mockClear();
-    const list = await marketplace.list(f.companyId, 0);
+    const list = await marketplace.list(f.companyId);
     const item = list.find((r) => r.id === frozenReq) as MarketplaceItemDto;
     const row = await prisma.requestSizeEstimate.findFirstOrThrow({ where: { requestId: frozenReq } });
     expect(item.volume).toEqual({
@@ -213,11 +213,11 @@ const READY: Record<string, string> = {
     expect(JSON.stringify(item)).not.toMatch(/"(sale|range|referenceHours|low|high|net|final)"/);
 
     const t0 = Date.now();
-    const detail = await marketplace.detail(f.companyId, 0, frozenReq);
+    const detail = await marketplace.detail(f.companyId, frozenReq);
     const expected = services.calendar.addWorkingDays(new Date(t0), 9).getTime();
     expect(Math.abs(new Date(detail.estimatedSlaDeadlineAt!).getTime() - expected)).toBeLessThan(60_000);
 
-    const a = await services.claims.create(ownerCtx(f.companyId, 0), f.ownerId, { requestId: frozenReq });
+    const a = await services.claims.create(ownerCtx(f.companyId), f.ownerId, { requestId: frozenReq });
     const slotA = await prisma.claimSlot.findUniqueOrThrow({ where: { id: a.id } });
     expect(Math.abs(slotA.slaDeadlineAt!.getTime() - services.calendar.addWorkingDays(slotA.createdAt, 9).getTime())).toBeLessThan(60_000);
     expect(slotA.claimCostCreditsSnapshot).toBe(7);
@@ -225,7 +225,7 @@ const READY: Record<string, string> = {
     const f2 = await makeFirm(prisma, services.credits, { label: 'or8b-2', lat: LAT, lng: LNG });
     ids.companyIds.push(f2.companyId);
     ids.userIds.push(f2.ownerId);
-    const b = await services.claims.create(ownerCtx(f2.companyId, 0), f2.ownerId, { requestId: plainReq });
+    const b = await services.claims.create(ownerCtx(f2.companyId), f2.ownerId, { requestId: plainReq });
     const slotB = await prisma.claimSlot.findUniqueOrThrow({ where: { id: b.id } });
     expect(Math.abs(slotB.slaDeadlineAt!.getTime() - services.calendar.addWorkingDays(slotB.createdAt, SLA_DAYS.MEDIUM).getTime())).toBeLessThan(60_000);
   });
