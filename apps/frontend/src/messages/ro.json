@@ -1132,7 +1132,7 @@
       "companyPlaceholder": "Alege firma…"
     },
     "addButton": "Adaugă în galerie",
-    "empty": "Nicio lucrare încă. Adaugă prima din formular.",
+    "empty": "Nicio lucrare încă.",
     "published": "Publicată",
     "featured": "Pe prima pagină",
     "uploadImage": "Încarcă imagine",
@@ -4194,6 +4194,7 @@
       "testModeBody": "Plățile cu card nu sunt reale și nu primesc număr de factură."
     },
     "calendar": {
+      "addTitle": "Adaugă o zi",
       "title": "Calendar de lucru",
       "hint": "Zilele libere și punțile folosite la termenele firmelor (SLA, expirarea cererilor, retragerea ofertei). Modificările se aplică doar termenelor calculate de acum înainte.",
       "year": "Anul",
@@ -4541,12 +4542,6 @@
       "title": "Ghidul consolei",
       "intro": "Tot ce poți face ca administrator, pe zone. Apasă pe o zonă ca să o deschizi.",
       "open": "Deschide",
-      "help": {
-        "title": "Ce poți face aici",
-        "show": "Arată",
-        "hide": "Ascunde",
-        "note": "De știut"
-      },
       "areas": {
         "dashboard": {
           "hint": "Ce așteaptă o decizie de la tine și cifrele platformei."

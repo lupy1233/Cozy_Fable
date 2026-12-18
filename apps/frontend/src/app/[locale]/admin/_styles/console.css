@@ -1310,7 +1310,8 @@ body:has(.adm-dialog) {
 .adm-picker {
   display: none;
 }
-.adm-field:has(input:invalid) {
+/* :user-invalid, nu :invalid: un camp obligatoriu gol nu e rosu inainte sa fie atins */
+.adm-field:has(input:user-invalid) {
   border-color: var(--adm-bad);
 }
 @media (max-width: 850px) {

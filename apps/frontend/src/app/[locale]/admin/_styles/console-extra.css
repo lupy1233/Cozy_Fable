@@ -8,8 +8,14 @@
 /* resetul site-ului schimba textul-indiciu; prototipul il lasa pe cel al browserului */
 :where(.adm) input::placeholder,
 :where(.adm) textarea::placeholder {
-  color: hsl(var(--muted-foreground));
+  color: rgb(117 117 117);
   opacity: 1;
+}
+
+/* site-ul subtiaza literele pe macOS; prototipul le lasa asa cum le deseneaza sistemul */
+.adm {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
 }
 
 /* spatierea implicita a campurilor, pe care resetul site-ului o scoate */
@@ -250,7 +256,34 @@ small.adm-error {
   color: hsl(var(--sage));
 }
 
+/* antetul ramane pe un rand: doar titlul paginii de detaliu se scurteaza */
+.adm-crumb {
+  min-width: 0;
+}
+.adm-crumb > :not(.adm-trail),
+.adm-tools {
+  flex: none;
+  white-space: nowrap;
+}
+.adm-trail {
+  min-width: 0;
+}
+.adm-trail > svg {
+  flex: none;
+}
+
 /* ---- tabele ---- */
+.adm-table thead th {
+  white-space: nowrap;
+}
+.adm-table small.adm-error {
+  white-space: nowrap;
+}
+/* legatura urmata de un al doilea rand: fara inaltimea de buton, altfel randurile se departeaza inegal */
+:is(.adm-table, .adm-pair) .adm-link:has(+ small) {
+  min-height: 24px;
+  text-align: inherit;
+}
 .adm-table.adm-compact {
   min-width: 0;
 }
@@ -261,6 +294,24 @@ small.adm-error {
 @media (max-width: 650px) {
   .adm-notice {
     flex-wrap: wrap;
+  }
+  /* fisele de telefon: randurile fara buton au aceeasi inaltime si la capat */
+  .adm-table:not(.adm-plans) td:last-child {
+    min-height: 40px;
+  }
+  .adm-table:not(.adm-plans) td::before {
+    flex: none;
+    max-width: 42%;
+    text-align: left;
+  }
+  .adm-table td .adm-flex,
+  .adm-table td .adm-actions {
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 651px) {
+  .adm-notice:has(> .adm-btn) {
+    align-items: center;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -324,7 +375,6 @@ body:has(.adm-root) [data-sonner-toast] {
 .adm-twofields .adm-field {
   margin-top: 6px;
 }
-.adm-control > .adm-note:empty,
 .adm-dialogbody .adm-note:empty,
 .adm-twofields .adm-note:empty {
   display: none;
@@ -478,15 +528,313 @@ body:has(.adm-root) [data-sonner-toast] {
   margin-left: 8px;
 }
 
-/* perechile dintr-un card: fara linie deasupra primeia */
-.adm-pairs > .adm-pair:first-child {
-  border-top: 0;
-}
+/* perechile dintr-un card: fara linie deasupra primeia, fara spatiu dublu la margini */
 .adm-pairs .adm-pair {
   padding-block: 11px;
   font-size: 14px;
 }
+.adm-pairs > .adm-pair:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.adm-pairs > .adm-pair:last-child {
+  padding-bottom: 0;
+}
 .adm-btn[aria-disabled='true'] {
   pointer-events: none;
   opacity: 0.5;
+}
+
+/* ---- alegere unica (radio) si filtre cu eticheta ---- */
+.adm-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.adm-choice:has(:checked) {
+  border-color: var(--adm-action);
+  background: hsl(var(--surface-2));
+}
+.adm-choice input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--adm-action);
+}
+.adm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+}
+.adm-filters > .adm-formfield {
+  flex: 0 1 260px;
+}
+.adm-filters > small {
+  margin-left: auto;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---- cronologie ---- */
+.adm-timeline {
+  margin: 0;
+  list-style: none;
+}
+.adm-timeline > li {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding-bottom: 18px;
+}
+.adm-timeline > li:last-child {
+  padding-bottom: 0;
+}
+.adm-timeline > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: -5px;
+  left: 4.5px;
+  width: 1px;
+  background: var(--adm-line);
+}
+.adm-timeline > li > span {
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: hsl(var(--border-2));
+}
+.adm-timeline > li > span[class] {
+  background: currentColor;
+}
+.adm-timeline > li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-timeline > .adm-marked > div > span {
+  font-weight: 620;
+}
+.adm-timeline time {
+  display: block;
+  font-size: 13px;
+  color: var(--adm-sub);
+}
+
+@media (max-width: 650px) {
+  .adm-filters > .adm-formfield {
+    flex-basis: 100%;
+  }
+  .adm-filters > small {
+    margin-left: 0;
+    min-height: 0;
+  }
+}
+
+/* ---- Caietul de idei ---- */
+.adm-photos {
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+}
+.adm-onphoto {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.adm-photos > .adm-shot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.adm-shot > .adm-shotbody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+.adm-shotbody b {
+  overflow-wrap: anywhere;
+}
+.adm-shotend {
+  display: grid;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-upload {
+  position: relative;
+  cursor: pointer;
+}
+.adm-upload:focus-within {
+  outline: 2px solid var(--adm-action);
+  outline-offset: 2px;
+}
+.adm-noimage.adm-upload {
+  padding: 16px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--adm-action);
+}
+.adm-filename {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-dialogbody .adm-drop {
+  min-height: 120px;
+  padding: 16px;
+  border-width: 1px;
+  border-radius: 12px;
+}
+
+/* ---- calendar ---- */
+.adm-yearfield {
+  flex: none;
+  width: 140px;
+}
+.adm-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.adm-days > small {
+  padding: 4px 0;
+  text-align: center;
+  font-weight: 640;
+}
+.adm-day {
+  min-height: 64px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-weight: 560;
+}
+.adm-day > small {
+  font-size: 11px;
+  line-height: 1.25;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.adm-day-holiday {
+  background: hsl(var(--walnut-soft));
+  color: hsl(var(--walnut-deep));
+}
+.adm-day-weekend {
+  background: hsl(var(--surface-3));
+  color: var(--adm-sub);
+}
+.adm-day-working {
+  border-color: var(--adm-rule);
+}
+.adm-day-forced {
+  border: 1px dashed hsl(var(--muted-2));
+}
+.adm-today {
+  border: 1px solid var(--adm-ink);
+}
+.adm-legend {
+  gap: 8px 18px;
+}
+.adm-legend > small {
+  gap: 7px;
+}
+.adm-swatch {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 4px;
+  border: 1px solid var(--adm-line);
+}
+.adm-swatch.adm-day-forced {
+  border: 1px dashed hsl(var(--muted-2));
+}
+.adm-table .adm-field {
+  margin-top: 0;
+  min-width: 190px;
+}
+
+/* ---- joburi ---- */
+.adm-jobreason {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--adm-pink);
+  color: var(--adm-bad);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 650px) {
+  .adm-days {
+    gap: 3px;
+  }
+  .adm-day {
+    min-height: 42px;
+    padding: 6px 2px;
+    text-align: center;
+  }
+  /* numele zilelor libere se citesc in listele de sub luna */
+  .adm-day > small {
+    display: none;
+  }
+  .adm-yearfield {
+    width: 100%;
+  }
+  .adm-table .adm-field {
+    min-width: 0;
+  }
+}
+
+/* ---- editorul formularului cu brand: acelasi ca in contul firmei, cu masurile consolei ---- */
+.adm-embedded label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.adm-embedded :is(input:not([type='color'], [type='file']), textarea) {
+  border-color: var(--adm-line);
+  border-radius: 10px;
+  padding-inline: 12px;
+  font-size: 15px;
+}
+.adm-embedded input:not([type='color'], [type='file']) {
+  height: 44px;
+}
+.adm-embedded input[type='color'] {
+  width: 52px;
+  height: 44px;
+  border-radius: 10px;
+  padding: 4px;
+}
+.adm-embedded :is(input, textarea):focus-visible {
+  border-color: var(--adm-action);
+}
+.adm-embedded button:not([role='switch']) {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 640;
+}
+.adm-embedded button:not([role='switch'], [type='submit']) {
+  border: 1px solid var(--adm-line);
+  background: white;
+}
+.adm-embedded button[role='switch'][aria-checked='true'] {
+  background: var(--adm-action);
+}
+.adm-embedded .rounded-md {
+  border-radius: 12px;
 }

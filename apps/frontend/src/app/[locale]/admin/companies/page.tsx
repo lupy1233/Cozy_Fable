@@ -8,7 +8,7 @@ import { Suspense, useMemo, useState } from 'react';
 import { useAdminCompanies } from '@/hooks/use-company';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { CompanyStatusBadge, RiskFlags } from '../_components/company-status';
-import { pageSlice } from '../_components/core-list-parts';
+import { pageSlice } from '../_components/list-utils';
 import { Btn, BtnLink, DataTable, LoadFailed, Loading, PageHead, Pager, SearchInput, Tags } from '../_ui';
 
 const STATUSES = ['PENDING_VERIFICATION', 'APPROVED', 'REJECTED', 'SUSPENDED'] as const;

@@ -1,11 +1,10 @@
 'use client';
 
+import type { CalendarHolidayDto } from '@marketplace/shared';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { CalendarHolidayDto } from '@marketplace/shared';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { Card, Head, IconBtn } from '../../_ui';
 import { pad2, useCalendarFormat } from './calendar-utils';
 
 type DayKind = 'holiday' | 'forced' | 'weekend' | 'working';
@@ -51,13 +50,6 @@ function buildMonth(
   return { offset, cells };
 }
 
-const CELL: Record<DayKind, string> = {
-  holiday: 'bg-walnut-soft font-semibold text-walnut-deep',
-  forced: 'border border-dashed border-muted-2 bg-surface text-foreground',
-  weekend: 'bg-surface-3 text-muted-foreground',
-  working: 'bg-surface text-foreground',
-};
-
 // Luna la vedere: zilele libere, weekendurile si zilele lucratoare fortate, din datele anului ales.
 export function MonthView({
   year,
@@ -89,72 +81,51 @@ export function MonthView({
     working: t('legend.working'),
   };
 
+  const legend: DayKind[] = ['holiday', 'weekend', 'working', ...(hasForced ? (['forced'] as const) : [])];
+
   return (
-    <Card as="section" padding="none" aria-labelledby="calendar-month-title" className="flex flex-col gap-3.5 px-6 pb-6 pt-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="calendar-month-title" className="heading-section" aria-live="polite">
-          {fmt.monthYear(year, month)}
-        </h2>
-        <div className="flex gap-1.5">
-          <Button type="button" variant="outline" size="icon" className="h-11 w-11" disabled={!onPrev} onClick={onPrev} aria-label={t('prevMonth')}>
-            <ChevronLeft aria-hidden />
-          </Button>
-          <Button type="button" variant="outline" size="icon" className="h-11 w-11" disabled={!onNext} onClick={onNext} aria-label={t('nextMonth')}>
-            <ChevronRight aria-hidden />
-          </Button>
+    <Card aria-labelledby="calendar-month-title">
+      <Head id="calendar-month-title" title={<span aria-live="polite">{fmt.monthYear(year, month)}</span>}>
+        <div className="adm-flex">
+          <IconBtn label={t('prevMonth')} disabled={!onPrev} onClick={onPrev}>
+            <ChevronLeft size={19} />
+          </IconBtn>
+          <IconBtn label={t('nextMonth')} disabled={!onNext} onClick={onNext}>
+            <ChevronRight size={19} />
+          </IconBtn>
         </div>
-      </div>
-
-      <div className="grid grid-cols-7 gap-1">
-        {fmt.weekdays().map((w) => (
-          <div key={w.long} className="label py-1 text-center">
-            <span aria-hidden>{w.short}</span>
-            <span className="sr-only">{w.long}</span>
-          </div>
-        ))}
-        {Array.from({ length: offset }, (_, i) => (
-          <div key={`empty-${i}`} aria-hidden />
-        ))}
-        {cells.map((c) => (
-          <div
-            key={c.date}
-            title={c.note ?? undefined}
-            className={cn(
-              'min-h-[52px] min-w-0 rounded-md px-2 py-1.5 font-mono text-ui',
-              CELL[c.kind],
-              c.date === today && 'ring-1 ring-inset ring-foreground',
-            )}
-          >
-            {c.day}
-            <span className="sr-only">
-              {' '}
-              {kindLabel[c.kind]}
-              {c.date === today ? `, ${t('today')}` : ''}
-            </span>
-            {c.note && <div className="break-words font-sans text-micro font-medium leading-tight">{c.note}</div>}
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap gap-x-[18px] gap-y-1.5 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-3 rounded-sm border border-walnut bg-walnut-soft" />
-          {kindLabel.holiday}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-3 rounded-sm bg-surface-3" />
-          {kindLabel.weekend}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="size-3 rounded-sm border border-border bg-surface" />
-          {kindLabel.working}
-        </span>
-        {hasForced && (
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden className="size-3 rounded-sm border border-dashed border-muted-2 bg-surface" />
-            {kindLabel.forced}
-          </span>
-        )}
+      </Head>
+      <div className="adm-padded adm-stack">
+        <div className="adm-days">
+          {fmt.weekdays().map((w) => (
+            <small key={w.long}>
+              <span aria-hidden>{w.short}</span>
+              <span className="sr-only">{w.long}</span>
+            </small>
+          ))}
+          {Array.from({ length: offset }, (_, i) => (
+            <span key={`empty-${i}`} aria-hidden />
+          ))}
+          {cells.map((c) => (
+            <div key={c.date} title={c.note ?? undefined} className={cn('adm-day', `adm-day-${c.kind}`, c.date === today && 'adm-today')}>
+              {c.day}
+              <span className="sr-only">
+                {' '}
+                {kindLabel[c.kind]}
+                {c.date === today ? `, ${t('today')}` : ''}
+              </span>
+              {c.note && <small>{c.note}</small>}
+            </div>
+          ))}
+        </div>
+        <div className="adm-actions adm-legend">
+          {legend.map((k) => (
+            <small key={k} className="adm-flex">
+              <span aria-hidden className={cn('adm-swatch', `adm-day-${k}`)} />
+              {kindLabel[k]}
+            </small>
+          ))}
+        </div>
       </div>
     </Card>
   );

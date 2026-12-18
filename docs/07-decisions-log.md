@@ -4241,6 +4241,18 @@ _Actualizare 2026-12-18: o parte e deja hotarata si pe productie prin PL-3 (D-OR
 
 **Impact: **Doar interfata; fara schimbari de API, baza sau reguli. Tema sta in # pe aceeasi ruta (`/admin/settings#money`), ca valorile nesalvate sa ramana la trecerea intre teme; linkurile vechi (`#plans`, `#fiscal`, `#thresholds`) deschid tema lor, iar `#s-<cheie>` duce la randul setarii. Alegeri de coordonator, de confirmat: (1) din design au ramas pe dinafara cautarea peste firme si cereri, „cine a schimbat ultima data” pe fiecare valoare, chip-urile „Afecteaza” si jurnalul „Ce s-a schimbat recent” — serverul nu le da azi; (2) numele temelor si gruparea sectiunilor; (3) notificarea „cursul e vechi” duce acum la randul cursului, nu la tema Oferte. Designul: https://claude.ai/artifact/UYMUHF5XwCQyLfCDxwkYoZ.
 
+### D-E15-6. Consola de admin in designul „Ivoriu”, pe toate paginile (2026-12-18, PO)
+
+**Decizie: **prototipul „Ivoriu” e designul final; se aplica pe TOATE paginile de admin, nu doar pe tabloul de bord si Setari. Inlocuieste aspectul din D-E15-5 (temele, linkurile si salvarea din D-E15-5 raman).
+
+**Impact: **Doar interfata; fara schimbari de API, baza sau reguli.
+
+- **Separare de site**: consola are stilurile, fonturile si componentele ei (`admin/_styles`, `admin/_ui`, `admin/_shell`), toate prefixate `adm-`. Stilurile globale ale site-ului public nu s-au schimbat.
+- **Ce difera voit de prototip** (datele reale au prioritate fata de textele lui de proba): fara „Date fictive” / „Exemplu”; cifrele vin din server; unde lipseste o cifra se arata „—”; avertismentele reale (facturare incompleta, curs vechi) raman pe tabloul de bord.
+- **Numerotarea facturilor**: textul din prototip spunea ca numerotarea continua de la ultima factura. In cod maximul se ia PE SERIE (`payments.service.ts`), deci o serie noua porneste de la 1; textul din Setari spune asta.
+- **Caietul de idei**: formularul „Adauga o lucrare” s-a mutat din coloana laterala intr-o fereastra deschisa din butonul principal.
+- **Plati**: confirmarea si anularea unei comenzi in asteptare se fac din fereastra „Verifica plata”, cu toate datele comenzii la vedere.
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.

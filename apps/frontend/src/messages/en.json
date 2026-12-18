@@ -1132,7 +1132,7 @@
       "companyPlaceholder": "Choose the firm…"
     },
     "addButton": "Add to gallery",
-    "empty": "No work yet. Add the first one from the form.",
+    "empty": "No works yet.",
     "published": "Published",
     "featured": "On the home page",
     "uploadImage": "Upload image",
@@ -4194,6 +4194,7 @@
       "testModeBody": "Card payments are not real and get no invoice number."
     },
     "calendar": {
+      "addTitle": "Add a day",
       "title": "Business calendar",
       "hint": "Days off and bridge days used for firm deadlines (SLA, request expiry, offer withdrawal). Changes apply only to deadlines calculated from now on.",
       "year": "Year",
@@ -4541,12 +4542,6 @@
       "title": "Console guide",
       "intro": "Everything you can do as an administrator, by area. Click an area to open it.",
       "open": "Open",
-      "help": {
-        "title": "What you can do here",
-        "show": "Show",
-        "hide": "Hide",
-        "note": "Good to know"
-      },
       "areas": {
         "dashboard": {
           "hint": "What is waiting for your decision, and the platform figures."

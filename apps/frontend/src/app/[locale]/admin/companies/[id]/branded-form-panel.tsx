@@ -21,14 +21,16 @@ export function BrandedFormPanel({ companyId }: { companyId: string }) {
         ) : form.isError ? (
           <LoadFailed onRetry={() => void form.refetch()}>{t('loadError')}</LoadFailed>
         ) : (
-          <BrandedFormEditor
-            key={form.data?.updatedAt ?? 'new'}
-            scope={{ kind: 'admin', companyId }}
-            form={form.data ?? null}
-            onSave={(input) => save.mutate(input)}
-            saving={save.isPending}
-            saveError={save.error}
-          />
+          <div className="adm-embedded">
+            <BrandedFormEditor
+              key={form.data?.updatedAt ?? 'new'}
+              scope={{ kind: 'admin', companyId }}
+              form={form.data ?? null}
+              onSave={(input) => save.mutate(input)}
+              saving={save.isPending}
+              saveError={save.error}
+            />
+          </div>
         )}
       </div>
     </Card>

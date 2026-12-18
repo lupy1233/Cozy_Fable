@@ -1,25 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { ROOM_TYPES, type RoomType } from '@marketplace/shared';
 import { Image as ImageIcon, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { ROOM_TYPES, type RoomType } from '@marketplace/shared';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { useState } from 'react';
 import { Dropzone } from '@/components/ui/dropzone';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
 import { toast } from '@/components/ui/toaster';
 import { useCreateInspiration, useUploadInspirationImage } from '@/hooks/use-admin-inspiration';
 import { useAdminCompanies } from '@/hooks/use-company';
+import { AdminDialog, Btn, DialogActions, FormField, IconBtn, SelectInput, TextInput } from '../../_ui';
 import { TITLE_MAX, TITLE_MIN } from './edit-tags-dialog';
 import { IMAGE_ACCEPT } from './photo-card';
 import { EMPTY_TAGS, TagFields, type TagValues } from './tag-fields';
 
 // Adaugarea unei lucrari: datele + etichetele pleaca prin create; imaginea aleasa aici se
 // incarca imediat dupa, prin acelasi flux presign folosit pe carduri (invarianta 3.4).
-export function AddPhotoForm() {
+// Starea sta in afara dialogului: daca se inchide din greseala, ce ai scris ramane.
+export function AddPhotoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useTranslations('AdminInspiration');
   const tc = useTranslations('Configurator');
   const companies = useAdminCompanies();
@@ -74,6 +71,7 @@ export function AddPhotoForm() {
     const picked = file;
     setFile(null);
     if (!picked) {
+      onClose();
       toast.success(t('created'));
       return;
     }
@@ -83,77 +81,62 @@ export function AddPhotoForm() {
     } catch {
       toast.error(t('createdUploadFailed'));
     }
+    onClose();
   };
 
   return (
-    <Card
-      as="section"
-      padding="none"
-      aria-labelledby="inspiration-add-title"
-      className="flex min-w-0 flex-col gap-4 p-6 lg:w-[360px] lg:shrink-0"
-    >
-      <h2 id="inspiration-add-title" className="heading-section">
-        {t('addTitle')}
-      </h2>
-
+    <AdminDialog open={open} wide onClose={onClose} title={t('addTitle')} description={t('addNote')} busy={busy}>
       {file ? (
-        <div className="flex items-center gap-3 rounded-lg border border-border-2 bg-surface-2 px-3.5 py-3 text-sm">
-          <ImageIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate" title={file.name}>
+        <div className="adm-field">
+          <ImageIcon size={17} />
+          <span className="adm-grow adm-filename" title={file.name}>
             {file.name}
           </span>
-          <Button type="button" variant="ghost" size="icon-sm" onClick={() => setFile(null)} aria-label={t('removeFile')} disabled={busy}>
-            <X aria-hidden />
-          </Button>
+          <IconBtn label={t('removeFile')} onClick={() => setFile(null)} disabled={busy}>
+            <X size={17} />
+          </IconBtn>
         </div>
       ) : (
-        <Dropzone
-          onFiles={pickFile}
-          accept={IMAGE_ACCEPT}
-          multiple={false}
-          label={t('dropLabel')}
-          hint={t('dropHint')}
-          className="min-h-[120px] border px-3.5 py-3.5"
-        />
+        <Dropzone onFiles={pickFile} accept={IMAGE_ACCEPT} multiple={false} label={t('dropLabel')} hint={t('dropHint')} className="adm-drop" />
       )}
-
-      <Field label={t('fields.title')} error={title.trim() !== '' && !titleOk ? t('titleTooShort') : undefined}>
-        <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={TITLE_MAX} className="h-11" />
-      </Field>
-      <Field label={t('fields.company')}>
-        <Select value={companyId} onChange={(e) => setCompanyId(e.target.value)} className="h-11">
-          <option value="">{t('fields.companyPlaceholder')}</option>
-          {companies.data?.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t('fields.roomType')}>
-        <Select value={roomType} onChange={(e) => setRoomType(e.target.value as RoomType)} className="h-11">
-          {ROOM_TYPES.map((rt) => (
-            <option key={rt} value={rt}>
-              {tc(`rooms.type.${rt}`)}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field label={t('fields.sourceUrl')} hint={t('fields.sourceUrlHint')}>
-        <Input type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://…" className="h-11" />
-      </Field>
+      <FormField label={t('fields.title')} error={title.trim() !== '' && !titleOk ? t('titleTooShort') : undefined}>
+        <TextInput value={title} onChange={(e) => setTitle(e.target.value)} maxLength={TITLE_MAX} />
+      </FormField>
+      <div className="adm-formgrid">
+        <FormField label={t('fields.company')}>
+          <SelectInput value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+            <option value="">{t('fields.companyPlaceholder')}</option>
+            {companies.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </SelectInput>
+        </FormField>
+        <FormField label={t('fields.roomType')}>
+          <SelectInput value={roomType} onChange={(e) => setRoomType(e.target.value as RoomType)}>
+            {ROOM_TYPES.map((rt) => (
+              <option key={rt} value={rt}>
+                {tc(`rooms.type.${rt}`)}
+              </option>
+            ))}
+          </SelectInput>
+        </FormField>
+      </div>
+      <FormField label={t('fields.sourceUrl')} hint={t('fields.sourceUrlHint')}>
+        <TextInput type="url" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} placeholder="https://…" />
+      </FormField>
       {!file && (
-        <Field label={t('fields.imageUrl')} hint={t('fields.imageUrlHint')}>
-          <Input type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" className="h-11" />
-        </Field>
+        <FormField label={t('fields.imageUrl')} hint={t('fields.imageUrlHint')}>
+          <TextInput type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" />
+        </FormField>
       )}
-
       <TagFields value={tags} onChange={setTags} />
-
-      <Button type="button" variant="walnut" size="xl" className="w-full px-4 text-sm" disabled={!canSubmit} onClick={() => void submit()}>
-        {busy ? t('adding') : t('addButton')}
-      </Button>
-      <p className="text-xs text-muted-foreground">{t('addNote')}</p>
-    </Card>
+      <DialogActions onCancel={onClose} cancelLabel={t('cancel')} busy={busy}>
+        <Btn variant="primary" disabled={!canSubmit} onClick={() => void submit()}>
+          {busy ? t('adding') : t('addButton')}
+        </Btn>
+      </DialogActions>
+    </AdminDialog>
   );
 }
