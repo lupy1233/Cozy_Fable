@@ -5,15 +5,18 @@
 - **Setari**: prima pagina cu cautare, scurtaturi si 8 teme cu valorile de acum; o tema deschisa arata doar sectiunile ei, cu temele in stanga si modificarile nesalvate pe fiecare. Cursul euro are sectiunea „Curs euro – leu” la „Bani si facturare”. Planurile intr-un tabel comparativ (aceleasi campuri si aceeasi salvare); `PlanCard` sters.
 - **Tabloul de bord**: titlul spune cate lucruri asteapta o hotarare; cardul „Reguli in vigoare” arata cursul (cu data BNR), TVA-ul, valoarea creditului, firmele pe cerere si perioada de proba, fiecare cu link la randul lui din Setari.
 - **Fisiere**: `admin/settings/page.tsx`, `_components/settings-themes.ts`, `settings-home.tsx`, `plans-table.tsx`, `plans-section.tsx`, `setting-catalog.ts` (grupa `currency`), `settings-drafts.tsx`, `use-pending-ops.ts`, `setting-controls.tsx` (ancora pe rand), `admin/page.tsx`, `_components/rules-in-force.tsx`, `notification-bell.tsx`, `messages/ro.json` + `en.json`.
-- **Teste**: `settings-redesign.test.tsx` (teme, #, cautare, tabel de planuri), `admin/page.test.tsx` (titlul si regulile in vigoare).
+- **Reparate la verificarea cu cont**: tabelul de planuri incape cu trei planuri la 1280 px; linkul catre un rand tine randul in fata cat se incarca formularul de deasupra (`_components/hold-in-view.ts`); sub 1024 px meniul consolei devine buton (`admin/layout.tsx`, cu `MobileNav` existent) — inainte lua 264 px din ecranul telefonului.
+- **Teste**: `hold-in-view.test.ts`, `settings-redesign.test.tsx` (teme, #, cautare, tabel de planuri), `admin/page.test.tsx` (titlul si regulile in vigoare).
 - **Fara**: schimbari de API, baza sau reguli. Nu sunt in site (serverul nu le da): cautarea peste firme si cereri, „cine a schimbat ultima data”, „Afecteaza”, jurnalul recent.
 - **Checklist de acceptare**:
   - [x] Setari: prima pagina cu teme si cautare; tema deschisa; linkurile vechi #plans / #fiscal merg
   - [x] Valorile nesalvate raman la trecerea intre teme (aceeasi ruta)
   - [x] Tabelul de planuri salveaza prin aceeasi bara de jos
   - [x] Tabloul de bord: titlul cu numarul si „Reguli in vigoare”
-  - [x] Verificat vizual in browser cu datele din copia locala, intr-o pagina de proba fara cont (stearsa): prima pagina, temele, valorile pastrate intre teme, tabelul de planuri, tabloul de bord, telefonul
-  - [ ] Verificat in browser ca admin de PO (cu contul lui)
+  - [x] Verificat vizual in browser cu datele din copia locala, intr-o pagina de proba fara cont (stearsa): prima pagina, temele, valorile pastrate intre teme, tabelul de planuri, tabloul de bord
+  - [x] Verificat in consola reala, local, cu sesiunea de admin deschisa de PO: cele 8 teme in RO (1280 px, telefon) si EN (1920 px) fara nimic taiat; salvarea unei valori din tabelul de planuri si revenirea; „Actualizeaza acum de la BNR”; linkul cursului din tabloul de bord
+  - [ ] Linkul „curs vechi” din clopotel apasat pe viu (copia locala nu are nicio alerta de acest fel)
+  - [ ] Aspectul confirmat de PO
 
 ## Intarzierea pe plan (gating) stearsa de tot — 2026-12-11
 - **Obiectiv**: cererea PO din 2026-12-11: „vreau sa facem o schimbare si sa stergem de tot functia de gating, sa nu mai existe”. Din 2026-11-13 intarzierea era 0 la toate planurile, dar mecanismul (coloana, campul din Admin, verificarea la preluare) ramasese. Acum nu mai exista deloc. Hotararea: `docs/07` D-E15-4.

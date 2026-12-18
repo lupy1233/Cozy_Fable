@@ -136,21 +136,21 @@ export function PlansTable({ plans }: { plans: AdminPlan[] }) {
       <div className="overflow-x-auto rounded-lg border border-border">
         <table
           className="w-full table-fixed border-separate border-spacing-0 text-sm"
-          style={{ minWidth: `${13 + plans.length * 11}rem` }}
+          style={{ minWidth: `${11 + plans.length * 8.5}rem` }}
         >
           <colgroup>
-            <col className="w-52" />
+            <col className="w-44" />
             {plans.map((p) => (
               <col key={p.id} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              <th scope="col" className="sticky left-0 z-10 border-b border-border bg-surface-2 px-4 py-3 text-left text-meta font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <th scope="col" className="sticky left-0 z-10 border-b border-border bg-surface-2 px-3 py-3 text-left text-meta font-semibold uppercase tracking-[0.08em] text-muted-foreground">
                 {t('plansTable.feature')}
               </th>
               {plans.map((p) => (
-                <th key={p.id} scope="col" className="border-b border-border bg-surface-2 px-4 py-3 text-left align-bottom">
+                <th key={p.id} scope="col" className="border-b border-border bg-surface-2 px-3 py-3 text-left align-bottom">
                   <span className="flex flex-col gap-1">
                     <span className="font-serif text-xl font-normal leading-tight">{planDisplayName(p, locale)}</span>
                     <span className="flex flex-wrap items-center gap-1.5">
@@ -166,12 +166,12 @@ export function PlansTable({ plans }: { plans: AdminPlan[] }) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.kind === 'metered' ? row.toggle : row.prop}>
-                <th scope="row" className="sticky left-0 z-10 border-b border-border bg-surface px-4 py-3 text-left align-top font-medium">
+                <th scope="row" className="sticky left-0 z-10 border-b border-border bg-surface px-3 py-3 text-left align-top font-medium">
                   {row.label}
                   {row.hint && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{row.hint}</span>}
                 </th>
                 {plans.map((p) => (
-                  <td key={p.id} className="border-b border-border px-4 py-3 align-top">
+                  <td key={p.id} className="border-b border-border px-3 py-3 align-top">
                     {row.kind === 'text' && box(p, row.prop, row.label, { unit: row.unit, text: row.text })}
                     {row.kind === 'toggle' && toggle(p, row.prop, row.label)}
                     {row.kind === 'metered' && (

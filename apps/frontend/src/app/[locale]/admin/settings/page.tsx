@@ -37,6 +37,7 @@ import {
 import { SettingsHome } from './_components/settings-home';
 import { SETTINGS_THEMES, parseSettingsHash, type SettingsView, type ThemeId } from './_components/settings-themes';
 import { ToolsSection } from './_components/tools-section';
+import { holdInView } from './_components/hold-in-view';
 import { SECTION_ORDER, listedSettings, usePendingOps } from './_components/use-pending-ops';
 
 // Setari (design 2026-11): regulile platformei pe teme. Fiecare valoare are nume, unitate si
@@ -203,9 +204,13 @@ export default function AdminSettingsPage() {
   const loading = settings.isPending || plans.isPending;
   useEffect(() => {
     if (!view.theme) return;
-    const target = view.anchor ? document.getElementById(view.anchor) : null;
-    if (target) target.scrollIntoView({ block: 'start' });
-    else if (!view.anchor) window.scrollTo({ top: 0 });
+    if (!view.anchor) {
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    const target = document.getElementById(view.anchor);
+    if (!target) return;
+    return holdInView(target);
   }, [view.theme, view.anchor, loading]);
 
   const sectionText = (id: SectionId) => ({
@@ -364,10 +369,10 @@ function ThemeView({
         <PageHeader title={t(`settings.themes.${theme}.title`)} subtitle={t(`settings.themes.${theme}.description`)} />
       </div>
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
         <nav
           aria-label={t('settings.home.themesNav')}
-          className="flex flex-row flex-wrap gap-0.5 lg:sticky lg:top-24 lg:w-60 lg:shrink-0 lg:flex-col"
+          className="flex flex-row flex-wrap gap-0.5 lg:sticky lg:top-24 lg:w-56 lg:shrink-0 lg:flex-col"
         >
           <a href="#" className="flex min-h-10 items-center rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-surface-3">
             {t('settings.home.allSettings')}

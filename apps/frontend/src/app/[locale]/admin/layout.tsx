@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 import { AccountMenu } from '../_components/account-menu';
 import { BellPlaceholder, NotificationBell } from '../_components/notification-bell';
 import { LangSwitch } from '../_components/lang-switch';
-import { activeHref } from '../_components/mobile-nav';
+import { MobileNav, activeHref } from '../_components/mobile-nav';
 import { BillingReadinessBanner } from './_components/billing-readiness-banner';
 import {
   ADMIN_AREAS,
@@ -60,8 +60,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const currentItem = ADMIN_AREAS.find((n) => n.href === current);
 
   return (
-    <div className="grid min-h-screen grid-cols-[264px_1fr]">
-      <aside className="sticky top-0 flex h-screen flex-col gap-4 overflow-y-auto border-r border-border bg-surface px-3.5 pb-6 pt-5">
+    <div className="grid min-h-screen grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-screen flex-col gap-4 overflow-y-auto border-r border-border bg-surface px-3.5 pb-6 pt-5 lg:flex">
         <Link href="/admin" className="flex min-h-11 items-center gap-2.5 px-2">
           <CozyHomeMark className="h-[30px] w-[30px] shrink-0" />
           <span>
@@ -107,13 +107,18 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
       {/* Continut */}
       <div className="flex min-w-0 flex-col">
-        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-border bg-surface/90 px-8 py-3 backdrop-blur-md backdrop-saturate-150">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-border bg-surface/90 px-4 py-3 backdrop-blur-md backdrop-saturate-150 sm:px-8">
+          {/* sub lg meniul din stanga devine buton: pe telefon lua trei sferturi din ecran */}
+          <MobileNav
+            className="lg:hidden"
+            links={ADMIN_AREAS.map((n) => ({ href: n.href, label: t(`nav.${n.key}`) }))}
+          />
           {/* bara de sus spune unde esti */}
           <div className="flex min-h-10 items-center gap-2 text-ui text-muted-foreground">
-            <span>{t('console')}</span>
+            <span className="hidden sm:inline">{t('console')}</span>
             {currentItem && (
               <>
-                <span aria-hidden>/</span>
+                <span aria-hidden className="hidden sm:inline">/</span>
                 <span className="font-medium text-foreground">{t(`nav.${currentItem.key}`)}</span>
               </>
             )}
@@ -125,7 +130,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             {role && <AccountMenu role={role} />}
           </div>
         </div>
-        <div className="min-w-0 flex-1 p-8">
+        <div className="min-w-0 flex-1 p-4 sm:p-8">
           {/* E-admin-platform-4: date fiscale / mod test Stripe / e-Factura de raportat */}
           {isAdmin && <BillingReadinessBanner />}
           {auth.status === 'loading' ? (
