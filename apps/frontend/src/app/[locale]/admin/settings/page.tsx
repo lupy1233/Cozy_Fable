@@ -38,6 +38,7 @@ import { SettingsHome } from './_components/settings-home';
 import { SETTINGS_THEMES, parseSettingsHash, type SettingsView, type ThemeId } from './_components/settings-themes';
 import { ToolsSection } from './_components/tools-section';
 import { holdInView } from './_components/hold-in-view';
+import { useSettingsView } from './_components/use-settings-view';
 import { SECTION_ORDER, listedSettings, usePendingOps } from './_components/use-pending-ops';
 
 // Setari (design 2026-11): regulile platformei pe teme. Fiecare valoare are nume, unitate si
@@ -47,26 +48,6 @@ import { SECTION_ORDER, listedSettings, usePendingOps } from './_components/use-
 // 2026-12-18 (PO: „mai usor de citit si de umblat prin setari”): prima pagina = temele cu valorile
 // de acum + cautare; o tema deschisa = doar sectiunile ei. Tema sta in # pe ACEEASI ruta, deci
 // valorile nesalvate raman cand treci de la o tema la alta, iar linkurile vechi (#plans, #fiscal) merg.
-function useSettingsView(): SettingsView {
-  const [view, setView] = useState<SettingsView>({ theme: null, anchor: null });
-  useEffect(() => {
-    const read = () => setView(parseSettingsHash(window.location.hash));
-    read();
-    // un <a href="#…"> schimba # cu „hashchange”; Link-ul din Next schimba URL-ul prin history.pushState,
-    // fara eveniment — deci citim # si dupa orice clic (clopotelul, meniul) si la inapoi / inainte
-    const afterClick = () => window.setTimeout(read, 0);
-    window.addEventListener('hashchange', read);
-    window.addEventListener('popstate', read);
-    document.addEventListener('click', afterClick);
-    return () => {
-      window.removeEventListener('hashchange', read);
-      window.removeEventListener('popstate', read);
-      document.removeEventListener('click', afterClick);
-    };
-  }, []);
-  return view;
-}
-
 export default function AdminSettingsPage() {
   const t = useTranslations('Admin');
   const settings = useSettings();
@@ -369,15 +350,15 @@ function ThemeView({
         <PageHeader title={t(`settings.themes.${theme}.title`)} subtitle={t(`settings.themes.${theme}.description`)} />
       </div>
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-8">
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:gap-8">
         <nav
           aria-label={t('settings.home.themesNav')}
-          className="flex flex-row flex-wrap gap-0.5 lg:sticky lg:top-24 lg:w-56 lg:shrink-0 lg:flex-col"
+          className="flex flex-row flex-wrap gap-0.5 xl:sticky xl:top-24 xl:w-56 xl:shrink-0 xl:flex-col"
         >
           <a href="#" className="flex min-h-10 items-center rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-surface-3">
             {t('settings.home.allSettings')}
           </a>
-          <div aria-hidden className="mx-3 my-1.5 hidden h-px bg-border-2 lg:block" />
+          <div aria-hidden className="mx-3 my-1.5 hidden h-px bg-border-2 xl:block" />
           {themes.map((th) => {
             const pending = themePending(th.id);
             const active = th.id === theme;
