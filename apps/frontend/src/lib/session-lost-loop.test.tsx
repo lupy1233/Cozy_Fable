@@ -8,6 +8,7 @@ import MarketplacePage from '@/app/[locale]/marketplace/page';
 import CompanyClaimsPage from '@/app/[locale]/marketplace/claims/page';
 import CompanyClaimPage from '@/app/[locale]/marketplace/claims/[claimSlotId]/page';
 import RequestOffersPage from '@/app/[locale]/requests/[id]/offers/page';
+import AdminLayout from '@/app/[locale]/admin/layout';
 import AdminWithdrawalsPage from '@/app/[locale]/admin/withdrawals/page';
 import WalletPage from '@/app/[locale]/marketplace/wallet/page';
 import MyRequestsPage from '@/app/[locale]/requests/page';
@@ -165,7 +166,18 @@ describe('sesiune pierduta pe paginile firmei: fara bucla de cereri, login cu in
   // f4 (dupa integrare): o pagina de admin si portofelul — fara sesiune → login cu intoarcere;
   // cont cu alt rol → ecranul de acces, fara salt tacut pe Panou
   const ROLE_PAGES = [
-    { name: '/admin/withdrawals', pathname: '/admin/withdrawals', role: 'ADMIN' as const, other: 'CLIENT', page: () => <AdminWithdrawalsPage /> },
+    // garda consolei sta in admin/layout.tsx, deci pagina se randeaza in cadrul ei, ca in aplicatie
+    {
+      name: '/admin/withdrawals',
+      pathname: '/admin/withdrawals',
+      role: 'ADMIN' as const,
+      other: 'CLIENT',
+      page: () => (
+        <AdminLayout>
+          <AdminWithdrawalsPage />
+        </AdminLayout>
+      ),
+    },
     { name: '/marketplace/wallet', pathname: '/marketplace/wallet', role: 'COMPANY_USER' as const, other: 'CLIENT', page: () => <WalletPage /> },
     // review m8: „Cererile mele” pe garda comuna
     { name: '/requests', pathname: '/requests', role: 'CLIENT' as const, other: 'COMPANY_USER', page: () => <MyRequestsPage /> },
@@ -189,6 +201,8 @@ describe('sesiune pierduta pe paginile firmei: fara bucla de cereri, login cu in
       await renderPage(page(), { pathname });
       expect(screen.getByRole('alert')).toHaveTextContent(ro.Access.onlyFor[role]);
       expect(replace).not.toHaveBeenCalled();
+      // datele adminului nu se cer pentru alt rol
+      expect(calls.filter((p) => p.startsWith('/admin'))).toEqual([]);
     });
   }
 

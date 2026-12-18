@@ -109,10 +109,10 @@ export function OrdersZone({
     <>
       {o.invoiceLabel && <b>{o.invoiceLabel}</b>}
       {o.status === 'CONFIRMED' && o.eInvoiceStatus && (
-        <>
+        <div>
           <Badge tone={E_INVOICE_TONE[o.eInvoiceStatus]}>{t(`eInvoice.status.${o.eInvoiceStatus}`)}</Badge>
           {o.anafUploadId && <small>{o.anafUploadId}</small>}
-        </>
+        </div>
       )}
       {!o.invoiceLabel && !o.eInvoiceStatus && '—'}
     </>

@@ -3,7 +3,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Btn, IconBtn } from './button';
 
@@ -27,11 +27,27 @@ export function AdminDialog({
   children?: ReactNode;
 }) {
   const t = useTranslations('Accessibility');
+  // ferestrele se deschid din stare, fara Dialog.Trigger: Radix nu stie unde sa intoarca focusul
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && !busy && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="adm adm-backdrop" />
-        <DialogPrimitive.Content className={cn('adm adm-dialog', wide && 'adm-wide')} {...(description ? null : { 'aria-describedby': undefined })}>
+        <DialogPrimitive.Content
+          className={cn('adm adm-dialog', wide && 'adm-wide')}
+          onOpenAutoFocus={() => {
+            opener.current = document.activeElement as HTMLElement | null;
+          }}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            // butonul poate sa fi disparut odata cu actiunea (rand rezolvat) sau sa fie ascuns (meniul
+            // de telefon s-a inchis): atunci focusul merge pe continutul paginii
+            const back = opener.current;
+            if (back !== document.body) back?.focus();
+            if (document.activeElement !== back || back === document.body) document.getElementById('main')?.focus();
+          }}
+          {...(description ? null : { 'aria-describedby': undefined })}
+        >
           <div className="adm-head">
             <DialogPrimitive.Title asChild>
               <h2>{title}</h2>

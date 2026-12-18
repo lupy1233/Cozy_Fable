@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## Consola de admin in designul „Ivoriu”, pe toate paginile — 2026-12-18
+- **Obiectiv**: cererea PO: toate paginile de admin dupa prototipul aprobat „Ivoriu”, fara nicio functie pierduta. Hotararea: `docs/07` D-E15-6. Inlocuieste aspectul din intrarea de mai jos (`ActionCard` si `AdminPageHelp` au fost sterse; notele de ajutor sunt in „Ghidul consolei”).
+- **Cadrul** (`admin/_shell`): meniu fix in stanga (panou cu focus inchis pe telefon), antet cu cale, limba, notificari, cont, ghid.
+- **Setul comun** (`admin/_ui` + `admin/_styles`): butoane, campuri, ferestre, tabele care devin fise pe telefon, stari, paginare. Clasele au prefixul `adm-`; stilurile globale ale site-ului nu s-au schimbat. Regulile: `docs/design-tokens.md`, sectiunea 4.
+- **Pagini**: tablou de bord; Firme + fisa firmei; Dispute; Retrageri; Plati (comenzi, abonamente, acordare, export si e-Factura); Cereri + fisa cererii; Utilizatori; Contacte detectate; Audit; Caietul de idei; Setari (prima pagina + cele 8 teme); Marime proiect; Calendar; Joburi.
+- **Fara**: schimbari de API, baza, drepturi sau reguli.
+- **Corectat pe drum**: textul despre seria facturilor (numerotarea e pe serie: o serie noua porneste de la 1); dupa inchiderea unei ferestre focusul tastaturii se intoarce la butonul care a deschis-o; campul cu codul culorii din formularul cu brand are eticheta pentru cititorul de ecran.
+- **Teste**: `_ui/dialog.test.tsx`, `_components/status-badge.test.tsx`, plus testele existente ale paginilor, adaptate.
+@@REZULTATE@@
+- **Checklist de acceptare**:
+  - [x] Toate paginile de admin pe setul comun
+  - [x] Stilurile publice neschimbate
+  - [x] RO si EN
+  - [ ] Verificat in consola reala, cu sesiunea PO (capturile s-au facut cu raspunsuri simulate ale serverului)
+  - [ ] Aspectul confirmat de PO
+
 ## Consola de admin redesenata: Setari pe teme, tabel de planuri, tabloul de bord cu ce e de hotarat — 2026-12-18
 - **Obiectiv**: cererea PO: „o consola de admin mult mai frumoasa si usor de citit / umblat prin setari”, intai un Claude Design (https://claude.ai/artifact/UYMUHF5XwCQyLfCDxwkYoZ), apoi in site. Hotararea: `docs/07` D-E15-5.
 - **Setari**: prima pagina cu cautare, scurtaturi si 8 teme cu valorile de acum; o tema deschisa arata doar sectiunile ei, cu temele in stanga si modificarile nesalvate pe fiecare. Cursul euro are sectiunea „Curs euro – leu” la „Bani si facturare”. Planurile intr-un tabel comparativ (aceleasi campuri si aceeasi salvare); `PlanCard` sters.

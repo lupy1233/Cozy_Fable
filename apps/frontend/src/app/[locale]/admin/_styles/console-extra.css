@@ -280,9 +280,22 @@ small.adm-error {
   white-space: nowrap;
 }
 /* legatura urmata de un al doilea rand: fara inaltimea de buton, altfel randurile se departeaza inegal */
-:is(.adm-table, .adm-pair) .adm-link:has(+ small) {
+.adm-table .adm-link:has(+ small),
+.adm-pair .adm-link,
+.adm-link.adm-filename {
   min-height: 24px;
   text-align: inherit;
+}
+.adm-pair > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-pair > span:first-child {
+  min-width: min-content;
+  overflow-wrap: break-word;
+}
+.adm-pair .adm-actions {
+  justify-content: flex-end;
 }
 .adm-table.adm-compact {
   min-width: 0;
@@ -307,6 +320,16 @@ small.adm-error {
   .adm-table td .adm-flex,
   .adm-table td .adm-actions {
     justify-content: flex-end;
+  }
+  .adm-table td .adm-badge,
+  .adm-pair .adm-badge {
+    white-space: normal;
+  }
+  .adm-notice > .adm-grow {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .adm-notice > .adm-btn {
+    margin-left: 31px;
   }
 }
 @media (min-width: 651px) {
@@ -399,8 +422,7 @@ body:has(.adm-root) [data-sonner-toast] {
   min-height: 0;
 }
 .adm-fieldset + .adm-fieldset {
-  padding-top: 18px;
-  border-top: 1px solid var(--adm-rule);
+  margin-top: 4px;
 }
 .adm-fieldset > .adm-flex {
   margin-top: 10px;
@@ -644,7 +666,7 @@ body:has(.adm-root) [data-sonner-toast] {
 .adm-photos {
   grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
 }
-.adm-onphoto {
+.adm-upload.adm-onphoto {
   position: absolute;
   top: 12px;
   right: 12px;
