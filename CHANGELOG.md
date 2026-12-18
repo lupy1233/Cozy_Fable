@@ -8,7 +8,7 @@
 - **Fara**: schimbari de API, baza, drepturi sau reguli.
 - **Corectat pe drum**: textul despre seria facturilor (numerotarea e pe serie: o serie noua porneste de la 1); dupa inchiderea unei ferestre focusul tastaturii se intoarce la butonul care a deschis-o; campul cu codul culorii din formularul cu brand are eticheta pentru cititorul de ecran.
 - **Teste**: `_ui/dialog.test.tsx`, `_components/status-badge.test.tsx`, plus testele existente ale paginilor, adaptate.
-@@REZULTATE@@
+- **Verificari** (raspunsuri simulate ale serverului, fara date reale): comparatie cu prototipul la 11 marimi de ecran — tabloul de bord, prima pagina din Setari si planurile: 0 pixeli cu diferenta vizibila; restul difera prin textele si functiile reale (D-E15-6). Toate paginile la aceleasi marimi plus zoom 200%: fara derulare orizontala. 27 de ferestre, RO si EN. Tastatura si contrastul pe toate paginile.
 - **Checklist de acceptare**:
   - [x] Toate paginile de admin pe setul comun
   - [x] Stilurile publice neschimbate

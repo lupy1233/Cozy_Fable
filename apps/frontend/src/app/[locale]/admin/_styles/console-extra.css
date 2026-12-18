@@ -272,8 +272,15 @@ small.adm-error {
   flex: none;
 }
 
+/* scurtaturile din Setari: pe telefon se deruleaza intr-un rand, intre telefon si tableta trec pe al doilea (zoom 200%) */
+@media (min-width: 651px) and (max-width: 767px) {
+  .adm-quick {
+    flex-wrap: wrap;
+  }
+}
+
 /* ---- tabele ---- */
-.adm-table thead th {
+.adm-table:not(.adm-plans) thead th {
   white-space: nowrap;
 }
 .adm-table small.adm-error {
@@ -332,7 +339,7 @@ small.adm-error {
     margin-left: 31px;
   }
 }
-@media (min-width: 651px) {
+@media (min-width: 651px) and (max-width: 767px) {
   .adm-notice:has(> .adm-btn) {
     align-items: center;
   }
