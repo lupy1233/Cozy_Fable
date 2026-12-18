@@ -29,6 +29,16 @@ export function detectImageMime(bytes: Uint8Array): SanitizableImageMime | null 
   return null;
 }
 
+// D-E15-3: dimensiunile (dupa orientarea EXIF) fara decodarea intregii imagini; null = nu se poate citi
+export async function imageDimensions(input: Buffer): Promise<{ width: number; height: number } | null> {
+  try {
+    const { autoOrient } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+    return autoOrient;
+  } catch {
+    return null;
+  }
+}
+
 // Arunca la imagine corupta/necunoscuta (failOn: 'error') — apelantul marcheaza BLOCKED.
 export async function sanitizeImage(input: Buffer, mime: SanitizableImageMime): Promise<Buffer> {
   const pipeline = sharp(input, {

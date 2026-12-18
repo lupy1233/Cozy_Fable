@@ -93,6 +93,8 @@ async function main() {
         entityType: 'COMPANY_PORTFOLIO',
         entityId: { in: [...demoCompanyIds, ...demoPortfolioItems.map((p) => p.id)] },
       },
+      // D-E15-3: pozele aduse de pe site si nealese inca
+      { entityType: 'COMPANY_SITE_PHOTO', entityId: { in: demoCompanyIds } },
       { entityType: 'REQUEST', entityId: { in: demoRequestIds } },
       { entityType: 'MESSAGE', entityId: { in: demoThreads.map((t) => t.id) } },
       { entityType: 'QUOTE_VERSION', entityId: { in: demoQuoteVersions.map((q) => q.id) } },

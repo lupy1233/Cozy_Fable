@@ -43,6 +43,7 @@ import {
   type UpdateThresholdInput,
   type UpsertCreditPackageInput,
   QUOTING_AI_MODELS,
+  COMPANY_SITE_PHOTOS_SETTING_KEY,
   QUOTING_AI_SETTING_KEYS,
   isValidIban,
   isValidRoCui,
@@ -76,6 +77,7 @@ import {
   QUEUE_DRAFT_CLEANUP,
   QUEUE_NEW_REQUESTS,
   QUEUE_EXCHANGE_RATE,
+  QUEUE_COMPANY_SITE_PHOTOS,
 } from '../../infra/queues/queues.module';
 import {
   SETTING_CLAIM_CONTACT_REVEAL_POLICY,
@@ -159,6 +161,8 @@ const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> =
   // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit pana la Politica actualizata)
   [QUOTING_AI_SETTING_KEYS.model]: (v) => (QUOTING_AI_MODELS as readonly string[]).includes(v),
   [QUOTING_AI_SETTING_KEYS.clientPhotos]: (v) => v === 'true' || v === 'false',
+  // D-E15-3: pozele de pe site-urile firmelor (oprit pana sunt actualizati Termenii pentru firme)
+  [COMPANY_SITE_PHOTOS_SETTING_KEY]: (v) => v === 'true' || v === 'false',
   // PO 2026-12-10: cursul vine zilnic de la BNR; scris de mana ramane doar un numar plauzibil
   // (pana acum serverul primea orice text). Data cursului o scrie DOAR jobul BNR.
   [SETTING_EUR_RON_RATE]: (v) => /^\d{1,2}(?:\.\d{1,4})?$/.test(v) && isPlausibleEurRonRate(Number(v)),
@@ -196,6 +200,7 @@ export class AdminService {
     @InjectQueue(QUEUE_DRAFT_CLEANUP) draftCleanup: Queue,
     @InjectQueue(QUEUE_NEW_REQUESTS) newRequests: Queue,
     @InjectQueue(QUEUE_EXCHANGE_RATE) exchangeRate: Queue,
+    @InjectQueue(QUEUE_COMPANY_SITE_PHOTOS) companySitePhotos: Queue,
   ) {
     this.queues = {
       [QUEUE_NOTIFICATIONS]: notifications,
@@ -215,6 +220,7 @@ export class AdminService {
       [QUEUE_DRAFT_CLEANUP]: draftCleanup,
       [QUEUE_NEW_REQUESTS]: newRequests,
       [QUEUE_EXCHANGE_RATE]: exchangeRate,
+      [QUEUE_COMPANY_SITE_PHOTOS]: companySitePhotos,
     };
   }
 

@@ -357,3 +357,16 @@ Migrarile `20261214200000_pl3_portfolio_inspiration` si `20261214210000_pl3_bran
 | requests | direct_company_id TEXT NULL (FK → companies ON DELETE SET NULL, index); branded_form_company_id TEXT NULL (FK → companies ON DELETE SET NULL, index) | `direct_company_id` = cererea merge DOAR la aceasta firma (marketplace, preluare, anuntul „cereri noi” o exclud pentru celelalte firme; preluarea costa 0 credite). `branded_form_company_id` = formularul din care a pornit (ramane si dupa „Trimite in marketplace”, care goleste doar `direct_company_id`). CHECK: `direct_company_id IS NULL OR branded_form_company_id IS NULL OR direct_company_id = branded_form_company_id` (cheile se golesc pe rand la stergerea firmei). |
 
 **Evenimente noi (outbox, doar e-mail):** `inspiration.portfolio_used` (firma ale carei poze au fost folosite intr-o cerere obisnuita; payload doar `companyId` + titlurile pozelor), `request.direct_received` (firma tinta a unei cereri directe; payload doar `companyId`). Cheile: `inspiration.portfolio_used:<cerere>:<firma>`, `request.direct_received:<cerere>`.
+
+## Actualizari 2026-12-18 (pozele de pe site-ul firmei, D-E15-3)
+
+Migrarea `20261218120000_company_site_photos` (expand, fara backfill; rollback in comentariu).
+
+**Enum-uri noi:** `company_site_import_status` (QUEUED, DONE, FAILED); `company_site_photo_status` (NEW, ADDED, DISMISSED).
+
+| Tabel | Coloane | Note |
+|---|---|---|
+| company_site_sources (NOU) | company_id TEXT PK (FK → companies ON DELETE CASCADE); website_url VARCHAR(300); consent_at TIMESTAMPTZ NULL; consent_user_id TEXT NULL; consent_version VARCHAR(20) NULL; status NULL; failure VARCHAR(40) NULL; requested_at / last_run_at TIMESTAMPTZ NULL; last_added INTEGER DEFAULT 0; created_at / updated_at | Adresa scrisa de firma + acordul ei. CHECK: cele trei coloane `consent_*` sunt completate impreuna sau deloc. Fara `consent_at` nu se citeste nimic. |
+| company_site_photos (NOU) | id TEXT PK; company_id TEXT (FK → companies ON DELETE CASCADE); source_url VARCHAR(2000); content_hash CHAR(64); attachment_id TEXT NULL UNIQUE; status DEFAULT 'NEW'; created_at | Poza adusa. UNIQUE (company_id, content_hash): aceeasi poza nu se propune de doua ori. Fisierul = `attachments` cu `entity_type = 'COMPANY_SITE_PHOTO'`, `entity_id = company_id`; la alegere trece la lucrarea din portofoliu (`COMPANY_PORTFOLIO`). |
+
+**Cheie noua `system_settings`:** `company_site_photos_enabled` = `false`. **Coada noua:** `company-site-photos`. **Audit:** `COMPANY_SITE_CONSENT_GIVEN`, `COMPANY_SITE_CONSENT_WITHDRAWN`.

@@ -245,6 +245,8 @@ const SYSTEM_SETTINGS: Record<string, string> = {
   estimate_sla_days_medium: '3',
   estimate_sla_days_large: '5',
   client_price_range_enabled: 'false',
+  // D-E15-3: pozele de pe site-urile firmelor (oprit pana sunt actualizati Termenii pentru firme)
+  company_site_photos_enabled: 'false',
   // E-admin-platform-3: inchiderea automata a ofertelor expirate fara decizie — OPRITA pana
   // la decizia PO (zile placeholder, rezultat credite UNSET = procesor no-op).
   expired_offer_autoclose_enabled: 'false',

@@ -278,6 +278,12 @@ export const ERROR_CODES = {
   BRANDED_FORM_UNAVAILABLE: 'BRANDED_FORM_UNAVAILABLE',
   // PL-3: cererea directa nu se poate trimite in marketplace acum (nu e directa sau firma o are preluata; 409)
   REQUEST_DIRECT_RELEASE_NOT_ALLOWED: 'REQUEST_DIRECT_RELEASE_NOT_ALLOWED',
+  // D-E15-3: aducerea pozelor de pe site-ul firmei e oprita din Admin (409)
+  COMPANY_SITE_PHOTOS_DISABLED: 'COMPANY_SITE_PHOTOS_DISABLED',
+  // D-E15-3: nu exista un acord in vigoare pentru copierea pozelor (409)
+  COMPANY_SITE_CONSENT_REQUIRED: 'COMPANY_SITE_CONSENT_REQUIRED',
+  // D-E15-3: cautarea s-a cerut de mai putin de o ora (409, details.nextSearchAt)
+  COMPANY_SITE_SEARCH_TOO_SOON: 'COMPANY_SITE_SEARCH_TOO_SOON',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];

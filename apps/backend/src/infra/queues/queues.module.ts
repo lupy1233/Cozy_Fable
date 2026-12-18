@@ -26,6 +26,8 @@ export const QUEUE_NEW_REQUESTS = 'new-requests';
 export const QUEUE_REQUEST_SIZE_ESTIMATE = 'request-size-estimate';
 // 2026-12-10 (PO): cursul euro–leu citit zilnic de la BNR
 export const QUEUE_EXCHANGE_RATE = 'exchange-rate';
+// D-E15-3: cautarea pozelor pe site-urile firmelor care si-au dat acordul
+export const QUEUE_COMPANY_SITE_PHOTOS = 'company-site-photos';
 
 @Global()
 @Module({
@@ -60,6 +62,7 @@ export const QUEUE_EXCHANGE_RATE = 'exchange-rate';
     BullModule.registerQueue({ name: QUEUE_NEW_REQUESTS }),
     BullModule.registerQueue({ name: QUEUE_REQUEST_SIZE_ESTIMATE }),
     BullModule.registerQueue({ name: QUEUE_EXCHANGE_RATE }),
+    BullModule.registerQueue({ name: QUEUE_COMPANY_SITE_PHOTOS }),
   ],
   exports: [BullModule],
 })

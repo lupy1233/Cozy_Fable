@@ -43,6 +43,7 @@ import {
   usePortfolioInspiration,
   type PortfolioInspirationState,
 } from './portfolio-inspiration';
+import { SitePhotos } from './site-photos';
 
 // h1 (etapa 11): o singura poza pe lucrare, incarcata din calculator. Aceleasi tipuri de imagine
 // ca la cerere (JPG / PNG / WebP — fara PDF / ZIP) si aceeasi limita de marime.
@@ -388,6 +389,9 @@ export function PortfolioSection({ company, canManage }: { company: CompanyDto; 
           )}
         </div>
       )}
+
+      {/* D-E15-3: pozele de pe site-ul firmei, de ales pentru portofoliu */}
+      <SitePhotos canManage={canManage} />
 
       {canManage && (
         <Dialog open={addOpen} onOpenChange={(open) => !busy && setAddOpen(open)}>

@@ -885,6 +885,41 @@
     "resetDoneCta": "Intră în cont"
   },
   "Company": {
+    "sitePhotos": {
+      "title": "Poze de pe site-ul firmei",
+      "intro": "Scrie adresa site-ului și căutăm noi pozele mari de acolo. Tu alegi care intră în portofoliu; până atunci nu le vede nimeni altcineva.",
+      "unavailable": "Căutarea de poze nu e disponibilă acum pentru firma ta. Acordul dat rămâne al tău și îl poți retrage oricând.",
+      "website": "Adresa site-ului",
+      "websiteError": "Scrie o adresă de site corectă, de exemplu www.firma.ro.",
+      "consent": "Confirm că firma are drepturile asupra pozelor de pe acest site și sunt de acord ca Cozy Home să le copieze, ca să le pot pune în portofoliu.",
+      "consentHint": "Căutăm pozele acum și apoi o dată pe săptămână. Poți retrage acordul oricând.",
+      "consentError": "Bifează acordul ca să putem căuta pozele.",
+      "save": "Caută pozele",
+      "consentGiven": "acord dat pe {date}",
+      "searching": "Căutăm pozele. Poate dura câteva minute; poți pleca de pe pagină.",
+      "lastRun": "Ultima căutare: {date}. {count, plural, =0 {Nicio poză nouă.} one {O poză nouă.} few {# poze noi.} other {# de poze noi.}}",
+      "searchAgain": "Caută din nou",
+      "changeSite": "Schimbă adresa",
+      "nextSearch": "Poți căuta din nou după ora {time}.",
+      "withdraw": "Retrage acordul",
+      "withdrawConfirm": {
+        "title": "Retragi acordul pentru pozele de pe site?",
+        "body": "Nu mai căutăm poze, iar cele găsite și nealese se șterg. Pozele puse deja în portofoliu rămân; pe acelea le poți șterge tu.",
+        "pending": "Se retrage…"
+      },
+      "found": "{count, plural, one {O poză de ales} few {# poze de ales} other {# de poze de ales}}",
+      "photoAlt": "Poza {n} de pe site",
+      "add": "Pune în portofoliu",
+      "dismiss": "Nu e potrivită",
+      "addTitle": "Pune poza în portofoliu",
+      "addHint": "Dă-i un titlu pe care clienții îl înțeleg, de exemplu „Bucătărie din stejar”. Din portofoliu o poți trimite în Caietul de idei.",
+      "failure": {
+        "UNREACHABLE": "Nu am putut deschide site-ul. Verifică adresa și caută din nou mai târziu.",
+        "BLOCKED_ADDRESS": "Adresa nu duce la un site public. Verifică dacă e scrisă corect.",
+        "OTHER_SITE": "Adresa trimite spre alt site. Scrie direct adresa site-ului la care ajunge.",
+        "NOT_A_PAGE": "La adresa aceasta nu e o pagină web. Scrie adresa paginii principale a site-ului."
+      }
+    },
     "navBrandedForm": "Formularul firmei",
     "inspiration": {
       "introEnabled": "Alege proiectele din portofoliu care merită văzute de clienți. După verificarea unui administrator, apar în Caietul de idei cu numele firmei.",
@@ -1012,6 +1047,9 @@
       "DATABASE_BUSY": "Serverul răspunde greu acum, așa că acțiunea nu a fost salvată. Încearcă din nou în câteva secunde.",
       "GEOCODING_FAILED": "Nu am găsit adresa pe hartă. Verifică strada, orașul și județul, apoi încearcă din nou.",
       "FILE_SCAN_BLOCKED": "Poza nu a trecut de verificarea de siguranță sau nu e gata încă. Alege altă poză și încearcă din nou.",
+      "COMPANY_SITE_PHOTOS_DISABLED": "Căutarea de poze pe site e oprită acum.",
+      "COMPANY_SITE_CONSENT_REQUIRED": "Dă întâi acordul pentru pozele de pe site.",
+      "COMPANY_SITE_SEARCH_TOO_SOON": "Ai căutat de curând. Poți căuta din nou la o oră după ultima căutare.",
       "COMPANY_PORTFOLIO_LIMIT_REACHED": "Ai ajuns la limita de {max} lucrări în portofoliu. Șterge una ca să adaugi alta.",
       "COMPANY_SUSPENDED": "Firma este suspendată, așa că nu poți încărca poze noi acum.",
       "COMPANY_NOT_APPROVED": "Înscrierea firmei a fost respinsă, așa că nu poți încărca poze noi.",
@@ -1186,6 +1224,13 @@
     "createdUploadFailed": "Lucrarea a fost adăugată, dar imaginea nu s-a încărcat. Încarc-o din listă."
   },
   "AdminCompanies": {
+    "site": {
+      "title": "Site-ul firmei",
+      "address": "Adresa",
+      "consent": "Acord pentru poze",
+      "given": "Dat pe {date}",
+      "none": "Fără acord"
+    },
     "details": "Detalii",
     "statusPlural": {
       "PENDING_VERIFICATION": "În așteptare",
@@ -3912,6 +3957,10 @@
           "label": "Păstrarea ciornelor fără cont",
           "help": "După câte zile fără nicio modificare se șterg ciornele începute de vizitatori, împreună cu fișierele lor. Minimum 1."
         },
+        "company_site_photos_enabled": {
+          "label": "Poze aduse de pe site-ul firmelor",
+          "help": "Dacă e pornit, firmele cu planul care include Caietul de idei își pot scrie adresa site-ului și pot da acordul să le copiem pozele. Firma alege ce intră în portofoliu. Pornește-l doar după ce Termenii pentru firme acoperă copierea pozelor."
+        },
         "client_draft_retention_days": {
           "label": "Păstrarea ciornelor clienților",
           "help": "După câte zile fără nicio modificare se șterg ciornele clienților cu cont, împreună cu fișierele lor. Minimum 1."
@@ -4051,6 +4100,7 @@
         "project-deadlines": "Termenele de livrare ale proiectelor",
         "draft-cleanup": "Curățarea ciornelor vechi",
         "new-requests": "Cereri noi în zona firmelor",
+        "company-site-photos": "Poze de pe site-urile firmelor",
         "exchange-rate": "Cursul euro de la BNR"
       }
     },

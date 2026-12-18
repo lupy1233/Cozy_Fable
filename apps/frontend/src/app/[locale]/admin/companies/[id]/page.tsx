@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { useAdminCompany, useApproveCompany, useRejectCompany } from '@/hooks/use-company';
+import { useAdminCompanySite } from '@/hooks/use-company-site-photos';
 import { useRelativeTime } from '@/lib/relative-time';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { CompanyStatusBadge, RiskFlags } from '../../_components/company-status';
@@ -31,6 +32,7 @@ export default function AdminCompanyDetailPage() {
   const qc = useQueryClient();
   const { id } = useParams<{ id: string }>();
   const detail = useAdminCompany(id);
+  const site = useAdminCompanySite(id);
   const approve = useApproveCompany();
   const reject = useRejectCompany();
   const unsuspend = useUnsuspendCompanyWithReason();
@@ -145,6 +147,16 @@ export default function AdminCompanyDetailPage() {
               </Pair>
             ))}
           </Panel>
+
+          {/* D-E15-3: site-ul scris de firma si acordul ei pentru poze (text, nu link: adresa e scrisa de firma) */}
+          {site.data && (
+            <Panel id="site" title={t('site.title')}>
+              <Pair name={t('site.address')}>{site.data.websiteUrl}</Pair>
+              <Pair name={t('site.consent')}>
+                {site.data.consentAt ? t('site.given', { date: dateTime(site.data.consentAt) }) : t('site.none')}
+              </Pair>
+            </Panel>
+          )}
 
           {/* PL-3: formularul de cerere cu brandul firmei */}
           <BrandedFormPanel companyId={c.id} />

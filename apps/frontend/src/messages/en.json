@@ -885,6 +885,41 @@
     "resetDoneCta": "Log in"
   },
   "Company": {
+    "sitePhotos": {
+      "title": "Photos from your website",
+      "intro": "Enter your website address and we look for the large photos there. You choose which ones go in the portfolio; until then nobody else sees them.",
+      "unavailable": "The photo search is not available for your company right now. Your consent is still yours and you can withdraw it at any time.",
+      "website": "Website address",
+      "websiteError": "Enter a valid website address, for example www.company.ro.",
+      "consent": "I confirm that the company holds the rights to the photos on this website and I agree that Cozy Home may copy them, so I can add them to the portfolio.",
+      "consentHint": "We look for photos now and then once a week. You can withdraw your consent at any time.",
+      "consentError": "Tick the consent box so we can look for photos.",
+      "save": "Find photos",
+      "consentGiven": "consent given on {date}",
+      "searching": "Looking for photos. It can take a few minutes; you can leave this page.",
+      "lastRun": "Last search: {date}. {count, plural, =0 {No new photos.} one {One new photo.} other {# new photos.}}",
+      "searchAgain": "Search again",
+      "changeSite": "Change address",
+      "nextSearch": "You can search again after {time}.",
+      "withdraw": "Withdraw consent",
+      "withdrawConfirm": {
+        "title": "Withdraw consent for the website photos?",
+        "body": "We stop looking for photos, and the ones found but not chosen are deleted. Photos already in the portfolio stay; you can delete those yourself.",
+        "pending": "Withdrawing…"
+      },
+      "found": "{count, plural, one {One photo to choose} other {# photos to choose}}",
+      "photoAlt": "Website photo {n}",
+      "add": "Add to portfolio",
+      "dismiss": "Not suitable",
+      "addTitle": "Add the photo to the portfolio",
+      "addHint": "Give it a title clients will understand, for example “Oak kitchen”. From the portfolio you can send it to the Idea book.",
+      "failure": {
+        "UNREACHABLE": "We could not open the website. Check the address and search again later.",
+        "BLOCKED_ADDRESS": "The address does not lead to a public website. Check that it is written correctly.",
+        "OTHER_SITE": "The address redirects to another website. Enter the address it ends up on.",
+        "NOT_A_PAGE": "There is no web page at this address. Enter the address of the home page."
+      }
+    },
     "navBrandedForm": "Your form",
     "inspiration": {
       "introEnabled": "Choose the portfolio works clients should see. Once an administrator checks them, they appear in the Idea Book with your company name.",
@@ -1012,6 +1047,9 @@
       "DATABASE_BUSY": "The server is responding slowly right now, so the action was not saved. Please try again in a few seconds.",
       "GEOCODING_FAILED": "We couldn't find the address on the map. Check the street, city and county, then try again.",
       "FILE_SCAN_BLOCKED": "The photo didn't pass the safety check or isn't ready yet. Choose another photo and try again.",
+      "COMPANY_SITE_PHOTOS_DISABLED": "The website photo search is turned off right now.",
+      "COMPANY_SITE_CONSENT_REQUIRED": "Give your consent for the website photos first.",
+      "COMPANY_SITE_SEARCH_TOO_SOON": "You searched recently. You can search again one hour after the last search.",
       "COMPANY_PORTFOLIO_LIMIT_REACHED": "You've reached the limit of {max} projects in your portfolio. Delete one to add another.",
       "COMPANY_SUSPENDED": "Your company is suspended, so you can't upload new photos right now.",
       "COMPANY_NOT_APPROVED": "Your company's application was rejected, so you can't upload new photos.",
@@ -1186,6 +1224,13 @@
     "createdUploadFailed": "The work was added, but the image did not upload. Upload it from the list."
   },
   "AdminCompanies": {
+    "site": {
+      "title": "Company website",
+      "address": "Address",
+      "consent": "Consent for photos",
+      "given": "Given on {date}",
+      "none": "No consent"
+    },
     "details": "Details",
     "statusPlural": {
       "PENDING_VERIFICATION": "Pending",
@@ -3912,6 +3957,10 @@
           "label": "Keeping drafts without an account",
           "help": "After how many days without changes drafts started by visitors are deleted, together with their files. Minimum 1."
         },
+        "company_site_photos_enabled": {
+          "label": "Photos brought in from company websites",
+          "help": "When on, companies on a plan that includes the Idea book can enter their website address and agree to have their photos copied. The company chooses what goes in the portfolio. Turn it on only after the Terms for companies cover copying photos."
+        },
         "client_draft_retention_days": {
           "label": "Keeping client drafts",
           "help": "After how many days without changes drafts of clients with an account are deleted, together with their files. Minimum 1."
@@ -4051,6 +4100,7 @@
         "project-deadlines": "Project delivery deadlines",
         "draft-cleanup": "Old draft clean-up",
         "new-requests": "New requests in companies' areas",
+        "company-site-photos": "Photos from company websites",
         "exchange-rate": "Euro rate from BNR"
       }
     },
