@@ -146,7 +146,7 @@ export function BrandedFormEditor({
             onChange={(e) => setColor(e.target.value)}
             className="h-10 w-12 cursor-pointer rounded border border-border"
           />
-          <Input value={color} onChange={(e) => setColor(e.target.value)} placeholder="#7a4b2a" maxLength={7} className="max-w-[140px] font-mono" />
+          <Input aria-label={t('color')} value={color} onChange={(e) => setColor(e.target.value)} placeholder="#7a4b2a" maxLength={7} className="max-w-[140px] font-mono" />
         </div>
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">

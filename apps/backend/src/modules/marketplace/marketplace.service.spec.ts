@@ -47,7 +47,7 @@ const sqlOf = (prisma: Any) => JSON.stringify(prisma.$queryRaw.mock.calls[0]);
 describe('MarketplaceService.list (E-admin-platform-10)', () => {
   it('maxClaims din DTO = settingul max_claims_per_request (nu 3 hardcodat)', async () => {
     const { service, settings } = makeService({ maxClaims: 2 });
-    const [item] = await service.list('c1', 0);
+    const [item] = await service.list('c1');
     expect(item.maxClaims).toBe(2);
     expect(item.activeClaims).toBe(1);
     expect(item.distanceKm).toBe(5);
@@ -58,14 +58,14 @@ describe('MarketplaceService.list (E-admin-platform-10)', () => {
   // a1 (PO 2026-11-13): fara rand in system_settings, SQL-ul include OFFERS_RECEIVED/NEGOTIATION
   it('setarea implicita → cererea ramane in piata dupa prima oferta', async () => {
     const { service, prisma } = makeService();
-    await service.list('c1', 0);
+    await service.list('c1');
     expect(sqlOf(prisma)).toContain('OFFERS_RECEIVED');
     expect(sqlOf(prisma)).toContain('NEGOTIATION');
   });
 
   it('flag oprit → SQL-ul filtreaza doar IN_MARKETPLACE/CLAIMED_PARTIAL (invarianta 3.1)', async () => {
     const { service, prisma } = makeService({ openAfterFirstOffer: false });
-    await service.list('c1', 0);
+    await service.list('c1');
     const sql = sqlOf(prisma);
     expect(sql).toContain('IN_MARKETPLACE');
     expect(sql).toContain('CLAIMED_PARTIAL');
@@ -75,7 +75,7 @@ describe('MarketplaceService.list (E-admin-platform-10)', () => {
 
   it('flag pornit → SQL-ul include OFFERS_RECEIVED/NEGOTIATION, niciodata CLAIMED_FULL', async () => {
     const { service, prisma } = makeService({ openAfterFirstOffer: true });
-    await service.list('c1', 0);
+    await service.list('c1');
     const sql = sqlOf(prisma);
     expect(sql).toContain('OFFERS_RECEIVED');
     expect(sql).toContain('NEGOTIATION');
@@ -87,7 +87,7 @@ describe('MarketplaceService.list (E-admin-platform-10)', () => {
     prisma.requestRoom = { findMany: jest.fn().mockResolvedValue([]) };
     prisma.requestInspirationPhoto = { findMany: jest.fn().mockResolvedValue([]) };
     prisma.requestStudioScene = { findMany: jest.fn().mockResolvedValue([]) };
-    const detail = await service.detail('c1', 0, 'r1');
+    const detail = await service.detail('c1', 'r1');
     expect(detail.maxClaims).toBe(2);
     expect(sqlOf(prisma)).toContain('OFFERS_RECEIVED');
   });
@@ -100,7 +100,7 @@ describe('MarketplaceService distanta aproximativa (E-client-9)', () => {
 
   it('Haversine ruleaza pe punctul aproximat (floor pe grila), nu pe r.lat/r.lng', async () => {
     const { service, prisma } = makeService();
-    await service.list('c1', 0);
+    await service.list('c1');
     const sql = sqlText(prisma) + sqlOf(prisma);
     expect(sql).toContain('floor(r.lat /');
     expect(sql).toContain('floor(r.lng /');
@@ -118,7 +118,7 @@ describe('MarketplaceService distanta aproximativa (E-client-9)', () => {
   it('KM (implicit): distanceKm intreg + banda', async () => {
     const { service, prisma, settings } = makeService();
     prisma.$queryRaw.mockResolvedValue([{ ...ROW, distance_km: 12.46 }, { ...ROW, id: 'r2', distance_km: 0.3 }]);
-    const [a, b] = await service.list('c1', 0);
+    const [a, b] = await service.list('c1');
     expect(a.distanceKm).toBe(12);
     expect(a.distanceBand).toBe('FROM_5_TO_15');
     expect(b.distanceKm).toBe(1);
@@ -129,7 +129,7 @@ describe('MarketplaceService distanta aproximativa (E-client-9)', () => {
   it('BAND: distanceKm null, doar banda (UNDER_5 la 4.9 km)', async () => {
     const { service, prisma } = makeService({ distanceDisplay: 'BAND' });
     prisma.$queryRaw.mockResolvedValue([{ ...ROW, distance_km: 4.9 }, { ...ROW, id: 'r2', distance_km: 31 }]);
-    const [a, b] = await service.list('c1', 0);
+    const [a, b] = await service.list('c1');
     expect(a.distanceKm).toBeNull();
     expect(a.distanceBand).toBe('UNDER_5');
     expect(b.distanceBand).toBe('OVER_30');
@@ -137,7 +137,7 @@ describe('MarketplaceService distanta aproximativa (E-client-9)', () => {
 
   it('valoare necunoscuta a setarii → KM', async () => {
     const { service } = makeService({ distanceDisplay: 'EXACT' });
-    const [item] = await service.list('c1', 0);
+    const [item] = await service.list('c1');
     expect(item.distanceKm).toBe(5);
   });
 
@@ -146,7 +146,7 @@ describe('MarketplaceService distanta aproximativa (E-client-9)', () => {
     prisma.requestRoom = { findMany: jest.fn().mockResolvedValue([]) };
     prisma.requestInspirationPhoto = { findMany: jest.fn().mockResolvedValue([]) };
     prisma.requestStudioScene = { findMany: jest.fn().mockResolvedValue([]) };
-    await service.detail('c1', 0, 'r1');
+    await service.detail('c1', 'r1');
     expect(uploads.listForEntity).toHaveBeenCalledWith('REQUEST', 'r1', undefined, { neutralNames: true });
   });
 });
@@ -161,7 +161,7 @@ describe('MarketplaceService contact masking (E-admin-platform-45)', () => {
     prisma.$queryRaw.mockResolvedValue([
       { ...ROW, title: 'Bucatarie 0722123456', description: 'Sunati la 0722 123 456. Corp 240 x 60 cm' },
     ]);
-    const [item] = await service.list('c1', 0);
+    const [item] = await service.list('c1');
     expect(item.title).toBe(`Bucatarie ${TOKEN}`);
     expect(item.description).toBe(`Sunati la ${TOKEN}. Corp 240 x 60 cm`);
   });
@@ -191,7 +191,7 @@ describe('MarketplaceService contact masking (E-admin-platform-45)', () => {
         { id: 's1', name: 'Living 0722123456', data: { scene: { id: 'x', name: 'Living 0722123456' }, pieces: {} } },
       ]),
     };
-    const detail = await service.detail('c1', 0, 'r1');
+    const detail = await service.detail('c1', 'r1');
     const room = detail.rooms[0];
     expect(room.answers?.notes).toBe(`scrieti pe ${TOKEN}`);
     expect(room.answers?.sketch).toEqual([UPLOAD_ID]);
@@ -213,7 +213,7 @@ describe('MarketplaceService contact masking (E-admin-platform-45)', () => {
       ]),
     };
     prisma.requestStudioScene = { findMany: jest.fn().mockResolvedValue([]) };
-    const detail = await service.detail('c1', 0, 'r1');
+    const detail = await service.detail('c1', 'r1');
     expect(detail.inspirationPhotoIds).toEqual(['p1', 'p2']);
     expect(detail.inspirationPhotos[0].note).toContain(TOKEN);
     expect(detail.inspirationPhotos[0].note).not.toContain('0722 123 456');
@@ -237,7 +237,7 @@ describe('MarketplaceService.detail — cerere inchisa si dialogul de preluare (
     prisma.$queryRaw
       .mockResolvedValueOnce([]) // interogarea principala: nu mai e in piata
       .mockResolvedValueOnce([{ status: 'OFFERS_RECEIVED', occupied: 3n, my_claim_slot_id: null }]);
-    const err: Any = await service.detail('c1', 0, 'r1').catch((e: unknown) => e);
+    const err: Any = await service.detail('c1', 'r1').catch((e: unknown) => e);
     expect(err.getStatus()).toBe(409);
     expect(err.getResponse()).toMatchObject({
       code: 'REQUEST_NO_LONGER_CLAIMABLE',
@@ -252,14 +252,14 @@ describe('MarketplaceService.detail — cerere inchisa si dialogul de preluare (
   it('oferta acceptata, firma avea o preluare → motivul + linkul spre fisa', async () => {
     const { service, prisma } = makeService();
     prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ status: 'ACCEPTED', occupied: 1n, my_claim_slot_id: 'slot-9' }]);
-    const err: Any = await service.detail('c1', 0, 'r1').catch((e: unknown) => e);
+    const err: Any = await service.detail('c1', 'r1').catch((e: unknown) => e);
     expect(err.getResponse()).toMatchObject({ details: { reason: 'OFFER_ACCEPTED', myClaimSlotId: 'slot-9' } });
   });
 
   it('firma care nu acopera cererea (sau cerere inexistenta) → tot 404 NOT_FOUND', async () => {
     const { service, prisma } = makeService();
     prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-    const err: Any = await service.detail('c1', 0, 'r1').catch((e: unknown) => e);
+    const err: Any = await service.detail('c1', 'r1').catch((e: unknown) => e);
     expect(err.getStatus()).toBe(404);
     expect(err.getResponse()).toMatchObject({ code: 'NOT_FOUND' });
   });
@@ -268,7 +268,7 @@ describe('MarketplaceService.detail — cerere inchisa si dialogul de preluare (
     const { service, prisma, calendar } = makeService();
     withDetailMocks(prisma);
     prisma.claimSlot.findFirst.mockResolvedValue({ id: 'busy' });
-    const detail = await service.detail('c1', 0, 'r1', 'u1');
+    const detail = await service.detail('c1', 'r1', 'u1');
     expect(calendar.addWorkingDays).toHaveBeenCalledWith(expect.any(Date), 3); // MEDIUM = 3 zile
     expect(typeof detail.estimatedSlaDeadlineAt).toBe('string');
     expect(detail.viewerHasActiveClaimWithoutOffer).toBe(true);
@@ -291,7 +291,7 @@ describe('MarketplaceService buget (b11)', () => {
 
   it('lista trimite suma si daca a ales-o clientul', async () => {
     const { service } = makeService();
-    const [item] = await service.list('c1', 0);
+    const [item] = await service.list('c1');
     expect(item.budgetEstimateRon).toBe(12000);
     expect(item.budgetDeclared).toBe(true);
   });
@@ -299,7 +299,7 @@ describe('MarketplaceService buget (b11)', () => {
   it('"Prefer sa nu spun" → fara suma, niciodata "declarat"', async () => {
     const { service, prisma } = makeService();
     prisma.$queryRaw.mockResolvedValue([{ ...ROW, budget_range: 'UNDISCLOSED', budget_estimate_ron: 9000, budget_declared: true }]);
-    const [item] = await service.list('c1', 0);
+    const [item] = await service.list('c1');
     expect(item.budgetEstimateRon).toBeNull();
     expect(item.budgetDeclared).toBe(false);
   });
@@ -308,7 +308,7 @@ describe('MarketplaceService buget (b11)', () => {
   it('cerere veche cu suma pusa automat → firma nu primeste suma (Buget nedeclarat)', async () => {
     const { service, prisma } = makeService();
     prisma.$queryRaw.mockResolvedValue([{ ...ROW, budget_estimate_ron: 33000, budget_declared: false }]);
-    const [item] = await service.list('c1', 0);
+    const [item] = await service.list('c1');
     expect(item.budgetEstimateRon).toBeNull();
     expect(item.budgetDeclared).toBe(false);
     expect(JSON.stringify(item)).not.toContain('33000');
@@ -316,15 +316,15 @@ describe('MarketplaceService buget (b11)', () => {
 
   it('fara filtru: SQL-ul nu are conditie pe buget', async () => {
     const { service, prisma } = makeService();
-    await service.list('c1', 0);
+    await service.list('c1');
     expect(sqlOf(prisma)).not.toContain('budget_estimate_ron >=');
-    await service.list('c1', 0, { minBudgetRon: 0 });
+    await service.list('c1', { minBudgetRon: 0 });
     expect(JSON.stringify(prisma.$queryRaw.mock.calls[1])).not.toContain('budget_estimate_ron >=');
   });
 
   it('glisorul de buget minim filtreaza pe server (suma >= minim, fara cererile nedeclarate)', async () => {
     const { service, prisma } = makeService();
-    await service.list('c1', 0, { minBudgetRon: 15000 });
+    await service.list('c1', { minBudgetRon: 15000 });
     const sql = sqlOf(prisma);
     expect(sql).toContain('budget_estimate_ron >=');
     expect(sql).toContain("budget_range::text <> 'UNDISCLOSED'");
@@ -337,7 +337,7 @@ describe('MarketplaceService buget (b11)', () => {
   it('detaliul are estimarea din raspunsuri (reper) langa suma', async () => {
     const { service, prisma, budgetEstimator } = makeService({ estimateMinRon: 25000 });
     detailMocks(prisma);
-    const detail = await service.detail('c1', 0, 'r1');
+    const detail = await service.detail('c1', 'r1');
     expect(detail.budgetEstimateRon).toBe(12000);
     expect(detail.budgetEstimateMinRon).toBe(25000);
     expect(budgetEstimator.estimateMinRon).toHaveBeenCalledWith([]);
@@ -347,7 +347,7 @@ describe('MarketplaceService buget (b11)', () => {
     const { service, prisma, budgetEstimator } = makeService({ estimateMinRon: 25000 });
     detailMocks(prisma);
     prisma.$queryRaw.mockResolvedValue([{ ...ROW, budget_estimate_ron: 24000, budget_declared: false }]);
-    const detail = await service.detail('c1', 0, 'r1');
+    const detail = await service.detail('c1', 'r1');
     expect(detail.budgetEstimateRon).toBeNull();
     expect(detail.budgetEstimateMinRon).toBeNull();
     expect(budgetEstimator.estimateMinRon).not.toHaveBeenCalled();
@@ -359,7 +359,7 @@ describe('MarketplaceService buget (b11)', () => {
     detailMocks(prisma);
     let release: (v: number) => void = () => {};
     budgetEstimator.estimateMinRon.mockReturnValue(new Promise<number>((r) => { release = r; }));
-    const pending = service.detail('c1', 0, 'r1');
+    const pending = service.detail('c1', 'r1');
     await new Promise((r) => setImmediate(r));
     expect(budgetEstimator.estimateMinRon).toHaveBeenCalled();
     expect(uploads.listForEntity).toHaveBeenCalled();
@@ -371,7 +371,7 @@ describe('MarketplaceService buget (b11)', () => {
     const { service, prisma, budgetEstimator } = makeService({ estimateMinRon: 25000 });
     detailMocks(prisma);
     prisma.$queryRaw.mockResolvedValue([{ ...ROW, budget_range: 'UNDISCLOSED', budget_estimate_ron: null, budget_declared: false }]);
-    const detail = await service.detail('c1', 0, 'r1');
+    const detail = await service.detail('c1', 'r1');
     expect(detail.budgetEstimateMinRon).toBeNull();
     expect(budgetEstimator.estimateMinRon).not.toHaveBeenCalled();
   });
@@ -381,7 +381,7 @@ describe('MarketplaceService — cererea directa catre o firma fara locatii (rev
   it('distanta NULL → fara km si banda cea mai larga (nu „1 km / sub 5 km”)', async () => {
     const { service, prisma } = makeService();
     prisma.$queryRaw.mockResolvedValue([{ ...ROW, distance_km: null, is_direct: true }]);
-    const [a] = await service.list('c1', 0);
+    const [a] = await service.list('c1');
     expect(a.distanceKm).toBeNull();
     expect(a.distanceBand).toBe('OVER_30');
   });

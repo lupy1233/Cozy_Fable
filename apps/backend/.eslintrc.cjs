@@ -75,7 +75,7 @@ module.exports = {
         'src/modules/claims/claims.test-fixtures.ts',
         'src/modules/claims/credit-settlement.integration.spec.ts',
         'src/modules/claims/claims.concurrency.integration.spec.ts',
-        'src/modules/marketplace/marketplace.gating.integration.spec.ts',
+        'src/modules/marketplace/marketplace.visibility.integration.spec.ts',
       ],
       rules: { '@typescript-eslint/no-explicit-any': 'error' },
     },

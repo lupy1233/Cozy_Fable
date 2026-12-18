@@ -134,6 +134,7 @@ function quote(over: Partial<QuoteDto> = {}): QuoteDto {
     versionsUsed: 1,
     versionLimitReached: false,
     eurRonRate: 5,
+    eurRonRateDate: null,
     versions: [version()],
     consultationInvites: [],
     createdAt: new Date().toISOString(),

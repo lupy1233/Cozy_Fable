@@ -3,195 +3,83 @@
 import { useId, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { PenaltyRuleDto } from '@marketplace/shared';
-import { Card } from '@/components/ui/card';
-import { Select } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { useAdminPlans } from '@/hooks/use-admin';
 import { planDisplayName } from '@/lib/plan-label';
 import { cn } from '@/lib/utils';
+import { Card, Head, SelectInput, SwitchInput, TextInput } from '../../_ui';
 import { settingDef } from './setting-catalog';
+import { useSettingValue } from './setting-value';
+import { settingAnchor } from './settings-themes';
 import { FIELD, boolValue, normalizeSetting, textValue, useSettingText, useSettingsDraft } from './settings-drafts';
 
-// Sectiunea unei teme: titlu, explicatie scurta, apoi randurile.
-export function SettingsSection({
-  id,
-  title,
-  description,
-  flush,
-  children,
-}: {
-  id: string;
-  title: ReactNode;
-  description?: ReactNode;
-  /** corpul nu e o lista de randuri (formular, unelte): primeste spatiere proprie */
-  flush?: boolean;
-  children: ReactNode;
-}) {
+// Sectiunea unei teme: un card cu titlu si explicatie scurta, apoi randurile setarilor.
+export function SettingsSection({ id, title, description, children }: { id: string; title: ReactNode; description?: ReactNode; children: ReactNode }) {
   const titleId = `${id}-title`;
   return (
-    <Card as="section" id={id} padding="none" aria-labelledby={titleId} className="scroll-mt-24">
-      <div className="border-b border-border px-6 py-[18px]">
-        <h2 id={titleId} className="heading-section">
-          {title}
-        </h2>
-        {description && <p className="mt-1 text-ui text-muted-foreground">{description}</p>}
-      </div>
-      <div className={flush ? 'flex flex-col gap-4 px-6 py-5' : 'px-6 pb-3 pt-1'}>{children}</div>
+    <Card id={id} aria-labelledby={titleId} className="adm-anchor">
+      <Head id={titleId} title={title} />
+      {description && <p className="adm-cardnote">{description}</p>}
+      {children}
     </Card>
   );
 }
 
-// Caseta de valoare: camp + unitate. Chenar de chihlimbar = modificat si nesalvat; carmin = invalid.
-export function ValueBox({
+// Randul unei valori: nume si explicatie in stanga, controlul in dreapta, nota dedesubt. Aceeasi
+// asezare pentru setari, reguli, pachete si praguri. Chihlimbar = modificat si nesalvat.
+export function ValueRow({
   id,
-  value,
-  onChange,
-  unit,
+  htmlFor,
+  code,
+  mono,
+  label,
+  help,
   changed,
-  invalid,
-  disabled,
-  describedBy,
-  placeholder,
-  maxLength,
-  ariaLabel,
-  inputMode = 'numeric',
-  variant = 'number',
+  wide,
+  children,
 }: {
   id?: string;
-  value: string;
-  onChange: (value: string) => void;
-  unit?: string;
+  htmlFor?: string;
+  /** cheia tehnica: in tooltip si in data-code, nu sub nume */
+  code?: string;
+  mono?: boolean;
+  label: ReactNode;
+  help?: ReactNode;
   changed?: boolean;
-  invalid?: boolean;
-  disabled?: boolean;
-  describedBy?: string;
-  placeholder?: string;
-  maxLength?: number;
-  ariaLabel?: string;
-  inputMode?: 'numeric' | 'decimal' | 'text' | 'email';
-  /** number = ingust, aliniat la dreapta, mono; text = lat; fill = cat tot randul (in grila) */
-  variant?: 'number' | 'text' | 'fill' | 'fillNumber';
+  /** control lat (lista, text, doua campuri pe acelasi rand) */
+  wide?: boolean;
+  children: ReactNode;
 }) {
-  const numeric = variant === 'number' || variant === 'fillNumber';
+  const text = { title: mono ? undefined : code, 'data-code': code, className: mono ? 'adm-mono' : undefined };
   return (
-    <div
-      className={cn(
-        'flex h-11 items-center rounded-md border bg-surface transition-colors',
-        'focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/5',
-        invalid
-          ? 'border-2 border-crimson bg-crimson-soft/30'
-          : changed
-            ? 'border-2 border-amber bg-amber-soft/40'
-            : 'border-border-2',
-        variant === 'text' && 'w-full sm:w-72',
-        disabled && 'opacity-60',
-      )}
-    >
-      <input
-        id={id}
-        type="text"
-        inputMode={inputMode}
-        value={value}
-        disabled={disabled}
-        placeholder={placeholder}
-        maxLength={maxLength}
-        autoComplete="off"
-        spellCheck={false}
-        aria-label={ariaLabel}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          'h-10 min-w-0 bg-transparent px-2.5 text-sm text-foreground outline-none placeholder:text-muted-2 disabled:cursor-not-allowed',
-          numeric && 'text-right font-mono',
-          variant === 'number' ? 'w-[84px]' : 'flex-1',
+    <div id={id} className={cn('adm-between adm-setting', id && 'adm-anchor', changed && 'adm-changed')}>
+      <div>
+        {htmlFor ? (
+          <label htmlFor={htmlFor} {...text}>
+            {label}
+          </label>
+        ) : (
+          <b {...text}>{label}</b>
         )}
-      />
-      {unit && <span className="shrink-0 pr-3 text-ui text-muted-foreground">{unit}</span>}
+        {help && <small>{help}</small>}
+      </div>
+      <div className={cn('adm-control', wide && 'adm-wide')}>{children}</div>
     </div>
   );
 }
 
-// Valoarea salvata, taiata, langa cea noua.
-export function OldValue({ children }: { children: ReactNode }) {
+// Nota de sub un control: greseala (rosu) sau valoarea dinainte (chihlimbar).
+export function ValueNote({ id, error, was }: { id?: string; error?: string; was?: string }) {
   const t = useTranslations('Admin.settings');
   return (
-    <span className="max-w-[16rem] truncate font-mono text-xs text-muted-foreground">
-      <span className="sr-only">{t('savedValue')} </span>
-      <span className="line-through">{children}</span>
+    <span id={id} className="adm-note" aria-live="polite">
+      {error ? <span className="adm-error">{error}</span> : was !== undefined ? t('was', { value: was }) : null}
     </span>
   );
 }
 
-// Comutatorul din design (52x30, nuc cand e pornit) peste componenta Switch existenta.
-export function BigSwitch({
-  checked,
-  onChange,
-  label,
-  disabled,
-}: {
-  checked: boolean;
-  onChange: (value: boolean) => void;
-  label: string;
-  disabled?: boolean;
-}) {
-  return (
-    <Switch
-      checked={checked}
-      onCheckedChange={onChange}
-      disabled={disabled}
-      aria-label={label}
-      className={cn(
-        'h-[30px] w-[52px] [&>span]:top-[3px] [&>span]:h-6 [&>span]:w-6',
-        checked ? 'bg-walnut [&>span]:left-[25px]' : '[&>span]:left-[3px]',
-      )}
-    />
-  );
-}
-
-const ROW = 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 border-b border-background py-4 last:border-b-0';
-const SELECT_CHANGED = 'border-2 border-amber bg-amber-soft/40';
-
 interface ChoiceOption {
   value: string;
   label: string;
-}
-
-function ChoiceSelect({
-  id,
-  value,
-  options,
-  changed,
-  disabled,
-  describedBy,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  options: ChoiceOption[];
-  changed: boolean;
-  disabled: boolean;
-  describedBy?: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="w-full sm:w-72">
-      <Select
-        id={id}
-        value={value}
-        disabled={disabled}
-        aria-describedby={describedBy}
-        onChange={(e) => onChange(e.target.value)}
-        className={cn('h-11', changed && SELECT_CHANGED)}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </Select>
-    </div>
-  );
 }
 
 // Optiunile unei setari cu lista inchisa; valoarea salvata ramane in lista chiar daca nu mai e permisa.
@@ -199,177 +87,133 @@ function withSaved(options: ChoiceOption[], server: string, shown: string): Choi
   return options.some((o) => o.value === server) ? options : [{ value: server, label: shown }, ...options];
 }
 
-// „Planul din perioada de proba”: se alege dintre planurile active (serverul accepta doar codul
-// unui plan activ). Fara lista planurilor, codul se scrie de mana, ca pana acum.
-function PlanCodeControl({
-  id,
-  value,
-  server,
-  changed,
-  invalid,
-  disabled,
-  describedBy,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  server: string;
-  changed: boolean;
-  invalid: boolean;
-  disabled: boolean;
-  describedBy?: string;
-  onChange: (value: string) => void;
-}) {
+// Tot ce tine de o setare de sistem: valoarea de lucru, problema, eticheta, nota si controlul
+// potrivit (numar, comutator, lista, plan, text). Folosit si pe randul din pagina, si in dialoguri.
+function useSettingControl(settingKey: string, server: string) {
+  const { drafts, setField, problems, failures, busy } = useSettingsDraft();
   const plans = useAdminPlans();
   const locale = useLocale();
-  const text = useSettingText();
-  if (!plans.data) {
-    return (
-      <ValueBox
-        id={id}
-        value={value}
-        onChange={onChange}
-        changed={changed}
-        invalid={invalid}
-        disabled={disabled}
-        describedBy={describedBy}
-        inputMode="text"
-        variant="text"
-      />
-    );
-  }
-  const active = plans.data
-    .filter((p) => p.isActive)
-    .map((p) => {
-      const name = planDisplayName(p, locale);
-      return { value: p.code, label: name === p.code ? p.code : `${name} (${p.code})` };
-    });
-  // valoarea salvata si cea de lucru (scrisa de mana inainte sa se incarce lista) raman printre optiuni
-  const options = withSaved(withSaved(active, server, text.shown(server)), value, text.shown(value));
-  return (
-    <ChoiceSelect
-      id={id}
-      value={value}
-      options={options}
-      changed={changed}
-      disabled={disabled}
-      describedBy={describedBy}
-      onChange={onChange}
-    />
-  );
-}
-
-// Randul unei setari de sistem: nume omenesc, explicatie, codul tehnic mic si controlul potrivit.
-export function SettingRow({ settingKey, server }: { settingKey: string; server: string }) {
-  const { drafts, setField, problems, failures, busy } = useSettingsDraft();
-  const text = useSettingText();
+  const { text, shown } = useSettingValue(plans.data);
   const def = settingDef(settingKey);
   const spec = def?.spec;
   const controlId = useId();
-  const noteId = useId();
+  const noteId = `${controlId}-note`;
 
   const field = FIELD.setting(settingKey);
   const raw = textValue(drafts, field, server);
   const changed = normalizeSetting(def, raw) !== server;
-  const invalid = !!problems[field];
-  const note = problems[field] ?? failures[field];
-  const describedBy = note ? noteId : undefined;
+  const error = problems[field] ?? failures[field];
   const label = text.label(settingKey);
-  const help = text.help(settingKey);
   const set = (value: string) => setField(field, value, server);
+  const shared = { disabled: busy, 'aria-describedby': noteId };
 
-  let old: string = text.shown(server);
-  let control: ReactNode;
+  const choice = (options: ChoiceOption[]) => (
+    <SelectInput id={controlId} value={raw} invalid={!!error} onChange={(e) => set(e.target.value)} {...shared}>
+      {options.map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </SelectInput>
+  );
+  const typed = (props: { unit?: string; inputMode: 'numeric' | 'decimal' | 'text' | 'email' }, value = raw) => (
+    <TextInput
+      id={controlId}
+      type="text"
+      autoComplete="off"
+      spellCheck={false}
+      invalid={!!error}
+      value={value}
+      onChange={(e) => set(e.target.value)}
+      {...shared}
+      {...props}
+    />
+  );
 
-  if (spec?.kind === 'int' || spec?.kind === 'decimal') {
-    control = (
-      <ValueBox
-        id={controlId}
-        value={raw}
-        onChange={set}
-        unit={text.unit(spec.unit)}
-        changed={changed}
-        invalid={invalid}
-        disabled={busy}
-        describedBy={describedBy}
-        inputMode={spec.kind === 'decimal' ? 'decimal' : 'numeric'}
-      />
-    );
-  } else if (spec?.kind === 'bool') {
-    old = text.onOff(server === 'true');
-    control = (
-      <BigSwitch checked={raw === 'true'} onChange={(v) => set(v ? 'true' : 'false')} label={label} disabled={busy} />
-    );
-  } else if (spec?.kind === 'enum') {
-    const options = withSaved(
-      spec.options.map((o) => ({ value: o, label: text.option(settingKey, o) })),
-      server,
-      text.shown(server),
-    );
-    old = options.find((o) => o.value === server)?.label ?? old;
-    control = (
-      <ChoiceSelect
-        id={controlId}
-        value={raw}
-        options={options}
-        changed={changed}
-        disabled={busy}
-        describedBy={describedBy}
-        onChange={set}
-      />
-    );
-  } else if (spec?.kind === 'plan') {
-    control = (
-      <PlanCodeControl
-        id={controlId}
-        value={raw}
-        server={server}
-        changed={changed}
-        invalid={invalid}
-        disabled={busy}
-        describedBy={describedBy}
-        onChange={set}
-      />
-    );
-  } else {
-    control = (
-      <ValueBox
-        id={controlId}
-        value={raw}
-        onChange={set}
-        changed={changed}
-        invalid={invalid}
-        disabled={busy}
-        describedBy={describedBy}
-        inputMode={spec?.kind === 'email' ? 'email' : 'text'}
-        variant="text"
-      />
-    );
-  }
-  const kind = spec?.kind ?? 'text';
+  const render = (): ReactNode => {
+    switch (spec?.kind) {
+      case 'int':
+        return typed({ unit: text.unit(spec.unit), inputMode: 'numeric' });
+      case 'decimal':
+        // in romana zecimalele se scriu cu virgula; la salvare pleaca tot cu punct
+        return typed({ unit: text.unit(spec.unit), inputMode: 'decimal' }, locale === 'ro' ? raw.replace('.', ',') : raw);
+      case 'bool': {
+        const on = raw === 'true';
+        return (
+          <div className="adm-switchline">
+            <span>{text.onOff(on)}</span>
+            <SwitchInput checked={on} onChange={(v) => set(v ? 'true' : 'false')} aria-label={label} {...shared} />
+          </div>
+        );
+      }
+      case 'enum':
+        return choice(
+          withSaved(
+            spec.options.map((o) => ({ value: o, label: text.option(settingKey, o) })),
+            server,
+            shown(settingKey, server),
+          ),
+        );
+      case 'plan': {
+        // „Planul din perioada de proba”: se alege dintre planurile active (serverul accepta doar codul
+        // unui plan activ). Fara lista planurilor, codul se scrie de mana.
+        if (!plans.data) return typed({ inputMode: 'text' });
+        const active = plans.data
+          .filter((p) => p.isActive)
+          .map((p) => {
+            const name = planDisplayName(p, locale);
+            return { value: p.code, label: name === p.code ? p.code : `${name} (${p.code})` };
+          });
+        return choice(withSaved(withSaved(active, server, text.shown(server)), raw, text.shown(raw)));
+      }
+      default:
+        return typed({ inputMode: spec?.kind === 'email' ? 'email' : 'text' });
+    }
+  };
 
+  return {
+    control: render(),
+    controlId,
+    label,
+    help: text.help(settingKey),
+    named: text.hasLabel(settingKey),
+    isSwitch: spec?.kind === 'bool',
+    // lista, adresa de e-mail si cheia necunoscuta au nevoie de mai mult loc decat un numar
+    isWide: spec?.kind === 'enum' || spec?.kind === 'plan' || spec?.kind === 'email' || spec === undefined,
+    changed,
+    note: <ValueNote id={noteId} error={error} was={changed ? shown(settingKey, server) : undefined} />,
+  };
+}
+
+// Randul unei setari de sistem; ancora #s-<cheie> vine din cautare si din tabloul de bord.
+export function SettingRow({ settingKey, server }: { settingKey: string; server: string }) {
+  const s = useSettingControl(settingKey, server);
   return (
-    <div className={ROW}>
-      <div className="min-w-0 flex-[1_1_320px]">
-        {kind === 'bool' ? (
-          <div className="font-semibold">{label}</div>
-        ) : (
-          <label htmlFor={controlId} className={cn('font-semibold', !text.hasLabel(settingKey) && 'font-mono text-ui font-medium')}>
-            {label}
-          </label>
-        )}
-        {help && <p className="text-ui text-muted-foreground">{help}</p>}
-        {text.hasLabel(settingKey) && <div className="font-mono text-meta text-muted-foreground">{settingKey}</div>}
-        {note && (
-          <p id={noteId} role="alert" className="mt-1 text-xs text-crimson">
-            {note}
-          </p>
-        )}
-      </div>
-      <div className="flex max-w-full flex-wrap items-center gap-2.5">
-        {changed && <OldValue>{old}</OldValue>}
-        {control}
-      </div>
+    <ValueRow
+      id={settingAnchor(settingKey)}
+      htmlFor={s.isSwitch ? undefined : s.controlId}
+      code={settingKey}
+      mono={!s.named}
+      label={s.label}
+      help={s.help}
+      changed={s.changed}
+      wide={s.isWide}
+    >
+      {s.control}
+      {s.note}
+    </ValueRow>
+  );
+}
+
+// Aceeasi setare intr-un dialog: eticheta deasupra, controlul pe toata latimea.
+export function SettingField({ settingKey, server }: { settingKey: string; server: string }) {
+  const s = useSettingControl(settingKey, server);
+  return (
+    <div className={s.changed ? 'adm-changed' : undefined}>
+      {s.isSwitch ? <b>{s.label}</b> : <label htmlFor={s.controlId}>{s.label}</label>}
+      {s.control}
+      {s.note}
+      {s.help && <small>{s.help}</small>}
     </div>
   );
 }
@@ -381,58 +225,46 @@ export function PenaltyRuleRow({ rule }: { rule: PenaltyRuleDto }) {
   const { drafts, setField, problems, failures, busy } = useSettingsDraft();
   const text = useSettingText();
   const controlId = useId();
-  const noteId = useId();
+  const noteId = `${controlId}-note`;
 
   const pointsField = FIELD.rule(rule.id, 'points');
   const activeField = FIELD.rule(rule.id, 'isActive');
   const points = textValue(drafts, pointsField, String(rule.points));
   const active = boolValue(drafts, activeField, rule.isActive);
   const pointsChanged = points.trim() !== String(rule.points);
-  const activeChanged = active !== rule.isActive;
-  const note = problems[pointsField] ?? failures[`rule.${rule.id}`];
   const known = tp.has(`rule.${rule.ruleKey}`);
   const label = known ? tp(`rule.${rule.ruleKey}`) : rule.ruleKey;
 
   return (
-    <div className={ROW}>
-      <div className="min-w-0 flex-[1_1_320px]">
-        <label htmlFor={controlId} className={cn('font-semibold', !known && 'font-mono text-ui font-medium')}>
-          {label}
-        </label>
-        {t.has(`rules.${rule.ruleKey}`) && <p className="text-ui text-muted-foreground">{t(`rules.${rule.ruleKey}`)}</p>}
-        {known && <div className="font-mono text-meta text-muted-foreground">{rule.ruleKey}</div>}
-        {note && (
-          <p id={noteId} role="alert" className="mt-1 text-xs text-crimson">
-            {note}
-          </p>
-        )}
+    <ValueRow
+      htmlFor={controlId}
+      code={rule.ruleKey}
+      mono={!known}
+      label={label}
+      help={t.has(`rules.${rule.ruleKey}`) ? t(`rules.${rule.ruleKey}`) : undefined}
+    >
+      <TextInput
+        id={controlId}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={points}
+        unit={text.unit('points')}
+        changed={pointsChanged}
+        invalid={!!problems[pointsField]}
+        disabled={busy}
+        aria-describedby={noteId}
+        onChange={(e) => setField(pointsField, e.target.value, String(rule.points))}
+      />
+      <ValueNote
+        id={noteId}
+        error={problems[pointsField] ?? failures[`rule.${rule.id}`]}
+        was={pointsChanged ? `${rule.points} ${text.unit('points')}` : undefined}
+      />
+      <div className={cn('adm-switchline', active !== rule.isActive && 'adm-warntext')}>
+        <span>{active ? t('ruleActive') : t('ruleInactive')}</span>
+        <SwitchInput checked={active} onChange={(v) => setField(activeField, v, rule.isActive)} aria-label={`${t('ruleActive')}: ${label}`} disabled={busy} />
       </div>
-      <div className="flex max-w-full flex-wrap items-center gap-x-4 gap-y-2.5">
-        <div className="flex items-center gap-2.5">
-          {pointsChanged && <OldValue>{rule.points}</OldValue>}
-          <ValueBox
-            id={controlId}
-            value={points}
-            onChange={(v) => setField(pointsField, v, String(rule.points))}
-            unit={text.unit('points')}
-            changed={pointsChanged}
-            invalid={!!problems[pointsField]}
-            disabled={busy}
-            describedBy={note ? noteId : undefined}
-          />
-        </div>
-        <div className="flex items-center gap-2.5">
-          <BigSwitch
-            checked={active}
-            onChange={(v) => setField(activeField, v, rule.isActive)}
-            label={`${t('ruleActive')}: ${label}`}
-            disabled={busy}
-          />
-          <span className={cn('text-ui', activeChanged ? 'font-medium text-amber' : 'text-muted-foreground')}>
-            {active ? t('ruleActive') : t('ruleInactive')}
-          </span>
-        </div>
-      </div>
-    </div>
+    </ValueRow>
   );
 }

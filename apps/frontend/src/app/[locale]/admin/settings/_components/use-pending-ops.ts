@@ -1,6 +1,6 @@
 'use client';
 
-import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { CLAIM_COST_SETTING_KEYS, type PenaltyRuleDto, type SettingDto } from '@marketplace/shared';
 import {
   type AdminCreditPackage,
@@ -38,6 +38,7 @@ export interface SettingsData {
 export const SECTION_ORDER: readonly SectionId[] = [
   'fiscal',
   'billing',
+  'currency',
   'claims',
   'quotes',
   'trial',
@@ -68,7 +69,8 @@ export function listedSettings(settings: SettingDto[] | undefined): { key: strin
     section: d.group,
   }));
   const other = (settings ?? [])
-    .filter((s) => !s.key.startsWith('seller_') && !settingDef(s.key))
+    // eur_ron_rate_date: data cursului BNR, scrisa doar de jobul zilnic (apare sub randul cursului)
+    .filter((s) => !s.key.startsWith('seller_') && s.key !== 'eur_ron_rate_date' && !settingDef(s.key))
     .map((s) => ({ key: s.key, value: s.value, section: 'other' as const }));
   return [...known, ...other];
 }
@@ -80,6 +82,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
   const tp = useTranslations('Penalties');
   const tr = useTranslations('Requests');
   const locale = useLocale();
+  const format = useFormatter();
   const text = useSettingText();
   const updateSetting = useUpdateSetting();
   const updateRule = useUpdatePenaltyRule();
@@ -90,17 +93,19 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
   const ops: PendingOp[] = [];
   const problems: Record<string, string> = {};
 
-  const withUnit = (value: string, unit: SettingUnit | null) =>
-    unit ? `${text.shown(value)} ${text.unit(unit)}` : text.shown(value);
+  // numerele in scrierea limbii (1.000 · 5,3496); ce nu e numar ramane cum a fost scris
+  const spoken = (value: string) =>
+    value.trim() !== '' && Number.isFinite(Number(value)) ? format.number(Number(value), { maximumFractionDigits: 6 }) : text.shown(value);
+  const withUnit = (value: string, unit: SettingUnit | null) => (unit ? `${spoken(value)} ${text.unit(unit)}` : spoken(value));
 
   // --- setari de sistem ---
   const planLabel = (code: string) => {
     const plan = data.plans?.find((p) => p.code === code);
     return plan ? planDisplayName(plan, locale) : text.shown(code);
   };
-  const display = (def: SettingDef | undefined, key: string, value: string, side: 'from' | 'to'): string => {
+  const display = (def: SettingDef | undefined, key: string, value: string): string => {
     const spec = def?.spec;
-    if (spec?.kind === 'int' || spec?.kind === 'decimal') return side === 'to' ? withUnit(value, spec.unit) : text.shown(value);
+    if (spec?.kind === 'int' || spec?.kind === 'decimal') return withUnit(value, spec.unit);
     if (spec?.kind === 'bool') return text.onOff(value === 'true');
     if (spec?.kind === 'enum') return text.option(key, value);
     if (spec?.kind === 'plan') return planLabel(value);
@@ -124,7 +129,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       section: s.section,
       title: label,
       code: text.hasLabel(s.key) ? s.key : null,
-      items: [{ label, from: display(def, s.key, s.value, 'from'), to: display(def, s.key, value, 'to') }],
+      items: [{ label, from: display(def, s.key, s.value), to: display(def, s.key, value) }],
       fields: [field],
       invalid: !!problem,
       run: () => updateSetting.mutateAsync({ key: s.key, value }),
@@ -165,7 +170,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
         problems[pointsField] = text.problem(problem);
         invalid = true;
       }
-      items.push({ label: name, from: String(r.points), to: withUnit(points, 'points') });
+      items.push({ label: name, from: withUnit(String(r.points), 'points'), to: withUnit(points, 'points') });
     }
     if (active !== r.isActive) {
       items.push({ label: `${name} · ${t('ruleActive')}`, from: text.onOff(r.isActive), to: text.onOff(active) });
@@ -197,7 +202,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     if (raw === server) return true;
     const problem = checkInt(raw, min, max);
     if (problem) problems[field] = text.problem(problem);
-    items.push({ label, from: text.shown(server), to: withUnit(raw, unit) });
+    items.push({ label, from: withUnit(server, unit), to: withUnit(raw, unit) });
     return !problem;
   };
 
@@ -209,7 +214,6 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     const nameEn = textValue(drafts, f('nameEn'), p.nameEn ?? '');
     const price = textValue(drafts, f('priceRon'), String(p.priceRon)).trim();
     const credits = textValue(drafts, f('includedCredits'), String(p.includedCredits)).trim();
-    const gating = textValue(drafts, f('gating'), String(p.marketplaceGatingDelayMin)).trim();
     const access = boolValue(drafts, f('access'), p.features.MARKETPLACE_ACCESS.enabled);
     const active = boolValue(drafts, f('isActive'), p.isActive);
     // OR-3: Ofertare rapida + citirile AI (limita lunara obligatorie la cheia contorizata)
@@ -229,7 +233,6 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
     if (nameEn !== (p.nameEn ?? '')) items.push({ label: tag(t('fields.nameEn')), from: text.shown(p.nameEn ?? ''), to: text.shown(nameEn) });
     const okPrice = numeric(items, f('priceRon'), tag(t('fields.planPrice')), price, String(p.priceRon), 0, PLAN_PRICE_MAX, 'ron');
     const okCredits = numeric(items, f('includedCredits'), tag(t('fields.planCredits')), credits, String(p.includedCredits), 0, INT4_MAX, 'credits');
-    const okGating = numeric(items, f('gating'), tag(t('fields.planGating')), gating, String(p.marketplaceGatingDelayMin), 0, INT4_MAX, 'minutes');
     if (access !== p.features.MARKETPLACE_ACCESS.enabled) {
       items.push({ label: tag(t('fields.marketplaceAccess')), from: text.onOff(p.features.MARKETPLACE_ACCESS.enabled), to: text.onOff(access) });
     }
@@ -258,8 +261,8 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       title: name,
       code: p.code,
       items,
-      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'gating', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit', 'chat3d', 'chat3dLimit', 'portfolio', 'brandedForm'] as const).map(f),
-      invalid: !(okPrice && okCredits && okGating && okAiLimit && okChat3dLimit),
+      fields: (['nameRo', 'nameEn', 'priceRon', 'includedCredits', 'access', 'isActive', 'quoting', 'aiReads', 'aiLimit', 'chat3d', 'chat3dLimit', 'portfolio', 'brandedForm'] as const).map(f),
+      invalid: !(okPrice && okCredits && okAiLimit && okChat3dLimit),
       // acelasi corp ca inainte: planul intreg, numele gol = fara nume (se afiseaza codul)
       run: () =>
         updatePlan.mutateAsync({
@@ -268,7 +271,6 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
           nameEn: nameEn.trim() || null,
           priceRon: Number(price),
           includedCredits: Number(credits),
-          marketplaceGatingDelayMin: Number(gating),
           isActive: active,
           features: {
             MARKETPLACE_ACCESS: { enabled: access },
@@ -332,7 +334,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       }
       items.push({
         label: tag(t('fields.thresholdMax')),
-        from: serverMax === '' ? t('noMax') : serverMax,
+        from: serverMax === '' ? t('noMax') : withUnit(serverMax, 'points'),
         to: max === '' ? t('noMax') : withUnit(max, 'points'),
       });
     }

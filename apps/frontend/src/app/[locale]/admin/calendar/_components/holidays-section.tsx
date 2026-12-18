@@ -1,140 +1,93 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { useTranslations } from 'next-intl';
 import type { CalendarHolidayDto } from '@marketplace/shared';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
+import { useTranslations } from 'next-intl';
+import { useState, type FormEvent } from 'react';
 import { toast } from '@/components/ui/toaster';
 import { useCreateHoliday, useDeleteHoliday, useUpdateHoliday } from '@/hooks/use-admin';
+import { Btn, Card, ConfirmDialog, DataTable, FormField, Head, SelectInput, TextInput } from '../../_ui';
 import { useCalendarError, useCalendarFormat } from './calendar-utils';
 
 // Sarbatorile mobile si puntile anului ales: tabel (tip schimbat pe loc, stergere cu confirmare)
 // si formularul de adaugare. Sarbatorile fixe vin automat si nu apar aici.
 export function HolidaysSection({ holidays, today }: { holidays: CalendarHolidayDto[]; today: string }) {
   const t = useTranslations('Admin.calendar');
-  return (
-    <section aria-labelledby="calendar-overrides-title" className="flex flex-col gap-3">
-      <h2 id="calendar-overrides-title" className="heading-section">
-        {t('overridesTitle')}
-      </h2>
-      <Card padding="none" className="overflow-hidden">
-        {holidays.length === 0 ? (
-          <p className="px-4 py-6 text-sm text-muted-foreground">{t('empty')}</p>
-        ) : (
-          <Table className="min-w-[560px]">
-            <THead>
-              <TR>
-                <TH scope="col" className="bg-surface-2">
-                  {t('date')}
-                </TH>
-                <TH scope="col" className="bg-surface-2">
-                  {t('name')}
-                </TH>
-                <TH scope="col" className="bg-surface-2">
-                  {t('type')}
-                </TH>
-                <TH scope="col" className="bg-surface-2">
-                  <span className="sr-only">{t('actions')}</span>
-                </TH>
-              </TR>
-            </THead>
-            <TBody>
-              {holidays.map((h) => (
-                <HolidayRow key={h.id} h={h} />
-              ))}
-            </TBody>
-          </Table>
-        )}
-        <AddHolidayForm today={today} />
-      </Card>
-    </section>
-  );
-}
-
-function HolidayRow({ h }: { h: CalendarHolidayDto }) {
-  const t = useTranslations('Admin.calendar');
   const fmt = useCalendarFormat();
   const errorMessage = useCalendarError();
   const update = useUpdateHoliday();
   const remove = useDeleteHoliday();
-  const [confirm, setConfirm] = useState(false);
+  // ramane setat in animatia de inchidere, ca textul sa nu dispara
+  const [removing, setRemoving] = useState<CalendarHolidayDto | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   return (
-    <TR>
-      <TD className="whitespace-nowrap align-middle font-mono text-xs">{fmt.full(h.date)}</TD>
-      <TD className="align-middle font-medium">{h.name}</TD>
-      <TD className="align-middle">
-        <div className="w-52">
-          <Select
-            aria-label={t('typeFor', { name: h.name })}
-            value={h.isWorkingDay ? 'working' : 'holiday'}
-            disabled={update.isPending}
-            onChange={(e) =>
-              update.mutate(
-                { id: h.id, isWorkingDay: e.target.value === 'working' },
-                { onSuccess: () => toast.success(t('saved')), onError: (err) => toast.error(errorMessage(err)) },
-              )
-            }
-          >
-            <option value="holiday">{t('typeHoliday')}</option>
-            <option value="working">{t('typeWorking')}</option>
-          </Select>
-        </div>
-      </TD>
-      <TD className="text-right align-middle">
-        <Button
-          type="button"
-          variant="ghost"
-          size="lg"
-          className="px-2.5 text-crimson hover:bg-crimson-soft hover:text-crimson"
-          onClick={() => setConfirm(true)}
-          disabled={remove.isPending}
-        >
-          {t('removeAction')}
-        </Button>
-        <Dialog open={confirm} onOpenChange={setConfirm}>
-          <DialogContent className="text-left">
-            <DialogHeader>
-              <DialogTitle>{t('remove')}</DialogTitle>
-              <DialogDescription>{t('confirmRemove', { date: fmt.full(h.date), name: h.name })}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setConfirm(false)}>
-                {t('cancel')}
-              </Button>
-              <Button
-                variant="destructive"
-                disabled={remove.isPending}
-                onClick={() =>
-                  remove.mutate(h.id, {
-                    onSuccess: () => {
-                      setConfirm(false);
-                      toast.success(t('removed'));
-                    },
-                    onError: (err) => toast.error(errorMessage(err)),
-                  })
+    <>
+      <section aria-labelledby="calendar-overrides-title">
+        <h2 id="calendar-overrides-title" className="adm-tabletitle">
+          {t('overridesTitle')}
+        </h2>
+        <DataTable
+          compact
+          label={t('overridesTitle')}
+          columns={[{ label: t('date') }, { label: t('name') }, { label: t('type') }, { label: t('actions') }]}
+          rows={holidays.map((h) => ({
+            id: h.id,
+            cells: [
+              fmt.full(h.date),
+              <b key="name">{h.name}</b>,
+              <SelectInput
+                key="type"
+                aria-label={t('typeFor', { name: h.name })}
+                value={h.isWorkingDay ? 'working' : 'holiday'}
+                disabled={update.isPending && update.variables?.id === h.id}
+                onChange={(e) =>
+                  update.mutate(
+                    { id: h.id, isWorkingDay: e.target.value === 'working' },
+                    { onSuccess: () => toast.success(t('saved')), onError: (err) => toast.error(errorMessage(err)) },
+                  )
                 }
               >
-                {t('remove')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </TD>
-    </TR>
+                <option value="holiday">{t('typeHoliday')}</option>
+                <option value="working">{t('typeWorking')}</option>
+              </SelectInput>,
+              <Btn
+                key="remove"
+                variant="dangerLink"
+                aria-label={`${t('remove')} — ${h.name}`}
+                disabled={remove.isPending}
+                onClick={() => {
+                  setRemoving(h);
+                  setConfirmOpen(true);
+                }}
+              >
+                {t('removeAction')}
+              </Btn>,
+            ],
+          }))}
+          empty={<p>{t('empty')}</p>}
+        />
+      </section>
+      <AddHolidayForm today={today} />
+      <ConfirmDialog
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={t('remove')}
+        description={removing && t('confirmRemove', { date: fmt.full(removing.date), name: removing.name })}
+        confirmLabel={t('remove')}
+        danger
+        busy={remove.isPending}
+        onConfirm={() =>
+          removing &&
+          remove.mutate(removing.id, {
+            onSuccess: () => {
+              setConfirmOpen(false);
+              toast.success(t('removed'));
+            },
+            onError: (err) => toast.error(errorMessage(err)),
+          })
+        }
+      />
+    </>
   );
 }
 
@@ -166,30 +119,29 @@ function AddHolidayForm({ today }: { today: string }) {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-end gap-3 border-t border-border bg-surface-2 p-4">
-      <Field label={t('date')}>
-        <Input
-          type="date"
-          required
-          min={today}
-          max={maxDate}
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          className="h-11 w-auto"
-        />
-      </Field>
-      <Field label={t('name')} className="min-w-0 flex-[1_1_200px]">
-        <Input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="h-11" />
-      </Field>
-      <Field label={t('type')} className="w-52">
-        <Select value={type} onChange={(e) => setType(e.target.value as 'holiday' | 'working')} className="h-11">
-          <option value="holiday">{t('typeHoliday')}</option>
-          <option value="working">{t('typeWorking')}</option>
-        </Select>
-      </Field>
-      <Button type="submit" variant="outline" size="lg" className="h-11 border-foreground" disabled={!valid || create.isPending}>
-        {t('add')}
-      </Button>
-    </form>
+    <Card aria-labelledby="calendar-add-title">
+      <Head id="calendar-add-title" title={t('addTitle')} />
+      <form onSubmit={submit} className="adm-padded adm-stack">
+        <div className="adm-formgrid">
+          <FormField label={t('date')}>
+            <TextInput type="date" required min={today} max={maxDate} value={date} onChange={(e) => setDate(e.target.value)} />
+          </FormField>
+          <FormField label={t('type')}>
+            <SelectInput value={type} onChange={(e) => setType(e.target.value as 'holiday' | 'working')}>
+              <option value="holiday">{t('typeHoliday')}</option>
+              <option value="working">{t('typeWorking')}</option>
+            </SelectInput>
+          </FormField>
+        </div>
+        <FormField label={t('name')}>
+          <TextInput required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+        </FormField>
+        <div className="adm-actions adm-end">
+          <Btn type="submit" variant="primary" disabled={!valid || create.isPending}>
+            {t('add')}
+          </Btn>
+        </div>
+      </form>
+    </Card>
   );
 }

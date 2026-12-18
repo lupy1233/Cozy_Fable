@@ -1,149 +1,174 @@
 'use client';
 
-import { useState } from 'react';
-import { useLocale, useTranslations } from 'next-intl';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { PLAN_CODE_RE } from '@marketplace/shared';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/toaster';
-import { type AdminPlan, useCreatePlan } from '@/hooks/use-admin';
+import { useCreatePlan, type AdminCreditPackage, type AdminPlan } from '@/hooks/use-admin';
 import { ApiError } from '@/lib/api';
-import { planDisplayName } from '@/lib/plan-label';
-import { cn } from '@/lib/utils';
-import { BigSwitch, ValueBox } from './setting-controls';
-import { FIELD, boolValue, textValue, useSettingText, useSettingsDraft, type PlanProp } from './settings-drafts';
+import { AdminDialog, Btn, Card, CheckField, DialogActions, FormField, LoadFailed, Loading, TextInput } from '../../_ui';
+import { PackageFields } from './catalog-rows';
+import { DraftDialog } from './draft-dialog';
+import { PlansTable } from './plans-table';
+import { SettingField } from './setting-controls';
+import { useSettingValue } from './setting-value';
+import { FIELD, boolValue, textValue, useSettingText, useSettingsDraft } from './settings-drafts';
+import type { SettingsData } from './use-pending-ops';
 
-const GRID = 'grid gap-x-4 gap-y-3 grid-cols-[repeat(auto-fit,minmax(min(190px,100%),1fr))]';
+interface PlansViewProps {
+  data: SettingsData;
+  plans: { data?: AdminPlan[]; isPending: boolean; isError: boolean; refetch: () => unknown };
+  packages: { data?: AdminCreditPackage[]; isPending: boolean; isError: boolean; refetch: () => unknown };
+  /** setarile perioadei de proba, in ordinea catalogului */
+  trial: { key: string; value: string }[];
+  /** ancora din adresa (#trial, #packages, #s-trial_…) deschide dialogul potrivit */
+  anchor: string | null;
+  jump: ReactNode;
+}
 
-// E-admin-platform-58: planul ca date — nume RO/EN, pret >= 0 (0 = gratuit, nu se cumpara online),
-// acces la marketplace (functia MARKETPLACE_ACCESS), activ. Codul e identitatea (nu se schimba).
-// OR-3: Ofertare rapida (QUOTING_TOOL) si citirile AI de schite (AI_SKETCH_READS, cu limita lunara obligatorie).
-// PL-1 (D-OR-30): chatul AI pe 3D (AI_3D_CHAT, limita lunara separata) si avantajele Platinum (portofoliul in Caietul
-// de idei, formularul cu brandul firmei; doar cheile, functiile vin in PL-3).
-export function PlanCard({ plan }: { plan: AdminPlan }) {
+// Tema „Abonamente si credite”: tabelul planurilor, perioada de proba si pachetele de credite.
+export function PlansView({ data, plans, packages, trial, anchor, jump }: PlansViewProps) {
   const t = useTranslations('Admin.settings');
-  const locale = useLocale();
-  const text = useSettingText();
-  const { drafts, setField, problems, failures, busy } = useSettingsDraft();
-  const f = (prop: PlanProp) => FIELD.plan(plan.id, prop);
+  const format = useFormatter();
+  const { drafts, failures } = useSettingsDraft();
+  const { shown } = useSettingValue(plans.data);
+  const [dialog, setDialog] = useState<'trial' | 'packages' | null>(null);
+  useEffect(() => {
+    if (anchor === 'trial' || anchor?.startsWith('s-trial_')) setDialog('trial');
+    else if (anchor === 'packages') setDialog('packages');
+  }, [anchor]);
 
-  const server = {
-    nameRo: plan.nameRo ?? '',
-    nameEn: plan.nameEn ?? '',
-    priceRon: String(plan.priceRon),
-    includedCredits: String(plan.includedCredits),
-    gating: String(plan.marketplaceGatingDelayMin),
-    aiLimit: String(plan.features.AI_SKETCH_READS.limit ?? 0),
-    chat3dLimit: String(plan.features.AI_3D_CHAT.limit ?? 0),
+  const draftOf = (key: string) => {
+    const server = trial.find((s) => s.key === key)?.value;
+    return server === undefined ? undefined : textValue(drafts, FIELD.setting(key), server).trim();
   };
-  const value = (prop: keyof typeof server) => textValue(drafts, f(prop), server[prop]);
-  const access = boolValue(drafts, f('access'), plan.features.MARKETPLACE_ACCESS.enabled);
-  const active = boolValue(drafts, f('isActive'), plan.isActive);
-  const quoting = boolValue(drafts, f('quoting'), plan.features.QUOTING_TOOL.enabled);
-  const aiReads = boolValue(drafts, f('aiReads'), plan.features.AI_SKETCH_READS.enabled);
-  const chat3d = boolValue(drafts, f('chat3d'), plan.features.AI_3D_CHAT.enabled);
-  const portfolio = boolValue(drafts, f('portfolio'), plan.features.PORTFOLIO_INSPIRATION.enabled);
-  const brandedForm = boolValue(drafts, f('brandedForm'), plan.features.BRANDED_REQUEST_FORM.enabled);
-  const failure = failures[`plan.${plan.id}`];
+  const days = draftOf('trial_duration_days');
+  const trialText =
+    draftOf('trial_enabled') === 'false' ? t('trialCard.off') : days !== undefined ? t('trialCard.duration', { duration: shown('trial_duration_days', days) }) : t('sections.trial.description');
 
-  // camp text / numeric; valoarea salvata apare dedesubt cat timp campul e modificat
-  const box = (prop: keyof typeof server, label: string, opts: { unit?: string; text?: boolean; hint?: string } = {}) => {
-    const raw = value(prop);
-    const changed = (opts.text ? raw : raw.trim()) !== server[prop];
-    return (
-      <Field
-        label={label}
-        error={problems[f(prop)]}
-        hint={changed ? t('was', { value: text.shown(server[prop]) }) : opts.hint}
-      >
-        <ValueBox
-          value={raw}
-          onChange={(v) => setField(f(prop), v, server[prop])}
-          unit={opts.unit}
-          changed={changed}
-          invalid={!!problems[f(prop)]}
-          disabled={busy}
-          maxLength={opts.text ? 60 : undefined}
-          inputMode={opts.text ? 'text' : 'numeric'}
-          variant={opts.text ? 'fill' : 'fillNumber'}
-        />
-      </Field>
-    );
-  };
-
-  const toggle = (prop: 'access' | 'isActive' | 'quoting' | 'aiReads' | 'chat3d' | 'portfolio' | 'brandedForm', label: string, checked: boolean, saved: boolean) => (
-    <div className="flex items-center gap-2.5">
-      <BigSwitch checked={checked} onChange={(v) => setField(f(prop), v, saved)} label={label} disabled={busy} />
-      <span className={cn('text-sm', checked !== saved && 'font-medium text-amber')}>{label}</span>
-    </div>
-  );
+  // pachetele puse in vanzare, din valorile de lucru
+  const onSale = (packages.data ?? [])
+    .filter((p) => boolValue(drafts, FIELD.pkg(p.id, 'isActive'), p.isActive))
+    .map((p) => Number(textValue(drafts, FIELD.pkg(p.id, 'credits'), String(p.credits))))
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+  const failed = (prefix: string) =>
+    Object.entries(failures)
+      .filter(([op]) => op.startsWith(prefix))
+      .map(([op, message]) => (
+        <small key={op} role="alert" className="adm-error">
+          {message}
+        </small>
+      ));
 
   return (
-    <div className="flex flex-col gap-4 border-b border-background py-5 last:border-b-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold">{planDisplayName(plan, locale)}</span>
-        {(plan.nameRo || plan.nameEn) && <span className="font-mono text-meta text-muted-foreground">{plan.code}</span>}
-        {plan.isFree && <Badge tone="sage">{t('freeBadge')}</Badge>}
-        {!plan.isActive && <Badge tone="muted">{t('inactiveBadge')}</Badge>}
-      </div>
-      {failure && (
-        <p role="alert" className="text-xs text-crimson">
-          {failure}
-        </p>
-      )}
-      <div className={GRID}>
-        {box('nameRo', t('fields.nameRo'), { text: true })}
-        {box('nameEn', t('fields.nameEn'), { text: true })}
-        {box('priceRon', t('fields.planPrice'), { unit: text.unit('ron'), hint: t('fields.planPriceHint') })}
-        {box('includedCredits', t('fields.planCredits'), { unit: text.unit('credits') })}
-        {box('gating', t('fields.planGating'), { unit: text.unit('minutes'), hint: t('fields.planGatingHint') })}
-      </div>
-      <div className="flex flex-wrap gap-x-8 gap-y-3">
-        {toggle('access', t('fields.marketplaceAccess'), access, plan.features.MARKETPLACE_ACCESS.enabled)}
-        {toggle('isActive', t('fields.active'), active, plan.isActive)}
-      </div>
-      <div className={GRID}>
-        <div className="flex flex-col gap-3">
-          {toggle('quoting', t('fields.quotingTool'), quoting, plan.features.QUOTING_TOOL.enabled)}
-          {toggle('aiReads', t('fields.aiSketchReads'), aiReads, plan.features.AI_SKETCH_READS.enabled)}
-          {toggle('chat3d', t('fields.ai3dChat'), chat3d, plan.features.AI_3D_CHAT.enabled)}
+    <>
+      <div className="adm-between adm-wrap adm-planlinks">
+        <div className="adm-flex adm-wrap">
+          <a href="#" className="adm-link">
+            <ArrowLeft size={16} />
+            {t('home.allSettings')}
+          </a>
+          <button type="button" className="adm-tag" onClick={() => setDialog('trial')}>
+            {t('sections.trial.title')}
+          </button>
+          <button type="button" className="adm-tag" onClick={() => setDialog('packages')}>
+            {t('sections.packages.title')}
+          </button>
         </div>
-        {box('aiLimit', t('fields.aiSketchReadsLimit'), { unit: t('fields.perMonth'), hint: t('fields.aiSketchReadsHint') })}
-        {box('chat3dLimit', t('fields.ai3dChatLimit'), { unit: t('fields.perMonth'), hint: t('fields.ai3dChatHint') })}
+        {jump}
       </div>
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-x-8 gap-y-3">
-          {toggle('portfolio', t('fields.portfolioInspiration'), portfolio, plan.features.PORTFOLIO_INSPIRATION.enabled)}
-          {toggle('brandedForm', t('fields.brandedRequestForm'), brandedForm, plan.features.BRANDED_REQUEST_FORM.enabled)}
-        </div>
-        <p className="text-xs text-muted-foreground">{t('fields.platinumPerksHint')}</p>
+
+      {plans.isPending && <Loading rows={8} />}
+      {plans.isError && <LoadFailed onRetry={() => void plans.refetch()} />}
+      {plans.data && <PlansTable plans={plans.data} data={data} />}
+
+      <div className="adm-two adm-gapabove">
+        <Card id="trial" aria-labelledby="trial-title" className="adm-padded adm-stack adm-anchor">
+          <h2 id="trial-title">{t('sections.trial.title')}</h2>
+          <p>{trialText}</p>
+          {failed('setting.trial_')}
+          <Btn variant="link" onClick={() => setDialog('trial')}>
+            {t('trialCard.edit')} <ArrowRight size={16} />
+          </Btn>
+        </Card>
+        <Card id="packages" aria-labelledby="packages-title" className="adm-padded adm-stack adm-anchor">
+          <h2 id="packages-title">{t('sections.packages.title')}</h2>
+          {packages.isError ? (
+            <LoadFailed onRetry={() => void packages.refetch()} />
+          ) : (
+            <p>
+              {onSale.length > 0
+                ? t('packs.onSale', { list: format.list(onSale.map((n) => format.number(n)), { type: 'disjunction' }) })
+                : packages.data
+                  ? t('packs.none')
+                  : t('sections.packages.description')}
+            </p>
+          )}
+          {failed('package.')}
+          <Btn variant="link" onClick={() => setDialog('packages')}>
+            {t('packs.edit')} <ArrowRight size={16} />
+          </Btn>
+        </Card>
       </div>
-      {value('priceRon').trim() === '0' && <p className="text-xs text-muted-foreground">{t('freeHint')}</p>}
-    </div>
+
+      <DraftDialog open={dialog === 'trial'} onClose={() => setDialog(null)} title={t('sections.trial.title')} data={data}>
+        <p>{t('sections.trial.description')}</p>
+        {trial.map((s) => (
+          <SettingField key={s.key} settingKey={s.key} server={s.value} />
+        ))}
+      </DraftDialog>
+      <DraftDialog open={dialog === 'packages'} onClose={() => setDialog(null)} title={t('sections.packages.title')} hint={t('packs.noVat')} data={data} wide>
+        {packages.isPending && <Loading rows={4} />}
+        {packages.isError && <LoadFailed onRetry={() => void packages.refetch()} />}
+        {packages.data?.map((p) => <PackageFields key={p.id} pkg={p} />)}
+      </DraftDialog>
+    </>
   );
 }
 
 // PL-1: comutatoarele cheilor (fara accesul la marketplace, care sta separat), in ordinea registrului
 const NEW_PLAN_TOGGLES = [
-  ['quoting', 'settings.fields.quotingTool'],
-  ['aiReads', 'settings.fields.aiSketchReads'],
-  ['chat3d', 'settings.fields.ai3dChat'],
-  ['portfolio', 'settings.fields.portfolioInspiration'],
-  ['brandedForm', 'settings.fields.brandedRequestForm'],
+  ['access', 'fields.marketplaceAccess'],
+  ['quoting', 'fields.quotingTool'],
+  ['aiReads', 'fields.aiSketchReads'],
+  ['chat3d', 'fields.ai3dChat'],
+  ['portfolio', 'fields.portfolioInspiration'],
+  ['brandedForm', 'fields.brandedRequestForm'],
 ] as const;
+
+const EMPTY = {
+  code: '',
+  nameRo: '',
+  nameEn: '',
+  price: 0,
+  credits: 0,
+  access: false,
+  quoting: false,
+  aiReads: false,
+  aiLimit: 0,
+  chat3d: false,
+  chat3dLimit: 0,
+  portfolio: false,
+  brandedForm: false,
+};
 
 // E-admin-platform-58: plan nou. Accesul la marketplace e o alegere explicita (implicit oprit).
 // Crearea e o actiune de sine statatoare (nu intra in „modificari nesalvate”).
-export function NewPlanForm() {
-  const t = useTranslations('Admin');
+export function NewPlanDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useTranslations('Admin.settings');
+  const tu = useTranslations('Admin.ui');
+  const te = useTranslations('Admin.apiErrors');
   const text = useSettingText();
   const create = useCreatePlan();
-  const empty = { code: '', nameRo: '', nameEn: '', price: 0, credits: 0, gating: 60, access: false, quoting: false, aiReads: false, aiLimit: 0, chat3d: false, chat3dLimit: 0, portfolio: false, brandedForm: false };
-  const [v, setV] = useState(empty);
+  const [v, setV] = useState(EMPTY);
+  const [submitted, setSubmitted] = useState(false);
   const codeValid = PLAN_CODE_RE.test(v.code);
-  const submit = () => {
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
     if (!codeValid) return;
     create.mutate(
       {
@@ -152,7 +177,6 @@ export function NewPlanForm() {
         nameEn: v.nameEn.trim() || undefined,
         priceRon: v.price,
         includedCredits: v.credits,
-        marketplaceGatingDelayMin: v.gating,
         features: {
           MARKETPLACE_ACCESS: { enabled: v.access },
           QUOTING_TOOL: { enabled: v.quoting },
@@ -164,73 +188,66 @@ export function NewPlanForm() {
       },
       {
         onSuccess: () => {
-          toast.success(t('settings.newPlan.created'));
-          setV(empty);
+          toast.success(t('newPlan.created'));
+          setV(EMPTY);
+          setSubmitted(false);
+          onClose();
         },
         onError: (err) => {
           const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR';
-          toast.error(t.has(`apiErrors.${code}`) ? t(`apiErrors.${code}`) : t('settings.saveError'));
+          toast.error(te.has(code) ? te(code) : t('saveError'));
         },
       },
     );
   };
-  const number = (key: 'price' | 'credits' | 'gating' | 'aiLimit' | 'chat3dLimit', label: string, unit: string) => (
-    <Field label={`${label} (${unit})`}>
-      <Input
-        type="number"
-        min={0}
-        value={v[key]}
-        onChange={(e) => setV({ ...v, [key]: Number(e.target.value) })}
-        className="h-11 text-right font-mono"
-      />
-    </Field>
+  const number = (key: 'price' | 'credits' | 'aiLimit' | 'chat3dLimit', label: string, unit: string) => (
+    <FormField label={label}>
+      <TextInput type="number" min={0} value={v[key]} unit={unit} onChange={(e) => setV({ ...v, [key]: Number(e.target.value) })} />
+    </FormField>
   );
+
   return (
-    <div className="mb-3 mt-4 flex flex-col gap-4 rounded-lg border border-dashed border-muted-2 bg-surface-2 p-4">
-      <h3 className="heading-card">{t('settings.newPlan.title')}</h3>
-      <div className={GRID}>
-        <Field label={t('settings.fields.code')} hint={t('settings.fields.codeHint')}>
-          <Input
-            value={v.code}
-            maxLength={32}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={v.code !== '' && !codeValid}
-            onChange={(e) => setV({ ...v, code: e.target.value.toUpperCase() })}
-            className="h-11 font-mono"
-          />
-        </Field>
-        <Field label={t('settings.fields.nameRo')}>
-          <Input value={v.nameRo} maxLength={60} onChange={(e) => setV({ ...v, nameRo: e.target.value })} className="h-11" />
-        </Field>
-        <Field label={t('settings.fields.nameEn')}>
-          <Input value={v.nameEn} maxLength={60} onChange={(e) => setV({ ...v, nameEn: e.target.value })} className="h-11" />
-        </Field>
-        {number('price', t('settings.fields.planPrice'), text.unit('ron'))}
-        {number('credits', t('settings.fields.planCredits'), text.unit('credits'))}
-        {number('gating', t('settings.fields.planGating'), text.unit('minutes'))}
-        {number('aiLimit', t('settings.fields.aiSketchReadsLimit'), t('settings.fields.perMonth'))}
-        {number('chat3dLimit', t('settings.fields.ai3dChatLimit'), t('settings.fields.perMonth'))}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex items-center gap-2.5">
-          <BigSwitch
-            checked={v.access}
-            onChange={(access) => setV({ ...v, access })}
-            label={t('settings.fields.marketplaceAccess')}
-          />
-          <span className="text-sm">{t('settings.fields.marketplaceAccess')}</span>
+    <AdminDialog open={open} onClose={onClose} title={t('newPlan.title')} description={t('sections.plans.description')} busy={create.isPending} wide>
+      <form className="adm-stack" onSubmit={submit} noValidate>
+        <div className="adm-formgrid">
+          <FormField
+            label={t('fields.code')}
+            hint={t('fields.codeHint')}
+            error={!codeValid && (submitted || v.code.length > 1) ? t('problems.planCode') : undefined}
+          >
+            <TextInput
+              value={v.code}
+              maxLength={32}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setV({ ...v, code: e.target.value.toUpperCase() })}
+            />
+          </FormField>
+          <FormField label={t('fields.nameRo')}>
+            <TextInput value={v.nameRo} maxLength={60} onChange={(e) => setV({ ...v, nameRo: e.target.value })} />
+          </FormField>
+          <FormField label={t('fields.nameEn')}>
+            <TextInput value={v.nameEn} maxLength={60} onChange={(e) => setV({ ...v, nameEn: e.target.value })} />
+          </FormField>
+          {number('price', t('fields.planPrice'), text.unit('ron'))}
+          {number('credits', t('fields.planCredits'), text.unit('credits'))}
+          {number('aiLimit', t('fields.aiSketchReadsLimit'), t('fields.perMonth'))}
+          {number('chat3dLimit', t('fields.ai3dChatLimit'), t('fields.perMonth'))}
         </div>
-        {NEW_PLAN_TOGGLES.map(([k, labelKey]) => (
-          <div key={k} className="flex items-center gap-2.5">
-            <BigSwitch checked={v[k]} onChange={(on) => setV({ ...v, [k]: on })} label={t(labelKey)} />
-            <span className="text-sm">{t(labelKey)}</span>
+        <fieldset className="adm-fieldset">
+          <legend>{t('plansTable.feature')}</legend>
+          <div className="adm-stack">
+            {NEW_PLAN_TOGGLES.map(([key, label]) => (
+              <CheckField key={key} label={t(label)} checked={v[key]} onChange={(e) => setV({ ...v, [key]: e.target.checked })} />
+            ))}
           </div>
-        ))}
-        <Button type="button" size="lg" className="h-11" onClick={submit} disabled={!codeValid || create.isPending}>
-          {t('settings.newPlan.submit')}
-        </Button>
-      </div>
-    </div>
+        </fieldset>
+        <DialogActions onCancel={onClose} cancelLabel={tu('cancel')} busy={create.isPending}>
+          <Btn type="submit" variant="primary" disabled={create.isPending}>
+            {t('newPlan.submit')}
+          </Btn>
+        </DialogActions>
+      </form>
+    </AdminDialog>
   );
 }

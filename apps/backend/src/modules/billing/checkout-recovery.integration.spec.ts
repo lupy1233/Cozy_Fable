@@ -27,7 +27,7 @@ const url = testDatabaseUrl();
     const user = await prisma.user.create({ data: { email: `${randomUUID()}@example.invalid`, name: 'Checkout test', role: 'COMPANY_USER', passwordHash: 'test' } }); userId = user.id;
     await prisma.companyMember.create({ data: { companyId, userId, role: 'OWNER' } });
     // h2-3: pachetele de credite se cumpara doar cu abonament activ
-    const plan = await prisma.subscriptionPlan.create({ data: { code: `TEST-${randomUUID()}`, priceRon: 0, includedCredits: 0, marketplaceGatingDelayMin: 0 } }); planId = plan.id;
+    const plan = await prisma.subscriptionPlan.create({ data: { code: `TEST-${randomUUID()}`, priceRon: 0, includedCredits: 0 } }); planId = plan.id;
     await prisma.subscription.create({ data: { companyId, planId, status: 'ACTIVE', expiresAt: new Date('9999-12-31') } });
     const pkg = await prisma.creditPackage.create({ data: { credits: 10, priceRon: 100 } }); packageId = pkg.id;
     const receipt = await prisma.idempotencyKey.create({ data: { key: randomUUID(), endpoint: 'POST /billing/credits/purchase', userId, requestHash: 'test', responseStatus: 0, responseBody: {}, expiresAt: new Date('9999-12-31') } }); receiptId = receipt.id;

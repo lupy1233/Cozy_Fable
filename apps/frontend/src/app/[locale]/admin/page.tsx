@@ -1,249 +1,248 @@
 'use client';
 
 import { REQUEST_STATUSES, type AdminKpiDto } from '@marketplace/shared';
-import { ArrowRight } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import {
+  ArrowRight,
+  ArrowUpDown,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardList,
+  ReceiptText,
+  Scale,
+  TriangleAlert,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useState, type ReactNode } from 'react';
 import { Link } from '@/i18n/routing';
-import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useKpi } from '@/hooks/use-admin';
-import { STATUS_TONE } from '@/components/ui/badge';
-import { Card, CardSection } from '@/components/ui/card';
-import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/query-state';
-import { SkeletonCard, SkeletonStatGrid } from '@/components/ui/skeleton';
-import { StatCard } from '@/components/ui/stat-card';
-import { cn } from '@/lib/utils';
+import { useBillingReadiness } from '@/hooks/use-billing';
+import { APP_TIME_ZONE } from '@/lib/sla-deadline';
+import { adminCount } from './_components/admin-areas';
+import { RulesInForce } from './_components/rules-in-force';
+import { BtnLink, Card, Head, LoadFailed, Loading, Pair, Tile, type Tone } from './_ui';
+import { CalendarDays, CircleCheck, CreditCard } from './_ui/icons';
 
-// Tabloul de bord (design 2026-11): intai cozile de lucru — ce asteapta o decizie —, apoi
-// cifrele platformei. Fiecare cifra e link catre lista ei. Totul vine din /admin/kpi.
-export default function AdminDashboardPage() {
-  const t = useTranslations('Admin');
-  // f4: fara sesiune → login cu intoarcere; alt rol → ecranul de acces
-  const auth = useRequireAuth('ADMIN');
-  const kpi = useKpi();
+// Tabloul de bord (design Ivoriu, 2026-12-18): cate lucruri asteapta o hotarare, cozile lor — un rand
+// intreg = o singura legatura —, regulile in vigoare si cifrele platformei. Totul din /admin/kpi si
+// din starea facturarii; nimic nu se confirma de aici, un clic doar deschide lista.
+type QueueKey = 'eInvoice' | 'payments' | 'jobs' | 'companies' | 'disputes' | 'withdrawals' | 'cases';
 
-  if (auth.status === 'loading') return <SkeletonStatGrid count={3} />;
-  if (auth.status === 'wrongRole') return <RoleOnlyScreen role="ADMIN" />;
-
-  return (
-    <div className="flex w-full max-w-[1180px] flex-col gap-7">
-      <PageHeader title={t('dashboard')} subtitle={t('dashboardSubtitle')} />
-      <QueryState
-        pending={kpi.isPending}
-        error={kpi.error}
-        onRetry={() => void kpi.refetch()}
-        skeleton={
-          <div className="flex flex-col gap-6">
-            <SkeletonStatGrid count={3} />
-            <SkeletonStatGrid count={6} />
-            <SkeletonCard />
-          </div>
-        }
-      >
-        {kpi.data && <KpiContent k={kpi.data} />}
-      </QueryState>
-    </div>
-  );
+interface Queue {
+  key: QueueKey;
+  /** null = numarul nu se stie (server mai vechi / coada necitita); nu e nici zero, nici in suma */
+  count: number | null;
+  href: string;
+  icon: LucideIcon;
+  tone: Tone;
 }
 
-type QueueKey = 'companies' | 'payments' | 'disputes';
+export default function AdminDashboardPage() {
+  const kpi = useKpi();
+  if (kpi.isPending) {
+    return (
+      <div className="adm-col">
+        <Loading rows={3} />
+        <div className="adm-columns">
+          <Loading rows={6} />
+          <Loading rows={6} />
+        </div>
+      </div>
+    );
+  }
+  if (!kpi.data) return <LoadFailed onRetry={() => void kpi.refetch()} />;
+  return <Desk k={kpi.data} />;
+}
 
-function KpiContent({ k }: { k: AdminKpiDto }) {
-  const t = useTranslations('Admin');
-  const tCommon = useTranslations('Common');
-  const tCompanies = useTranslations('AdminCompanies');
-  const tRequests = useTranslations('Requests');
+function Desk({ k }: { k: AdminKpiDto }) {
+  const t = useTranslations('Admin.desk');
   const format = useFormatter();
+  const invoices = useBillingReadiness().data?.eInvoicePendingCount ?? null;
 
-  // cozile de lucru: doar cele pentru care KPI-ul da un numar
-  const queues: { key: QueueKey; count: number; href: string }[] = [
-    { key: 'companies', count: k.companiesByStatus?.PENDING_VERIFICATION ?? 0, href: '/admin/companies' },
-    { key: 'payments', count: k.pendingPayments, href: '/admin/payments' },
-    { key: 'disputes', count: k.openDisputes, href: '/admin/disputes' },
+  const queues: Queue[] = [
+    { key: 'eInvoice', count: invoices, href: '/admin/payments#export', icon: ReceiptText, tone: 'orange' },
+    { key: 'payments', count: adminCount(k, 'pendingPayments'), href: '/admin/payments', icon: CreditCard, tone: 'green' },
+    { key: 'jobs', count: adminCount(k, 'failedJobs'), href: '/admin/jobs', icon: TriangleAlert, tone: 'red' },
+    { key: 'companies', count: adminCount(k, 'pendingCompanies'), href: '/admin/companies?status=PENDING_VERIFICATION', icon: Building2, tone: 'blue' },
+    { key: 'disputes', count: adminCount(k, 'openDisputes'), href: '/admin/disputes', icon: Scale, tone: 'purple' },
+    { key: 'withdrawals', count: adminCount(k, 'pendingWithdrawals'), href: '/admin/withdrawals', icon: Undo2, tone: 'blue' },
+    { key: 'cases', count: adminCount(k, 'openProjectCases'), href: '/admin/requests', icon: ClipboardList, tone: 'purple' },
   ];
-
-  const companyRows = orderedEntries(k.companiesByStatus, COMPANY_STATUS_ORDER).map(([code, count]) => ({
-    code,
-    count,
-    label: COMPANY_STATUS_LABEL[code] ? tCompanies(COMPANY_STATUS_LABEL[code]) : null,
-    bar: COMPANY_STATUS_BAR[code] ?? 'bg-muted-2',
-  }));
-  const requestRows = orderedEntries(k.requestsByStatus, REQUEST_STATUSES).map(([code, count]) => ({
-    code,
-    count,
-    label: tRequests.has(`statusValue.${code}`) ? tRequests(`statusValue.${code}`) : null,
-    bar: TONE_BAR[STATUS_TONE[code] ?? 'muted'] ?? 'bg-muted-2',
-  }));
-  // E-admin-platform-58: abonamente active pe codul planului (lipsa = backend vechi).
-  // Planurile sunt date: KPI-ul da doar codul, deci codul e si eticheta.
-  const planRows = (k.activeSubscriptionsByPlan ?? []).map((r) => ({
-    code: r.code,
-    count: r.count,
-    label: null,
-    bar: PLAN_BAR[r.code] ?? 'bg-walnut',
-  }));
+  const total = queues.reduce((n, q) => n + (q.count ?? 0), 0);
+  const unknown = queues.some((q) => q.count === null);
+  const today = format.dateTime(new Date(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: APP_TIME_ZONE });
 
   return (
     <>
-      <section aria-labelledby="admin-queues-title" className="flex flex-col gap-3.5">
-        <h2 id="admin-queues-title" className="heading-section">
-          {t('queues.title')}
-        </h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
-          {queues.map((q) => {
-            const hot = q.count > 0;
-            return (
-              <Card key={q.key} asChild tone={hot ? 'amber' : 'default'} padding="none" interactive>
-                <Link
-                  href={q.href}
-                  className={cn('flex flex-col gap-1.5 px-5 py-[18px]', hot ? 'text-amber' : 'text-foreground')}
-                >
-                  <span className="text-meta font-medium uppercase tracking-[0.08em]">{t(`queues.${q.key}.label`)}</span>
-                  <span className="font-serif text-4xl leading-tight">{format.number(q.count)}</span>
-                  <span className="text-ui">{hot ? t(`queues.${q.key}.waiting`) : t('queues.clear')}</span>
-                  <span className="mt-1.5 inline-flex items-center gap-1.5 font-semibold">
-                    {hot ? t(`queues.${q.key}.cta`) : t(`queues.${q.key}.view`)}
-                    <ArrowRight aria-hidden className="size-4" />
-                  </span>
-                </Link>
-              </Card>
-            );
-          })}
+      <section className="adm-hero">
+        <div className="adm-flex adm-date">
+          <CalendarDays size={17} /> {today.charAt(0).toUpperCase() + today.slice(1)}
         </div>
+        {/* „totul e la zi” doar cand toate cozile au putut fi citite */}
+        <h1>{total === 0 && unknown ? t('unknownTitle') : t('title', { count: total })}</h1>
+        {!!invoices && (
+          <BtnLink variant="primary" href="/admin/payments#export">
+            {t('seeInvoices', { count: invoices })} <ArrowRight size={17} />
+          </BtnLink>
+        )}
       </section>
-
-      <section aria-labelledby="admin-figures-title" className="flex flex-col gap-3.5">
-        <h2 id="admin-figures-title" className="heading-section">
-          {t('figures.title')}
-        </h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(170px,100%),1fr))] gap-4">
-          <StatCard
-            href="/admin/requests"
-            label={t('kpi.activeClaims')}
-            value={format.number(k.activeClaims)}
-            hint={t('figures.now')}
-          />
-          <StatCard
-            href="/admin/payments"
-            label={t('kpi.activeSubscriptions')}
-            value={format.number(k.activeSubscriptions)}
-            hint={t('figures.now')}
-          />
-          <StatCard
-            href="/admin/payments"
-            label={t('kpi.creditsBalance')}
-            value={format.number(k.totalCreditsBalance)}
-            hint={t('figures.allCompanies')}
-          />
-          <StatCard
-            href="/admin/requests"
-            label={t('kpi.creditsReserved')}
-            value={format.number(k.totalCreditsReserved)}
-            hint={t('figures.inActiveClaims')}
-          />
-          <StatCard
-            href="/admin/payments"
-            label={t('kpi.revenue')}
-            value={tCommon('money', { amount: format.number(k.revenueRon) })}
-            hint={t('figures.confirmedOrders')}
-          />
-          <StatCard
-            href="/admin/audit"
-            label={t('kpi.audit')}
-            value={format.number(k.auditEntries)}
-            hint={t('figures.sinceLaunch')}
-          />
-        </div>
-      </section>
-
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
-        <Breakdown title={t('kpi.companies')} rows={companyRows} />
-        <Breakdown title={t('kpi.requests')} rows={requestRows} />
-        <Breakdown title={t('kpi.subscriptionsByPlan')} rows={planRows} />
+      <div className="adm-columns">
+        <Tasks queues={queues} />
+        <RulesInForce />
       </div>
+      <Figures k={k} />
+      <States k={k} />
+    </>
+  );
+}
+
+function Tasks({ queues }: { queues: Queue[] }) {
+  const t = useTranslations('Admin.desk');
+  const format = useFormatter();
+  const locale = useLocale();
+  const [order, setOrder] = useState<'volume' | 'alpha'>('volume');
+  const name = (q: Queue) => t(`queues.${q.key}.label`);
+  const open = queues
+    .filter((q) => q.count !== 0)
+    .sort((a, b) => (order === 'alpha' ? name(a).localeCompare(name(b), locale) : (b.count ?? -1) - (a.count ?? -1)));
+  const clear = queues.filter((q) => q.count === 0);
+
+  return (
+    <Card className="adm-tasks" aria-labelledby="admin-tasks-title">
+      <Head id="admin-tasks-title" title={t('tasks')}>
+        <label className="adm-sort adm-flex">
+          <ArrowUpDown size={15} />
+          <span>{t(`order.${order}`)}</span>
+          <ChevronDown size={14} />
+          <select value={order} aria-label={t('order.label')} onChange={(e) => setOrder(e.target.value as typeof order)}>
+            <option value="volume">{t('order.volume')}</option>
+            <option value="alpha">{t('order.alpha')}</option>
+          </select>
+        </label>
+      </Head>
+      <div>
+        {open.map((q) => (
+          <Link key={q.key} href={q.href} className="adm-row" data-queue={q.key}>
+            <Tile icon={q.icon} tone={q.tone} />
+            <div className="adm-grow">
+              <b>{name(q)}</b>
+              <small>{q.count === null ? t('unknown') : t(`queues.${q.key}.note`)}</small>
+            </div>
+            <span className="adm-count">{q.count === null ? '—' : format.number(q.count)}</span>
+            <span className="adm-arrow">
+              <ChevronRight size={18} />
+            </span>
+          </Link>
+        ))}
+        {open.length === 0 && <p className="adm-empty">{t('allClear')}</p>}
+      </div>
+      {clear.length > 0 && (
+        <footer className="adm-flex">
+          <CircleCheck size={16} /> {t('clear')} <ClearList queues={clear} />
+        </footer>
+      )}
+    </Card>
+  );
+}
+
+// „retragerile, disputele și cazurile raportate”: virgula sta lipita de cuvantul ei
+function ClearList({ queues }: { queues: Queue[] }) {
+  const t = useTranslations('Admin.desk');
+  const parts: ReactNode[] = [];
+  queues.forEach((q, i) => {
+    const link = (
+      <Link key={q.key} href={q.href}>
+        {t(`queues.${q.key}.clear`)}
+      </Link>
+    );
+    if (i > 0 && i === queues.length - 1) parts.push(` ${t('and')} `, link);
+    else if (i < queues.length - 2) parts.push(<span key={q.key}>{link},</span>);
+    else parts.push(link);
+  });
+  return <>{parts}</>;
+}
+
+function Figures({ k }: { k: AdminKpiDto }) {
+  const t = useTranslations('Admin.desk');
+  const tc = useTranslations('Common');
+  const format = useFormatter();
+  const figures = [
+    ['activeClaims', format.number(k.activeClaims), '/admin/requests'],
+    ['activeSubscriptions', format.number(k.activeSubscriptions), '/admin/payments#subscriptions'],
+    ['revenue', tc('money', { amount: format.number(k.revenueRon) }), '/admin/payments'],
+    ['creditsBalance', format.number(k.totalCreditsBalance), '/admin/payments'],
+    ['creditsReserved', format.number(k.totalCreditsReserved), '/admin/requests'],
+    ['audit', format.number(k.auditEntries), '/admin/audit'],
+  ] as const;
+  return (
+    <>
+      <h2 className="adm-section">{t('figures.title')}</h2>
+      <Card className="adm-stats">
+        {figures.map(([key, value, href]) => (
+          <Link key={key} href={href} className="adm-stat" title={t(`figures.hint.${key}`)}>
+            <div className="adm-between">
+              <small>{t(`figures.${key}`)}</small>
+              <span className="adm-arrow">
+                <ChevronRight size={18} />
+              </span>
+            </div>
+            <b>{value}</b>
+          </Link>
+        ))}
+      </Card>
     </>
   );
 }
 
 const COMPANY_STATUS_ORDER = ['PENDING_VERIFICATION', 'APPROVED', 'REJECTED', 'SUSPENDED'] as const;
-const COMPANY_STATUS_LABEL: Record<string, 'filterPending' | 'filterApproved' | 'filterRejected' | 'filterSuspended'> = {
-  PENDING_VERIFICATION: 'filterPending',
-  APPROVED: 'filterApproved',
-  REJECTED: 'filterRejected',
-  SUSPENDED: 'filterSuspended',
-};
-const COMPANY_STATUS_BAR: Record<string, string> = {
-  PENDING_VERIFICATION: 'bg-amber',
-  APPROVED: 'bg-sage',
-  REJECTED: 'bg-muted-2',
-  SUSPENDED: 'bg-crimson',
-};
-// aceeasi culoare ca pastila de stare a cererii (STATUS_TONE)
-const TONE_BAR: Record<string, string> = {
-  muted: 'bg-muted-2',
-  outline: 'bg-muted-2',
-  sage: 'bg-sage',
-  amber: 'bg-amber',
-  crimson: 'bg-crimson',
-  info: 'bg-info',
-  walnut: 'bg-walnut',
-  ink: 'bg-foreground',
-};
-const PLAN_BAR: Record<string, string> = {
-  SILVER: 'bg-muted-2',
-  GOLD: 'bg-brass',
-  PLATINUM: 'bg-foreground',
-};
 
-// Randurile in ordinea fluxului (nu in ordinea intamplatoare din raspuns); codurile
-// necunoscute raman la coada, ca sa nu dispara nimic.
-function orderedEntries(data: Record<string, number> | undefined, order: readonly string[]): [string, number][] {
-  const entries = Object.entries(data ?? {});
-  const rank = (code: string) => {
-    const i = order.indexOf(code);
-    return i === -1 ? order.length : i;
-  };
-  return entries.sort((a, b) => rank(a[0]) - rank(b[0]));
+// Randurile in ordinea fluxului (nu in ordinea intamplatoare din raspuns); codurile necunoscute
+// raman la coada, ca sa nu dispara nimic. Codul tehnic sta in tooltip.
+function inOrder(data: Record<string, number> | undefined, order: readonly string[]): [string, number][] {
+  const rank = (code: string) => (order.includes(code) ? order.indexOf(code) : order.length);
+  return Object.entries(data ?? {}).sort((a, b) => rank(a[0]) - rank(b[0]));
 }
 
-type BreakdownRow = { code: string; count: number; label: string | null; bar: string };
-
-function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
-  const t = useTranslations('Admin');
+function States({ k }: { k: AdminKpiDto }) {
+  const t = useTranslations('Admin.desk');
+  const tc = useTranslations('AdminCompanies');
+  const tr = useTranslations('Requests');
   const format = useFormatter();
-  const max = Math.max(1, ...rows.map((r) => r.count));
+  const groups: { title: string; rows: [string, number][]; label: (code: string) => string }[] = [
+    {
+      title: t('states.companies'),
+      rows: inOrder(k.companiesByStatus, COMPANY_STATUS_ORDER),
+      label: (code) => (tc.has(`statusPlural.${code}`) ? tc(`statusPlural.${code}`) : code),
+    },
+    {
+      title: t('states.requests'),
+      rows: inOrder(k.requestsByStatus, REQUEST_STATUSES),
+      label: (code) => (tr.has(`statusValue.${code}`) ? tr(`statusValue.${code}`) : code),
+    },
+    // E-admin-platform-58: KPI-ul da doar codul planului, deci codul e si eticheta
+    { title: t('states.subscriptions'), rows: (k.activeSubscriptionsByPlan ?? []).map((r) => [r.code, r.count]), label: (code) => code },
+  ];
   return (
-    <CardSection title={title} titleSize="section" padding="lg" bodyClassName="gap-2.5">
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('kpi.none')}</p>
-      ) : (
-        <ul className="flex flex-col gap-2.5">
-          {rows.map((r) => (
-            <li key={r.code} className="flex flex-col gap-1">
-              <span className="flex items-baseline justify-between gap-2.5 text-ui">
-                <span className="min-w-0">
-                  {r.label ? (
-                    // codul tehnic doar in tooltip (etapa 12, k2)
-                    <span title={r.code} data-code={r.code}>
-                      {r.label}
-                    </span>
-                  ) : (
-                    <span className="font-mono text-xs">{r.code}</span>
-                  )}
-                </span>
-                <span className="font-mono">{format.number(r.count)}</span>
-              </span>
-              <span aria-hidden className="h-1.5 rounded-full bg-background">
-                {/* latimea e calculata din date (minim 4% ca bara sa ramana vizibila) */}
-                <span
-                  className={cn('block h-1.5 rounded-full', r.bar)}
-                  style={{ width: `${Math.max(4, Math.round((r.count / max) * 100))}%` }}
-                />
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </CardSection>
+    <details className="adm-card adm-gapabove">
+      <summary className="adm-head">
+        <h2>{t('states.title')}</h2>
+        <ChevronDown size={18} />
+      </summary>
+      <div className="adm-three adm-padded">
+        {groups.map((g) => (
+          <div className="adm-stack" key={g.title}>
+            <h3>{g.title}</h3>
+            {g.rows.length === 0 && <p>{t('states.none')}</p>}
+            {g.rows.map(([code, count]) => (
+              <Pair key={code} name={<span title={code} data-code={code}>{g.label(code)}</span>}>
+                {format.number(count)}
+              </Pair>
+            ))}
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

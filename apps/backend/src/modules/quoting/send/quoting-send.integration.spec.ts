@@ -91,7 +91,7 @@ const WARDROBE: PieceConfig3d = {
   }
   async function plan() {
     const p = await prisma.subscriptionPlan.create({
-      data: { code: `OR6_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, marketplaceGatingDelayMin: 0, isActive: false, features: { create: [{ featureKey: 'QUOTING_TOOL', enabled: true, limitValue: null }] } },
+      data: { code: `OR6_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, isActive: false, features: { create: [{ featureKey: 'QUOTING_TOOL', enabled: true, limitValue: null }] } },
     });
     plans.push(p.id);
     return p.id;

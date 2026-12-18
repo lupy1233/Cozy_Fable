@@ -90,7 +90,7 @@ function wire(dbUrl: string) {
     const { b, c, d, requestId } = await requestWithFirstOffer();
     expect((await w.prisma.request.findUniqueOrThrow({ where: { id: requestId } })).status).toBe('OFFERS_RECEIVED');
 
-    const listD = await w.marketplace.list(d.companyId, 0);
+    const listD = await w.marketplace.list(d.companyId);
     expect(listD.find((r) => r.id === requestId)).toMatchObject({ activeClaims: 1 });
 
     await claim(b, requestId);
@@ -100,7 +100,7 @@ function wire(dbUrl: string) {
     expect(errorCode(err)).toBe('CLAIM_SLOTS_FULL');
 
     // pagina din piata a firmei D spune motivul, nu "Nicio cerere"
-    const closed = await w.marketplace.detail(d.companyId, 0, requestId).catch((e: unknown) => e);
+    const closed = await w.marketplace.detail(d.companyId, requestId).catch((e: unknown) => e);
     expect(errorStatus(closed)).toBe(409);
     expect(errorCode(closed)).toBe('REQUEST_NO_LONGER_CLAIMABLE');
   });

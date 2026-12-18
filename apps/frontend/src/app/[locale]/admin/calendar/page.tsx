@@ -2,14 +2,8 @@
 
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
-import { PageHeader } from '@/components/ui/page-header';
-import { Select } from '@/components/ui/select';
-import { SkeletonCard } from '@/components/ui/skeleton';
 import { useAdminCalendar } from '@/hooks/use-admin';
+import { Btn, Card, FormField, Head, LoadFailed, Loading, Notice, PageHead, Pair, SelectInput } from '../_ui';
 import { todayInBucharest, useCalendarFormat } from './_components/calendar-utils';
 import { DeadlineCheck } from './_components/deadline-check';
 import { HolidaysSection } from './_components/holidays-section';
@@ -51,60 +45,41 @@ export default function AdminCalendarPage() {
           }
         : undefined;
 
+  const gaps = calendar.data?.coverage.filter((c) => c.missing.length > 0) ?? [];
+
   return (
-    <div className="flex max-w-[1180px] flex-col gap-6">
-      <PageHeader
-        title={t('calendar.title')}
-        subtitle={<span className="block max-w-[720px]">{t('calendar.hint')}</span>}
-        actions={
-          <Field label={t('calendar.year')} className="min-w-[120px] gap-1">
-            <Select value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-11">
-              {years.map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        }
-      />
+    <>
+      <PageHead title={t('calendar.title')} note={t('calendar.hint')}>
+        <FormField label={t('calendar.year')} className="adm-yearfield">
+          <SelectInput value={year} onChange={(e) => setYear(Number(e.target.value))}>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </SelectInput>
+        </FormField>
+      </PageHead>
 
-      {calendar.data?.coverage
-        .filter((c) => c.missing.length > 0)
-        .map((c) => (
-          <Alert
-            key={c.year}
-            tone="amber"
-            role="alert"
-            className="flex-wrap items-center"
-            action={
-              c.year !== year && years.includes(c.year) ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  className="shrink-0 border-amber bg-transparent text-amber hover:bg-amber/10"
-                  onClick={() => setYear(c.year)}
-                >
-                  {t('calendar.goToYear', { year: c.year })}
-                </Button>
-              ) : undefined
-            }
-          >
-            {t('calendar.coverageMissing', { year: c.year, dates: c.missing.map(fmt.full).join(', ') })}
-          </Alert>
-        ))}
+      {gaps.length > 0 && (
+        <div className="adm-stack adm-alerts">
+          {gaps.map((c) => (
+            <Notice
+              key={c.year}
+              tone="orange"
+              role="alert"
+              action={c.year !== year && years.includes(c.year) && <Btn onClick={() => setYear(c.year)}>{t('calendar.goToYear', { year: c.year })}</Btn>}
+            >
+              {t('calendar.coverageMissing', { year: c.year, dates: c.missing.map(fmt.full).join(', ') })}
+            </Notice>
+          ))}
+        </div>
+      )}
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
-          {calendar.isLoading && (
-            <>
-              <SkeletonCard lines={6} />
-              <SkeletonCard />
-            </>
-          )}
-          {calendar.isError && <Alert tone="crimson">{t('calendar.apiErrors.INTERNAL_ERROR')}</Alert>}
-
+      <div className="adm-withside">
+        <div className="adm-col">
+          {calendar.isLoading && <Loading rows={10} />}
+          {calendar.isError && <LoadFailed onRetry={() => void calendar.refetch()}>{t('calendar.apiErrors.INTERNAL_ERROR')}</LoadFailed>}
           {calendar.data && (
             <>
               <MonthView
@@ -121,26 +96,22 @@ export default function AdminCalendarPage() {
           )}
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-5 lg:w-[340px] lg:shrink-0">
+        <aside className="adm-col">
           <DeadlineCheck today={today} />
-
           {calendar.data && (
-            <Card as="section" padding="none" aria-labelledby="calendar-fixed-title" className="flex flex-col gap-3 px-6 py-5">
-              <h2 id="calendar-fixed-title" className="heading-section">
-                {t('calendar.fixedTitle')}
-              </h2>
-              <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(130px,100%),1fr))] gap-x-4 gap-y-1.5 text-ui">
+            <Card aria-labelledby="calendar-fixed-title">
+              <Head id="calendar-fixed-title" title={t('calendar.fixedTitle')} />
+              <div className="adm-padded adm-pairs">
                 {calendar.data.fixedHolidays.map((h) => (
-                  <li key={h.date} className="flex gap-2">
-                    <span className="w-[52px] shrink-0 font-mono text-xs text-muted-foreground">{fmt.dayMonth(h.date)}</span>
-                    <span className="min-w-0">{h.name}</span>
-                  </li>
+                  <Pair key={h.date} name={h.name}>
+                    {fmt.dayMonth(h.date)}
+                  </Pair>
                 ))}
-              </ul>
+              </div>
             </Card>
           )}
         </aside>
       </div>
-    </div>
+    </>
   );
 }

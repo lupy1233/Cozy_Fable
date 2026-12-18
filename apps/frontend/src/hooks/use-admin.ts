@@ -29,6 +29,7 @@ import type {
   JobDto,
   PenaltyRuleDto,
   SettingDto,
+  ExchangeRateRefreshDto,
   UpdatePlanInput,
   UpdateThresholdInput,
   UpsertCreditPackageInput,
@@ -96,6 +97,15 @@ export function useUpdateSetting() {
   return useMutation({
     mutationFn: (v: { key: string; value: string }) =>
       api<SettingDto>(`/admin/settings/${v.key}`, { method: 'PUT', body: JSON.stringify({ value: v.value }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
+  });
+}
+
+// PO 2026-12-10: cursul euro–leu adus acum de la BNR (aceeasi cale ca jobul zilnic)
+export function useRefreshBnrRate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<ExchangeRateRefreshDto>('/admin/exchange-rate/refresh', { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'settings'] }),
   });
 }

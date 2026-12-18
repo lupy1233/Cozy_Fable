@@ -33,6 +33,7 @@ import {
   Undo2,
   UserPlus,
   XCircle,
+  type LucideIcon,
 } from 'lucide-react';
 import { useRouter } from '@/i18n/routing';
 import { useMe } from '@/hooks/use-auth';
@@ -53,7 +54,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 // (firma · cerere) din payload, click = citit + navigare la resursa,
 // inchidere la click in afara / Escape (Popover Radix), "marcheaza toate citite".
 
-const TYPE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
+export const TYPE_ICON: Record<string, LucideIcon> = {
   'quote.created': FileText,
   'quote.updated': RefreshCw,
   'quote.accepted': Check,
@@ -103,6 +104,8 @@ const TYPE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
   'sla.expiring_soon': AlarmClock,
   // E-admin-platform-15: verificarea zilnica ledger vs portofel (doar admini)
   'credits.ledger_mismatch': AlertTriangle,
+  // 2026-12-10: cursul euro de la BNR a ramas vechi (doar admini)
+  'exchange_rate.stale': AlertTriangle,
   // a6 (etapa 5): cerere publicata fara nicio firma in zona (doar admini)
   'request.no_coverage': MapPinOff,
   // e4 (etapa 7): o firma a renuntat la preluare (doar clientul)
@@ -121,7 +124,7 @@ const TYPE_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
 
 type Payload = Record<string, unknown> | null;
 
-const str = (p: Payload, key: string): string | null => {
+export const payloadText = (p: Payload, key: string): string | null => {
   const v = p?.[key];
   return typeof v === 'string' && v.trim() ? v : null;
 };
@@ -130,10 +133,10 @@ const str = (p: Payload, key: string): string | null => {
 // null = payload fara etapa cunoscuta → titlul de baza al tipului.
 type BellT = { (key: string, values?: Record<string, string>): string; has(key: string): boolean };
 export function executionStageTitle(t: BellT, payload: Payload): string | null {
-  const stage = str(payload, 'stage');
+  const stage = payloadText(payload, 'stage');
   if (!stage || !t.has(`stageUpdated.stage.${stage}`)) return null;
   const stageName = t(`stageUpdated.stage.${stage}`);
-  const company = str(payload, 'companyName');
+  const company = payloadText(payload, 'companyName');
   return company
     ? t('stageUpdated.withCompany', { company, stage: stageName })
     : t('stageUpdated.noCompany', { stage: stageName });
@@ -144,20 +147,20 @@ export function executionStageTitle(t: BellT, payload: Payload): string | null {
 export function titleVariant(type: string, payload: Payload): string | null {
   // PL-3: cererea directa nu trece la alte firme — i se ofera clientului trimiterea la toate firmele
   if (type === 'request.company_withdrew' || type === 'request.expired') return payload?.direct === true ? 'DIRECT' : null;
-  if (type === 'claim.withdrawn') return str(payload, 'reason');
+  if (type === 'claim.withdrawn') return payloadText(payload, 'reason');
   if (type === 'withdrawal.decided') return payload?.approved === true ? 'APPROVED' : 'REJECTED';
   if (type === 'dispute.decided') return payload?.dismissed === true ? 'DISMISSED' : 'RESOLVED';
   // E-company-13: reminderul de la inceputul gratiei (phase=GRACE); fara phase → eticheta de baza
-  if (type === 'sla.expiring_soon') return str(payload, 'phase');
+  if (type === 'sla.expiring_soon') return payloadText(payload, 'phase');
   // a4: varianta noua (NEW_VERSION) sau cererea de modificare a clientului (CHANGE_REQUESTED)
-  if (type === 'quote.updated') return str(payload, 'kind');
+  if (type === 'quote.updated') return payloadText(payload, 'kind');
   return null;
 }
 
 // Deep-link-ul notificarii, in functie de rolul contului.
-function hrefFor(type: string, payload: Payload, role: string | undefined): string | null {
-  const requestId = str(payload, 'requestId');
-  const claimSlotId = str(payload, 'claimSlotId');
+export function hrefFor(type: string, payload: Payload, role: string | undefined): string | null {
+  const requestId = payloadText(payload, 'requestId');
+  const claimSlotId = payloadText(payload, 'claimSlotId');
   if (role === 'CLIENT') {
     if (!requestId) return null;
     if (type === 'request.status_changed' || type === 'request.expired' || type === 'request.expiry_reminder') {
@@ -200,6 +203,8 @@ function hrefFor(type: string, payload: Payload, role: string | undefined): stri
     if (type === 'dispute.opened') return '/admin/disputes';
     // E-admin-platform-15: raportul zilnic de credite → pagina de joburi (operare)
     if (type === 'credits.ledger_mismatch') return '/admin/jobs';
+    // 2026-12-10: cursul euro vechi → randul cursului din Setari
+    if (type === 'exchange_rate.stale') return '/admin/settings#s-eur_ron_rate';
     // g4: PDF-urile pica → pagina de joburi / operare (jurnalul serverului)
     if (type === 'documents.pdf_failed') return '/admin/jobs';
     // a6: cererea fara nicio firma in zona → detaliul cererii din Admin
@@ -211,6 +216,17 @@ function hrefFor(type: string, payload: Payload, role: string | undefined): stri
     return null;
   }
   return null;
+}
+
+// Titlul afisat: etapa bifata, varianta din payload, apoi titlul tipului (clopotelul si consola de admin).
+export function notificationTitle(t: BellT, type: string, payload: Payload): string {
+  if (type === 'execution.stage_updated') {
+    const stageTitle = executionStageTitle(t, payload);
+    if (stageTitle) return stageTitle;
+  }
+  const variant = titleVariant(type, payload);
+  if (variant && t.has(`type.${type}_${variant}`)) return t(`type.${type}_${variant}`);
+  return t.has(`type.${type}`) ? t(`type.${type}`) : type;
 }
 
 export function NotificationBell() {
@@ -268,8 +284,8 @@ export function NotificationBell() {
             )}
             {list.data?.map((n) => {
               const Icon = TYPE_ICON[n.type] ?? Bell;
-              const company = str(n.payload, 'companyName');
-              const request = str(n.payload, 'requestTitle');
+              const company = payloadText(n.payload, 'companyName');
+              const request = payloadText(n.payload, 'requestTitle');
               const context = [company, request].filter(Boolean).join(' · ');
               const href = hrefFor(n.type, n.payload, me.data?.role);
               return (
@@ -298,17 +314,7 @@ export function NotificationBell() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="font-medium">
-                        {(() => {
-                          if (n.type === 'execution.stage_updated') {
-                            const stageTitle = executionStageTitle(t, n.payload);
-                            if (stageTitle) return stageTitle;
-                          }
-                          const variant = titleVariant(n.type, n.payload);
-                          if (variant && t.has(`type.${n.type}_${variant}`)) {
-                            return t(`type.${n.type}_${variant}`);
-                          }
-                          return t.has(`type.${n.type}`) ? t(`type.${n.type}`) : n.type;
-                        })()}
+                        {notificationTitle(t, n.type, n.payload)}
                       </span>
                       <span className="shrink-0 font-mono text-micro text-muted-2">
                         {relTime(n.createdAt)}

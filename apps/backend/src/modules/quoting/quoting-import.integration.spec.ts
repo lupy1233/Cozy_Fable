@@ -83,7 +83,7 @@ const TABLE = defaultPieceConfig('TABLE');
   async function plan(quotingTool: boolean) {
     const p = await prisma.subscriptionPlan.create({
       data: {
-        code: `OR5A_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, marketplaceGatingDelayMin: 0, isActive: false,
+        code: `OR5A_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, isActive: false,
         features: { create: [{ featureKey: 'QUOTING_TOOL', enabled: quotingTool, limitValue: null }] },
       },
     });

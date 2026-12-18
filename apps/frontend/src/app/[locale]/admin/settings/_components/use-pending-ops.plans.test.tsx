@@ -29,7 +29,6 @@ const GOLD = {
   nameEn: 'Gold',
   priceRon: 1499,
   includedCredits: 50,
-  marketplaceGatingDelayMin: 0,
   isActive: true,
   isFree: false,
   features: {

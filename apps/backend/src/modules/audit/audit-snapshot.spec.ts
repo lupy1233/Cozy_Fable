@@ -100,11 +100,11 @@ describe('Audit snapshot for subscription plans', () => {
   it('keeps plan code, prices, flags and feature toggles but drops free-text names', () => {
     const result = auditSnapshot({
       id: 'plan-1', code: 'TEST_FREE', tier: 'TEST_FREE', nameRo: 'Plan privat', nameEn: 'Private plan',
-      priceRon: 0, includedCredits: 0, marketplaceGatingDelayMin: 60, isActive: true, isFree: true,
+      priceRon: 0, includedCredits: 0, isActive: true, isFree: true,
       features: { MARKETPLACE_ACCESS: { enabled: false, limit: null }, UNKNOWN_FEATURE: { enabled: true } },
     });
     expect(result).toEqual({
-      id: 'plan-1', code: 'TEST_FREE', tier: 'TEST_FREE', priceRon: 0, includedCredits: 0, marketplaceGatingDelayMin: 60,
+      id: 'plan-1', code: 'TEST_FREE', tier: 'TEST_FREE', priceRon: 0, includedCredits: 0,
       isActive: true, isFree: true, features: { MARKETPLACE_ACCESS: { enabled: false, limit: null } },
     });
   });

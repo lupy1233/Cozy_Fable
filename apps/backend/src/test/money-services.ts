@@ -86,9 +86,9 @@ export function createMoneyServices(prisma: PrismaService) {
 
 export type MoneyServices = ReturnType<typeof createMoneyServices>;
 
-// Contextul unei firme aprobate (OWNER), gating 0 implicit — ca dupa SubscriptionActiveGuard.
-export function ownerCtx(companyId: string, gatingDelayMinutes = 0): CompanyContext {
-  return { companyId, memberRole: 'OWNER', status: 'APPROVED', gatingDelayMinutes };
+// Contextul unei firme aprobate (OWNER) — ca dupa SubscriptionActiveGuard.
+export function ownerCtx(companyId: string): CompanyContext {
+  return { companyId, memberRole: 'OWNER', status: 'APPROVED' };
 }
 
 // Codul de eroare de domeniu dintr-o respingere (HttpException.response.code) — sau undefined.

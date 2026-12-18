@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from 'vitest';
 import ro from '../../../../../messages/ro.json';
 import { PhotoCard } from './photo-card';
 
+vi.mock('@/i18n/routing', () => ({
+  Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
+
 // PL-3: verificarea pozelor trimise de firme din portofoliu (aprobare / respingere cu motiv)
 
 const a = ro.AdminInspiration;

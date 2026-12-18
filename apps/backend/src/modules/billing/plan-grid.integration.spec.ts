@@ -29,7 +29,7 @@ const url = testDatabaseUrl();
     {} as never,
     {} as never,
     {} as never,
-    queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+    queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
   );
   const tag = randomUUID().slice(0, 6).toUpperCase();
   const grid: PlanGridEntry[] = PLAN_GRID.map((p) => ({ ...p, code: `PL1_${tag}_${p.code}` as PlanGridEntry['code'] }));
@@ -151,7 +151,7 @@ const url = testDatabaseUrl();
   it('seed pe o baza existenta: planul vechi fara randurile noi ramane exact cum era', async () => {
     const oldCode = `PL1_${tag}_OLD`;
     const old = await prisma.subscriptionPlan.create({
-      data: { code: oldCode, priceRon: 399, includedCredits: 50, marketplaceGatingDelayMin: 0, features: { create: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true }] } },
+      data: { code: oldCode, priceRon: 399, includedCredits: 50, features: { create: [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true }] } },
     });
     ids.OLD = old.id;
     await seedPlanGrid(prisma, [{ ...PLAN_GRID[1], code: oldCode as PlanGridEntry['code'] }]);

@@ -174,7 +174,7 @@ export class QuotePdfService implements OnModuleDestroy {
       <div class="muted">Versiunea ${v.version}${v.isExtra ? ' (suplimentară)' : ''} · ${esc(dto.status)}</div>
     </div>
     <div style="text-align:right">
-      <div class="tag">Curs informativ 1 EUR = ${dto.eurRonRate} RON</div>
+      <div class="tag">${dto.eurRonRateDate ? `Curs BNR din ${formatDateOnly(dto.eurRonRateDate)}` : 'Curs informativ'}: 1 EUR = ${dto.eurRonRate} RON</div>
       <div class="muted" style="margin-top:6px">Valabil până la: ${formatBucharestDate(v.validUntil)}</div>
     </div>
   </div>

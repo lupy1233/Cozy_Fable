@@ -118,7 +118,6 @@ export class CreatePlanDto {
   @IsOptional() @IsString() @MaxLength(60) nameEn?: string;
   @IsInt() @Min(0) @Max(10_000_000) priceRon: number;
   @IsInt() @Min(0) @Max(100_000) includedCredits: number;
-  @IsInt() @Min(0) @Max(2_147_483_647) marketplaceGatingDelayMin: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsDefined() @ValidateNested() @Type(() => CreatePlanFeaturesDto) features: CreatePlanFeaturesDto;
 }
@@ -127,7 +126,6 @@ export class UpdatePlanDto {
   // pretul 0 = plan gratuit (nu se cumpara online; grant admin / trial_plan)
   @IsOptional() @IsInt() @Min(0) @Max(10_000_000) priceRon?: number;
   @IsOptional() @IsInt() @Min(0) @Max(2_147_483_647) includedCredits?: number;
-  @IsOptional() @IsInt() @Min(0) @Max(2_147_483_647) marketplaceGatingDelayMin?: number;
   @IsOptional() @IsBoolean() isActive?: boolean;
   // null sterge numele (se afiseaza codul)
   @IsOptional() @IsString() @MaxLength(60) nameRo?: string | null;

@@ -89,7 +89,7 @@ const KITCHEN_ANSWERS = (runA: number) => ({
   async function plan(quotingTool: boolean) {
     const p = await prisma.subscriptionPlan.create({
       data: {
-        code: `OR8A_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, marketplaceGatingDelayMin: 0, isActive: false,
+        code: `OR8A_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, isActive: false,
         features: { create: [{ featureKey: 'QUOTING_TOOL', enabled: quotingTool, limitValue: null }] },
       },
     });

@@ -19,9 +19,9 @@ import type { NotificationEmailsService } from './notification-emails.service';
 import { NEW_IN_AREA_EVENT, NewRequestsService, newInAreaKey } from './new-requests.service';
 
 // g1-2 (revizie M1 / teste lipsa 1): scanarea „cerere noua in zona” pe PostgreSQL real, cu lista
-// adevarata din marketplace (SQL-ul published_at + intarziere <= now(), Haversine pe raza).
-// Firma pe plan cu 30 min, cerere in raza: nimic la +29 min, un rand outbox la +31 min, nimic la
-// a doua rulare; firma din afara razei nu primeste nimic. Il ruleaza coordonatorul (marketplace_test).
+// adevarata din marketplace (SQL-ul published_at <= now(), Haversine pe raza). D-E15-4: fara
+// intarziere pe plan — cerere in raza publicata acum un minut: un rand outbox la prima rulare,
+// nimic la a doua; firma din afara razei nu primeste nimic. Il ruleaza coordonatorul (marketplace_test).
 
 const LAT = 44.4268;
 const LNG = 26.1025;
@@ -59,12 +59,12 @@ function wire(dbUrl: string) {
     await w.prisma.$disconnect();
   });
 
-  async function firmWithPlan(label: string, gating: number, lat: number, lng: number) {
+  async function firmWithPlan(label: string, lat: number, lng: number) {
     const f = await makeFirm(w.prisma, w.credits, { label, lat, lng, grant: 0 });
     ids.companyIds.push(f.companyId);
     ids.userIds.push(f.ownerId);
     const plan = await w.prisma.subscriptionPlan.create({
-      data: { code: `T9${randomUUID().slice(0, 8).toUpperCase()}`, priceRon: 0, includedCredits: 0, marketplaceGatingDelayMin: gating },
+      data: { code: `T9${randomUUID().slice(0, 8).toUpperCase()}`, priceRon: 0, includedCredits: 0 },
     });
     planIds.push(plan.id);
     await w.prisma.subscriptionPlanFeature.create({ data: { planId: plan.id, featureKey: 'MARKETPLACE_ACCESS', enabled: true } });
@@ -80,22 +80,17 @@ function wire(dbUrl: string) {
     (await w.prisma.domainEventOutbox.findMany({ where: { eventType: NEW_IN_AREA_EVENT, payload: { path: ['requestId'], equals: requestId } } }))
       .filter((r) => mine.has((r.payload as { companyId?: string }).companyId ?? ''));
 
-  it('plan 30 min: nimic la +29 min, un singur anunt la +31 min, nimic la a doua rulare; firma departata nimic', async () => {
-    const near = await firmWithPlan('g1-near', 30, LAT, LNG);
-    const far = await firmWithPlan('g1-far', 30, FAR_LAT, FAR_LNG);
+  it('D-E15-4: anuntul pleaca la prima rulare (fara intarziere), o singura data; firma departata nimic', async () => {
+    const near = await firmWithPlan('g1-near', LAT, LNG);
+    const far = await firmWithPlan('g1-far', FAR_LAT, FAR_LNG);
     mine.add(near.companyId);
     mine.add(far.companyId);
     const clientId = await makeClient(w.prisma);
     ids.userIds.push(clientId);
-    const requestId = await makePublishedRequest(w.prisma, clientId, { cost: 1, lat: LAT, lng: LNG, publishedMinutesAgo: 29 });
+    const requestId = await makePublishedRequest(w.prisma, clientId, { cost: 1, lat: LAT, lng: LNG, publishedMinutesAgo: 1 });
     ids.requestIds.push(requestId);
 
     const scanner = w.scanner();
-    await scanner.scanNewInArea(new Date());
-    expect(await rowsFor(requestId)).toHaveLength(0);
-
-    // timpul „trece”: cererea e publicata acum 31 de minute (SQL-ul listei foloseste now())
-    await w.prisma.request.update({ where: { id: requestId }, data: { publishedAt: new Date(Date.now() - 31 * 60_000) } });
     await scanner.scanNewInArea(new Date());
     const rows = await rowsFor(requestId);
     expect(rows.map((r) => r.eventKey)).toEqual([newInAreaKey(requestId, near.companyId)]);

@@ -224,7 +224,7 @@ export type RoomSizeBucket = (typeof ROOM_SIZE_BUCKETS)[number];
 export const ITEM_QUANTITY_BUCKETS = ['QTY_1', 'QTY_2_3', 'QTY_4_PLUS'] as const;
 export type ItemQuantityBucket = (typeof ITEM_QUANTITY_BUCKETS)[number];
 
-// docs/04 §5.3 + 4.16 — planuri abonament (tier + gating delay 0/30/60 min).
+// docs/04 §5.3 + 4.16 — planuri abonament (tier legacy).
 // E-admin-platform-58: DOAR codurile legacy seed-uite (paritate cu enum-ul Prisma
 // subscription_plan_tier, coloana legacy). Identitatea planului = subscription_plans.code
 // (PlanCode, string liber validat cu PLAN_CODE_RE) — nu folosi lista pentru validarea planurilor.

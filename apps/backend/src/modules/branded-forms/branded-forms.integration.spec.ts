@@ -169,17 +169,17 @@ const url = testDatabaseUrl();
     const { requestId } = await directRequest(target.companyId);
 
     // firma vecina (in raza, fara gating): nimic, nici macar 409 „nu mai e disponibila”
-    expect((await marketplace.list(other.companyId, 0)).map((r) => r.id)).not.toContain(requestId);
-    const hidden = await marketplace.detail(other.companyId, 0, requestId).catch((e: unknown) => e);
+    expect((await marketplace.list(other.companyId)).map((r) => r.id)).not.toContain(requestId);
+    const hidden = await marketplace.detail(other.companyId, requestId).catch((e: unknown) => e);
     expect([errorStatus(hidden), errorCode(hidden)]).toEqual([404, 'NOT_FOUND']);
     const stolen = await money.claims.create(ownerCtx(other.companyId), other.ownerId, { requestId }).catch((e: unknown) => e);
     expect([errorStatus(stolen), errorCode(stolen)]).toEqual([404, 'NOT_FOUND']);
 
     // firma tinta: vizibila si cu gating 30 min, desi e in alt oras; costul afisat 0
-    const item = (await marketplace.list(target.companyId, 30)).find((r) => r.id === requestId);
+    const item = (await marketplace.list(target.companyId)).find((r) => r.id === requestId);
     expect(item).toMatchObject({ direct: true, creditCost: 0 });
     const before = await balance(target.companyId);
-    const slot = await money.claims.create(ownerCtx(target.companyId, 30), target.ownerId, { requestId });
+    const slot = await money.claims.create(ownerCtx(target.companyId), target.ownerId, { requestId });
     expect(await balance(target.companyId)).toBe(before);
     expect(await prisma.creditTransaction.count({ where: { claimSlotId: slot.id } })).toBe(0);
     expect((await prisma.claimSlot.findUniqueOrThrow({ where: { id: slot.id } })).claimCostCreditsSnapshot).toBe(0);
@@ -189,7 +189,7 @@ const url = testDatabaseUrl();
       projectVisibleInMarketplace: false, marketplaceClosedReason: null, directCompanyName: `E14 tinta-${tag}`,
     });
     // dupa preluare, cealalta firma tot nu afla nimic
-    const still = await marketplace.detail(other.companyId, 0, requestId).catch((e: unknown) => e);
+    const still = await marketplace.detail(other.companyId, requestId).catch((e: unknown) => e);
     expect(errorStatus(still)).toBe(404);
   });
 
@@ -212,7 +212,7 @@ const url = testDatabaseUrl();
     expect(await prisma.request.findUniqueOrThrow({ where: { id: requestId }, select: { directCompanyId: true, brandedFormCompanyId: true } })).toEqual({
       directCompanyId: null, brandedFormCompanyId: target.companyId,
     });
-    expect((await marketplace.list(other.companyId, 0)).find((r) => r.id === requestId)).toMatchObject({ direct: false, creditCost: COST });
+    expect((await marketplace.list(other.companyId)).find((r) => r.id === requestId)).toMatchObject({ direct: false, creditCost: COST });
 
     const again = await requests.sendToMarketplaceForClient(clientId, requestId).catch((e: unknown) => e);
     expect(errorCode(again)).toBe(ERROR_CODES.REQUEST_DIRECT_RELEASE_NOT_ALLOWED);

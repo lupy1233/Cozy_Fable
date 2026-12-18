@@ -28,7 +28,6 @@ export interface CompanyEntitlements {
   isFree: boolean;
   isTrial: boolean;
   expiresAt: Date | null;
-  gatingDelayMinutes: number | null;
   features: PlanFeaturesDto;
 }
 
@@ -88,7 +87,6 @@ export class EntitlementsService {
         isFree: false,
         isTrial: false,
         expiresAt: null,
-        gatingDelayMinutes: null,
         features: defaultFeatures(),
       };
     }
@@ -102,7 +100,6 @@ export class EntitlementsService {
       isFree: plan.priceRon === 0,
       isTrial: sub.isTrial,
       expiresAt: sub.expiresAt,
-      gatingDelayMinutes: plan.marketplaceGatingDelayMin,
       features: resolvePlanFeatures(plan.features),
     };
   }
@@ -244,7 +241,6 @@ export class EntitlementsService {
       isFree: e.isFree,
       isTrial: e.isTrial,
       expiresAt: e.expiresAt?.toISOString() ?? null,
-      gatingDelayMinutes: e.gatingDelayMinutes,
       features: e.features,
       lastExpired: e.subscriptionId ? null : lastExpired,
     };

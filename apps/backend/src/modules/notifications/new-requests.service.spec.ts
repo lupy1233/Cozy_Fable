@@ -6,10 +6,10 @@ import type { OutboxService } from '../outbox/outbox.service';
 import type { NotificationEmailsService } from './notification-emails.service';
 
 // g1-2 (etapa 9): clopotelul „cerere noua in zona” + rezumatul zilnic pe e-mail.
-// Vizibilitatea (intarzierea planului, raza, excluderi) e regula marketplace-ului: aici o
-// simulam cu un MarketplaceService fals care aplica aceeasi formula (published_at + intarziere
-// <= acum, firma pe raza), ca sa verificam ca anuntul urmeaza lista firmei. Testul pe baza reala
-// e in new-requests.integration.spec.ts.
+// Vizibilitatea (raza, excluderi) e regula marketplace-ului: aici o simulam cu un
+// MarketplaceService fals care aplica aceeasi formula (published_at <= acum, firma pe raza), ca sa
+// verificam ca anuntul urmeaza lista firmei. Fara intarziere pe plan din 2026-12-11 (D-E15-4).
+// Testul pe baza reala e in new-requests.integration.spec.ts.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -18,7 +18,7 @@ const T0 = new Date('2026-11-14T08:00:00Z');
 const min = (n: number) => new Date(T0.getTime() + n * 60_000);
 
 interface Req { id: string; title: string; publishedAt: Date; coveredBy: string[]; city?: string; county?: string }
-interface Co { id: string; name?: string; gating: number; digestUntil?: Date | null; marketplaceAccess?: boolean; subscription?: boolean }
+interface Co { id: string; name?: string; digestUntil?: Date | null; marketplaceAccess?: boolean; subscription?: boolean }
 
 function setup(opts: {
   requests: Req[];
@@ -43,7 +43,6 @@ function setup(opts: {
         newRequestsDigestUntil: c.digestUntil,
         subscriptions: c.subscription === false ? [] : [{
           plan: {
-            marketplaceGatingDelayMin: c.gating,
             features: c.marketplaceAccess === false ? [] : [{ featureKey: 'MARKETPLACE_ACCESS', enabled: true, limitValue: null }],
           },
         }],
@@ -70,10 +69,10 @@ function setup(opts: {
   };
   const entitlements = { has: jest.fn((e: Any) => e.features.MARKETPLACE_ACCESS.enabled === true) };
   const marketplace = {
-    list: jest.fn(async (companyId: string, gating: number) =>
+    list: jest.fn(async (companyId: string) =>
       opts.requests
         .filter((r) => r.coveredBy.includes(companyId))
-        .filter((r) => r.publishedAt.getTime() + gating * 60_000 <= opts.now().getTime())
+        .filter((r) => r.publishedAt.getTime() <= opts.now().getTime())
         .map((r) => ({ id: r.id, title: `[mascat] ${r.title}`, city: r.city ?? 'Iași', county: r.county ?? 'Iași' }))),
   };
   const outbox = {
@@ -105,32 +104,25 @@ function resetCalls(ctx: ReturnType<typeof setup>): void {
 }
 
 describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
-  it('firma pe plan cu 30 min: nimic la +29 min, anuntul pleaca la +31 min, o singura data', async () => {
-    let now = min(10);
+  it('D-E15-4: toate firmele de pe raza primesc anuntul in primul minut (fara intarziere pe plan), o singura data', async () => {
+    let now = min(1);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['gold', 'silver'] }],
-      companies: [{ id: 'gold', gating: 0 }, { id: 'silver', gating: 30 }],
+      companies: [{ id: 'gold' }, { id: 'silver' }],
       members: { gold: ['g1', 'g2'], silver: ['s1'] },
       now: () => now,
     });
-    await expect(ctx.service.scanNewInArea(now)).resolves.toBe(1);
-    expect(ctx.marketplace.list).toHaveBeenCalledWith('gold', 0);
-    expect(ctx.marketplace.list).not.toHaveBeenCalledWith('silver', 30); // nu i-a devenit vizibila
+    await expect(ctx.service.scanNewInArea(now)).resolves.toBe(2);
+    expect(ctx.marketplace.list).toHaveBeenCalledWith('gold');
+    expect(ctx.marketplace.list).toHaveBeenCalledWith('silver');
     expect(ctx.outbox.record).toHaveBeenCalledWith(expect.anything(), newInAreaKey('r1', 'gold'), NEW_IN_AREA_EVENT,
       { requestId: 'r1', requestTitle: '[mascat] Dulap', companyId: 'gold' }, ['g1', 'g2']);
-
-    now = min(29);
-    await expect(ctx.service.scanNewInArea(now)).resolves.toBe(0);
-
-    now = min(31);
-    await expect(ctx.service.scanNewInArea(now)).resolves.toBe(1);
-    expect(ctx.marketplace.list).toHaveBeenCalledWith('silver', 30);
-    expect(ctx.outbox.record).toHaveBeenLastCalledWith(expect.anything(), newInAreaKey('r1', 'silver'), NEW_IN_AREA_EVENT,
+    expect(ctx.outbox.record).toHaveBeenCalledWith(expect.anything(), newInAreaKey('r1', 'silver'), NEW_IN_AREA_EVENT,
       { requestId: 'r1', requestTitle: '[mascat] Dulap', companyId: 'silver' }, ['s1']);
 
     // rulari ulterioare: nimic nou si nicio lista ceruta
     resetCalls(ctx);
-    now = min(45);
+    now = min(15);
     await expect(ctx.service.scanNewInArea(now)).resolves.toBe(0);
     expect(ctx.marketplace.list).not.toHaveBeenCalled();
     expect(ctx.outbox.record).not.toHaveBeenCalled();
@@ -140,7 +132,7 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
     let now = min(5);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['near'] }],
-      companies: [{ id: 'near', gating: 0 }, { id: 'far', gating: 0 }],
+      companies: [{ id: 'near' }, { id: 'far' }],
       now: () => now,
     });
     await ctx.service.scanNewInArea(now);
@@ -153,7 +145,7 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
 
   it('payload-ul scris are doar requestId / requestTitle (mascat) / companyId', async () => {
     const now = min(5);
-    const ctx = setup({ requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a'] }], companies: [{ id: 'a', gating: 0 }], now: () => now });
+    const ctx = setup({ requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a'] }], companies: [{ id: 'a' }], now: () => now });
     await ctx.service.scanNewInArea(now);
     expect(Object.keys(ctx.outbox.record.mock.calls[0][3]).sort()).toEqual(['companyId', 'requestId', 'requestTitle']);
   });
@@ -162,29 +154,29 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
     const now = min(5);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a', 'b', 'c'] }],
-      companies: [{ id: 'a', gating: 0 }, { id: 'b', gating: 0, marketplaceAccess: false }, { id: 'c', gating: 0, subscription: false }],
+      companies: [{ id: 'a' }, { id: 'b', marketplaceAccess: false }, { id: 'c', subscription: false }],
       now: () => now,
     });
     await ctx.service.scanNewInArea(now);
     expect(ctx.marketplace.list).toHaveBeenCalledTimes(1);
-    expect(ctx.marketplace.list).toHaveBeenCalledWith('a', 0);
+    expect(ctx.marketplace.list).toHaveBeenCalledWith('a');
     expect(ctx.prisma.company.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ deletedAt: null, subscriptions: { some: expect.anything() } }),
     }));
   });
 
-  it('cererile vechi nu sunt „noi”: fereastra = intarzierea maxima + recuperarea; fara cereri → o singura interogare', async () => {
+  it('cererile vechi nu sunt „noi”: fereastra = recuperarea + 30 s; fara cereri → o singura interogare', async () => {
     const now = min(5 * 60);
     const ctx = setup({
       requests: [{ id: 'old', title: 'Vechi', publishedAt: T0, coveredBy: ['a'] }],
-      companies: [{ id: 'a', gating: 0 }],
+      companies: [{ id: 'a' }],
       now: () => now,
     });
     await expect(ctx.service.scanNewInArea(now)).resolves.toBe(0);
     expect(dbCalls(ctx)).toBe(1);
     const gte: Date = ctx.prisma.request.findMany.mock.calls[0][0].where.publishedAt.gte;
-    // 60 min (plan maxim) + 20 min recuperare + 30 s
-    expect(now.getTime() - gte.getTime()).toBe((60 + 20) * 60_000 + 30_000);
+    // 20 min recuperare + 30 s (fara intarziere pe plan)
+    expect(now.getTime() - gte.getTime()).toBe(20 * 60_000 + 30_000);
     expect(ctx.prisma.request.findMany.mock.calls[0][0].where.status).toEqual({ in: expect.arrayContaining(['IN_MARKETPLACE']) });
     // PL-3: cererile directe nu intra in anuntul de zona (firma tinta are e-mailul ei)
     expect(ctx.prisma.request.findMany.mock.calls[0][0].where.directCompanyId).toBeNull();
@@ -194,7 +186,7 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
     const now = min(5);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a'] }],
-      companies: [{ id: 'a', gating: 0 }],
+      companies: [{ id: 'a' }],
       members: { a: [] },
       now: () => now,
     });
@@ -204,7 +196,7 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
 
   it('recuperare: o coada blocata 10 minute nu pierde anuntul; dupa repornire nu se dubleaza', async () => {
     let now = min(10); // prima rulare abia la +10 min (cererea vizibila de la +0)
-    const ctx = setup({ requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a'] }], companies: [{ id: 'a', gating: 0 }], now: () => now });
+    const ctx = setup({ requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a'] }], companies: [{ id: 'a' }], now: () => now });
     await expect(ctx.service.scanNewInArea(now)).resolves.toBe(1);
     // „repornire”: instanta noua, fara memorie → cheia outbox existenta opreste dublura, fara lista
     const fresh = ctx.make();
@@ -217,28 +209,27 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
 
   it('peste fereastra de recuperare (20 min) anuntul nu mai pleaca (limita documentata)', async () => {
     const now = min(21);
-    const ctx = setup({ requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a'] }], companies: [{ id: 'a', gating: 0 }], now: () => now });
+    const ctx = setup({ requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: ['a'] }], companies: [{ id: 'a' }], now: () => now });
     await expect(ctx.service.scanNewInArea(now)).resolves.toBe(0);
     expect(ctx.marketplace.list).not.toHaveBeenCalled();
   });
 
-  it('cost (revizie M1), 50 de firme: fara cereri = 1; cerere de 40 min deja anuntata = 1–2; cerere tocmai vizibila = 2 + lista doar pentru firmele carora le-a devenit vizibila', async () => {
-    let now = min(40);
-    // 25 firme pe plan 0 (anuntate demult), 25 pe plan 30 (vizibila de la +30 → scadenta)
-    const companies: Co[] = Array.from({ length: 50 }, (_, i) => ({ id: `c${i}`, gating: i < 25 ? 0 : 30 }));
-    const covered = companies.slice(0, 5).map((c) => c.id).concat(companies.slice(25, 30).map((c) => c.id));
+  it('cost (revizie M1), 50 de firme: fara cereri = 1; cerere de 10 min deja anuntata = 1–3', async () => {
+    let now = min(10);
+    const companies: Co[] = Array.from({ length: 50 }, (_, i) => ({ id: `c${i}` }));
+    const covered = companies.slice(0, 10).map((c) => c.id);
     const outboxRows = companies.map((c) => ({
-      eventKey: newInAreaKey('r1', c.id), eventType: NEW_IN_AREA_EVENT, payload: { requestId: 'r1', companyId: c.id }, createdAt: min(c.gating),
+      eventKey: newInAreaKey('r1', c.id), eventType: NEW_IN_AREA_EVENT, payload: { requestId: 'r1', companyId: c.id }, createdAt: min(1),
     }));
     const ctx = setup({ requests: [{ id: 'r1', title: 'Dulap', publishedAt: T0, coveredBy: covered }], companies, outboxRows, now: () => now });
 
-    // a) cerere de 40 min, deja anuntata tuturor: cererile + firmele (cache rece) + cheile outbox
+    // a) cerere de 10 min, deja anuntata tuturor: cererile + firmele (cache rece) + cheile outbox
     await expect(ctx.service.scanNewInArea(now)).resolves.toBe(0);
     expect(ctx.marketplace.list).not.toHaveBeenCalled();
     expect(dbCalls(ctx)).toBe(3);
     // aceeasi situatie un minut mai tarziu (cache cald, perechile tinute minte): 1 interogare
     resetCalls(ctx);
-    now = min(41);
+    now = min(11);
     await ctx.service.scanNewInArea(now);
     expect(dbCalls(ctx)).toBe(1);
 
@@ -249,16 +240,16 @@ describe('scanNewInArea (clopotel cand cererea devine vizibila)', () => {
     expect(dbCalls(ctx)).toBe(1);
   });
 
-  it('cost: cerere tocmai vizibila pentru 25 de firme (plan 0), 5 pe raza → lista doar pentru cele 25, scrieri doar pentru 5', async () => {
+  it('cost: cerere tocmai vizibila pentru 50 de firme, 5 pe raza → cate o lista pe firma, scrieri doar pentru 5', async () => {
     const now = min(1);
-    const companies: Co[] = Array.from({ length: 50 }, (_, i) => ({ id: `c${i}`, gating: i < 25 ? 0 : 30 }));
+    const companies: Co[] = Array.from({ length: 50 }, (_, i) => ({ id: `c${i}` }));
     const ctx = setup({ requests: [{ id: 'r2', title: 'Hol', publishedAt: T0, coveredBy: ['c0', 'c1', 'c2', 'c3', 'c4'] }], companies, now: () => now });
     await expect(ctx.service.scanNewInArea(now)).resolves.toBe(5);
-    expect(ctx.marketplace.list).toHaveBeenCalledTimes(25);
+    expect(ctx.marketplace.list).toHaveBeenCalledTimes(50);
     expect(ctx.prisma.companyMember.findMany).toHaveBeenCalledTimes(5);
     expect(ctx.prisma.$transaction).toHaveBeenCalledTimes(5);
-    // 1 cereri + 1 firme + 1 chei outbox + 25 liste + 5 × (membri + tranzactie)
-    expect(dbCalls(ctx)).toBe(3 + 25 + 10);
+    // 1 cereri + 1 firme + 1 chei outbox + 50 liste + 5 × (membri + tranzactie)
+    expect(dbCalls(ctx)).toBe(3 + 50 + 10);
   });
 });
 
@@ -276,7 +267,7 @@ describe('sendDailyDigest (rezumatul zilnic pe e-mail)', () => {
         { id: 'r2', title: 'Hol', publishedAt: min(60), coveredBy: ['a'] },
         { id: 'r3', title: 'Inchisa', publishedAt: min(60), coveredBy: [] }, // nu mai e in lista firmei
       ],
-      companies: [{ id: 'a', name: 'A Mobila', gating: 0 }],
+      companies: [{ id: 'a', name: 'A Mobila' }],
       outboxRows: [row('r1', 'a', min(11)), row('r2', 'a', min(61)), row('r3', 'a', min(61)), row('old', 'a', day(-1))],
       now: () => now,
     });
@@ -302,7 +293,7 @@ describe('sendDailyDigest (rezumatul zilnic pe e-mail)', () => {
 
   it('nicio cerere noua → niciun e-mail si nicio citire pe firme', async () => {
     const now = day(1);
-    const ctx = setup({ requests: [], companies: [{ id: 'a', gating: 0 }], now: () => now });
+    const ctx = setup({ requests: [], companies: [{ id: 'a' }], now: () => now });
     await expect(ctx.service.sendDailyDigest(now)).resolves.toBe(0);
     expect(ctx.emails.sendNewRequestsDigest).not.toHaveBeenCalled();
     expect(ctx.prisma.company.findMany).not.toHaveBeenCalled();
@@ -312,7 +303,7 @@ describe('sendDailyDigest (rezumatul zilnic pe e-mail)', () => {
     const now = day(1);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: min(10), coveredBy: ['a'] }],
-      companies: [{ id: 'a', gating: 0 }],
+      companies: [{ id: 'a' }],
       outboxRows: [row('r1', 'a', min(11))],
       now: () => now,
     });
@@ -325,7 +316,7 @@ describe('sendDailyDigest (rezumatul zilnic pe e-mail)', () => {
     const now = day(1);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: min(10), coveredBy: ['a'] }],
-      companies: [{ id: 'a', gating: 0 }],
+      companies: [{ id: 'a' }],
       outboxRows: [row('r1', 'a', min(11))],
       now: () => now,
     });
@@ -341,7 +332,7 @@ describe('sendDailyDigest (rezumatul zilnic pe e-mail)', () => {
     const now = day(1);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: min(10), coveredBy: ['a'] }],
-      companies: [{ id: 'a', gating: 0 }],
+      companies: [{ id: 'a' }],
       outboxRows: [row('r1', 'a', min(11))],
       now: () => now,
     });
@@ -357,7 +348,7 @@ describe('sendDailyDigest (rezumatul zilnic pe e-mail)', () => {
     const now = day(1);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: min(10), coveredBy: [] }],
-      companies: [{ id: 'a', gating: 0 }],
+      companies: [{ id: 'a' }],
       outboxRows: [row('r1', 'a', min(11))],
       now: () => now,
     });
@@ -370,7 +361,7 @@ describe('sendDailyDigest (rezumatul zilnic pe e-mail)', () => {
     const now = day(1);
     const ctx = setup({
       requests: [{ id: 'r1', title: 'Dulap', publishedAt: min(10), coveredBy: ['a', 'b'] }],
-      companies: [{ id: 'a', gating: 0 }, { id: 'b', gating: 0 }],
+      companies: [{ id: 'a' }, { id: 'b' }],
       outboxRows: [row('r1', 'b', min(11))],
       now: () => now,
     });

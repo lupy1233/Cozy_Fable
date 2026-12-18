@@ -75,6 +75,7 @@ import {
   QUEUE_PROJECT_DEADLINES,
   QUEUE_DRAFT_CLEANUP,
   QUEUE_NEW_REQUESTS,
+  QUEUE_EXCHANGE_RATE,
 } from '../../infra/queues/queues.module';
 import {
   SETTING_CLAIM_CONTACT_REVEAL_POLICY,
@@ -92,6 +93,8 @@ import {
   SETTING_LEGAL_REACCEPT_EXISTING_USERS,
 } from '../legal/legal.constants';
 import { SETTING_BANK_TRANSFER_EXPIRY_DAYS, SETTING_BANK_TRANSFER_REMINDER_DAYS } from '../billing/bank-transfer.constants';
+import { SETTING_EUR_RON_RATE, SETTING_EUR_RON_RATE_DATE } from '../quotes/quotes.constants';
+import { isPlausibleEurRonRate } from '../exchange-rate/bnr-feed';
 
 // E-admin-platform-58: numele planului (optional) — gol/null = fara nume (se afiseaza codul)
 function cleanPlanName(value: string | null | undefined): string | null {
@@ -156,6 +159,10 @@ const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> =
   // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit pana la Politica actualizata)
   [QUOTING_AI_SETTING_KEYS.model]: (v) => (QUOTING_AI_MODELS as readonly string[]).includes(v),
   [QUOTING_AI_SETTING_KEYS.clientPhotos]: (v) => v === 'true' || v === 'false',
+  // PO 2026-12-10: cursul vine zilnic de la BNR; scris de mana ramane doar un numar plauzibil
+  // (pana acum serverul primea orice text). Data cursului o scrie DOAR jobul BNR.
+  [SETTING_EUR_RON_RATE]: (v) => /^\d{1,2}(?:\.\d{1,4})?$/.test(v) && isPlausibleEurRonRate(Number(v)),
+  [SETTING_EUR_RON_RATE_DATE]: () => false,
 };
 
 // escape minimal pentru valorile interpolate in HTML-ul emailurilor
@@ -188,6 +195,7 @@ export class AdminService {
     @InjectQueue(QUEUE_PROJECT_DEADLINES) projectDeadlines: Queue,
     @InjectQueue(QUEUE_DRAFT_CLEANUP) draftCleanup: Queue,
     @InjectQueue(QUEUE_NEW_REQUESTS) newRequests: Queue,
+    @InjectQueue(QUEUE_EXCHANGE_RATE) exchangeRate: Queue,
   ) {
     this.queues = {
       [QUEUE_NOTIFICATIONS]: notifications,
@@ -206,6 +214,7 @@ export class AdminService {
       [QUEUE_PROJECT_DEADLINES]: projectDeadlines,
       [QUEUE_DRAFT_CLEANUP]: draftCleanup,
       [QUEUE_NEW_REQUESTS]: newRequests,
+      [QUEUE_EXCHANGE_RATE]: exchangeRate,
     };
   }
 
@@ -365,7 +374,7 @@ export class AdminService {
 
   // ===== KPI (4.19) =====
   async getKpi(): Promise<AdminKpiDto> {
-    const [companies, requests, activeClaims, openDisputes, pendingPayments, activeSubs, wallets, revenue, auditEntries, subsByPlan, plans] =
+    const [companies, requests, activeClaims, openDisputes, pendingPayments, activeSubs, wallets, revenue, auditEntries, subsByPlan, plans, pendingWithdrawals, openProjectCases, failedJobs] =
       await Promise.all([
         this.prisma.company.groupBy({ by: ['status'], _count: { _all: true } }),
         this.prisma.request.groupBy({ by: ['status'], where: { deletedAt: null }, _count: { _all: true } }),
@@ -379,6 +388,10 @@ export class AdminService {
         // E-admin-platform-58: abonamente active pe plan (randuri, ca activeSubscriptions)
         this.prisma.subscription.groupBy({ by: ['planId'], where: activeSubscriptionWhere(), _count: { _all: true } }),
         this.prisma.subscriptionPlan.findMany({ select: { id: true, code: true } }),
+        // 2026-12-10: cozile care lipseau din tabloul de bord (doar numaratori)
+        this.prisma.claimWithdrawal.count({ where: { status: 'PENDING_ADMIN_REVIEW' } }),
+        this.prisma.requestProjectCase.count({ where: { status: 'OPEN' } }),
+        this.countFailedJobs(),
       ]);
     const codeById = new Map(plans.map((p) => [p.id, p.code]));
     const activeSubscriptionsByPlan = subsByPlan
@@ -398,7 +411,21 @@ export class AdminService {
       totalCreditsReserved: wallets._sum.reserved ?? 0,
       revenueRon: Number(revenue._sum.totalRon ?? 0),
       auditEntries,
+      pendingWithdrawals,
+      openProjectCases,
+      failedJobs,
     };
+  }
+
+  // Joburile esuate din toate cozile (acelasi set ca pagina Joburi). Redis indisponibil → null:
+  // tabloul de bord ramane in picioare si arata ca numarul nu se stie.
+  private async countFailedJobs(): Promise<number | null> {
+    try {
+      const counts = await Promise.all(Object.values(this.queues).map((q) => q.getFailedCount()));
+      return counts.reduce((sum, n) => sum + n, 0);
+    } catch {
+      return null;
+    }
   }
 
   // ===== Audit viewer (3.9) =====
@@ -492,6 +519,10 @@ export class AdminService {
         });
       }
     }
+    // PO 2026-12-10: un curs scris de mana nu mai poarta data BNR (tine pana la urmatoarea citire)
+    if (existing.key === SETTING_EUR_RON_RATE) {
+      await this.prisma.systemSetting.updateMany({ where: { key: SETTING_EUR_RON_RATE_DATE }, data: { value: '', updatedBy } });
+    }
     const updated = await this.prisma.systemSetting.update({ where: { key }, data: { value: stored, updatedBy } });
     return { key: updated.key, value: updated.value };
   }
@@ -555,7 +586,6 @@ export class AdminService {
             nameEn: cleanPlanName(dto.nameEn),
             priceRon: dto.priceRon,
             includedCredits: dto.includedCredits,
-            marketplaceGatingDelayMin: dto.marketplaceGatingDelayMin,
             isActive: dto.isActive ?? true,
           },
         });
@@ -587,8 +617,7 @@ export class AdminService {
       await tx.subscriptionPlan.update({
         where: { id },
         data: {
-          priceRon: dto.priceRon, includedCredits: dto.includedCredits,
-          marketplaceGatingDelayMin: dto.marketplaceGatingDelayMin, isActive: dto.isActive,
+          priceRon: dto.priceRon, includedCredits: dto.includedCredits, isActive: dto.isActive,
           nameRo: dto.nameRo === undefined ? undefined : cleanPlanName(dto.nameRo),
           nameEn: dto.nameEn === undefined ? undefined : cleanPlanName(dto.nameEn),
         },
@@ -620,7 +649,6 @@ export class AdminService {
       nameEn: p.nameEn,
       priceRon: p.priceRon,
       includedCredits: p.includedCredits,
-      marketplaceGatingDelayMin: p.marketplaceGatingDelayMin,
       isActive: p.isActive,
       isFree: p.priceRon === 0,
       features: resolvePlanFeatures(p.features),

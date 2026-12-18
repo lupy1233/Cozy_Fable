@@ -56,7 +56,7 @@ function version(): QuoteVersionDto {
 function quote(): QuoteDto {
   return {
     id: 'q1', claimSlotId: 's1', requestId: 'r1', companyId: 'c1', companyName: 'Firma A', currency: 'RON',
-    status: 'SENT', extraVersionsCount: 0, versionsUsed: 1, versionLimitReached: false, eurRonRate: 5,
+    status: 'SENT', extraVersionsCount: 0, versionsUsed: 1, versionLimitReached: false, eurRonRate: 5, eurRonRateDate: null,
     versions: [version()], consultationInvites: [], createdAt: new Date().toISOString(), acceptedAt: null,
     acceptedVersionId: null, declinedAt: null, declineReason: null, declineNote: null, changeRequests: [],
   } as QuoteDto;

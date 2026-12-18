@@ -13,6 +13,7 @@ export type Drafts = Record<string, DraftValue>;
 export type SectionId =
   | 'fiscal'
   | 'billing'
+  | 'currency'
   | 'claims'
   | 'quotes'
   | 'trial'
@@ -76,7 +77,7 @@ export function boolValue(drafts: Drafts, field: string, server: boolean): boole
 }
 
 // Numele campurilor, intr-un singur loc (randurile si constructorul de operatii le folosesc pe aceleasi).
-export type PlanProp = 'nameRo' | 'nameEn' | 'priceRon' | 'includedCredits' | 'gating' | 'access' | 'isActive' | 'quoting' | 'aiReads' | 'aiLimit' | 'chat3d' | 'chat3dLimit' | 'portfolio' | 'brandedForm';
+export type PlanProp = 'nameRo' | 'nameEn' | 'priceRon' | 'includedCredits' | 'access' | 'isActive' | 'quoting' | 'aiReads' | 'aiLimit' | 'chat3d' | 'chat3dLimit' | 'portfolio' | 'brandedForm';
 export const FIELD = {
   setting: (key: string) => `setting.${key}`,
   rule: (id: string, prop: 'points' | 'isActive') => `rule.${id}.${prop}`,
@@ -93,7 +94,9 @@ export function opIdOfField(field: string): string {
 // Valoarea trimisa pentru o setare: cele din catalog (numere, coduri) pleaca fara spatii la capete;
 // textul liber si cheile necunoscute pleaca exact cum au fost scrise.
 export function normalizeSetting(def: SettingDef | undefined, raw: string): string {
-  return def && def.spec.kind !== 'text' ? raw.trim() : raw;
+  if (!def || def.spec.kind === 'text') return raw;
+  // zecimalele se pot scrie si cu virgula (5,3496); pe server pleaca mereu cu punct
+  return def.spec.kind === 'decimal' ? raw.trim().replace(',', '.') : raw.trim();
 }
 
 // Textele setarilor (nume omenesc, explicatie, unitate, optiuni), cu rezerva = codul tehnic.

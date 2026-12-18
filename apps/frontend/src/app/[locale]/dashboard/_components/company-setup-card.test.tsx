@@ -84,7 +84,6 @@ const TRIAL: EntitlementsDto = {
   isFree: false,
   isTrial: true,
   expiresAt: '2026-12-14T22:30:00.000Z',
-  gatingDelayMinutes: 30,
   features: { MARKETPLACE_ACCESS: { enabled: true, limit: null }, QUOTING_TOOL: { enabled: false, limit: null }, AI_SKETCH_READS: { enabled: false, limit: 0 }, AI_3D_CHAT: { enabled: false, limit: 0 }, PORTFOLIO_INSPIRATION: { enabled: false, limit: null }, BRANDED_REQUEST_FORM: { enabled: false, limit: null } },
   lastExpired: null,
 };

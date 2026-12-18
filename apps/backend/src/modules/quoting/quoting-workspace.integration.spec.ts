@@ -121,7 +121,7 @@ const ORIGIN = 'http://localhost:3000';
   async function plan(quotingTool: boolean) {
     const p = await prisma.subscriptionPlan.create({
       data: {
-        code: `OR4_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, marketplaceGatingDelayMin: 0, isActive: false,
+        code: `OR4_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, isActive: false,
         features: { create: [{ featureKey: 'QUOTING_TOOL', enabled: quotingTool, limitValue: null }] },
       },
     });

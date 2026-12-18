@@ -71,7 +71,7 @@ export function MobileNav({
         {open ? <X className="size-5" /> : <Menu className="size-5" />}
       </Button>
       {open && (
-        <nav className="absolute inset-x-0 top-full z-40 animate-pageIn border-b border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-md">
+        <nav className="absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-4rem)] animate-pageIn overflow-y-auto border-b border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-md">
           <div className="flex flex-col gap-0.5">
             {links.map((l) => {
               const active = l.href === current;

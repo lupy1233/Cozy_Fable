@@ -102,6 +102,12 @@ export const configSchema = z.object({
     .min(1)
     .default('marketplace-mobilier/1.0 (contact: dev@marketplace.local)'),
 
+  // Cursul euro–leu (PO 2026-12-10): fluxul zilnic BNR. Doar https; gol = adresa implicita.
+  BNR_RATES_URL: z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string().trim().url().startsWith('https://').default('https://curs.bnr.ro/nbrfxrates.xml'),
+  ),
+
   // Criptare la stocare pentru corpul mesajelor de chat (PO r6): AES-256-GCM,
   // cheia = 64 caractere hex (openssl rand -hex 32). Lipsa cheii = mesajele se
   // stocheaza in clar (dev); mesajele vechi in clar raman citibile (dual-read).

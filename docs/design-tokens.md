@@ -76,6 +76,17 @@ prefix `h-` / `text-` (tailwind-merge le-ar confunda cu height / culoare).
 | `FilterChips` | filtre ca pastile: grup etichetat, `aria-pressed`, single / multiple / `allowDeselect` |
 | `Popover`, `DropdownMenu` | panouri ancorate (Radix): Escape, click in afara, focus; fara `animate-out` (vezi mai jos) |
 
+### Consola de administrare are setul ei (2026-12-18, „Ivoriu”, `docs/07` D-E15-6)
+
+Paginile din `app/[locale]/admin` NU folosesc primitivele de mai sus, ci componentele din `admin/_ui` (import din `../_ui`):
+`PageHead`, `Card`, `Head`, `Badge`, `Tile`, `Pair`, `DataTable`, `Tags` / `MultiTags`, `SearchInput`, `FormField` + `TextInput` / `TextArea` / `SelectInput` / `SwitchInput` / `CheckField`, `Btn` / `BtnLink` / `IconBtn`, `AdminDialog` / `ConfirmDialog`, `ActionBar`, `Notice`, `Loading`, `LoadFailed`, `Empty`, `Pager`.
+
+1. **Stilurile** stau in `admin/_styles`: `console.css` = prototipul aprobat, cu clasele prefixate `adm-`; `console-extra.css` = completari din aceleasi variabile. Niciun selector fara `.adm` / `adm-`, deci site-ul public nu e atins. Fonturile consolei (Source Serif 4, DM Sans) sunt locale, in `admin/_styles/fonts`.
+2. **O pagina noua** incepe cu `PageHead` (titlu, o propozitie, actiunea principala in dreapta), apoi `adm-stack` (liste) sau `adm-col` (sectiuni). Fara clase Tailwind de culoare, marime sau spatiere in paginile consolei.
+3. **Culoarea spune starea**, doar in `Badge`, `Tile` si `Notice`: portocaliu = asteapta o hotarare, verde = in regula, rosu = oprit / picat, albastru = informatie.
+4. **Butoane**: unul principal (`primary`) pe zona; ce sterge, respinge sau inchide definitiv e `danger` si trece prin `ConfirmDialog`.
+5. **Tabele**: coloanele au mereu nume text; sub 650 px fiecare rand devine o fisa, iar valoarea isi poarta numele coloanei.
+
 Exit-animatiile Radix sunt omise intentionat: `Presence` asteapta `animationend`, iar in pane-ul de preview
 animatiile ingheata; panourile se inchid instant.
 

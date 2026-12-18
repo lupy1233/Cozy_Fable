@@ -96,7 +96,7 @@ const url = testDatabaseUrl();
   async function subscribe(companyId: string, expired = false) {
     const p = await prisma.subscriptionPlan.create({
       data: {
-        code: `OR42B_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, marketplaceGatingDelayMin: 0, isActive: false,
+        code: `OR42B_${tag}_${plans.length}`.toUpperCase(), priceRon: 1, includedCredits: 0, isActive: false,
         features: { create: [{ featureKey: 'QUOTING_TOOL', enabled: true, limitValue: null }] },
       },
     });
@@ -317,7 +317,7 @@ const url = testDatabaseUrl();
     const doc = (await gen(s, s.f.users.OWNER, 'cut_list_csv')).json as { id: string };
     const silver = await prisma.subscriptionPlan.create({
       data: {
-        code: `OR42B_${tag}_${plans.length}_S`.toUpperCase(), priceRon: 899, includedCredits: 15, marketplaceGatingDelayMin: 0, isActive: false,
+        code: `OR42B_${tag}_${plans.length}_S`.toUpperCase(), priceRon: 899, includedCredits: 15, isActive: false,
         features: { create: PLAN_FEATURE_KEYS.map((key) => ({ featureKey: key, enabled: PLAN_GRID[0].features[key].enabled, limitValue: PLAN_GRID[0].features[key].limit })) },
       },
     });

@@ -179,7 +179,7 @@ enum ProjectSize {
   @@map("project_size")
 }
 
-// docs/04 §5.3 + 4.16 — tier abonament (gating delay 0/30/60 min).
+// docs/04 §5.3 + 4.16 — tier abonament (legacy; identitatea planului = code).
 enum SubscriptionPlanTier {
   SILVER
   GOLD
@@ -1142,7 +1142,6 @@ model SubscriptionPlan {
   nameEn                    String?               @map("name_en")
   priceRon                  Int                   @map("price_ron")
   includedCredits           Int                   @map("included_credits")
-  marketplaceGatingDelayMin Int                   @map("marketplace_gating_delay_minutes")
   isActive                  Boolean               @default(true) @map("is_active")
   createdAt                 DateTime              @default(now()) @map("created_at") @db.Timestamptz()
 

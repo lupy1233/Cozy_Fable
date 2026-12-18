@@ -118,7 +118,6 @@ export class SubscriptionsService {
       startedAt: sub.startedAt.toISOString(),
       expiresAt: sub.expiresAt.toISOString(),
       daysLeft: daysLeftOf(sub.expiresAt),
-      gatingDelayMinutes: sub.plan.marketplaceGatingDelayMin,
     };
   }
 
@@ -142,7 +141,6 @@ export class SubscriptionsService {
       isFree: p.priceRon === 0,
       ...priceWithVat(p.priceRon, vatRate),
       includedCredits: p.includedCredits,
-      gatingDelayMinutes: p.marketplaceGatingDelayMin,
       features: resolvePlanFeatures(p.features),
     }));
   }

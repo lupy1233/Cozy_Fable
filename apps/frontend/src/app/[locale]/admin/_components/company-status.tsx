@@ -2,44 +2,44 @@
 
 import type { CompanyDto, CompanyRiskFlag } from '@marketplace/shared';
 import { useTranslations } from 'next-intl';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
-import { CodeUnder, Pill } from './core-list-parts';
+import { Badge, type Tone } from '../_ui';
 
 type CompanyStatus = CompanyDto['status'];
 
-// Tonul starii unei firme (regula din design): chihlimbar = asteapta decizia adminului,
-// salvie = in regula, gri = inactiva, carmin = problema.
-export const COMPANY_STATUS_TONE: Record<CompanyStatus, NonNullable<BadgeProps['tone']>> = {
-  PENDING_VERIFICATION: 'amber',
-  APPROVED: 'sage',
-  REJECTED: 'muted',
-  SUSPENDED: 'crimson',
+// Tonul starii unei firme: portocaliu = asteapta decizia adminului, verde = in regula, rosu = oprita.
+const TONE: Record<CompanyStatus, Tone> = {
+  PENDING_VERIFICATION: 'orange',
+  APPROVED: 'green',
+  REJECTED: 'red',
+  SUSPENDED: 'red',
 };
 
-// Starea firmei, tradusa; `withCode` adauga codul tehnic dedesubt (liste, antet de detaliu).
-export function CompanyStatusBadge({ status, withCode = true }: { status: CompanyStatus; withCode?: boolean }) {
+// Starea firmei, tradusa; codul tehnic sta in tooltip si in data-code.
+export function CompanyStatusBadge({ status }: { status: CompanyStatus }) {
   const t = useTranslations('AdminCompanies');
-  const badge = (
-    <Badge tone={COMPANY_STATUS_TONE[status] ?? 'muted'} dot>
+  return (
+    <Badge tone={TONE[status] ?? ''} title={status} data-code={status}>
       {t.has(`statusValue.${status}`) ? t(`statusValue.${status}`) : status}
     </Badge>
   );
-  return withCode ? <CodeUnder code={status}>{badge}</CodeUnder> : badge;
 }
 
-export function RiskFlagPills({ flags }: { flags: readonly CompanyRiskFlag[] }) {
+export function RiskFlags({ flags }: { flags: readonly CompanyRiskFlag[] }) {
   const t = useTranslations('AdminCompanies');
+  if (flags.length === 0)
+    return (
+      <span title={t('noRisk')}>
+        <span aria-hidden>—</span>
+        <span className="sr-only">{t('noRisk')}</span>
+      </span>
+    );
   return (
-    <span className="flex flex-wrap gap-1.5">
-      {flags.length === 0 ? (
-        <Pill>{t('noRisk')}</Pill>
-      ) : (
-        flags.map((f) => (
-          <Pill key={f} tone="crimson">
-            {t(`riskFlagValue.${f}`)}
-          </Pill>
-        ))
-      )}
+    <span className="adm-actions">
+      {flags.map((f) => (
+        <Badge key={f} tone="red" title={f}>
+          {t(`riskFlagValue.${f}`)}
+        </Badge>
+      ))}
     </span>
   );
 }

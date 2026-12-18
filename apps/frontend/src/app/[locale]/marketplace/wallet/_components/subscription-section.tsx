@@ -65,9 +65,6 @@ export function SubscriptionSection({
     ? planSentenceName({ code: quotingPlan.tier, nameRo: quotingPlan.nameRo, nameEn: quotingPlan.nameEn }, locale) || quotingPlan.tier
     : null;
 
-  const gatingText = (minutes: number) =>
-    minutes > 0 ? t('subscription.gatingInfo', { min: minutes }) : t('subscription.gatingNow');
-
   const renderStatus = () => {
     if (subscriptionPending) return <SkeletonText lines={2} />;
     if (sub) {
@@ -92,13 +89,6 @@ export function SubscriptionSection({
               })}
               {' · '}
               {t('subscription.daysLeft', { n: sub.daysLeft })}
-              {/* fara acces la marketplace, intarzierea de acces la cereri nu are sens */}
-              {entitlements?.features.MARKETPLACE_ACCESS.enabled !== false && (
-                <>
-                  {' · '}
-                  {gatingText(sub.gatingDelayMinutes)}
-                </>
-              )}
               {sub.isTrial && (
                 <Badge tone="amber" className="ml-2 border border-amber/40 align-middle">
                   {t('subscription.trial')}
@@ -189,7 +179,6 @@ export function SubscriptionSection({
                 </div>
                 <ul className="flex flex-col gap-2 text-sm">
                   <PlanFeature>{t('subscription.includedCredits', { n: p.includedCredits })}</PlanFeature>
-                  {marketplace && <PlanFeature>{gatingText(p.gatingDelayMinutes)}</PlanFeature>}
                   <PlanFeature included={marketplace}>
                     {marketplace
                       ? t('subscription.planMarketplaceAccess.included')

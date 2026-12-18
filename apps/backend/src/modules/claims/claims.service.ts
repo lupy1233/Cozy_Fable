@@ -153,8 +153,6 @@ export class ClaimsService {
 
     let createdId: string;
     let chatThreadId: string;
-    // gating-ul planului (4.10) — setat de SubscriptionActiveGuard; lipsa = fara intarziere
-    const gatingMinutes = ctx.gatingDelayMinutes ?? 0;
     try {
       // runTx profil claim (3.1: Serializable 10 s) reincearca la serialization failure: doua
       // claim-uri simultane pe aceeasi cerere — al doilea reia si vede starea reala (sloturi pline etc.), nu 500.
@@ -194,14 +192,7 @@ export class ClaimsService {
             409,
           );
         }
-        // 2b. Gating per plan (4.10): published_at + delay(plan) <= now, altfel GATING_NOT_OPEN.
-        // PL-3: cererea directa e a firmei din clipa publicarii (fara intarzierea planului)
-        if (!isDirect && req.published_at.getTime() + gatingMinutes * 60_000 > Date.now()) {
-          throw new ForbiddenException({
-            code: ERROR_CODES.GATING_NOT_OPEN,
-            message: 'Request not yet visible for your subscription plan',
-          });
-        }
+        // (D-E15-4: fara intarziere pe plan — cererea publicata poate fi preluata imediat)
         // 3. Sloturi ocupate < max
         const occupied = await tx.claimSlot.count({
           where: { requestId: req.id, status: { in: OCCUPYING_CLAIM_STATUSES } },

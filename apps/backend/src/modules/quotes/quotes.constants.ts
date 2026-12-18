@@ -5,7 +5,9 @@ export const WITHDRAW_WINDOW_WORKING_DAYS = 1; // retragere oferta in 1 zi lucra
 // chei system_settings (docs/04 §5.4)
 export const SETTING_VALIDITY_DAYS = 'quote_validity_default_days'; // 14
 export const SETTING_CONSULTATION_DAYS = 'consultation_invite_expiry_days'; // 7
-export const SETTING_EUR_RON_RATE = 'eur_ron_rate'; // 5.2
+export const SETTING_EUR_RON_RATE = 'eur_ron_rate'; // cursul BNR al zilei (pana la prima citire: 5.2)
+// data cursului BNR (YYYY-MM-DD); goala = curs scris de mana din Admin. O scrie doar jobul BNR.
+export const SETTING_EUR_RON_RATE_DATE = 'eur_ron_rate_date';
 
 export const DEFAULT_VALIDITY_DAYS = 14;
 export const DEFAULT_CONSULTATION_DAYS = 7;

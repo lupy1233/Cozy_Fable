@@ -1,72 +1,35 @@
 'use client';
 
-import { Check } from 'lucide-react';
+import { ArrowLeft, Info, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { PageHeader } from '@/components/ui/page-header';
-import { LoadError } from '@/components/ui/query-state';
-import { SkeletonText } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { Link } from '@/i18n/routing';
 import { useBillingReadiness } from '@/hooks/use-billing';
-import {
-  useAdminPackages,
-  useAdminPlans,
-  useAdminThresholds,
-  usePenaltyRules,
-  useSettings,
-} from '@/hooks/use-admin';
+import { useAdminPackages, useAdminPlans, useAdminThresholds, usePenaltyRules, useSettings } from '@/hooks/use-admin';
 import { ApiError } from '@/lib/api';
-import { cn } from '@/lib/utils';
 import { ClaimCostNote } from '../_components/claim-cost-note';
-import { PackageRow, ThresholdRow } from './_components/catalog-rows';
+import { Trail } from '../_shell/trail';
+import { AdminDialog, Btn, LoadFailed, Loading, PageHead } from '../_ui';
+import { CircleHelp } from '../_ui/icons';
+import { BnrRateCard } from './_components/bnr-rate-card';
+import { ThresholdRow } from './_components/catalog-rows';
 import { FiscalDataSection } from './_components/fiscal-section';
-import { NewPlanForm, PlanCard } from './_components/plans-section';
+import { holdInView } from './_components/hold-in-view';
+import { NewPlanDialog, PlansView } from './_components/plans-section';
 import { SaveBar, SaveDialog, type RunState } from './_components/save-bar';
 import { PenaltyRuleRow, SettingRow, SettingsSection } from './_components/setting-controls';
-import {
-  SettingsDraftProvider,
-  opIdOfField,
-  type DraftValue,
-  type Drafts,
-  type SectionId,
-} from './_components/settings-drafts';
+import { SettingsDraftProvider, opIdOfField, type DraftValue, type Drafts, type SectionId } from './_components/settings-drafts';
+import { SettingsHome } from './_components/settings-home';
+import { SETTINGS_THEMES, type ThemeId } from './_components/settings-themes';
 import { ToolsSection } from './_components/tools-section';
-import { SECTION_ORDER, listedSettings, usePendingOps } from './_components/use-pending-ops';
+import { SECTION_ORDER, listedSettings, usePendingOps, type SettingsData } from './_components/use-pending-ops';
+import { useSettingsView } from './_components/use-settings-view';
 
-// Setari (design 2026-11): regulile platformei pe teme. Fiecare valoare are nume, unitate si
-// explicatie; codul tehnic ramane mic. API-ul salveaza valoare cu valoare, asa ca „o singura
-// salvare” = bara de jos trimite pe rand DOAR ce s-a schimbat si arata ce a reusit si ce nu.
-
-// Sectiunea de sus din zona vizibila (pentru meniul din stanga).
-function useActiveSection(ids: readonly string[]): [string | null, (id: string) => void] {
-  const [active, setActive] = useState<string | null>(ids[0] ?? null);
-  const key = ids.join('|');
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const order = key.split('|');
-    const visible = new Set<string>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) visible.add(entry.target.id);
-          else visible.delete(entry.target.id);
-        }
-        const first = order.find((id) => visible.has(id));
-        if (first) setActive(first);
-      },
-      // banda de sub bara de sus a consolei pana spre mijlocul ecranului
-      { rootMargin: '-96px 0px -50% 0px' },
-    );
-    for (const id of order) {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, [key]);
-  return [active, setActive];
-}
-
+// Setari (design Ivoriu, 2026-12-18): prima pagina = temele cu valorile de acum + cautare; o tema
+// deschisa = doar sectiunile ei. API-ul salveaza valoare cu valoare, asa ca „o singura salvare” =
+// bara de jos trimite pe rand DOAR ce s-a schimbat si arata ce a reusit si ce nu. Tema sta in # pe
+// ACEEASI ruta: valorile nesalvate raman la trecerea intre teme, iar linkurile vechi (#plans, #fiscal) merg.
 export default function AdminSettingsPage() {
   const t = useTranslations('Admin');
   const settings = useSettings();
@@ -79,13 +42,19 @@ export default function AdminSettingsPage() {
   const [drafts, setDrafts] = useState<Drafts>({});
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [newPlanOpen, setNewPlanOpen] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
   const busy = !!run && !run.done;
 
-  const { ops, problems } = usePendingOps(
-    { settings: settings.data, rules: rules.data, plans: plans.data, packages: packages.data, thresholds: thresholds.data },
-    drafts,
-  );
+  const data: SettingsData = {
+    settings: settings.data,
+    rules: rules.data,
+    plans: plans.data,
+    packages: packages.data,
+    thresholds: thresholds.data,
+  };
+  const { ops, problems } = usePendingOps(data, drafts);
 
   const setField = useCallback((field: string, value: DraftValue, server: DraftValue) => {
     setDrafts((d) => {
@@ -171,15 +140,20 @@ export default function AdminSettingsPage() {
   const discard = () => {
     setDrafts({});
     setFailures({});
+    toast.info(t('settings.discarded'));
   };
 
   const listed = listedSettings(settings.data);
   const rowsOf = (section: SectionId) => listed.filter((s) => s.section === section);
+  // data cursului BNR (YYYY-MM-DD); goala = curs scris de mana
+  const rawRateDate = settings.data?.find((s) => s.key === 'eur_ron_rate_date')?.value ?? '';
+  const bnrRateDate = /^\d{4}-\d{2}-\d{2}$/.test(rawRateDate) ? rawRateDate : null;
   // o tema fara nicio cheie in baza de date nu apare (dupa ce setarile s-au incarcat sau au esuat)
   const hasRows = (section: SectionId) => settings.isPending || rowsOf(section).length > 0;
   const shown: Record<SectionId, boolean> = {
     fiscal: true,
     billing: hasRows('billing'),
+    currency: hasRows('currency'),
     claims: hasRows('claims'),
     quotes: hasRows('quotes'),
     trial: hasRows('trial'),
@@ -193,8 +167,21 @@ export default function AdminSettingsPage() {
     tools: true,
   };
   const sections = SECTION_ORDER.filter((id) => shown[id]);
-  const [active, setActive] = useActiveSection(sections);
+  const view = useSettingsView();
   const pendingIn = (section: SectionId) => ops.filter((op) => op.section === section).length;
+
+  // derulare la ancora dupa ce s-a desenat tema (randurile pot sosi mai tarziu)
+  const loading = settings.isPending || plans.isPending;
+  useEffect(() => {
+    if (!view.theme) return;
+    if (!view.anchor) {
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    const target = document.getElementById(view.anchor);
+    if (!target) return;
+    return holdInView(target);
+  }, [view.theme, view.anchor, loading]);
 
   const sectionText = (id: SectionId) => ({
     title: t(`settings.sections.${id}.title`),
@@ -203,124 +190,174 @@ export default function AdminSettingsPage() {
 
   // randurile unei teme din system_settings (+ continut suplimentar, ex. regulile de penalizare)
   const settingsGroup = (id: SectionId, extra?: ReactNode) =>
-    shown[id] && (
+    shown[id] &&
+    (settings.isPending ? (
+      <Loading rows={4} />
+    ) : (
       <SettingsSection id={id} {...sectionText(id)}>
-        {settings.isPending && <SkeletonText lines={3} className="py-4" />}
         {rowsOf(id).map((s) => (
           <SettingRow key={s.key} settingKey={s.key} server={s.value} />
         ))}
         {extra}
       </SettingsSection>
-    );
+    ));
+
+  const renderSection = (id: SectionId): ReactNode => {
+    switch (id) {
+      case 'fiscal':
+        return <FiscalDataSection openNow={view.anchor === 'fiscal'} />;
+      case 'currency': {
+        if (settings.isPending) return <Loading rows={3} />;
+        // PO 2026-12-10: cursul vine de la BNR — sursa, data si actualizarea la cerere
+        const rate = rowsOf('currency').find((s) => s.key === 'eur_ron_rate');
+        return (
+          rate && (
+            <div id="currency" className="adm-anchor">
+              <BnrRateCard server={rate.value} rateDate={bnrRateDate} data={data} />
+            </div>
+          )
+        );
+      }
+      case 'penalties':
+        return settingsGroup(
+          'penalties',
+          <>
+            {rules.isPending && <Loading rows={3} className="adm-inner" />}
+            {rules.isError && <LoadFailed onRetry={() => void rules.refetch()} />}
+            {rules.data?.map((r) => <PenaltyRuleRow key={r.id} rule={r} />)}
+          </>,
+        );
+      case 'thresholds':
+        return (
+          <SettingsSection id="thresholds" {...sectionText('thresholds')}>
+            {/* costul nu se mai seteaza pe prag (PO r5): 1 credit = credit_value_ron lei din
+                bugetul minim estimat, limitat la [claim_cost_min, claim_cost_max] (E-company-21);
+                pragurile decid doar marimea S/M/L (SLA) */}
+            <div className="adm-padded adm-stack">
+              <ClaimCostNote />
+              <Link href="/admin/sizing" className="adm-link">
+                {t('settings.weightsLink')}
+              </Link>
+            </div>
+            {thresholds.isPending && <Loading rows={3} className="adm-inner" />}
+            {thresholds.isError && <LoadFailed onRetry={() => void thresholds.refetch()} />}
+            {[...(thresholds.data ?? [])]
+              .sort((x, y) => x.minScore - y.minScore)
+              .map((th) => (
+                <ThresholdRow key={th.id} threshold={th} />
+              ))}
+          </SettingsSection>
+        );
+      case 'tools':
+        return <ToolsSection />;
+      default:
+        return settingsGroup(id);
+    }
+  };
+
+  const loadError = settings.isError && <LoadFailed onRetry={() => void settings.refetch()} />;
+  const jump = view.theme && <ThemeJump theme={view.theme} sections={sections} pendingIn={pendingIn} />;
+  const own = SETTINGS_THEMES.find((th) => th.id === view.theme)?.sections.filter((s) => sections.includes(s)) ?? [];
 
   return (
     <SettingsDraftProvider value={{ drafts, setField, problems, failures, busy }}>
-      <div className="flex max-w-[1180px] flex-col gap-6">
-        <PageHeader title={t('nav.settings')} subtitle={t('settings.subtitle')} />
-
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:gap-10">
-          <nav
-            aria-label={t('settings.navLabel')}
-            className="flex flex-row flex-wrap gap-0.5 lg:sticky lg:top-24 lg:w-60 lg:shrink-0 lg:flex-col"
-          >
-            {sections.map((id) => {
-              const pending = pendingIn(id);
-              return (
-                <Fragment key={id}>
-                  {id === 'tools' && <div aria-hidden className="mx-3 mb-1.5 mt-2.5 hidden h-px bg-border-2 lg:block" />}
-                  <a
-                    href={`#${id}`}
-                    aria-current={active === id ? 'location' : undefined}
-                    onClick={() => setActive(id)}
-                    className={cn(
-                      'flex min-h-10 items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors',
-                      active === id ? 'bg-walnut-soft font-medium text-walnut-deep' : 'text-ink-2 hover:bg-surface-3',
-                    )}
-                  >
-                    <span>{sectionText(id).title}</span>
-                    {id === 'fiscal' && readiness.data?.ready && (
-                      <>
-                        <Check aria-hidden className="size-4 text-sage" />
-                        <span className="sr-only">{t('settings.fiscal.ready')}</span>
-                      </>
-                    )}
-                    {pending > 0 && (
-                      <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-amber-soft px-1.5 font-mono text-meta leading-none text-amber">
-                        <span aria-hidden>{pending}</span>
-                        <span className="sr-only">{t('settings.unsaved', { count: pending })}</span>
-                      </span>
-                    )}
-                  </a>
-                </Fragment>
-              );
-            })}
-          </nav>
-
-          <div className="flex min-w-0 flex-1 flex-col gap-6">
-            <FiscalDataSection />
-
-            {/* setarile de sistem n-au putut fi incarcate: o singura eroare, nu una pe fiecare tema */}
-            {settings.isError && <LoadError onRetry={() => void settings.refetch()} />}
-
-            {settingsGroup('billing')}
-            {settingsGroup('claims')}
-            {settingsGroup('quotes')}
-            {settingsGroup('trial')}
-
-            {settingsGroup(
-              'penalties',
-              <>
-                {rules.isPending && <SkeletonText lines={3} className="py-4" />}
-                {rules.isError && <LoadError onRetry={() => void rules.refetch()} className="my-3" />}
-                {rules.data?.map((r) => <PenaltyRuleRow key={r.id} rule={r} />)}
-              </>,
-            )}
-
-            <SettingsSection id="plans" {...sectionText('plans')}>
-              {plans.isPending && <SkeletonText lines={3} className="py-4" />}
-              {plans.isError && <LoadError onRetry={() => void plans.refetch()} className="my-3" />}
-              {/* E-admin-platform-58: planurile sunt date (cod, nume, pret >= 0, acces marketplace) */}
-              {plans.data?.map((p) => <PlanCard key={p.id} plan={p} />)}
-              <NewPlanForm />
-            </SettingsSection>
-
-            <SettingsSection id="packages" {...sectionText('packages')}>
-              {packages.isPending && <SkeletonText lines={3} className="py-4" />}
-              {packages.isError && <LoadError onRetry={() => void packages.refetch()} className="my-3" />}
-              {packages.data?.map((p) => <PackageRow key={p.id} pkg={p} />)}
-            </SettingsSection>
-
-            <SettingsSection id="thresholds" {...sectionText('thresholds')}>
-              {/* costul nu se mai seteaza pe prag (PO r5): 1 credit = credit_value_ron lei din
-                  bugetul minim estimat, limitat la [claim_cost_min, claim_cost_max] (E-company-21);
-                  pragurile decid doar marimea S/M/L (SLA) */}
-              <div className="flex flex-col gap-1.5 border-b border-background py-4">
-                <ClaimCostNote />
-                <Link href="/admin/sizing" className="text-xs text-walnut underline underline-offset-2 hover:text-walnut-deep">
-                  {t('settings.weightsLink')}
-                </Link>
+      {view.theme === null ? (
+        <>
+          <PageHead title={t('nav.settings')} note={t('settings.subtitle')}>
+            <Btn onClick={() => setHelpOpen(true)}>
+              <CircleHelp size={18} />
+              {t('settings.help.button')}
+            </Btn>
+          </PageHead>
+          {loadError}
+          <SettingsHome
+            listed={listed}
+            plans={plans.data}
+            thresholds={thresholds.data}
+            sections={sections}
+            pendingIn={pendingIn}
+            fiscalReady={readiness.data ? readiness.data.ready : null}
+          />
+        </>
+      ) : view.theme === 'subscriptions' ? (
+        <>
+          <PageHead title={t('settings.sections.plans.title')} note={t('settings.plansTable.caption')}>
+            <Btn variant="primary" onClick={() => setNewPlanOpen(true)}>
+              <Plus size={18} />
+              {t('settings.newPlan.title')}
+            </Btn>
+          </PageHead>
+          {loadError}
+          <PlansView data={data} plans={plans} packages={packages} trial={rowsOf('trial')} anchor={view.anchor} jump={jump} />
+          <NewPlanDialog open={newPlanOpen} onClose={() => setNewPlanOpen(false)} />
+        </>
+      ) : (
+        <>
+          <PageHead title={t(`settings.themes.${view.theme}.title`)} note={t(`settings.themes.${view.theme}.note`)}>
+            {jump}
+          </PageHead>
+          <div className="adm-col">
+            {loadError}
+            {own.map((id) => (
+              <Fragment key={id}>{renderSection(id)}</Fragment>
+            ))}
+            {view.theme === 'money' ? (
+              <small className="adm-flex">
+                <Info size={16} /> {t('settings.fiscal.frozen')}
+              </small>
+            ) : (
+              <div>
+                <a href="#" className="adm-link">
+                  <ArrowLeft size={16} />
+                  {t('settings.home.allSettings')}
+                </a>
               </div>
-              {thresholds.isPending && <SkeletonText lines={3} className="py-4" />}
-              {thresholds.isError && <LoadError onRetry={() => void thresholds.refetch()} className="my-3" />}
-              {[...(thresholds.data ?? [])]
-                .sort((a, b) => a.minScore - b.minScore)
-                .map((th) => (
-                  <ThresholdRow key={th.id} threshold={th} />
-                ))}
-            </SettingsSection>
-
-            {settingsGroup('contact')}
-            {settingsGroup('legal')}
-            {settingsGroup('other')}
-
-            <ToolsSection />
-
-            {dirty && <SaveBar ops={ops} onDiscard={discard} onSave={() => setDialogOpen(true)} />}
+            )}
           </div>
-        </div>
+        </>
+      )}
+      <Trail>{view.theme && t(`settings.themes.${view.theme}.title`)}</Trail>
 
-        <SaveDialog open={dialogOpen} ops={ops} run={run} onClose={closeDialog} onConfirm={() => void runSave()} />
-      </div>
+      {dirty && <SaveBar ops={ops} onDiscard={discard} onSave={() => setDialogOpen(true)} />}
+      <SaveDialog open={dialogOpen} ops={ops} run={run} onClose={closeDialog} onConfirm={() => void runSave()} />
+      <AdminDialog open={helpOpen} onClose={() => setHelpOpen(false)} title={t('settings.help.title')} description={t('settings.help.body')}>
+        <small>{t('settings.help.note')}</small>
+      </AdminDialog>
     </SettingsDraftProvider>
+  );
+}
+
+// Trecerea de la o tema la alta; langa nume, cate modificari nesalvate are fiecare.
+function ThemeJump({
+  theme,
+  sections,
+  pendingIn,
+}: {
+  theme: ThemeId;
+  sections: readonly SectionId[];
+  pendingIn: (section: SectionId) => number;
+}) {
+  const t = useTranslations('Admin.settings');
+  return (
+    <select
+      className="adm-subnav"
+      aria-label={t('home.themesNav')}
+      value={theme}
+      onChange={(e) => {
+        window.location.hash = e.target.value;
+      }}
+    >
+      <option value="">{t('home.allSettings')}</option>
+      {SETTINGS_THEMES.filter((th) => th.sections.some((s) => sections.includes(s))).map((th) => {
+        const pending = th.sections.reduce((n, s) => n + pendingIn(s), 0);
+        const title = t(`themes.${th.id}.title`);
+        return (
+          <option key={th.id} value={th.id}>
+            {/* tema deschisa isi arata modificarile in bara de jos */}
+            {pending > 0 && th.id !== theme ? `${title} · ${t('home.pending', { count: pending })}` : title}
+          </option>
+        );
+      })}
+    </select>
   );
 }

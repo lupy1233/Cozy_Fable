@@ -35,7 +35,7 @@ export class ClaimsController {
   constructor(private readonly claims: ClaimsService) {}
 
   // POST critic — Idempotency-Key (3.2) + rate limit 10/min (3.13).
-  // SubscriptionActiveGuard pune si gating-ul planului pe context (folosit de claims.create).
+  // SubscriptionActiveGuard cere abonament activ cu acces la marketplace si il pune pe context.
   @Post()
   @UseGuards(SubscriptionActiveGuard)
   @Audit('CLAIM_CREATED', 'claim_slot')

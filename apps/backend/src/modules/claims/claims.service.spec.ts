@@ -7,7 +7,7 @@ import { PRIVACY_GRID_LAT_DEG, PRIVACY_GRID_LNG_DEG, snapToPrivacyGrid } from '.
 import { freezeClock, plusMs, restoreClock } from '../../test/clock';
 
 // L0-B — verificari in tranzactia de claim (3.1), cu Prisma mock-uit:
-//  - gating per plan (4.10): published_at + delay(plan) > now → GATING_NOT_OPEN;
+//  - fara intarziere pe plan (D-E15-4): cererea publicata se poate prelua imediat;
 //  - cerere stearsa (soft delete) → CLAIM_NOT_ALLOWED (nu se rezerva credite).
 // E-admin-platform-14: serviciul se construieste prin makeClaimsService (tipat — inainte
 // eventBus stătea pe pozitia OutboxService) si ceasul e inghetat (freezeClock).
@@ -57,21 +57,10 @@ function baseRow(over: Record<string, unknown> = {}): Any {
 const dto: Any = { requestId: 'r1' };
 
 describe('ClaimsService.create — verificari sub lock (L0-B)', () => {
-  it('gating-ul planului nu a trecut (Gold +30 min, publicata acum 10 min) → GATING_NOT_OPEN 403', async () => {
-    const { service, tx, credits } = makeService(baseRow());
-    const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED', gatingDelayMinutes: 30 };
-    await expect(service.create(ctx, 'u1', dto)).rejects.toMatchObject({
-      status: 403,
-      response: { code: 'GATING_NOT_OPEN' },
-    });
-    expect(tx.claimSlot.create).not.toHaveBeenCalled();
-    expect(credits.reserve).not.toHaveBeenCalled();
-  });
-
-  it('gating trecut (Platinum +0) → trece de verificarea de gating (urmatoarea verificare e sloturile)', async () => {
-    const { service, tx } = makeService(baseRow());
-    tx.claimSlot.count.mockResolvedValue(3); // sloturi pline → ne oprim acolo, dupa gating
-    const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED', gatingDelayMinutes: 0 };
+  it('D-E15-4: cerere publicata ACUM o secunda → nicio asteptare (urmatoarea verificare e sloturile)', async () => {
+    const { service, tx } = makeService(baseRow({ published_at: new Date(now.getTime() - 1000) }));
+    tx.claimSlot.count.mockResolvedValue(3); // sloturi pline → ne oprim acolo, nu la o intarziere
+    const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED' };
     await expect(service.create(ctx, 'u1', dto)).rejects.toMatchObject({
       status: 409,
       response: { code: 'CLAIM_SLOTS_FULL' },
@@ -80,7 +69,7 @@ describe('ClaimsService.create — verificari sub lock (L0-B)', () => {
 
   it('cerere stearsa de client (deleted_at) → CLAIM_NOT_ALLOWED, fara rezervare de credite', async () => {
     const { service, credits } = makeService(baseRow({ deleted_at: new Date() }));
-    const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED', gatingDelayMinutes: 0 };
+    const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED' };
     await expect(service.create(ctx, 'u1', dto)).rejects.toMatchObject({
       status: 409,
       response: { code: 'CLAIM_NOT_ALLOWED' },
@@ -100,7 +89,7 @@ describe('ClaimsService.create — verificari sub lock (L0-B)', () => {
 // E-admin-platform-10 — cererea dupa prima oferta: invarianta 3.1 literala cu flag-ul oprit,
 // varianta A (sloturile libere decid) doar cu claims_open_after_first_offer=true.
 describe('ClaimsService.create — claim dupa prima oferta (E-admin-platform-10)', () => {
-  const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED', gatingDelayMinutes: 0 };
+  const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED' };
 
   it.each(['OFFERS_RECEIVED', 'NEGOTIATION'])('flag oprit: %s → 409 CLAIM_NOT_ALLOWED, fara slot si fara credite', async (status) => {
     const { service, tx, credits, settings } = makeService(baseRow({ status }), false);
@@ -169,7 +158,7 @@ describe('ClaimsService.create — claim dupa prima oferta (E-admin-platform-10)
 // E-client-9 (C7-2) — acoperirea la claim se masoara din punctul APROXIMAT al cererii (aceeasi
 // grila ca SQL-ul din marketplace), nu din punctul exact de geocodare.
 describe('ClaimsService.create — acoperire pe punctul aproximat (E-client-9)', () => {
-  const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED', gatingDelayMinutes: 0 };
+  const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED' };
   // punct exact langa coltul unei celule → centrul celulei e la ~1,4 km
   const cellLat = Math.floor(44.4268 / PRIVACY_GRID_LAT_DEG) * PRIVACY_GRID_LAT_DEG;
   const cellLng = Math.floor(26.1025 / PRIVACY_GRID_LNG_DEG) * PRIVACY_GRID_LNG_DEG;
@@ -206,7 +195,7 @@ describe('ClaimsService.create — acoperire pe punctul aproximat (E-client-9)',
 // E-admin-platform-14 — drumul fericit: rezervarea vine din claim (CreditsService.reserve cu
 // costul snapshot), intentiile outbox se scriu in tranzactie, joburile se programeaza dupa.
 describe('ClaimsService.create — drumul fericit (E-admin-platform-14)', () => {
-  const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED', gatingDelayMinutes: 0 };
+  const ctx: Any = { companyId: 'c1', memberRole: 'OWNER', status: 'APPROVED' };
 
   function happy() {
     const row = baseRow({ credit_cost: 2, project_size: 'SMALL' });
@@ -288,7 +277,7 @@ describe('ClaimsService.create — responsabilul implicit (a5)', () => {
     );
     deps.tx.request.findUnique.mockResolvedValue({ clientUserId: 'cl1' });
     deps.prisma.companyMember.findUnique.mockImplementation(async ({ where }: Any) => ({ userId: where.userId, companyId: 'c1' }));
-    const ctx: Any = { companyId: 'c1', memberRole, status: 'APPROVED', gatingDelayMinutes: 0 };
+    const ctx: Any = { companyId: 'c1', memberRole, status: 'APPROVED' };
     return { ...deps, ctx };
   }
 
