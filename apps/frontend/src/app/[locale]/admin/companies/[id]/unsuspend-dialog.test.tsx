@@ -44,7 +44,7 @@ vi.mock('./use-unsuspend-company', () => ({
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock('next/navigation', () => ({ useParams: () => ({ id: 'c1' }) }));
 // PL-3: panoul formularului cu brandul firmei are testele lui
-vi.mock('@/components/branded-form/admin-branded-form-panel', () => ({ AdminBrandedFormPanel: () => null }));
+vi.mock('./branded-form-panel', () => ({ BrandedFormPanel: () => null }));
 vi.mock('@/i18n/routing', () => ({
   Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));

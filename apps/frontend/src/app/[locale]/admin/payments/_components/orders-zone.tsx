@@ -1,54 +1,40 @@
 'use client';
 
 import type { AdminBillingOrderItemDto, EInvoiceStatus } from '@marketplace/shared';
+import { ChevronRight } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { useMemo, useState } from 'react';
-import { useMoney } from '@/hooks/use-money';
-import { formatAmount } from '@/lib/money';
+import { toast } from '@/components/ui/toaster';
 import { useAdminPayments, useCancelPayment, useConfirmPayment } from '@/hooks/use-billing';
+import { useMoney } from '@/hooks/use-money';
 import { apiBlob } from '@/lib/api';
 import { saveBlob } from '@/lib/download';
-import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/empty-state';
-import { FilterChips } from '@/components/ui/filter-chips';
-import { SkeletonTable } from '@/components/ui/skeleton';
-import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
-import { toast } from '@/components/ui/toaster';
+import { formatAmount } from '@/lib/money';
+import { APP_TIME_ZONE } from '@/lib/sla-deadline';
+import { AdminDialog, Badge, Btn, ConfirmDialog, DataTable, LoadFailed, Loading, Notice, Pair, Tags, type Tone } from '../../_ui';
 import { EInvoiceDialog } from './e-invoice-dialog';
 import { usePaymentErrorText } from './use-payment-error-text';
 
 export const ORDER_STATUS_FILTERS = ['PENDING', 'CONFIRMED', 'CANCELLED', 'all'] as const;
 export type OrderStatusFilter = (typeof ORDER_STATUS_FILTERS)[number];
-type PendingAction = { kind: 'confirm' | 'cancel'; order: AdminBillingOrderItemDto };
+/** verificarea unei comenzi in asteptare, apoi (daca e cazul) confirmarea anularii ei */
+type Open = { step: 'review' | 'cancel'; order: AdminBillingOrderItemDto };
 
+const ORDER_TONE: Record<string, Tone> = { PENDING: 'orange', CONFIRMED: 'green', CANCELLED: '' };
 // E-admin-platform-4 — e-Factura (ruta manuala pana la decizia PO)
-const E_INVOICE_TONE: Record<EInvoiceStatus, 'amber' | 'info' | 'sage' | 'crimson' | 'muted'> = {
-  PENDING: 'amber',
-  UPLOADED: 'info',
-  VALIDATED: 'sage',
-  REJECTED: 'crimson',
-  NOT_REQUIRED: 'muted',
+const E_INVOICE_TONE: Record<EInvoiceStatus, Tone> = {
+  PENDING: 'orange',
+  UPLOADED: 'blue',
+  VALIDATED: 'green',
+  REJECTED: 'red',
+  NOT_REQUIRED: '',
 };
 
 // E-company-24: firma a apasat "Am platit" — de verificat in extrasul bancar
 const isFlagged = (o: AdminBillingOrderItemDto) => o.status === 'PENDING' && !!o.paymentClaimedAt;
-// confirmarea manuala e DOAR pentru transfer bancar (comenzi PENDING fara sesiune Stripe)
-const isBankPending = (o: AdminBillingOrderItemDto) => o.status === 'PENDING' && !o.hasStripeSession;
 
-// Zona „Comenzi”: filtru pe stare, tabelul comenzilor, confirmare / anulare (cu dialog) si
-// actualizarea starii e-Factura. Platile Stripe se confirma automat prin webhook.
+// Zona „Comenzi”: filtru pe stare, tabelul comenzilor, verificarea unei plati (confirmare /
+// anulare) si starea e-Factura. Platile Stripe se confirma automat prin webhook.
 export function OrdersZone({
   status,
   onStatusChange,
@@ -71,7 +57,7 @@ export function OrdersZone({
   const pendingList = useAdminPayments('PENDING');
   const confirm = useConfirmPayment();
   const cancel = useCancelPayment();
-  const [action, setAction] = useState<PendingAction | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
   const [eInvoiceOrder, setEInvoiceOrder] = useState<AdminBillingOrderItemDto | null>(null);
   // E-company-19: PDF-ul facturii prin sesiune (refresh la 401) + nume factura-{serie}-{numar}.pdf
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -94,15 +80,13 @@ export function OrdersZone({
     // cele semnalate de firme ca platite stau sus; restul isi pastreaza ordinea de la server
     return [...visible.filter(isFlagged), ...visible.filter((o) => !isFlagged(o))];
   }, [list.data, toReportOnly]);
-  // un singur buton de brand pe ecran: prima comanda de confirmat din lista
-  const primaryId = rows.find(isBankPending)?.id;
   const hasInvoiceCol = rows.some((o) => o.status === 'CONFIRMED' || !!o.invoiceLabel);
 
+  const shortId = (o: AdminBillingOrderItemDto) => `#${o.id.slice(0, 8).toUpperCase()}`;
   const fmtDate = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short', timeZone: APP_TIME_ZONE });
   const detailOf = (o: AdminBillingOrderItemDto) =>
-    o.orderType === 'SUBSCRIPTION'
-      ? t('planLabel', { tier: o.planTier ?? '' })
-      : t('packageLabel', { n: o.credits ?? 0 });
+    o.orderType === 'SUBSCRIPTION' ? t('planLabel', { tier: o.planTier ?? '' }) : t('packageLabel', { n: o.credits ?? 0 });
+  const vatOf = (o: AdminBillingOrderItemDto) => t('vatIncluded', { base: formatAmount(o.baseAmountRon, locale), rate: o.vatRate });
   const sourceOf = (o: AdminBillingOrderItemDto) => {
     if (o.status === 'CONFIRMED') {
       const src = o.paymentSource ?? 'admin';
@@ -112,229 +96,170 @@ export function OrdersZone({
   };
   const isBusy = confirm.isPending || cancel.isPending;
 
-  const runAction = () => {
-    if (!action) return;
-    const m = action.kind === 'confirm' ? confirm : cancel;
-    m.mutate(action.order.id, {
+  const run = (kind: 'confirm' | 'cancel', order: AdminBillingOrderItemDto) =>
+    (kind === 'confirm' ? confirm : cancel).mutate(order.id, {
       onSuccess: () => {
-        toast.success(action.kind === 'confirm' ? t('confirmedToast') : t('cancelledToast'));
-        setAction(null);
+        toast.success(kind === 'confirm' ? t('confirmedToast') : t('cancelledToast'));
+        setOpen(null);
       },
       onError: (err) => toast.error(errorText(err)),
     });
+
+  const invoiceCell = (o: AdminBillingOrderItemDto) => (
+    <>
+      {o.invoiceLabel && <b>{o.invoiceLabel}</b>}
+      {o.status === 'CONFIRMED' && o.eInvoiceStatus && (
+        <>
+          <Badge tone={E_INVOICE_TONE[o.eInvoiceStatus]}>{t(`eInvoice.status.${o.eInvoiceStatus}`)}</Badge>
+          {o.anafUploadId && <small>{o.anafUploadId}</small>}
+        </>
+      )}
+      {!o.invoiceLabel && !o.eInvoiceStatus && '—'}
+    </>
+  );
+  const actionCell = (o: AdminBillingOrderItemDto) => {
+    if (o.status === 'PENDING')
+      return (
+        <Btn variant="link" disabled={isBusy} aria-label={`${t('review')} — ${o.companyName}, ${shortId(o)}`} onClick={() => setOpen({ step: 'review', order: o })}>
+          {t('review')} <ChevronRight size={15} />
+        </Btn>
+      );
+    if (o.status === 'CONFIRMED' && o.invoiceLabel)
+      return (
+        <span className="adm-actions">
+          <Btn
+            variant="link"
+            disabled={downloadingId === o.id}
+            aria-busy={downloadingId === o.id}
+            aria-label={`${t('eInvoice.pdf')} — ${o.invoiceLabel}`}
+            onClick={() => void downloadInvoice(o)}
+          >
+            {t('eInvoice.pdf')}
+          </Btn>
+          {!o.testMode && o.eInvoiceStatus && (
+            <Btn variant="link" aria-label={`${t('eInvoice.update')} — ${o.invoiceLabel}`} onClick={() => setEInvoiceOrder(o)}>
+              {t('eInvoice.update')}
+            </Btn>
+          )}
+        </span>
+      );
+    return '—';
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <FilterChips
+    <>
+      <div className="adm-stack">
+        <Tags
           label={t('statusFilterLabel')}
           value={status}
           onChange={(v) => {
-            if (!v) return;
             onEInvoiceOnlyChange(false);
             onStatusChange(v);
           }}
-          options={ORDER_STATUS_FILTERS.map((v) => ({
-            value: v,
-            label: t(`tabs.${v}`),
-            count: v === 'PENDING' ? pendingList.data?.length : undefined,
-          }))}
+          options={ORDER_STATUS_FILTERS.map((v) => ({ value: v, label: t(`tabs.${v}`), count: v === 'PENDING' ? pendingList.data?.length : undefined }))}
         />
         {(status === 'PENDING' || status === 'all') && (
-          <span className="text-ui text-muted-foreground">{t('flaggedFirst')}</span>
+          <small>
+            {t('stripeNote')} {t('flaggedFirst')}.
+          </small>
         )}
+        {toReportOnly && <Notice action={<Btn onClick={() => onEInvoiceOnlyChange(false)}>{t('eInvoice.showAllPaid')}</Btn>}>{t('eInvoice.pendingOnly')}</Notice>}
       </div>
 
-      {toReportOnly && (
-        <Alert
-          tone="info"
-          action={
-            <Button variant="outline" size="sm" className="shrink-0 self-center" onClick={() => onEInvoiceOnlyChange(false)}>
-              {t('eInvoice.showAllPaid')}
-            </Button>
-          }
+      {list.isPending && <Loading rows={8} />}
+      {list.isError && <LoadFailed onRetry={() => void list.refetch()}>{errorText(list.error)}</LoadFailed>}
+      {list.isSuccess && (
+        <DataTable
+          label={t('zones.orders')}
+          columns={[
+            { label: t('col.company') },
+            { label: t('col.detail') },
+            { label: t('col.total') },
+            { label: t('col.payment') },
+            { label: t('col.status') },
+            ...(hasInvoiceCol ? [{ label: t('col.invoice') }] : []),
+            { label: t('col.actions') },
+          ]}
+          rows={rows.map((o) => ({
+            id: o.id,
+            cells: [
+              <>
+                <b>{o.companyName}</b>
+                <small>{shortId(o)}</small>
+              </>,
+              detailOf(o),
+              <span key="total" title={vatOf(o)}>
+                {money(o.totalRon)}
+              </span>,
+              <>
+                {sourceOf(o)}
+                <small>{fmtDate(o.createdAt)}</small>
+              </>,
+              <>
+                <span className="adm-actions">
+                  <Badge tone={ORDER_TONE[o.status]}>{t(`status.${o.status}`)}</Badge>
+                  {o.testMode && <Badge tone="orange">{t('testOrder')}</Badge>}
+                </span>
+                {isFlagged(o) && o.paymentClaimedAt && <small className="adm-warntext">{t('paymentReported', { date: fmtDate(o.paymentClaimedAt) })}</small>}
+              </>,
+              ...(hasInvoiceCol ? [invoiceCell(o)] : []),
+              actionCell(o),
+            ],
+          }))}
+          empty={<p>{t('empty')}</p>}
+        />
+      )}
+
+      {eInvoiceOrder && <EInvoiceDialog key={eInvoiceOrder.id} order={eInvoiceOrder} onClose={() => setEInvoiceOrder(null)} />}
+
+      {/* verificarea platii: toate datele comenzii + confirmarea incasarii (ireversibila: emite factura
+          si livreaza). Confirmarea manuala exista doar pentru transfer bancar. */}
+      {open?.step === 'review' && (
+        <AdminDialog
+          open
+          onClose={() => setOpen(null)}
+          title={t('reviewTitle')}
+          description={open.order.hasStripeSession ? t('stripeReview') : t('confirmDialogDesc')}
+          busy={isBusy}
         >
-          {t('eInvoice.pendingOnly')}
-        </Alert>
+          <div>
+            <Pair name={t('col.company')}>{open.order.companyName}</Pair>
+            <Pair name={t('orderId')}>{shortId(open.order)}</Pair>
+            <Pair name={t('col.detail')}>{detailOf(open.order)}</Pair>
+            <Pair name={t('col.total')}>
+              {money(open.order.totalRon)}
+              <small>{vatOf(open.order)}</small>
+            </Pair>
+            <Pair name={t('col.payment')}>{sourceOf(open.order)}</Pair>
+            <Pair name={t('placedAt')}>{fmtDate(open.order.createdAt)}</Pair>
+          </div>
+          {open.order.paymentClaimedAt && <Notice>{t('paymentReported', { date: fmtDate(open.order.paymentClaimedAt) })}</Notice>}
+          <div className="adm-between adm-wrap">
+            <Btn variant="dangerLink" disabled={isBusy} onClick={() => setOpen({ step: 'cancel', order: open.order })}>
+              {t('cancel')}
+            </Btn>
+            {open.order.hasStripeSession ? (
+              <Btn onClick={() => setOpen(null)}>{t('back')}</Btn>
+            ) : (
+              <Btn variant="primary" disabled={isBusy} onClick={() => run('confirm', open.order)}>
+                {t('confirmDialogCta')}
+              </Btn>
+            )}
+          </div>
+        </AdminDialog>
       )}
-
-      <div>
-        {list.isPending && <SkeletonTable rows={6} cols={6} />}
-        {list.isError && <Alert tone="crimson">{errorText(list.error)}</Alert>}
-        {list.isSuccess && rows.length === 0 && <EmptyState variant="card" size="sm" title={t('empty')} />}
-        {rows.length > 0 && (
-          <Card padding="none" className="overflow-hidden">
-            <Table className="min-w-[900px] [&_td]:align-middle [&_th]:bg-surface-2">
-              <THead>
-                <TR>
-                  <TH scope="col">{t('col.company')}</TH>
-                  <TH scope="col">{t('col.detail')}</TH>
-                  <TH scope="col" className="text-right">
-                    {t('col.total')}
-                  </TH>
-                  <TH scope="col">{t('col.payment')}</TH>
-                  <TH scope="col">{t('col.status')}</TH>
-                  {hasInvoiceCol && <TH scope="col">{t('col.invoice')}</TH>}
-                  <TH scope="col" className="text-right">
-                    {t('col.actions')}
-                  </TH>
-                </TR>
-              </THead>
-              <TBody>
-                {rows.map((o) => (
-                  <TR key={o.id}>
-                    <TD>
-                      <span className="block font-semibold">{o.companyName}</span>
-                      <span className="block font-mono text-xs text-muted-foreground">
-                        #{o.id.slice(0, 8).toUpperCase()}
-                      </span>
-                    </TD>
-                    <TD>{detailOf(o)}</TD>
-                    <TD className="text-right">
-                      <span className="block font-mono text-sm font-medium">{money(o.totalRon)}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {t('vatIncluded', { base: formatAmount(o.baseAmountRon, locale), rate: o.vatRate })}
-                      </span>
-                    </TD>
-                    <TD>
-                      <span className="block">{sourceOf(o)}</span>
-                      <span className="block whitespace-nowrap font-mono text-xs text-muted-foreground">
-                        {fmtDate(o.createdAt)}
-                      </span>
-                    </TD>
-                    <TD>
-                      <span className="flex flex-wrap items-center gap-1">
-                        <Badge
-                          tone={o.status === 'CONFIRMED' ? 'sage' : o.status === 'CANCELLED' ? 'muted' : 'amber'}
-                          dot
-                        >
-                          {t(`status.${o.status}`)}
-                        </Badge>
-                        {o.testMode && <Badge tone="amber">{t('testOrder')}</Badge>}
-                      </span>
-                      {isFlagged(o) && o.paymentClaimedAt && (
-                        <span className="mt-1 block text-xs font-semibold text-info">
-                          {t('paymentReported', { date: fmtDate(o.paymentClaimedAt) })}
-                        </span>
-                      )}
-                    </TD>
-                    {hasInvoiceCol && (
-                      <TD>
-                        {o.invoiceLabel && (
-                          <span className="block whitespace-nowrap font-mono text-xs">
-                            {o.invoiceLabel}
-                            {o.status === 'CONFIRMED' && (
-                              <>
-                                {' · '}
-                                <button
-                                  type="button"
-                                  className="text-walnut underline-offset-2 hover:underline disabled:opacity-50"
-                                  disabled={downloadingId === o.id}
-                                  aria-busy={downloadingId === o.id}
-                                  onClick={() => void downloadInvoice(o)}
-                                >
-                                  {t('eInvoice.pdf')}
-                                </button>
-                              </>
-                            )}
-                          </span>
-                        )}
-                        {o.status === 'CONFIRMED' && o.eInvoiceStatus && (
-                          <span className="mt-1 flex flex-col items-start gap-1">
-                            <Badge tone={E_INVOICE_TONE[o.eInvoiceStatus]}>
-                              {t(`eInvoice.status.${o.eInvoiceStatus}`)}
-                            </Badge>
-                            {o.anafUploadId && (
-                              <span className="font-mono text-meta text-muted-foreground">{o.anafUploadId}</span>
-                            )}
-                            {!o.testMode && o.invoiceLabel && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="-ml-2 px-2 text-walnut"
-                                onClick={() => setEInvoiceOrder(o)}
-                              >
-                                {t('eInvoice.update')}
-                              </Button>
-                            )}
-                          </span>
-                        )}
-                      </TD>
-                    )}
-                    <TD className="whitespace-nowrap text-right">
-                      {isBankPending(o) && (
-                        <Button
-                          size="lg"
-                          variant={o.id === primaryId ? 'walnut' : 'outline'}
-                          className="px-3.5"
-                          disabled={isBusy}
-                          onClick={() => setAction({ kind: 'confirm', order: o })}
-                        >
-                          {t('confirm')}
-                        </Button>
-                      )}
-                      {o.status === 'PENDING' && o.hasStripeSession && (
-                        <span className="text-ui text-muted-foreground">{t('awaitingStripe')}</span>
-                      )}
-                      {/* anularea e discreta (text) si cere confirmare */}
-                      {o.status === 'PENDING' && (
-                        <Button
-                          size="lg"
-                          variant="ghost"
-                          className="ml-1 px-2.5 text-crimson hover:bg-crimson-soft hover:text-crimson"
-                          disabled={isBusy}
-                          onClick={() => setAction({ kind: 'cancel', order: o })}
-                        >
-                          {t('cancel')}
-                        </Button>
-                      )}
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          </Card>
-        )}
-      </div>
-
-      {eInvoiceOrder && (
-        <EInvoiceDialog key={eInvoiceOrder.id} order={eInvoiceOrder} onClose={() => setEInvoiceOrder(null)} />
+      {open?.step === 'cancel' && (
+        <ConfirmDialog
+          open
+          onClose={() => setOpen(null)}
+          title={t('cancelDialogTitle')}
+          description={t('cancelDialogDesc', { company: open.order.companyName, detail: detailOf(open.order) })}
+          confirmLabel={t('cancelDialogCta')}
+          onConfirm={() => run('cancel', open.order)}
+          danger
+          busy={isBusy}
+        />
       )}
-
-      {/* Confirmare actiune (ireversibila la confirm: emite factura + livreaza) */}
-      <Dialog open={action !== null} onOpenChange={(open) => !open && !isBusy && setAction(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{action?.kind === 'confirm' ? t('confirmDialogTitle') : t('cancelDialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {action &&
-                (action.kind === 'confirm'
-                  ? t('confirmDialogDesc', {
-                      company: action.order.companyName,
-                      detail: detailOf(action.order),
-                      total: money(action.order.totalRon),
-                    })
-                  : t('cancelDialogDesc', {
-                      company: action.order.companyName,
-                      detail: detailOf(action.order),
-                    }))}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" disabled={isBusy} onClick={() => setAction(null)}>
-              {t('back')}
-            </Button>
-            <Button
-              variant={action?.kind === 'confirm' ? 'walnut' : 'destructive'}
-              disabled={isBusy}
-              onClick={runAction}
-            >
-              {action?.kind === 'confirm' ? t('confirmDialogCta') : t('cancelDialogCta')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+    </>
   );
 }

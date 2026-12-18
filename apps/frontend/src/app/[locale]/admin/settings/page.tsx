@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, CircleHelp, Info, Plus } from 'lucide-react';
+import { ArrowLeft, Info, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { toast } from '@/components/ui/toaster';
@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api';
 import { ClaimCostNote } from '../_components/claim-cost-note';
 import { Trail } from '../_shell/trail';
 import { AdminDialog, Btn, LoadFailed, Loading, PageHead } from '../_ui';
+import { CircleHelp } from '../_ui/icons';
 import { BnrRateCard } from './_components/bnr-rate-card';
 import { ThresholdRow } from './_components/catalog-rows';
 import { FiscalDataSection } from './_components/fiscal-section';
@@ -352,7 +353,8 @@ function ThemeJump({
         const title = t(`themes.${th.id}.title`);
         return (
           <option key={th.id} value={th.id}>
-            {pending > 0 ? `${title} · ${t('unsaved', { count: pending })}` : title}
+            {/* tema deschisa isi arata modificarile in bara de jos */}
+            {pending > 0 && th.id !== theme ? `${title} · ${t('home.pending', { count: pending })}` : title}
           </option>
         );
       })}

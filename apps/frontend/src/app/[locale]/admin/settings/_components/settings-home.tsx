@@ -180,7 +180,7 @@ export function SettingsHome({ listed, plans, thresholds, sections, pendingIn, f
       </div>
       {wanted && visible.length === 0 && results.length === 0 && (
         <p className="adm-empty" role="status">
-          {t('home.noResults', { query: query.trim() })}
+          {t('home.noResults')}
         </p>
       )}
     </>

@@ -1186,13 +1186,14 @@
     "createdUploadFailed": "Lucrarea a fost adăugată, dar imaginea nu s-a încărcat. Încarc-o din listă."
   },
   "AdminCompanies": {
+    "details": "Detalii",
     "statusPlural": {
       "PENDING_VERIFICATION": "În așteptare",
       "APPROVED": "Aprobate",
       "REJECTED": "Respinse",
       "SUSPENDED": "Suspendate"
     },
-    "title": "Verificarea firmelor",
+    "title": "Firme",
     "filterAll": "Toate",
     "filterPending": "În așteptare",
     "filterApproved": "Aprobate",
@@ -1201,7 +1202,7 @@
     "name": "Firmă",
     "cui": "CUI",
     "city": "Oraș",
-    "status": "Status",
+    "status": "Stare",
     "riskFlags": "Semnale de risc",
     "members": "Membri",
     "locations": "Locații",
@@ -1227,7 +1228,7 @@
       "LOW_RATING": "Rating scăzut"
     },
     "filterLabel": "Filtrează firmele după status",
-    "subtitle": "Cele care așteaptă o decizie stau sus, de la cea mai veche.",
+    "subtitle": "Caută și verifică firmele înscrise pe platformă.",
     "searchLabel": "Caută o firmă",
     "searchPlaceholder": "Caută după nume sau CUI",
     "noMatch": "Nicio firmă nu se potrivește căutării.",
@@ -2948,6 +2949,12 @@
     }
   },
   "AdminPayments": {
+    "stripeReview": "Plata cu cardul se confirmă singură după ce Stripe încasează banii. De aici poți doar să anulezi comanda.",
+    "placedAt": "Plasată la",
+    "orderId": "Număr comandă",
+    "reviewTitle": "Verifică plata",
+    "review": "Verifică",
+    "subtitle": "Comenzile firmelor și situația facturilor.",
     "title": "Plăți și abonamente",
     "empty": "Nicio comandă în această categorie.",
     "confirm": "Confirmă încasarea…",
@@ -2963,9 +2970,9 @@
       "all": "Toate"
     },
     "col": {
-      "company": "Firma",
-      "detail": "Ce a comandat",
-      "total": "Total (cu TVA)",
+      "company": "Firmă",
+      "detail": "Comandă",
+      "total": "Total cu TVA",
       "date": "Data",
       "source": "Sursa",
       "status": "Stare",
@@ -2976,7 +2983,7 @@
     },
     "vatIncluded": "{base} lei + TVA {rate}%",
     "planLabel": "Abonament {tier}",
-    "packageLabel": "Pachet {n} credite",
+    "packageLabel": "{n, plural, one {# credit} few {# credite} other {# de credite}}",
     "source": {
       "stripe": "Card (Stripe)",
       "bank": "Transfer bancar",
@@ -2991,7 +2998,7 @@
     "awaitingStripe": "Se confirmă automat",
     "cancel": "Anulează comanda…",
     "confirmDialogTitle": "Confirmi încasarea?",
-    "confirmDialogDesc": "{company} · {detail} · {total}. Se emite factura (număr consumat definitiv) și se livrează creditele sau abonamentul. Acțiunea nu poate fi anulată.",
+    "confirmDialogDesc": "Confirmă doar după ce vezi banii în cont. Se emite factura (numărul se consumă definitiv) și se livrează creditele sau abonamentul. Acțiunea nu poate fi anulată.",
     "cancelDialogTitle": "Anulezi comanda?",
     "cancelDialogDesc": "{company} · {detail}. Comanda trece în Anulată, iar linkul de plată Stripe (dacă există) este invalidat. Firma poate plasa o comandă nouă oricând.",
     "yes": "Da, confirm",
@@ -3039,6 +3046,7 @@
       "DATABASE_BUSY": "Serverul răspunde greu acum, așa că acțiunea nu a fost salvată. Încearcă din nou în câteva secunde."
     },
     "eInvoice": {
+      "summary": "{n, plural, =0 {Nu ai nicio factură de raportat.} one {O factură din {total, plural, one {singura comandă plătită} few {cele # comenzi plătite} other {cele # de comenzi plătite}} este de raportat.} other {# din cele {total} comenzi plătite au facturi de raportat.}}",
       "status": {
         "PENDING": "De raportat",
         "UPLOADED": "Încărcată în SPV",
@@ -3502,7 +3510,7 @@
         "test": "Test",
         "searchPlaceholder": "Caută după nume sau valoare…",
         "shortcuts": "Folosite des",
-        "noResults": "Nicio categorie găsită pentru „{query}”. Încearcă „TVA” sau „credite”.",
+        "noResults": "Nicio categorie găsită. Încearcă „TVA” sau „credite”.",
         "results": "Rezultate",
         "open": "Deschide",
         "pending": "{count, plural, one {# modificare nesalvată} few {# modificări nesalvate} other {# de modificări nesalvate}}",
@@ -3690,8 +3698,7 @@
           "title": "Date fiscale"
         },
         "billing": {
-          "title": "Facturi și TVA",
-          "description": "Cota de TVA și seria numerelor de factură."
+          "title": "Facturi și TVA"
         },
         "claims": {
           "title": "Preluări și credite",
@@ -3741,11 +3748,11 @@
       "items": {
         "vat_rate": {
           "label": "Cota de TVA",
-          "help": "Se adaugă la prețul fără TVA al abonamentelor și al pachetelor de credite."
+          "help": "Se aplică la prețul fără TVA al abonamentelor și pachetelor de credite."
         },
         "invoice_series": {
           "label": "Seria facturilor",
-          "help": "Prefixul din numărul fiecărei facturi emise."
+          "help": "Prefixul numărului de factură. Fiecare serie are numerotarea ei: una nouă pornește de la 1."
         },
         "max_claims_per_request": {
           "label": "Firme pe cerere",

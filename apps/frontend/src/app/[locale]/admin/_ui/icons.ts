@@ -1,6 +1,6 @@
 import { createLucideIcon } from 'lucide-react';
 
-// Patru pictograme Lucide care arata altfel in versiunea proiectului (1.18) decat in designul
+// Pictograme Lucide care arata altfel in versiunea proiectului (1.18) decat in designul
 // aprobat (desenul mai nou din Lucide). Restul se iau direct din lucide-react.
 export const CreditCard = createLucideIcon('credit-card', [
   ['rect', { width: '20', height: '14', x: '2', y: '5', rx: '2', key: 'box' }],
@@ -30,6 +30,12 @@ export const BookOpen = createLucideIcon('book-open', [
       key: 'pages',
     },
   ],
+]);
+
+export const CircleHelp = createLucideIcon('circle-help', [
+  ['circle', { cx: '12', cy: '12', r: '10', key: 'ring' }],
+  ['path', { d: 'M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5', key: 'hook' }],
+  ['path', { d: 'M12 17h.01', key: 'dot' }],
 ]);
 
 export const CircleCheck = createLucideIcon('circle-check', [

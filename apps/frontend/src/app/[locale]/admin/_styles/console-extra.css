@@ -12,6 +12,11 @@
   opacity: 1;
 }
 
+/* spatierea implicita a campurilor, pe care resetul site-ului o scoate */
+:where(.adm) input:where(:not([type='checkbox'])) {
+  padding: 1px 2px;
+}
+
 /* ---- dialog ---- */
 .adm-backdrop {
   position: fixed;
@@ -397,4 +402,91 @@ body:has(.adm-root) [data-sonner-toast] {
     position: static;
     max-height: none;
   }
+}
+
+.adm-planlinks {
+  margin-bottom: 16px;
+}
+
+/* ---- fise: recenzie, decizie, verificari, portofoliu ---- */
+.adm-quote {
+  color: hsl(var(--ink-2));
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+.adm-stars {
+  color: hsl(var(--border-2));
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 2px;
+}
+.adm-stars > b {
+  font-weight: inherit;
+  color: hsl(var(--brass));
+}
+.adm-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+}
+.adm-option > .adm-btn {
+  margin-top: auto;
+}
+.adm-option > p {
+  margin-bottom: 4px;
+}
+.adm-full {
+  width: 100%;
+  justify-content: center;
+}
+.adm-checklist > li.adm-warntext svg {
+  color: inherit;
+}
+.adm-plaintext {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--adm-ink);
+}
+.adm-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  gap: 16px;
+}
+.adm-shot {
+  overflow: hidden;
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+}
+.adm-shot > div {
+  padding: 12px 14px;
+}
+.adm-shot > img,
+.adm-noimage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: hsl(var(--surface-3));
+  color: var(--adm-sub);
+}
+.adm-month {
+  margin-left: 8px;
+}
+
+/* perechile dintr-un card: fara linie deasupra primeia */
+.adm-pairs > .adm-pair:first-child {
+  border-top: 0;
+}
+.adm-pairs .adm-pair {
+  padding-block: 11px;
+  font-size: 14px;
+}
+.adm-btn[aria-disabled='true'] {
+  pointer-events: none;
+  opacity: 0.5;
 }

@@ -138,7 +138,7 @@ describe('prima pagina a setarilor', () => {
   it('cautarea fara rezultat o spune', () => {
     renderHome();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzz' } });
-    expect(screen.getByText(/Nicio categorie găsită pentru „zzzz”/)).toBeTruthy();
+    expect(screen.getByText(ro.Admin.settings.home.noResults)).toBeTruthy();
   });
 });
 

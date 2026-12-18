@@ -2,30 +2,12 @@
 
 import type { AdminWithdrawalItemDto } from '@marketplace/shared';
 import { useFormatter, useTranslations } from 'next-intl';
-import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { useState } from 'react';
-import { ApiError } from '@/lib/api';
-import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
-import { useAdminWithdrawals, useReviewWithdrawal } from '@/hooks/use-claims-lifecycle';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/ui/page-header';
-import { LoadError } from '@/components/ui/query-state';
-import { SkeletonList, SkeletonPage } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
-import { AdminPageHelp } from '../_components/page-help';
+import { useAdminWithdrawals, useReviewWithdrawal } from '@/hooks/use-claims-lifecycle';
+import { ApiError } from '@/lib/api';
+import { APP_TIME_ZONE } from '@/lib/sla-deadline';
+import { Badge, Btn, Card, ConfirmDialog, Empty, FormField, Head, LoadFailed, Loading, Notice, PageHead, TextInput } from '../_ui';
 
 type Decision = { item: AdminWithdrawalItemDto; approve: boolean };
 
@@ -35,24 +17,13 @@ export default function AdminWithdrawalsPage() {
   const t = useTranslations('AdminWithdrawals');
   const tl = useTranslations('Lifecycle');
   const format = useFormatter();
-  // f4: fara sesiune → login cu intoarcere; alt rol → ecranul de acces
-  const auth = useRequireAuth('ADMIN');
   const list = useAdminWithdrawals();
   const review = useReviewWithdrawal();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [decision, setDecision] = useState<Decision | null>(null);
   // E-company-1: aprobarea refuzata (ex. slotul a castigat intre timp) → mesajul mapat, ca adminul sa respinga
   const errCode = review.error ? (review.error instanceof ApiError ? review.error.code : 'INTERNAL_ERROR') : null;
-  const errText = errCode
-    ? tl.has(`apiErrors.${errCode}`)
-      ? tl(`apiErrors.${errCode}`)
-      : tl('apiErrors.INTERNAL_ERROR')
-    : null;
-
-  if (auth.status === 'loading') {
-    return <SkeletonPage variant="list" />;
-  }
-  if (auth.status === 'wrongRole') return <RoleOnlyScreen role="ADMIN" />;
+  const errText = errCode && (tl.has(`apiErrors.${errCode}`) ? tl(`apiErrors.${errCode}`) : tl('apiErrors.INTERNAL_ERROR'));
 
   const decisionNote = decision ? (notes[decision.item.id] ?? '').trim() : '';
   // dialog nou → fara eroarea ramasa de la incercarea anterioara
@@ -73,135 +44,79 @@ export default function AdminWithdrawalsPage() {
       },
     );
   };
+  const approving = decision?.approve === true;
 
   return (
-    <div className="flex w-full max-w-[920px] flex-col gap-6">
-      <PageHeader title={t('title')} subtitle={<span className="block text-lead">{t('subtitle')}</span>} />
-      <AdminPageHelp area="withdrawals" />
+    <>
+      <PageHead title={t('title')} note={t('subtitle')}>
+        {!!list.data?.length && (
+          <Badge tone="orange">
+            {t('pending')} · {list.data.length}
+          </Badge>
+        )}
+      </PageHead>
+      <div className="adm-col">
+        {list.isPending && <Loading rows={6} />}
+        {list.isError && <LoadFailed onRetry={() => void list.refetch()} />}
+        {list.data?.length === 0 && (
+          <Empty title={t('empty')}>
+            <p>{t('emptyHint')}</p>
+          </Empty>
+        )}
 
-      {/* API-ul da doar retragerile in asteptare → o singura lista, cu titlu simplu (nu arata ca un tab) */}
-      <h2 className="heading-section">
-        {t('pending')}
-        {list.data && <span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{list.data.length}</span>}
-      </h2>
-
-      {list.isPending && <SkeletonList rows={3} variant="cards" />}
-      {list.isError && <LoadError onRetry={() => void list.refetch()} />}
-      {list.isSuccess && list.data.length === 0 && (
-        <EmptyState variant="dashed" title={t('empty')} hint={t('emptyHint')} />
-      )}
-
-      {list.data?.map((w) => (
-        <Card key={w.id} as="article" padding="none" className="flex flex-col">
-          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-border px-6 py-4">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <h3 className="heading-section">{w.companyName}</h3>
-              {w.requestTitle && <p className="text-sm text-muted-foreground">{w.requestTitle}</p>}
-            </div>
-            <span className="whitespace-nowrap font-mono text-xs text-muted-foreground">
-              {format.dateTime(new Date(w.createdAt), { dateStyle: 'medium', timeStyle: 'short', timeZone: APP_TIME_ZONE })}
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-3.5 px-6 py-4">
-            <div>
-              <div className="label">{tl(`reason.${w.reasonType}`)}</div>
-              {w.customReason && <p className="mt-1 italic text-ink-2">„{w.customReason}”</p>}
-            </div>
-
-            {/* ce urmeaza dupa fiecare decizie (regulile din 4.15, doar afisate) */}
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-2.5">
-              <div className="rounded-lg bg-sage-soft px-3 py-2.5 text-sage">
-                <div className="text-xs">{t('ifApprove')}</div>
-                <div className="text-sm font-semibold">{t('ifApproveBody')}</div>
+        {list.data?.map((w) => (
+          <Card key={w.id} as="article" aria-labelledby={`withdrawal-${w.id}`}>
+            <Head id={`withdrawal-${w.id}`} title={w.companyName}>
+              <small>{format.dateTime(new Date(w.createdAt), { dateStyle: 'medium', timeStyle: 'short', timeZone: APP_TIME_ZONE })}</small>
+            </Head>
+            <div className="adm-padded adm-stack">
+              {w.requestTitle && <p>{w.requestTitle}</p>}
+              <div className="adm-eyebrow">{tl(`reason.${w.reasonType}`)}</div>
+              {w.customReason && <p className="adm-quote">„{w.customReason}”</p>}
+              <FormField label={`${t('noteLabel')} ${t('noteOptional')}`}>
+                <TextInput maxLength={2000} value={notes[w.id] ?? ''} onChange={(e) => setNotes((n) => ({ ...n, [w.id]: e.target.value }))} />
+              </FormField>
+              {/* ce urmeaza dupa fiecare decizie (regulile din 4.15, doar afisate) */}
+              <div className="adm-formgrid">
+                <div className="adm-option">
+                  <h3>{t('ifReject')}</h3>
+                  <p>{t('ifRejectBody')}</p>
+                  <Btn variant="danger" onClick={() => openDecision({ item: w, approve: false })} disabled={review.isPending}>
+                    {t('reject')}
+                  </Btn>
+                </div>
+                <div className="adm-option">
+                  <h3>{t('ifApprove')}</h3>
+                  <p>{t('ifApproveBody')}</p>
+                  <Btn variant="primary" onClick={() => openDecision({ item: w, approve: true })} disabled={review.isPending}>
+                    {t('approve')}
+                  </Btn>
+                </div>
               </div>
-              <div className="rounded-lg bg-crimson-soft px-3 py-2.5 text-crimson">
-                <div className="text-xs">{t('ifReject')}</div>
-                <div className="text-sm font-semibold">{t('ifRejectBody')}</div>
-              </div>
             </div>
+          </Card>
+        ))}
+      </div>
 
-            <Field
-              label={
-                <>
-                  {t('noteLabel')} <span className="font-normal text-muted-foreground">{t('noteOptional')}</span>
-                </>
-              }
-            >
-              <Input
-                className="h-11"
-                maxLength={2000}
-                value={notes[w.id] ?? ''}
-                onChange={(e) => setNotes((n) => ({ ...n, [w.id]: e.target.value }))}
-              />
-            </Field>
-
-            <div className="flex flex-wrap justify-end gap-2.5">
-              <Button
-                variant="outline"
-                className="h-11 px-5"
-                onClick={() => openDecision({ item: w, approve: false })}
-                disabled={review.isPending}
-              >
-                {t('reject')}
-              </Button>
-              <Button
-                variant="walnut"
-                className="h-11 px-5"
-                onClick={() => openDecision({ item: w, approve: true })}
-                disabled={review.isPending}
-              >
-                {t('approve')}
-              </Button>
-            </div>
-            {errText && review.variables?.id === w.id && (
-              <p role="alert" className="text-sm text-crimson">
-                {errText}
-              </p>
-            )}
-          </div>
-        </Card>
-      ))}
-
-      <Dialog open={decision !== null} onOpenChange={(open) => !open && !review.isPending && setDecision(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{decision?.approve ? t('confirm.approveTitle') : t('confirm.rejectTitle')}</DialogTitle>
-            <DialogDescription>
-              {decision &&
-                (decision.item.requestTitle
-                  ? `${decision.item.companyName} · ${decision.item.requestTitle}`
-                  : decision.item.companyName)}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-2 text-sm">
-            <p>{decision?.approve ? t('confirm.approveBody') : t('confirm.rejectBody')}</p>
-            <p className="text-muted-foreground">
-              {decisionNote ? t('confirm.note', { note: decisionNote }) : t('confirm.noNote')}
-            </p>
-            <p className="font-medium">{t('confirm.final')}</p>
-            {decision && errText && review.variables?.id === decision.item.id && (
-              <Alert tone="crimson" role="alert">
-                {errText}
-              </Alert>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={review.isPending} onClick={() => setDecision(null)}>
-              {t('confirm.back')}
-            </Button>
-            {/* respingerea = decizie negativa → acelasi buton rosu ca la dispute si utilizatori;
-                `decision` e null in animatia de inchidere, de aceea comparatia explicita cu false */}
-            <Button
-              variant={decision?.approve === false ? 'destructive' : 'walnut'}
-              disabled={review.isPending}
-              onClick={runDecision}
-            >
-              {decision?.approve ? t('confirm.approveCta') : t('confirm.rejectCta')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+      <ConfirmDialog
+        open={decision !== null}
+        onClose={() => setDecision(null)}
+        title={approving ? t('confirm.approveTitle') : t('confirm.rejectTitle')}
+        description={decision && [decision.item.companyName, decision.item.requestTitle].filter(Boolean).join(' · ')}
+        confirmLabel={approving ? t('confirm.approveCta') : t('confirm.rejectCta')}
+        onConfirm={runDecision}
+        danger={!approving}
+        busy={review.isPending}
+      >
+        <p>{approving ? t('confirm.approveBody') : t('confirm.rejectBody')}</p>
+        <small>{decisionNote ? t('confirm.note', { note: decisionNote }) : t('confirm.noNote')}</small>
+        <b>{t('confirm.final')}</b>
+        {errText && (
+          <Notice tone="red" role="alert">
+            {errText}
+          </Notice>
+        )}
+      </ConfirmDialog>
+    </>
   );
 }

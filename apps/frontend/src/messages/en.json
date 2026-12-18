@@ -1186,13 +1186,14 @@
     "createdUploadFailed": "The work was added, but the image did not upload. Upload it from the list."
   },
   "AdminCompanies": {
+    "details": "Details",
     "statusPlural": {
       "PENDING_VERIFICATION": "Pending",
       "APPROVED": "Approved",
       "REJECTED": "Rejected",
       "SUSPENDED": "Suspended"
     },
-    "title": "Company verification",
+    "title": "Companies",
     "filterAll": "All",
     "filterPending": "Pending",
     "filterApproved": "Approved",
@@ -1227,7 +1228,7 @@
       "LOW_RATING": "Low rating"
     },
     "filterLabel": "Filter companies by status",
-    "subtitle": "Those waiting for a decision come first, oldest at the top.",
+    "subtitle": "Search and review the companies registered on the platform.",
     "searchLabel": "Search companies",
     "searchPlaceholder": "Search by name or CUI",
     "noMatch": "No company matches your search.",
@@ -2948,6 +2949,12 @@
     }
   },
   "AdminPayments": {
+    "stripeReview": "The card payment confirms itself once Stripe collects the money. From here you can only cancel the order.",
+    "placedAt": "Placed on",
+    "orderId": "Order number",
+    "reviewTitle": "Review the payment",
+    "review": "Review",
+    "subtitle": "Company orders and the state of invoices.",
     "title": "Payments & subscriptions",
     "empty": "No orders in this category.",
     "confirm": "Confirm payment received…",
@@ -2964,8 +2971,8 @@
     },
     "col": {
       "company": "Company",
-      "detail": "What was ordered",
-      "total": "Total (incl. VAT)",
+      "detail": "Order",
+      "total": "Total incl. VAT",
       "date": "Date",
       "source": "Source",
       "status": "Status",
@@ -2976,7 +2983,7 @@
     },
     "vatIncluded": "{base} RON + VAT {rate}%",
     "planLabel": "{tier} subscription",
-    "packageLabel": "{n} credits package",
+    "packageLabel": "{n, plural, one {# credit} other {# credits}}",
     "source": {
       "stripe": "Card (Stripe)",
       "bank": "Bank transfer",
@@ -2991,7 +2998,7 @@
     "awaitingStripe": "Confirms automatically",
     "cancel": "Cancel order…",
     "confirmDialogTitle": "Confirm the payment?",
-    "confirmDialogDesc": "{company} · {detail} · {total}. An invoice is issued (number consumed permanently) and the credits or subscription are delivered. This cannot be undone.",
+    "confirmDialogDesc": "Confirm only after you see the money in the account. The invoice is issued (its number is used up for good) and the credits or the subscription are delivered. This cannot be undone.",
     "cancelDialogTitle": "Cancel this order?",
     "cancelDialogDesc": "{company} · {detail}. The order becomes Cancelled and the Stripe payment link (if any) is invalidated. The company can place a new order anytime.",
     "yes": "Yes, confirm",
@@ -3039,6 +3046,7 @@
       "DATABASE_BUSY": "The server is responding slowly right now, so the action was not saved. Please try again in a few seconds."
     },
     "eInvoice": {
+      "summary": "{n, plural, =0 {No invoices to report.} one {1 of the {total} paid orders has an invoice to report.} other {# of the {total} paid orders have invoices to report.}}",
       "status": {
         "PENDING": "To report",
         "UPLOADED": "Uploaded to SPV",
@@ -3502,7 +3510,7 @@
         "test": "Test",
         "searchPlaceholder": "Search by name or value…",
         "shortcuts": "Used often",
-        "noResults": "No category found for “{query}”. Try “VAT” or “credits”.",
+        "noResults": "No category found. Try “VAT” or “credits”.",
         "results": "Results",
         "open": "Open",
         "pending": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
@@ -3690,8 +3698,7 @@
           "title": "Fiscal details"
         },
         "billing": {
-          "title": "Invoices and VAT",
-          "description": "The VAT rate and the invoice number series."
+          "title": "Invoices and VAT"
         },
         "claims": {
           "title": "Claims and credits",
@@ -3741,11 +3748,11 @@
       "items": {
         "vat_rate": {
           "label": "VAT rate",
-          "help": "Added to the price excluding VAT of subscriptions and credit packages."
+          "help": "Applied to the price excluding VAT of subscriptions and credit packages."
         },
         "invoice_series": {
           "label": "Invoice series",
-          "help": "The prefix in the number of every invoice issued."
+          "help": "The prefix of the invoice number. Each series has its own numbering: a new one starts at 1."
         },
         "max_claims_per_request": {
           "label": "Firms per request",
