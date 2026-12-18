@@ -10,9 +10,11 @@ import { ADMIN_AREAS } from './_components/admin-areas';
 
 let kpi: Record<string, unknown>;
 let readiness: { eInvoicePendingCount: number } | undefined;
+let settings: { key: string; value: string }[] | undefined;
 
 vi.mock('@/hooks/use-admin', () => ({
   useKpi: () => ({ isPending: false, error: null, data: kpi, refetch: vi.fn() }),
+  useSettings: () => ({ data: settings }),
 }));
 vi.mock('@/hooks/use-billing', () => ({
   useBillingReadiness: () => ({ data: readiness }),
@@ -65,6 +67,37 @@ describe('tabloul de bord al adminului', () => {
   beforeEach(() => {
     kpi = { ...baseKpi };
     readiness = { eInvoicePendingCount: 4 };
+    settings = undefined;
+  });
+
+  // design 2026-12-18: fraza de sus aduna cozile cu numar cunoscut (2 + 0 + 1 + 3 + 0 + 4 + 5)
+  it('titlul spune cate lucruri asteapta o hotarare', async () => {
+    await renderPage();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ai 15 lucruri de hotărât');
+  });
+
+  it('cand toate cozile sunt goale, titlul spune ca nu e nimic de hotarat', async () => {
+    kpi = { ...baseKpi, companiesByStatus: {}, openDisputes: 0, pendingWithdrawals: 0, failedJobs: 0 };
+    readiness = { eInvoicePendingCount: 0 };
+    await renderPage();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nimic de hotărât acum');
+  });
+
+  it('regulile in vigoare arata valorile de acum, cu data cursului BNR si link la randul din Setari', async () => {
+    settings = [
+      { key: 'eur_ron_rate', value: '5.0923' },
+      { key: 'eur_ron_rate_date', value: '2026-12-17' },
+      { key: 'vat_rate', value: '21' },
+      { key: 'credit_value_ron', value: '1000' },
+    ];
+    await renderPage();
+    const section = screen.getByRole('heading', { name: ro.Admin.home.rulesTitle }).closest('section') as HTMLElement;
+    const rate = within(section).getByText('5.0923 lei / EUR').closest('a') as HTMLAnchorElement;
+    expect(rate.getAttribute('href')).toBe('/admin/settings#s-eur_ron_rate');
+    expect(within(rate).getByText('De la BNR, din 17 decembrie')).toBeTruthy();
+    expect(within(section).getByText('21 %')).toBeTruthy();
+    // o cheie lipsa din baza nu apare
+    expect(within(section).queryByText(ro.Admin.settings.items.trial_duration_days.label)).toBeNull();
   });
 
   it('arata toate cele sapte cozi, fiecare cu numarul si cu legatura ei', async () => {

@@ -3114,6 +3114,15 @@
     }
   },
   "Admin": {
+    "home": {
+      "title": "{count, plural, =0 {Nothing to decide right now} one {You have # thing to decide} other {You have # things to decide}}",
+      "lead": "The queues below are waiting for your answer. Each one takes you straight to the page where you decide.",
+      "leadClear": "All queues are empty. Platform figures and the console guide are below.",
+      "rulesTitle": "Rules in force",
+      "rulesAll": "All settings",
+      "rateHint": "From the BNR, rate of {date}",
+      "rateManual": "Typed in by hand"
+    },
     "console": "Admin console",
     "dashboard": "Dashboard",
     "nav": {
@@ -3335,6 +3344,68 @@
       }
     },
     "settings": {
+      "home": {
+        "searchLabel": "Search settings",
+        "searchPlaceholder": "Search: rate, VAT, credits, penalties, terms…",
+        "shortcuts": "Often used",
+        "noResults": "No setting matches “{query}”.",
+        "results": "Results",
+        "open": "Open",
+        "pending": "{count, plural, one {# unsaved change} other {# unsaved changes}}",
+        "complete": "Complete",
+        "incomplete": "To complete",
+        "values": "{count, plural, one {# value} other {# values}}",
+        "plans": "{count, plural, one {# plan} other {# plans}}",
+        "plansGlance": "Monthly prices",
+        "packagesGlance": "Credit packages",
+        "thresholdsGlance": "Size {size}",
+        "thresholdRange": "{min} – {max} points",
+        "noEffect": "No effect",
+        "extraPages": "Questionnaire weights and days off have their own pages:",
+        "allSettings": "All settings",
+        "themesNav": "Themes",
+        "breadcrumb": "Breadcrumb"
+      },
+      "themes": {
+        "money": {
+          "title": "Money and invoicing",
+          "description": "Your company details on invoices, VAT and the euro rate."
+        },
+        "requests": {
+          "title": "Requests and claims",
+          "description": "What a request costs, how many firms can claim it and how bank transfers work."
+        },
+        "offers": {
+          "title": "Offers and projects",
+          "description": "Deadlines for offers, invitations, delivery and automatic closing."
+        },
+        "subscriptions": {
+          "title": "Subscriptions and credits",
+          "description": "Plans, credit packages and the trial period."
+        },
+        "firms": {
+          "title": "Rules for firms",
+          "description": "Penalties, suspension, client details and firm locations."
+        },
+        "sizing": {
+          "title": "Project size",
+          "description": "The S, M and L thresholds that set the firm’s response deadline."
+        },
+        "legal": {
+          "title": "Legal",
+          "description": "Operator identity, legal e-mail addresses and the Terms."
+        },
+        "tools": {
+          "title": "Test tools",
+          "description": "A test e-mail or a test error. Changes no setting."
+        }
+      },
+      "plansTable": {
+        "caption": "The plans side by side. Click a value to change it.",
+        "feature": "What the firm gets",
+        "names": "Name",
+        "limit": "Monthly limit"
+      },
       "system": "System settings",
       "penaltyRules": "Penalty rules",
       "plans": "Subscription plans",
@@ -3432,6 +3503,10 @@
       "subtitle": "The platform rules, by section. Every value has a name, a unit and an explanation.",
       "navLabel": "Settings sections",
       "sections": {
+        "currency": {
+          "title": "Euro – leu rate",
+          "description": "The rate used to show offer amounts to the client in the other currency. It comes from the BNR on its own."
+        },
         "fiscal": {
           "title": "Fiscal details"
         },

@@ -13,6 +13,7 @@ export type Drafts = Record<string, DraftValue>;
 export type SectionId =
   | 'fiscal'
   | 'billing'
+  | 'currency'
   | 'claims'
   | 'quotes'
   | 'trial'

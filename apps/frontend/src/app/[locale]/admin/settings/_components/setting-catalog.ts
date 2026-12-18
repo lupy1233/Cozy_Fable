@@ -40,7 +40,7 @@ export type SettingSpec =
   | { kind: 'plan' }
   | { kind: 'text' };
 
-export type SettingGroupId = 'billing' | 'claims' | 'quotes' | 'trial' | 'penalties' | 'contact' | 'legal';
+export type SettingGroupId = 'billing' | 'currency' | 'claims' | 'quotes' | 'trial' | 'penalties' | 'contact' | 'legal';
 
 export interface SettingDef {
   key: string;
@@ -54,6 +54,8 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   // facturi
   { key: 'vat_rate', group: 'billing', spec: { kind: 'decimal', unit: 'percent' } },
   { key: 'invoice_series', group: 'billing', spec: { kind: 'text' } },
+  // 2026-12-18: cursul euro are sectiunea lui (tema „Bani si facturare”), cu nota BNR sub el
+  { key: 'eur_ron_rate', group: 'currency', spec: { kind: 'decimal', unit: 'ronPerEur' } },
   // preluari si credite
   { key: 'max_claims_per_request', group: 'claims', spec: int('firms', 1, 3) },
   { key: CLAIM_COST_SETTING_KEYS.creditValueRon, group: 'claims', spec: int('ron', 1, CLAIM_COST_LIMITS.creditValueRonMax) },
@@ -72,7 +74,6 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   // oferte si proiecte
   { key: 'quote_validity_default_days', group: 'quotes', spec: int('days', 0, null) },
   { key: 'consultation_invite_expiry_days', group: 'quotes', spec: int('days', 0, null) },
-  { key: 'eur_ron_rate', group: 'quotes', spec: { kind: 'decimal', unit: 'ronPerEur' } },
   { key: 'delivery_reminder_days_before', group: 'quotes', spec: int('days', 0, 365) },
   // e1-3 (etapa 5): zile minime intre acceptare si „Marcheaza ca livrata” (0 = fara limita)
   { key: 'delivery_min_days_after_accept', group: 'quotes', spec: int('days', 0, 365) },

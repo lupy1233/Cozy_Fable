@@ -38,6 +38,7 @@ export interface SettingsData {
 export const SECTION_ORDER: readonly SectionId[] = [
   'fiscal',
   'billing',
+  'currency',
   'claims',
   'quotes',
   'trial',

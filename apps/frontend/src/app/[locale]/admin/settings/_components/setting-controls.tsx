@@ -10,6 +10,7 @@ import { useAdminPlans } from '@/hooks/use-admin';
 import { planDisplayName } from '@/lib/plan-label';
 import { cn } from '@/lib/utils';
 import { settingDef } from './setting-catalog';
+import { settingAnchor } from './settings-themes';
 import { FIELD, boolValue, normalizeSetting, textValue, useSettingText, useSettingsDraft } from './settings-drafts';
 
 // Sectiunea unei teme: titlu, explicatie scurta, apoi randurile.
@@ -350,7 +351,8 @@ export function SettingRow({ settingKey, server }: { settingKey: string; server:
   const codeTitle = text.hasLabel(settingKey) ? settingKey : undefined;
 
   return (
-    <div className={ROW}>
+    // ancora randului: cautarea din Setari si linkurile duc direct aici
+    <div id={settingAnchor(settingKey)} className={cn(ROW, 'scroll-mt-28')}>
       <div className="min-w-0 flex-[1_1_320px]">
         {/* cheia tehnica a setarii sta in tooltip (title) si in data-code, nu sub nume; o setare
             fara nume omenesc isi arata cheia chiar ca eticheta */}

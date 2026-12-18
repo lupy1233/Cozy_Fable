@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## Consola de admin redesenata: Setari pe teme, tabel de planuri, tabloul de bord cu ce e de hotarat — 2026-12-18
+- **Obiectiv**: cererea PO: „o consola de admin mult mai frumoasa si usor de citit / umblat prin setari”, intai un Claude Design (https://claude.ai/artifact/UYMUHF5XwCQyLfCDxwkYoZ), apoi in site. Hotararea: `docs/07` D-E15-5.
+- **Setari**: prima pagina cu cautare, scurtaturi si 8 teme cu valorile de acum; o tema deschisa arata doar sectiunile ei, cu temele in stanga si modificarile nesalvate pe fiecare. Cursul euro are sectiunea „Curs euro – leu” la „Bani si facturare”. Planurile intr-un tabel comparativ (aceleasi campuri si aceeasi salvare); `PlanCard` sters.
+- **Tabloul de bord**: titlul spune cate lucruri asteapta o hotarare; cardul „Reguli in vigoare” arata cursul (cu data BNR), TVA-ul, valoarea creditului, firmele pe cerere si perioada de proba, fiecare cu link la randul lui din Setari.
+- **Fisiere**: `admin/settings/page.tsx`, `_components/settings-themes.ts`, `settings-home.tsx`, `plans-table.tsx`, `plans-section.tsx`, `setting-catalog.ts` (grupa `currency`), `settings-drafts.tsx`, `use-pending-ops.ts`, `setting-controls.tsx` (ancora pe rand), `admin/page.tsx`, `_components/rules-in-force.tsx`, `notification-bell.tsx`, `messages/ro.json` + `en.json`.
+- **Teste**: `settings-redesign.test.tsx` (teme, #, cautare, tabel de planuri), `admin/page.test.tsx` (titlul si regulile in vigoare).
+- **Fara**: schimbari de API, baza sau reguli. Nu sunt in site (serverul nu le da): cautarea peste firme si cereri, „cine a schimbat ultima data”, „Afecteaza”, jurnalul recent.
+- **Checklist de acceptare**:
+  - [x] Setari: prima pagina cu teme si cautare; tema deschisa; linkurile vechi #plans / #fiscal merg
+  - [x] Valorile nesalvate raman la trecerea intre teme (aceeasi ruta)
+  - [x] Tabelul de planuri salveaza prin aceeasi bara de jos
+  - [x] Tabloul de bord: titlul cu numarul si „Reguli in vigoare”
+  - [ ] Verificat in browser ca admin de PO
+
 ## Intarzierea pe plan (gating) stearsa de tot — 2026-12-11
 - **Obiectiv**: cererea PO din 2026-12-11: „vreau sa facem o schimbare si sa stergem de tot functia de gating, sa nu mai existe”. Din 2026-11-13 intarzierea era 0 la toate planurile, dar mecanismul (coloana, campul din Admin, verificarea la preluare) ramasese. Acum nu mai exista deloc. Hotararea: `docs/07` D-E15-4.
 - **Module si tabele atinse**: server — `marketplace`, `claims`, `notifications` (anunturile pentru cererile noi), `entitlements`, `billing` (abonamente), `admin` (planuri), `audit`, garda de abonament; pachetul comun — `admin.schemas.ts`, `billing.schemas.ts`, `error-codes.ts`; interfata — Admin → Setari → Planuri, Portofel → Abonament. Baza de date: coloana `subscription_plans.marketplace_gating_delay_minutes` STEARSA (migrarea `20261218110000_drop_plan_gating_delay`). Niciun tabel sau enum nou.

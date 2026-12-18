@@ -3114,6 +3114,15 @@
     }
   },
   "Admin": {
+    "home": {
+      "title": "{count, plural, =0 {Nimic de hotărât acum} one {Ai # lucru de hotărât} few {Ai # lucruri de hotărât} other {Ai # de lucruri de hotărât}}",
+      "lead": "Cozile de mai jos așteaptă un răspuns de la tine. Fiecare duce direct la pagina unde hotărăști.",
+      "leadClear": "Toate cozile sunt goale. Cifrele platformei și ghidul consolei sunt mai jos.",
+      "rulesTitle": "Reguli în vigoare",
+      "rulesAll": "Toate setările",
+      "rateHint": "De la BNR, din {date}",
+      "rateManual": "Scris de mână"
+    },
     "console": "Consolă admin",
     "dashboard": "Tablou de bord",
     "nav": {
@@ -3335,6 +3344,68 @@
       }
     },
     "settings": {
+      "home": {
+        "searchLabel": "Caută în setări",
+        "searchPlaceholder": "Caută: curs, TVA, credite, penalizări, termeni…",
+        "shortcuts": "Des folosite",
+        "noResults": "Nicio setare nu se potrivește cu „{query}”.",
+        "results": "Rezultate",
+        "open": "Deschide",
+        "pending": "{count, plural, one {# modificare nesalvată} few {# modificări nesalvate} other {# de modificări nesalvate}}",
+        "complete": "Complete",
+        "incomplete": "De completat",
+        "values": "{count, plural, one {# valoare} few {# valori} other {# de valori}}",
+        "plans": "{count, plural, one {# plan} few {# planuri} other {# de planuri}}",
+        "plansGlance": "Prețuri pe lună",
+        "packagesGlance": "Pachete de credite",
+        "thresholdsGlance": "Mărimea {size}",
+        "thresholdRange": "{min} – {max} puncte",
+        "noEffect": "Fără efect",
+        "extraPages": "Ponderile din chestionar și zilele libere au paginile lor:",
+        "allSettings": "Toate setările",
+        "themesNav": "Teme",
+        "breadcrumb": "Firul paginii"
+      },
+      "themes": {
+        "money": {
+          "title": "Bani și facturare",
+          "description": "Datele firmei tale de pe facturi, TVA-ul și cursul euro."
+        },
+        "requests": {
+          "title": "Cereri și preluări",
+          "description": "Cât costă o cerere, câte firme o pot prelua și cum se plătește prin transfer."
+        },
+        "offers": {
+          "title": "Oferte și proiecte",
+          "description": "Termene pentru oferte, invitații, livrare și închiderea automată."
+        },
+        "subscriptions": {
+          "title": "Abonamente și credite",
+          "description": "Planurile, pachetele de credite și perioada de probă."
+        },
+        "firms": {
+          "title": "Reguli pentru firme",
+          "description": "Penalizări, suspendare, datele clientului și locațiile firmelor."
+        },
+        "sizing": {
+          "title": "Mărimea proiectelor",
+          "description": "Pragurile S, M și L, din care iese termenul de răspuns al firmei."
+        },
+        "legal": {
+          "title": "Juridic",
+          "description": "Identitatea operatorului, adresele de e-mail legale și Termenii."
+        },
+        "tools": {
+          "title": "Instrumente de test",
+          "description": "Un e-mail sau o eroare de test. Nu schimbă nicio setare."
+        }
+      },
+      "plansTable": {
+        "caption": "Planurile unul lângă altul. Apasă pe o valoare ca s-o schimbi.",
+        "feature": "Ce primește firma",
+        "names": "Nume",
+        "limit": "Limită pe lună"
+      },
       "system": "Setări de sistem",
       "penaltyRules": "Reguli de penalizare",
       "plans": "Planuri de abonament",
@@ -3432,6 +3503,10 @@
       "subtitle": "Regulile platformei, pe secțiuni. Fiecare valoare are un nume, o unitate și o explicație.",
       "navLabel": "Secțiunile setărilor",
       "sections": {
+        "currency": {
+          "title": "Curs euro – leu",
+          "description": "Cursul cu care sumele din oferte sunt arătate clientului și în cealaltă monedă. Vine singur de la BNR."
+        },
         "fiscal": {
           "title": "Date fiscale"
         },

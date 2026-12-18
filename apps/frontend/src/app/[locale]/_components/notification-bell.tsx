@@ -203,7 +203,7 @@ function hrefFor(type: string, payload: Payload, role: string | undefined): stri
     // E-admin-platform-15: raportul zilnic de credite → pagina de joburi (operare)
     if (type === 'credits.ledger_mismatch') return '/admin/jobs';
     // 2026-12-10: cursul euro vechi → randul cursului din Setari
-    if (type === 'exchange_rate.stale') return '/admin/settings#quotes';
+    if (type === 'exchange_rate.stale') return '/admin/settings#s-eur_ron_rate';
     // g4: PDF-urile pica → pagina de joburi / operare (jurnalul serverului)
     if (type === 'documents.pdf_failed') return '/admin/jobs';
     // a6: cererea fara nicio firma in zona → detaliul cererii din Admin

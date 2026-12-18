@@ -15,6 +15,7 @@ import { SkeletonCard, SkeletonStatGrid } from '@/components/ui/skeleton';
 import { StatCard } from '@/components/ui/stat-card';
 import { cn } from '@/lib/utils';
 import { ADMIN_AREAS, adminCount, areaActions } from './_components/admin-areas';
+import { RulesInForce } from './_components/rules-in-force';
 
 // Tabloul de bord (design 2026-11): intai cozile de lucru — ce asteapta o decizie —, apoi
 // cifrele platformei. Fiecare cifra e link catre lista ei. Totul vine din /admin/kpi.
@@ -31,13 +32,13 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="flex w-full max-w-[1180px] flex-col gap-7">
-      <PageHeader title={t('dashboard')} subtitle={t('dashboardSubtitle')} />
       <QueryState
         pending={kpi.isPending}
         error={kpi.error}
         onRetry={() => void kpi.refetch()}
         skeleton={
           <div className="flex flex-col gap-6">
+            <PageHeader title={t('dashboard')} subtitle={t('dashboardSubtitle')} />
             <SkeletonStatGrid count={3} />
             <SkeletonStatGrid count={6} />
             <SkeletonCard />
@@ -94,8 +95,19 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
     bar: PLAN_BAR[r.code] ?? 'bg-walnut',
   }));
 
+  // design 2026-12-18: fraza de sus spune cate lucruri asteapta o hotarare (cozile cu numar cunoscut)
+  const toDecide = queues.reduce((n, q) => n + (q.count ?? 0), 0);
+
   return (
     <>
+      <header className="flex flex-col gap-1.5">
+        <p className="text-meta font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          {t('dashboard')} · {format.dateTime(new Date(), { weekday: 'long', day: 'numeric', month: 'long' })}
+        </p>
+        <h1 className="font-serif text-[2.5rem] leading-[1.1] text-foreground">{t('home.title', { count: toDecide })}</h1>
+        <p className="max-w-[68ch] text-base text-muted-foreground">{toDecide > 0 ? t('home.lead') : t('home.leadClear')}</p>
+      </header>
+
       <section aria-labelledby="admin-queues-title" className="flex flex-col gap-3.5">
         <h2 id="admin-queues-title" className="heading-section">
           {t('queues.title')}
@@ -124,6 +136,8 @@ function KpiContent({ k }: { k: AdminKpiDto }) {
           })}
         </div>
       </section>
+
+      <RulesInForce />
 
       <section aria-labelledby="admin-figures-title" className="flex flex-col gap-3.5">
         <h2 id="admin-figures-title" className="heading-section">
