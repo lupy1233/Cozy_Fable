@@ -12,6 +12,7 @@
   - [x] Typecheck, lint si testele de interfata (2.479) trec
   - [x] Toate paginile deschise in browser, calculator si telefon, RO si EN, cu raspunsuri simulate: fara ecran de eroare, fara derulare orizontala
   - [x] Testele e2e care ating firma (`etapa7`, `etapa9-12`), pe calculator si telefon
+  - [x] 19 stari rare, in RO, pe calculator si telefon, tot cu raspunsuri simulate: firma noua / in verificare / respinsa / suspendata, abonament expirat, cerere inchisa, oferta trimisa, preluare inchisa, liste goale
   - [ ] Verificat cu un cont de firma real
   - [ ] Aspectul confirmat de PO
 
