@@ -9,8 +9,8 @@ export interface SectionNavItem {
 }
 
 // pragul (px de la marginea de sus a ferestrei) sub care o sectiune conteaza drept "curenta";
-// acopera antetul lipit + scroll-mt-24 al sectiunilor
-const ACTIVE_OFFSET = 140;
+// acopera antetul lipit + navigarea lipita (vezi scroll-margin la .adm-firmsection)
+const ACTIVE_OFFSET = 170;
 
 // Sectiunea curenta: ultima al carei inceput a trecut de prag (la capatul paginii, ultima din lista).
 // Un click pe o ancora o fixeaza pana la urmatoarea derulare facuta de utilizator, altfel sectiunile
@@ -71,76 +71,30 @@ function useActiveSection(ids: string[]): [string, (id: string) => void] {
   return [ids.includes(active) ? active : (ids[0] ?? ''), select];
 }
 
-// Navigare in pagina (ancore catre sectiuni), folosita de "Firma mea" si de "Portofel":
-// tabs = rand cu subliniere sub titlul paginii; side = coloana in stanga (rand derulabil pe mobil).
-export function SectionNav({
-  items,
-  label,
-  variant,
-  className,
-}: {
-  items: SectionNavItem[];
-  label: string;
-  variant: 'tabs' | 'side';
-  className?: string;
-}) {
+// Navigare in pagina (ancore catre sectiuni), folosita de "Firma mea" si de "Portofel": un rand de
+// etichete lipit sub antet; pe telefon randul se deruleaza in lateral.
+export function SectionNav({ items, label }: { items: SectionNavItem[]; label: string }) {
   const [active, select] = useActiveSection(items.map((item) => item.id));
-  const focusRing =
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut';
-
-  if (variant === 'tabs') {
-    return (
-      <nav aria-label={label} className={cn('flex flex-wrap gap-1 border-b border-border-2', className)}>
-        {items.map((item) => {
-          const current = item.id === active;
-          return (
-            <a
-              key={item.id}
-              href={`#${item.id}`}
-              aria-current={current ? 'location' : undefined}
-              onClick={() => select(item.id)}
-              className={cn(
-                '-mb-px inline-flex min-h-11 items-center border-b-2 px-3.5 text-sm transition-colors',
-                focusRing,
-                current
-                  ? 'border-foreground font-semibold text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-ink-2',
-              )}
-            >
-              {item.label}
-            </a>
-          );
-        })}
-      </nav>
-    );
-  }
-
+  const row = useRef<HTMLElement>(null);
+  // eticheta sectiunii curente ramane la vedere in randul derulabil (doar pe orizontala)
+  useEffect(() => {
+    const nav = row.current;
+    const tag = nav?.querySelector<HTMLElement>('[aria-current]');
+    if (nav && tag) nav.scrollTo?.({ left: tag.offsetLeft - nav.clientWidth / 2 + tag.clientWidth / 2 });
+  }, [active]);
   return (
-    <nav
-      aria-label={label}
-      className={cn(
-        'flex gap-1 overflow-x-auto lg:sticky lg:top-24 lg:w-56 lg:shrink-0 lg:flex-col lg:gap-0.5 lg:overflow-visible',
-        className,
-      )}
-    >
-      {items.map((item) => {
-        const current = item.id === active;
-        return (
-          <a
-            key={item.id}
-            href={`#${item.id}`}
-            aria-current={current ? 'location' : undefined}
-            onClick={() => select(item.id)}
-            className={cn(
-              'shrink-0 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm transition-colors lg:whitespace-normal',
-              focusRing,
-              current ? 'bg-walnut-soft font-medium text-walnut-deep' : 'text-ink-2 hover:bg-surface-3',
-            )}
-          >
-            {item.label}
-          </a>
-        );
-      })}
+    <nav ref={row} aria-label={label} className="adm-sectionnav">
+      {items.map((item) => (
+        <a
+          key={item.id}
+          href={`#${item.id}`}
+          aria-current={item.id === active ? 'location' : undefined}
+          onClick={() => select(item.id)}
+          className={cn('adm-tag', item.id === active && 'adm-selected')}
+        >
+          {item.label}
+        </a>
+      ))}
     </nav>
   );
 }

@@ -1,28 +1,23 @@
 'use client';
 
 import type { ChatThreadDto } from '@marketplace/shared';
-import { ArrowLeft, Paperclip, Search, Users } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from '@/i18n/routing';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useTeamThread, useThreads } from '@/hooks/use-chat';
 import { useMyClaims } from '@/hooks/use-marketplace';
 import { useRealtimeSync } from '@/hooks/use-socket';
 import { useRelativeTime } from '@/lib/relative-time';
 import { useSlaDateFormat } from '@/lib/sla-deadline';
-import { StatusBadge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ContactSafeText } from '@/components/ui/contact-safe-text';
-import { EmptyState } from '@/components/ui/empty-state';
-import { FilterChips } from '@/components/ui/filter-chips';
-import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/query-state';
-import { SkeletonCard, SkeletonPage } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { ChatPanel } from '../../_components/chat-panel';
+import { NavCount } from '../../_console/sidebar';
+import { FirmLoading } from '../../_firm/firm-loading';
+import { Badge, BtnLink, Empty, IconBtn, Loading, PageHead, SearchInput } from '../../admin/_ui';
 import { AccessBlocked } from '../_components/access-blocked';
+import { claimTone } from '../_components/claim-tone';
 
 // cautare fara diacritice si fara majuscule ("bucatarie" gaseste "Bucătărie")
 const fold = (s: string) =>
@@ -59,7 +54,7 @@ export default function CompanyMessagesPage() {
     const data = threads.data;
     if (autoPicked.current || !data || data.length === 0) return;
     autoPicked.current = true;
-    if (!window.matchMedia('(min-width: 1024px)').matches) return;
+    if (!window.matchMedia('(min-width: 1051px)').matches) return;
     const first = data.find((th) => th.unreadCount > 0) ?? data[0];
     if (first) setSelectedId(first.id);
   }, [threads.data]);
@@ -72,22 +67,14 @@ export default function CompanyMessagesPage() {
   const unreadTeam = team.data?.unreadCount ?? 0;
 
   if (auth.status === 'wrongRole') return <RoleOnlyScreen role="COMPANY_USER" />;
-  if (auth.status === 'loading' || threads.isPending) {
-    return (
-      <QueryState
-        pending
-        onRetry={() => void threads.refetch()}
-        skeleton={<SkeletonPage variant="list" />}
-      />
-    );
-  }
+  if (auth.status === 'loading' || threads.isPending) return <FirmLoading />;
   // 403/404 (firma neaprobata / suspendata / fara abonament) → ecran de blocaj, nu pagina goala
   if (threads.isError) {
     return (
-      <div className="flex flex-col gap-6">
-        <PageHeader title={t('title')} />
+      <>
+        <PageHead title={t('title')} />
         <AccessBlocked error={threads.error} onRetry={() => void threads.refetch()} />
-      </div>
+      </>
     );
   }
 
@@ -99,122 +86,78 @@ export default function CompanyMessagesPage() {
       : null;
   const selectedMeta = [offerDue, selected?.readOnly ? t('readOnly') : null].filter(Boolean).join(' · ');
 
+  const tabs = [
+    { value: 'clients' as const, label: t('tabClients'), unread: unreadClients },
+    { value: 'team' as const, label: t('tabTeam'), unread: unreadTeam },
+  ];
+
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        title={t('title')}
-        subtitle={t('subtitle')}
-        actions={
-          <FilterChips
-            label={t('tabsLabel')}
-            value={tab}
-            onChange={(v) => v && setTab(v)}
-            options={[
-              {
-                value: 'clients' as const,
-                label: t('tabClients'),
-                indicator: unreadClients > 0 ? <NewCount n={unreadClients} /> : undefined,
-              },
-              {
-                value: 'team' as const,
-                label: t('tabTeam'),
-                icon: <Users className="h-3.5 w-3.5" />,
-                indicator: unreadTeam > 0 ? <NewCount n={unreadTeam} /> : undefined,
-              },
-            ]}
-          />
-        }
-      />
+    <>
+      <PageHead title={t('title')} note={t('subtitle')}>
+        <div className="adm-flex adm-wrap" role="group" aria-label={t('tabsLabel')}>
+          {tabs.map(({ value, label, unread }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={tab === value}
+              className={cn('adm-tag', tab === value && 'adm-selected')}
+              onClick={() => setTab(value)}
+            >
+              {label}
+              {unread > 0 && <span className="adm-tagnote">{t('newCount', { n: unread })}</span>}
+            </button>
+          ))}
+        </div>
+      </PageHead>
 
       {tab === 'team' ? (
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">{t('teamHint')}</p>
+        <div className="adm-stack adm-chat">
+          <p>{t('teamHint')}</p>
           {team.data ? (
             <ChatPanel threadId={team.data.id} mode="company" messagesClassName="min-h-[360px] max-h-[60vh]" />
           ) : team.isError ? (
             <AccessBlocked error={team.error} onRetry={() => void team.refetch()} />
           ) : (
-            <SkeletonCard lines={4} />
+            <Loading rows={4} />
           )}
         </div>
       ) : list.length === 0 ? (
-        <EmptyState variant="card" title={t('empty')} />
+        <Empty title={t('empty')} />
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+        <div className={cn('adm-inbox', selected && 'adm-reading')}>
           {/* lista conversatiilor — pe mobil se ascunde cand una e deschisa */}
-          <Card
-            as="section"
-            aria-label={t('listLabel')}
-            padding="none"
-            className={cn('flex-col overflow-hidden', selected ? 'hidden lg:flex' : 'flex')}
-          >
-            <label className="m-3.5 flex h-11 items-center gap-2 rounded-md border border-border-2 bg-surface px-3 transition-colors focus-within:border-foreground focus-within:ring-2 focus-within:ring-foreground/5">
-              <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="sr-only">{t('searchLabel')}</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('searchPlaceholder')}
-                className="h-10 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-2 focus-visible:outline-none"
-              />
-            </label>
+          <section aria-label={t('listLabel')} className="adm-card adm-threads">
+            <SearchInput label={t('searchLabel')} placeholder={t('searchPlaceholder')} value={query} onChange={(e) => setQuery(e.target.value)} />
             {visible.length === 0 ? (
-              <p className="border-t border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                {t('searchEmpty')}
-              </p>
+              <p className="adm-empty">{t('searchEmpty')}</p>
             ) : (
               <ul>
                 {visible.map((th) => (
-                  <ThreadRow
-                    key={th.id}
-                    thread={th}
-                    active={th.id === selected?.id}
-                    onOpen={() => setSelectedId(th.id)}
-                  />
+                  <ThreadRow key={th.id} thread={th} active={th.id === selected?.id} onOpen={() => setSelectedId(th.id)} />
                 ))}
               </ul>
             )}
-          </Card>
+          </section>
 
           {/* conversatia aleasa */}
-          <section
-            aria-label={selected ? t('threadLabel', { title: selected.requestTitle || '—' }) : undefined}
-            className={cn('min-w-0 flex-col gap-3', selected ? 'flex' : 'hidden lg:flex')}
-          >
+          <section aria-label={selected ? t('threadLabel', { title: selected.requestTitle || '—' }) : undefined} className="adm-thread adm-chat">
             {selected ? (
               <>
-                <Card
-                  padding="none"
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3.5 sm:px-5"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-10 w-10 shrink-0 lg:hidden"
-                      onClick={() => setSelectedId(null)}
-                      aria-label={t('backToList')}
-                    >
-                      <ArrowLeft />
-                    </Button>
-                    <div className="min-w-0">
-                      <h2 className="heading-section break-words">
-                        {selected.requestTitle ? <ContactSafeText text={selected.requestTitle} /> : '—'}
-                      </h2>
-                      {selectedMeta && <p className="text-xs text-muted-foreground">{selectedMeta}</p>}
-                    </div>
+                <div className="adm-card adm-threadhead">
+                  <IconBtn label={t('backToList')} className="adm-backtolist" onClick={() => setSelectedId(null)}>
+                    <ArrowLeft size={20} />
+                  </IconBtn>
+                  <div className="adm-grow">
+                    <h2>{selected.requestTitle ? <ContactSafeText text={selected.requestTitle} /> : '—'}</h2>
+                    {selectedMeta && <small>{selectedMeta}</small>}
                   </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <StatusBadge
-                      status={selected.claimStatus}
-                      label={tm(`claimStatus.${selected.claimStatus}`)}
-                    />
-                    <Button asChild variant="outline" size="lg">
-                      <Link href={`/marketplace/claims/${selected.claimSlotId}`}>{t('openClaim')}</Link>
-                    </Button>
+                  <div className="adm-actions">
+                    <Badge tone={claimTone(selected.claimStatus)} dot>
+                      {tm(`claimStatus.${selected.claimStatus}`)}
+                    </Badge>
+                    <BtnLink href={`/marketplace/claims/${selected.claimSlotId}`}>{t('openClaim')}</BtnLink>
                   </div>
-                </Card>
+                </div>
                 {/* key: ciorna si fisierele atasate nu trec dintr-o conversatie in alta */}
                 <ChatPanel
                   key={selected.id}
@@ -225,87 +168,42 @@ export default function CompanyMessagesPage() {
                 />
               </>
             ) : (
-              <EmptyState variant="dashed" size="sm" title={t('pickThread')} className="py-10" />
+              <Empty title={t('pickThread')} />
             )}
           </section>
         </div>
       )}
-    </div>
+    </>
   );
 }
 
-// "2 noi" langa numele tabului — mesaje necitite
-function NewCount({ n }: { n: number }) {
-  const t = useTranslations('Messages');
-  return <span className="font-mono text-xs opacity-85">{t('newCount', { n })}</span>;
-}
-
-function ThreadRow({
-  thread,
-  active,
-  onOpen,
-}: {
-  thread: ChatThreadDto;
-  active: boolean;
-  onOpen: () => void;
-}) {
+function ThreadRow({ thread, active, onOpen }: { thread: ChatThreadDto; active: boolean; onOpen: () => void }) {
   const t = useTranslations('Messages');
   const tm = useTranslations('Marketplace');
   const relTime = useRelativeTime();
   const last = thread.lastMessage;
-  const unread = thread.unreadCount > 0;
   return (
-    <li className={cn('border-t border-border', active && 'bg-surface-2')}>
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-current={active ? 'true' : undefined}
-        className={cn(
-          'flex w-full flex-col gap-0.5 border-l-[3px] px-4 py-3.5 text-left transition-colors',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut',
-          active ? 'border-l-walnut' : 'border-l-transparent hover:bg-surface-2',
-        )}
-      >
-        <span className="flex items-center justify-between gap-2.5">
-          <span className={cn('min-w-0 truncate text-sm', unread ? 'font-semibold' : 'font-medium')}>
-            {thread.requestTitle ? <ContactSafeText text={thread.requestTitle} /> : '—'}
-          </span>
-          {last && (
-            <span className="shrink-0 font-mono text-meta text-muted-foreground">{relTime(last.createdAt)}</span>
-          )}
+    <li>
+      <button type="button" onClick={onOpen} aria-current={active ? 'true' : undefined} className="adm-threadrow">
+        <span className="adm-between">
+          <b>{thread.requestTitle ? <ContactSafeText text={thread.requestTitle} /> : '—'}</b>
+          {last && <small>{relTime(last.createdAt)}</small>}
         </span>
-        <span className="text-xs text-muted-foreground">
+        <small>
           {tm(`claimStatus.${thread.claimStatus}`)}
           {thread.readOnly && ` · ${t('readOnly')}`}
-        </span>
-        <span className="flex items-center justify-between gap-2.5">
-          <span className="flex min-w-0 items-center gap-1.5 text-ui text-ink-2">
+        </small>
+        <span className="adm-between">
+          <span className="adm-threadlast">
             {last ? (
               <>
-                <span className="shrink-0 font-medium">
-                  {last.senderRole === 'CLIENT' ? t('fromClient') : t('fromUs')}:
-                </span>
-                {last.body ? (
-                  <span className="truncate">{last.body}</span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-muted-foreground">
-                    <Paperclip className="h-3 w-3" aria-hidden />
-                    {t('attachmentOnly')}
-                  </span>
-                )}
+                {last.senderRole === 'CLIENT' ? t('fromClient') : t('fromUs')}: {last.body || t('attachmentOnly')}
               </>
             ) : (
-              <span className="text-muted-foreground">{t('noMessagesYet')}</span>
+              t('noMessagesYet')
             )}
           </span>
-          {unread && (
-            <span
-              title={tm('myClaims.newMessages', { n: thread.unreadCount })}
-              className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-crimson px-1 font-mono text-meta leading-none text-white"
-            >
-              {thread.unreadCount}
-            </span>
-          )}
+          <NavCount count={thread.unreadCount} label={tm('myClaims.newMessages', { n: thread.unreadCount })} />
         </span>
       </button>
     </li>

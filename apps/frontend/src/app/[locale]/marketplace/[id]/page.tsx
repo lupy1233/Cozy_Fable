@@ -1,14 +1,13 @@
 'use client';
 
 import type { MarketplaceDetailDto } from '@marketplace/shared';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useRouter } from '@/i18n/routing';
+import { useRouter } from '@/i18n/routing';
 import { ApiError, isUnauthorizedError } from '@/lib/api';
 import { RoleOnlyScreen } from '@/lib/require-auth';
-import { LoadError } from '@/components/ui/query-state';
 import { useLoginRedirect } from '@/lib/use-login-redirect';
 import { useClaim, useMarketplaceDetail, useWallet } from '@/hooks/use-marketplace';
 import { useBudgetFormat } from '@/hooks/use-budget-format';
@@ -28,15 +27,13 @@ import {
   defaultAssignee,
   type AssigneeChoice,
 } from './claim-dialog-details';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { PageHeader } from '@/components/ui/page-header';
-import { SkeletonPage } from '@/components/ui/skeleton';
 import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { FirmRulesLink } from '../../_components/firm-rules-link';
-import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
+import { Trail } from '../../_console/trail';
+import { BackLink } from '../../_firm/back-link';
+import { FirmConfirm } from '../../_firm/firm-confirm';
+import { FirmLoading } from '../../_firm/firm-loading';
+import { Badge, Btn, BtnLink, Card, Empty, LoadFailed, Notice, PageHead, Pair } from '../../admin/_ui';
 import { RoomSpecCard, RoomSpecNav } from '@/components/configurator/room-spec-card';
 import { useDisplayAddress } from '@/components/configurator/use-display-address';
 import { RequestInspirationByRoom } from '@/components/configurator/request-inspiration-by-room';
@@ -78,17 +75,15 @@ export default function MarketplaceDetailPage() {
 
   // f3: 401 = sesiune pierduta, nu „nicio cerere”: incarcare, ascultatorul global duce la login
   if (detail.isPending || unauthorized) {
-    return <SkeletonPage variant="detail" />;
+    return <FirmLoading />;
   }
   if (detail.isError || !detail.data) {
     // firma neverificata / suspendata / fara abonament → acelasi ecran de blocaj ca in lista
     // h2: fara abonament — acelasi mesaj comun ca in lista (cu data expirarii si creditele)
     if (isSubscriptionInactive(detail.error)) {
       return (
-        <div className="flex flex-col gap-4">
-          <Link href="/marketplace" className="self-start text-sm text-walnut hover:underline">
-            ← {t('back')}
-          </Link>
+        <div className="adm-stack">
+          <BackLink href="/marketplace">{t('back')}</BackLink>
           <SubscriptionStatusNotice />
         </div>
       );
@@ -102,19 +97,12 @@ export default function MarketplaceDetailPage() {
     }
     // f4: doar 403/404 inseamna „cererea nu mai e disponibila”; orice alta eroare se poate reincerca
     if (detail.isError && !(detail.error instanceof ApiError && [403, 404].includes(detail.error.status))) {
-      return <LoadError onRetry={() => void detail.refetch()} />;
+      return <LoadFailed onRetry={() => void detail.refetch()} />;
     }
     return (
-      <EmptyState
-        tone="error"
-        variant="card"
-        title={t('empty')}
-        action={
-          <Link href="/marketplace" className="text-sm text-walnut hover:underline">
-            ← {t('back')}
-          </Link>
-        }
-      />
+      <Empty title={t('empty')}>
+        <BackLink href="/marketplace">{t('back')}</BackLink>
+      </Empty>
     );
   }
 
@@ -122,41 +110,37 @@ export default function MarketplaceDetailPage() {
   const hasNotes = r.includesPaidDesign || r.hasOwnProject;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        back={{ href: '/marketplace', label: t('back') }}
+    <>
+      <Trail>{r.title}</Trail>
+      <BackLink href="/marketplace">{t('back')}</BackLink>
+      {/* a7: dupa preluare datele clientului sunt deja in fisa — fara „apar dupa preluare” */}
+      <PageHead
         title={<ContactSafeText text={r.title} />}
-        subtitle={
-          <span className="data-mono">
-            {/* a7: dupa preluare datele clientului sunt deja in fisa — fara „apar dupa preluare” */}
-            {t(r.alreadyClaimedByMyCompany ? 'detailMetaClaimed' : 'detailMeta', { when: relTime(r.publishedAt) })}
-          </span>
-        }
+        note={t(r.alreadyClaimedByMyCompany ? 'detailMetaClaimed' : 'detailMeta', { when: relTime(r.publishedAt) })}
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="adm-withside">
+        <div className="adm-col">
           {/* rezumat: mesajul clientului + cele patru repere ale cererii */}
-          <Card as="section" padding="none" aria-label={t('summaryLabel')}>
-            {r.description && (
-              <p className="px-6 py-5 font-serif text-lg italic leading-relaxed text-ink-2">
-                <q>
-                  <ContactSafeText text={r.description} />
-                </q>
-              </p>
-            )}
-            {hasNotes && (
-              <div className={cn('flex flex-wrap gap-2 px-6', r.description ? 'pb-5' : 'py-5')}>
-                {r.includesPaidDesign && <RequestTag tone="sage">{t('includesPaidDesign')}</RequestTag>}
-                {r.hasOwnProject && <RequestTag tone="info">{t('hasOwnProject')}</RequestTag>}
+          <Card aria-label={t('summaryLabel')}>
+            {(r.description || hasNotes) && (
+              <div className="adm-padded adm-stack">
+                {r.description && (
+                  <p className="adm-quote">
+                    <q>
+                      <ContactSafeText text={r.description} />
+                    </q>
+                  </p>
+                )}
+                {hasNotes && (
+                  <div className="adm-flex adm-wrap adm-facts">
+                    {r.includesPaidDesign && <RequestTag tone="sage">{t('includesPaidDesign')}</RequestTag>}
+                    {r.hasOwnProject && <RequestTag tone="info">{t('hasOwnProject')}</RequestTag>}
+                  </div>
+                )}
               </div>
             )}
-            <dl
-              className={cn(
-                'grid grid-cols-[repeat(auto-fit,minmax(min(150px,100%),1fr))]',
-                (r.description || hasNotes) && 'border-t border-border',
-              )}
-            >
+            <dl className={cn('adm-factgrid', (r.description || hasNotes) && 'adm-foottop')}>
               {r.size && <Fact label={t('size')}>{tr(`sizeValue.${r.size}`)}</Fact>}
               {/* OR-8b: volumul estimat, fara lei */}
               {hasEstimateVolume(r.volume) && (
@@ -178,14 +162,18 @@ export default function MarketplaceDetailPage() {
           </Card>
 
           {/* a2: "Am deja un proiect" → proiectul (PDF, planuri) imediat sub rezumat */}
-          {r.hasOwnProject && <RequestGeneralFiles rooms={r.rooms} attachments={r.attachments} />}
+          {r.hasOwnProject && (
+            <div className="adm-shared">
+              <RequestGeneralFiles rooms={r.rooms} attachments={r.attachments} />
+            </div>
+          )}
 
           {/* Camere (fara date de contact pre-claim, invarianta 4.2) — prezentare
               structurata per camera, cu navigare cand sunt multe (item 6).
               Atasamentele (PO r6) aduc schitele + snapshotul PNG al pieselor 3D. */}
-          <section className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <h2 className="font-serif text-2xl">{t('sectionRooms')}</h2>
+          <section className="adm-stack adm-shared">
+            <div className="adm-between adm-wrap">
+              <h2 className="adm-sectiontitle">{t('sectionRooms')}</h2>
               {/* camera 3D din Studio (feedback PO r3): amplasarea exacta, read-only */}
               <StudioScenesButton scenes={r.studioScenes} />
             </div>
@@ -193,44 +181,34 @@ export default function MarketplaceDetailPage() {
             {r.rooms.map((room, i) => (
               <RoomSpecCard key={room.id} room={room} index={i + 1} attachments={r.attachments} />
             ))}
+            {/* a2: fisierele cererii care nu tin de nicio camera (poze, planuri) — o singura data:
+                schitele de camera si imaginea 3D raman in cardurile camerelor */}
+            {!r.hasOwnProject && <RequestGeneralFiles rooms={r.rooms} attachments={r.attachments} />}
+            {/* inspiratia aleasa de client din galerie (F6), grupata pe camere; notitele sunt mascate pre-claim */}
+            <RequestInspirationByRoom photos={r.inspirationPhotos} rooms={r.rooms} />
           </section>
-
-          {/* a2: fisierele cererii care nu tin de nicio camera (poze, planuri) — o singura data:
-              schitele de camera si imaginea 3D raman in cardurile camerelor */}
-          {!r.hasOwnProject && <RequestGeneralFiles rooms={r.rooms} attachments={r.attachments} />}
-
-          {/* inspiratia aleasa de client din galerie (F6), grupata pe camere; notitele sunt mascate pre-claim */}
-          <RequestInspirationByRoom photos={r.inspirationPhotos} rooms={r.rooms} />
         </div>
 
         <ClaimPanel request={r} />
       </div>
-    </div>
+    </>
   );
 }
 
 function Fact({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1 px-6 py-4" title={title}>
-      <dt className="label">{label}</dt>
-      <dd className="text-sm font-medium">{children}</dd>
+    <div title={title}>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
     </div>
   );
 }
 
-// Un rand din regulile preluarii: bifa = ce primesti, semnul exclamarii = ce risti.
+// Un rand din regulile preluarii: bifa = ce primesti, triunghiul = ce risti.
 function RuleRow({ tone, children }: { tone: 'ok' | 'warn'; children: ReactNode }) {
   return (
-    <li className="flex gap-2.5">
-      <span
-        aria-hidden
-        className={cn(
-          'mt-px grid size-5 shrink-0 place-items-center rounded-full text-xs font-semibold leading-none',
-          tone === 'ok' ? 'bg-sage-soft text-sage' : 'bg-amber-soft text-amber',
-        )}
-      >
-        {tone === 'ok' ? <Check className="size-3" strokeWidth={3} /> : '!'}
-      </span>
+    <li className={tone === 'warn' ? 'adm-caution' : undefined}>
+      {tone === 'ok' ? <Check size={16} /> : <TriangleAlert size={16} />}
       <span>{children}</span>
     </li>
   );
@@ -277,73 +255,46 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
   // deja preluata de firma: pasul urmator e fisa de lucru (oferta, chat, termen)
   if (request.alreadyClaimedByMyCompany) {
     return (
-      <Card
-        as="aside"
-        padding="lg"
-        aria-label={t('claimPanel.label')}
-        className="flex flex-col gap-4 lg:sticky lg:top-24"
-      >
-        <Badge tone="sage" dot className="self-start">
-          {t('alreadyClaimed')}
-        </Badge>
-        <p className="text-sm text-muted-foreground">{t('claimPanel.mineHint')}</p>
-        <WorksheetButton requestId={request.id} variant="default" className="w-full" />
-      </Card>
+      <aside aria-label={t('claimPanel.label')} className="adm-card adm-padded adm-stack adm-side-panel">
+        <div>
+          <Badge tone="green" dot>
+            {t('alreadyClaimed')}
+          </Badge>
+        </div>
+        <p>{t('claimPanel.mineHint')}</p>
+        <WorksheetButton requestId={request.id} variant="primary" className="adm-full" />
+      </aside>
     );
   }
 
   return (
-    <Card
-      as="aside"
-      padding="lg"
-      aria-label={t('claimPanel.label')}
-      className="flex flex-col gap-4 border-brass shadow lg:sticky lg:top-24"
-    >
-      <h2 className="font-serif text-2xl leading-tight">{t('claimPanel.title')}</h2>
+    <aside aria-label={t('claimPanel.label')} className="adm-card adm-padded adm-stack adm-side-panel">
+      <h2 className="adm-sectiontitle">{t('claimPanel.title')}</h2>
 
-      <div className="flex flex-col gap-2 text-sm">
-        <dl className="flex flex-col gap-2">
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-muted-foreground">{t('claimPanel.cost')}</dt>
-            <dd className="font-mono text-xl font-medium">
-              {request.creditCost != null ? t('availableCredits', { n: request.creditCost }) : '—'}
-            </dd>
-          </div>
-          {/* PL-3: cererea a venit prin formularul firmei — doar ea o vede, preluarea nu costa credite */}
-          {request.direct && <p className="rounded-md bg-sage-soft px-3 py-2 text-ui text-sage">{t('directHint')}</p>}
-          {wallet.data && request.creditCost != null && (
-            <div className="flex items-baseline justify-between gap-3 text-ui">
-              <dt className="text-muted-foreground">
-                {insufficient ? t('balanceLabel') : t('claimPanel.remaining')}
-              </dt>
-              <dd className={cn('font-mono', insufficient && 'text-crimson')}>
-                {t('availableCredits', {
-                  n: insufficient ? wallet.data.available : wallet.data.available - request.creditCost,
-                })}
-              </dd>
-            </div>
-          )}
-        </dl>
-        <ClaimCostSource estimateMinRon={request.budgetEstimateMinRon} creditValueRon={creditValueRon} direct={request.direct} />
-        <div className="flex items-center justify-between gap-3 text-ui">
-          <span className="text-muted-foreground">
-            {t('slots', { active: request.activeClaims, max: request.maxClaims })}
-          </span>
-          <SlotBars filled={request.activeClaims} total={request.maxClaims} />
-        </div>
-        {/* a5: termenul de raspuns se stie inainte de preluare */}
-        {request.estimatedSlaDeadlineAt && (
-          <div className="flex items-baseline justify-between gap-3 text-ui">
-            <span className="text-muted-foreground">{t('claimPanel.deadline')}</span>
-            <span className="text-right font-mono">{fmtSla(request.estimatedSlaDeadlineAt)}</span>
-          </div>
+      <div className="adm-pairs">
+        <Pair name={t('claimPanel.cost')}>{request.creditCost != null ? t('availableCredits', { n: request.creditCost }) : '—'}</Pair>
+        {wallet.data && request.creditCost != null && (
+          <Pair name={insufficient ? t('balanceLabel') : t('claimPanel.remaining')}>
+            <span className={insufficient ? 'adm-error' : undefined}>
+              {t('availableCredits', {
+                n: insufficient ? wallet.data.available : wallet.data.available - request.creditCost,
+              })}
+            </span>
+          </Pair>
         )}
+        <Pair name={t('slots', { active: request.activeClaims, max: request.maxClaims })}>
+          <SlotBars filled={request.activeClaims} total={request.maxClaims} />
+        </Pair>
+        {/* a5: termenul de raspuns se stie inainte de preluare */}
+        {request.estimatedSlaDeadlineAt && <Pair name={t('claimPanel.deadline')}>{fmtSla(request.estimatedSlaDeadlineAt)}</Pair>}
       </div>
+      {/* PL-3: cererea a venit prin formularul firmei — doar ea o vede, preluarea nu costa credite */}
+      {request.direct && <Notice tone="green">{t('directHint')}</Notice>}
+      <ClaimCostSource estimateMinRon={request.budgetEstimateMinRon} creditValueRon={creditValueRon} direct={request.direct} />
 
-      <Button
-        variant="walnut"
-        size="xl"
-        className="h-[52px] w-full"
+      <Btn
+        variant="primary"
+        className="adm-full adm-bigbtn"
         onClick={() => {
           claim.reset();
           setConfirmOpen(true);
@@ -352,14 +303,10 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
         aria-describedby={roleBlocked ? 'claim-role-blocked' : undefined}
       >
         {claim.isPending ? t('claiming') : full ? t('full') : t('claimPanel.cta')}
-      </Button>
-      {roleBlocked && (
-        <p id="claim-role-blocked" className="text-sm text-muted-foreground">
-          {t('claimPanel.roleBlocked')}
-        </p>
-      )}
+      </Btn>
+      {roleBlocked && <p id="claim-role-blocked">{t('claimPanel.roleBlocked')}</p>}
 
-      <ActionConfirmDialog
+      <FirmConfirm
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t('claimConfirmTitle', { title: request.title })}
@@ -386,7 +333,7 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
         }
       >
         {request.creditCost != null && (
-          <p className="font-medium">
+          <p className="adm-strong">
             {wallet.data
               ? t('claimConfirmCost', {
                   credits: tu('credit', { n: request.creditCost }),
@@ -410,30 +357,27 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
         <ClaimDialogGraceLine rules={rules} />
         <p>{t('claimConfirmPayToPlay')}</p>
         <ClaimDialogRulesNote rules={rules} />
-      </ActionConfirmDialog>
+      </FirmConfirm>
 
       {/* credite insuficiente: pasul urmator e portofelul, nu butonul de preluare */}
       {insufficient && !apiErr && (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-crimson">{t('apiErrors.INSUFFICIENT_CREDITS')}</p>
-          <Button asChild variant="outline" size="lg">
-            <Link href="/marketplace/wallet">{t('buyCredits')}</Link>
-          </Button>
-        </div>
+        <Notice tone="red" action={<BtnLink href="/marketplace/wallet">{t('buyCredits')}</BtnLink>}>
+          {t('apiErrors.INSUFFICIENT_CREDITS')}
+        </Notice>
       )}
       {apiErrText && !confirmOpen && (
-        <p role="alert" className="text-sm text-crimson">
+        <Notice tone="red" role="alert">
           {apiErrText}
-        </p>
+        </Notice>
       )}
-      {claim.isSuccess && <p className="text-sm text-sage">{t('claimSuccess')}</p>}
+      {claim.isSuccess && <Notice tone="green">{t('claimSuccess')}</Notice>}
 
       {/* E-company-9: ce se intampla cu creditele, pe trei randuri (cost, termen, ce urmeaza),
           fara numere fixe: minutele de retragere gratuita vin din regulile in vigoare */}
-      <ul className="flex flex-col gap-2.5 border-t border-border pt-4 text-ui">
+      <ul className="adm-checklist">
         <RuleRow tone="ok">
           {t.rich('claimPanel.ruleReserve', {
-            b: (chunks) => <strong className="font-semibold">{chunks}</strong>,
+            b: (chunks) => <b>{chunks}</b>,
           })}
           {rules && (
             <>
@@ -449,13 +393,11 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
         </RuleRow>
         <RuleRow tone="warn">{t('claimConfirmPayToPlay')}</RuleRow>
       </ul>
-      <FirmRulesLink
-        anchor="sla"
-        className="inline-flex min-h-10 items-center gap-1 self-start text-sm font-medium text-walnut hover:text-walnut-deep hover:underline"
-      >
-        {t('claimPanel.rulesLink')}
-        <ArrowRight className="size-3.5" aria-hidden />
-      </FirmRulesLink>
-    </Card>
+      <div>
+        <FirmRulesLink anchor="sla" className="adm-link">
+          {t('claimPanel.rulesLink')} <ArrowRight size={16} />
+        </FirmRulesLink>
+      </div>
+    </aside>
   );
 }

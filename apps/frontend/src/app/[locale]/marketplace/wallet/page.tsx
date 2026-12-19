@@ -1,7 +1,6 @@
 'use client';
 
 import type { BillingOrderDto, PurchaseResultDto } from '@marketplace/shared';
-import { AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -27,11 +26,9 @@ import {
 } from '@/hooks/use-billing';
 import { ApiError, apiBlob } from '@/lib/api';
 import { saveBlob } from '@/lib/download';
-import { Alert } from '@/components/ui/alert';
-import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/query-state';
-import { SkeletonPage } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
+import { FirmLoading } from '../../_firm/firm-loading';
+import { Notice, PageHead } from '../../admin/_ui';
 import { SectionNav } from '../../company/_components/section-nav';
 import { AccessBlocked } from '../_components/access-blocked';
 import { SubscriptionStatusNotice } from '../_components/subscription-status-notice';
@@ -55,7 +52,6 @@ export default function WalletPage() {
   const searchParams = useSearchParams();
   // f4: fara sesiune → login cu intoarcere; alt rol → ecranul de acces
   const auth = useRequireAuth('COMPANY_USER');
-  const me = auth.me;
   const company = useMyCompany();
   // doar OWNER/MANAGER cumpara si vad comenzile (CompanyManagerGuard); cat timp rolul se incarca = doar citire
   const canBuy = companyCan(company.data, 'BILLING_MANAGE');
@@ -136,7 +132,7 @@ export default function WalletPage() {
   }, []);
 
   if (auth.status === 'loading') {
-    return <QueryState pending onRetry={() => void me.refetch()} skeleton={<SkeletonPage variant="list" />} />;
+    return <FirmLoading />;
   }
   if (auth.status === 'wrongRole') return <RoleOnlyScreen role="COMPANY_USER" />;
 
@@ -218,15 +214,17 @@ export default function WalletPage() {
     setPending(next);
   };
 
-  const pageHeader = <PageHeader title={t('wallet.pageTitle')} subtitle={t('wallet.pageSubtitle')} />;
+  const pageHeader = <PageHead title={t('wallet.pageTitle')} note={t('wallet.pageSubtitle')} />;
 
   if (blockedErr) {
     return (
-      <div className="flex flex-col gap-8">
+      <>
         {pageHeader}
-        <AccessBlocked error={blockedErr} />
-        {penalties.data && <PenaltiesSection status={penalties.data} className="mx-auto w-full max-w-lg" />}
-      </div>
+        <div className="adm-col">
+          <AccessBlocked error={blockedErr} />
+          {penalties.data && <PenaltiesSection status={penalties.data} />}
+        </div>
+      </>
     );
   }
 
@@ -245,107 +243,93 @@ export default function WalletPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-4">
-        {pageHeader}
-        <SectionNav variant="tabs" label={t('wallet.sectionsNav')} items={navItems} />
-      </div>
+    <>
+      {pageHeader}
+      <SectionNav label={t('wallet.sectionsNav')} items={navItems} />
+      <div className="adm-col">
+        <SubscriptionStatusNotice />
 
-      <SubscriptionStatusNotice />
+        {stripeTestMode && (
+          <Notice tone="orange" title={tb('testMode.title')}>
+            {tb('testMode.body')}
+          </Notice>
+        )}
+        {instructions.data && !billingReady && <Notice tone="orange">{tb('notReady')}</Notice>}
 
-      {(stripeTestMode || (instructions.data && !billingReady)) && (
-        <div className="flex flex-col gap-3">
-          {stripeTestMode && (
-            <Alert tone="amber" icon={<AlertTriangle />} title={tb('testMode.title')}>
-              {tb('testMode.body')}
-            </Alert>
-          )}
-          {instructions.data && !billingReady && (
-            <Alert tone="amber" icon={<AlertTriangle />}>
-              {tb('notReady')}
-            </Alert>
-          )}
-        </div>
-      )}
+        <CreditWalletSection
+          pending={wallet.isPending}
+          wallet={wallet.data}
+          canBuy={canBuy}
+          readOnlyNote={!canBuy && !company.isPending}
+        />
 
-      <CreditWalletSection
-        pending={wallet.isPending}
-        wallet={wallet.data}
-        canBuy={canBuy}
-        readOnlyNote={!canBuy && !company.isPending}
-      />
+        <CreditHistorySection
+          pending={history.isPending}
+          error={history.isError}
+          items={history.data?.pages.flatMap((p) => p.items)}
+          hasMore={history.hasNextPage}
+          loadingMore={history.isFetchingNextPage}
+          onLoadMore={() => void history.fetchNextPage()}
+        />
 
-      <CreditHistorySection
-        pending={history.isPending}
-        error={history.isError}
-        items={history.data?.pages.flatMap((p) => p.items)}
-        hasMore={history.hasNextPage}
-        loadingMore={history.isFetchingNextPage}
-        onLoadMore={() => void history.fetchNextPage()}
-      />
-
-      <SubscriptionSection
-        subscriptionPending={subscription.isPending}
-        subscriptionLoaded={subscription.isSuccess}
-        subscription={sub}
-        plansPending={plans.isPending}
-        plansLoaded={plans.isSuccess}
-        plans={plans.data}
-        entitlements={entitlements.data}
-        canBuy={canBuy}
-        payDisabled={payDisabled}
-        onBuy={(plan) => openPurchase({ kind: 'plan', plan })}
-      />
-
-      {canBuy && (
-        <CreditPackagesSection
-          pending={packages.isPending}
-          loaded={packages.isSuccess}
-          packages={packages.data}
-          stripeEnabled={stripeEnabled}
-          noSubscription={subscription.isSuccess && !sub}
+        <SubscriptionSection
+          subscriptionPending={subscription.isPending}
+          subscriptionLoaded={subscription.isSuccess}
+          subscription={sub}
+          plansPending={plans.isPending}
+          plansLoaded={plans.isSuccess}
+          plans={plans.data}
+          entitlements={entitlements.data}
+          canBuy={canBuy}
           payDisabled={payDisabled}
-          onBuy={(pkg) => openPurchase({ kind: 'credits', pkg })}
+          onBuy={(plan) => openPurchase({ kind: 'plan', plan })}
         />
-      )}
 
-      {/* Transfer bancar — doar cand Stripe e dezactivat si s-a plasat / s-a deschis o comanda */}
-      {canBuy && bankOrder && (
-        <BankTransferPanel
-          order={bankOrder}
-          bankTransfer={instructions.data?.bankTransfer}
-          billingReady={billingReady}
-          markPaidPending={markPaid.isPending}
-          markPaidError={markPaid.error ? errorText(markPaid.error) : null}
-          onMarkPaid={confirmTransferSent}
-          downloadingProforma={downloadingProforma}
-          onDownloadProforma={(o) => void downloadProforma(o)}
-        />
-      )}
+        {canBuy && (
+          <CreditPackagesSection
+            pending={packages.isPending}
+            loaded={packages.isSuccess}
+            packages={packages.data}
+            stripeEnabled={stripeEnabled}
+            noSubscription={subscription.isSuccess && !sub}
+            payDisabled={payDisabled}
+            onBuy={(pkg) => openPurchase({ kind: 'credits', pkg })}
+          />
+        )}
 
-      {(canBuy || penalties.data) && (
-        <div className="flex flex-wrap items-start gap-6">
-          {canBuy && (
-            <OrdersSection
-              className="flex-[999_1_520px]"
-              pending={orders.isPending}
-              loaded={orders.isSuccess}
-              orders={orders.data}
-              stripeEnabled={stripeEnabled}
-              billingReady={billingReady}
-              checkoutPending={checkout.isPending}
-              checkoutError={checkout.error ? errorText(checkout.error) : null}
-              downloadingId={downloadingId}
-              onContinuePayment={continuePayment}
-              onShowBankDetails={showBankOrder}
-              onDownloadInvoice={(o) => void downloadInvoice(o)}
-              onCancelOrder={openCancelOrder}
-              cancelPendingId={cancelOrder.isPending ? (cancelOrder.variables ?? null) : null}
-            />
-          )}
-          {penalties.data && <PenaltiesSection status={penalties.data} className="flex-[1_1_320px]" />}
-        </div>
-      )}
+        {/* Transfer bancar — doar cand Stripe e dezactivat si s-a plasat / s-a deschis o comanda */}
+        {canBuy && bankOrder && (
+          <BankTransferPanel
+            order={bankOrder}
+            bankTransfer={instructions.data?.bankTransfer}
+            billingReady={billingReady}
+            markPaidPending={markPaid.isPending}
+            markPaidError={markPaid.error ? errorText(markPaid.error) : null}
+            onMarkPaid={confirmTransferSent}
+            downloadingProforma={downloadingProforma}
+            onDownloadProforma={(o) => void downloadProforma(o)}
+          />
+        )}
+
+        {canBuy && (
+          <OrdersSection
+            pending={orders.isPending}
+            loaded={orders.isSuccess}
+            orders={orders.data}
+            stripeEnabled={stripeEnabled}
+            billingReady={billingReady}
+            checkoutPending={checkout.isPending}
+            checkoutError={checkout.error ? errorText(checkout.error) : null}
+            downloadingId={downloadingId}
+            onContinuePayment={continuePayment}
+            onShowBankDetails={showBankOrder}
+            onDownloadInvoice={(o) => void downloadInvoice(o)}
+            onCancelOrder={openCancelOrder}
+            cancelPendingId={cancelOrder.isPending ? (cancelOrder.variables ?? null) : null}
+          />
+        )}
+        {penalties.data && <PenaltiesSection status={penalties.data} />}
+      </div>
 
       {/* Dialog confirmare comanda — totalul CU TVA inainte de plata */}
       {canBuy && (
@@ -369,6 +353,6 @@ export default function WalletPage() {
           onConfirm={confirmCancelOrder}
         />
       )}
-    </div>
+    </>
   );
 }

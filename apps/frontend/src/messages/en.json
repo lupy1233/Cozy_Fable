@@ -4717,6 +4717,68 @@
       }
     }
   },
+  "Firm": {
+    "console": "Company console",
+    "guide": "Company guide",
+    "groups": {
+      "work": "Requests and offers",
+      "firm": "Company"
+    },
+    "areas": {
+      "panel": {
+        "hint": "What to do now, your claim figures and your credits.",
+        "actions": {
+          "0": "See what has a deadline and open the page where you can handle it.",
+          "1": "Follow how many claims and offers the company has and their stage.",
+          "2": "See your available credits and penalty points."
+        }
+      },
+      "marketplace": {
+        "hint": "Client requests, with location, budget and cost in credits.",
+        "actions": {
+          "0": "Filter by minimum budget, size and distance.",
+          "1": "Open a request to see its rooms, files and cost before you claim it.",
+          "2": "Claim the request and choose who is responsible for it."
+        }
+      },
+      "claims": {
+        "hint": "Your company’s claims: who is responsible, the stage and the offer deadline.",
+        "actions": {
+          "0": "Choose who is responsible for each claim.",
+          "1": "Open the claim worksheet to write the offer and talk to the client.",
+          "2": "Follow the deadlines: the most urgent ones are at the top."
+        }
+      },
+      "quoting": {
+        "hint": "Work out the price of a project and prepare the offer documents."
+      },
+      "messages": {
+        "hint": "Conversations with clients and team discussions.",
+        "actions": {
+          "0": "Reply to clients for each claim.",
+          "1": "Search for a conversation by request title.",
+          "2": "Talk to colleagues in “Company team”, where clients cannot see."
+        }
+      },
+      "wallet": {
+        "hint": "Credits, subscription, payments and penalties.",
+        "actions": {
+          "0": "See your balance and credit history.",
+          "1": "Choose a subscription and buy credits.",
+          "2": "Continue or cancel a pending payment and download invoices."
+        }
+      },
+      "company": {
+        "hint": "Company details, locations, team, portfolio and permissions.",
+        "actions": {
+          "0": "Add your locations and the area you cover.",
+          "1": "Add colleagues and choose their role.",
+          "2": "Add work to your portfolio so clients can see it.",
+          "3": "Decide who can change what in an offer."
+        }
+      }
+    }
+  },
   "Unsubscribe": {
     "title": "Email unsubscribe",
     "working": "Unsubscribing…",

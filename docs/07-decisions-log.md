@@ -4257,6 +4257,17 @@ _Alegeri de coordonator (2026-12-18), varianta cea mai prudenta, **de confirmat 
 - **Caietul de idei**: formularul „Adauga o lucrare” s-a mutat din coloana laterala intr-o fereastra deschisa din butonul principal.
 - **Plati**: confirmarea si anularea unei comenzi in asteptare se fac din fereastra „Verifica plata”, cu toate datele comenzii la vedere.
 
+### D-E15-7. Zona firmei in aceeasi consola „Ivoriu” (2026-12-19, PO)
+
+**Decizie: **paginile firmei primesc aspectul consolei de admin, „folosind aceleasi reguli” (D-E15-6): panou, cereri disponibile, fisa cererii, preluari, fisa de lucru, mesaje, portofel, firma mea.
+
+**Impact: **Doar interfata; fara schimbari de API, baza, drepturi sau reguli.
+
+- **Cine vede consola**: doar contul de firma. Vizitatorul, clientul si adminul vad pe aceleasi adrese ce vedeau si inainte.
+- **Un singur cadru**: `app/[locale]/_console` (meniu, antet, cont, notificari) e folosit si de admin, si de firma; fiecare isi da lista de pagini. Setul de componente ramane in `admin/_ui` si `admin/_styles`; completarile firmei sunt in `_firm/firm.css`.
+- **Componentele comune cu clientul** (camere, oferta, conversatie, acord, etape) nu au fost redesenate: stau in consola cu aspectul lor, ca pagina clientului sa nu se schimbe.
+- **Ofertare Rapida**: primeste meniul si antetul consolei; spatiul de lucru ramane cum era.
+
 # 9. Checklist uman: ce faci acum
 
 - Citește integral acest document o dată. Verifică Decisions Log (Secțiunea 8, inclusiv 8.4). Dacă o decizie te deranjează, schimb-o ACUM în document, înainte ca agentul să scrie cod.

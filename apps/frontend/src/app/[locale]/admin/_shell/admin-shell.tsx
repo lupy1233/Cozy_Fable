@@ -1,122 +1,90 @@
 'use client';
 
-import { ChevronRight, LucideProvider, Menu, PanelLeft } from 'lucide-react';
+import { ChevronRight, ReceiptText } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Link, usePathname } from '@/i18n/routing';
-import { cn } from '@/lib/utils';
-import { activeHref } from '../../_components/mobile-nav';
-import { ADMIN_AREAS } from '../_components/admin-areas';
-import { IconBtn } from '../_ui';
-import { AccountButton, LanguageButton, LanguageDialog } from './account';
+import type { ReactNode } from 'react';
+import { Link } from '@/i18n/routing';
+import { useKpi } from '@/hooks/use-admin';
+import { useBillingReadiness } from '@/hooks/use-billing';
+import { AccountButton } from '../../_console/account';
+import { ConsoleNotifications } from '../../_console/notifications';
+import { ConsoleShell } from '../../_console/shell';
+import { NavCount } from '../../_console/sidebar';
+import { ADMIN_AREAS, ADMIN_GROUP_ORDER, adminAreasIn, adminCount, type AdminCountKey } from '../_components/admin-areas';
+import { Tile } from '../_ui';
 import { GuideDialog } from './guide-dialog';
-import { AdminNotifications } from './notifications';
-import { Sidebar } from './sidebar';
-import { TrailProvider, useTrail } from './trail';
 
-const NARROW = '(max-width: 1050px)';
-const watchNarrow = (cb: () => void) => {
-  const mq = window.matchMedia(NARROW);
-  mq.addEventListener('change', cb);
-  return () => mq.removeEventListener('change', cb);
-};
-// pe server si la hidratare: ecran lat; CSS-ul ascunde oricum meniul pe ecranele inguste
-const useNarrow = () => useSyncExternalStore(watchNarrow, () => window.matchMedia(NARROW).matches, () => false);
-
-// Scheletul consolei (design Ivoriu): meniu fix in stanga, antet lipit sus, continut centrat.
-// Pe ecran lat meniul se strange; sub 1051 px e un panou deasupra paginii, cu focusul inchis in el.
+// Consola de admin: scheletul comun + zonele, contoarele, notificarile si ghidul adminului.
+// Cu `signedIn` fals (sesiune neconfirmata / alt rol) nu se cere nimic din datele platformei.
 export function AdminShell({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
-  return (
-    <LucideProvider strokeWidth={1.8}>
-      <TrailProvider>
-        <ShellFrame signedIn={signedIn}>{children}</ShellFrame>
-      </TrailProvider>
-    </LucideProvider>
-  );
-}
-
-function ShellFrame({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
   const t = useTranslations('Admin');
-  const pathname = usePathname();
-  const narrow = useNarrow();
-  const trail = useTrail();
-  const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [guide, setGuide] = useState(false);
-  const [language, setLanguage] = useState(false);
-  const menuRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  const href = activeHref(pathname, ADMIN_AREAS.map((a) => a.href)) ?? '/admin';
-  const area = ADMIN_AREAS.find((a) => a.href === href) ?? ADMIN_AREAS[0];
-  const menuOpen = open && narrow;
-
-  const close = useCallback(() => setOpen(false), []);
-  useEffect(() => close(), [close, pathname, narrow]);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const trigger = menuRef.current;
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      // dupa ce antetul iese din „inert”
-      requestAnimationFrame(() => trigger?.focus());
-    };
-  }, [menuOpen, close]);
-
+  const nav = ADMIN_GROUP_ORDER.map((group) => ({
+    key: group ?? 'home',
+    title: group ? t(`navGroups.${group}`) : undefined,
+    items: adminAreasIn(group).map(({ key, href, icon, count }) => ({
+      href,
+      icon,
+      label: t(`nav.${key}`),
+      hint: t(`guide.areas.${key}.hint`),
+      count: count && signedIn && <AdminCount countKey={count} />,
+    })),
+  }));
   return (
-    <div className={cn('adm adm-root', menuOpen && 'adm-open', collapsed && !narrow && 'adm-collapsed')}>
-      <a className="adm-skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>
-        {t('shell.skip')}
-      </a>
-      <Sidebar current={href} isAdmin={signedIn} asDialog={menuOpen} closeRef={closeRef} onClose={close} onGuide={() => { close(); setGuide(true); }} />
-      <button type="button" className="adm-shade" tabIndex={-1} aria-label={t('shell.closeMenu')} onClick={close} />
-      <header className="adm-top" inert={menuOpen}>
-        <div className="adm-topline adm-between">
-          <div className="adm-crumb">
-            <IconBtn
-              ref={menuRef}
-              label={t('shell.toggleMenu')}
-              aria-expanded={narrow ? menuOpen : !collapsed}
-              aria-controls="admin-menu"
-              onClick={() => (narrow ? setOpen(true) : setCollapsed((v) => !v))}
-            >
-              {narrow ? <Menu size={20} /> : <PanelLeft size={20} />}
-            </IconBtn>
-            <div className="adm-sep" />
-            <Link className="adm-parent" href="/admin">
-              {t('console')}
-            </Link>
-            <ChevronRight size={15} />
-            <strong>
-              <Link href={area.href}>{t(`nav.${area.key}`)}</Link>
-            </strong>
-            {trail && (
-              <span className="adm-flex adm-trail">
-                <ChevronRight size={15} />
-                <span className="adm-trailtext">{trail}</span>
-              </span>
-            )}
-          </div>
-          <div className="adm-flex adm-tools">
-            <LanguageButton onOpen={() => setLanguage(true)} />
-            {signedIn && (
+    <ConsoleShell
+      name={t('console')}
+      homeHref="/admin"
+      navLabel={t('navHeading')}
+      guideLabel={t('shell.guide')}
+      nav={nav}
+      tools={
+        signedIn
+          ? (openLanguage) => (
               <>
                 <AdminNotifications />
                 <div className="adm-sep" />
-                <AccountButton onLanguage={() => setLanguage(true)} />
+                <AccountButton onLanguage={openLanguage} link={{ href: '/admin/settings', label: t('shell.platformSettings') }} />
               </>
-            )}
-          </div>
-        </div>
-      </header>
-      <main className="adm-main" id="main" tabIndex={-1} inert={menuOpen}>
-        {children}
-      </main>
-      <GuideDialog open={guide} onClose={() => setGuide(false)} area={area.key} />
-      <LanguageDialog open={language} onClose={() => setLanguage(false)} />
-    </div>
+            )
+          : undefined
+      }
+      guide={({ open, onClose, current }) => (
+        <GuideDialog open={open} onClose={onClose} area={(ADMIN_AREAS.find((a) => a.href === current) ?? ADMIN_AREAS[0]).key} />
+      )}
+    >
+      {children}
+    </ConsoleShell>
+  );
+}
+
+// Contorul vine din KPI-ul existent (aceeasi cerere ca tabloul de bord). Sarcinile esuate sunt rosii.
+function AdminCount({ countKey }: { countKey: AdminCountKey }) {
+  const t = useTranslations('Admin');
+  const count = adminCount(useKpi().data, countKey) ?? 0;
+  return <NavCount count={count} label={t('navPending', { count })} tone={countKey === 'failedJobs' ? 'red' : 'orange'} />;
+}
+
+// Facturile de raportat in e-Factura raman prima intrare (inlocuiesc banda de sus).
+function AdminNotifications() {
+  const t = useTranslations('Admin.shell');
+  const invoices = useBillingReadiness().data?.eInvoicePendingCount ?? 0;
+  return (
+    <ConsoleNotifications
+      role="ADMIN"
+      pinned={{
+        count: invoices,
+        render: (close) => (
+          <Link href="/admin/payments#export" className="adm-row" onClick={close}>
+            <Tile icon={ReceiptText} tone="orange" />
+            <div className="adm-grow">
+              <b>{t('invoicesToReport', { count: invoices })}</b>
+              <small>{t('eInvoice')}</small>
+            </div>
+            <span className="adm-arrow">
+              <ChevronRight size={18} />
+            </span>
+          </Link>
+        ),
+      }}
+    />
   );
 }

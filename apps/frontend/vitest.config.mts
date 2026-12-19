@@ -15,5 +15,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
+    // next-intl importa 'next/navigation' fara extensie: trece prin Vite, ca legaturile consolei sa se poata testa
+    server: { deps: { inline: ['next-intl'] } },
   },
 });

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## Zona firmei in consola „Ivoriu” — 2026-12-19
+- **Obiectiv**: cererea PO: „vreau ca pagina de firma sa fie si ea upgradata cum am facut pentru pagina de admin, folosind aceleasi reguli”. Hotararea: `docs/07` D-E15-7; regulile: `docs/design-tokens.md`, sectiunea 4.
+- **Cadrul** (`_console`, mutat din `admin/_shell`): acelasi meniu, antet, cont si notificari pentru admin si firma; fiecare cu paginile lui.
+- **Pagini**: panou; cereri disponibile + fisa cererii; preluari + fisa de lucru; mesaje; portofel; firma mea. „Ofertare” primeste doar meniul si antetul.
+- **Neschimbat**: paginile clientului, ale vizitatorului si componentele comune cu clientul; API, baza, drepturi, reguli si texte legale.
+- **Teste**: cele existente, adaptate; `vitest.config.mts` trece `next-intl` prin Vite, altfel legaturile consolei nu se pot testa.
+- **Checklist de acceptare**:
+  - [x] Toate paginile firmei pe setul comun al consolei
+  - [x] Typecheck, lint si testele de interfata (783) trec
+  - [ ] Verificat in browser, calculator si telefon, RO si EN
+  - [ ] Testele e2e ale paginilor cu cont
+  - [ ] Aspectul confirmat de PO
+
 ## Pozele de pe site-ul firmei, pentru portofoliu si Caietul de idei (construita, oprita) — 2026-12-18
 - **Obiectiv**: cererea PO: „sa putem sa luam noi automat pozele de pe site-ul firmelor cu abonament platina si sa le dam posibilitatea doar lor sa apara in caietul de idei”. Hotararea: `docs/07` D-E15-3; descrierea si textul propus pentru Termeni: `docs/22`.
 - **Cum merge**: firma isi scrie adresa si isi da acordul in „Firma mea” → Portofoliu; pozele gasite stau intr-o zona privata; firma alege ce intra in portofoliu; de acolo, trimiterea si aprobarea raman cele din D-OR-36.

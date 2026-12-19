@@ -1,17 +1,15 @@
 'use client';
 
 import type { ClaimQuoteContextDto } from '@marketplace/shared';
-import { Mail, MapPin, Paperclip, Phone, Timer, UserRound } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Link } from '@/i18n/routing';
 import { ApiError } from '@/lib/api';
 import { companyCan } from '@/lib/company-permissions';
 import { latestVersion } from '@/lib/quote-version';
 import { cn } from '@/lib/utils';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
-import { LoadError } from '@/components/ui/query-state';
 import { useMessages, useThreads } from '@/hooks/use-chat';
 import { useMyCompany } from '@/hooks/use-company';
 import { useAssignClaim } from '@/hooks/use-marketplace';
@@ -27,15 +25,7 @@ import { useDisplayAddress } from '@/components/configurator/use-display-address
 import { StudioScenesButton } from '@/components/studio/scene-button';
 import { ImportFromRequestButton } from '@/components/quoting/import-from-request';
 import { ClaimEstimateCard } from '@/components/quoting/claim-estimate';
-import { Alert } from '@/components/ui/alert';
-import { Avatar } from '@/components/ui/avatar';
-import { Badge, StatusBadge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { SkeletonList, SkeletonPage } from '@/components/ui/skeleton';
 import { ContactSafeText } from '@/components/ui/contact-safe-text';
-import { Select } from '@/components/ui/select';
 import { Tabs } from '@/components/ui/tabs';
 import { ChatPanel } from '../../../_components/chat-panel';
 import { AgreementCard } from '../../../_components/agreement-card';
@@ -51,6 +41,12 @@ import {
   FirmProjectStatus,
   firmProjectState,
 } from '../../../_components/claim-completion-card';
+import { NavCount } from '../../../_console/sidebar';
+import { Trail } from '../../../_console/trail';
+import { BackLink } from '../../../_firm/back-link';
+import { FirmLoading } from '../../../_firm/firm-loading';
+import { Badge, Btn, Card, Empty, FormField, LoadFailed, Loading, Notice, PageHead, SelectInput } from '../../../admin/_ui';
+import { claimTone } from '../../_components/claim-tone';
 import { SubscriptionStatusNotice } from '../../_components/subscription-status-notice';
 import { OfferBuilder } from '../../../_components/offer-builder';
 import { OfferCard } from '../../../_components/offer-card';
@@ -105,24 +101,17 @@ export default function CompanyClaimPage() {
     (ctx.error instanceof ApiError && ctx.error.status === 401) ||
     (ctx.isError && auth.status === 'loading')
   ) {
-    return <SkeletonPage variant="detail" />;
+    return <FirmLoading />;
   }
   if (ctx.isError || !ctx.data) {
     // f4: 403/404 = preluarea nu exista sau e a altei firme; orice alta eroare se poate reincerca
     const missing = !ctx.isError || (ctx.error instanceof ApiError && [403, 404].includes(ctx.error.status));
-    if (!missing) return <LoadError onRetry={() => void ctx.refetch()} />;
+    if (!missing) return <LoadFailed onRetry={() => void ctx.refetch()} />;
     return (
-      <EmptyState
-        variant="card"
-        tone="warning"
-        title={ta('claimNotYours')}
-        hint={ta('claimNotYoursHint')}
-        action={
-          <Link href="/marketplace/claims" className="text-sm text-walnut hover:underline">
-            ← {t('backToClaims')}
-          </Link>
-        }
-      />
+      <Empty title={ta('claimNotYours')}>
+        <p>{ta('claimNotYoursHint')}</p>
+        <BackLink href="/marketplace/claims">{t('backToClaims')}</BackLink>
+      </Empty>
     );
   }
 
@@ -186,19 +175,9 @@ function ClaimWorkspace({
           {
             value: 'chat' as const,
             label: (
-              <span className="inline-flex items-center gap-1.5">
+              <span className="adm-flex">
                 {t('workspace.tabChat')}
-                {unread > 0 && (
-                  <>
-                    <span
-                      aria-hidden
-                      className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-crimson px-1 font-mono text-meta leading-none tracking-normal text-white"
-                    >
-                      {unread}
-                    </span>
-                    <span className="sr-only">{tm('myClaims.newMessages', { n: unread })}</span>
-                  </>
-                )}
+                <NavCount count={unread} label={tm('myClaims.newMessages', { n: unread })} />
               </span>
             ),
           },
@@ -209,7 +188,7 @@ function ClaimWorkspace({
   ];
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-6">
+    <div className="adm-col">
       <ClaimHeader ctx={c} />
       {/* h2: fara abonament preluarea in curs se poate termina; mesajul spune ce s-a schimbat */}
       <SubscriptionStatusNotice />
@@ -219,7 +198,7 @@ function ClaimWorkspace({
       {/* e3: clientul a editat cererea dupa preluare — ce s-a schimbat (doar daca e cazul) */}
       <RequestChangesNotice claimSlotId={c.claimSlotId} />
 
-      <div ref={tabsRef} className="scroll-mt-24">
+      <div ref={tabsRef} className="adm-tabs">
         <Tabs
           tabs={tabs}
           current={current}
@@ -229,20 +208,21 @@ function ClaimWorkspace({
           }}
           panelId={panelId}
           label={t('workspace.tabsLabel')}
-          className="mb-0 flex-wrap"
+          className="mb-0"
+          scrollable
         />
       </div>
 
-      <div className="flex flex-wrap items-start gap-6">
+      <div className="adm-withside adm-worksheet">
         {/* Toate panourile raman montate (cele inactive sunt doar ascunse): oferta inceputa,
             intrebarea scrisa sau mesajul neterminat nu se pierd cand firma schimba tabul. */}
         <div
           id={panelId}
           role="tabpanel"
           aria-labelledby={`${panelId}-tab-${current}`}
-          className="min-w-0 flex-[999_1_560px]"
+          className="adm-shared"
         >
-          <div className={current === 'offer' ? 'flex flex-col gap-4' : 'hidden'}>
+          <div className={current === 'offer' ? 'adm-stack' : 'hidden'}>
             {/* OR-5a: piesele 3D ale clientului in proiectul de ofertare (doar cererea vazuta intreg) */}
             {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} rooms={aiRooms} visible={current === 'offer'} />}
             {/* OR-8a: estimarea cu preturile firmei, cu „Pe ce se bazează” (doar cererea vazuta intreg) */}
@@ -290,7 +270,7 @@ function ClaimWorkspace({
           </div>
 
           {c.threadId && (
-            <div className={current === 'chat' ? 'flex flex-col' : 'hidden'}>
+            <div className={current === 'chat' ? undefined : 'hidden'}>
               <h2 className="sr-only">{t('workspace.tabChat')}</h2>
               <ChatPanel
                 threadId={c.threadId}
@@ -301,9 +281,9 @@ function ClaimWorkspace({
             </div>
           )}
 
-          <div className={current === 'project' ? 'flex flex-col gap-6' : 'hidden'}>
-            <section className="flex flex-col gap-3">
-              <h2 className="heading-section">{t('workspace.roomsSection')}</h2>
+          <div className={current === 'project' ? 'adm-col' : 'hidden'}>
+            <section className="adm-stack">
+              <h2 className="adm-sectiontitle">{t('workspace.roomsSection')}</h2>
               {/* camera 3D din Studio (feedback PO r3) — amplasarea clientului */}
               <StudioScenesButton scenes={c.detail.studioScenes} />
               {c.visibility === 'FULL' && <ImportFromRequestButton claimSlotId={c.claimSlotId} claimStatus={c.claimStatus} rooms={aiRooms} visible={current === 'project'} />}
@@ -320,12 +300,12 @@ function ClaimWorkspace({
             <RequestGeneralFiles rooms={c.detail.rooms} attachments={c.detail.attachments} />
           </div>
 
-          <div className={current === 'lifecycle' ? 'flex flex-col' : 'hidden'}>
+          <div className={current === 'lifecycle' ? undefined : 'hidden'}>
             <ClaimLifecyclePanel ctx={c} />
           </div>
         </div>
 
-        <aside className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
+        <aside className="adm-col">
           <ClientCard ctx={c} />
           {c.threadId && current !== 'chat' && <RecentMessages threadId={c.threadId} onOpenChat={openChat} />}
           <ClientNote ctx={c} />
@@ -342,25 +322,23 @@ function ClaimHeader({ ctx, subtitle }: { ctx: ClaimQuoteContextDto; subtitle?: 
   // e1: pe castigator insigna arata starea proiectului, nu „Ofertă trimisă”
   const project = ctx.quote?.status === 'ACCEPTED' ? firmProjectState(ctx.requestStatus) : null;
   return (
-    <header className="flex flex-col gap-2">
-      <Link
-        href="/marketplace/claims"
-        className="inline-flex min-h-11 items-center self-start text-sm text-walnut hover:text-walnut-deep hover:underline"
-      >
-        ← {t('backToClaims')}
-      </Link>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <h1 className="page-title min-w-0 break-words">
-          <ContactSafeText text={ctx.requestTitle} />
-        </h1>
-        {project ? (
-          <FirmProjectBadge state={project} />
-        ) : (
-          <StatusBadge status={ctx.claimStatus} label={tm(`claimStatus.${ctx.claimStatus}`)} />
-        )}
-      </div>
-      {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
-    </header>
+    <div>
+      <Trail>{ctx.requestTitle}</Trail>
+      <BackLink href="/marketplace/claims">{t('backToClaims')}</BackLink>
+      <PageHead
+        title={<ContactSafeText text={ctx.requestTitle} />}
+        note={subtitle}
+        badge={
+          project ? (
+            <FirmProjectBadge state={project} />
+          ) : (
+            <Badge tone={claimTone(ctx.claimStatus)} dot>
+              {tm(`claimStatus.${ctx.claimStatus}`)}
+            </Badge>
+          )
+        }
+      />
+    </div>
   );
 }
 
@@ -373,25 +351,13 @@ function ClosedClaimSummary({ ctx: c }: { ctx: ClaimQuoteContextDto }) {
   // b12: fara "Bucuresti, Bucuresti"
   const place = useDisplayAddress()({ city: c.detail.city, county: c.detail.county });
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-6">
-      <ClaimHeader
-        ctx={c}
-        subtitle={
-          place ? (
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 shrink-0" />
-              {place}
-            </span>
-          ) : undefined
-        }
-      />
+    <div className="adm-col adm-medium">
+      <ClaimHeader ctx={c} subtitle={place || undefined} />
 
-      <Card tone="muted" padding="sm" className="text-sm text-muted-foreground">
-        {t(c.visibility === 'TOMBSTONE' ? 'workspace.tombstoneNotice' : 'workspace.redactedNotice')}
-      </Card>
+      <Notice tone="blue">{t(c.visibility === 'TOMBSTONE' ? 'workspace.tombstoneNotice' : 'workspace.redactedNotice')}</Notice>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="heading-section">{t('offerSection')}</h2>
+      <section className="adm-stack adm-shared">
+        <h2 className="adm-sectiontitle">{t('offerSection')}</h2>
         {isWinner && c.quote && <AgreementCard quote={c.quote} requestStatus={c.requestStatus} mode="company" />}
         {c.quote ? (
           <OfferCard
@@ -406,7 +372,7 @@ function ClosedClaimSummary({ ctx: c }: { ctx: ClaimQuoteContextDto }) {
             }
           />
         ) : (
-          <p className="text-sm text-muted-foreground">{t('workspace.noOwnOffer')}</p>
+          <p>{t('workspace.noOwnOffer')}</p>
         )}
         {isWinner && c.projectCase && (
           <ProjectCasePanel requestId={c.requestId} mode="company" projectCase={c.projectCase} canAct={false} />
@@ -436,15 +402,9 @@ function useSlaLeftLine(): (ms: number) => string {
   };
 }
 
-type SlaTone = 'idle' | 'amber' | 'crimson' | 'info';
-// regula de culoare din design: chihlimbar = e randul firmei, carmin = termen depasit,
-// albastru = pauza (se asteapta clientul)
-const SLA_CELL: Record<SlaTone, string> = {
-  idle: 'bg-surface',
-  amber: 'bg-amber-soft text-amber',
-  crimson: 'bg-crimson-soft text-crimson',
-  info: 'bg-info-soft text-info',
-};
+// regula de culoare a consolei: portocaliu = e randul firmei, rosu = termen depasit,
+// albastru = pauza (se asteapta clientul); fara culoare = nimic de urmarit
+type SlaTone = '' | 'orange' | 'red' | 'blue';
 
 // Bara de lucru: atribuirea (cine lucreaza — editabila de owner/manager),
 // termenul SLA si bugetul. Neatribuit = stare de alarma (auto-anulare la 1h).
@@ -460,7 +420,6 @@ function WorkBar({ ctx }: { ctx: ClaimQuoteContextDto }) {
   const now = useNow(30_000);
   const company = useMyCompany();
   const assign = useAssignClaim();
-  const assignId = useId();
 
   const active = ctx.claimStatus === 'ACTIVE';
   // E-admin-platform-58: aceeasi regula ca ClaimsService.assign (CLAIMS_ASSIGN = OWNER/MANAGER)
@@ -479,36 +438,22 @@ function WorkBar({ ctx }: { ctx: ClaimQuoteContextDto }) {
   const project = !active && ctx.quote?.status === 'ACCEPTED' ? firmProjectState(ctx.requestStatus) : null;
   const slaTone: SlaTone = project
     ? project === 'delivered'
-      ? 'info'
-      : 'idle'
+      ? 'blue'
+      : ''
     : !active || !ctx.slaDeadlineAt
-      ? 'idle'
+      ? ''
       : ctx.slaPaused
-        ? 'info'
+        ? 'blue'
         : late
-          ? 'crimson'
-          : 'amber';
+          ? 'red'
+          : 'orange';
 
   return (
-    <Card
-      as="section"
-      aria-label={t('workspace.statusLabel')}
-      padding="none"
-      className={cn(
-        // gap-px peste fundalul-bordura = linii fine intre celule, pe orice asezare
-        'grid gap-px overflow-hidden bg-border lg:grid-cols-3',
-        late ? 'border-crimson/50' : active ? 'border-amber/40' : '',
-      )}
-    >
-      <div className="flex flex-col gap-1.5 bg-surface px-5 py-4 sm:px-6">
+    <Card aria-label={t('workspace.statusLabel')} className="adm-workbar">
+      <div>
         {canAssign ? (
-          <>
-            <label htmlFor={assignId} className="label">
-              {t('workspace.assignLabel')}
-            </label>
-            <Select
-              id={assignId}
-              className="h-11"
+          <FormField label={t('workspace.assignLabel')}>
+            <SelectInput
               value={ctx.assignment.assignedTo?.userId ?? ''}
               disabled={assign.isPending}
               onChange={(e) => {
@@ -525,84 +470,77 @@ function WorkBar({ ctx }: { ctx: ClaimQuoteContextDto }) {
                   {m.name}
                 </option>
               ))}
-            </Select>
-          </>
+            </SelectInput>
+          </FormField>
         ) : (
           <>
-            <span className="label">{t('workspace.assignLabel')}</span>
-            <p className="font-serif text-2xl leading-tight">
-              {ctx.assignment.assignedTo?.name ?? t('workspace.unassigned')}
-            </p>
+            <small>{t('workspace.assignLabel')}</small>
+            <p className="adm-figure">{ctx.assignment.assignedTo?.name ?? t('workspace.unassigned')}</p>
           </>
         )}
         {unassigned && active && ctx.assignment.assignDeadlineAt && (
-          <p className={cn('flex items-center gap-1 text-xs', assignDue ? 'text-crimson' : 'text-amber')}>
-            <Timer className="h-3.5 w-3.5 shrink-0" />
+          <small className={assignDue ? 'adm-error' : 'adm-warntext'}>
             {assignDue
               ? t('workspace.autoCancelDue')
               : t('workspace.autoCancel', { time: relTime(ctx.assignment.assignDeadlineAt) })}
-          </p>
+          </small>
         )}
         {/* a5: atribuirea esuata = alerta vizibila langa lista, cu textul codului primit; lista e
             controlata de ctx, deci arata in continuare responsabilul real */}
         {err && (
-          <Alert tone="crimson" role="alert" title={t('workspace.assignFailedTitle')} className="mt-1 p-3">
+          <Notice tone="red" role="alert" title={t('workspace.assignFailedTitle')}>
             {tm.has(`apiErrors.${err}`) ? tm(`apiErrors.${err}`) : tm('apiErrors.INTERNAL_ERROR')}
-          </Alert>
+          </Notice>
         )}
         {ctx.assignment.claimedBy && (
-          <p className="text-xs text-muted-foreground">
-            {t('workspace.claimedByAt', { name: ctx.assignment.claimedBy.name, time: relTime(ctx.claimedAt) })}
-          </p>
+          <small>{t('workspace.claimedByAt', { name: ctx.assignment.claimedBy.name, time: relTime(ctx.claimedAt) })}</small>
         )}
       </div>
 
-      {project ? (
-      <div className={cn('flex flex-col gap-1.5 px-5 py-4 sm:px-6', SLA_CELL[slaTone])}>
-        <FirmProjectStatus requestId={ctx.requestId} state={project} />
-      </div>
-      ) : (
-      <div className={cn('flex flex-col gap-1.5 px-5 py-4 sm:px-6', SLA_CELL[slaTone])}>
-        <span className={cn('label', slaTone !== 'idle' && 'text-current')}>{t('workspace.slaLabel')}</span>
-        {!active ? (
-          // oferta trimisa / preluare inchisa: termenul SLA nu mai are obiect
-          <p className="text-sm text-muted-foreground">
-            {ctx.claimStatus === 'OFFER_SENT' || ctx.claimStatus === 'COMPLETED'
-              ? t('workspace.slaOfferSent')
-              : '—'}
-          </p>
-        ) : !ctx.slaDeadlineAt ? (
-          <p className="text-sm font-medium">—</p>
+      <div className={slaTone ? `adm-${slaTone}` : undefined}>
+        {project ? (
+          <FirmProjectStatus requestId={ctx.requestId} state={project} />
         ) : (
           <>
-            <p className="font-serif text-2xl leading-tight">
-              {ctx.slaPaused
-                ? t('workspace.slaPaused')
-                : late
-                  ? t('workspace.slaOverdue')
-                  : slaLeftLine(Date.parse(ctx.slaDeadlineAt) - now)}
-            </p>
-            {ctx.slaPaused && <p className="text-xs">{t('confirm.withdrawSlaPaused')}</p>}
-            {phase === 'GRACE' && ctx.firmActions.slaBreachAt && (
-              <p className="text-xs font-medium">
-                {t('workspace.slaGraceLeft', {
-                  left: durationLeft(Date.parse(ctx.firmActions.slaBreachAt) - now),
-                })}
+            <small>{t('workspace.slaLabel')}</small>
+            {!active ? (
+              // oferta trimisa / preluare inchisa: termenul SLA nu mai are obiect
+              <p>
+                {ctx.claimStatus === 'OFFER_SENT' || ctx.claimStatus === 'COMPLETED' ? t('workspace.slaOfferSent') : '—'}
               </p>
+            ) : !ctx.slaDeadlineAt ? (
+              <p>—</p>
+            ) : (
+              <>
+                <p className="adm-figure">
+                  {ctx.slaPaused
+                    ? t('workspace.slaPaused')
+                    : late
+                      ? t('workspace.slaOverdue')
+                      : slaLeftLine(Date.parse(ctx.slaDeadlineAt) - now)}
+                </p>
+                {ctx.slaPaused && <small>{t('confirm.withdrawSlaPaused')}</small>}
+                {phase === 'GRACE' && ctx.firmActions.slaBreachAt && (
+                  <small className="adm-strong">
+                    {t('workspace.slaGraceLeft', {
+                      left: durationLeft(Date.parse(ctx.firmActions.slaBreachAt) - now),
+                    })}
+                  </small>
+                )}
+                {phase === 'BREACHED' && <small className="adm-strong">{t('workspace.slaBreached')}</small>}
+                <small>
+                  {fmtSla(ctx.slaDeadlineAt)} ·{' '}
+                  <FirmRulesLink anchor="sla" className="adm-textlink">
+                    {tl('rulesSlaLink')}
+                  </FirmRulesLink>
+                </small>
+              </>
             )}
-            {phase === 'BREACHED' && <p className="text-xs font-medium">{t('workspace.slaBreached')}</p>}
-            <p className="font-mono text-xs">
-              {fmtSla(ctx.slaDeadlineAt)} ·{' '}
-              <FirmRulesLink anchor="sla" className="underline underline-offset-2 hover:no-underline">
-                {tl('rulesSlaLink')}
-              </FirmRulesLink>
-            </p>
           </>
         )}
       </div>
-      )}
 
-      <div className="flex flex-col gap-1.5 bg-surface px-5 py-4 sm:px-6">
+      <div>
         <BudgetLine ctx={ctx} />
       </div>
     </Card>
@@ -618,13 +556,13 @@ function BudgetLine({ ctx }: { ctx: ClaimQuoteContextDto }) {
   const budgetFormat = useBudgetFormat();
   return (
     <>
-      <span className="label">{budgetFormat.firmLabel(d)}</span>
-      <p className="font-serif text-2xl leading-tight">{budgetFormat.firmAmount(d)}</p>
-      <p className="text-xs text-muted-foreground">
+      <small>{budgetFormat.firmLabel(d)}</small>
+      <p className="adm-figure">{budgetFormat.firmAmount(d)}</p>
+      <small>
         {d.deadlineBucket
           ? t('workspace.deadlineLine', { deadline: tr(`deadline.${d.deadlineBucket}`) })
           : tr('deadline.none')}
-      </p>
+      </small>
     </>
   );
 }
@@ -655,11 +593,11 @@ function ClientCard({ ctx }: { ctx: ClaimQuoteContextDto }) {
         text = t('workspace.clientHidden');
     }
     return (
-      <Card as="section" tone="muted" aria-labelledby={titleId} className="flex flex-col gap-1.5">
-        <h2 id={titleId} className="label">
+      <Card aria-labelledby={titleId} className="adm-padded adm-stack">
+        <h2 id={titleId} className="adm-cardtitle">
           {t('workspace.clientSection')}
         </h2>
-        <p className="text-sm text-muted-foreground">{text}</p>
+        <p>{text}</p>
         {/* PL-2 (D-OR-34): datele apar singure la finalul gratiei sau la "Vezi datele acum" */}
         {ctx.clientHiddenReason === 'REVEAL_PENDING' && (
           <ClientDataRevealButton
@@ -673,54 +611,29 @@ function ClientCard({ ctx }: { ctx: ClaimQuoteContextDto }) {
   }
   const name = ctx.client.name.trim();
   return (
-    <Card as="section" aria-labelledby={titleId} className="flex flex-col gap-3.5 sm:px-6">
-      <div className="flex items-center gap-3.5">
-        {name ? (
-          <Avatar name={name} size={48} />
-        ) : (
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-walnut text-on-walnut">
-            <UserRound className="h-5 w-5" />
-          </span>
-        )}
-        <div className="min-w-0">
-          <h2 id={titleId} className="label">
-            {t('workspace.clientSection')}
-          </h2>
-          <p className="heading-section break-words">{name || '—'}</p>
-        </div>
+    <Card aria-labelledby={titleId} className="adm-padded adm-stack">
+      <div>
+        <small id={titleId}>{t('workspace.clientSection')}</small>
+        <h2 className="adm-cardtitle">{name || '—'}</h2>
       </div>
-      <ul className="flex flex-col gap-0.5 text-sm">
+      <ul className="adm-contacts">
         {ctx.client.contacts.map((c) => (
           <li key={c.id}>
-            <a
-              href={c.channel === 'EMAIL' ? `mailto:${c.value}` : `tel:${c.value}`}
-              className="inline-flex min-h-10 items-center gap-2 font-medium text-walnut [overflow-wrap:anywhere] hover:text-walnut-deep hover:underline"
-            >
-              {c.channel === 'EMAIL' ? (
-                <Mail className="h-4 w-4 shrink-0" />
-              ) : (
-                <Phone className="h-4 w-4 shrink-0" />
-              )}
+            <a href={c.channel === 'EMAIL' ? `mailto:${c.value}` : `tel:${c.value}`} className="adm-link">
+              {c.channel === 'EMAIL' ? <Mail size={16} /> : <Phone size={16} />}
               {c.value}
             </a>
           </li>
         ))}
         {ctx.detail.addressText && (
-          <li className="flex items-start gap-2 pt-2 text-ink-2">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-            <span>
-              {/* b12: blocul / apartamentul vin goale fara acces, ca strada */}
-              {[ctx.detail.addressText, ctx.detail.addressDetails].filter(Boolean).join(', ')}
-              <span className="block text-xs text-muted-foreground">
-                {displayAddress({ city: ctx.detail.city, county: ctx.detail.county, country: ctx.detail.country })}
-              </span>
-            </span>
+          <li>
+            {/* b12: blocul / apartamentul vin goale fara acces, ca strada */}
+            {[ctx.detail.addressText, ctx.detail.addressDetails].filter(Boolean).join(', ')}
+            <small>{displayAddress({ city: ctx.detail.city, county: ctx.detail.county, country: ctx.detail.country })}</small>
           </li>
         )}
       </ul>
-      <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-        {t('workspace.clientPrivacyNote')}
-      </p>
+      <small>{t('workspace.clientPrivacyNote')}</small>
     </Card>
   );
 }
@@ -736,44 +649,29 @@ function RecentMessages({ threadId, onOpenChat }: { threadId: string; onOpenChat
   const recent = (messages.data ?? []).slice(-2);
   const last = recent[recent.length - 1];
   return (
-    <Card as="section" aria-labelledby={titleId} className="flex flex-col gap-3 sm:px-6">
-      <h2 id={titleId} className="heading-section">
+    <Card aria-labelledby={titleId} className="adm-padded adm-stack">
+      <h2 id={titleId} className="adm-cardtitle">
         {t('workspace.recentMessages')}
       </h2>
       {messages.isPending ? (
-        <SkeletonList rows={2} variant="bubbles" />
+        <Loading rows={2} className="adm-inner" />
       ) : messages.isError ? null : recent.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{tmsg('noMessagesYet')}</p>
+        <p>{tmsg('noMessagesYet')}</p>
       ) : (
         <>
           {recent.map((m) => (
-            <div
-              key={m.id}
-              className={cn(
-                'max-w-[90%] rounded-xl px-3.5 py-2.5 text-sm',
-                m.isMine ? 'self-end bg-walnut text-on-walnut' : 'self-start bg-surface-3',
-              )}
-            >
-              {m.body ? (
-                <p className="line-clamp-3 whitespace-pre-wrap break-words">{m.body}</p>
-              ) : (
-                <span className="inline-flex items-center gap-1.5">
-                  <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  {tmsg('attachmentOnly')}
-                </span>
-              )}
-            </div>
+            <p key={m.id} className={cn('adm-bubble', m.isMine && 'adm-mine')}>
+              <span className="adm-clamp">{m.body || tmsg('attachmentOnly')}</span>
+            </p>
           ))}
           {last && (
-            <p className={cn('font-mono text-meta text-muted-foreground', last.isMine && 'self-end')}>
+            <small>
               {last.senderName} · {relTime(last.createdAt)}
-            </p>
+            </small>
           )}
         </>
       )}
-      <Button variant="outline" size="lg" className="h-11" onClick={onOpenChat}>
-        {t('workspace.replyInChat')}
-      </Button>
+      <Btn onClick={onOpenChat}>{t('workspace.replyInChat')}</Btn>
     </Card>
   );
 }
@@ -786,21 +684,21 @@ function ClientNote({ ctx }: { ctx: ClaimQuoteContextDto }) {
   const d = ctx.detail;
   if (!d.description && !ctx.includesPaidDesign && !d.hasOwnProject) return null;
   return (
-    <Card as="section" tone="muted" aria-labelledby={titleId} className="flex flex-col gap-2 sm:px-6">
-      <h2 id={titleId} className="heading-card">
+    <Card aria-labelledby={titleId} className="adm-padded adm-stack">
+      <h2 id={titleId} className="adm-cardtitle">
         {t('workspace.descriptionLabel')}
       </h2>
       {d.description ? (
-        <p className="whitespace-pre-wrap text-sm italic text-ink-2">
+        <p className="adm-quote adm-prewrap">
           <ContactSafeText text={d.description} />
         </p>
       ) : (
-        <p className="text-sm text-muted-foreground">{t('workspace.noDescription')}</p>
+        <p>{t('workspace.noDescription')}</p>
       )}
       {(ctx.includesPaidDesign || d.hasOwnProject) && (
-        <div className="mt-1 flex flex-wrap gap-2">
-          {ctx.includesPaidDesign && <Badge tone="sage">{tm('includesPaidDesign')}</Badge>}
-          {d.hasOwnProject && <Badge tone="outline">{tm('hasOwnProject')}</Badge>}
+        <div className="adm-flex adm-wrap">
+          {ctx.includesPaidDesign && <Badge tone="green">{tm('includesPaidDesign')}</Badge>}
+          {d.hasOwnProject && <Badge tone="blue">{tm('hasOwnProject')}</Badge>}
         </div>
       )}
     </Card>

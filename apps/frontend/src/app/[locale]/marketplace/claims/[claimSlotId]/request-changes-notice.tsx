@@ -1,11 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { FilePenLine } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
-import { Card } from '@/components/ui/card';
 import { api } from '@/lib/api';
 import { useLongDate } from '../../../_components/use-long-date';
+import { Card, Tile } from '../../../admin/_ui';
 
 // e3 (etapa 9): forma raspunsului GET /claims/:id/request-changes (vezi
 // apps/backend/src/modules/requests/request-version-diff.ts). Doar CE s-a schimbat, fara valori:
@@ -92,14 +93,17 @@ export function RequestChangesCard({ edit }: { edit: NonNullable<ClaimRequestEdi
 
   const lines = [...edit.fields.map(fieldLabel), ...edit.rooms.map(roomLine)];
   return (
-    <Card as="section" tone="info" aria-labelledby={titleId} className="flex flex-col gap-2 sm:px-6">
-      <h2 id={titleId} className="heading-card">
-        {t('requestChanges.title', { date: longDate(edit.editedAt) })}
-      </h2>
+    <Card aria-labelledby={titleId} className="adm-padded adm-stack adm-tight">
+      <div className="adm-flex">
+        <Tile icon={FilePenLine} tone="blue" />
+        <h2 id={titleId} className="adm-cardtitle">
+          {t('requestChanges.title', { date: longDate(edit.editedAt) })}
+        </h2>
+      </div>
       {lines.length > 0 && (
         <>
-          <p className="text-sm font-medium">{t('requestChanges.whatChanged')}</p>
-          <ul className="flex list-disc flex-col gap-0.5 pl-5 text-sm text-ink-2">
+          <b>{t('requestChanges.whatChanged')}</b>
+          <ul className="adm-bullets">
             {lines.map((line, i) => (
               <li key={i}>{line}</li>
             ))}
@@ -107,11 +111,9 @@ export function RequestChangesCard({ edit }: { edit: NonNullable<ClaimRequestEdi
         </>
       )}
       {/* camerele nu s-au putut compara: spunem doar ca cererea s-a schimbat, fara detalii inventate */}
-      {!edit.comparable && <p className="text-sm text-ink-2">{t('requestChanges.notComparable')}</p>}
-      {edit.comparable && lines.length === 0 && (
-        <p className="text-sm text-ink-2">{t('requestChanges.nothingVisible')}</p>
-      )}
-      <p className="text-xs text-muted-foreground">{t('requestChanges.hint')}</p>
+      {!edit.comparable && <p>{t('requestChanges.notComparable')}</p>}
+      {edit.comparable && lines.length === 0 && <p>{t('requestChanges.nothingVisible')}</p>}
+      <small>{t('requestChanges.hint')}</small>
     </Card>
   );
 }

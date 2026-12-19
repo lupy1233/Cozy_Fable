@@ -11,7 +11,7 @@ import { useAdminCompanySite } from '@/hooks/use-company-site-photos';
 import { useRelativeTime } from '@/lib/relative-time';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { CompanyStatusBadge, RiskFlags } from '../../_components/company-status';
-import { Trail } from '../../_shell/trail';
+import { Trail } from '../../../_console/trail';
 import { Badge, Btn, BtnLink, Card, ConfirmDialog, Empty, FormField, Head, Loading, Notice, PageHead, Pair, TextArea, type Tone } from '../../_ui';
 import { BrandedFormPanel } from './branded-form-panel';
 import { UNSUSPEND_REASON_MIN, useUnsuspendCompanyWithReason } from './use-unsuspend-company';

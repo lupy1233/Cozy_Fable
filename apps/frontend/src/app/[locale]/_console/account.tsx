@@ -2,12 +2,12 @@
 
 import { ArrowRight, ChevronDown, Globe, KeyRound, LogOut } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useRouter } from '@/i18n/routing';
 import { useLogout, useMe } from '@/hooks/use-auth';
 import { hasUnpublishedLocalDraft } from '@/lib/session-cleanup';
-import { useSwitchLocale } from '../../_components/lang-switch';
-import { AdminDialog, Badge, Btn, ConfirmDialog } from '../_ui';
+import { useSwitchLocale } from '../_components/lang-switch';
+import { AdminDialog, Badge, Btn, ConfirmDialog } from '../admin/_ui';
 
 const LANGS = [
   { code: 'ro', name: 'Română' },
@@ -61,7 +61,8 @@ export function LanguageButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-export function AccountButton({ onLanguage }: { onLanguage: () => void }) {
+// Contul din antet. `org` = firma contului (doar in consola firmei), `link` = pagina de configurare a zonei.
+export function AccountButton({ onLanguage, org, link }: { onLanguage: () => void; org?: ReactNode; link: { href: string; label: string } }) {
   const t = useTranslations('Admin.shell');
   const tn = useTranslations('Nav');
   const ta = useTranslations('Auth');
@@ -82,7 +83,7 @@ export function AccountButton({ onLanguage }: { onLanguage: () => void }) {
         <span className="adm-avatar">{initials(user.name)}</span>
         <span>
           <b>{user.name}</b>
-          <small>{role}</small>
+          <small>{org || role}</small>
         </span>
         <ChevronDown size={16} />
       </button>
@@ -90,7 +91,15 @@ export function AccountButton({ onLanguage }: { onLanguage: () => void }) {
         <div>
           <Badge tone="green">{role}</Badge>
         </div>
-        <p>{user.email}</p>
+        <p>
+          {org && (
+            <>
+              {org}
+              <br />
+            </>
+          )}
+          {user.email}
+        </p>
         <Btn
           onClick={() => {
             setOpen(false);
@@ -105,8 +114,8 @@ export function AccountButton({ onLanguage }: { onLanguage: () => void }) {
           {tn('changePassword')}
         </Link>
         <div className="adm-between">
-          <Link href="/admin/settings" className="adm-link" onClick={() => setOpen(false)}>
-            {t('platformSettings')} <ArrowRight size={18} />
+          <Link href={link.href} className="adm-link" onClick={() => setOpen(false)}>
+            {link.label} <ArrowRight size={18} />
           </Link>
           {/* iesirea din cont sterge cererea nepublicata din browser: se confirma explicit */}
           <Btn variant="dangerLink" disabled={logout.isPending} onClick={() => (hasUnpublishedLocalDraft() ? setConfirmDraft(true) : signOut())}>

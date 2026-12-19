@@ -9,7 +9,7 @@ import { useBillingReadiness } from '@/hooks/use-billing';
 import { useAdminPackages, useAdminPlans, useAdminThresholds, usePenaltyRules, useSettings } from '@/hooks/use-admin';
 import { ApiError } from '@/lib/api';
 import { ClaimCostNote } from '../_components/claim-cost-note';
-import { Trail } from '../_shell/trail';
+import { Trail } from '../../_console/trail';
 import { AdminDialog, Btn, LoadFailed, Loading, PageHead } from '../_ui';
 import { CircleHelp } from '../_ui/icons';
 import { BnrRateCard } from './_components/bnr-rate-card';

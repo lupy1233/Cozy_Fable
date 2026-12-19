@@ -8,12 +8,10 @@ import {
 } from '@marketplace/shared';
 import { useTranslations } from 'next-intl';
 import { useId, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useUpdateOfferPermissions } from '@/hooks/use-company';
 import { apiErrorKey } from '@/lib/error-messages';
-import { CompanySection } from './company-section';
+import { FirmSection } from '../../_firm/section';
+import { Btn, DataTable, Notice } from '../../admin/_ui';
 
 export function OfferPermissionsSection({ company, isOwner, children }: { company: CompanyDto; isOwner: boolean; children?: ReactNode }) {
   const t = useTranslations('Company');
@@ -54,90 +52,62 @@ export function OfferPermissionsSection({ company, isOwner, children }: { compan
   const saveError = update.error ? apiErrorKey(update.error) : null;
 
   return (
-    <CompanySection id="permissions" title={t('offerPermissions')} description={t('offerPermissionsHint')}>
-      <Card padding="none" className="overflow-hidden">
-        <Table className="min-w-[640px] text-sm">
-          <THead>
-            <TR>
-              <TH scope="col" className="bg-surface-2 px-4 py-3">
-                {t('field')}
-              </TH>
-              {COMPANY_MEMBER_ROLES.map((role) => (
-                <TH key={role} scope="col" className="bg-surface-2 px-4 py-3 text-center">
-                  {t(`roleValue.${role}`)}
-                </TH>
-              ))}
-            </TR>
-          </THead>
-          <TBody>
-            {OFFER_FIELD_KEYS.map((field) => (
-              <TR key={field}>
-                <TH
-                  scope="row"
-                  className="px-4 py-3 text-sm font-medium normal-case tracking-normal text-foreground [tr:last-child>&]:border-0"
-                >
-                  {t(`fieldValue.${field}`)}
-                </TH>
-                {COMPANY_MEMBER_ROLES.map((role) => (
-                  <TD key={role} className="px-4 py-3 text-center align-middle">
-                    <input
-                      type="checkbox"
-                      className="size-[18px] accent-walnut disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={!isOwner || role === 'OWNER'}
-                      checked={role === 'OWNER' ? true : (matrix[`${role}|${field}`] ?? false)}
-                      aria-describedby={role === 'OWNER' ? ownerHintId : undefined}
-                      aria-label={t('permissionAria', {
-                        field: t(`fieldValue.${field}`),
-                        role: t(`roleValue.${role}`),
-                      })}
-                      onChange={() => toggle(role, field)}
-                    />
-                  </TD>
-                ))}
-              </TR>
-            ))}
-          </TBody>
-        </Table>
-      </Card>
-      <p id={ownerHintId} className="text-ui text-muted-foreground">
-        {t('ownerAlwaysAllowed')}
-      </p>
-
-      {isOwner && (
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2.5">
-          {saveError && (
-            <p role="alert" className="mr-auto text-sm text-crimson">
-              {t.has(saveError.key) ? t(saveError.key) : t('apiErrors.INTERNAL_ERROR')}
-            </p>
-          )}
-          {isDirty && (
-            <span role="status" className="text-ui font-medium text-amber">
-              {t('unsavedChanges')}
-            </span>
-          )}
-          {update.isSuccess && !isDirty && (
-            <span role="status" className="text-ui font-medium text-sage">
-              {t('permissionsSaved')}
-            </span>
-          )}
-          {isDirty && (
-            <Button type="button" variant="ghost" className="h-11" onClick={() => setMatrix(initial)}>
-              {t('discardChanges')}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="walnut"
-            className="h-11 px-5"
-            onClick={save}
-            disabled={update.isPending || !isDirty}
-          >
-            {t('savePermissions')}
-          </Button>
-        </div>
-      )}
+    <FirmSection id="permissions" title={t('offerPermissions')} note={t('offerPermissionsHint')}>
+      <DataTable
+        compact
+        label={t('offerPermissions')}
+        columns={[{ label: t('field') }, ...COMPANY_MEMBER_ROLES.map((role) => ({ label: t(`roleValue.${role}`) }))]}
+        rows={OFFER_FIELD_KEYS.map((field) => ({
+          id: field,
+          cells: [
+            <b key="field">{t(`fieldValue.${field}`)}</b>,
+            ...COMPANY_MEMBER_ROLES.map((role) => (
+              <input
+                key={role}
+                type="checkbox"
+                className="adm-check"
+                disabled={!isOwner || role === 'OWNER'}
+                checked={role === 'OWNER' ? true : (matrix[`${role}|${field}`] ?? false)}
+                aria-describedby={role === 'OWNER' ? ownerHintId : undefined}
+                aria-label={t('permissionAria', { field: t(`fieldValue.${field}`), role: t(`roleValue.${role}`) })}
+                onChange={() => toggle(role, field)}
+              />
+            )),
+          ],
+        }))}
+      />
+      <div className="adm-padded adm-stack">
+        <small id={ownerHintId}>{t('ownerAlwaysAllowed')}</small>
+        {saveError && (
+          <Notice tone="red" role="alert">
+            {t.has(saveError.key) ? t(saveError.key) : t('apiErrors.INTERNAL_ERROR')}
+          </Notice>
+        )}
+        {isOwner && (
+          <div className="adm-actions">
+            <Btn variant="primary" onClick={save} disabled={update.isPending || !isDirty}>
+              {t('savePermissions')}
+            </Btn>
+            {isDirty && (
+              <Btn variant="link" onClick={() => setMatrix(initial)}>
+                {t('discardChanges')}
+              </Btn>
+            )}
+            {isDirty && (
+              <small role="status" className="adm-warntext">
+                {t('unsavedChanges')}
+              </small>
+            )}
+            {update.isSuccess && !isDirty && (
+              <small role="status" className="adm-oktext">
+                {t('permissionsSaved')}
+              </small>
+            )}
+          </div>
+        )}
+      </div>
       {/* OR-4 2b: setarea costurilor din Ofertare (D-OR-26) sta langa permisiunile angajatilor */}
-      {children}
-    </CompanySection>
+      {children && <div className="adm-foottop">{children}</div>}
+    </FirmSection>
   );
 }

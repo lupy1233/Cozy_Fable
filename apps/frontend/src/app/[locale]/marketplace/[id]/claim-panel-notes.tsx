@@ -32,10 +32,10 @@ export function ClaimCostSource({
   if (direct || typeof estimateMinRon !== 'number' || estimateMinRon <= 0) return null;
   const amount = lei(estimateMinRon);
   return (
-    <p className="text-xs text-muted-foreground">
+    <small>
       {typeof creditValueRon === 'number' && creditValueRon > 0
         ? t('costSource', { amount, creditValue: lei(creditValueRon) })
         : t('costSourceNoRate', { amount })}
-    </p>
+    </small>
   );
 }

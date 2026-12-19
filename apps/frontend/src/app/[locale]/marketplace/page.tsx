@@ -9,24 +9,18 @@ import {
   type MarketplaceItemDto,
   type ProjectSize,
 } from '@marketplace/shared';
-import { ArrowRight, Inbox } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useMarketplace, useWallet } from '@/hooks/use-marketplace';
 import { useBudgetFormat } from '@/hooks/use-budget-format';
 import { useDisplayAddress } from '@/components/configurator/use-display-address';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { FilterChips } from '@/components/ui/filter-chips';
-import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/query-state';
-import { Select } from '@/components/ui/select';
-import { SkeletonList, SkeletonPage } from '@/components/ui/skeleton';
 import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { useRelativeTime } from '@/lib/relative-time';
 import { distanceLabel } from '@/lib/marketplace-distance';
 import { cn } from '@/lib/utils';
+import { FirmLoading } from '../_firm/firm-loading';
+import { Badge, Btn, BtnLink, Card, Empty, FormField, Loading, PageHead, SelectInput, Tags } from '../admin/_ui';
 import { AccessBlocked, isSubscriptionInactive } from './_components/access-blocked';
 import { SubscriptionStatusNotice, useSubscriptionLapsed } from './_components/subscription-status-notice';
 import { EstimateVolumeTag } from './_components/estimate-volume-tag';
@@ -37,7 +31,7 @@ import { MinBudgetFilter } from './min-budget-filter';
 
 // Design 2026-11 (canvas): fiecare stare a cardului are pasul ei, langa cost (Fitts,
 // Von Restorff); cererile pline sunt estompate ca sa nu para preluabile (Signifiers);
-// soldul sta in antet (pastila de credite), nu se mai repeta in pagina. Filtrele si
+// soldul sta in antet (creditele), nu se mai repeta in pagina. Filtrele si
 // sortarea sunt doar pe UI (state local), peste lista deja incarcata — afara de bugetul minim
 // (b11-3), filtrat pe server.
 type Filter = 'all' | 'open' | 'mine';
@@ -71,12 +65,8 @@ export default function MarketplacePage() {
   // m7: "Reseteaza filtrele" monteaza din nou glisorul → mutarea in asteptare se anuleaza
   const [filterResets, setFilterResets] = useState(0);
   const list = useMarketplace(minBudget);
-  const budgetFormat = useBudgetFormat();
-  // b12: oras + judet fara dubluri ("Bucuresti, Bucuresti")
-  const displayAddress = useDisplayAddress();
   const wallet = useWallet();
   const lapsed = useSubscriptionLapsed(me.data?.role === 'COMPANY_USER');
-  const relTime = useRelativeTime();
   const [filter, setFilter] = useState<Filter>('all');
   const [size, setSize] = useState<SizeFilter>('ANY');
   const [distance, setDistance] = useState<DistanceFilter>('ANY');
@@ -123,198 +113,147 @@ export default function MarketplacePage() {
 
   // me in eroare → garda duce la login; pana atunci scheletul (ca pe Panou), fara sa montam
   // componentele care cer cont (D1: ele reporneau cererile la fiecare randare)
-  if (auth.status === 'loading') {
-    return <QueryState pending onRetry={() => void me.refetch()} skeleton={<SkeletonPage variant="list" />} />;
-  }
+  if (auth.status === 'loading') return <FirmLoading />;
   if (auth.status === 'wrongRole') return <RoleOnlyScreen role="COMPANY_USER" />;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
-      <SubscriptionStatusNotice />
+    <>
+      <PageHead title={t('title')} note={t('subtitle')} />
+      <div className="adm-stack">
+        <SubscriptionStatusNotice />
 
-      {list.isSuccess && (list.data.length > 0 || filtering) && (
-        <Card
-          padding="none"
-          className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3.5 px-5 py-4 shadow-none"
-        >
-          <FilterChips
-            label={t('filterLabel')}
-            value={filter}
-            onChange={(v) => setFilter(v ?? 'all')}
-            options={FILTERS.map((f) => ({ value: f, label: t(`filter.${f}`), count: counts[f] }))}
-            className="[&>button]:min-h-10"
-          />
-          <div className="flex flex-wrap gap-3">
-            <MinBudgetFilter key={filterResets} value={minBudget} onChange={setMinBudget} />
-            <div className="flex flex-col gap-1">
-              <label htmlFor="mk-size" className="text-xs text-muted-foreground">
-                {t('size')}
-              </label>
-              <Select
-                id="mk-size"
-                value={size}
-                onChange={(e) => setSize(e.target.value as SizeFilter)}
-                className="min-w-[7.5rem]"
-              >
-                <option value="ANY">{t('filterAny')}</option>
-                {PROJECT_SIZES.map((s) => (
-                  <option key={s} value={s}>
-                    {tr(`sizeValue.${s}`)}
-                  </option>
-                ))}
-              </Select>
+        {list.isSuccess && (list.data.length > 0 || filtering) && (
+          <Card as="div" className="adm-padded adm-stack">
+            <Tags
+              label={t('filterLabel')}
+              value={filter}
+              onChange={setFilter}
+              options={FILTERS.map((f) => ({ value: f, label: t(`filter.${f}`), count: counts[f] }))}
+            />
+            <div className="adm-filters adm-fourfilters">
+              <MinBudgetFilter key={filterResets} value={minBudget} onChange={setMinBudget} />
+              <FormField label={t('size')}>
+                <SelectInput id="mk-size" value={size} onChange={(e) => setSize(e.target.value as SizeFilter)}>
+                  <option value="ANY">{t('filterAny')}</option>
+                  {PROJECT_SIZES.map((s) => (
+                    <option key={s} value={s}>
+                      {tr(`sizeValue.${s}`)}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FormField>
+              <FormField label={t('distanceFilter')}>
+                <SelectInput id="mk-dist" value={distance} onChange={(e) => setDistance(e.target.value as DistanceFilter)}>
+                  <option value="ANY">{t('filterAny')}</option>
+                  {MARKETPLACE_DISTANCE_BANDS.map((b) => (
+                    <option key={b} value={b}>
+                      {t(`distanceBand.${b}`)}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FormField>
+              <FormField label={t('sortLabel')}>
+                <SelectInput id="mk-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  {SORTS.map((so) => (
+                    <option key={so} value={so}>
+                      {t(`sort.${so}`)}
+                    </option>
+                  ))}
+                </SelectInput>
+              </FormField>
             </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="mk-dist" className="text-xs text-muted-foreground">
-                {t('distanceFilter')}
-              </label>
-              <Select
-                id="mk-dist"
-                value={distance}
-                onChange={(e) => setDistance(e.target.value as DistanceFilter)}
-                className="min-w-[8.5rem]"
-              >
-                <option value="ANY">{t('filterAny')}</option>
-                {MARKETPLACE_DISTANCE_BANDS.map((b) => (
-                  <option key={b} value={b}>
-                    {t(`distanceBand.${b}`)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="mk-sort" className="text-xs text-muted-foreground">
-                {t('sortLabel')}
-              </label>
-              <Select
-                id="mk-sort"
-                value={sort}
-                onChange={(e) => setSort(e.target.value as Sort)}
-                className="min-w-[11rem]"
-              >
-                {SORTS.map((so) => (
-                  <option key={so} value={so}>
-                    {t(`sort.${so}`)}
-                  </option>
-                ))}
-              </Select>
-            </div>
+          </Card>
+        )}
+
+        {list.isPending && (
+          <div className="adm-requests">
+            <Loading rows={5} />
+            <Loading rows={5} />
           </div>
-        </Card>
-      )}
+        )}
+        {/* 403/404 (firma neaprobata / suspendata / fara abonament) → ecran de blocaj cu CTA.
+            h2: fara abonament, mesajul comun de sus tine locul ecranului de blocaj (nu dublam). */}
+        {list.isError && !(lapsed && isSubscriptionInactive(list.error)) && (
+          <AccessBlocked error={list.error} onRetry={() => void list.refetch()} />
+        )}
+        {list.isSuccess && list.data.length === 0 && !filtering && <Empty title={t('empty')} />}
+        {list.isSuccess && (list.data.length > 0 || filtering) && items.length === 0 && (
+          <Empty title={t('emptyFiltered')}>
+            <Btn onClick={resetFilters}>{t('resetFilters')}</Btn>
+          </Empty>
+        )}
 
-      {list.isPending && <SkeletonList variant="cards" rows={4} className="lg:grid-cols-2" />}
-      {/* 403/404 (firma neaprobata / suspendata / fara abonament) → ecran de blocaj cu CTA.
-          h2: fara abonament, mesajul comun de sus tine locul ecranului de blocaj (nu dublam). */}
-      {list.isError && !(lapsed && isSubscriptionInactive(list.error)) && (
-        <AccessBlocked error={list.error} onRetry={() => void list.refetch()} />
-      )}
-      {list.isSuccess && list.data.length === 0 && !filtering && (
-        <EmptyState variant="card" icon={Inbox} title={t('empty')} />
-      )}
-      {list.isSuccess && (list.data.length > 0 || filtering) && items.length === 0 && (
-        <EmptyState
-          variant="card"
-          icon={Inbox}
-          title={t('emptyFiltered')}
-          action={
-            <Button type="button" variant="outline" onClick={resetFilters}>
-              {t('resetFilters')}
-            </Button>
-          }
-        />
-      )}
+        {items.length > 0 && (
+          <div className="adm-requests">
+            {items.map((r) => (
+              <RequestCard key={r.id} r={r} state={cardState(r, available)} available={available} />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
 
-      {items.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(480px,100%),1fr))] gap-5">
-          {items.map((r) => {
-            const state = cardState(r, available);
-            const slotsLabel =
-              state === 'mine'
-                ? t('slotsMine', { active: r.activeClaims, max: r.maxClaims })
-                : t('slots', { active: r.activeClaims, max: r.maxClaims });
-            return (
-              <Card
-                key={r.id}
-                as="article"
-                padding="none"
-                className={cn('flex flex-col gap-3 px-6 py-5', state === 'full' && 'opacity-60')}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                  <h2 className="heading-section min-w-0">
-                    <Link
-                      href={`/marketplace/${r.id}`}
-                      className="rounded-sm underline-offset-4 hover:text-walnut hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      <ContactSafeText text={r.title} />
-                    </Link>
-                  </h2>
-                  <span className="data-mono whitespace-nowrap text-muted-foreground">
-                    {relTime(r.publishedAt)}
-                  </span>
-                </div>
-                <p className="line-clamp-2 text-sm text-muted-foreground">
-                  <ContactSafeText text={r.description} />
-                </p>
-                <div className="flex flex-wrap gap-x-2 gap-y-1.5">
-                  {/* PL-3: trimisa prin formularul firmei — doar ea o vede, fara credite */}
-                  {r.direct && <RequestTag tone="sage" title={t('directHint')}>{t('directFree')}</RequestTag>}
-                  <RequestTag>
-                    {displayAddress({ city: r.city, county: r.county })}
-                  </RequestTag>
-                  <RequestTag title={t('distanceHint')}>{distanceLabel(r, t)}</RequestTag>
-                  {r.size && <RequestTag tone="walnut">{tr(`sizeValue.${r.size}`)}</RequestTag>}
-                  <EstimateVolumeTag volume={r.volume} />
-                  {/* b11 / M2: doar suma aleasa de client, in lei; altfel "Buget nedeclarat" */}
-                  <RequestTag title={budgetFormat.firmLabel(r)}>{budgetFormat.firmAmount(r)}</RequestTag>
-                  {r.includesPaidDesign && <RequestTag tone="sage">{t('includesPaidDesign')}</RequestTag>}
-                  {r.hasOwnProject && <RequestTag tone="info">{t('hasOwnProject')}</RequestTag>}
-                </div>
-
-                {/* locurile in stanga; costul + pasul urmator impreuna, in dreapta */}
-                <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-t border-dashed border-border-2 pt-3.5">
-                  <div className="flex flex-col gap-1.5">
-                    <SlotBars filled={r.activeClaims} total={r.maxClaims} />
-                    <span className="text-xs text-muted-foreground">{slotsLabel}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                    {r.creditCost != null && (
-                      <span
-                        className={cn(
-                          'font-mono text-lead font-medium',
-                          state === 'short' ? 'text-crimson' : 'text-foreground',
-                        )}
-                      >
-                        {state === 'short' && available != null
-                          ? t('creditsShort', { cost: r.creditCost, missing: r.creditCost - available })
-                          : t('availableCredits', { n: r.creditCost })}
-                      </span>
-                    )}
-                    {state === 'open' && (
-                      <Button asChild variant="walnut" size="lg" className="h-11">
-                        <Link href={`/marketplace/${r.id}`}>
-                          {t('viewAndClaim')}
-                          <ArrowRight aria-hidden />
-                        </Link>
-                      </Button>
-                    )}
-                    {state === 'mine' && <WorksheetButton requestId={r.id} className="h-11" />}
-                    {state === 'short' && (
-                      <Button asChild variant="outline" size="lg" className="h-11">
-                        <Link href="/marketplace/wallet">{t('buyCredits')}</Link>
-                      </Button>
-                    )}
-                    {state === 'full' && (
-                      <span className="text-sm font-medium text-muted-foreground">{t('full')}</span>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
+// Cardul unei cereri: titlul, descrierea, etichetele si, mereu la baza, locurile + costul + pasul
+// urmator — toate cardurile de pe un rand au aceeasi inaltime si butonul la acelasi nivel.
+function RequestCard({ r, state, available }: { r: MarketplaceItemDto; state: CardState; available: number | null }) {
+  const t = useTranslations('Marketplace');
+  const tr = useTranslations('Requests');
+  const budgetFormat = useBudgetFormat();
+  // b12: oras + judet fara dubluri ("Bucuresti, Bucuresti")
+  const displayAddress = useDisplayAddress();
+  const relTime = useRelativeTime();
+  return (
+    <Card as="article" className={cn('adm-request', state === 'full' && 'adm-request-full')}>
+      <div className="adm-requestbody">
+        <div className="adm-between">
+          <h2>
+            <Link href={`/marketplace/${r.id}`}>
+              <ContactSafeText text={r.title} />
+            </Link>
+          </h2>
+          <small>{relTime(r.publishedAt)}</small>
         </div>
-      )}
-    </div>
+        <p className="adm-clamp">
+          <ContactSafeText text={r.description} />
+        </p>
+        <div className="adm-flex adm-wrap adm-facts">
+          {/* PL-3: trimisa prin formularul firmei — doar ea o vede, fara credite */}
+          {r.direct && <RequestTag tone="sage" title={t('directHint')}>{t('directFree')}</RequestTag>}
+          <RequestTag>{displayAddress({ city: r.city, county: r.county })}</RequestTag>
+          <RequestTag title={t('distanceHint')}>{distanceLabel(r, t)}</RequestTag>
+          {r.size && <RequestTag>{tr(`sizeValue.${r.size}`)}</RequestTag>}
+          <EstimateVolumeTag volume={r.volume} />
+          {/* b11 / M2: doar suma aleasa de client, in lei; altfel "Buget nedeclarat" */}
+          <RequestTag tone="walnut" title={budgetFormat.firmLabel(r)}>{budgetFormat.firmAmount(r)}</RequestTag>
+          {r.includesPaidDesign && <RequestTag tone="sage">{t('includesPaidDesign')}</RequestTag>}
+          {r.hasOwnProject && <RequestTag tone="info">{t('hasOwnProject')}</RequestTag>}
+        </div>
+      </div>
+      <div className="adm-requestfoot">
+        <div>
+          <SlotBars filled={r.activeClaims} total={r.maxClaims} />
+          <small>{t(state === 'mine' ? 'slotsMine' : 'slots', { active: r.activeClaims, max: r.maxClaims })}</small>
+        </div>
+        <div className="adm-actions adm-end">
+          {r.creditCost != null && (
+            <b className={state === 'short' ? 'adm-error' : undefined}>
+              {state === 'short' && available != null
+                ? t('creditsShort', { cost: r.creditCost, missing: r.creditCost - available })
+                : t('availableCredits', { n: r.creditCost })}
+            </b>
+          )}
+          {state === 'open' && (
+            <BtnLink variant="primary" href={`/marketplace/${r.id}`}>
+              {t('viewAndClaim')} <ArrowRight size={16} />
+            </BtnLink>
+          )}
+          {state === 'mine' && <WorksheetButton requestId={r.id} />}
+          {state === 'short' && <BtnLink href="/marketplace/wallet">{t('buyCredits')}</BtnLink>}
+          {state === 'full' && <Badge>{t('full')}</Badge>}
+        </div>
+      </div>
+    </Card>
   );
 }

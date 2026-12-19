@@ -17,7 +17,7 @@ import { Card } from '@/components/ui/card';
 const URGENT_KINDS = new Set<DashboardActionKind>(['SLA_DUE_SOON', 'UNASSIGNED_CLAIM', 'REQUEST_EXPIRING']);
 
 // cum se citeste termenul fiecarui tip de actiune
-const DUE_KEY: Record<DashboardActionKind, 'due' | 'autoConfirm' | 'autoCancel' | 'expires'> = {
+export const TODO_DUE_KEY: Record<DashboardActionKind, 'due' | 'autoConfirm' | 'autoCancel' | 'expires'> = {
   OFFERS_TO_REVIEW: 'due',
   DELIVERY_TO_CONFIRM: 'autoConfirm',
   CLARIFICATION_TO_ANSWER: 'due',
@@ -128,7 +128,7 @@ export function TodoNowCard({
                             urgent && (first ? 'text-crimson' : 'text-amber'),
                           )}
                         >
-                          {t(DUE_KEY[item.kind], { when })}
+                          {t(TODO_DUE_KEY[item.kind], { when })}
                         </span>
                       </>
                     )}

@@ -1,15 +1,11 @@
 'use client';
 
-import { AlertTriangle } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { Link } from '@/i18n/routing';
 import { useMe } from '@/hooks/use-auth';
 import { useEntitlements } from '@/hooks/use-billing';
 import { useWallet } from '@/hooks/use-marketplace';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { planSentenceName } from '@/lib/plan-label';
-import { cn } from '@/lib/utils';
+import { BtnLink, Notice } from '../../admin/_ui';
 
 // h2 (2026-11-13): UN SINGUR mesaj de stare pentru firma fara abonament activ, acelasi pe
 // Panou, Marketplace, Preluari, Portofel si Firma mea: ce abonament a expirat si cand, ce se
@@ -37,21 +33,19 @@ export function SubscriptionStatusNotice({ className }: { className?: string }) 
   const lead = !last ? t('none') : plan ? t('expiredOn', { plan, date }) : t('expiredOnNoPlan', { date });
 
   return (
-    <Alert
-      tone="crimson"
-      icon={<AlertTriangle />}
+    <Notice
+      tone="red"
       role="status"
       data-testid="subscription-status-notice"
-      // pe ecran ingust butonul trece sub text in loc sa strivesca mesajul
-      className={cn('flex-wrap [&>div.flex-1]:min-w-[14rem]', className)}
+      className={className}
       action={
-        <Button asChild variant="walnut" className="shrink-0 self-center">
-          <Link href="/marketplace/wallet#subscription">{t('reactivate')}</Link>
-        </Button>
+        <BtnLink variant="primary" href="/marketplace/wallet#subscription">
+          {t('reactivate')}
+        </BtnLink>
       }
     >
       {lead} {t('credits', { n: wallet.data.balance })}
-    </Alert>
+    </Notice>
   );
 }
 

@@ -1,10 +1,9 @@
 'use client';
 
-import { Bell, ChevronRight, ReceiptText } from 'lucide-react';
+import { Bell, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
-import { Link, useRouter } from '@/i18n/routing';
-import { useBillingReadiness } from '@/hooks/use-billing';
+import { useState, type ReactNode } from 'react';
+import { useRouter } from '@/i18n/routing';
 import {
   useEmailPreference,
   useMarkAllRead,
@@ -15,13 +14,20 @@ import {
 } from '@/hooks/use-notifications';
 import { useRealtimeSync } from '@/hooks/use-socket';
 import { useRelativeTime } from '@/lib/relative-time';
+import type { SessionRole } from '@/lib/session-hint';
 import { cn } from '@/lib/utils';
-import { TYPE_ICON, hrefFor, notificationTitle, payloadText } from '../../_components/notification-bell';
-import { AdminDialog, Btn, CheckField, IconBtn, LoadFailed, Tile } from '../_ui';
+import { TYPE_ICON, hrefFor, notificationTitle, payloadText } from '../_components/notification-bell';
+import { AdminDialog, Btn, CheckField, IconBtn, LoadFailed, Tile } from '../admin/_ui';
 
-// Clopotelul consolei: aceleasi notificari, legaturi si preferinte ca in restul aplicatiei, in
-// dialogul consolei. Facturile de raportat in e-Factura sunt prima intrare (inlocuiesc banda de sus).
-export function AdminNotifications() {
+// Clopotelul consolelor: aceleasi notificari, legaturi si preferinte ca in restul aplicatiei, in
+// dialogul consolei. `pinned` = randuri care raman sus cat asteapta ceva (la admin, e-Factura).
+export function ConsoleNotifications({
+  role,
+  pinned,
+}: {
+  role: SessionRole;
+  pinned?: { count: number; render: (close: () => void) => ReactNode };
+}) {
   const t = useTranslations('Notifications');
   const ta = useTranslations('Admin');
   const router = useRouter();
@@ -33,11 +39,11 @@ export function AdminNotifications() {
   const emailPref = useEmailPreference(open);
   const setEmailPref = useSetEmailPreference();
   const relTime = useRelativeTime();
-  const invoices = useBillingReadiness().data?.eInvoicePendingCount ?? 0;
   useRealtimeSync();
 
   const close = () => setOpen(false);
-  const waiting = unread > 0 || invoices > 0;
+  const pinnedCount = pinned?.count ?? 0;
+  const waiting = unread > 0 || pinnedCount > 0;
   return (
     <>
       <IconBtn label={unread > 0 ? ta('shell.unread', { count: unread }) : t('title')} className={cn(waiting && 'adm-bell')} onClick={() => setOpen(true)}>
@@ -52,21 +58,11 @@ export function AdminNotifications() {
           </div>
         )}
         <div>
-          {invoices > 0 && (
-            <Link href="/admin/payments#export" className="adm-row" onClick={close}>
-              <Tile icon={ReceiptText} tone="orange" />
-              <div className="adm-grow">
-                <b>{ta('shell.invoicesToReport', { count: invoices })}</b>
-                <small>{ta('shell.eInvoice')}</small>
-              </div>
-              <span className="adm-arrow">
-                <ChevronRight size={18} />
-              </span>
-            </Link>
-          )}
+          {pinnedCount > 0 && pinned?.render(close)}
           {list.data?.map((n) => {
-            const href = hrefFor(n.type, n.payload, 'ADMIN');
-            const context = [payloadText(n.payload, 'companyName'), payloadText(n.payload, 'requestTitle')].filter(Boolean).join(' · ');
+            const href = hrefFor(n.type, n.payload, role);
+            // firma isi stie numele; adminul are nevoie de el
+            const context = [role === 'ADMIN' && payloadText(n.payload, 'companyName'), payloadText(n.payload, 'requestTitle')].filter(Boolean).join(' · ');
             return (
               <button
                 key={n.id}
@@ -98,7 +94,7 @@ export function AdminNotifications() {
               </button>
             );
           })}
-          {list.isSuccess && list.data.length === 0 && invoices === 0 && <p>{t('empty')}</p>}
+          {list.isSuccess && list.data.length === 0 && pinnedCount === 0 && <p>{t('empty')}</p>}
         </div>
         {list.isError && <LoadFailed onRetry={() => void list.refetch()} />}
         {emailPref.isSuccess && (
