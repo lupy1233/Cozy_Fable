@@ -10,7 +10,7 @@ import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { useQuoteDate } from '../../../_components/use-quote-terms';
 import { daysSinceDateOnly } from '../../_components/list-utils';
 import { StatusBadge } from '../../_components/status-badge';
-import { Trail } from '../../_shell/trail';
+import { Trail } from '../../../_console/trail';
 import { Badge, BtnLink, Card, DataTable, Empty, Head, Loading, PageHead, Pair } from '../../_ui';
 import { CasesSection, CloseProject } from './case-actions';
 import { LedgerReason, Timeline } from './timeline';

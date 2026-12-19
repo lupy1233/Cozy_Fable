@@ -35,10 +35,10 @@ export function MinBudgetFilter({ value, onChange }: { value: number; onChange: 
   const valueText = draft > 0 ? t('minBudgetFrom', { amount: formatLei(draft, locale) }) : t('minBudgetAny');
 
   return (
-    <div className="flex min-w-[12rem] flex-col gap-1">
-      <label htmlFor="mk-min-budget" className="flex justify-between gap-2 text-xs text-muted-foreground">
+    <div className="adm-formfield">
+      <label htmlFor="mk-min-budget" className="adm-between">
         <span>{t('minBudget')}</span>
-        <span className="font-medium text-foreground tabular-nums">{valueText}</span>
+        <span>{valueText}</span>
       </label>
       <input
         id="mk-min-budget"
@@ -50,7 +50,7 @@ export function MinBudgetFilter({ value, onChange }: { value: number; onChange: 
         onChange={(e) => schedule(Number(e.target.value))}
         aria-valuetext={valueText}
         title={t('minBudgetHint')}
-        className="h-10 accent-walnut"
+        className="adm-range"
       />
     </div>
   );

@@ -1,7 +1,6 @@
 'use client';
 
 import type { ClaimSlotDto, ClaimSlotStatus } from '@marketplace/shared';
-import { Inbox } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { Link } from '@/i18n/routing';
@@ -11,23 +10,16 @@ import { useMyClaims } from '@/hooks/use-marketplace';
 import { useThreads } from '@/hooks/use-chat';
 import { isFirmRules, useFirmRules } from '@/hooks/use-legal';
 import { useRealtimeSync } from '@/hooks/use-socket';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { FilterChips } from '@/components/ui/filter-chips';
-import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/query-state';
-import { Select } from '@/components/ui/select';
-import { SkeletonPage, SkeletonTable } from '@/components/ui/skeleton';
-import { Table, THead, TBody, TR, TH, TD } from '@/components/ui/table';
 import { useNow } from '@/hooks/use-now';
 import { isUnauthorizedError } from '@/lib/api';
 import { companyCan } from '@/lib/company-permissions';
 import { useRelativeTime } from '@/lib/relative-time';
 import { compareClaimUrgency, slaPhase, timeLeftUnits, useSlaDateFormat } from '@/lib/sla-deadline';
-import { cn } from '@/lib/utils';
+import { NavCount } from '../../_console/sidebar';
+import { FirmLoading } from '../../_firm/firm-loading';
+import { Badge, Btn, BtnLink, DataTable, Empty, FormField, Loading, PageHead, SelectInput, Tags } from '../../admin/_ui';
 import { AccessBlocked } from '../_components/access-blocked';
+import { claimTone } from '../_components/claim-tone';
 import { SubscriptionStatusNotice } from '../_components/subscription-status-notice';
 
 // Pagina dedicata preluarilor firmei: cine a preluat, cui e atribuita, in ce stadiu e si
@@ -43,19 +35,6 @@ const stageOf = (status: ClaimSlotStatus): Stage =>
 // filtrul "Atribuita lui": oricine / neatribuite / id-ul unui coleg
 const ANY = 'ANY';
 const NONE = 'NONE';
-
-// Culoarea starii: nuc = in lucru la firma, albastru = asteapta clientul, cerneala =
-// finalizata, carmin = termen ratat; restul (anulari, retrageri) raman gri.
-type Tone = NonNullable<BadgeProps['tone']>;
-const CLAIM_TONE: Partial<Record<ClaimSlotStatus, Tone>> = {
-  ACTIVE: 'walnut',
-  OFFER_SENT: 'info',
-  COMPLETED: 'ink',
-  SLA_EXPIRED: 'crimson',
-};
-
-const TH_CLASS = 'bg-surface-2 px-4 text-meta';
-const TD_CLASS = 'px-4 align-middle';
 
 export default function CompanyClaimsPage() {
   const t = useTranslations('Marketplace');
@@ -120,191 +99,122 @@ export default function CompanyClaimsPage() {
 
   // me in eroare → garda duce la login; pana atunci scheletul (ca pe Panou), fara sa montam
   // componentele care cer cont (D1: ele reporneau cererile la fiecare randare)
-  if (auth.status === 'loading') {
-    return <QueryState pending onRetry={() => void me.refetch()} skeleton={<SkeletonPage variant="table" />} />;
-  }
+  if (auth.status === 'loading') return <FirmLoading />;
   if (auth.status === 'wrongRole') return <RoleOnlyScreen role="COMPANY_USER" />;
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={t('myClaims.title')} subtitle={t('myClaims.subtitle')} />
-      {/* h2: fara abonament lista ramane; mesajul spune doar ce s-a schimbat */}
-      <SubscriptionStatusNotice />
+    <>
+      <PageHead title={t('myClaims.title')} note={t('myClaims.subtitle')} />
+      <div className="adm-stack">
+        {/* h2: fara abonament lista ramane; mesajul spune doar ce s-a schimbat */}
+        <SubscriptionStatusNotice />
 
-      {/* f3: 401 = sesiune pierduta → incarcare (ascultatorul global duce la login), nu eroare */}
-      {(claims.isPending || unauthorized) && <SkeletonTable rows={5} cols={6} />}
-      {claims.isError && !unauthorized && <AccessBlocked error={claims.error} onRetry={() => void claims.refetch()} />}
-      {claims.isSuccess && claims.data.length === 0 && (
-        <EmptyState
-          variant="card"
-          icon={Inbox}
-          title={t('myClaims.empty')}
-          action={
-            <Button asChild variant="walnut">
-              <Link href="/marketplace">{t('myClaims.emptyCta')}</Link>
-            </Button>
-          }
-        />
-      )}
+        {/* f3: 401 = sesiune pierduta → incarcare (ascultatorul global duce la login), nu eroare */}
+        {(claims.isPending || unauthorized) && <Loading rows={6} />}
+        {claims.isError && !unauthorized && <AccessBlocked error={claims.error} onRetry={() => void claims.refetch()} />}
+        {claims.isSuccess && claims.data.length === 0 && (
+          <Empty title={t('myClaims.empty')}>
+            <BtnLink variant="primary" href="/marketplace">
+              {t('myClaims.emptyCta')}
+            </BtnLink>
+          </Empty>
+        )}
 
-      {claims.data && claims.data.length > 0 && (
-        <>
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <FilterChips
-              label={t('myClaims.filterLabel')}
-              value={stage}
-              onChange={(v) => v && setStage(v)}
-              options={STAGES.map((s) => ({ value: s, label: t(`myClaims.filter.${s}`), count: counts[s] }))}
-              className="[&>button]:min-h-10"
-            />
-            <div className="flex flex-col gap-1">
-              <label htmlFor="pr-who" className="text-xs text-muted-foreground">
-                {t('myClaims.assignedTo')}
-              </label>
-              <Select
-                id="pr-who"
-                value={assignee}
-                onChange={(e) => setAssignee(e.target.value)}
-                className="min-w-[180px]"
-              >
-                <option value={ANY}>{t('myClaims.assigneeAny')}</option>
-                {assignees.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-                {hasUnassigned && <option value={NONE}>{t('myClaims.assigneeNone')}</option>}
-              </Select>
+        {claims.data && claims.data.length > 0 && (
+          <>
+            <div className="adm-between adm-wrap adm-listbar">
+              <Tags
+                label={t('myClaims.filterLabel')}
+                value={stage}
+                onChange={setStage}
+                options={STAGES.map((s) => ({ value: s, label: t(`myClaims.filter.${s}`), count: counts[s] }))}
+              />
+              <FormField label={t('myClaims.assignedTo')} className="adm-control">
+                <SelectInput id="pr-who" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+                  <option value={ANY}>{t('myClaims.assigneeAny')}</option>
+                  {assignees.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                  {hasUnassigned && <option value={NONE}>{t('myClaims.assigneeNone')}</option>}
+                </SelectInput>
+              </FormField>
             </div>
-          </div>
 
-          {rows.length === 0 ? (
-            <EmptyState
-              variant="card"
-              icon={Inbox}
-              title={t('myClaims.emptyFiltered')}
-              action={
-                <Button
-                  type="button"
-                  variant="outline"
+            {rows.length === 0 ? (
+              <Empty title={t('myClaims.emptyFiltered')}>
+                <Btn
                   onClick={() => {
                     setStage('all');
                     setAssignee(ANY);
                   }}
                 >
                   {t('resetFilters')}
-                </Button>
-              }
-            />
-          ) : (
-            <Card padding="none" className="overflow-hidden">
-              <Table className="min-w-[920px]">
-                <THead>
-                  <TR>
-                    <TH scope="col" className={TH_CLASS}>
-                      {t('myClaims.request')}
-                    </TH>
-                    <TH scope="col" className={TH_CLASS}>
-                      {t('myClaims.assignedTo')}
-                    </TH>
-                    <TH scope="col" className={TH_CLASS}>
-                      {t('myClaims.stage')}
-                    </TH>
-                    <TH scope="col" className={TH_CLASS}>
-                      {t('myClaims.sla')}
-                    </TH>
-                    <TH scope="col" className={TH_CLASS}>
-                      {t('myClaims.claimed')}
-                    </TH>
-                    <TH scope="col" className={TH_CLASS}>
-                      <span className="sr-only">{t('myClaims.actions')}</span>
-                    </TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {rows.map((c) => {
-                    const unread = unreadByClaim.get(c.id) ?? 0;
-                    const active = c.status === 'ACTIVE';
-                    const unassigned = !c.assignedToUserId;
-                    const href = `/marketplace/claims/${c.id}`;
-                    // un singur pas pe rand, dupa stare
-                    const cta = active
-                      ? unassigned
-                        ? canAssign
-                          ? 'assign'
-                          : 'open'
-                        : 'writeOffer'
-                      : c.status === 'OFFER_SENT'
-                        ? 'offerAndChat'
-                        : 'open';
-                    return (
-                      <TR key={c.id}>
-                        <TD className={cn(TD_CLASS, 'max-w-[280px]')}>
-                          <div className="flex items-center gap-2">
-                            <Link
-                              href={href}
-                              className="min-w-0 font-semibold text-foreground underline-offset-4 hover:text-walnut hover:underline"
-                            >
-                              {c.requestTitle || '—'}
-                            </Link>
-                            {unread > 0 && (
-                              <span
-                                title={t('myClaims.newMessages', { n: unread })}
-                                className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-crimson px-1 font-mono text-meta leading-none text-primary-foreground"
-                              >
-                                <span aria-hidden>{unread}</span>
-                                <span className="sr-only">{t('myClaims.newMessages', { n: unread })}</span>
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {tr(`sizeValue.${c.projectSizeSnapshot}`)} ·{' '}
-                            {t('availableCredits', { n: c.claimCostCreditsSnapshot })}
-                          </div>
-                        </TD>
-                        <TD className={TD_CLASS}>
-                          {c.assignedToName ??
-                            (unassigned ? (
-                              <span className={active ? 'font-semibold text-crimson' : 'text-muted-foreground'}>
-                                {t('myClaims.unassigned')}
-                              </span>
-                            ) : (
-                              '—'
-                            ))}
-                        </TD>
-                        <TD className={TD_CLASS}>
-                          <Badge tone={CLAIM_TONE[c.status] ?? 'muted'} dot>
-                            {t(`claimStatus.${c.status}`)}
-                          </Badge>
-                        </TD>
-                        <TD className={TD_CLASS}>
-                          <SlaCell
-                            claim={c}
-                            now={now}
-                            assignMinutes={rules?.claims.assignDeadlineMinutes ?? null}
-                          />
-                        </TD>
-                        <TD className={TD_CLASS}>
-                          <div>{c.claimedByName ?? '—'}</div>
-                          <div className="data-mono whitespace-nowrap text-muted-foreground">
-                            {relTime(c.createdAt)}
-                          </div>
-                        </TD>
-                        <TD className={cn(TD_CLASS, 'whitespace-nowrap text-right')}>
-                          <Button asChild variant={cta === 'assign' ? 'walnut' : 'outline'} size="lg">
-                            <Link href={href}>{t(`myClaims.cta.${cta}`)}</Link>
-                          </Button>
-                        </TD>
-                      </TR>
-                    );
-                  })}
-                </TBody>
-              </Table>
-            </Card>
-          )}
-        </>
-      )}
-    </div>
+                </Btn>
+              </Empty>
+            ) : (
+              <DataTable
+                label={t('myClaims.title')}
+                columns={[
+                  { label: t('myClaims.request') },
+                  { label: t('myClaims.assignedTo') },
+                  { label: t('myClaims.stage') },
+                  { label: t('myClaims.sla') },
+                  { label: t('myClaims.claimed') },
+                  { label: t('myClaims.actions'), hidden: true },
+                ]}
+                rows={rows.map((c) => {
+                  const unread = unreadByClaim.get(c.id) ?? 0;
+                  const active = c.status === 'ACTIVE';
+                  const unassigned = !c.assignedToUserId;
+                  const href = `/marketplace/claims/${c.id}`;
+                  // un singur pas pe rand, dupa stare
+                  const cta = active
+                    ? unassigned
+                      ? canAssign
+                        ? 'assign'
+                        : 'open'
+                      : 'writeOffer'
+                    : c.status === 'OFFER_SENT'
+                      ? 'offerAndChat'
+                      : 'open';
+                  return {
+                    id: c.id,
+                    cells: [
+                      <div key="request">
+                        <span className="adm-flex">
+                          <Link href={href} className="adm-link">
+                            {c.requestTitle || '—'}
+                          </Link>
+                          {unread > 0 && <NavCount count={unread} label={t('myClaims.newMessages', { n: unread })} />}
+                        </span>
+                        <small>
+                          {tr(`sizeValue.${c.projectSizeSnapshot}`)} · {t('availableCredits', { n: c.claimCostCreditsSnapshot })}
+                        </small>
+                      </div>,
+                      c.assignedToName ??
+                        (unassigned ? <Badge tone={active ? 'orange' : ''}>{t('myClaims.unassigned')}</Badge> : '—'),
+                      <Badge key="stage" tone={claimTone(c.status)} dot>
+                        {t(`claimStatus.${c.status}`)}
+                      </Badge>,
+                      <SlaCell key="sla" claim={c} now={now} assignMinutes={rules?.claims.assignDeadlineMinutes ?? null} />,
+                      <div key="claimed" className="adm-when">
+                        {c.claimedByName ?? '—'}
+                        <small>{relTime(c.createdAt)}</small>
+                      </div>,
+                      <BtnLink key="open" href={href} variant={cta === 'assign' ? 'primary' : 'plain'}>
+                        {t(`myClaims.cta.${cta}`)}
+                      </BtnLink>,
+                    ],
+                  };
+                })}
+              />
+            )}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -320,7 +230,7 @@ function SlaLines({
   return (
     <>
       <div className={className}>{primary}</div>
-      {secondary && <div className="data-mono text-muted-foreground">{secondary}</div>}
+      {secondary && <small>{secondary}</small>}
     </>
   );
 }
@@ -341,19 +251,19 @@ function SlaCell({
   const tu = useTranslations('Legal.firmRules.units');
   const fmtSla = useSlaDateFormat();
   const date = claim.slaDeadlineAt ? fmtSla(claim.slaDeadlineAt) : null;
-  const dash = <span className="text-muted-foreground">—</span>;
+  const dash = <span className="adm-muted">—</span>;
 
   if (claim.status === 'OFFER_SENT') {
     return (
       <SlaLines
         primary={t('myClaims.slaOfferSent')}
         secondary={t('myClaims.slaNotApplicable')}
-        className="text-muted-foreground"
+        className="adm-muted"
       />
     );
   }
   if (claim.status === 'SLA_EXPIRED') {
-    return <SlaLines primary={t('myClaims.slaMissed')} secondary={date} className="font-semibold text-crimson" />;
+    return <SlaLines primary={t('myClaims.slaMissed')} secondary={date} className="adm-strong adm-error" />;
   }
   if (claim.status !== 'ACTIVE') return dash;
 
@@ -367,19 +277,19 @@ function SlaCell({
             : t('myClaims.slaUnassigned')
         }
         secondary={date ? t('myClaims.offerBy', { date }) : null}
-        className="font-semibold text-crimson"
+        className="adm-strong adm-error"
       />
     );
   }
   if (!claim.slaDeadlineAt) return dash;
   if (claim.slaPaused) {
-    return <SlaLines primary={t('myClaims.slaPausedLine')} secondary={date} className="text-info" />;
+    return <SlaLines primary={t('myClaims.slaPausedLine')} secondary={date} className="adm-muted" />;
   }
 
   // fara breachAt in lista, termenul trecut e direct "depasit"
   const phase = slaPhase(claim.slaDeadlineAt, null, now);
   if (phase === 'GRACE' || phase === 'BREACHED') {
-    return <SlaLines primary={t('myClaims.slaOverdue')} secondary={date} className="font-semibold text-crimson" />;
+    return <SlaLines primary={t('myClaims.slaOverdue')} secondary={date} className="adm-strong adm-error" />;
   }
 
   const [first, second] = timeLeftUnits(Date.parse(claim.slaDeadlineAt) - now);
@@ -395,7 +305,7 @@ function SlaCell({
       primary={left}
       secondary={date}
       // chihlimbar in ultimele ore dinaintea termenului (acelasi prag ca emailul de avertizare)
-      className={phase === 'SOON' ? 'font-semibold text-amber' : 'font-medium'}
+      className={phase === 'SOON' ? 'adm-strong adm-warntext' : 'adm-strong'}
     />
   );
 }

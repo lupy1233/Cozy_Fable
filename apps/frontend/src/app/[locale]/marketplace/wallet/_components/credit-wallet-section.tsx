@@ -1,14 +1,10 @@
 'use client';
 
 import type { CreditWalletDto } from '@marketplace/shared';
+import { ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Link } from '@/i18n/routing';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { SkeletonStatGrid } from '@/components/ui/skeleton';
-import { StatCard } from '@/components/ui/stat-card';
+import { FirmSection } from '../../../_firm/section';
+import { BtnLink, Loading, Notice, Pair } from '../../../admin/_ui';
 
 // Portofelul de credite: soldul disponibil sus, mare; rezervate + total alaturi.
 export function CreditWalletSection({
@@ -28,54 +24,40 @@ export function CreditWalletSection({
   const tb = useTranslations('Billing');
 
   return (
-    <section id="credits" aria-labelledby="wallet-credits-title" className="flex scroll-mt-24 flex-col gap-4">
-      <h2 id="wallet-credits-title" className="font-serif text-2xl leading-tight">
-        {t('wallet.title')}
-      </h2>
-      <Card padding="lg" className="shadow">
-        {pending ? (
-          <SkeletonStatGrid count={3} variant="inline" className="sm:grid-cols-3 lg:grid-cols-3" />
-        ) : wallet ? (
-          <div className="flex flex-wrap items-center gap-x-10 gap-y-6">
-            <div className="flex flex-[1_1_240px] flex-col gap-4">
-              <div>
-                <div className="label">{t('wallet.available')}</div>
-                <div className="font-serif text-6xl leading-none">{wallet.available}</div>
+    <FirmSection id="credits" title={t('wallet.title')} padded>
+      {pending ? (
+        <Loading rows={3} className="adm-inner" />
+      ) : wallet ? (
+        <div className="adm-two adm-balance">
+          <div className="adm-stack">
+            <small>{t('wallet.available')}</small>
+            <span className="adm-bignum adm-huge">{wallet.available}</span>
+            {canBuy && (
+              <div className="adm-actions">
+                <a href="#packages" className="adm-btn adm-primary">
+                  {tb('buyCredits')}
+                </a>
               </div>
-              {canBuy && (
-                <Button asChild variant="walnut" size="xl" className="self-start">
-                  <a href="#packages">{tb('buyCredits')}</a>
-                </Button>
-              )}
+            )}
+          </div>
+          <div className="adm-stack">
+            <div className="adm-pairs">
+              <Pair name={t('wallet.reserved')}>{wallet.reserved}</Pair>
+              <Pair name={t('wallet.totalHeld')}>{wallet.balance + wallet.reserved}</Pair>
             </div>
-            <div className="flex min-w-0 flex-[2_1_320px] flex-col gap-3">
-              <div className="grid grid-cols-2 gap-2.5">
-                <StatCard variant="inline" label={t('wallet.reserved')} value={wallet.reserved} />
-                <StatCard
-                  variant="inline"
-                  label={t('wallet.totalHeld')}
-                  value={wallet.balance + wallet.reserved}
-                />
-              </div>
-              <p className="text-ui text-muted-foreground">{t('wallet.reservedHint')}</p>
-              {/* preluarile au pagina lor; de aici doar trimiterea */}
-              <Link
-                href="/marketplace/claims"
-                className="inline-flex min-h-11 items-center self-start text-sm font-medium text-walnut underline-offset-4 hover:underline"
-              >
-                {t('myClaims.goToPage')} →
-              </Link>
+            <small>{t('wallet.reservedHint')}</small>
+            {/* preluarile au pagina lor; de aici doar trimiterea */}
+            <div>
+              <BtnLink variant="link" href="/marketplace/claims">
+                {t('myClaims.goToPage')} <ArrowRight size={16} />
+              </BtnLink>
             </div>
           </div>
-        ) : (
-          <EmptyState size="sm" variant="plain" title={t('wallet.none')} />
-        )}
-        {readOnlyNote && (
-          <Alert tone="neutral" className="mt-4">
-            {t('wallet.readOnlyNote')}
-          </Alert>
-        )}
-      </Card>
-    </section>
+        </div>
+      ) : (
+        <p>{t('wallet.none')}</p>
+      )}
+      {readOnlyNote && <Notice tone="blue">{t('wallet.readOnlyNote')}</Notice>}
+    </FirmSection>
   );
 }

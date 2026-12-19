@@ -1,19 +1,15 @@
 'use client';
 
 import { cheapestPlanWithFeature, planFeatureUsable, type EntitlementsDto, type SubscriptionDetailDto, type SubscriptionPlanDto } from '@marketplace/shared';
-import { AlertTriangle, Check, Minus } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { Alert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { SkeletonStatGrid, SkeletonText } from '@/components/ui/skeleton';
 import { useMoney } from '@/hooks/use-money';
 import { formatAmount } from '@/lib/money';
 import { planDisplayName, planSentenceName } from '@/lib/plan-label';
 import { cn } from '@/lib/utils';
+import { FirmSection } from '../../../_firm/section';
+import { Badge, Btn, Loading, Notice } from '../../../admin/_ui';
 
 const EXPIRING_DAYS = 7;
 
@@ -66,118 +62,75 @@ export function SubscriptionSection({
     : null;
 
   const renderStatus = () => {
-    if (subscriptionPending) return <SkeletonText lines={2} />;
+    if (subscriptionPending) return <Loading rows={2} className="adm-inner" />;
     if (sub) {
       const expiring = sub.daysLeft <= EXPIRING_DAYS;
       return (
-        <Card
+        <Notice
           role="status"
-          tone="amber"
-          padding="none"
-          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5 px-5 py-4 text-amber"
-        >
-          <div className="min-w-0 flex-[999_1_320px]">
-            <p className="text-sm">
-              {expiring && <AlertTriangle className="mr-1.5 inline size-4 align-text-bottom" aria-hidden />}
-              <span className="font-semibold">
-                {sub.status === 'ACTIVE'
-                  ? t('subscription.activeLine', { plan: currentPlanName(sub) })
-                  : `${currentPlanName(sub)} · ${t(`subscription.statusValue.${sub.status}`)}`}
-              </span>{' '}
-              {t('subscription.expires', {
-                date: format.dateTime(new Date(sub.expiresAt), { dateStyle: 'medium' }),
-              })}
+          tone={expiring ? 'orange' : 'green'}
+          title={
+            <>
+              {sub.status === 'ACTIVE'
+                ? t('subscription.activeLine', { plan: currentPlanName(sub) })
+                : `${currentPlanName(sub)} · ${t(`subscription.statusValue.${sub.status}`)}`}{' '}
+              {t('subscription.expires', { date: format.dateTime(new Date(sub.expiresAt), { dateStyle: 'medium' }) })}
               {' · '}
-              {t('subscription.daysLeft', { n: sub.daysLeft })}
-              {sub.isTrial && (
-                <Badge tone="amber" className="ml-2 border border-amber/40 align-middle">
-                  {t('subscription.trial')}
-                </Badge>
-              )}
-            </p>
-            {entitlements?.planCode && (
-              <p className="mt-1 text-ui">
-                {entitlements.features.MARKETPLACE_ACCESS.enabled
-                  ? t('subscription.marketplaceAccess.included')
-                  : t('subscription.marketplaceAccess.notIncluded')}
-              </p>
-            )}
-            {entitlements?.planCode && !entitlements.features.QUOTING_TOOL.enabled && (
-              <p className="mt-1 text-ui" data-testid="subscription-quoting-missing">
-                {t('subscription.quotingMissing')}
-                {quotingPlanName && <span className="font-medium"> {tb('availableWith', { plan: quotingPlanName })}</span>}
-              </p>
-            )}
-            {expiring && (
-              <p className="mt-1 text-sm font-medium">{t('subscription.expiringSoon', { n: sub.daysLeft })}</p>
-            )}
-          </div>
-          {canBuy && <p className="flex-[1_1_260px] text-ui">{t('subscription.extendHint')}</p>}
-        </Card>
+              {t('subscription.daysLeft', { n: sub.daysLeft })} {sub.isTrial && <Badge tone="blue">{t('subscription.trial')}</Badge>}
+            </>
+          }
+        >
+          {entitlements?.planCode && (
+            <div>
+              {entitlements.features.MARKETPLACE_ACCESS.enabled
+                ? t('subscription.marketplaceAccess.included')
+                : t('subscription.marketplaceAccess.notIncluded')}
+            </div>
+          )}
+          {entitlements?.planCode && !entitlements.features.QUOTING_TOOL.enabled && (
+            <div data-testid="subscription-quoting-missing">
+              {t('subscription.quotingMissing')}
+              {quotingPlanName && <span> {tb('availableWith', { plan: quotingPlanName })}</span>}
+            </div>
+          )}
+          {expiring && <div className="adm-strong">{t('subscription.expiringSoon', { n: sub.daysLeft })}</div>}
+          {canBuy && <div>{t('subscription.extendHint')}</div>}
+        </Notice>
       );
     }
-    if (subscriptionLoaded) {
-      return (
-        <Alert tone="crimson" icon={<AlertTriangle />}>
-          {t('subscription.expired')}
-        </Alert>
-      );
-    }
-    return (
-      <Alert tone="amber" icon={<AlertTriangle />}>
-        {t('accessBlocked.title.generic')}
-      </Alert>
-    );
+    if (subscriptionLoaded) return <Notice tone="red">{t('subscription.expired')}</Notice>;
+    return <Notice tone="orange">{t('accessBlocked.title.generic')}</Notice>;
   };
 
   return (
-    <section
-      id="subscription"
-      aria-labelledby="wallet-subscription-title"
-      className="flex scroll-mt-24 flex-col gap-4"
-    >
-      <h2 id="wallet-subscription-title" className="font-serif text-2xl leading-tight">
-        {t('subscription.title')}
-      </h2>
-
+    <FirmSection id="subscription" title={t('subscription.title')} padded>
       {renderStatus()}
 
-      {plansPending && <SkeletonStatGrid count={3} className="sm:grid-cols-3 lg:grid-cols-3" />}
-      {plansLoaded && plans?.length === 0 && <EmptyState size="sm" variant="card" title={tb('noPlans')} />}
+      {plansPending && <Loading rows={4} className="adm-inner" />}
+      {plansLoaded && plans?.length === 0 && <p>{tb('noPlans')}</p>}
       {plans && plans.length > 0 && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] gap-5">
+        <div className="adm-offers">
           {plans.map((p) => {
             const isCurrent = sub?.planId === p.id;
             const marketplace = p.features.MARKETPLACE_ACCESS.enabled;
             return (
-              <Card
-                key={p.id}
-                as="article"
-                padding="none"
-                className={cn('flex flex-col gap-3.5', isCurrent ? 'border-2 border-walnut p-[23px]' : 'p-6')}
-              >
-                <div className="flex items-center justify-between gap-2.5">
-                  <h3 className="heading-section">{planDisplayName(p, locale)}</h3>
-                  <span className="flex shrink-0 items-center gap-1">
-                    {p.isFree && <Badge tone="sage">{tb('freePlan')}</Badge>}
-                    {isCurrent && <Badge tone="walnut">{t('subscription.current')}</Badge>}
+              <article key={p.id} className={cn('adm-offer', isCurrent && 'adm-current')}>
+                <div className="adm-between">
+                  <h3>{planDisplayName(p, locale)}</h3>
+                  <span className="adm-flex">
+                    {p.isFree && <Badge>{tb('freePlan')}</Badge>}
+                    {isCurrent && <Badge tone="green">{t('subscription.current')}</Badge>}
                   </span>
                 </div>
                 <div>
                   <p>
-                    <span className="font-mono text-3xl font-medium">{formatAmount(p.priceRon, locale)}</span>{' '}
-                    <span className="text-sm text-muted-foreground">
-                      {p.isFree ? t('subscription.priceSuffixFree') : t('subscription.priceSuffix')}
-                    </span>
+                    <span className="adm-bignum">{formatAmount(p.priceRon, locale)}</span>{' '}
+                    {p.isFree ? t('subscription.priceSuffixFree') : t('subscription.priceSuffix')}
                   </p>
                   {/* totalul cu TVA ramane la vedere pentru cine plateste (acelasi calcul ca pe comanda) */}
-                  {canBuy && !p.isFree && (
-                    <p className="data-mono mt-1 text-muted-foreground">
-                      {tb('totalWithVat', { total: money(p.totalRon), rate: p.vatRate })}
-                    </p>
-                  )}
+                  {canBuy && !p.isFree && <small>{tb('totalWithVat', { total: money(p.totalRon), rate: p.vatRate })}</small>}
                 </div>
-                <ul className="flex flex-col gap-2 text-sm">
+                <ul className="adm-checklist">
                   <PlanFeature>{t('subscription.includedCredits', { n: p.includedCredits })}</PlanFeature>
                   <PlanFeature included={marketplace}>
                     {marketplace
@@ -199,34 +152,32 @@ export function SubscriptionSection({
                 </ul>
                 {/* planul de 0 lei nu se cumpara online (409 PLAN_NOT_PURCHASABLE) — il activeaza adminul */}
                 {p.isFree ? (
-                  <p className="mt-auto text-xs text-muted-foreground">{tb('freePlanNote')}</p>
+                  <small className="adm-offerend">{tb('freePlanNote')}</small>
                 ) : (
                   canBuy && (
-                    <Button
-                      type="button"
-                      variant={isCurrent || !sub ? 'default' : 'outline'}
-                      className="mt-auto h-11"
+                    <Btn
+                      variant={isCurrent ? 'primary' : 'plain'}
+                      className="adm-offerend adm-full"
                       disabled={payDisabled}
                       onClick={() => onBuy(p)}
                     >
                       {isCurrent ? t('subscription.extend') : t('subscription.activate')}
-                    </Button>
+                    </Btn>
                   )
                 )}
-              </Card>
+              </article>
             );
           })}
         </div>
       )}
-    </section>
+    </FirmSection>
   );
 }
 
 function PlanFeature({ included = true, children }: { included?: boolean; children: ReactNode }) {
-  const Icon = included ? Check : Minus;
   return (
-    <li className={cn('flex gap-2.5', !included && 'text-muted-foreground')}>
-      <Icon className={cn('mt-0.5 size-4 shrink-0', included ? 'text-sage' : 'text-muted-2')} aria-hidden />
+    <li className={included ? undefined : 'adm-muted adm-off'}>
+      {included ? <Check size={16} /> : <Minus size={16} />}
       <span>{children}</span>
     </li>
   );

@@ -6,22 +6,17 @@ import {
   type CompanyDto,
   type CompanyOnboardingInput,
 } from '@marketplace/shared';
-import { AlertTriangle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { forwardRef, type InputHTMLAttributes } from 'react';
 import { useForm } from 'react-hook-form';
 import { ApiError } from '@/lib/api';
 import { apiErrorKey } from '@/lib/error-messages';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useMyCompany, useOnboardCompany } from '@/hooks/use-company';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/query-state';
-import { SkeletonPage } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { firmRulesChunk } from '../_components/firm-rules-link';
+import { FirmLoading } from '../_firm/firm-loading';
+import { Btn, Card, FormField, LoadFailed, Notice, PageHead } from '../admin/_ui';
 import { CompanyDashboard } from './_components/company-dashboard';
 
 export default function CompanyPage() {
@@ -40,16 +35,14 @@ export default function CompanyPage() {
     if (company.data) return <CompanyDashboard company={company.data as CompanyDto} />;
   }
 
-  // cat timp ruleaza redirectul (sesiune expirata) ramane scheletul, nu o eroare
+  // cat timp ruleaza redirectul (sesiune expirata) raman oasele paginii, nu o eroare
+  if (loading) return <FirmLoading />;
   return (
-    <QueryState
-      pending={loading}
-      error={company.error}
+    <LoadFailed
       onRetry={() => {
         void me.refetch();
         void company.refetch();
       }}
-      skeleton={<SkeletonPage variant="list" />}
     />
   );
 }
@@ -82,55 +75,53 @@ function OnboardingForm() {
   const field = (name: keyof CompanyOnboardingInput) => {
     const numeric = !(TEXT_FIELDS as readonly string[]).includes(name);
     return (
-      <Field label={t(name)} error={fieldError(name)}>
-        <Input
-          className="h-11"
-          type={numeric ? 'number' : 'text'}
-          step={numeric ? 'any' : undefined}
-          aria-invalid={errors[name] ? true : undefined}
-          {...register(name, numeric ? { valueAsNumber: true } : {})}
-        />
-      </Field>
+      <FormField label={t(name)} error={fieldError(name)}>
+        <RefInput type={numeric ? 'number' : 'text'} step={numeric ? 'any' : undefined} {...register(name, numeric ? { valueAsNumber: true } : {})} />
+      </FormField>
     );
   };
 
   return (
-    <div className="mx-auto flex max-w-lg flex-col gap-6">
-      <PageHeader title={t('onboardingTitle')} subtitle={t('onboardingSubtitle')} />
-
-      <Card padding="lg">
-        <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+    <div className="adm-narrow">
+      <PageHead title={t('onboardingTitle')} note={t('onboardingSubtitle')} />
+      <Card as="div" className="adm-padded">
+        <form onSubmit={onSubmit} className="adm-stack" noValidate>
           {field('name')}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="adm-two">
             {field('cui')}
             {field('regComNumber')}
           </div>
-          <p className="-mt-2 text-xs text-muted-foreground">{t('cuiVatHint')}</p>
+          <small>{t('cuiVatHint')}</small>
           {field('addressText')}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="adm-two">
             {field('county')}
             {field('city')}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="adm-two">
             {field('lat')}
             {field('lng')}
           </div>
-
           {apiErr && (
-            <Alert tone="crimson" icon={<AlertTriangle />} role="alert">
+            <Notice tone="red" role="alert">
               {t.has(apiErr.key) ? t(apiErr.key) : t('apiErrors.INTERNAL_ERROR')}
-            </Alert>
+            </Notice>
           )}
-
-          <p className="text-sm text-muted-foreground">
-            {t.rich('rulesNotice', { rules: firmRulesChunk(undefined, true) })}
-          </p>
-
-          <Button type="submit" variant="walnut" size="xl" disabled={onboard.isPending}>
-            {t('submit')}
-          </Button>
+          <p>{t.rich('rulesNotice', { rules: firmRulesChunk(undefined, true) })}</p>
+          <div className="adm-actions">
+            <Btn type="submit" variant="primary" disabled={onboard.isPending} aria-busy={onboard.isPending}>
+              {t('submit')}
+            </Btn>
+          </div>
         </form>
       </Card>
     </div>
   );
 }
+
+// react-hook-form citeste campul prin ref: cutia consolei, cu ref-ul pe <input>
+const RefInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(({ invalid, ...props }, ref) => (
+  <div className={cn('adm-field', invalid && 'adm-invalid')}>
+    <input ref={ref} aria-invalid={invalid || undefined} {...props} />
+  </div>
+));
+RefInput.displayName = 'RefInput';

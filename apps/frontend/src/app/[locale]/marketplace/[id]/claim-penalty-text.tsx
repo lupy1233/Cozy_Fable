@@ -38,8 +38,8 @@ export function ClaimDialogRulesNote({ rules }: { rules: FirmRulesDto | null }) 
   const link = { rules: firmRulesChunk('sla') };
   const points = rules?.penalties.points.SLA_MISS ?? 0;
   return (
-    <p className="text-xs text-muted-foreground">
+    <small>
       {points > 0 ? t.rich('claimRulesNotePoints', { ...link, points }) : t.rich('claimRulesNoteNoPoints', link)}
-    </p>
+    </small>
   );
 }

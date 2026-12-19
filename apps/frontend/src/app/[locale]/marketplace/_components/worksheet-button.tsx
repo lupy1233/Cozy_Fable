@@ -3,9 +3,8 @@
 import type { ClaimSlotStatus } from '@marketplace/shared';
 import { ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Link } from '@/i18n/routing';
 import { useMyClaims } from '@/hooks/use-marketplace';
-import { Button } from '@/components/ui/button';
+import { BtnLink } from '../../admin/_ui';
 
 // Statusurile care ocupa un loc pe cerere — aceleasi din care API-ul calculeaza
 // `alreadyClaimedByMyCompany` (OCCUPYING_CLAIM_STATUSES in backend).
@@ -18,11 +17,11 @@ const OCCUPYING: readonly ClaimSlotStatus[] = ['ACTIVE', 'OFFER_SENT', 'COMPLETE
 // la lista de preluari.
 export function WorksheetButton({
   requestId,
-  variant = 'outline',
+  variant = 'plain',
   className,
 }: {
   requestId: string;
-  variant?: 'outline' | 'default';
+  variant?: 'plain' | 'primary';
   className?: string;
 }) {
   const t = useTranslations('Marketplace');
@@ -33,11 +32,8 @@ export function WorksheetButton({
     mine.find((c) => c.requestId === requestId && OCCUPYING.includes(c.status))?.id ?? null;
 
   return (
-    <Button asChild variant={variant} size="lg" className={className}>
-      <Link href={claimId ? `/marketplace/claims/${claimId}` : '/marketplace/claims'}>
-        {t('openWorksheet')}
-        <ArrowRight aria-hidden />
-      </Link>
-    </Button>
+    <BtnLink variant={variant} className={className} href={claimId ? `/marketplace/claims/${claimId}` : '/marketplace/claims'}>
+      {t('openWorksheet')} <ArrowRight size={16} />
+    </BtnLink>
   );
 }

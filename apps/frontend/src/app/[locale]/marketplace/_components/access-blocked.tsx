@@ -1,11 +1,9 @@
 'use client';
 
-import { AlertTriangle, Lock, RefreshCw } from 'lucide-react';
+import { Lock, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Link } from '@/i18n/routing';
 import { ApiError } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { Btn, BtnLink, Tile } from '../../admin/_ui';
 
 // Ecran de blocaj pentru paginile firmei (marketplace, preluari, mesaje) cand API-ul
 // raspunde 403/404: firma neaprobata / suspendata / fara abonament → mesaj + CTA,
@@ -34,29 +32,25 @@ export function AccessBlocked({ error, onRetry }: { error: unknown; onRetry?: ()
   const isCompany = known === 'COMPANY_NOT_APPROVED' || known === 'COMPANY_SUSPENDED';
 
   const action = isSubscription ? (
-    <Button asChild variant="walnut">
-      <Link href="/marketplace/wallet#subscription">{t('accessBlocked.cta.subscription')}</Link>
-    </Button>
+    <BtnLink variant="primary" href="/marketplace/wallet#subscription">
+      {t('accessBlocked.cta.subscription')}
+    </BtnLink>
   ) : isCompany ? (
-    <Button asChild variant="walnut">
-      <Link href="/company">{t('accessBlocked.cta.company')}</Link>
-    </Button>
+    <BtnLink variant="primary" href="/company">
+      {t('accessBlocked.cta.company')}
+    </BtnLink>
   ) : onRetry ? (
-    <Button variant="outline" onClick={onRetry}>
-      <RefreshCw /> {t('accessBlocked.cta.retry')}
-    </Button>
-  ) : undefined;
+    <Btn onClick={onRetry}>
+      <RefreshCw size={16} /> {t('accessBlocked.cta.retry')}
+    </Btn>
+  ) : null;
 
   return (
-    <EmptyState
-      variant="card"
-      className="mx-auto max-w-lg"
-      tone={known ? 'warning' : 'error'}
-      role="alert"
-      icon={known ? Lock : AlertTriangle}
-      title={known ? t(`accessBlocked.title.${known}`) : t('accessBlocked.title.generic')}
-      hint={known ? t(`apiErrors.${known}`) : t('apiErrors.INTERNAL_ERROR')}
-      action={action}
-    />
+    <div role="alert" className="adm-card adm-empty adm-blocked">
+      <Tile icon={known ? Lock : TriangleAlert} tone={known ? 'orange' : 'red'} />
+      <h2>{known ? t(`accessBlocked.title.${known}`) : t('accessBlocked.title.generic')}</h2>
+      <p>{known ? t(`apiErrors.${known}`) : t('apiErrors.INTERNAL_ERROR')}</p>
+      {action}
+    </div>
   );
 }

@@ -87,6 +87,15 @@ Paginile din `app/[locale]/admin` NU folosesc primitivele de mai sus, ci compone
 4. **Butoane**: unul principal (`primary`) pe zona; ce sterge, respinge sau inchide definitiv e `danger` si trece prin `ConfirmDialog`.
 5. **Tabele**: coloanele au mereu nume text; sub 650 px fiecare rand devine o fisa, iar valoarea isi poarta numele coloanei.
 
+### Zona firmei foloseste acelasi set (2026-12-19, `docs/07` D-E15-7)
+
+Paginile firmei (`dashboard`, `marketplace`, `company`) urmeaza cele cinci reguli de mai sus, cu acelasi `admin/_ui`. In plus:
+
+1. **Cadrul** vine din `_firm/firm-area.tsx` (in `layout.tsx`); cine nu e firma primeste cadrul obisnuit al site-ului.
+2. **Ajutoarele firmei** sunt in `_firm`: `FirmSection` (card cu titlu si ancora), `FirmConfirm` (confirmare), `FirmLoading`, `BackLink`, `Meter`. Stilurile lor sunt in `_firm/firm.css`, tot cu prefixul `adm-`.
+3. **Culoarea starii unei preluari** se ia din `claimTone` (`marketplace/_components/claim-tone.ts`), nu se alege in pagina.
+4. **Componentele comune cu clientul** se pun in `adm-shared` sau `adm-embedded`; nu se rescriu pentru consola. Fara invelis, regulile consolei pentru `p`, `button` si `a` le schimba culoarea si chenarul.
+
 Exit-animatiile Radix sunt omise intentionat: `Presence` asteapta `animationend`, iar in pane-ul de preview
 animatiile ingheata; panourile se inchid instant.
 

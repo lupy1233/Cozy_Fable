@@ -4717,6 +4717,68 @@
       }
     }
   },
+  "Firm": {
+    "console": "Consola firmei",
+    "guide": "Ghidul firmei",
+    "groups": {
+      "work": "Cereri și oferte",
+      "firm": "Firma"
+    },
+    "areas": {
+      "panel": {
+        "hint": "Ce ai de făcut acum, cifrele preluărilor și creditele.",
+        "actions": {
+          "0": "Vezi ce are termen și deschizi direct pagina unde se rezolvă.",
+          "1": "Urmărești câte preluări și oferte are firma și în ce stadiu sunt.",
+          "2": "Vezi creditele disponibile și punctele de penalizare."
+        }
+      },
+      "marketplace": {
+        "hint": "Cererile clienților, cu locul, bugetul și costul în credite.",
+        "actions": {
+          "0": "Filtrezi după bugetul minim, mărime și distanță.",
+          "1": "Deschizi o cerere și vezi camerele, fișierele și costul înainte să o preiei.",
+          "2": "Preiei cererea și alegi cine răspunde de ea."
+        }
+      },
+      "claims": {
+        "hint": "Preluările firmei: cine răspunde, stadiul și termenul ofertei.",
+        "actions": {
+          "0": "Alegi responsabilul fiecărei preluări.",
+          "1": "Deschizi fișa preluării ca să scrii oferta și să vorbești cu clientul.",
+          "2": "Urmărești termenele: cele mai urgente stau sus."
+        }
+      },
+      "quoting": {
+        "hint": "Calculezi prețul unui proiect și pregătești documentele ofertei."
+      },
+      "messages": {
+        "hint": "Conversațiile cu clienții și discuțiile echipei.",
+        "actions": {
+          "0": "Răspunzi clienților pentru fiecare preluare.",
+          "1": "Cauți o conversație după titlul cererii.",
+          "2": "Vorbești cu colegii în „Echipa firmei”, unde clienții nu văd."
+        }
+      },
+      "wallet": {
+        "hint": "Creditele, abonamentul, plățile și penalizările.",
+        "actions": {
+          "0": "Vezi soldul și istoricul creditelor.",
+          "1": "Alegi abonamentul și cumperi credite.",
+          "2": "Continui sau anulezi o plată în așteptare și descarci facturile."
+        }
+      },
+      "company": {
+        "hint": "Datele firmei, locațiile, echipa, portofoliul și permisiunile.",
+        "actions": {
+          "0": "Adaugi locațiile și raza în care lucrezi.",
+          "1": "Adaugi colegi și le alegi rolul.",
+          "2": "Pui lucrări în portofoliu, ca să le vadă clienții.",
+          "3": "Hotărăști cine poate schimba ce într-o ofertă."
+        }
+      }
+    }
+  },
   "Unsubscribe": {
     "title": "Dezabonare de la emailuri",
     "working": "Te dezabonăm…",

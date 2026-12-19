@@ -1,0 +1,740 @@
+/*
+ * Consola firmei — completari la stilurile comune (design Ivoriu, 2026-12-19).
+ * Componentele vin din ../admin/_ui si ../admin/_styles; aici stau doar partile pe care consola de
+ * admin nu le are: creditele din antet, barele, cardurile de cereri, mesajele pe doua coloane,
+ * Ofertarea pe toata inaltimea si componentele comune cu site-ul clientului.
+ */
+
+/* ---- antet ---- */
+.adm-credits {
+  min-height: 38px;
+  font-weight: 640;
+  color: var(--adm-deep);
+}
+.adm-credits > svg {
+  color: hsl(var(--brass-ink));
+}
+.adm-hero > p {
+  font-size: 15px;
+  color: hsl(var(--ink-2));
+}
+
+/* ---- cifre si bare ---- */
+.adm-bignum {
+  font: 560 34px/1.1 var(--adm-serif);
+  letter-spacing: -0.03em;
+  color: var(--adm-ink);
+}
+.adm-pair .adm-bignum {
+  display: block;
+}
+.adm-meter {
+  display: block;
+  height: 8px;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 100px;
+  background: hsl(var(--surface-3));
+}
+.adm-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: hsl(var(--muted-2));
+}
+.adm-meter-action > span {
+  background: var(--adm-action);
+}
+.adm-meter-green > span {
+  background: hsl(var(--sage));
+}
+.adm-meter-blue > span {
+  background: hsl(var(--info));
+}
+.adm-meter-orange > span {
+  background: hsl(var(--amber));
+}
+.adm-meter-red > span {
+  background: hsl(var(--crimson));
+}
+.adm-stages {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  list-style: none;
+}
+.adm-stages > li {
+  display: grid;
+  grid-template-columns: minmax(0, 170px) minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 14px;
+}
+.adm-stages b {
+  text-align: right;
+}
+.adm-stats.adm-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.adm-four > .adm-stat:nth-child(3n) {
+  border-right: 1px solid var(--adm-rule);
+}
+.adm-four > .adm-stat {
+  border-bottom: 0;
+}
+.adm-four > .adm-stat:last-child {
+  border-right: 0;
+}
+.adm-four > .adm-stat b {
+  overflow-wrap: anywhere;
+}
+.adm-rowcta {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ---- ecranul de blocaj ---- */
+.adm-blocked {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+@media (max-width: 1050px) {
+  .adm-stats.adm-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adm-four > .adm-stat:nth-child(2n) {
+    border-right: 0;
+  }
+  .adm-four > .adm-stat:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--adm-rule);
+  }
+}
+@media (max-width: 650px) {
+  .adm-stages > li {
+    grid-template-columns: minmax(0, 118px) minmax(0, 1fr) 24px;
+    gap: 10px;
+  }
+  /* pe telefon ramane doar sageata: numele actiunii nu mai incape langa text */
+  .adm-rowcta {
+    font-size: 0;
+  }
+}
+
+/* ---- rand cu o singura legatura, intinsa peste tot randul ---- */
+.adm-rowlink {
+  flex: none;
+  white-space: nowrap;
+}
+.adm-rowlink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* ---- cereri disponibile: carduri egale, cu pasul urmator la acelasi nivel ---- */
+.adm-requests {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(460px, 100%), 1fr));
+  gap: var(--adm-gap);
+}
+.adm-request {
+  display: flex;
+  flex-direction: column;
+}
+.adm-requestbody {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  flex: 1;
+  padding: var(--adm-in);
+}
+.adm-requestbody > .adm-between {
+  align-items: baseline;
+}
+.adm-requestbody h2 {
+  min-width: 0;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.adm-requestbody h2 a:hover {
+  color: var(--adm-action);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.adm-requestbody small {
+  flex: none;
+}
+.adm-clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.adm-facts {
+  gap: 6px;
+}
+.adm-requestfoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-height: 72px;
+  padding: 14px var(--adm-in);
+  border-top: 1px solid var(--adm-rule);
+}
+/* textul locurilor se rupe pe randuri; pretul si butonul raman pe acelasi rand */
+.adm-requestfoot > :first-child {
+  flex: 1 1 110px;
+}
+.adm-requestfoot .adm-actions {
+  gap: 10px 16px;
+}
+.adm-request-full {
+  background: hsl(var(--surface-2));
+  box-shadow: none;
+}
+.adm-request-full :is(h2, p) {
+  color: var(--adm-sub);
+}
+.adm-slots {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.adm-slots > span {
+  width: 28px;
+  height: 6px;
+  border-radius: 100px;
+  background: hsl(var(--border));
+}
+.adm-slots > .adm-taken {
+  background: var(--adm-action);
+}
+.adm-fourfilters > * {
+  flex: 1 1 180px !important;
+}
+.adm-range {
+  width: 100%;
+  height: 42px;
+  accent-color: var(--adm-action);
+  cursor: pointer;
+}
+.adm-listbar {
+  align-items: flex-end;
+}
+.adm-strong {
+  font-weight: 640;
+}
+.adm-headbone {
+  width: 280px;
+  max-width: 60%;
+}
+.adm-headbone > .adm-bone {
+  display: block;
+  height: 38px;
+}
+
+/* ---- Ofertare: zona de lucru pe toata inaltimea, cu derularile ei proprii ---- */
+.adm-root.adm-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.adm-workspace > .adm-top {
+  flex: none;
+}
+.adm-workspace > .adm-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1720px;
+  min-height: 0;
+  padding: 12px 18px;
+}
+@media (max-width: 650px) {
+  .adm-workspace > .adm-main {
+    padding: 8px 12px;
+  }
+}
+
+/* ---- pagini lungi: navigarea lipita sub antet si sectiunile ei ---- */
+.adm-sectionnav {
+  position: sticky;
+  top: var(--adm-top);
+  z-index: 12;
+  display: flex;
+  gap: 8px;
+  margin: -10px -4px 14px;
+  padding: 10px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: var(--adm-canvas);
+}
+.adm-sectionnav > .adm-tag {
+  flex: none;
+  min-height: 38px;
+}
+.adm-firmsection {
+  scroll-margin-top: calc(var(--adm-top) + 72px);
+}
+.adm-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-rows > .adm-row {
+  min-height: 72px;
+}
+.adm-rows > .adm-row:hover {
+  background: none;
+  color: inherit;
+}
+.adm-rows > .adm-row > .adm-grow {
+  overflow-wrap: anywhere;
+}
+.adm-rowend {
+  flex: none;
+  max-width: 50%;
+  text-align: right;
+}
+.adm-link.adm-inline {
+  min-height: 24px;
+}
+.adm-bignum.adm-huge {
+  font-size: 56px;
+}
+.adm-balance {
+  align-items: center;
+}
+
+/* planurile si pachetele: carduri egale, cu butonul la baza */
+.adm-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 16px;
+}
+.adm-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--adm-line);
+  border-radius: 14px;
+}
+.adm-offer.adm-current {
+  border-color: var(--adm-action);
+  box-shadow: inset 0 0 0 1px var(--adm-action);
+}
+.adm-offer h3 {
+  font: 570 21px/1.25 var(--adm-serif);
+  letter-spacing: -0.02em;
+}
+.adm-offer .adm-bignum {
+  font-size: 30px;
+}
+.adm-offerend {
+  margin-top: auto;
+}
+.adm-checklist > .adm-off svg {
+  color: hsl(var(--muted-2));
+}
+.adm-copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+@media (max-width: 650px) {
+  .adm-wraprow {
+    flex-wrap: wrap;
+  }
+  .adm-wraprow > .adm-grow {
+    flex-basis: 100%;
+  }
+  .adm-wraprow > .adm-actions {
+    justify-content: flex-start;
+  }
+  .adm-bignum.adm-huge {
+    font-size: 44px;
+  }
+}
+
+/* ---- Firma mea ---- */
+.adm-stack.adm-tight {
+  gap: 8px;
+}
+.adm-textlink {
+  font-weight: 640;
+  color: var(--adm-action);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.adm-firmsection > .adm-tablebox {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.adm-firmsection > .adm-foottop > .adm-row:hover {
+  background: none;
+  color: inherit;
+}
+.adm-inlineform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+.adm-inlineform > .adm-formfield {
+  flex: 1 1 240px;
+}
+/* butonul sta la nivelul casutei, sub eticheta ei */
+.adm-inlineform > .adm-btn {
+  margin-top: 29px;
+  min-height: 44px;
+}
+.adm-formrow {
+  padding: var(--adm-in);
+  border-top: 1px solid var(--adm-rule);
+  background: hsl(var(--surface-2));
+}
+.adm-firmsection > .adm-formrow:last-child {
+  border-radius: 0 0 var(--adm-radius) var(--adm-radius);
+}
+.adm-firmsection > .adm-cardnote + .adm-tablebox {
+  margin-top: 14px;
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-embedded select {
+  height: 44px;
+  border-color: var(--adm-line);
+  border-radius: 10px;
+  font-size: 15px;
+}
+.adm-shots.adm-works {
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-addtile {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-height: 220px;
+  padding: 20px;
+  border: 1px dashed hsl(var(--muted-2));
+  border-radius: 12px;
+  background: hsl(var(--surface-2));
+  text-align: center;
+  cursor: pointer;
+}
+.adm-addtile > svg,
+.adm-addtile > b {
+  color: var(--adm-action);
+}
+.adm-addtile:hover {
+  border-color: var(--adm-action);
+}
+.adm-innerbox {
+  padding: 20px;
+  border: 1px solid var(--adm-line);
+  border-radius: 14px;
+}
+.adm-innerbox h3 {
+  font: 570 20px/1.3 var(--adm-serif);
+  letter-spacing: -0.02em;
+}
+.adm-narrowfield {
+  max-width: 460px;
+}
+.adm-narrow {
+  width: 100%;
+  max-width: 680px;
+  margin-inline: auto;
+}
+.adm-breakall {
+  word-break: break-all;
+}
+.adm-thumb {
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  object-fit: cover;
+}
+.adm-preview {
+  width: 100%;
+  max-height: 240px;
+  border-radius: 12px;
+  background: hsl(var(--surface-2));
+  object-fit: contain;
+}
+
+/* ---- Mesaje: lista in stanga, conversatia in dreapta; pe ecrane inguste una dupa alta ---- */
+.adm-tagnote {
+  font-size: 13px;
+  opacity: 0.85;
+}
+.adm-inbox {
+  display: grid;
+  grid-template-columns: minmax(0, 380px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--adm-gap);
+}
+.adm-threads {
+  overflow: hidden;
+}
+.adm-threads > .adm-search {
+  margin: 14px;
+}
+.adm-threads > ul {
+  max-height: 68vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.adm-threads li {
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-threadrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.adm-threadrow:hover {
+  background: hsl(var(--surface-2));
+}
+.adm-threadrow:focus-visible {
+  outline-offset: -3px;
+}
+.adm-threadrow[aria-current] {
+  border-left-color: var(--adm-action);
+  background: hsl(var(--surface-2));
+}
+.adm-threadrow b,
+.adm-threadlast {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-threadrow .adm-between > small,
+.adm-threadrow .adm-badge {
+  flex: none;
+}
+.adm-thread {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.adm-threadhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px var(--adm-in);
+}
+.adm-threadhead h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.adm-backtolist {
+  display: none;
+}
+/* componentele site-ului isi aleg singure culoarea textului (bule, alerte): regula consolei pentru
+   paragrafe se opreste la marginea lor */
+:where(.adm-shared, .adm-embedded, .adm-chat, .adm-workspace > .adm-main) p {
+  color: inherit;
+}
+/* consola sterge chenarul butoanelor; cele ale site-ului il cer prin clase (contur, file subliniate) */
+:where(.adm-shared, .adm-embedded, .adm-chat, .adm-tabs, .adm-workspace > .adm-main) :is(button, a) {
+  border-width: 0;
+  border-style: solid;
+}
+:where(.adm-shared, .adm-embedded, .adm-chat, .adm-tabs, .adm-workspace > .adm-main) button {
+  text-align: center;
+}
+:is(.adm-shared, .adm-embedded, .adm-chat) :is(button, a).rounded-md {
+  border-radius: 10px;
+}
+/* conversatia comuna cu clientul: doar colturile si umbra consolei */
+.adm-chat .rounded-xl {
+  border-color: var(--adm-line);
+  border-radius: var(--adm-radius);
+  box-shadow: none;
+}
+@media (max-width: 1050px) {
+  .adm-inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-inbox.adm-reading > .adm-threads,
+  .adm-inbox:not(.adm-reading) > .adm-thread {
+    display: none;
+  }
+  .adm-backtolist {
+    display: grid;
+  }
+}
+@media (max-width: 650px) {
+  .adm-inlineform > .adm-btn {
+    margin-top: 0;
+    width: 100%;
+  }
+}
+
+/* ---- fisa cererii si fisa de lucru ---- */
+.adm-sectiontitle,
+.adm-cardtitle {
+  font: 570 22px/1.3 var(--adm-serif);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.adm-cardtitle {
+  font-size: 19px;
+}
+.adm-factgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+.adm-factgrid > div {
+  padding: 16px var(--adm-in);
+}
+.adm-factgrid dt {
+  font-size: 13.5px;
+  color: var(--adm-sub);
+}
+.adm-factgrid dd {
+  margin: 3px 0 0;
+  font-weight: 620;
+  color: var(--adm-ink);
+}
+.adm-subline {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 450;
+}
+.adm-subline:not(.adm-warntext) {
+  color: var(--adm-sub);
+}
+.adm-checklist > .adm-caution svg {
+  color: var(--adm-warning);
+}
+.adm-btn.adm-bigbtn {
+  min-height: 50px;
+  font-size: 16px;
+}
+.adm-pair .adm-slots {
+  margin: 0;
+}
+.adm-medium {
+  max-width: 860px;
+}
+.adm-prewrap {
+  white-space: pre-wrap;
+}
+.adm-bullets {
+  margin: 0;
+  padding-left: 20px;
+  list-style: disc;
+}
+.adm-contacts {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.adm-figure {
+  font: 560 23px/1.25 var(--adm-serif);
+  letter-spacing: -0.02em;
+  color: var(--adm-ink);
+}
+.adm-workbar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+}
+.adm-workbar > div {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 18px var(--adm-in);
+}
+.adm-workbar > div + div {
+  border-left: 1px solid var(--adm-rule);
+}
+.adm-tabs {
+  scroll-margin-top: calc(var(--adm-top) + 16px);
+}
+.adm-tabs [role='tab'] {
+  font-size: 15px;
+}
+.adm-tabs [aria-selected='true'] {
+  border-color: var(--adm-action);
+  color: var(--adm-action);
+}
+.adm-worksheet > .adm-shared {
+  min-width: 0;
+}
+.adm-bubble {
+  justify-self: start;
+  max-width: 92%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: hsl(var(--surface-3));
+  overflow-wrap: anywhere;
+}
+.adm-bubble.adm-mine {
+  justify-self: end;
+  background: var(--adm-action);
+  color: white;
+}
+/* componentele comune cu clientul (camere, oferta, acord): doar colturile si umbra consolei */
+.adm-shared .rounded-xl,
+.adm-shared section.rounded-lg {
+  border-radius: var(--adm-radius);
+  box-shadow: none;
+}
+@media (max-width: 850px) {
+  .adm-workbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-workbar > div + div {
+    border-top: 1px solid var(--adm-rule);
+    border-left: 0;
+  }
+}
+/* pe ecranele inguste cererea se citeste intai, panoul de preluare vine dupa ea */
+.adm-requestdetail.adm-withside > .adm-side-panel {
+  order: 0;
+}
+.adm-when {
+  min-width: 104px;
+}
+@media (max-width: 650px) {
+  .adm-firmsection > .adm-tablebox {
+    padding-inline: 14px;
+  }
+  .adm-firmsection > .adm-cardnote + .adm-tablebox {
+    border-top: 0;
+  }
+}

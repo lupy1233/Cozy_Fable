@@ -3,11 +3,10 @@
 import { useTranslations } from 'next-intl';
 import { AvailableWithPlan } from '@/components/billing/available-with-plan';
 import { BrandedFormEditor } from '@/components/branded-form/branded-form-editor';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useEntitlements } from '@/hooks/use-billing';
 import { useCompanyBrandedForm, useUpdateCompanyBrandedForm } from '@/hooks/use-branded-form';
-import { CompanySection } from './company-section';
+import { FirmSection } from '../../_firm/section';
+import { Loading } from '../../admin/_ui';
 
 // PL-3 (D-OR-36): formularul de cerere cu brandul firmei (Platinum). Il porneste adminul la cerere; dupa pornire,
 // proprietarul (dreptul de editare a profilului) isi schimba logo-ul, culoarea si textele.
@@ -18,18 +17,18 @@ export function BrandedFormSection({ canManage }: { canManage: boolean }) {
   const form = useCompanyBrandedForm(hasPlan);
   const save = useUpdateCompanyBrandedForm();
   return (
-    <CompanySection id="branded-form" title={t('title')} description={t('description')}>
-      <Card padding="lg" className="flex flex-col gap-4" data-testid="branded-form-section">
+    <FirmSection id="branded-form" title={t('title')} note={t('description')} padded>
+      <div className="adm-embedded" data-testid="branded-form-section">
         {!hasPlan ? (
-          <p className="text-sm text-muted-foreground">
-            {t('locked')} <AvailableWithPlan feature="BRANDED_REQUEST_FORM" className="text-walnut" />
+          <p>
+            {t('locked')} <AvailableWithPlan feature="BRANDED_REQUEST_FORM" />
           </p>
         ) : form.isPending ? (
-          <Skeleton className="h-32" />
+          <Loading rows={3} className="adm-inner" />
         ) : !form.data || !form.data.enabled ? (
-          <p className="text-sm text-muted-foreground">{t('notEnabled')}</p>
+          <p>{t('notEnabled')}</p>
         ) : !canManage ? (
-          <p className="text-sm text-muted-foreground">{t('readOnly')}</p>
+          <p>{t('readOnly')}</p>
         ) : (
           <BrandedFormEditor
             key={form.data.updatedAt}
@@ -40,7 +39,7 @@ export function BrandedFormSection({ canManage }: { canManage: boolean }) {
             saveError={save.error}
           />
         )}
-      </Card>
-    </CompanySection>
+      </div>
+    </FirmSection>
   );
 }

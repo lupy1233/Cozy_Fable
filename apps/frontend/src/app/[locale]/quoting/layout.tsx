@@ -1,13 +1,22 @@
 import type { ReactNode } from 'react';
 import { AppHeader } from '../_components/app-header';
+import { FirmArea } from '../_firm/firm-area';
 
-// OR-4 — Ofertare: antetul aplicatiei + zona de lucru pe toata inaltimea ferestrei (lista si panoul lateral isi
-// gestioneaza singure derularea), mai lata decat AppShell (max-w-6xl nu incape lista cu panoul la 1366 px).
+// OR-4 — Ofertare: zona de lucru pe toata inaltimea ferestrei (lista si panoul lateral isi gestioneaza
+// singure derularea). Firma o vede in consola ei, cu meniul strans ca sa ramana loc; ceilalti (vizitator,
+// client) primesc antetul obisnuit si ecranul de acces al paginii.
 export default function QuotingLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-dvh flex-col">
-      <AppHeader />
-      <main className="mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col px-3 py-2 sm:px-4">{children}</main>
-    </div>
+    <FirmArea
+      workspace
+      fallback={
+        <div className="flex h-dvh flex-col">
+          <AppHeader />
+          <main className="mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col px-3 py-2 sm:px-4">{children}</main>
+        </div>
+      }
+    >
+      {children}
+    </FirmArea>
   );
 }

@@ -1,10 +1,10 @@
 'use client';
 
 import { MARKETPLACE_CLOSED_REASONS, type RequestNoLongerClaimableDetails } from '@marketplace/shared';
+import { Lock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Link } from '@/i18n/routing';
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
+import { BackLink } from '../../_firm/back-link';
+import { BtnLink, Tile } from '../../admin/_ui';
 
 // details din eroarea REQUEST_NO_LONGER_CLAIMABLE, citite defensiv (motiv necunoscut → CLOSED)
 export function closedDetails(raw: unknown): RequestNoLongerClaimableDetails {
@@ -19,24 +19,16 @@ export function closedDetails(raw: unknown): RequestNoLongerClaimableDetails {
 export function ClosedRequestNotice({ details }: { details: RequestNoLongerClaimableDetails }) {
   const t = useTranslations('Marketplace');
   return (
-    <EmptyState
-      tone="warning"
-      variant="card"
-      role="status"
-      title={t('closedRequest.title')}
-      hint={t(`closedRequest.reason.${details.reason}`)}
-      action={
-        <>
-          {details.myClaimSlotId && (
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/marketplace/claims/${details.myClaimSlotId}`}>{t('closedRequest.openWorksheet')}</Link>
-            </Button>
-          )}
-          <Link href="/marketplace" className="text-sm text-walnut hover:underline">
-            ← {t('back')}
-          </Link>
-        </>
-      }
-    />
+    <div role="status" className="adm-card adm-empty adm-blocked">
+      <Tile icon={Lock} tone="orange" />
+      <h2>{t('closedRequest.title')}</h2>
+      <p>{t(`closedRequest.reason.${details.reason}`)}</p>
+      {details.myClaimSlotId && (
+        <BtnLink variant="primary" href={`/marketplace/claims/${details.myClaimSlotId}`}>
+          {t('closedRequest.openWorksheet')}
+        </BtnLink>
+      )}
+      <BackLink href="/marketplace">{t('back')}</BackLink>
+    </div>
   );
 }

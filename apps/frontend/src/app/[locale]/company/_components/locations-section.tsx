@@ -5,13 +5,10 @@ import {
   type CompanyDto,
   type CompanyLocationDto,
 } from '@marketplace/shared';
-import { AlertTriangle, Pencil, Plus, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useState, type FormEvent } from 'react';
 import { AddressAutocomplete } from '@/components/configurator/address-autocomplete';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -24,8 +21,9 @@ import {
 } from '@/hooks/use-company';
 import { ApiError } from '@/lib/api';
 import { apiErrorKey } from '@/lib/error-messages';
-import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
-import { CompanySection } from './company-section';
+import { FirmConfirm } from '../../_firm/firm-confirm';
+import { FirmSection } from '../../_firm/section';
+import { Btn, Notice } from '../../admin/_ui';
 
 // h1 (etapa 11): razele din selector — de la raza minima (grila de confidentialitate, E-client-9)
 // in sus; serverul accepta orice valoare intre minim si 1000 km, deci o raza salvata care nu e in
@@ -125,7 +123,7 @@ function LocationForm({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
+    <form noValidate onSubmit={submit} className="adm-embedded adm-stack">
       {/* sugestiile Google ca la formularul de cerere; coordonatele le pune serverul din adresa */}
       <AddressAutocomplete
         label={t('locationAddress')}
@@ -143,8 +141,8 @@ function LocationForm({
           )
         }
       />
-      <p className="-mt-2 text-xs text-muted-foreground">{t('locationAddressHint')}</p>
-      <div className="grid gap-3.5 sm:grid-cols-3">
+      <small>{t('locationAddressHint')}</small>
+      <div className="adm-three">
         <Field label={t('county')} error={fieldError('county')}>
           <Input
             className="h-11"
@@ -187,18 +185,15 @@ function LocationForm({
         </Select>
       </Field>
       {!!error && !serverField && (
-        <Alert tone="crimson" icon={<AlertTriangle />} role="alert">
+        <Notice tone="red" role="alert">
           {errorText(error)}
-        </Alert>
+        </Notice>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="outline" className="h-11 border-foreground px-[18px]" disabled={pending}>
+      <div className="adm-actions">
+        <Btn type="submit" variant="primary" disabled={pending}>
           {submitLabel}
-        </Button>
-        <Button type="button" variant="ghost" className="h-11" onClick={onCancel}>
-          <X aria-hidden />
-          {t('cancel')}
-        </Button>
+        </Btn>
+        <Btn onClick={onCancel}>{t('cancel')}</Btn>
       </div>
     </form>
   );
@@ -246,15 +241,26 @@ export function LocationsSection({ company, canManage }: { company: CompanyDto; 
   };
 
   return (
-    <CompanySection id="locations" title={t('locations')} aside={t('locationsHint')}>
-      <Card padding="none" className="overflow-hidden">
+    <FirmSection
+      id="locations"
+      title={t('locations')}
+      note={t('locationsHint')}
+      aside={
+        canManage &&
+        !adding && (
+          <Btn onClick={startAdd}>
+            <Plus size={16} /> {t('addLocation')}
+          </Btn>
+        )
+      }
+    >
         {company.locations.length === 0 ? (
-          <p className="px-4 py-4 text-sm text-muted-foreground sm:px-6">{t('noLocations')}</p>
+          !adding && <p className="adm-empty">{t('noLocations')}</p>
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className="adm-rows">
             {company.locations.map((l) =>
               editingId === l.id ? (
-                <li key={l.id} className="bg-surface-2 px-4 py-5 sm:px-6">
+                <li key={l.id} className="adm-formrow">
                   <LocationForm
                     initial={{
                       addressText: l.addressText,
@@ -283,42 +289,24 @@ export function LocationsSection({ company, canManage }: { company: CompanyDto; 
                   />
                 </li>
               ) : (
-                <li
-                  key={l.id}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">{fullAddress(l)}</div>
-                    <div className="data-mono text-muted-foreground">
-                      {t('coverageRadiusLabel', { km: l.coverageRadiusKm })}
-                    </div>
+                <li key={l.id} className="adm-row adm-wraprow">
+                  <div className="adm-grow">
+                    <b>{fullAddress(l)}</b>
+                    <small>{t('coverageRadiusLabel', { km: l.coverageRadiusKm })}</small>
                     {cityOnlyId === l.id && (
-                      <p role="status" className="mt-1 text-xs text-amber">
+                      <small role="status" className="adm-warntext">
                         {t('locationCityOnlyNote')}
-                      </p>
+                      </small>
                     )}
                   </div>
                   {canManage && (
-                    <div className="flex shrink-0 gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="h-10 px-2.5"
-                        aria-label={t('editLocationAria', { address: fullAddress(l) })}
-                        onClick={() => startEdit(l)}
-                      >
-                        <Pencil aria-hidden />
+                    <div className="adm-actions adm-end">
+                      <Btn aria-label={t('editLocationAria', { address: fullAddress(l) })} onClick={() => startEdit(l)}>
                         {t('editLocationAction')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="h-10 px-2.5 text-crimson hover:bg-crimson-soft hover:text-crimson"
-                        aria-label={t('deleteLocationAria', { address: fullAddress(l) })}
-                        onClick={() => askDelete(l)}
-                      >
+                      </Btn>
+                      <Btn variant="dangerLink" aria-label={t('deleteLocationAria', { address: fullAddress(l) })} onClick={() => askDelete(l)}>
                         {t('deleteLocationAction')}
-                      </Button>
+                      </Btn>
                     </div>
                   )}
                 </li>
@@ -327,22 +315,8 @@ export function LocationsSection({ company, canManage }: { company: CompanyDto; 
           </ul>
         )}
 
-        {canManage && !adding && (
-          <div className="border-t border-border bg-surface-2 px-4 py-4 sm:px-6">
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 border-foreground px-[18px]"
-              onClick={startAdd}
-            >
-              <Plus aria-hidden />
-              {t('addLocation')}
-            </Button>
-          </div>
-        )}
-
         {canManage && adding && (
-          <div className="border-t border-border bg-surface-2 px-4 py-5 sm:px-6">
+          <div className="adm-formrow">
             <LocationForm
               initial={EMPTY_LOCATION}
               submitLabel={t('addLocation')}
@@ -365,9 +339,8 @@ export function LocationsSection({ company, canManage }: { company: CompanyDto; 
             />
           </div>
         )}
-      </Card>
 
-      <ActionConfirmDialog
+      <FirmConfirm
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t('deleteLocationConfirm.title')}
@@ -382,7 +355,7 @@ export function LocationsSection({ company, canManage }: { company: CompanyDto; 
         }}
       >
         {target && <p>{t('deleteLocationConfirm.body', { address: fullAddress(target) })}</p>}
-      </ActionConfirmDialog>
-    </CompanySection>
+      </FirmConfirm>
+    </FirmSection>
   );
 }

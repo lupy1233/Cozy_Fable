@@ -23,12 +23,12 @@ export function FirmBudgetValue({ budget, estimateMinRon }: { budget: BudgetSour
   const below = isBudgetBelowEstimate(v.amountRon, estimate);
   return (
     <>
-      <span className="tabular-nums">{firmAmount(budget)}</span>
+      {firmAmount(budget)}
       {below && (
-        <span className="mt-0.5 block text-xs font-medium text-amber">{t('budgetView.belowEstimate')}</span>
+        <span className="adm-subline adm-warntext">{t('budgetView.belowEstimate')}</span>
       )}
       {estimate !== null && (
-        <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+        <span className="adm-subline">
           {t('budgetView.estimateLabel')}: {lei(estimate)}
         </span>
       )}

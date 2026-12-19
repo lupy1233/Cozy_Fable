@@ -7,23 +7,9 @@ import {
   type CompanyDto,
   type PortfolioItemDto,
 } from '@marketplace/shared';
-import { AlertTriangle, ImagePlus, Loader2, Plus, RefreshCw, X } from 'lucide-react';
+import { ImagePlus, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import {
   useAddPortfolioItem,
   useDeletePortfolioItem,
@@ -34,8 +20,9 @@ import { ApiError } from '@/lib/api';
 import { rejectReasonFromError, type UploadRejectReason } from '@/lib/attachment-upload';
 import { apiErrorKey } from '@/lib/error-messages';
 import { UploadStillPendingError } from '@/lib/upload-scan';
-import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
-import { CompanySection } from './company-section';
+import { FirmConfirm } from '../../_firm/firm-confirm';
+import { FirmSection } from '../../_firm/section';
+import { AdminDialog, Btn, DialogActions, FormField, Notice, TextArea, TextInput } from '../../admin/_ui';
 import { PortfolioImage } from './portfolio-image';
 import {
   PortfolioInspirationIntro,
@@ -190,74 +177,53 @@ function PortfolioCard({
   };
 
   return (
-    <Card asChild padding="none" className="overflow-hidden">
-      <figure>
-        <PortfolioImage src={item.imageUrl} alt={item.title} className="aspect-[4/3] w-full object-cover" />
-        <figcaption className="flex flex-col gap-2 px-3.5 py-2.5">
-          <span className="flex items-start justify-between gap-2">
-            <span className="min-w-0">
-              <span className="block text-sm font-medium">{item.title}</span>
-              {item.description && (
-                <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{item.description}</span>
-              )}
-            </span>
-            {canManage && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="shrink-0 text-crimson hover:bg-crimson-soft hover:text-crimson"
-                aria-label={t('deletePortfolioAria', { title: item.title })}
-                onClick={() => onDelete(item)}
-              >
-                <X aria-hidden />
-              </Button>
+    <figure className="adm-shot">
+      <PortfolioImage src={item.imageUrl} alt={item.title} fallbackClassName="adm-noimage" />
+      <figcaption className="adm-shotbody">
+        <div>
+          <b>{item.title}</b>
+          {item.description && <small className="adm-clamp">{item.description}</small>}
+        </div>
+        {inspiration && <PortfolioInspirationRow item={item} state={inspiration} canManage={canManage} />}
+        {canManage && (
+          <div className="adm-shotend">
+            <input
+              ref={inputRef}
+              type="file"
+              accept={ACCEPT}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
+              data-testid={`portfolio-replace-${item.id}`}
+              onChange={replace}
+            />
+            {error && (
+              <small role="alert" className="adm-error">
+                {error}
+              </small>
             )}
-          </span>
-          {canManage && (
-            <>
-              <input
-                ref={inputRef}
-                type="file"
-                accept={ACCEPT}
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden
-                data-testid={`portfolio-replace-${item.id}`}
-                onChange={replace}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-10 justify-start self-start px-2"
+            {error && retry && !pending && (
+              <Btn variant="link" onClick={() => void run(retry.file, retry.attachmentId)}>
+                {t('portfolioImageRetry')}
+              </Btn>
+            )}
+            <div className="adm-between">
+              <Btn
                 disabled={pending}
+                aria-busy={pending}
                 aria-label={t('replacePortfolioImageAria', { title: item.title })}
                 onClick={() => inputRef.current?.click()}
               >
-                {pending ? <Loader2 aria-hidden className="animate-spin" /> : <RefreshCw aria-hidden />}
                 {pending ? t('portfolioImageUploading') : item.imageUrl ? t('replacePortfolioImage') : t('addPortfolioImage')}
-              </Button>
-              {error && (
-                <p role="alert" className="text-xs text-crimson">
-                  {error}
-                </p>
-              )}
-              {error && retry && !pending && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-10 justify-start self-start px-2 text-walnut"
-                  onClick={() => void run(retry.file, retry.attachmentId)}
-                >
-                  {t('portfolioImageRetry')}
-                </Button>
-              )}
-            </>
-          )}
-          {inspiration && <PortfolioInspirationRow item={item} state={inspiration} canManage={canManage} />}
-        </figcaption>
-      </figure>
-    </Card>
+              </Btn>
+              <Btn variant="dangerLink" aria-label={t('deletePortfolioAria', { title: item.title })} onClick={() => onDelete(item)}>
+                {t('deletePortfolioConfirm.confirm')}
+              </Btn>
+            </div>
+          </div>
+        )}
+      </figcaption>
+    </figure>
   );
 }
 
@@ -366,25 +332,30 @@ export function PortfolioSection({ company, canManage }: { company: CompanyDto; 
   };
 
   return (
-    <CompanySection id="portfolio" title={t('portfolio')} aside={t('portfolioHint')}>
-      <PortfolioInspirationIntro enabled={inspiration.enabled} />
-      {company.portfolio.length === 0 && <p className="text-sm text-muted-foreground">{t('noPortfolio')}</p>}
+    <FirmSection
+      id="portfolio"
+      title={t('portfolio')}
+      note={
+        <>
+          <p>{t('portfolioHint')}</p>
+          <PortfolioInspirationIntro enabled={inspiration.enabled} />
+        </>
+      }
+      padded
+    >
+      {company.portfolio.length === 0 && <p>{t('noPortfolio')}</p>}
 
       {(company.portfolio.length > 0 || canManage) && (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(190px,100%),1fr))] gap-4">
+        <div className="adm-shots adm-photos adm-works">
           {company.portfolio.map((p) => (
             <PortfolioCard key={p.id} item={p} canManage={canManage} onDelete={askDelete} inspiration={inspiration} />
           ))}
 
           {canManage && (
-            <button
-              type="button"
-              onClick={openAdd}
-              className="flex min-h-[190px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-muted-2 bg-surface-2 p-4 text-center transition-colors hover:border-walnut hover:bg-walnut-soft/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-2"
-            >
-              <Plus aria-hidden className="size-6 text-walnut" />
-              <span className="text-sm font-semibold">{t('addPortfolioItem')}</span>
-              <span className="text-xs text-muted-foreground">{t('addPortfolioHint')}</span>
+            <button type="button" onClick={openAdd} className="adm-addtile">
+              <Plus size={24} />
+              <b>{t('addPortfolioItem')}</b>
+              <small>{t('addPortfolioHint')}</small>
             </button>
           )}
         </div>
@@ -394,77 +365,62 @@ export function PortfolioSection({ company, canManage }: { company: CompanyDto; 
       <SitePhotos canManage={canManage} />
 
       {canManage && (
-        <Dialog open={addOpen} onOpenChange={(open) => !busy && setAddOpen(open)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t('addPortfolioTitle')}</DialogTitle>
-              <DialogDescription>{t('portfolioHint')}</DialogDescription>
-            </DialogHeader>
-            <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
-              <Field label={t('portfolioTitle')} error={errors.title}>
-                <Input
-                  className="h-11"
-                  maxLength={150}
-                  value={form.title}
-                  aria-invalid={errors.title ? true : undefined}
-                  onChange={(e) => {
-                    setForm({ ...form, title: e.target.value });
-                    clearError('title');
-                  }}
-                />
-              </Field>
-              <Field label={t('portfolioDescription')}>
-                <Textarea
-                  rows={3}
-                  maxLength={2000}
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                />
-              </Field>
-              <Field label={t('portfolioImage')} htmlFor={fileId} hint={t('portfolioImageHint')} error={errors.image}>
-                <div className="flex flex-wrap items-center gap-3">
-                  {preview && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={preview} alt="" className="size-16 rounded-md border border-border object-cover" />
-                  )}
-                  <label
-                    htmlFor={fileId}
-                    className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-md border border-border-2 bg-surface px-3.5 text-sm font-medium transition-colors hover:border-foreground focus-within:ring-2 focus-within:ring-walnut"
-                  >
-                    <ImagePlus aria-hidden className="size-4" />
-                    {file ? t('portfolioImageChange') : t('portfolioImagePick')}
-                    <input
-                      id={fileId}
-                      type="file"
-                      accept={ACCEPT}
-                      className="sr-only"
-                      aria-invalid={errors.image ? true : undefined}
-                      onChange={pickFile}
-                    />
-                  </label>
-                  {file && <span className="min-w-0 truncate text-xs text-muted-foreground">{file.name}</span>}
-                </div>
-              </Field>
-              {add.error && (
-                <Alert tone="crimson" icon={<AlertTriangle />} role="alert">
-                  {errorText(add.error)}
-                </Alert>
-              )}
-              <DialogFooter className="mt-2">
-                <Button type="button" variant="outline" size="lg" disabled={busy} onClick={() => setAddOpen(false)}>
-                  {t('cancel')}
-                </Button>
-                <Button type="submit" size="lg" disabled={busy}>
-                  {upload.isPending && <Loader2 aria-hidden className="animate-spin" />}
-                  {upload.isPending ? t('portfolioImageUploading') : t('addPortfolioItem')}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <AdminDialog open={addOpen} onClose={() => setAddOpen(false)} busy={busy} title={t('addPortfolioTitle')} description={t('portfolioHint')}>
+          <form noValidate onSubmit={submit} className="adm-stack">
+            <FormField label={t('portfolioTitle')} error={errors.title}>
+              <TextInput
+                maxLength={150}
+                value={form.title}
+                onChange={(e) => {
+                  setForm({ ...form, title: e.target.value });
+                  clearError('title');
+                }}
+              />
+            </FormField>
+            <FormField label={t('portfolioDescription')}>
+              <TextArea rows={3} maxLength={2000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </FormField>
+            <div className="adm-formfield">
+              <label htmlFor={fileId}>{t('portfolioImage')}</label>
+              <div className="adm-flex adm-wrap">
+                {preview && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={preview} alt="" className="adm-thumb" />
+                )}
+                <label htmlFor={fileId} className="adm-btn adm-upload">
+                  <ImagePlus size={16} />
+                  {file ? t('portfolioImageChange') : t('portfolioImagePick')}
+                  <input
+                    id={fileId}
+                    type="file"
+                    accept={ACCEPT}
+                    className="sr-only"
+                    aria-invalid={errors.image ? true : undefined}
+                    aria-describedby={`${fileId}-note`}
+                    onChange={pickFile}
+                  />
+                </label>
+                {file && <small>{file.name}</small>}
+              </div>
+              <small id={`${fileId}-note`} role={errors.image ? 'alert' : undefined} className={errors.image ? 'adm-error' : undefined}>
+                {errors.image ?? t('portfolioImageHint')}
+              </small>
+            </div>
+            {add.error && (
+              <Notice tone="red" role="alert">
+                {errorText(add.error)}
+              </Notice>
+            )}
+            <DialogActions onCancel={() => setAddOpen(false)} cancelLabel={t('cancel')} busy={busy}>
+              <Btn type="submit" variant="primary" disabled={busy} aria-busy={busy}>
+                {upload.isPending ? t('portfolioImageUploading') : t('addPortfolioItem')}
+              </Btn>
+            </DialogActions>
+          </form>
+        </AdminDialog>
       )}
 
-      <ActionConfirmDialog
+      <FirmConfirm
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t('deletePortfolioConfirm.title')}
@@ -479,7 +435,7 @@ export function PortfolioSection({ company, canManage }: { company: CompanyDto; 
         }}
       >
         {target && <p>{t('deletePortfolioConfirm.body', { title: target.title })}</p>}
-      </ActionConfirmDialog>
-    </CompanySection>
+      </FirmConfirm>
+    </FirmSection>
   );
 }
