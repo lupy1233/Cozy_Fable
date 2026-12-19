@@ -186,6 +186,10 @@
   padding: 14px var(--adm-in);
   border-top: 1px solid var(--adm-rule);
 }
+/* textul locurilor se rupe pe randuri; pretul si butonul raman pe acelasi rand */
+.adm-requestfoot > :first-child {
+  flex: 1 1 110px;
+}
 .adm-requestfoot .adm-actions {
   gap: 10px 16px;
 }
@@ -400,6 +404,13 @@
   border-top: 1px solid var(--adm-rule);
   background: hsl(var(--surface-2));
 }
+.adm-firmsection > .adm-formrow:last-child {
+  border-radius: 0 0 var(--adm-radius) var(--adm-radius);
+}
+.adm-firmsection > .adm-cardnote + .adm-tablebox {
+  margin-top: 14px;
+  border-top: 1px solid var(--adm-rule);
+}
 .adm-embedded select {
   height: 44px;
   border-color: var(--adm-line);
@@ -496,6 +507,7 @@
 }
 .adm-threadrow {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   width: 100%;
   padding: 14px 18px;
@@ -545,6 +557,22 @@
 .adm-backtolist {
   display: none;
 }
+/* componentele site-ului isi aleg singure culoarea textului (bule, alerte): regula consolei pentru
+   paragrafe se opreste la marginea lor */
+:where(.adm-shared, .adm-embedded, .adm-chat, .adm-workspace > .adm-main) p {
+  color: inherit;
+}
+/* consola sterge chenarul butoanelor; cele ale site-ului il cer prin clase (contur, file subliniate) */
+:where(.adm-shared, .adm-embedded, .adm-chat, .adm-tabs, .adm-workspace > .adm-main) :is(button, a) {
+  border-width: 0;
+  border-style: solid;
+}
+:where(.adm-shared, .adm-embedded, .adm-chat, .adm-tabs, .adm-workspace > .adm-main) button {
+  text-align: center;
+}
+:is(.adm-shared, .adm-embedded, .adm-chat) :is(button, a).rounded-md {
+  border-radius: 10px;
+}
 /* conversatia comuna cu clientul: doar colturile si umbra consolei */
 .adm-chat .rounded-xl {
   border-color: var(--adm-line);
@@ -582,7 +610,7 @@
 }
 .adm-factgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
 }
 .adm-factgrid > div {
@@ -681,7 +709,8 @@
   color: white;
 }
 /* componentele comune cu clientul (camere, oferta, acord): doar colturile si umbra consolei */
-.adm-shared .rounded-xl {
+.adm-shared .rounded-xl,
+.adm-shared section.rounded-lg {
   border-radius: var(--adm-radius);
   box-shadow: none;
 }
@@ -692,5 +721,20 @@
   .adm-workbar > div + div {
     border-top: 1px solid var(--adm-rule);
     border-left: 0;
+  }
+}
+/* pe ecranele inguste cererea se citeste intai, panoul de preluare vine dupa ea */
+.adm-requestdetail.adm-withside > .adm-side-panel {
+  order: 0;
+}
+.adm-when {
+  min-width: 104px;
+}
+@media (max-width: 650px) {
+  .adm-firmsection > .adm-tablebox {
+    padding-inline: 14px;
+  }
+  .adm-firmsection > .adm-cardnote + .adm-tablebox {
+    border-top: 0;
   }
 }

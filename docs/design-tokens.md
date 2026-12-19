@@ -94,7 +94,7 @@ Paginile firmei (`dashboard`, `marketplace`, `company`) urmeaza cele cinci regul
 1. **Cadrul** vine din `_firm/firm-area.tsx` (in `layout.tsx`); cine nu e firma primeste cadrul obisnuit al site-ului.
 2. **Ajutoarele firmei** sunt in `_firm`: `FirmSection` (card cu titlu si ancora), `FirmConfirm` (confirmare), `FirmLoading`, `BackLink`, `Meter`. Stilurile lor sunt in `_firm/firm.css`, tot cu prefixul `adm-`.
 3. **Culoarea starii unei preluari** se ia din `claimTone` (`marketplace/_components/claim-tone.ts`), nu se alege in pagina.
-4. **Componentele comune cu clientul** se pun in `adm-shared` sau `adm-embedded`; nu se rescriu pentru consola.
+4. **Componentele comune cu clientul** se pun in `adm-shared` sau `adm-embedded`; nu se rescriu pentru consola. Fara invelis, regulile consolei pentru `p`, `button` si `a` le schimba culoarea si chenarul.
 
 Exit-animatiile Radix sunt omise intentionat: `Presence` asteapta `animationend`, iar in pane-ul de preview
 animatiile ingheata; panourile se inchid instant.

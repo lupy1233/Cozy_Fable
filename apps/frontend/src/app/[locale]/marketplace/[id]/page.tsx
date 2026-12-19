@@ -119,7 +119,7 @@ export default function MarketplaceDetailPage() {
         note={t(r.alreadyClaimedByMyCompany ? 'detailMetaClaimed' : 'detailMeta', { when: relTime(r.publishedAt) })}
       />
 
-      <div className="adm-withside">
+      <div className="adm-withside adm-requestdetail">
         <div className="adm-col">
           {/* rezumat: mesajul clientului + cele patru repere ale cererii */}
           <Card aria-label={t('summaryLabel')}>

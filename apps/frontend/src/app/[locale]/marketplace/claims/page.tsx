@@ -199,7 +199,7 @@ export default function CompanyClaimsPage() {
                         {t(`claimStatus.${c.status}`)}
                       </Badge>,
                       <SlaCell key="sla" claim={c} now={now} assignMinutes={rules?.claims.assignDeadlineMinutes ?? null} />,
-                      <div key="claimed">
+                      <div key="claimed" className="adm-when">
                         {c.claimedByName ?? '—'}
                         <small>{relTime(c.createdAt)}</small>
                       </div>,
