@@ -117,7 +117,8 @@ describe('InspirationPicker — whole collection', () => {
   it('picking a gallery photo shows its card; typing saves the note and clearing drops it', async () => {
     renderPicker();
     await userEvent.click(screen.getByRole('button', { name: en.Configurator.inspirationPicker.browse }));
-    await userEvent.click(screen.getByRole('button', { name: /^Photo 1 Photo 1 / }));
+    // jsdom nu incarca Tailwind: randurile butonului sunt inline, deci numele poate veni fara spatii
+    await userEvent.click(screen.getByRole('button', { name: /^Photo 1\s*Photo 1\s*Firma Test$/ }));
     const id = all[0].id;
     expect(useConfiguratorStore.getState().inspirationPhotoIds).toEqual([id]);
     // camera sugerata din tipul pozei (o singura bucatarie in cerere)

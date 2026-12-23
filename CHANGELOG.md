@@ -6,6 +6,7 @@
 - **Server**: `GET /admin/supplier-catalog/roles` intoarce si `activeItems` (articole active cu pret pe rol). Restul rutelor existau din OR-3. Fara migrare.
 - **Modele AI**: `claude-opus-5-6` si `claude-sonnet-5-6` in lista din Admin; modelul implicit ramane `claude-opus-5-5`. Un raspuns oprit cu `schema_enforcement_failed` se arunca, iar citirea se restituie.
 - **Jurnalul de audit**: nume pentru actiunile catalogului comun.
+- **Dependinte**: `jsdom` 26 → 27.4 (doar la teste), ca sa intre `parse5` 8.1.1: alerta noua GHSA-wp8c-jm64-5g84 oprea auditul din CI.
 - **Limite**: preturile pe lungimi (variantele) se pastreaza, dar nu se modifica din pagina; fisierul nu contine dimensiunile placilor; rolurile si retetele nu se modifica din pagina.
 - **Checklist de acceptare**:
   - [x] Adaugare, cod dublu, pret ambiguu („1.234”), confirmare, import cu randuri gresite: verificate in browser pe o baza locala, calculator si telefon
