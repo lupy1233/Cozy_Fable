@@ -316,9 +316,11 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
       expect([bad.status, code(bad)]).toEqual([503, 'AI_PROVIDER_UNAVAILABLE']);
       claude.next.push(() => Promise.resolve({ json: '', stopReason: 'refusal', model: 'claude-opus-5-5', inputTokens: 1, outputTokens: 0 }));
       expect((await send(p.id, f.users.OWNER, p.draft)).status).toBe(503);
+      claude.next.push(() => Promise.resolve({ json: '{"raspuns":"x","operatii":[]}', stopReason: 'schema_enforcement_failed', model: 'claude-opus-5-6', inputTokens: 1, outputTokens: 1 }));
+      expect((await send(p.id, f.users.OWNER, p.draft)).status).toBe(503);
       expect((await usage(f.users.OWNER)).used).toBe(before);
       const failed = (await events(f.companyId)).filter((e) => e.status === 'FAILED');
-      expect(failed.length).toBe(3);
+      expect(failed.length).toBe(4);
     });
 
     it('fara cheie: 503 fara consum si fara apel', async () => {

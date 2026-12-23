@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## Catalogul comun in Admin + modelele Claude 5.6 — 2026-12-23
+- **Obiectiv**: cererea PO: „as dori sa adaugam opus 5.6 si sonnet 5.6 in lista si vreau sa imi adaugi in pagina de admin sa fac catalogul comun”.
+- **Pagina `/admin/supplier-catalog`** („Catalog comun”, in meniul de configurare): lista cu cautare, grupa si starea pretului; adaugare si modificare (rolul hotaraste grupa, unitatea si dimensiunile cerute); „Confirma pretul”; rolurile fara niciun articol, cu cele de baza primele; import si export Excel / CSV cu previzualizare (D-OR-10). Un articol nu se sterge, se opreste.
+- **Server**: `GET /admin/supplier-catalog/roles` intoarce si `activeItems` (articole active cu pret pe rol). Restul rutelor existau din OR-3. Fara migrare.
+- **Modele AI**: `claude-opus-5-6` si `claude-sonnet-5-6` in lista din Admin; modelul implicit ramane `claude-opus-5-5`. Un raspuns oprit cu `schema_enforcement_failed` se arunca, iar citirea se restituie.
+- **Jurnalul de audit**: nume pentru actiunile catalogului comun.
+- **Limite**: preturile pe lungimi (variantele) se pastreaza, dar nu se modifica din pagina; fisierul nu contine dimensiunile placilor; rolurile si retetele nu se modifica din pagina.
+- **Checklist de acceptare**:
+  - [x] Adaugare, cod dublu, pret ambiguu („1.234”), confirmare, import cu randuri gresite: verificate in browser pe o baza locala, calculator si telefon
+  - [x] RO si EN
+  - [ ] Catalogul completat de PO si un proiect calculat cu o firma Gold+
+
 ## Zona firmei in consola „Ivoriu” — 2026-12-19
 - **Obiectiv**: cererea PO: „vreau ca pagina de firma sa fie si ea upgradata cum am facut pentru pagina de admin, folosind aceleasi reguli”. Hotararea: `docs/07` D-E15-7; regulile: `docs/design-tokens.md`, sectiunea 4.
 - **Cadrul** (`_console`, mutat din `admin/_shell`): acelasi meniu, antet, cont si notificari pentru admin si firma; fiecare cu paginile lui.

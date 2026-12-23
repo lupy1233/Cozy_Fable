@@ -65,6 +65,16 @@ const url = testDatabaseUrl();
     expect(a2.lastImportBatchId).not.toBe(a.lastImportBatchId);
   });
 
+  it('rolurile spun cate articole active cu pret au (pagina Admin arata ce lipseste)', async () => {
+    const count = async () => (await admin.roles()).find((r) => r.code === 'HINGE')!.activeItems;
+    const before = await count();
+    const x = await admin.create(adminId, { roleCode: 'HINGE', group: 'HARDWARE', supplierName: S, supplierCode: 'CNT-1', nameRo: 'Numarat', unit: 'PIECE', listPrice: 1, currency: 'RON' });
+    expect(await count()).toBe(before + 1);
+    await admin.update(adminId, x.id, { isActive: false });
+    expect(await count()).toBe(before);
+    await prisma.supplierCatalogItem.delete({ where: { id: x.id } });
+  });
+
   it('previzualizarea arata CREATE / UPDATE / UNCHANGED / ERROR; aplicarea scrie pretul, starea si lotul', async () => {
     const csv = [
       H,

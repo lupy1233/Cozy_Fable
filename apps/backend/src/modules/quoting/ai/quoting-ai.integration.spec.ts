@@ -414,6 +414,8 @@ const ok = (resp: unknown): Promise<QuotingAiResult> => Promise.resolve({ json: 
       ['furnizorul cade', () => Promise.reject(new QuotingAiProviderError('UNAVAILABLE', 529)), 'UNAVAILABLE'],
       ['refuzul modelului', () => Promise.resolve({ json: null, stopReason: 'refusal', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 0 }), 'REFUSED'],
       ['raspuns taiat', () => Promise.resolve({ json: '{"descriere', stopReason: 'max_tokens', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 64000 }), 'TRUNCATED'],
+      // modelele 5.6: HTTP 200, dar raspunsul nu respecta schema si se arunca
+      ['schema nerespectata (5.6)', () => Promise.resolve({ json: '{"camere":[]}', stopReason: 'schema_enforcement_failed', model: 'claude-opus-5-6', inputTokens: 10, outputTokens: 5 }), 'INVALID_RESPONSE'],
       ['raspuns in afara schemei', () => ok({ camere: 'nu' }), 'INVALID_RESPONSE'],
     ] as const)('%s: 503 AI_PROVIDER_UNAVAILABLE, citirea se restituie, eveniment FAILED', async (_n, step, reason) => {
       const f = await firm(2);

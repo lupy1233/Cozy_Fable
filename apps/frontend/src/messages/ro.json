@@ -3289,6 +3289,7 @@
       "audit": "Audit",
       "contactDetections": "Contacte detectate",
       "settings": "Setări",
+      "supplierCatalog": "Catalog comun",
       "jobs": "Joburi",
       "requests": "Cereri",
       "calendar": "Calendar de lucru",
@@ -3385,6 +3386,11 @@
         "CALENDAR_HOLIDAY_UPDATED": "A modificat o zi din calendar",
         "CALENDAR_HOLIDAY_DELETED": "A șters o zi din calendar",
         "MAIL_TEST_SENT": "A trimis un email de test",
+        "SUPPLIER_CATALOG_ITEM_CREATED": "A adăugat un articol în catalogul comun",
+        "SUPPLIER_CATALOG_ITEM_UPDATED": "A modificat un articol din catalogul comun",
+        "SUPPLIER_CATALOG_PRICE_CHECKED": "A confirmat prețul unui articol din catalogul comun",
+        "SUPPLIER_CATALOG_IMPORT_APPLIED": "A aplicat un import în catalogul comun",
+        "SUPPLIER_CATALOG_RECIPE_UPDATED": "A modificat o rețetă de materiale",
         "JOB_RETRIED": "A reîncercat un job",
         "INSPIRATION_PHOTO_CREATED": "A adăugat o fotografie în Caietul de idei",
         "INSPIRATION_PHOTO_UPDATED": "A modificat o fotografie din Caietul de idei",
@@ -3419,6 +3425,9 @@
         "subscription_plan": "Plan de abonament",
         "credit_package": "Pachet de credite",
         "project_size_threshold": "Prag de mărime",
+        "supplier_catalog_item": "Articol din catalogul comun",
+        "catalog_import_batch": "Import de prețuri",
+        "quantity_recipe": "Rețetă de materiale",
         "project_sizing_config": "Puncte de mărime",
         "business_calendar_holiday": "Zi din calendar",
         "mail": "Email",
@@ -3851,6 +3860,8 @@
           "label": "Modelul AI pentru citirea schițelor",
           "help": "Modelul Claude folosit când o firmă citește o schiță sau cere o propunere de corpuri din cerere. Se aplică la următoarea citire.",
           "options": {
+            "claude-opus-5-6": "Claude Opus 5.6 (cel mai nou Opus)",
+            "claude-sonnet-5-6": "Claude Sonnet 5.6 (cel mai nou Sonnet, mai ieftin)",
             "claude-opus-5-5": "Claude Opus 5.5 (implicit)",
             "claude-sonnet-5-5": "Claude Sonnet 5.5 (mai ieftin)",
             "claude-fable-5-2": "Claude Fable 5.2 (cel mai capabil, cel mai scump)"
@@ -4689,6 +4700,16 @@
           },
           "note": "Modificările se adună în bara de jos și se salvează împreună, după o confirmare."
         },
+        "supplierCatalog": {
+          "hint": "Materialele, feroneria și prețurile de listă din care firmele își aleg catalogul pentru Ofertare.",
+          "actions": {
+            "0": "Adaugi și modifici articole: rol, furnizor, preț, dimensiuni.",
+            "1": "Vezi ce roluri nu au încă niciun articol.",
+            "2": "Încarci prețuri din Excel sau CSV și vezi diferențele înainte să le aplici.",
+            "3": "Confirmi că un preț e verificat."
+          },
+          "note": "Un articol nu se șterge, se oprește. Prețurile puse de firme peste cele de aici rămân ale lor."
+        },
         "sizing": {
           "hint": "Punctele fiecărui răspuns din chestionar, din care iese mărimea proiectului.",
           "actions": {
@@ -4715,6 +4736,132 @@
           "note": "O listă goală înseamnă că totul merge."
         }
       }
+    }
+  },
+  "AdminSupplierCatalog": {
+    "title": "Catalog comun",
+    "subtitle": "Materialele și prețurile de listă din care firmele își aleg articolele pentru Ofertare.",
+    "add": "Adaugă articol",
+    "importExport": "Import și export",
+    "addRole": "+ {role}",
+    "starters": {
+      "title": "Începe cu acestea",
+      "text": "Sunt articolele de bază pentru un corp cu uși și sertare. Apasă pe unul ca să îl adaugi."
+    },
+    "missing": "{count, plural, one {Încă # rol fără articol} few {Încă # roluri fără articol} other {Încă # de roluri fără articol}}",
+    "search": "Caută după nume, furnizor sau cod",
+    "group": "Grupa",
+    "allGroups": "Toate grupele",
+    "statusLabel": "Starea prețului",
+    "allStatuses": "Toate",
+    "status": {
+      "ESTIMATED": "De verificat",
+      "LIST": "Din import",
+      "CONFIRMED": "Confirmat"
+    },
+    "inactive": "Oprit",
+    "units": {
+      "SHEET": "placă",
+      "M2": "m²",
+      "ML": "metru liniar",
+      "PIECE": "bucată",
+      "SET": "set",
+      "BAR": "bară"
+    },
+    "per": "pe {unit}",
+    "col": {
+      "item": "Articol",
+      "role": "Rol",
+      "price": "Preț de listă",
+      "status": "Stare",
+      "actions": "Acțiuni"
+    },
+    "checkedOn": "Preț din {date}",
+    "edit": "Modifică",
+    "confirmPrice": "Confirmă prețul",
+    "confirmHint": "Marchează prețul ca verificat azi",
+    "priceConfirmed": "Prețul pentru „{name}” e confirmat.",
+    "empty": "Catalogul e gol. Adaugă primul articol sau încarcă un fișier Excel.",
+    "noMatch": "Niciun articol nu se potrivește filtrelor.",
+    "clearFilters": "Șterge filtrele",
+    "form": {
+      "addTitle": "Articol nou",
+      "editTitle": "Modifică articolul",
+      "role": "Rolul în mobilă",
+      "roleHint": "La ce folosește calculul acest articol.",
+      "choose": "Alege rolul…",
+      "group": "Tipul materialului",
+      "groupHint": "Placa se plătește la bucată, MDF-ul finisat la m².",
+      "nameRo": "Nume",
+      "nameEn": "Nume în engleză (opțional)",
+      "supplier": "Furnizor",
+      "code": "Cod furnizor (opțional)",
+      "codeHint": "Fără cod, prețul nu se poate actualiza din Excel.",
+      "price": "Preț de listă",
+      "priceHint": "Cum apare la furnizor, fără TVA.",
+      "currency": "Moneda",
+      "unit": "Unitatea",
+      "sizes": {
+        "widthMm": "Lungimea plăcii",
+        "heightMm": "Lățimea plăcii",
+        "thicknessMm": "Grosimea",
+        "sheetLengthMm": "Lungimea blatului"
+      },
+      "sizeHints": {
+        "widthMm": "De obicei 2800.",
+        "heightMm": "De obicei 2070.",
+        "sheetLengthMm": "0 dacă se vinde la metru."
+      },
+      "grain": "Fibra",
+      "grainHint": "Hotărăște dacă piesele se pot roti la tăiere.",
+      "grains": {
+        "unset": "Nu știu",
+        "NONE": "Fără fibră (uni)",
+        "LENGTH": "Pe lungime",
+        "WIDTH": "Pe lățime"
+      },
+      "backsplash": "Preț contrablat pe metru (opțional)",
+      "color": "Culoarea în 3D (opțional)",
+      "colorHint": "Cod de culoare, de exemplu #d8c3a5.",
+      "source": "Pagina produsului (opțional)",
+      "sourceHint": "Ca să regăsești prețul când îl verifici.",
+      "variants": "{count, plural, one {Articolul are # preț pe lungime} few {Articolul are # prețuri pe lungimi} other {Articolul are # de prețuri pe lungimi}}, care nu se modifică de aici și rămân neschimbate.",
+      "active": "Firmele îl pot folosi",
+      "confirmed": "Am verificat prețul",
+      "cancel": "Renunță",
+      "save": "Salvează",
+      "saveAnother": "Salvează și adaugă altul",
+      "added": "„{name}” a fost adăugat.",
+      "saved": "„{name}” a fost salvat.",
+      "problems": {
+        "required": "Completează câmpul.",
+        "number": "Scrie un număr mai mare ca zero, de exemplu 12,50.",
+        "thousands": "Scrie fără separator de mii, de exemplu 1234 sau 1234,50.",
+        "color": "Scrie culoarea ca #d8c3a5.",
+        "url": "Adresa trebuie să înceapă cu https://."
+      }
+    },
+    "transfer": {
+      "title": "Import și export",
+      "step1": "1. Descarcă fișierul cu articolele de acum. Dacă catalogul e gol, primești doar coloanele.",
+      "step2": "2. Completează-l și încarcă-l înapoi. Vezi diferențele înainte să se schimbe ceva.",
+      "codes": "Codurile pentru coloanele roleCode, group și unit",
+      "dropHint": "Excel (.xlsx) sau CSV, cel mult 5 MB.",
+      "noSizes": "Fișierul nu are dimensiunile plăcilor. Le completezi din „Modifică”, la fiecare placă.",
+      "col": {
+        "role": "Rol"
+      },
+      "noChanges": "Fișierul nu schimbă nimic.",
+      "apply": "{count, plural, one {Aplică # schimbare} few {Aplică # schimbări} other {Aplică # de schimbări}}",
+      "applied": "{count, plural, one {# articol actualizat} few {# articole actualizate} other {# de articole actualizate}}."
+    },
+    "apiErrors": {
+      "GENERIC": "Nu am putut salva. Încearcă din nou.",
+      "VALIDATION_ERROR": "Unele valori nu sunt valide. Verifică rolul, prețul și dimensiunile.",
+      "CONCURRENT_MODIFICATION": "Există deja un articol cu acest furnizor și cod. Caută-l în listă și modifică-l.",
+      "CATALOG_ITEM_NOT_FOUND": "Articolul nu mai există. Reîncarcă pagina.",
+      "CATALOG_IMPORT_INVALID": "Fișierul nu are coloanele exportului sau nu are niciun rând de citit.",
+      "CATALOG_IMPORT_STALE": "Catalogul s-a schimbat după previzualizare. Încarcă fișierul din nou."
     }
   },
   "Firm": {

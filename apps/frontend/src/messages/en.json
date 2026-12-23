@@ -3289,6 +3289,7 @@
       "audit": "Audit",
       "contactDetections": "Detected contacts",
       "settings": "Settings",
+      "supplierCatalog": "Shared catalogue",
       "jobs": "Jobs",
       "requests": "Requests",
       "calendar": "Working calendar",
@@ -3385,6 +3386,11 @@
         "CALENDAR_HOLIDAY_UPDATED": "Changed a calendar day",
         "CALENDAR_HOLIDAY_DELETED": "Deleted a calendar day",
         "MAIL_TEST_SENT": "Sent a test email",
+        "SUPPLIER_CATALOG_ITEM_CREATED": "Added an item to the shared catalogue",
+        "SUPPLIER_CATALOG_ITEM_UPDATED": "Edited an item in the shared catalogue",
+        "SUPPLIER_CATALOG_PRICE_CHECKED": "Confirmed the price of a shared catalogue item",
+        "SUPPLIER_CATALOG_IMPORT_APPLIED": "Applied an import to the shared catalogue",
+        "SUPPLIER_CATALOG_RECIPE_UPDATED": "Edited a materials recipe",
         "JOB_RETRIED": "Retried a job",
         "INSPIRATION_PHOTO_CREATED": "Added a photo to the Idea Book",
         "INSPIRATION_PHOTO_UPDATED": "Changed a photo in the Idea Book",
@@ -3419,6 +3425,9 @@
         "subscription_plan": "Subscription plan",
         "credit_package": "Credit package",
         "project_size_threshold": "Size threshold",
+        "supplier_catalog_item": "Shared catalogue item",
+        "catalog_import_batch": "Price import",
+        "quantity_recipe": "Materials recipe",
         "project_sizing_config": "Sizing points",
         "business_calendar_holiday": "Calendar day",
         "mail": "Email",
@@ -3851,6 +3860,8 @@
           "label": "AI model for reading sketches",
           "help": "The Claude model used when a firm reads a sketch or asks for proposed cabinets from a request. Applies from the next read.",
           "options": {
+            "claude-opus-5-6": "Claude Opus 5.6 (newest Opus)",
+            "claude-sonnet-5-6": "Claude Sonnet 5.6 (newest Sonnet, cheaper)",
             "claude-opus-5-5": "Claude Opus 5.5 (default)",
             "claude-sonnet-5-5": "Claude Sonnet 5.5 (cheaper)",
             "claude-fable-5-2": "Claude Fable 5.2 (most capable, most expensive)"
@@ -4689,6 +4700,16 @@
           },
           "note": "Changes gather in the bottom bar and are saved together, after a confirmation."
         },
+        "supplierCatalog": {
+          "hint": "The materials, hardware and list prices companies pick their Quoting catalogue from.",
+          "actions": {
+            "0": "Add and edit items: role, supplier, price, dimensions.",
+            "1": "See which roles have no item yet.",
+            "2": "Upload prices from Excel or CSV and see the differences before applying them.",
+            "3": "Confirm that a price has been checked."
+          },
+          "note": "Items are not deleted, they are switched off. Prices a company sets over these stay its own."
+        },
         "sizing": {
           "hint": "The points of each questionnaire answer, which give the project size.",
           "actions": {
@@ -4715,6 +4736,132 @@
           "note": "An empty list means everything is working."
         }
       }
+    }
+  },
+  "AdminSupplierCatalog": {
+    "title": "Shared catalogue",
+    "subtitle": "The materials and list prices companies pick their Quoting items from.",
+    "add": "Add item",
+    "importExport": "Import and export",
+    "addRole": "+ {role}",
+    "starters": {
+      "title": "Start with these",
+      "text": "They are the basic items for a cabinet with doors and drawers. Select one to add it."
+    },
+    "missing": "{count, plural, one {# more role without an item} other {# more roles without an item}}",
+    "search": "Search by name, supplier or code",
+    "group": "Group",
+    "allGroups": "All groups",
+    "statusLabel": "Price status",
+    "allStatuses": "All",
+    "status": {
+      "ESTIMATED": "To check",
+      "LIST": "From import",
+      "CONFIRMED": "Confirmed"
+    },
+    "inactive": "Off",
+    "units": {
+      "SHEET": "sheet",
+      "M2": "m²",
+      "ML": "linear metre",
+      "PIECE": "piece",
+      "SET": "set",
+      "BAR": "bar"
+    },
+    "per": "per {unit}",
+    "col": {
+      "item": "Item",
+      "role": "Role",
+      "price": "List price",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "checkedOn": "Price as of {date}",
+    "edit": "Edit",
+    "confirmPrice": "Confirm price",
+    "confirmHint": "Mark the price as checked today",
+    "priceConfirmed": "The price of “{name}” is confirmed.",
+    "empty": "The catalogue is empty. Add the first item or upload an Excel file.",
+    "noMatch": "No item matches the filters.",
+    "clearFilters": "Clear filters",
+    "form": {
+      "addTitle": "New item",
+      "editTitle": "Edit item",
+      "role": "Role in the furniture",
+      "roleHint": "What the calculation uses this item for.",
+      "choose": "Choose a role…",
+      "group": "Material type",
+      "groupHint": "Sheets are paid per piece, finished MDF per m².",
+      "nameRo": "Name (in Romanian)",
+      "nameEn": "Name in English (optional)",
+      "supplier": "Supplier",
+      "code": "Supplier code (optional)",
+      "codeHint": "Without a code, the price cannot be updated from Excel.",
+      "price": "List price",
+      "priceHint": "As the supplier shows it, without VAT.",
+      "currency": "Currency",
+      "unit": "Unit",
+      "sizes": {
+        "widthMm": "Sheet length",
+        "heightMm": "Sheet width",
+        "thicknessMm": "Thickness",
+        "sheetLengthMm": "Worktop length"
+      },
+      "sizeHints": {
+        "widthMm": "Usually 2800.",
+        "heightMm": "Usually 2070.",
+        "sheetLengthMm": "0 if sold by the metre."
+      },
+      "grain": "Grain",
+      "grainHint": "Decides whether parts can be rotated when cutting.",
+      "grains": {
+        "unset": "Not known",
+        "NONE": "No grain (plain)",
+        "LENGTH": "Along the length",
+        "WIDTH": "Along the width"
+      },
+      "backsplash": "Backsplash price per metre (optional)",
+      "color": "Colour in 3D (optional)",
+      "colorHint": "A colour code, for example #d8c3a5.",
+      "source": "Product page (optional)",
+      "sourceHint": "So you can find the price again when you check it.",
+      "variants": "{count, plural, one {This item has # price by length} other {This item has # prices by length}}, which cannot be edited here and stay unchanged.",
+      "active": "Companies can use it",
+      "confirmed": "I have checked the price",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saveAnother": "Save and add another",
+      "added": "“{name}” was added.",
+      "saved": "“{name}” was saved.",
+      "problems": {
+        "required": "Fill in this field.",
+        "number": "Enter a number above zero, for example 12.50.",
+        "thousands": "Leave out the thousands separator, for example 1234 or 1234.50.",
+        "color": "Enter the colour as #d8c3a5.",
+        "url": "The address must start with https://."
+      }
+    },
+    "transfer": {
+      "title": "Import and export",
+      "step1": "1. Download the file with the current items. If the catalogue is empty, you get only the columns.",
+      "step2": "2. Fill it in and upload it back. You see the differences before anything changes.",
+      "codes": "Codes for the roleCode, group and unit columns",
+      "dropHint": "Excel (.xlsx) or CSV, up to 5 MB.",
+      "noSizes": "The file does not hold sheet dimensions. Add them with “Edit” on each sheet.",
+      "col": {
+        "role": "Role"
+      },
+      "noChanges": "The file changes nothing.",
+      "apply": "{count, plural, one {Apply # change} other {Apply # changes}}",
+      "applied": "{count, plural, one {# item updated} other {# items updated}}."
+    },
+    "apiErrors": {
+      "GENERIC": "Could not save. Try again.",
+      "VALIDATION_ERROR": "Some values are not valid. Check the role, price and dimensions.",
+      "CONCURRENT_MODIFICATION": "There is already an item with this supplier and code. Find it in the list and edit it.",
+      "CATALOG_ITEM_NOT_FOUND": "This item no longer exists. Reload the page.",
+      "CATALOG_IMPORT_INVALID": "The file does not have the export columns, or has no rows to read.",
+      "CATALOG_IMPORT_STALE": "The catalogue changed after the preview. Upload the file again."
     }
   },
   "Firm": {

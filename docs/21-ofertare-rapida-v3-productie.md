@@ -61,7 +61,7 @@ Ultima migratie de pe `main` e `20261130100000_legal_privacy_email`, deci ordine
    - varianta cu script, doar pentru chei si nume (preturile tot din Admin): `prisma/pl1-plan-grid.ts`, intai fara `--apply` (doar lista schimbarilor), apoi cu `--apply`. Idempotent.
 2. **Limitele AI** pe plan (modificabile oricand): `AI_SKETCH_READS` Gold 10 / Platinum 50 pe luna (D-OR-8); `AI_3D_CHAT` Gold 30 / Platinum 150 pe luna (propunerea PL-1, **de confirmat de PO**).
 3. **Planul de proba** `trial_plan` (azi `GOLD`, deci proba da Ofertarea si citirile AI): de hotarat de PO odata cu planurile.
-4. **Modelul AI** `quoting_ai_model` (implicit `claude-opus-5-5`; Admin accepta doar modele Claude): Admin → Setari → Oferte si proiecte.
+4. **Modelul AI** `quoting_ai_model` (implicit `claude-opus-5-5`; Admin accepta doar modele Claude; din 2026-12-23 si `claude-opus-5-6` / `claude-sonnet-5-6`. Opus 5.6 cere pastrarea datelor 30 de zile la Anthropic: de trecut in politica de confidentialitate inainte de a-l alege): Admin → Setari → Oferte si proiecte.
 5. **Cand vede firma datele clientului** `claim_contact_reveal_policy` = `AFTER_GRACE` (D-OR-34, PL-2). **Verificat pe 2026-12-17: productia are deja `AFTER_GRACE`** (ruta publica `GET /api/v1/legal/firm-rules`, campul `claims.contactRevealPolicy`), iar PO a hotarat sa ramana asa, cu butonul „Vezi datele acum”. Nu e nimic de schimbat in Admin. Regulile si Termenii pentru firme descriu butonul din versiunea `2026-12-17`, inclusa in aceeasi lansare (§4 randul 5). De facut de PO: anuntul pe e-mail catre firmele deja inscrise (D-E14-2).
 6. **Verificare:** pagina Portofel a unei firme arata cele trei planuri; `/quoting` pe o firma Silver arata „Disponibil cu Gold” (dupa ce Gold are `QUOTING_TOOL`; daca niciun plan nu o are inca, o firma Silver vede „Vezi planurile”, ceea ce e corect).
 
@@ -82,7 +82,7 @@ Cererile publicate inainte de comutator raman pe punctaj; cele publicate cu `EST
 - Formularul cu brandul firmei: Admin → firma → „Formularul cu brandul firmei”: comutatorul si slug-ul (`cozyhome.ro/f/<slug>`); merge doar cat planul firmei are `BRANDED_REQUEST_FORM`.
 
 ### 3.4 Catalogul comun si prima firma
-- Catalogul comun porneste gol. Preturile le pune PO (import de fisier sau manual, D-OR-10). Fara el, intervalul clientului si creditele din estimare nu au valori (se intorc singure la punctaj).
+- Catalogul comun porneste gol. Preturile le pune PO in Admin → Catalog comun (import de fisier sau manual, D-OR-10). Fara el, intervalul clientului si creditele din estimare nu au valori (se intorc singure la punctaj).
 - Mutarea atelierului PO din aplicatia veche: scriptul `apps/backend/prisma/import-ofertare-rapida.ts`, intai cu `--dry-run` (`docs/19` §8, sprintul urmator). Nicio data a firmei nu intra in depozit. **„Clean import” (D-OR-37, sprintul 18b):** clientul, contactul, numele vechi al proiectului si notele ofertelor nu se aduc; titlurile sunt „Oferta veche <numar>”; raportul spune doar cate oferte aveau astfel de date. De pe corpuri si camere se scot si observatiile si celelalte texte libere pe care motorul nu le citeste. Se poate rula. **Inainte de scriere**, PO cauta nume de persoane **in fisierul de export** (numele camerelor, corpurilor si liniilor extra raman; raportul nu le listeaza) si le corecteaza acolo (`docs/19` „Probleme cunoscute dupa 18b” pct. 2).
 
 ## 4. Textele juridice de verificat cu avocatul

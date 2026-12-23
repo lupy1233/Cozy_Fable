@@ -163,6 +163,7 @@ export class QuotingChat3dService {
       if (result.model) servedModel = result.model;
       if (result.stopReason === 'refusal') throw await fail('REFUSED', tokens);
       if (result.stopReason === 'max_tokens') throw await fail('TRUNCATED', tokens);
+      if (result.stopReason === 'schema_enforcement_failed') throw await fail('INVALID_RESPONSE', tokens);
       let parsed: unknown;
       try {
         parsed = result.json ? JSON.parse(result.json) : null;

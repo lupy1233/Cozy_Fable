@@ -170,8 +170,13 @@ export class SupplierCatalogService {
 
   /* ------------------------------ rolurile platformei ------------------------------ */
   async roles() {
-    const rows = await this.prisma.catalogRole.findMany({ where: { companyId: null }, orderBy: [{ group: 'asc' }, { code: 'asc' }] });
-    return rows.map((r) => ({ id: r.id, code: r.code, group: r.group, nameRo: r.nameRo, nameEn: r.nameEn, defaultUnit: r.defaultUnit, isActive: r.isActive }));
+    const [rows, counts] = await Promise.all([
+      this.prisma.catalogRole.findMany({ where: { companyId: null }, orderBy: [{ group: 'asc' }, { code: 'asc' }] }),
+      // cate articole folosibile are fiecare rol: pagina din Admin arata ce mai lipseste
+      this.prisma.supplierCatalogItem.groupBy({ by: ['roleCode'], where: { isActive: true, listPrice: { gt: 0 } }, _count: { _all: true } }),
+    ]);
+    const active = new Map(counts.map((c) => [c.roleCode, c._count._all]));
+    return rows.map((r) => ({ id: r.id, code: r.code, group: r.group, nameRo: r.nameRo, nameEn: r.nameEn, defaultUnit: r.defaultUnit, isActive: r.isActive, activeItems: active.get(r.code) ?? 0 }));
   }
 
   async renameRole(id: string, raw: unknown) {
