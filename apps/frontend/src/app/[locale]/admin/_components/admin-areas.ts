@@ -2,6 +2,7 @@ import {
   Building2,
   ClipboardList,
   Images,
+  Layers,
   LayoutDashboard,
   Ruler,
   Scale,
@@ -31,6 +32,7 @@ export type AdminAreaKey =
   | 'audit'
   | 'inspiration'
   | 'settings'
+  | 'supplierCatalog'
   | 'sizing'
   | 'calendar'
   | 'jobs';
@@ -72,6 +74,8 @@ export const ADMIN_AREAS: readonly AdminArea[] = [
   { key: 'inspiration', href: '/admin/inspiration', icon: Images, group: 'content' },
   // configurare
   { key: 'settings', href: '/admin/settings', icon: Settings2, group: 'config' },
+  // OR-3: materialele si preturile de lista din care isi aleg firmele catalogul (Ofertare)
+  { key: 'supplierCatalog', href: '/admin/supplier-catalog', icon: Layers, group: 'config' },
   // E-admin-platform-25: punctele optiunilor din chestionar si calendarul de lucru (punti)
   { key: 'sizing', href: '/admin/sizing', icon: Ruler, group: 'config' },
   { key: 'calendar', href: '/admin/calendar', icon: CalendarDays, group: 'config' },

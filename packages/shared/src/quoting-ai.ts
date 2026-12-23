@@ -16,8 +16,8 @@ import { AI_SOURCE_KEY_RE, type ImportFlagCode } from './quoting-import';
 // ---------------------------------------------------------------------------------------------------------------------
 // Constante si setarile din Admin
 // ---------------------------------------------------------------------------------------------------------------------
-/** modelele Claude din care alege adminul (D-OR-8: doar Claude); primul = implicit */
-export const QUOTING_AI_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2'] as const;
+/** modelele Claude din care alege adminul (D-OR-8: doar Claude), de la cel mai nou; implicitul = QUOTING_AI_DEFAULT_MODEL */
+export const QUOTING_AI_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2'] as const;
 export type QuotingAiModel = (typeof QUOTING_AI_MODELS)[number];
 export const QUOTING_AI_DEFAULT_MODEL: QuotingAiModel = 'claude-opus-5-5';
 /** cheile din system_settings: modelul si comutatorul pozelor clientului (D-OR-13, oprit implicit) */

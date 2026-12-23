@@ -5,6 +5,8 @@ import { ConfigService } from '@nestjs/config';
 /* OR-5 (D-OR-8): singurul loc care vorbeste cu Claude. Cheia e a platformei (ANTHROPIC_API_KEY), modelul vine din Admin.
    - streaming + finalMessage: bucatariile mari dau raspunsuri lungi (max_tokens mare), fara timeout de cerere;
    - gandire adaptiva, efort medium (implicitul Opus 5.5, scris explicit), iesire structurata (json_schema);
+   - modelele 5.6 pot incheia cu stop_reason 'schema_enforcement_failed' (raspunsul nu respecta schema): serviciile il trateaza
+     ca raspuns invalid, fara sa citeasca JSON-ul;
    - fallback pe server (server-side-fallback-2026-07-01, fallbacks: 'default') la modelele care il au: la un refuz al
      clasificatoarelor raspunsul vine de la modelul de rezerva, nu se pierde citirea;
    - nu se jurnalizeaza nici textul trimis, nici imaginile, nici raspunsul (docs/19 §3.11): doar codul erorii.
@@ -13,7 +15,7 @@ import { ConfigService } from '@nestjs/config';
 export const QUOTING_AI_CLIENT = Symbol('QUOTING_AI_CLIENT');
 export const QUOTING_AI_MAX_TOKENS = 64_000;
 // modelele care accepta fallbacks: 'default' (skill claude-api)
-const FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2']);
+const FALLBACK_MODELS = new Set(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2']);
 
 export interface QuotingAiImage {
   mediaType: 'image/jpeg' | 'image/png' | 'image/webp';

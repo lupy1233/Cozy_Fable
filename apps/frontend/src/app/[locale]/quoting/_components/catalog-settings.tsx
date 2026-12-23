@@ -27,8 +27,9 @@ import {
   useUpsertSelection,
 } from '@/hooks/use-quoting-settings';
 import { ApiError } from '@/lib/api';
+import { IMPORT_ACCEPT, IMPORT_MAX_BYTES, importFileToCsv, saveCatalogExport } from '@/lib/quoting/catalog-file';
 import type { CatalogImportBatch, CatalogOverviewDto, CatalogOverviewItem, CatalogRole, QuotingCurrency } from '@/lib/quoting/types';
-import { catalogCsvToRows, catalogRowsToCsv, rowsToXlsx, XlsxError, xlsxToRows } from '@/lib/quoting/xlsx';
+import { XlsxError } from '@/lib/quoting/xlsx';
 import { cn } from '@/lib/utils';
 import { useQuotingErrorText } from './error-text';
 import { useQuotingFormat } from './format';
@@ -41,7 +42,6 @@ import type { SettingsContext } from './settings-shell';
 // importul / exportul preturilor (CSV sau Excel, cu previzualizarea diferentelor inainte de aplicare — D-OR-10).
 // Cine nu vede costurile (D-OR-26) vede articolele fara niciun pret; cine nu are QUOTING_CATALOG_MANAGE nu schimba nimic.
 type CatalogTab = 'items' | 'roles' | 'search' | 'transfer';
-const IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 const codeOf = (e: unknown): string | null => (e instanceof ApiError ? e.code : null);
 
 function initialTab(manage: boolean): CatalogTab {
@@ -525,37 +525,6 @@ function SearchTab({ canEdit }: { canEdit: boolean }) {
 }
 
 /* ------------------------------ import / export ------------------------------ */
-function saveBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
-// citirea fisierului ales: Blob.text / arrayBuffer unde exista, altfel FileReader (browsere mai vechi)
-function readFile(file: Blob, as: 'text'): Promise<string>;
-function readFile(file: Blob, as: 'buffer'): Promise<ArrayBuffer>;
-function readFile(file: Blob, as: 'text' | 'buffer'): Promise<string | ArrayBuffer> {
-  if (as === 'text' && typeof file.text === 'function') return file.text();
-  if (as === 'buffer' && typeof file.arrayBuffer === 'function') return file.arrayBuffer();
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result as string | ArrayBuffer);
-    r.onerror = () => reject(r.error ?? new Error('read failed'));
-    if (as === 'text') r.readAsText(file, 'utf-8');
-    else r.readAsArrayBuffer(file);
-  });
-}
-
-export async function importFileToCsv(file: File): Promise<string> {
-  if (/\.xlsx$/i.test(file.name)) return catalogRowsToCsv(await xlsxToRows(await readFile(file, 'buffer')));
-  return (await readFile(file, 'text')).replace(/^\uFEFF/, '');
-}
-
 function TransferTab({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Quoting.catalogPage.transfer');
   const errText = useQuotingErrorText();
@@ -574,12 +543,7 @@ function TransferTab({ canEdit }: { canEdit: boolean }) {
     setMessage(null);
     try {
       const file = await fetchCatalogExport();
-      if (kind === 'csv') saveBlob(new Blob([file.content], { type: 'text/csv;charset=utf-8' }), file.fileName);
-      else
-        saveBlob(
-          new Blob([new Uint8Array(rowsToXlsx(catalogCsvToRows(file.content)))], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-          file.fileName.replace(/\.csv$/i, '') + '.xlsx',
-        );
+      saveCatalogExport(file, kind);
     } catch (e) {
       setMessage({ tone: 'crimson', text: errText(e) });
     } finally {
@@ -657,7 +621,7 @@ function TransferTab({ canEdit }: { canEdit: boolean }) {
           <label className={cn('inline-flex cursor-pointer items-center gap-2 rounded-md border border-border-2 px-3 py-1.5 text-ui', (preview.isPending || batch) && 'pointer-events-none opacity-50')}>
             <FileUp className="size-4" />
             {preview.isPending ? t('reading') : t('chooseFile')}
-            <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => void onFile(e)} disabled={preview.isPending || !!batch} data-testid="catalog-import-file" />
+            <input type="file" accept={IMPORT_ACCEPT} className="sr-only" onChange={(e) => void onFile(e)} disabled={preview.isPending || !!batch} data-testid="catalog-import-file" />
           </label>
         ) : (
           <p className="text-meta text-muted-foreground">{t('importReadOnly')}</p>

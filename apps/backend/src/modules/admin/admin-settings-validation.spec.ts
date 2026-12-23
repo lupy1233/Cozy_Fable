@@ -26,6 +26,8 @@ describe('AdminService.updateSetting - validare chei noi', () => {
   it.each([
     ['expired_offer_autoclose_enabled', 'true'],
     // OR-5: modelul AI (doar din lista Claude) si pozele clientului catre AI (D-OR-13)
+    ['quoting_ai_model', 'claude-opus-5-6'],
+    ['quoting_ai_model', 'claude-sonnet-5-6'],
     ['quoting_ai_model', 'claude-opus-5-5'],
     ['quoting_ai_model', 'claude-sonnet-5-5'],
     ['quoting_ai_client_photos_enabled', 'true'],
