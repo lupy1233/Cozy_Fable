@@ -16,7 +16,7 @@
 - **Ce se taie la alta cota** decat in oferta: plinta si usile coltului si fundul de sertar au deja cota buna in lista si in plan; politele de langa sinele usilor glisante si cutia pe care glisiera o cere altfel o au scrisa pe piesa, in planul de debitare (pe ecran si pe hartie) si la „Observatii” in lista de debitare.
 - **Neschimbat**: pretul ofertei (testele de aur trec la ban), drepturile, documentele existente. Raspunsurile de productie nu au preturi si nici date ale clientului.
 - **Limite**: niciun fisier nu a fost inca rulat pe o masina reala (de aceea sunt „experimentale” in pagina); restul, in `docs/23` §9. Hotararile care asteapta PO: `docs/23` §10.
-- **Teste**: motorul 571, pachetul comun 1.190, serverul 2.790 unitare si 233 pe PostgreSQL la ofertare (toate cele 475, inaintea ultimelor reparatii), interfata 2.803; in browser, pe placa video, Studioul (e2e, calculator si telefon). Verificare separata, cu alt cititor de fisiere: 86.072 de programe si 1.499.960 de gauri, nicio diferenta fata de desen.
+- **Teste**: motorul 571, pachetul comun 1.190, serverul 2.791 unitare si 233 pe PostgreSQL la ofertare (toate cele 475, inaintea ultimelor reparatii), interfata 2.803; in browser, pe placa video, Studioul (e2e, calculator si telefon). Verificare separata, cu alt cititor de fisiere: 86.072 de programe si 1.499.960 de gauri, nicio diferenta fata de desen.
 - **Checklist de acceptare**:
   - [x] Un proiect cu mai multe corpuri: 3D, gaurire, debitare, toate formatele, STEP, PDF-urile; pe serverul adevarat, calculator si telefon
   - [x] Camera din Studio ajunge in proiect si de acolo in Productie

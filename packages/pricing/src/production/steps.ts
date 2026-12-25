@@ -24,7 +24,7 @@ export const ASSEMBLY_TITLES = [
 export type AssemblyTitle = (typeof ASSEMBLY_TITLES)[number];
 
 export const ASSEMBLY_NOTES = [
-  'MIRRORED_SIDES', 'DIVIDER_FIRST', 'TOP_FACE_DOWN', 'DOWELS_DRY', 'DOWELS_GLUE', 'JOINTS_BY_HAND', 'TIGHTEN_CAMS', 'CHECK_DIAGONALS', 'HANG_ON_WALL', 'FIX_TO_WALL',
+  'MIRRORED_SIDES', 'DIVIDER_FIRST', 'SHELF_BETWEEN_DIVIDERS', 'TOP_FACE_DOWN', 'DOWELS_DRY', 'DOWELS_GLUE', 'JOINTS_BY_HAND', 'TIGHTEN_CAMS', 'CHECK_DIAGONALS', 'HANG_ON_WALL', 'FIX_TO_WALL',
   'SHELVES_BY_HAND', 'BOX_JOINT_BY_HAND', 'BOX_SYSTEM_SHEET', 'EVEN_GAPS', 'SLIDING_TRACKS', 'CORNER_DOORS', 'HINGE_NO_PLATE', 'LIFT_TEMPLATE', 'ADJUST_HINGES', 'END_PANELS_LAST',
   'TEMPLATE', 'NO_JOINTS',
 ] as const;
@@ -117,8 +117,12 @@ export function assemblySteps(model: ProductionModel, cabinetId: string): Assemb
   if (cutOnly) note('LOOSE', 'NO_JOINTS');
   else {
     if (count('SIDE') > 1) note(last('PREPARE', 'FRAME'), 'MIRRORED_SIDES');
-    /* despartitorul intra pe bolturile fundului si ale capacului; dupa ce acestea stau pe laterala, nu mai are cum */
-    if (count('DIVIDER')) note('FRAME', 'DIVIDER_FIRST');
+    /* despartitorul intra pe bolturile fundului si ale capacului; dupa ce acestea stau pe laterala, nu mai are cum. Polita fixa dintre
+       doi despartitori intra pe bolturile amandurora, deci inaintea lor */
+    const dividers = boards.filter((b) => b.part.kind === 'DIVIDER');
+    const beside = (shelf: Placed, side: 'min' | 'max') => dividers.some((d) => Math.abs((side === 'min' ? d.box.max[0] : d.box.min[0]) - shelf.box[side][0]) <= 1
+      && d.box.min[1] < shelf.box.max[1] && d.box.max[1] > shelf.box.min[1]);
+    if (dividers.length) note('FRAME', boards.some((b) => b.part.kind === 'FIXED_SHELF' && beside(b, 'min') && beside(b, 'max')) ? 'SHELF_BETWEEN_DIVIDERS' : 'DIVIDER_FIRST');
     if (count('TABLE_TOP')) note(desk ? 'CLOSE' : 'FRAME', 'TOP_FACE_DOWN');
     if (has('FRAME', 'DOWEL') || has('CLOSE', 'DOWEL')) note(has('FRAME', 'DOWEL') ? 'FRAME' : 'CLOSE', has('FRAME', 'CAM') || has('CLOSE', 'CAM') ? 'DOWELS_DRY' : 'DOWELS_GLUE');
     /* placa din carcasa fara niciun conector, sau un conector care nu a avut loc */

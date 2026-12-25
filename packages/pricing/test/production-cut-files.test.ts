@@ -277,6 +277,14 @@ describe('productie — fisierele de debitare', () => {
     /* cutia din placa: glisiera de sub sertar cere alta latime, alta adancime si laterale mai subtiri */
     const box = engineProject([corp('dor_comoda')], { runners: { ball: 'TANDEM_560H' } }).model;
     expect(kinds(noted(box))).toEqual(['BOX_BACK', 'BOX_FRONT', 'BOX_SIDE']);
+    /* cutia prea adanca pentru corp: se spune pe laterale si pe fund; glisiera care cere una mai scurta, si incape, nu o mai spune */
+    const tooDeep = engineProject([corp('dor_comoda', { adancime: 580 })], { runners: { ball: 'BALL_45' } }).model;
+    expect(noted(tooDeep).filter((r) => /nu încape în corpul de 580 mm/.test(String(r[1]))).map((r) => r[0]).sort()).toEqual(['BOX_BOTTOM', 'BOX_SIDE']);
+    expect(engineProject([corp('dor_comoda', { adancime: 480 })], { runners: { ball: 'TANDEM_560H' } }).model.issues.map((i) => i.code)).not.toContain('DRAWER_BOX_DEEP');
+    /* sertarul din spatele usilor glisante: nici cutia nu se taie pana nu se schimba corpul */
+    const behind = engineProject([corp('dor_dulap_glisant', { zones: { columns: [{ width: null, cells: [{ type: 'DRAWERS', count: 2 }, { type: 'DOOR' }] }, { width: null, cells: [{ type: 'DOOR' }] }] } })]).model;
+    expect(behind.issues.map((i) => i.code)).toContain('SLIDING_DRAWERS');
+    for (const p of behind.parts.filter((x) => x.kind.startsWith('BOX_'))) expect(cutSizeNotes(behind).get(p.id)?.join(' '), p.id).toContain('Nu se taie încă');
     /* fundul are deja in lista cota cutiei cerute de glisiera */
     const wide = box.issues.find((i) => i.code === 'RUNNER_BOX_WIDTH')!.params!, deep = box.issues.find((i) => i.code === 'RUNNER_BOX_DEPTH')!.params!;
     const bottom = box.parts.find((p) => p.kind === 'BOX_BOTTOM')!;

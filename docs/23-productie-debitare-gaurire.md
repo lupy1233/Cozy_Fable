@@ -106,7 +106,8 @@ perete”). Aceiasi pasi apar in doua locuri:
   tiparesc, ca documentul sa ramana sub limita de timp; montajul se vede atunci doar pe ecran.
 
 Biroul are alta ordine: intai traversa intre picioare, apoi blatul. Altfel piciorul al doilea ar trebui sa intre deodata pe
-bolturile blatului si pe ale traversei. La corpurile cu despartitor, pasul carcasei spune sa se prinda intai despartitorul.
+bolturile blatului si pe ale traversei. La corpurile cu despartitor, pasul carcasei spune sa se prinda intai despartitorul; cand intre
+doi despartitori e o polita fixa, intai polita.
 
 Ce nu e in program (sine, sabloane, imbinari facute pe loc) e spus la pasul lui, nu desenat. Mobilierul fara imbinari in program
 (15 din cele 53 de tipuri: fronturi singure, paturi, mese) are un singur pas, care spune asta.
@@ -253,7 +254,8 @@ locuri a dat fiecarei piese (`quoting_import_sources.previous_state`, cheia `giv
 
 **Anularea** unui import scoate corpurile lui si camera, daca a facut-o acel import, a ramas goala si are inca numele, optiunile
 si peretii scrisi de el; altfel camera ramane, goala. Dupa o actualizare care a adus camera noua a clientului, anularea o readuce
-pe cea veche. O camera in care firma mai are un corp ramane cu peretii ei. Actualizarile se anuleaza de la ultima spre prima, cum le
+pe cea veche, afara de cazul in care un corp pus de firma nu ar mai incapea intre peretii vechi. O camera in care firma mai are un corp
+ramane cu peretii ei. Actualizarile se anuleaza de la ultima spre prima, cum le
 arata pagina; prin API, in alta ordine, pot ramane peretii noi cu locurile vechi.
 
 O piesa lasata in Studio cu totul in afara camerei intra in proiect fara loc, iar programul ii gaseste unul.

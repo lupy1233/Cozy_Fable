@@ -283,8 +283,6 @@ class Builder {
             position: left ? 'LEFT' : 'RIGHT', drawer: s.index,
           });
           link(s, b);
-          const total = runnerL + 2 * G;
-          if (total - setback > this.D) this.issue('DRAWER_BOX_DEEP', { box: total, depth: this.D });
         } else if (p.nume === 'Față/spate cutie sertar') {
           const k = nth.frontBack++, s = order[Math.min(order.length - 1, Math.floor(k / 2))], front = k % 2 === 0;
           const b = this.put(p, front ? 'BOX_FRONT' : 'BOX_BACK', {
@@ -303,6 +301,9 @@ class Builder {
             u: '+X', v: '-Z', x: [s.innerX0, s.innerX1], y: yBox(s, hBox) - this.options.thinPanelMm, f: other ? -setback : G - setback, drawer: s.index, ...(other ? { length: boxW, width: boxL } : {}),
           }));
           if (other) this.issue('DRAWER_BOTTOM_SIZE', { w, l, boxW, boxL });
+          /* `quoted` = adancimea cutiei din oferta, dupa care se recunosc lateralele ei in lista */
+          const deep = asked?.needDeep ?? runnerL + 2 * G;
+          if (deep - setback > this.D) this.issue('DRAWER_BOX_DEEP', { box: deep, depth: this.D, quoted: runnerL + 2 * G });
         } else if (p.nume === 'Fund sertar (tandembox)') {
           const k = nth.bottom++, s = order[Math.min(order.length - 1, k)];
           const [lo] = room(s);

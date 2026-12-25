@@ -405,6 +405,22 @@ describe('clientul schimba camera dupa import', () => {
     expect(places({ ...rest, corpuri: corpuri.filter((c) => c.id !== 'al-firmei') } as QuotingDraft)).toEqual(CLIENT_PLACES);
   });
 
+  it('corpul firmei incape si intre peretii vechi, sau s-a schimbat doar culoarea: anularea readuce camera de dinainte', async () => {
+    const old = bedroom().scenes[0].data.scene.placements;
+    for (const [room, z] of [[{ ...ROOM, widthM: 3.4 }, 2600], [{ ...ROOM, wallColor: 'TERACOTA' }, 2600], [{ ...ROOM, wallColor: 'TERACOTA' }, 9000]] as const) {
+      const { h, clientEdits } = setup();
+      await h.run();
+      h.edit((d) => { d.corpuri.push({ id: 'al-firmei', tip: 'corp_baza', cameraId: 'cerere-sc1', latime: 600, inaltime: 700, adancime: 500, amplasare: [{ x: 1500, y: 0, z, rot: 0 }] } as never); });
+      const before = roomOf(h.draft());
+      clientEdits({ room, openings: OPENINGS, placements: old });
+      const up = await h.run();
+      expect(roomOf(h.draft())).not.toEqual(before);
+      await h.undo(up.batchId!);
+      expect(roomOf(h.draft())).toEqual(before);
+      expect(h.draft().corpuri.some((c) => c.id === 'al-firmei')).toBe(true);
+    }
+  });
+
   it('corpurile schimbate de firma raman cum le-a facut ea cand clientul schimba doar culoarea, sau doar muta piesa', async () => {
     const { h, clientEdits } = setup();
     await h.run();

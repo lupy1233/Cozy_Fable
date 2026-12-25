@@ -116,6 +116,7 @@ const STEP_TITLES: Record<AssemblyTitle, string> = {
 };
 const STEP_NOTES: Record<AssemblyNote, string> = {
   MIRRORED_SIDES: 'Laterala din stânga și cea din dreapta sunt în oglindă: nu le încurcați.', DIVIDER_FIRST: 'Prindeți întâi despărțitorul de plăcile de sus și de jos, abia apoi laterala.',
+  SHELF_BETWEEN_DIVIDERS: 'Prindeți întâi polița fixă dintre despărțitori, apoi plăcile de sus și de jos, abia apoi laterala.',
   TOP_FACE_DOWN: 'Lucrați cu blatul întors, cu fața în jos.',
   DOWELS_DRY: 'Diblurile se pun fără adeziv, ca să se poată desface corpul.', DOWELS_GLUE: 'Puneți adeziv la dibluri: îmbinarea nu se mai desface.',
   JOINTS_BY_HAND: 'O parte din îmbinări nu sunt în program: se fac pe loc.', TIGHTEN_CAMS: 'Strângeți excentricele abia acum, când toate plăcile stau la locul lor.',

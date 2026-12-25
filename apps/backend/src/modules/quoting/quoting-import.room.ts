@@ -42,6 +42,17 @@ export function withoutPlan(room: DraftRoom): DraftRoom {
 }
 export const withPlan = (room: DraftRoom, plan: StudioRoomPlan): DraftRoom => ({ ...withoutPlan(room), ...plan }) as DraftRoom;
 
+/** Corpul sta cu totul intre peretii dati (la 5 cm). Camerele clientului sunt dreptunghiulare, deci ajunge cuprinderea lor. */
+export function fitsWalls(walls: StudioRoomPlan['pereti'], cabinet: DraftCabinet, places: readonly QuotingScenePlacement[]): boolean {
+  if (!walls.length) return true;
+  const xs = walls.flatMap((w) => [w.x0, w.x1]), zs = walls.flatMap((w) => [w.z0, w.z1]);
+  const width = Number(cabinet.latime) || 0, depth = Number(cabinet.adancime) || 0;
+  return places.every((p) => {
+    const [w, d] = p.rot % 180 ? [depth, width] : [width, depth];
+    return p.x - w / 2 >= Math.min(...xs) - 50 && p.x + w / 2 <= Math.max(...xs) + 50 && p.z - d / 2 >= Math.min(...zs) - 50 && p.z + d / 2 <= Math.max(...zs) + 50;
+  });
+}
+
 /* SAME = camera proiectului e cea din cerere; REFRESH = clientul a schimbat-o, firma nu (actualizarea o aduce); KEPT = au
    schimbat-o amandoi (ramane a firmei si i se spune); FIRM = a firmei, iar clientul nu a schimbat-o (sau nu se poate sti) */
 export type ClientRoomState = 'SAME' | 'REFRESH' | 'KEPT' | 'FIRM';

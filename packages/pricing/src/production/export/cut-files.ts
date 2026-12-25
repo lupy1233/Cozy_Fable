@@ -43,6 +43,8 @@ export interface CutListLine {
    CORNER_PLINTH_CUT si DRAWER_BOTTOM_SIZE lipsesc cu buna stiinta: piesa lor are deja in lista si in plan cota de taiat. */
 interface CutWarning {
   touches: (p: ProductionPart, n: (name: string) => number, c: ProductionCabinet | undefined) => boolean;
+  /** la avertizarile care stiu piesa: ce alte placi ale corpului asteapta dupa ea, si ce scrie la ele */
+  also?: { touches: (p: ProductionPart) => boolean; text: string };
   text: (v: (name: string) => string, p: ProductionPart, n: (name: string) => number) => string;
 }
 /* planul are piesa la cota din lista: una mai mare nu se poate taia din locul ei */
@@ -77,7 +79,8 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
   },
   BOX_SYSTEM_BOARDS: {
     touches: metalBox,
-    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? `Din placă de ${v('thick')} mm (sertar ${v('system')})` : `Lățimea finită e una dintre înălțimile sistemului: ${v('heights')} mm`),
+    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? `Din placă de ${v('thick')} mm (sertar ${v('system')})` : `Lățimea finită e una dintre înălțimile sistemului: ${v('heights')} mm`
+      + (Math.max(...v('heights').split(',').map(Number)) > p.width ? `. Peste ${p.width} mm nu are loc în plan: îi trebuie alt loc pe placă` : '')),
   },
   RUNNER_BOX_WIDTH: {
     /* exact: doua coloane pot fi mai late una decat alta si cu 1 mm */
@@ -93,7 +96,7 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
     text: (v) => `Din altă placă: glisiera primește laterale de cel mult ${v('max')} mm grosime`,
   },
   DRAWER_BOX_DEEP: {
-    touches: (p, n) => p.kind === 'BOX_SIDE' && same(p.length + 2 * p.thickness, n('box')),
+    touches: (p, n) => (p.kind === 'BOX_SIDE' ? same(p.length + 2 * p.thickness, Number.isNaN(n('quoted')) ? n('box') : n('quoted')) : p.kind === 'BOX_BOTTOM' && !metalBox(p) && same(p.width, n('box'))),
     text: (v) => `Nu se taie la cota din listă: cutia de ${v('box')} mm nu încape în corpul de ${v('depth')} mm; alegeți întâi o glisieră mai scurtă`,
   },
   DRAWER_BOX_TIGHT: {
@@ -103,7 +106,10 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
   /* erorile: motorul stie piesa */
   SLIDING_DOOR_SIZE: { touches: () => false, text: () => 'Nu se taie la cota din listă: e cât golul, fără locul șinelor' },
   SLIDING_DOOR_LOW: { touches: () => false, text: () => 'Nu se taie: după ce se scad șinele nu mai rămâne ușă' },
-  SLIDING_DRAWERS: { touches: () => false, text: () => 'Nu se taie la cota din listă: frontul nu intră între ușile glisante' },
+  SLIDING_DRAWERS: {
+    touches: () => false, text: () => 'Nu se taie la cota din listă: frontul nu intră între ușile glisante',
+    also: { touches: (p) => p.kind.startsWith('BOX_'), text: 'Nu se taie încă: sertarul nu încape în spatele ușilor glisante, corpul trebuie schimbat' },
+  },
   PART_NO_SIZE: { touches: () => false, text: () => 'Nu se poate tăia: verificați cotele corpului' },
 };
 
@@ -113,11 +119,12 @@ export function cutSizeNotes(model: Pick<ProductionModel, 'cabinets' | 'parts' |
   const cabinets = new Map(model.cabinets.map((c) => [c.id, c]));
   for (const i of model.issues) {
     if (!Object.hasOwn(CUT_SIZE_ISSUES, i.code)) continue;
-    const { touches, text } = CUT_SIZE_ISSUES[i.code];
+    const { touches, text, also } = CUT_SIZE_ISSUES[i.code];
     const v = (name: string): string => String(i.params?.[name] ?? '…').replace(/(\d)\.(\d)/g, '$1,$2'), n = (name: string): number => Number(i.params?.[name] ?? NaN);
     for (const p of model.parts) {
-      if (i.partId ? p.id !== i.partId : !i.cabinetId || p.cabinetId !== i.cabinetId || !touches(p, n, cabinets.get(p.cabinetId))) continue;
-      const own = out.get(p.id) ?? [], note = text(v, p, n);
+      const waits = !!i.partId && p.id !== i.partId && p.cabinetId === i.cabinetId && !!also?.touches(p);
+      if (!waits && (i.partId ? p.id !== i.partId : !i.cabinetId || p.cabinetId !== i.cabinetId || !touches(p, n, cabinets.get(p.cabinetId)))) continue;
+      const own = out.get(p.id) ?? [], note = waits ? also!.text : text(v, p, n);
       if (!own.includes(note)) out.set(p.id, [...own, note]);
     }
   }

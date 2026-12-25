@@ -145,6 +145,12 @@ describe('montajul pas cu pas', () => {
     const split = stepsOf(project([corp('corp_baza', { latime: 1200, zones: { columns: [{ width: null, cells: [{ type: 'OPEN' }] }, { width: null, cells: [{ type: 'OPEN' }] }] } })]));
     expect(of(split, 'FRAME').notes).toContain('DIVIDER_FIRST');
     expect(of(stepsOf(project([corp('buc_baza')])), 'FRAME').notes).not.toContain('DIVIDER_FIRST');
+    /* polita fixa dintre doi despartitori intra pe bolturile amandurora: prima */
+    const three = stepsOf(project([corp('dor_dulap', { latime: 1800, inaltime: 2200, zones: { columns: [
+      { width: null, cells: [{ type: 'DOOR' }] }, { width: null, cells: [{ type: 'DRAWERS', count: 2 }, { type: 'DOOR' }] }, { width: null, cells: [{ type: 'DOOR' }] },
+    ] } })]));
+    expect(of(three, 'FRAME').notes).toContain('SHELF_BETWEEN_DIVIDERS');
+    expect(of(three, 'FRAME').notes).not.toContain('DIVIDER_FIRST');
     /* produsul cumparat gata nu are placi, deci nici pasi; corpul necunoscut la fel */
     const bought = Object.keys(CABINET_TYPES).find((t) => /^prod_/.test(t))!;
     expect(stepsOf(project([corp(bought)]))).toEqual([]);

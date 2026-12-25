@@ -50,7 +50,7 @@ import { QuotingEngineService } from './engine/quoting-engine.service';
 import { kitchenProposalPlan } from './estimate/request-to-draft';
 import { bucharestToday, zodOrBadRequest } from './quoting.helpers';
 import {
-  clientRoomState, readGiven, roomPlanOf, sameAsCreated, samePose, standsWherePut, takesClientPlaces, withPlan, withoutPlan,
+  clientRoomState, fitsWalls, readGiven, roomPlanOf, sameAsCreated, samePose, standsWherePut, takesClientPlaces, withPlan, withoutPlan,
   type ClientRoomState, type GivenRoom, type PiecePose,
 } from './quoting-import.room';
 
@@ -801,8 +801,9 @@ export class QuotingImportService {
       const others = all.filter((r) => r.batchId !== batchId && cabinetsOfSource({ ...draft, corpuri }, r.sourceKey).length).flatMap((r) => readGiven(r.previousState) ?? []);
       const asBefore = (room: DraftRoom): DraftRoom => {
         const g = given.find((x) => x.id === room.id && x.before);
-        // corpul pus de firma dupa peretii noi ar ramane in afara celor vechi
-        const firms = corpuri.some((c) => c.cameraId === room.id && !(c as AnyRec).sursa && placesOf(c));
+        // corpul pus de firma dupa peretii noi ar ramane in afara celor vechi: atunci raman cei noi
+        const firms = !!g && !sameRoomWalls(room.pereti, g.before!.pereti)
+          && corpuri.some((c) => c.cameraId === room.id && !(c as AnyRec).sursa && !fitsWalls(g.before!.pereti, c, placesOf(c) ?? []));
         return g && !firms && sameRoomPlan(room, g.plan) && !others.some((o) => o.id === room.id && sameRoomPlan(o.plan, g.plan)) ? withPlan(room, g.before!) : room;
       };
       // ce tine in camera peretii dati de lot: un corp cu loc, sau unul care nu vine din anulare (al firmei)
