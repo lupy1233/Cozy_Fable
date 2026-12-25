@@ -1,12 +1,15 @@
 /* Productie: desenul unei placi din planul de debitare (SVG), pentru ecran si pentru tipar. Cotele sunt in mm; placa sta cu
    lungimea (fibra) pe orizontala, originea planului e jos in stanga. Textul se micsoreaza sau se intoarce ca sa incapa. */
 import type { CutMaterialPlan, CutSheet, ProductionModel } from '../types';
+import { DRAWING_TEXTS, drawingNumber, type DrawingLocale } from './drawing-texts';
 
 export interface CutDrawingOptions {
   widthPx?: number;               // latimea la care se vede desenul: din ea iese marimea textului
   theme?: 'screen' | 'print';
   highlightPartId?: string | null;
   showCuts?: boolean;             // liniile de taiere numerotate, in ordinea in care se fac
+  locale?: DrawingLocale;         // implicit romana
+  partNames?: (partId: string, name: string) => string;   // numele piesei in limba paginii
 }
 
 interface Look { sheet: string; line: string; piece: string; pieceLine: string; text: string; soft: string; offcut: string; mark: string; markText: string; cut: string }
@@ -21,13 +24,13 @@ const LOOKS: Record<'screen' | 'print', Look> = {
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 const n = (x: number): string => String(Math.round(x * 10) / 10);
-const mm = (x: number): string => String(Math.round(x * 10) / 10).replace('.', ',');
 /* latimea aproximativa a unui text, in aceeasi unitate ca marimea literei */
 const textWidth = (s: string, size: number): number => s.length * size * 0.58;
 
 /** fiecare piesa e un <g data-part="C1-05">, ca pagina sa stie pe ce s-a apasat */
 export function cutSheetSvg(model: ProductionModel, plan: CutMaterialPlan, sheet: CutSheet, options: CutDrawingOptions = {}): string {
-  const { widthPx = 900, theme = 'screen', highlightPartId = null, showCuts = false } = options, c = LOOKS[theme];
+  const { widthPx = 900, theme = 'screen', highlightPartId = null, showCuts = false, locale = 'ro' } = options, c = LOOKS[theme], t = DRAWING_TEXTS[locale];
+  const mm = (x: number): string => drawingNumber(String(Math.round(x * 10) / 10).replace('.', ','), locale);
   const L = sheet.length, W = sheet.width, parts = new Map(model.parts.map((p) => [p.id, p]));
   const material = model.materials.find((m) => m.id === plan.materialId);
   /* un pixel de pe ecran, in mm de placa; literele de 11 px */
@@ -53,11 +56,12 @@ export function cutSheetSvg(model: ProductionModel, plan: CutMaterialPlan, sheet
 
   out.push(box(0, 0, L, W, c.sheet, c.line, 1.4));
   for (const o of sheet.offcuts) {
-    out.push(`<g data-offcut="1"><title>${esc(`Rest de păstrat ${mm(o.l)} × ${mm(o.w)} mm`)}</title>${box(o.x, o.y, o.l, o.w, c.offcut, c.pieceLine, 0.8, `${n(5 * px)} ${n(4 * px)}`)}${inside(o.x, o.y, o.l, o.w, [`rest ${mm(o.l)} × ${mm(o.w)}`], c.soft, c.soft)}</g>`);
+    out.push(`<g data-offcut="1"><title>${esc(t.offcutTitle(`${mm(o.l)} × ${mm(o.w)}`))}</title>${box(o.x, o.y, o.l, o.w, c.offcut, c.pieceLine, 0.8, `${n(5 * px)} ${n(4 * px)}`)}${inside(o.x, o.y, o.l, o.w, [t.offcut(`${mm(o.l)} × ${mm(o.w)}`)], c.soft, c.soft)}</g>`);
   }
   for (const p of sheet.pieces) {
     const part = parts.get(p.partId), on = p.partId === highlightPartId, cut = `${mm(p.l)} × ${mm(p.w)}`;
-    const title = `${p.partId} ${part?.name ?? ''} · ${cut} mm${p.rotated ? ' · rotită' : ''}`;
+    const name = part ? options.partNames?.(part.id, part.name) ?? part.name : '';
+    const title = `${p.partId} ${name} · ${cut} mm${p.rotated ? ` · ${t.turned}` : ''}`;
     out.push(`<g data-part="${esc(p.partId)}"><title>${esc(title)}</title>${box(p.x, p.y, p.l, p.w, on ? c.mark : c.piece, on ? c.mark : c.pieceLine, on ? 2 : 1)}${inside(p.x, p.y, p.l, p.w, [p.partId, cut], on ? c.markText : c.text, on ? c.markText : c.soft)}</g>`);
   }
   if (showCuts) {
@@ -76,10 +80,10 @@ export function cutSheetSvg(model: ProductionModel, plan: CutMaterialPlan, sheet
     out.push(`<g data-cuts="1" pointer-events="none">${lines.join('')}${marks.join('')}</g>`);
   }
   /* sageata fibrei e desenata: fontul documentelor nu are semnul „→” */
-  const under = `${mm(L)} mm${material?.grain ? ' · fibra' : ''}`, ay = W + pad * 0.62, ax = L / 2 + textWidth(under, size) / 2 + 5 * px;
+  const under = `${mm(L)} mm${material?.grain ? ` · ${t.sheetGrain}` : ''}`, ay = W + pad * 0.62, ax = L / 2 + textWidth(under, size) / 2 + 5 * px;
   out.push(label(L / 2, ay, under, size, c.soft), label(-pad * 0.62, W / 2, `${mm(W)} mm`, size, c.soft, true));
   if (material?.grain) out.push(`<path d="M${n(ax)} ${n(ay)}h${n(22 * px)}m${n(-6 * px)} ${n(-4 * px)}l${n(6 * px)} ${n(4 * px)}l${n(-6 * px)} ${n(4 * px)}" fill="none" stroke="${c.soft}" stroke-width="${n(1.2 * px)}"/>`);
   const vb = [-pad * 1.2, -pad * 0.5, L + pad * 1.7, W + pad * 1.7].map(n).join(' ');
-  const aria = `Placa ${sheet.index}, ${material?.name ?? ''}: ${sheet.pieces.length} piese, folosită ${Math.round(sheet.usage * 100)} %`;
+  const aria = t.sheetTitle(sheet.index, material?.name ?? '', sheet.pieces.length, Math.round(sheet.usage * 100));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" role="img" aria-label="${esc(aria)}" font-family="inherit" preserveAspectRatio="xMidYMid meet">${out.join('')}</svg>`;
 }

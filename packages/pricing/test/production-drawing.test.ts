@@ -7,10 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { sampleKitchenL } from '../src/index';
 import * as tipuri from '../src/legacy/tipuri-corpuri.js';
 import {
-  edgeWords, faceUpLabel, holeCoordinates, holeTable, mirrorPairOf, partDrawingSvg, spreadLabels, svgText, wrapText, type DrawingOptions,
+  edgeWords, faceUpLabel, holeCoordinates, holeTable, mirrorPairOf, partDrawingSvg, spreadLabels, svgText, textWidth, wrapText, type DrawingOptions,
 } from '../src/production/export/drawing';
 import {
-  cabinetFrontSvg, cabinetIsometricSvg, cabinetSolids, explodeOffsets, isBehind, isVisible, paintOrder, partNumber, project, visibleEdges,
+  cabinetFrontSvg, cabinetIsometricSvg, cabinetSolids, explodeOffsets, isBehind, isVisible, paintOrder, partNumber, project, visibleEdges, type IsometricOptions,
 } from '../src/production/export/isometric';
 import { frameFromBox, pointOnFace, type Box3 } from '../src/production/geometry';
 import { buildProduction } from '../src/production/model';
@@ -202,7 +202,7 @@ describe('productie — desenul piesei', () => {
     for (const part of MODEL.parts) {
       const programs = programsFor(part);
       expect(programs.reduce((s, p) => s + p.drills.length + p.sideDrills.length, 0), part.id).toBe(part.ops.filter((o) => o.kind === 'HOLE').length);
-      for (const p of programs) for (const o of [{ widthPx: 520, theme: 'print' }, { widthPx: 1100 }] as DrawingOptions[]) {
+      for (const p of programs) for (const o of [{ widthPx: 360, maxBoardPx: 300, theme: 'print' }, { widthPx: 1100 }] as DrawingOptions[]) {
         const read = readDrawing(partDrawingSvg(part, p, o), p);
         sameHoles(read, p, `${part.id} ${p.side}`);
         holes += read.drills.length + read.sides.length; drawings += 1;
@@ -256,7 +256,7 @@ describe('productie — desenul piesei', () => {
     const us = [9, 9.5, 34, 37, 41, 64, 69, 74, 79, 200, 232, 264, 296, 328, 700, 705, 708, 711, 733, 733.5], vs = [37, 40, 45.5, 50, 480, 483, 485, 523, 9, 9.25];
     p.ops = Array.from({ length: 40 }, (_, i): HoleOp => ({ kind: 'HOLE', face: 'A', p: us[i % us.length], q: vs[(i * 3 + Math.floor(i / us.length)) % vs.length], d: 5, depth: 12, purpose: i % 2 ? 'SHELF_PIN' : 'RUNNER' }));
     const [program] = programsFor(p);
-    for (const widthPx of [420, 700, 900]) {
+    for (const widthPx of [360, 420, 718, 900]) {
       const { root, board, scale } = readDrawing(partDrawingSvg(p, program, { widthPx }), program);
       noTextOverText(root, `40 de gauri, ${widthPx}`);
       for (const [axis, values] of [['X', us], ['Y', vs]] as const) {
@@ -273,15 +273,16 @@ describe('productie — desenul piesei', () => {
   it('toate desenele proiectului: niciun text peste alt text si nimic in afara foii', () => {
     for (const part of MODEL.parts) {
       const programs = programsFor(part);
-      for (const p of programs.length ? programs : [null]) for (const widthPx of [480, 700, 900]) {
-        noTextOverText(parseXml(partDrawingSvg(part, p, { widthPx, pairId: mirrorPairOf(MODEL, part)?.id })), `${part.id} ${p?.side ?? '-'} ${widthPx}`);
+      /* 360 si 718 = marimile din fisele tiparite (documents.ts) */
+      for (const p of programs.length ? programs : [null]) for (const [widthPx, maxBoardPx] of [[360, 300], [480, 560], [718, 420], [900, 560]]) {
+        noTextOverText(parseXml(partDrawingSvg(part, p, { widthPx, maxBoardPx, pairId: mirrorPairOf(MODEL, part)?.id })), `${part.id} ${p?.side ?? '-'} ${widthPx}`);
       }
     }
   });
 
   it('fiecare litera din tabel e si pe desen, langa o gaura de felul ei, fara sa acopere o gaura', () => {
-    for (const part of MODEL.parts) for (const p of programsFor(part)) for (const widthPx of [480, 700, 900]) {
-      const root = parseXml(partDrawingSvg(part, p, { widthPx })), tags = all(root, (n) => 'data-tag' in n.attrs), marks = new Set(holeTable(p).map((r) => r.mark));
+    for (const part of MODEL.parts) for (const p of programsFor(part)) for (const [widthPx, maxBoardPx] of [[360, 300], [480, 560], [718, 420], [900, 560]]) {
+      const root = parseXml(partDrawingSvg(part, p, { widthPx, maxBoardPx })), tags = all(root, (n) => 'data-tag' in n.attrs), marks = new Set(holeTable(p).map((r) => r.mark));
       const circles = all(root, (n) => 'data-hole' in n.attrs).flatMap((g) => g.kids.filter((k) => k.tag === 'circle'));
       expect([...new Set(tags.map((t) => t.attrs['data-tag']))].sort(), `${part.id} ${widthPx}`).toEqual([...marks].sort());
       const shapes = all(root, (n) => 'data-hole' in n.attrs).map((g) => { const s = g.kids.filter((k) => k.tag !== 'title')[0], round = s.tag === 'circle'; return { mark: g.attrs['data-hole'], x: round ? num(s, 'cx') : num(s, 'x'), y: round ? num(s, 'cy') : num(s, 'y'), w: round ? 0 : num(s, 'width'), h: round ? 0 : num(s, 'height'), r: round ? num(s, 'r') : 0 }; });
@@ -309,6 +310,23 @@ describe('productie — desenul piesei', () => {
     const straight = { ...side('LEFT'), grain: true };
     expect(all(parseXml(partDrawingSvg(straight, programsFor(straight)[0])), (n) => 'data-grain' in n.attrs).map((n) => n.attrs['data-grain'])).toEqual(['X']);
     expect(partDrawingSvg(side('LEFT'), programsFor(side('LEFT'))[0])).not.toMatch(/fibra|data-grain/);
+  });
+
+  it('numele intreg al piesei se vede si pe desenul ingust; unul prea lung se taie cu „…”', () => {
+    const p = { ...side('LEFT'), name: 'Despărțitor orizontal' }, [program] = programsFor(p);
+    for (const widthPx of [360, 900]) expect(byTag(parseXml(partDrawingSvg(p, program, { widthPx })), 'text')[0].text).toBe('C1-01 · Despărțitor orizontal');
+    const long = byTag(parseXml(partDrawingSvg({ ...p, name: 'Laterală '.repeat(20) }, program, { widthPx: 360 })), 'text');
+    expect(long[0].text).toMatch(/^C1-01 · Laterală .*…$/);
+    expect(long[1].text).toBe('Fața interioară în sus');
+  });
+
+  it('numarul de bucati sta intreg pe un rand, la orice material; un nume fara spatii ramane in desen', () => {
+    const p = side('LEFT'), [program] = programsFor(p);
+    for (const materialName of ['PAL Alb 18', 'MDF vopsit alb mat 19 mm', 'PAL Stejar Sonoma Deschis 3025 MR 18 mm', 'PAL_FARA_SPATII_'.repeat(9)]) for (const quantity of [1, 12, 124]) for (const widthPx of [360, 480, 718, 900]) {
+      const svg = partDrawingSvg({ ...p, materialName, quantity }, program, { widthPx, theme: 'print' }), root = parseXml(svg);
+      expect(svg, `${materialName} ${widthPx}`).toMatch(new RegExp(` · ${quantity} buc\\.</text>`));
+      noTextOverText(root, `${materialName} ${widthPx}`);
+    }
   });
 
   it('gauri pe ambele fete: doua desene, cele de trecere si din muchii doar pe primul, cu cuvintele intoarse', () => {
@@ -432,8 +450,18 @@ describe('productie — tabelul gaurilor', () => {
     /* programul nu se schimba cand se face tabelul */
     expect(program.drills[0].x).toBe(530);
   });
+  it('gaurile care difera prin orice (rost, diametru, adancime, trecere, muchie) raman pe randuri diferite', () => {
+    const base = { x: 100, y: 50, d: 5, depth: 12, through: false, purpose: 'SHELF_PIN' as HolePurpose }, sideBase = { edge: 'LEFT' as TableEdge, x: 0, y: 37, z: 9, d: 8, depth: 34, purpose: 'DOWEL_EDGE' as HolePurpose };
+    for (const other of [{ d: 6 }, { depth: 15 }, { depth: 12.5 }, { through: true }, { purpose: 'RUNNER' as HolePurpose }]) {
+      const rows = holeTable({ ...program, drills: [base, { ...base, x: 200, ...other }], sideDrills: [] });
+      expect(rows.length, JSON.stringify(other)).toBe(2);
+      expect(rows.map((r) => [r.d, r.depth, r.through, r.purpose, r.points[0].x]).sort()).toEqual([[5, 12, false, 'SHELF_PIN', 100], [other.d ?? 5, other.depth ?? 12, other.through ?? false, other.purpose ?? 'SHELF_PIN', 200]].sort());
+    }
+    for (const other of [{ d: 7 }, { depth: 30 }, { edge: 'RIGHT' as TableEdge, x: 564 }, { purpose: 'CAM_BOLT_EDGE' as HolePurpose }]) expect(holeTable({ ...program, drills: [], sideDrills: [sideBase, { ...sideBase, y: 69, ...other }] }).length, JSON.stringify(other)).toBe(2);
+    expect(holeTable({ ...program, drills: [base, { ...base, x: 200, jointId: 'z' }], sideDrills: [] }).length).toBe(1);
+  });
   it('coordonatele se scriu adunate dupa cota comuna', () => {
-    expect(holeTable(program).map(holeCoordinates)).toEqual([
+    expect(holeTable(program).map((r) => holeCoordinates(r))).toEqual([
       ['Y 37: X 34', 'Y 517: X 34, 530'], ['X 100: Y 50, 82'], ['Y 50: X 200'], ['Y 37, 517, la 9 mm de fața de jos'], ['Y 37, la 9 mm de fața de jos'], ['X 300, la 9,5 mm de fața de jos'], ['X 300, la 9 mm de fața de jos'],
     ]);
   });
@@ -445,6 +473,10 @@ describe('productie — tabelul gaurilor', () => {
     const many = { ...program, sideDrills: [], drills: Array.from({ length: 28 }, (_, i) => ({ x: 20 + i * 18, y: 100, d: 3 + i, depth: 10, through: false, purpose: 'OTHER' as const })) };
     expect(holeTable(many).slice(24).map((r) => r.mark)).toEqual(['Y', 'Z', 'AA', 'AB']);
     expect(wrapText('unu doi trei', 10, 1)).toEqual(['unu', 'doi', 'trei']);
+    /* coada ramane langa ultimul cuvant; un cuvant fara spatii se rupe, fara sa piarda litere */
+    for (let max = Math.ceil(textWidth('mm · 12 buc.', 11)); max < 200; max += 3) expect(wrapText('PAL Alb 18 mm', 11, max, ' · 12 buc.').at(-1), String(max)).toMatch(/ · 12 buc\.$/);
+    for (const rows of [wrapText('X'.repeat(500), 11, 336), wrapText(`PAL ${'Ș'.repeat(90)} alb`, 11, 120, ' · 3 buc.')]) expect(Math.max(...rows.map((r) => textWidth(r, 11)))).toBeLessThanOrEqual(336);
+    expect(wrapText('X'.repeat(500), 11, 336).join('')).toBe('X'.repeat(500));
   });
 });
 
@@ -552,8 +584,8 @@ describe('productie — vederea izometrica', () => {
   });
 
   it('un balon pentru fiecare piesa, cu ultimele cifre din cod; cele ascunse sunt scrise dedesubt', () => {
-    expect([partNumber('C1-05'), partNumber('C10-12'), partNumber('CAM-03'), partNumber('X')]).toEqual(['05', '12', '03', 'X']);
-    for (const c of MODEL.cabinets) for (const o of [{}, { explode: 0.7 }, { hideFronts: true, explode: 0.4, widthPx: 420 }]) {
+    expect(['C1-05', 'C10-12', 'CAM-03', 'C2-07b', 'X', ''].map(partNumber)).toEqual(['05', '12', '03', '07', 'X', '']);
+    for (const c of MODEL.cabinets) for (const o of [{}, { explode: 0.7 }, { hideFronts: true, explode: 0.4, widthPx: 420 }, { hideFronts: true, theme: 'print', widthPx: 410, maxHeightPx: 330 }] as IsometricOptions[]) {
       const root = parseXml(cabinetIsometricSvg(MODEL, c.id, o)), balloons = all(root, (n) => 'data-balloon' in n.attrs), ids = [...new Set(cabinetSolids(MODEL, c.id, 'hideFronts' in o).map((s) => s.part.id))];
       const hiddenText = /Nu se văd în desen: ([\d, ]+)\./.exec(fullText(root).replace(/\s+/g, ' ')), unseen = hiddenText ? hiddenText[1].split(', ') : [];
       expect([...balloons.map((b) => partNumber(b.attrs['data-balloon'])), ...unseen].sort(), c.no).toEqual(ids.map(partNumber).sort());
@@ -598,6 +630,7 @@ describe('productie — vederea din fata', () => {
       const drawers = MODEL.parts.filter((p) => p.cabinetId === c.id && p.kind === 'DRAWER_FRONT').reduce((s, p) => s + p.frames.length, 0);
       expect(all(root, (n) => 'data-drawer' in n.attrs).length, c.no).toBe(drawers);
       noTextOverText(root, c.no);
+      noTextOverText(parseXml(cabinetFrontSvg(MODEL, c.id, { theme: 'print', widthPx: 270, maxHeightPx: 300 })), `${c.no} tiparit`);
     }
     expect(doors).toBeGreaterThan(12);
   });

@@ -276,6 +276,10 @@ describe('productie — fisierele de debitare', () => {
     expect(cutFileName('supplier-csv', { size: 'CUT' })).toBe('lista-debitare_cote-de-taiere.csv');
     expect(cutFileName('cutrite-pnx', { base: 'OF-0001' })).toBe('OF-0001_cote-de-taiere.pnx');
     expect(cutFileName('cutrite-ptx', { size: 'FINISHED' })).toBe('plan-debitare_cote-de-taiere.ptx');
+    /* nume scurt, pentru fierastraie: cel mult 8 litere si cifre, altul la fiecare proiect */
+    const short = (base?: string) => cutFileName('cutrite-ptx', { base, short: true });
+    expect(['OF-2026-0001', 'OF-2026-0002', 'OF-0007', 'Bucătărie țară 12', '--- ăâ_', '', undefined].map(short)).toEqual(['20260001.ptx', '20260002.ptx', 'OF0007.ptx', 'IETARA12.ptx', 'AA.ptx', 'PLAN.ptx', 'PLAN.ptx']);
+    for (const base of ['OF-2026-0001', '../../x', '<script>"&', 'x'.repeat(300)]) expect(short(base)).toMatch(/^[A-Z0-9]{1,8}\.ptx$/);
     expect(() => cutFileName('xyz' as CutFormatId)).toThrow();
   });
 });
@@ -614,6 +618,6 @@ describe('productie — arhiva ZIP', () => {
     });
   });
   it.skipIf(!windows)('se dezarhiveaza cu Expand-Archive, cu numele romanesti', () => {
-    extract(files, (zip, out) => { execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${zip}' -DestinationPath '${out}'`]); });
+    extract(files, (zip, out) => { execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:ZIP_IN -DestinationPath $env:ZIP_OUT'], { env: { ...process.env, ZIP_IN: zip, ZIP_OUT: out } }); });
   });
 });

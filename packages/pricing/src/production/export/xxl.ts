@@ -61,13 +61,14 @@ export function xxlProgram(program: CncProgram, meta: CncMeta, profile: Partial<
 
 export function xxlWarnings(program: CncProgram, profile: Partial<XxlProfile> = {}): string[] {
   const p: XxlProfile = { ...DEFAULT_XXL_PROFILE, ...profile };
-  const out = [`Fișierul e pentru o mașină cu originea în ${p.origin === 'REAR' ? 'spate' : 'față'} și adâncimea ${p.zSign === -1 ? 'negativă' : 'pozitivă'}; schimbă setările dacă mașina ta lucrează altfel, ca placa să nu iasă oglindită.`];
+  const [own, other] = p.origin === 'REAR' ? ['spate', 'față'] : ['față', 'spate'];
+  const out = [`Fișierul e numai pentru mașini cu originea în ${own} și adâncimea ${p.zSign === -1 ? 'negativă' : 'pozitivă'}: pe una cu originea în ${other}, placa ar ieși oglindită.`];
   if (program.drills.some((h) => h.through)) out.push('Găurile de trecere cer un burghiu lance (N="L") de diametrul lor.');
   out.push(...throughNote(program, p.throughExtraMm));
-  if (program.sideDrills.some((h) => h.edge === 'BOTTOM' || h.edge === 'TOP')) out.push('Găurile din muchiile lungi (fețele 4 și 5) sunt scrise după manual, fără un program real de comparat: verifică-le în Xilog Plus.');
+  if (program.sideDrills.some((h) => h.edge === 'BOTTOM' || h.edge === 'TOP')) out.push('Găurile din muchiile lungi (fețele 4 și 5) sunt scrise după manual, fără un program real de comparat: verificați-le în Xilog Plus.');
   if (program.grooves.length) {
     out.push(p.grooveTool === null
-      ? 'Canalul NU este în fișier: lipsește numărul sculei din setările mașinii. Fă-l după desen.'
+      ? 'Canalul NU este în fișier: lipsește numărul sculei din setările mașinii. Faceți-l după desen.'
       : 'Canalul se face dintr-o singură trecere: iese cât pânza sau freza aleasă, deci scula trebuie să aibă lățimea canalului.');
     if (p.grooveTool !== null) out.push(...stoppedNote(program));
   }

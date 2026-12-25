@@ -265,6 +265,8 @@ describe('camera desenata de client in Studio: golurile si culorile', () => {
     const [room] = sceneView(scene, {}).rooms;
     expect(room.openings).toEqual([{ w: 2, kind: 'DOOR', offset: 300, width: 900, height: 2050, sill: 0 }, { w: 1, kind: 'WINDOW', offset: 900, width: 1200, height: 1300, sill: 900 }]);
     expect(room.colors).toEqual({ wall: '#b3c0af', floor: '#8a6544' });
+    const tiled = sceneOf(draft({ pereti, culori: { pereti: '#b3c0af', podea: '#8a6544', model: 'GRESIE' } }, [corp('k', asezat)])).scene;
+    expect(sceneView(tiled, {}).rooms[0].colors).toEqual({ wall: '#b3c0af', floor: '#8a6544', pattern: 'GRESIE' });
     const plain = sceneOf(draft({ pereti }, [corp('k', asezat)])).scene;
     for (const r of [plain[0], sceneView(plain, {}).rooms[0]]) expect(Object.keys(r).filter((k) => k === 'openings' || k === 'colors')).toEqual([]);
     // geometria corpurilor si a peretilor nu depinde de goluri

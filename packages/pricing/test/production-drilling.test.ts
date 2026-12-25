@@ -5,8 +5,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as tipuri from '../src/legacy/tipuri-corpuri.js';
 import * as v2 from '../src/v2/engine';
-import { buildCabinet, cabinetExtras, hingeRule } from '../src/production/model';
-import type { EngineResult } from '../src/production/engine-result';
+import { buildCabinet, hingeRule } from '../src/production/model';
+import { cabinetExtras, type EngineResult } from '../src/production/engine-result';
 import { resolveProductionRules, type ProductionRulesInput } from '../src/production/rules';
 import { AZI, aplicaVarianta, clona, corpDin } from './harness.mjs';
 

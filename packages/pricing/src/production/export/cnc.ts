@@ -16,27 +16,27 @@ export type { CixProfile, CncMeta, DxfInput, KdtProfile, MprProfile, TcnProfile,
 export const CNC_FORMATS = [
   {
     id: 'MPR', ext: 'mpr', label: 'HOMAG / Weeke woodWOP (.mpr)', machine: 'Centre HOMAG și Weeke; îl importă și multe mașini chinezești de găurit pe șase fețe', certainty: 'HIGH', eol: 'CRLF', tested: false,
-    notes: 'Deschide un program în woodWOP și compară dimensiunile plăcii, muchiile găurite și înălțimea găurilor din muchii înainte de prima placă; dacă apare altă placă, fișierul a fost modificat pe drum.',
+    notes: 'Deschideți un program în woodWOP și comparați dimensiunile plăcii, muchiile găurite și înălțimea găurilor din muchii înainte de prima placă; dacă apare altă placă, fișierul a fost modificat pe drum.',
   },
   {
     id: 'CIX', ext: 'cix', label: 'Biesse bSolid (.cix)', machine: 'Centre Biesse cu bSolid', certainty: 'MEDIUM', eol: 'CRLF', tested: false,
-    notes: 'Verifică în bSolid că găurile din cele patru muchii cad în dreptul celor de pe față și că scula canalului e a ta, înainte de prima placă.',
+    notes: 'Verificați în bSolid că găurile din cele patru muchii cad în dreptul celor de pe față și că scula canalului este cea din mașina dumneavoastră, înainte de prima placă.',
   },
   {
     id: 'XXL', ext: 'xxl', label: 'SCM / Morbidelli Xilog Plus (.xxl)', machine: 'Centre SCM și Morbidelli cu Xilog Plus', certainty: 'MEDIUM', eol: 'CRLF', tested: false,
-    notes: 'Alege originea (în față la Record și Ergon, în spate la Author, Pratix și Tech) și semnul adâncimii (negativ la Record, Ergon și Pratix fără comandă OSAI), apoi verifică programul în Xilog Plus înainte de prima placă.',
+    notes: 'Verificați înainte de prima placă că mașina are originea și semnul adâncimii scrise în fișier (originea e în față la Record și Ergon, în spate la Author, Pratix și Tech; adâncimea e negativă la Record, Ergon și Pratix fără comandă OSAI): cu altă origine, placa iese oglindită.',
   },
   {
     id: 'TCN', ext: 'tcn', label: 'TPA: Felder, Format-4, Vitap, Busellato (.tcn)', machine: 'Mașini cu TpaCAD sau Edicad', certainty: 'MEDIUM', eol: 'CRLF', tested: false,
-    notes: 'Verifică în TpaCAD numerotarea fețelor și semnul adâncimii înainte de prima placă: producătorul mașinii le poate schimba.',
+    notes: 'Verificați în TpaCAD numerotarea fețelor și semnul adâncimii înainte de prima placă: producătorul mașinii le poate schimba.',
   },
   {
     id: 'KDT', ext: 'xml', label: 'KDT, găurire pe șase fețe (.xml)', machine: 'Mașini KDT și compatibile', certainty: 'MEDIUM', eol: 'CRLF', tested: false,
-    notes: 'Verifică pe o placă de probă cât de adânc ies găurile de trecere și de unde se măsoară înălțimea găurilor din muchii care nu sunt la mijlocul grosimii.',
+    notes: 'Verificați pe o placă de probă cât de adânc ies găurile de trecere și de unde se măsoară înălțimea găurilor din muchii care nu sunt la mijlocul grosimii.',
   },
   {
     id: 'DXF', ext: 'dxf', label: 'DXF pe straturi (.dxf)', machine: 'Orice program CAM (freze, VCarve, Aspire, Alphacam)', certainty: 'MEDIUM', eol: 'CRLF', tested: false,
-    notes: 'Leagă o dată fiecare strat de scula lui în programul CAM și compară o placă de probă cu fișa piesei; găurile din muchii au straturile lor.',
+    notes: 'Legați o dată fiecare strat de scula lui în programul CAM și comparați o placă de probă cu fișa piesei; găurile din muchii au straturile lor.',
   },
 ] as const;
 export type CncFormatId = (typeof CNC_FORMATS)[number]['id'];

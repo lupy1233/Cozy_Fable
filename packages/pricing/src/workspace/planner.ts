@@ -207,14 +207,14 @@ export function plannerRoom(room: SceneRoom, cabinets: readonly SceneCabinetInpu
       items.push(makeItem({ index: -1, key: itemKey(id, copy), cabinetId: id, copy, row, corner: isCornerTip(String(corp.tip ?? '')), placement: p, local: draftBox(corp, row) }, Math.max(1, num(corp.cantitate, 1)), String(corp.tip ?? '')));
     });
   }
-  attachHosts(items);
+  attachHosts(items, (it) => corpById.get(it.cabinetId)?.tip === 'bir_birou');
   const pr: PlannerRoom = { roomId: room.id, items, walls: [] };
   pr.walls = wallsOf(room, items);
   return pr;
 }
 
 /** piesele fara carcasa cuprinse in plan in amprenta unui corp cu carcasa, la aceeasi inaltime: frontul frigiderului in coloana lui (frontul coboara si peste soclu) */
-function attachHosts(items: PlannerItem[]) {
+function attachHosts(items: PlannerItem[], isDesk: (it: PlannerItem) => boolean) {
   const inside = (a: Box, b: Box) =>
     a.minX >= b.minX - ON_WALL_MM && a.maxX <= b.maxX + ON_WALL_MM && a.minZ >= b.minZ - ON_WALL_MM && a.maxZ <= b.maxZ + ON_WALL_MM && vOverlap(a, b) > OVERLAP_EPS;
   for (const it of items) {
@@ -222,6 +222,8 @@ function attachHosts(items: PlannerItem[]) {
     const h = items.find((o) => o.carcass && o.key !== it.key && inside(it.box, o.box));
     if (h) it.host = h.key;
   }
+  // casetierele de sub blatul biroului (camera desenata in Studio) stau in amprenta lui, deci tin de el
+  for (const it of items) if (it.carcass && !isDesk(it)) it.host = items.find((o) => isDesk(o) && inside(it.box, o.box))?.key;
 }
 
 /** a si b nu se pot suprapune una peste alta: piesa prinsa si corpul ei (sau doua piese prinse de acelasi corp) */

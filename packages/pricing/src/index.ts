@@ -12,6 +12,7 @@ import * as motorV2 from './v2/engine';
 import * as debitareV2 from './v2/cut-list';
 import { resolveLegacyCatalog } from './v2/catalog-v1';
 import { installConflict, type InstallConfig, type Team } from './v2/labour';
+import { cabinetExtras } from './production/engine-result';
 import { layoutFromResult, type CabinetLayout, type EngineCabinetResult } from './v2/layout';
 import { composePerMeter, perMeterEstimateFromTotals, perMeterOffer, type EstimatePerMeterV2Result, type PerMeterEngineTotals } from './v2/per-meter';
 import type { PricingRules, ResolvedCatalog } from './v2/types';
@@ -222,7 +223,7 @@ export {
 export type {
   SceneRotation, SceneRow, ScenePlacement, SceneWallInput, ScenePanelInput, SceneCabinetInput, SceneRoomInput, SceneWall,
   SceneItem, ScenePanel, SceneBounds, SceneRoom, WallRowItem, SceneMaterialKind, SceneGloss, SceneVisual, SceneVisuals, SceneCatalogRow,
-  SceneView, SceneViewRoom, SceneViewPanel, SceneViewMaterial, SceneOpening, SceneOpeningKind, SceneRoomColors, SceneViewOpening
+  SceneView, SceneViewRoom, SceneViewPanel, SceneViewMaterial, SceneOpening, SceneOpeningKind, SceneFloorPattern, SceneRoomColors, SceneViewOpening
 } from './v2/scene3d';
 /* OR-Z: zonele corpului (modelul, citirea, geometria, limitele) — aceeasi functie pentru motor, desen si editor */
 export {
@@ -355,7 +356,7 @@ export function nestedPieceCountV2(offer: Offer, catalog: Catalog, options: Pric
 
 /** Piesele corpului asezate in spatiu (mm), din aceleasi cifre ca pretul; convertibile in Panel3d cu toPanel3d. */
 export function layoutCabinet(cabinet: Cabinet, catalog: Catalog, options: PricingOptionsV2): CabinetLayout {
-  return layoutFromResult(priceCabinetV2(cabinet, catalog, options) as unknown as EngineCabinetResult);
+  return layoutFromResult(priceCabinetV2(cabinet, catalog, options) as unknown as EngineCabinetResult, cabinetExtras(cabinet));
 }
 
 /** Necesarul de aprovizionare (pe furnizor) cu motorul v2. */

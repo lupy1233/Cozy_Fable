@@ -73,8 +73,8 @@ export function cixWarnings(program: CncProgram, profile: Partial<CixProfile> = 
   const out: string[] = [];
   if (program.drills.some((h) => h.through)) out.push('Găurile de trecere cer un burghiu lance (TTP 1) de diametrul lor.');
   out.push(...throughNote(program, p.throughExtraMm));
-  if (program.sideDrills.some((h) => h.edge === 'BOTTOM' || h.edge === 'TOP')) out.push('Găurile din muchiile lungi (laturile 2 și 4) au regula dintr-o singură sursă: compară poziția lor în bSolid.');
-  if (offCentreSides(program)) out.push('Unele găuri din muchii nu sunt la mijlocul grosimii, iar înălțimea lor e scrisă de la fața de sus: verifică în bSolid.');
-  if (program.grooves.length) out.push(`Canalul se frezează cu scula de tip ${num(p.grooveToolType, 0)}, clasa ${num(p.grooveToolClass, 0)} (TTP și TCL), cu diametrul cât lățimea canalului; alege scula ta în bSolid.`);
+  if (program.sideDrills.some((h) => h.edge === 'BOTTOM' || h.edge === 'TOP')) out.push('Găurile din muchiile lungi (laturile 2 și 4) au regula dintr-o singură sursă: comparați poziția lor în bSolid.');
+  if (offCentreSides(program)) out.push('Unele găuri din muchii nu sunt la mijlocul grosimii, iar înălțimea lor e scrisă de la fața de sus: verificați în bSolid.');
+  if (program.grooves.length) out.push(`Canalul se frezează cu scula de tip ${num(p.grooveToolType, 0)}, clasa ${num(p.grooveToolClass, 0)} (TTP și TCL), cu diametrul cât lățimea canalului; alegeți scula potrivită în bSolid.`);
   return out;
 }

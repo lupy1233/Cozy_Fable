@@ -8,6 +8,7 @@
    Fisierul pentru oameni (Excel romanesc): „;”, BOM, zecimale cu virgula, diacritice. Fisierele pentru programe: doar ASCII,
    zecimale cu punct, fara ghilimele (separatorul se scoate din texte). Celulele care ar fi citite ca formule primesc un apostrof. */
 import { clean } from '../geometry';
+import { trimEndChars } from './zip';
 import type { CutPlacement, CutPlan, CutSheet, EdgeBand, EdgeBands, ProductionModel, ProductionPart } from '../types';
 
 export type SizeBasis = 'FINISHED' | 'CUT';
@@ -113,7 +114,8 @@ function plainCell(text: string, separator: string, maxLength = 100): string {
   return guard(s.replace(/ {2,}/g, ' ').trim().slice(0, maxLength).trim());
 }
 /* cod pentru fierastraie: litere mari, cifre, „-” si „_” */
-const codeText = (text: string, maxLength: number): string => asciiText(text).toUpperCase().replace(/[^A-Z0-9_]+/g, '-').replace(/^[-_]+/, '').slice(0, maxLength).replace(/[-_]+$/, '');
+const codeText = (text: string, maxLength: number): string =>
+  trimEndChars(asciiText(text).toUpperCase().replace(/[^A-Z0-9_]+/g, '-').replace(/^[-_]+/, '').slice(0, maxLength), '-_');
 
 /* doua materiale diferite nu au voie sa ajunga la acelasi text dupa curatare */
 function uniqueTexts<K>(entries: [K, string][], maxLength: number): Map<K, string> {
@@ -431,7 +433,7 @@ export const CUT_FORMATS: readonly CutFormat[] = [
   },
   {
     id: 'cutrite-ptx', ext: 'ptx', label: 'Fierăstrău cu comandă numerică (PTX, plan optimizat)', size: 'CUT', sizes: ['CUT'], needsPlan: true, experimental: true,
-    notes: 'Neverificat pe utilaj. Încercați întâi importul, fără să tăiați. Fișierul are planul de debitare cu cote de tăiere; pe ecranul fierăstrăului placa poate apărea întoarsă față de planul tipărit.',
+    notes: 'Neverificat pe utilaj. Încercați întâi importul, fără să tăiați. Fișierul are planul de debitare cu cote de tăiere; pe ecranul fierăstrăului placa poate apărea întoarsă față de planul tipărit. Unele fierăstraie citesc doar fișiere cu nume de cel mult 8 litere și cifre.',
   },
 ];
 
@@ -451,10 +453,13 @@ export function cutFile(id: CutFormatId, model: ProductionModel, options: CutFil
     default: return cutRitePnx(lines, options);
   }
 }
-/* numele fisierului spune ce cote are: „lista-debitare_cote-finite.csv” */
-export function cutFileName(id: CutFormatId, options: { base?: string; size?: SizeBasis } = {}): string {
+/* numele fisierului spune ce cote are: „lista-debitare_cote-finite.csv”.
+   `short` = cel mult 8 litere si cifre, cum cer unele fierastraie pentru PTX. Se pastreaza coada numelui: la „OF-2026-0001”
+   primele 8 semne ar fi aceleasi la toate proiectele din an */
+export function cutFileName(id: CutFormatId, options: { base?: string; size?: SizeBasis; short?: boolean } = {}): string {
   const format = CUT_FORMATS.find((f) => f.id === id);
   if (!format) throw new Error(`cut-files: format necunoscut (${id})`);
+  if (options.short) return `${codeText(options.base ?? '', 200).replace(/[-_]/g, '').slice(-8) || 'PLAN'}.${format.ext}`;
   const size = options.size && format.sizes.includes(options.size) ? options.size : format.size;
   const base = options.base ?? (id === 'supplier-csv' ? 'lista-debitare' : id === 'cutrite-ptx' ? 'plan-debitare' : `lista-debitare_${id}`);
   return `${base}_${size === 'FINISHED' ? 'cote-finite' : 'cote-de-taiere'}.${format.ext}`;

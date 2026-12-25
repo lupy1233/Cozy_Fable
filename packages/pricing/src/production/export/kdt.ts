@@ -66,7 +66,7 @@ export function kdtProgram(program: CncProgram, meta: CncMeta, profile: Partial<
 export function kdtWarnings(program: CncProgram, profile: Partial<KdtProfile> = {}): string[] {
   const p: KdtProfile = { ...DEFAULT_KDT_PROFILE, ...profile };
   const out = throughNote(program, p.throughExtraMm);
-  if (offCentreSides(program)) out.push(`Unele găuri din muchii nu sunt la mijlocul grosimii, iar înălțimea lor (Z1) e scrisă de la fața de ${p.z1From === 'TOP' ? 'sus' : 'jos'}: verifică pe o placă de probă de unde o măsoară mașina.`);
+  if (offCentreSides(program)) out.push(`Unele găuri din muchii nu sunt la mijlocul grosimii, iar înălțimea lor (Z1) e scrisă de la fața de ${p.z1From === 'TOP' ? 'sus' : 'jos'}: verificați pe o placă de probă de unde o măsoară mașina.`);
   if (program.grooves.length) out.push('Canalul se face pe linia de centru; mașina alege scula după lățime.', ...stoppedNote(program));
   return out;
 }

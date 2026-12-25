@@ -17,6 +17,8 @@ export const DEFAULT_CUT_SETTINGS: CutSettings = { kerfMm: 4, marginMm: 10, minO
 /* pasii de calcul pentru un material: ~0,3 s la limita de sus */
 const WORK_MAX = 1e8, WORK_BASE = 2e7, WORK_PER_PIECE = 5e5;
 const MAX_STARTS = 40, MAX_ITEMS = 48, MAX_HEIGHTS = 40, STACK_NODES = 60, STACKS_PER_WIDTH = 6, MAX_ROWS = 14;
+/* prima solutie se face mereu pana la capat; la sute de cote diferite se scurteaza cautarea, nu calitatea (piesele se completeaza usor) */
+const MANY_TYPES = 250, HUGE_TYPES = 800, MAX_HEIGHTS_MANY = 14, MAX_HEIGHTS_HUGE = 7;
 /* o retaiere in plus costa timp la fierastrau: cat o fasie mica de placa (1 = o placa intreaga) */
 const RECUT_PENALTY = 0.001;
 const EPS = 1e-9;
@@ -57,13 +59,17 @@ class Packer {
   readonly area: Float64Array;
   readonly heights: [number[], number[]];
   private readonly entries: [Entry[], Entry[]] = [[], []];
+  private readonly groups: [number[], number[]];     // unde incepe fiecare latime in `entries`, plus capatul
+  private readonly bound: Float64Array;
   private readonly left: Int32Array;
+  private readonly many: boolean;
 
   constructor(readonly types: PieceType[], L: number, W: number, private readonly scratch: Scratch) {
     this.along = [L, W];
     this.across = [W, L];
     this.area = Float64Array.from(types, (t) => t.l * t.w);
     this.left = new Int32Array(types.length);
+    this.many = types.length > MANY_TYPES;
     types.forEach((t, i) => {
       for (const dir of [0, 1] as const) {
         for (const turned of t.grain || t.l === t.w ? [false] : [false, true]) {
@@ -75,6 +81,8 @@ class Packer {
     });
     this.heights = this.entries.map((es) => [...new Set(es.map((e) => e.b))].sort((p, q) => q - p)) as [number[], number[]];
     for (const es of this.entries) es.sort((p, q) => p.a - q.a || q.b - p.b || p.t - q.t);
+    this.groups = this.entries.map((es) => [...es.flatMap((e, i) => (i && es[i - 1].a === e.a ? [] : [i])), es.length]) as [number[], number[]];
+    this.bound = new Float64Array(Math.max(this.groups[0].length, this.groups[1].length));
   }
 
   /* cel mai bun teanc de piese cu aceeasi latime, in inaltimea h (cate bucati din fiecare rand) */
@@ -98,14 +106,25 @@ class Packer {
 
   /* cea mai buna fasie de inaltime h din piesele ramase; v = cat valoreaza fiecare tip */
   strip(dir: Dir, h: number, rem: Int32Array, v: Float64Array, banned: ReadonlySet<Entry> | null = null): Strip | null {
-    const entries = this.entries[dir], A = this.along[dir], left = this.left, options: Stack[] = [];
-    for (let i = 0; i < entries.length;) {
-      const a = entries[i].a, rows: Row[] = [];
-      for (; i < entries.length && entries[i].a === a; i++) {
+    const entries = this.entries[dir], groups = this.groups[dir], bound = this.bound, A = this.along[dir], left = this.left, options: Stack[] = [];
+    /* cat poate valora cel mult un teanc din fiecare latime, pe mm de fasie: latimile se incearca de la cea mai buna si se opreste
+       cand rucsacul are deja destule bucati mai bune decat orice ar mai urma (acelasi rezultat, dar la mii de tipuri de multe ori mai repede) */
+    const order: number[] = [];
+    for (let g = 0; g + 1 < groups.length; g++) {
+      let top = 0;
+      for (let i = groups[g]; i < groups[g + 1]; i++) { const e = entries[i]; if (rem[e.t] > 0 && e.b <= h && !banned?.has(e)) top = Math.max(top, v[e.t] / e.b); }
+      if (top > 0) { bound[g] = (top * h) / entries[groups[g]].a; order.push(g); }
+    }
+    order.sort((p, q) => bound[q] - bound[p] || p - q);
+    this.work += entries.length;
+    let kept: number[] = [];                          // valorile pe mm ale bucatilor de rucsac de pana acum, descrescator
+    for (const g of order) {
+      if (kept.length >= MAX_ITEMS && kept[MAX_ITEMS - 1] > bound[g] + EPS) break;
+      const a = entries[groups[g]].a, rows: Row[] = [];
+      for (let i = groups[g]; i < groups[g + 1]; i++) {
         const e = entries[i];
         if (rem[e.t] > 0 && e.b <= h && !banned?.has(e)) rows.push({ ...e, value: v[e.t], density: v[e.t] / e.b });
       }
-      if (!rows.length) continue;
       rows.sort((p, q) => q.density - p.density || q.b - p.b || p.t - q.t || Number(p.turned) - Number(q.turned));
       if (rows.length > MAX_ROWS) rows.length = MAX_ROWS;
       for (const r of rows) left[r.t] = rem[r.t];
@@ -127,8 +146,10 @@ class Packer {
         for (const [t, n] of use) left[t] -= n * copies;
         const penalty = RECUT_PENALTY * (pieces - 1 + (height < h ? 1 : 0));
         options.push({ a, value: Math.max(1e-6, value - penalty), penalty, copies, rows: list });
+        for (let n = 1, m = copies; m > 0; n *= 2) { kept.push(options[options.length - 1].value / a); m -= Math.min(n, m); }
         room -= copies;
       }
+      if (kept.length > MAX_ITEMS) kept = kept.sort((p, q) => q - p).slice(0, MAX_ITEMS);
     }
     if (!options.length) return null;
     /* rucsacul de-a lungul fasiei; copiile se impart in 1 + 2 + 4… */
@@ -177,10 +198,10 @@ class Packer {
   private liveHeights(dir: Dir, rem: Int32Array): number[] {
     const hs = this.heights[dir], at = new Map(hs.map((h, i) => [h, i])), on = new Uint8Array(hs.length);
     for (const e of this.entries[dir]) if (rem[e.t] > 0) on[at.get(e.b) as number] = 1;
-    const all: number[] = [];
+    const all: number[] = [], most = this.types.length > HUGE_TYPES ? MAX_HEIGHTS_HUGE : this.many ? MAX_HEIGHTS_MANY : MAX_HEIGHTS;
     for (let i = 0; i < hs.length; i++) if (on[i]) all.push(i);
-    if (all.length <= MAX_HEIGHTS) return all;
-    const out = all.slice(0, MAX_HEIGHTS >> 1), head = out.length, rest = all.length - head, need = MAX_HEIGHTS - head;
+    if (all.length <= most) return all;
+    const out = all.slice(0, most >> 1), head = out.length, rest = all.length - head, need = most - head;
     for (let k = 0; k < need; k++) out.push(all[head + Math.floor((k * rest) / need)]);
     return [...new Set(out)];
   }
@@ -196,7 +217,7 @@ class Packer {
       for (const i of live) {
         if (hs[i] > left) continue;
         let s = cache[i];
-        if (s === undefined || (s && !fits(s))) { s = cache[i] = this.strip(dir, hs[i], rem, v); if (strips.length) dirty.push(i); }
+        if (s === undefined || (s && !fits(s))) { s = cache[i] = this.strip(dir, hs[i], rem, v); if (strips.length && !this.many) dirty.push(i); }
         if (s && s.h <= left) options.push(s);
       }
       if (!options.length) break;

@@ -6,6 +6,7 @@
 import { boxOf, type Box3 } from '../geometry';
 import type { ProductionCabinet, ProductionModel, ProductionPart, Vec3 } from '../types';
 import { drawingPalette, FRONT_KINDS, lineAt, mm, px, spreadLabels, SVG_FONT, svgText, textAt, textWidth, wrapText, type DrawingPalette, type DrawingTheme } from './drawing';
+import { DRAWING_TEXTS, type DrawingLocale } from './drawing-texts';
 
 type Axis = 0 | 1 | 2;
 const AXES: Axis[] = [0, 1, 2];
@@ -138,7 +139,14 @@ export function cabinetSolids(model: ProductionModel, cabinetId: string, hideFro
 }
 const move = (b: Box3, d: Vec3): Box3 => ({ min: [b.min[0] + d[0], b.min[1] + d[1], b.min[2] + d[2]], max: [b.max[0] + d[0], b.max[1] + d[1], b.max[2] + d[2]] });
 /* numarul din balon = ultimele cifre din codul piesei („C1-05” → 05) */
-export const partNumber = (id: string): string => /(\d+)\D*$/.exec(id)?.[1] ?? id;
+export function partNumber(id: string): string {
+  const digit = (i: number) => id[i] >= '0' && id[i] <= '9';
+  let to = id.length;
+  while (to > 0 && !digit(to - 1)) to -= 1;
+  let from = to;
+  while (from > 0 && digit(from - 1)) from -= 1;
+  return to ? id.slice(from, to) : id;
+}
 
 /* fata de sus deschisa, cea din fata mijlocie, cea din dreapta mai inchisa; pe ecran fondul paginii plus o nuanta */
 function shades(c: DrawingPalette, theme: DrawingTheme): { base: string; top: string; front: string; right: string } {
@@ -154,6 +162,9 @@ export interface IsometricOptions {
   labels?: boolean;            // baloanele cu numere, implicit da
   theme?: DrawingTheme;
   maxHeightPx?: number;        // inaltimea cea mai mare a corpului pe desen (implicit cat latimea)
+  locale?: DrawingLocale;      // implicit romana
+  cabinetName?: string;        // numele tradus al corpului si al pieselor, pentru interfata
+  partNames?: (id: string, name: string) => string;
 }
 const PAD = 8, BALLOON = 10;
 
@@ -186,9 +197,9 @@ export function cabinetIsometricSvg(model: ProductionModel, cabinetId: string, o
   const cabinet = cabinetOf(model, cabinetId), solids = cabinetSolids(model, cabinetId, options.hideFronts);
   const W = Math.max(240, Math.round(options.widthPx ?? 640)), offsets = explodeOffsets(solids.map((s) => s.box), options.explode ?? 0);
   const boxes = solids.map((s, i) => move(s.box, offsets[i]));
-  const title = `Corpul ${cabinet.no}, ${cabinet.name}: vedere izometrică${options.explode ? ', cu piesele depărtate' : ''}`;
+  const words = DRAWING_TEXTS[options.locale ?? 'ro'], title = words.isoTitle(cabinet.no, options.cabinetName ?? cabinet.name, !!options.explode);
   const open = (h: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="${svgText(title)}" font-family="${SVG_FONT}" data-cabinet="${svgText(cabinet.no)}">`;
-  if (!boxes.length) return `${open(40)}${textAt(W / 2, 20, 'Corpul nu are piese desenate.', 11, { fill: c.muted, anchor: 'middle' })}</svg>`;
+  if (!boxes.length) return `${open(40)}${textAt(W / 2, 20, words.noParts, 11, { fill: c.muted, anchor: 'middle' })}</svg>`;
 
   const corners = boxes.flatMap((b) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => project([n & 1 ? b.max[0] : b.min[0], n & 2 ? b.max[1] : b.min[1], n & 4 ? b.max[2] : b.min[2]])));
   const x0 = Math.min(...corners.map((p) => p[0])), x1 = Math.max(...corners.map((p) => p[0])), y0 = Math.min(...corners.map((p) => p[1])), y1 = Math.max(...corners.map((p) => p[1]));
@@ -252,21 +263,21 @@ export function cabinetIsometricSvg(model: ProductionModel, cabinetId: string, o
     }
     side.forEach((g, i) => {
       const [ax, ay] = at(g.s), y = ends[slot[i]], n = Math.hypot(x - ax, y - ay) || 1, id = partNumber(g.part.id);
-      out.push(`<g data-balloon="${svgText(g.part.id)}"><title>${svgText(`${g.part.id} ${g.part.name}`)}</title>${lineAt(ax, ay, x - ((x - ax) / n) * BALLOON, y - ((y - ay) / n) * BALLOON, c.ink, 0.7)}<circle cx="${px(ax)}" cy="${px(ay)}" r="1.9" fill="${c.ink}"/>`
+      out.push(`<g data-balloon="${svgText(g.part.id)}"><title>${svgText(`${g.part.id} ${options.partNames?.(g.part.id, g.part.name) ?? g.part.name}`)}</title>${lineAt(ax, ay, x - ((x - ax) / n) * BALLOON, y - ((y - ay) / n) * BALLOON, c.ink, 0.7)}<circle cx="${px(ax)}" cy="${px(ay)}" r="1.9" fill="${c.ink}"/>`
         + `<circle cx="${px(x)}" cy="${px(y)}" r="${BALLOON}" fill="${c.inverse}" stroke="${c.ink}" stroke-width="1.1"/>${textAt(x, y, id, id.length > 2 ? 8 : 10, { fill: c.ink, anchor: 'middle', bold: true })}`
         + `${g.count > 1 ? textAt(right ? x + BALLOON + 2 : x - BALLOON - 2, y, `×${g.count}`, 8.5, { fill: c.muted, anchor: right ? 'start' : 'end' }) : ''}</g>`);
     });
   });
   let bottom = PAD + tall + PAD;
   if (unseen.length) {
-    for (const row of wrapText(`Nu se văd în desen: ${unseen.map((g) => partNumber(g.part.id)).join(', ')}.`, 10, W - 2 * PAD)) { out.push(textAt(PAD, bottom + 6, row, 10, { fill: c.muted })); bottom += 14; }
+    for (const row of wrapText(words.notSeen(unseen.map((g) => partNumber(g.part.id)).join(', ')), 10, W - 2 * PAD)) { out.push(textAt(PAD, bottom + 6, row, 10, { fill: c.muted })); bottom += 14; }
     bottom += 2;
   }
   return `${open(Math.ceil(bottom))}${out.join('')}</svg>`;
 }
 
 /* ------------------------------ vederea din fata ------------------------------ */
-export interface FrontViewOptions { widthPx?: number; maxHeightPx?: number; labels?: boolean; theme?: DrawingTheme }
+export interface FrontViewOptions { widthPx?: number; maxHeightPx?: number; labels?: boolean; theme?: DrawingTheme; locale?: DrawingLocale; cabinetName?: string }
 
 export function cabinetFrontSvg(model: ProductionModel, cabinetId: string, options: FrontViewOptions = {}): string {
   const theme = options.theme ?? 'screen', c = drawingPalette(theme), shade = shades(c, theme), labels = options.labels ?? true;
@@ -314,6 +325,6 @@ export function cabinetFrontSvg(model: ProductionModel, cabinetId: string, optio
     out.push(lineAt(whole, Y(roof), whole, floor, c.ink, 0.8), textAt(whole - 9, (Y(roof) + floor) / 2, mm(roof), 11, { fill: c.ink, anchor: 'middle', turn: true }), lineAt(X(x0) - 4, floor, X(x1) + 4, floor, c.ink, 1.4));
   }
   out.push(`<path d="${ticks}" stroke="${c.ink}" stroke-width="1.1"/>`);
-  const H = Math.ceil(across + 20), title = `Corpul ${cabinet.no}, ${cabinet.name}: vedere din față, ${mm(cabinet.W)} × ${mm(cabinet.H)} mm`;
+  const H = Math.ceil(across + 20), title = DRAWING_TEXTS[options.locale ?? 'ro'].frontTitle(cabinet.no, options.cabinetName ?? cabinet.name, `${mm(cabinet.W)} × ${mm(cabinet.H)}`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${svgText(title)}" font-family="${SVG_FONT}" data-cabinet="${svgText(cabinet.no)}">${out.join('')}</svg>`;
 }

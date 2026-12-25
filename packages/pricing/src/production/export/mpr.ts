@@ -43,7 +43,7 @@ export function operatorLines(program: CncProgram, meta: CncMeta): string[] {
 /* formatele fara un semn documentat pentru „pana dincolo” primesc adancimea = grosimea placii (+ depasirea din setari) */
 export function throughNote(program: CncProgram, extraMm: number): string[] {
   return extraMm > 0 || !program.drills.some((h) => h.through) ? []
-    : ['Găurile de trecere au adâncimea exact cât placa: verifică pe o placă de probă că ies complet pe partea cealaltă.'];
+    : ['Găurile de trecere au adâncimea exact cât placa: verificați pe o placă de probă că ies complet pe partea cealaltă.'];
 }
 
 /* la mijlocul grosimii nu conteaza de pe ce fata masoara masina inaltimea gaurii din muchie; in rest, da */
@@ -61,7 +61,7 @@ export function grooveRun(g: ProgramGroove, lx: number, ly: number): GrooveRun {
 
 /* pentru formatele unde nu stim ce scula taie: la capatul oprit in placa, panza sau freza poate trece de cota */
 export const stoppedNote = (program: CncProgram): string[] => (program.grooves.some((g) => { const r = grooveRun(g, program.lx, program.ly); return !r.openStart || !r.openEnd; })
-  ? ['Canalul se oprește în placă: verifică pe o placă de probă cât trece scula dincolo de capăt.'] : []);
+  ? ['Canalul se oprește în placă: verificați pe o placă de probă cât trece scula dincolo de capăt.'] : []);
 
 /* capetele mutate in lungul canalului: `out` = cat iese scula din placa la un capat deschis, `back` = cat se retrage la unul inchis
    (o freza cat latimea canalului se opreste cu jumatate din latime mai devreme, altfel ar taia dincolo de capat) */
@@ -123,7 +123,7 @@ export function mprWarnings(program: CncProgram, _profile: Partial<MprProfile> =
   if (!program.grooves.length) return out;
   const runs = program.grooves.map((g) => grooveRun(g, program.lx, program.ly));
   out.push('Canalul se taie cu discul: pânza trebuie să fie cel mult cât lățimea canalului.');
-  if (runs.some((r) => !r.openStart || !r.openEnd)) out.push('Canalul care se oprește în placă nu are adâncimea întreagă la capete; termină capetele cu mâna sau cu freza.');
+  if (runs.some((r) => !r.openStart || !r.openEnd)) out.push('Canalul care se oprește în placă nu are adâncimea întreagă la capete; terminați capetele cu mâna sau cu freza.');
   if (runs.some((r) => !r.alongX)) out.push('Canalul merge pe lățimea plăcii; multe centre taie cu discul numai pe lungime.');
   return out;
 }

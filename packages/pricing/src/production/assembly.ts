@@ -40,6 +40,7 @@ const T = {
   DRAWER_BOTTOM_SIZE: (p: Record<string, unknown>) => `Fundul cutiei de sertar din lista de tăiere are ${p.w}×${p.l} mm, iar cutia are ${p.boxW}×${p.boxL} mm la exterior — tăiați fundul după cutia montată.`,
   BOX_SYSTEM_TEMPLATE: () => 'Sertar cu laterale metalice (tandembox): fundul și spatele au cotele din ofertă; verificați-le cu fișa sistemului ales înainte de tăiere.',
   CORNER_TEMPLATE: () => 'Corp de colț în L: polițele în două bucăți și fronturile pliante se ajustează la montaj — găurile lor nu sunt în program.',
+  CORNER_DOORS_CUT: (p: Record<string, unknown>) => `Foile pliante de la colț se taie la ${p.first} și ${p.second} mm lățime, nu la ${p.billedFirst} și ${p.billedSecond} ca în ofertă — altfel se suprapun la colț. Verificați lățimile cu balamaua aleasă înainte de tăiere.`,
   CORNER_INVALID: () => 'Corp de colț cu un braț mai scurt decât adâncimea — verificați lățimile.',
   FURNITURE_CUT_ONLY: () => 'Piesă fără corp (pat, masă, bancă, taburet, oglindă): are lista de tăiere și locul plăcilor, fără program de găurire.',
   PANEL_CUT_ONLY: () => 'Panou sau front de sine stătător: doar tăiere și cant; prinderea se face după șablonul electrocasnicului sau pe loc.',
@@ -48,7 +49,7 @@ export type AssemblyIssueCode = keyof typeof T;
 
 const SEVERITY: Record<AssemblyIssueCode, IssueSeverity> = {
   UNKNOWN_PIECE: 'ERROR', SHORT_DIVIDER: 'WARN', NICHE_AT_TOP: 'WARN', NICHE_AT_BOTTOM: 'WARN', NICHE_WITH_DRAWERS: 'WARN', SLIDING_SHELF_DEPTH: 'WARN', SHELVES_NO_ROOM: 'WARN',
-  DRAWER_BOX_DEEP: 'WARN', DRAWER_BOX_TIGHT: 'WARN', DRAWER_BOTTOM_SIZE: 'WARN', BOX_SYSTEM_TEMPLATE: 'INFO', CORNER_TEMPLATE: 'INFO', CORNER_INVALID: 'WARN',
+  DRAWER_BOX_DEEP: 'WARN', DRAWER_BOX_TIGHT: 'WARN', DRAWER_BOTTOM_SIZE: 'WARN', BOX_SYSTEM_TEMPLATE: 'INFO', CORNER_TEMPLATE: 'INFO', CORNER_DOORS_CUT: 'WARN', CORNER_INVALID: 'WARN',
   FURNITURE_CUT_ONLY: 'INFO', PANEL_CUT_ONLY: 'INFO',
 };
 
@@ -73,6 +74,8 @@ interface PutOptions {
   door?: number;
   drawer?: number;
   approximate?: boolean;
+  /* latimea de taiat, cand nu e cea din oferta (foile de la colt) */
+  width?: number;
 }
 
 class Builder {
@@ -116,7 +119,7 @@ class Builder {
     const row = this.r.panouri.indexOf(p);
     const instance = this.placedPerRow.get(row) ?? 0;
     this.placedPerRow.set(row, instance + 1);
-    const length = Math.round(p.l1), width = Math.round(p.l2), thickness = this.thickness(p);
+    const length = Math.round(p.l1), width = Math.round(o.width ?? p.l2), thickness = this.thickness(p);
     const n = cross(o.u, o.v);
     const ext: Vec3 = [0, 0, 0];
     ext[axisIndex(o.u)] = length; ext[axisIndex(o.v)] = width; ext[axisIndex(n)] = thickness;
@@ -162,7 +165,7 @@ class Builder {
   backPanel(p: EngineRow): void { this.put(p, 'BACK_PANEL', { u: '+X', v: '+Y', x: [0, this.W], y: [0, this.H], f: this.D }); }
   backBoard(p: EngineRow): void { this.put(p, 'BACK_BOARD', { u: '+Y', v: '-X', x: [0, this.W], y: [0, this.H], f: this.D }); }
 
-  door(p: EngineRow, d: DoorSlot, kind: BoardKind = 'DOOR', sliding: 'NONE' | 'INSET' | 'OVERLAY' = 'NONE'): PlacedBoard {
+  door(p: EngineRow, d: DoorSlot, kind: BoardKind = 'DOOR', sliding: 'NONE' | 'INSET' | 'OVERLAY' = 'NONE', width?: number): PlacedBoard {
     const t = this.thickness(p), s = this.options.frontSetbackMm;
     /* L1 (v = 0) = muchia cu balamale; clapeta are balamalele sus (W1) */
     const flipped = d.hinge === 'RIGHT' || d.hinge === 'TOP';
@@ -170,7 +173,7 @@ class Builder {
     const f = sliding === 'INSET' ? SLIDING_LANE_MM + lane * (t + 4) : -(s + t) - (sliding === 'OVERLAY' ? lane * (t + 2) : 0);
     if (sliding === 'INSET') this.slidingDepth = Math.max(this.slidingDepth, f + t);
     const b = this.put(p, sliding !== 'NONE' ? 'SLIDING_DOOR' : kind, {
-      u: flipped ? '-Y' : '+Y', v: flipped ? '-X' : '+X', x: [d.x0, d.x1], y: [d.y0, d.y1], f, door: d.index, ...(d.hinge ? { hinge: d.hinge } : {}), flip: !flipped,
+      u: flipped ? '-Y' : '+Y', v: flipped ? '-X' : '+X', x: [d.x0, d.x1], y: [d.y0, d.y1], f, door: d.index, ...(d.hinge ? { hinge: d.hinge } : {}), flip: !flipped, ...(width ? { width } : {}),
     });
     const box = boxOf(b);
     const key = `door-${d.index}`;
@@ -442,6 +445,11 @@ function placeCorner(b: Builder): void {
   b.lower('PARTIAL');
   if (W <= D + G || B <= D + G) { b.issue('CORNER_INVALID'); b.lower('CUT_ONLY'); }
   const setback = b.options.frontSetbackMm;
+  /* in oferta foile au toata deschiderea bratului; montate, amandoua se opresc in coltul dinauntru al fronturilor, deci
+     fiecare se taie mai ingusta cu distanta pana la corp + grosimea foii (raman 2 mm intre ele) */
+  const leaf = (p: EngineRow) => Math.round(p.l2) - setback - b.thickness(p);
+  const leaves = rows.filter((p) => p.nume.startsWith('Front bifold'));
+  if (leaves.length === 2) b.issue('CORNER_DOORS_CUT', { first: leaf(leaves[0]), second: leaf(leaves[1]), billedFirst: Math.round(leaves[0].l2), billedSecond: Math.round(leaves[1].l2) });
   for (const p of rows) {
     const t = b.thickness(p), l2 = Math.round(p.l2), l1 = Math.round(p.l1);
     const levels = (i: number) => G + ((H - 2 * G) * (i + 1)) / (p.buc + 1) - G / 2;
@@ -459,13 +467,13 @@ function placeCorner(b: Builder): void {
       case 'Spate PFL — perete 1': b.put(p, 'BACK_PANEL', { u: '+X', v: '+Y', x: [0, W], y: [0, H], f: D, position: 'ARM_1' }); break;
       case 'Spate PFL — perete 2': b.put(p, 'BACK_PANEL', { u: '+Z', v: '+Y', x: W, y: [0, H], f: [-(B - D), D], position: 'ARM_2' }); break;
       case 'Front bifold — foaia 1': {
-        const d: DoorSlot = { index: 0, x0: 2, x1: 2 + l2, y0: 2, y1: 2 + l1, hinge: 'LEFT' };
+        const d: DoorSlot = { index: 0, x0: 2, x1: 2 + leaf(p), y0: 2, y1: 2 + l1, hinge: 'LEFT' };
         b.doors.push(d);
-        b.door(p, d);
+        b.door(p, d, 'DOOR', 'NONE', leaf(p));
         break;
       }
       case 'Front bifold — foaia 2': {
-        const board = b.put(p, 'DOOR', { u: '+Y', v: '+Z', x: W - D - setback - t, y: 2, f: -(l2 + 2), position: 'ARM_2', door: 1, approximate: true, flip: true });
+        const board = b.put(p, 'DOOR', { u: '+Y', v: '+Z', x: W - D - setback - t, y: 2, f: -(l2 + 2), position: 'ARM_2', door: 1, approximate: true, flip: true, width: leaf(p) });
         const first = b.motions.find((m) => m.key === 'door-0');
         if (first) first.boardKeys.push(board.key);
         break;

@@ -796,7 +796,7 @@ describe('productie — STEP: placi la intamplare', () => {
       let got: ReturnType<typeof verifyPart>;
       try { got = verifyPart(p, {}, random, 25); } catch (e) { throw new Error(`${(e as Error).message}\n${JSON.stringify({ length, width, thickness, ops, notes })}`); }
       expect(notes.some((x) => x.reason === 'SOLID_CHECK'), `T-${n}`).toBe(false);
-      if (n < 60) { dump(`placa_${n}.step`, stepForPart(p)); dump(`placa_${n}.json`, JSON.stringify({ part: p, volume: volumeOf(got.solid, 4096), genus: got.genus, notes: notes.length })); }
+      if (process.env.STEP_SAMPLE && n < 60) { dump(`placa_${n}.step`, stepForPart(p)); dump(`placa_${n}.json`, JSON.stringify({ part: p, volume: volumeOf(got.solid, 4096), genus: got.genus, notes: notes.length })); }
       drawn += ops.length; shortened += notes.filter((x) => x.action === 'SHORTENED').length; skipped += notes.filter((x) => x.action === 'SKIPPED').length;
       joined += got.solid.edges.filter((e) => e.curve.kind === 'SPLINE').length;
     }
@@ -880,10 +880,15 @@ describe('productie — STEP: corpul si proiectul', () => {
       { joinery: { system: 'ECCENTRIC', dowels: 'ALL', camFace: 'INSIDE', camDistanceMm: 24, grid: 'SYMMETRIC' }, shelves: { holes: 'ROWS' }, runners: { ball: 'BALL_45', box: 'MATRIX_BOX_S35' }, handles: { holes: 'KNOB' } },
       { joinery: { system: 'ECCENTRIC', camDepthMm: 11 } },
     ];
+    const checked = new Set<string>();                                       // aceeasi placa cu aceleasi gauri: o singura data
     for (const [i, rules] of variants.entries()) {
       const x = i ? model(rules) : m, random = seeded(i + 1);
       const notes = x.parts.flatMap((p) => stepNotes(p));
-      for (const p of x.parts) verifyPart(p, {}, random, 6);
+      for (const p of x.parts) {
+        const key = JSON.stringify([p.length, p.width, p.thickness, p.ops.map((o) => ({ ...o, jointId: undefined }))]);
+        if (!checked.has(key)) verifyPart(p, {}, random, 8);
+        checked.add(key);
+      }
       /* locasul de 11 mm e mai putin adanc decat canalul boltului: acolo desenul e simplificat, peste tot altundeva e intocmai */
       if (i < 3) expect(notes.map((n) => n.text)).toEqual([]);
       else {
@@ -917,6 +922,16 @@ describe('productie — STEP: corpul si proiectul', () => {
       expect(left).toBeCloseTo(end === null ? 0 : end + 400, 2);
       end = right;
     }
+  });
+
+  it('corpul fara nicio placa la locul ei: fisier valid, dar fara solide; in proiect e sarit', () => {
+    const bought = clona(m) as ProductionModel, c = bought.cabinets[1];
+    for (const p of bought.parts) if (p.cabinetId === c.id) p.frames = [];
+    for (const text of [stepForCabinet(bought, c.id), stepForCabinet(m, c.id, { includeKinds: [] })]) {
+      const reader = new Reader(readStep(text));
+      expect([reader.all('PRODUCT').map((x) => x.args[0]), reader.all('MANIFOLD_SOLID_BREP').length, reader.all('NEXT_ASSEMBLY_USAGE_OCCURRENCE').length]).toEqual([[c.no], 0, 0]);
+    }
+    expect(tree(new Reader(readStep(stepForProject(bought))))[0].children.map((x) => x.product)).toEqual(bought.cabinets.filter((x) => x !== c).map((x) => x.no));
   });
 
   it('includeKinds, piesele fara loc in corp, corpul necunoscut, cadrul oglindit', () => {

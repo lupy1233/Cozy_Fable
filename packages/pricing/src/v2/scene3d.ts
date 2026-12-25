@@ -14,6 +14,7 @@
    Testat: fiecare piesa platita apare o data (Σ buc × cantitate), aceleasi pozitii la acelasi proiect, colturile cu brate
    inegale, cotele din kitchen3d si ordinea ca in desenul frontal 2D (placeAlongWall e folosit si de desen). */
 
+import { cabinetExtras } from '../production/engine-result';
 import { layoutFromResult, type CabinetLayout, type EngineCabinetResult } from './layout';
 import { isFurnitureShape } from './furniture-types';
 
@@ -46,8 +47,9 @@ export interface SceneCabinetInput {
  *  Priza (OUTLET) nu taie peretele: sta pe el. */
 export type SceneOpeningKind = 'DOOR' | 'DOOR_DOUBLE' | 'WINDOW' | 'WINDOW_WIDE' | 'OUTLET';
 export interface SceneOpening { wall: string; kind: SceneOpeningKind; offset: number; width: number; height: number; sill: number }
-/** culorile alese de client pentru camera (hex) */
-export interface SceneRoomColors { wall: string; floor: string }
+/** culorile alese de client pentru camera (hex) si modelul podelei (lipsa = culoare plata) */
+export type SceneFloorPattern = 'PARCHET' | 'SPIC' | 'GRESIE';
+export interface SceneRoomColors { wall: string; floor: string; pattern?: SceneFloorPattern }
 
 export interface SceneRoomInput { id: string; name: string; pereti?: readonly SceneWallInput[] | null; openings?: readonly SceneOpening[] | null; colors?: SceneRoomColors | null }
 
@@ -276,7 +278,7 @@ function buildRoom(room: SceneRoomInput, cabs: SceneCabinetInput[], copies: Map<
     frames.push(frame);
     const given = room.pereti?.find((w) => w.id === key);
     // camera clientului: corpurile inca neasezate se insira pe peretele din spate; nu se pune alt perete peste el (i-ar acoperi golurile)
-    const covered = !given && key === '~' && Boolean(room.openings?.length || room.colors) && onGivenWall(room.pereti, frame);
+    const covered = !given && Boolean(room.openings?.length || room.colors) && onGivenWall(room.pereti, frame);
     if (!covered) walls.push(given
       ? { id: key, x0: given.x0, z0: given.z0, x1: given.x1, z1: given.z1, height: wallHeight(key) }
       : { id: key, x0: frame.ox, z0: frame.oz, x1: frame.ox + frame.dx * length, z1: frame.oz + frame.dz * length, height: wallHeight(key) });
@@ -486,8 +488,10 @@ export function readOpenings(v: unknown): SceneOpening[] | null {
 
 /** `culori` din camera ciornei */
 export function readRoomColors(v: unknown): SceneRoomColors | null {
-  const wall = normalizeHex(rec(v).pereti), floor = normalizeHex(rec(v).podea);
-  return wall && floor ? { wall, floor } : null;
+  const c = rec(v);
+  const wall = normalizeHex(c.pereti), floor = normalizeHex(c.podea);
+  const pattern = (['PARCHET', 'SPIC', 'GRESIE'] as const).find((p) => p === c.model);
+  return wall && floor ? { wall, floor, ...(pattern ? { pattern } : {}) } : null;
 }
 
 /** Camera ciornei → camera scenei (serverul, clientul si spatiul de lucru citesc aceleasi campuri). */
@@ -522,7 +526,7 @@ export function sceneInputFromPriced(
     const r = rec(row.r);
     let layout: CabinetLayout;
     try {
-      layout = layoutFromResult(r as unknown as EngineCabinetResult);
+      layout = layoutFromResult(r as unknown as EngineCabinetResult, cabinetExtras(corp));
     } catch {
       continue;
     }
@@ -589,7 +593,7 @@ export function sceneView(scene: readonly SceneRoom[], visuals: SceneVisuals, na
     bounds: { min: room.bounds.min.map(r0) as [number, number, number], max: room.bounds.max.map(r0) as [number, number, number] },
     approximate: room.approximate,
     ...(room.openings ? { openings: room.openings.map((o) => ({ w: room.walls.findIndex((w) => w.id === o.wall), kind: o.kind, offset: r0(o.offset), width: r0(o.width), height: r0(o.height), sill: r0(o.sill) })) } : {}),
-    ...(room.colors ? { colors: { wall: room.colors.wall, floor: room.colors.floor } } : {}),
+    ...(room.colors ? { colors: { ...room.colors } } : {}),
   }));
   return { rooms, materials };
 }

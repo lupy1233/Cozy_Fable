@@ -62,7 +62,7 @@ export function tcnWarnings(program: CncProgram, profile: Partial<TcnProfile> = 
   if (program.sideDrills.length) out.push(`Găurile din muchii sunt pe fețele ${p.faces.BOTTOM}, ${p.faces.RIGHT}, ${p.faces.TOP} și ${p.faces.LEFT}, ca în TpaCAD standard; producătorul mașinii le poate numerota altfel.`);
   if (program.grooves.length) {
     out.push(p.grooveTool === null
-      ? 'Canalul NU este în fișier: lipsește numărul sculei din setările mașinii. Fă-l după desen.'
+      ? 'Canalul NU este în fișier: lipsește numărul sculei din setările mașinii. Faceți-l după desen.'
       : 'Canalul se face dintr-o singură trecere: iese cât scula aleasă, deci scula trebuie să aibă lățimea canalului.');
   }
   return out;

@@ -19,7 +19,12 @@ function check(label: string, offer: AnyRec) {
   for (const r of cut.repere) {
     const mine = model.parts.filter((p) => p.reperId === r.id);
     expect(mine.reduce((s, p) => s + p.quantity, 0), `${label} ${r.id} ${r.reper}`).toBe(r.buc);
-    for (const p of mine) expect([p.length, p.width, p.cutLength, p.cutWidth, p.materialId], `${label} ${r.id}`).toEqual([r.l, r.w, r.lBrut, r.wBrut, r.materialId]);
+    for (const p of mine) {
+      /* singura abatere: foile de la colt se taie mai inguste decat in oferta, cu avertizare pe corp */
+      const corner = p.name.startsWith('Front bifold'), less = corner ? 2 + p.thickness : 0;
+      expect([p.length, p.width, p.cutLength, p.cutWidth, p.materialId], `${label} ${r.id}`).toEqual([r.l, r.w - less, r.lBrut, r.wBrut - less, r.materialId]);
+      if (corner) expect(model.issues.some((i) => i.code === 'CORNER_DOORS_CUT' && i.cabinetId === p.cabinetId && i.severity === 'WARN'), `${label} ${p.id}`).toBe(true);
+    }
   }
   expect(model.parts.every((p) => p.reperId), label).toBe(true);
   expect(new Set(model.parts.map((p) => p.id)).size, label).toBe(model.parts.length);

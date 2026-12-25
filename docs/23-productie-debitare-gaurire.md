@@ -1,0 +1,184 @@
+# 23. Productia: corpul in 3D, debitarea si gaurirea
+
+Data: 2026-12-25. Cererea PO: „cea mai buna aplicatie de ofertare care sa imi creeze si corpurile in 3D si sa le pot oferi
+firmelor si programul de debitare si cel de gaurire”, legata cu Studioul 3D al site-ului si cu functia „3D Builds” din Claude.
+
+Stare: scris pe ramura locala `claude/productie-3d-2026-12-25`, neimpins si nelansat. Hotararile luate fara PO sunt in §10,
+fiecare cu varianta aleasa. **Nicio masina reala nu a rulat inca un fisier de aici** (§6.3).
+
+---
+
+## 1. Pe scurt
+
+1. **Un singur corp.** Modelul de productie se face din rezultatul motorului care a dat pretul: exact placile platite, cu locul
+   lor in spatiu. Din el pleaca toate: vizualizatorul 3D, desenele, lista, planul de debitare, gaurile si fisierele.
+2. **Pretul nu se schimba.** Regulile de productie si planul nou de debitare nu intra in calculul ofertei.
+3. **Ce primeste firma** in proiect, la „Productie”: corpul in 3D cu piesele departate si gaurile vizibile; planul de debitare
+   pe placi, cu ordinea taieturilor; desenul de gaurire al fiecarei piese; fisele si etichetele in PDF; fisierele pentru
+   masini, listele pentru programele de debitare si corpul in STEP.
+4. **Reguli proprii.** Fiecare firma isi alege imbinarea, balamalele, politele, manerele si glisierele (pagina „Reguli”).
+5. **Fara cote ghicite.** Ce nu are o fisa sigura e oprit la inceput si apare ca „dupa sablon” (§4).
+
+## 2. Cum circula datele
+
+```
+ciorna / versiunea inghetata ──► motorul v2 (pretul) ──► panouri[]  (placile platite)
+                                                             │
+                        production/arrangement.ts            │  unde stau usile, sertarele, politele
+                        production/assembly.ts  ◄────────────┘  locul exact al fiecarei placi
+                        production/joinery.ts + hardware.ts     gaurile, dupa regulile firmei
+                        production/validate.ts                  verificarile (§5)
+                        production/model.ts                     repere, cantitati, amprenta
+                          │            │              │
+                 optimizer.ts     programs.ts     export/*
+                 placi, taieturi  masa masinii    MPR, CIX, XXL, TCN, KDT, DXF, STEP, liste, ZIP, desene, PDF
+```
+
+- Codul sta in `packages/pricing/src/production` (fara dependinte, determinist, merge si in browser). Acelasi pachet
+  calculeaza pe server, in workerul motorului, si in teste.
+- Desenul din oferta (`v2/layout.ts`) ia inaltimile din acelasi `arrangement.ts`: ce aproba clientul e corpul care se gaureste.
+- **Amprenta** (8 semne, ex. `F12E1857`) e aceeasi pe fise, etichete, desene si fisiere. Doua amprente diferite = fisiere din
+  calcule diferite; nu se amesteca.
+
+### 2.1 Rute
+
+| Ruta | Ce face | Cine |
+|---|---|---|
+| `POST /quoting/projects/:id/production` `{ draft? }` | modelul, planul si regulile, din ciorna de lucru | orice membru cu `QUOTING_USE` |
+| `GET /quoting/projects/:id/versions/:versionNo/production` | la fel, dintr-o versiune inghetata | la fel |
+| `PUT /quoting/rules/production` | regulile de productie ale firmei | cine poate schimba regulile |
+| documentele `production_sheets_pdf`, `production_labels_pdf` | fisele si etichetele unei versiuni | prin documentele existente |
+
+Raspunsul nu are preturi si nici datele clientului, deci il primesc si angajatii care nu vad costurile. Fisierele pentru masini
+se fac in browser, din acelasi raspuns.
+
+### 2.2 Baza de date
+
+- Coloana noua `company_pricing_rules.production JSONB NOT NULL DEFAULT '{}'`: doar abaterile de la valorile implicite.
+- La inghetarea unei versiuni, regulile de productie intra in fotografia ei, langa materiale. Versiunile vechi, fara ele,
+  folosesc regulile de acum ale firmei, iar pagina o spune.
+- `quoting_documents`: doua feluri noi de document.
+
+## 3. Corpul si coordonatele
+
+- **Corpul** (mm): X = 0 la mijlocul latimii, Y = 0 la podea, Z = 0 la mijlocul adancimii, fata spre +Z.
+- **Placa**: `u` = lungimea (directia fibrei), `v` = latimea, `w` = grosimea. Fata A = interiorul corpului (la fronturi,
+  spatele frontului). L1 = muchia din fata (la usa: cea cu balamale), L2 = muchia opusa, W1 / W2 = capetele.
+- Cotele gaurilor sunt pe dimensiunea **finita**, cu cant.
+- **Trecerea la masa masinii** se face intr-un singur loc (`programs.ts`) si e mereu o rotatie, niciodata o oglindire; un test
+  verifica determinantul la fiecare piesa. O placa gaurita in oglinda e cea mai scumpa greseala.
+
+Reguli de asezare la corpul fara zone: la corpurile joase (pana la 1200 mm) sertarul sta deasupra usilor; la dulapuri, jos.
+Balamalele se pun pe partea unde exista o placa verticala. Firma poate schimba amandoua pe corp
+(`cabinet.production.drawersAt`, `cabinet.production.hinges`).
+
+| Sustinere | Ce inseamna |
+|---|---|
+| complet | toate imbinarile au gauri |
+| partial | o parte se face pe loc, iar avertizarile spun care (ex. coltul in L) |
+| doar debitare | doar placile (fronturi singure, piese fara corp) |
+
+## 4. Regulile de gaurire si sursele lor
+
+Semne: **V** = cota citita in fisa producatorului; **D** = calculata din cote V; **M** = practica obisnuita, fara fisa.
+Fisele: catalogul tehnic Häfele UK (`files.hafele.co.uk/CatalogFiles/www/<cod>.pdf`), catalogul Blum 2024–2025
+(`publications.blum.com`), manualul de prelucrare Hettich.
+
+| Regula (implicit, PAL 18 mm) | Cota | Semn | Sursa |
+|---|---|---|---|
+| Excentric: locasul | Ø15 × 13,5 la 18 mm; 12,5 la 16 mm; 14 la 19 mm | V | Häfele 23T7-11, -13, -14 |
+| Excentric: distanta de la capat | 34 (sau 24, dupa bolt) | V | Häfele 23T7-17, -19 |
+| Boltul in placa pereche | Ø5 × 13 | V / D | Ø V; adancimea din filetul de 11 mm |
+| Boltul in muchie | Ø8, pana la axul excentricului | V / D | Ø V; adancimea D |
+| Confirmat 7 × 50 | trecere Ø7, in muchie Ø5 × 38, primul la 50 mm | V / D | Häfele 23T13-36; 38 = D |
+| Diblu 8 × 30 | Ø8 × 12 in placa, × 20 in muchie | V / D | WoodWeb; suma D |
+| Prima gaura de la fata | 37, apoi pe grila de 32 | V | Häfele 23C3-42, -44; Hettich |
+| Suport de polita | Ø5 × 12, la 37 de fata; inca 2 pozitii in sus si in jos | V / D | Häfele 23T7-174 |
+| Cupa balamalei | Ø35 × 13 (12,5 la 16 mm), centrul la 22,5 | V | Häfele 23T9-16; Blum |
+| Balamalele de la capetele usii | 100 | V | furnizor de usi UK; Blum cere doar „cat mai departate” |
+| Placuta balamalei | 2 × Ø5 la 32 mm, la 37 de fata | V | Häfele 23T9-16, Blum p. 153, Hettich |
+| Numarul de balamale | regula din oferta (`hingesByHeight`) | – | ca gaurile sa fie cate s-au platit |
+| Glisiere (cand firma le porneste) | tabelul pe lungimi din `hardware.ts` | V | Häfele 23T10-88, -226; Blum p. 248, 334, 560H |
+| Glisiera simpla cu bile 45 mm | gaura din spate pe grila de 32 | **D** | de masurat pe o glisiera reala, pe fiecare lungime |
+| Maner | Ø5 de trecere; pozitia la 40 de marginea libera | V / M | Ø Hettich; pozitia M |
+| AXILO 78 | 4 × Ø10 × 12 la 20,5 si 84,5 de capat | V / D | Häfele 23T11-45, cotele masurate pe desen |
+
+**Oprite la inceput**, pentru ca o gaura gresita strica placa, iar una lipsa se face cu sablonul: suruburile cupei, glisierele,
+manerele, bara de haine, picioarele, ridicatorul clapetei, cutia sertarului. Fiecare apare ca avertizare „dupa sablon” si, unde
+exista o fisa, se porneste din „Reguli”.
+
+**De confirmat pe o piesa reala** inainte de prima comanda: adancimea boltului in muchie (34) si a confirmatului (38), gaura din
+spate a glisierelor cu bile, pozitia picioarelor AXILO.
+
+## 5. Verificarile
+
+Fiecare corp trece prin `validate.ts`. O **eroare** opreste fisierele si desenul piesei; o avertizare se afiseaza.
+
+- Gaurile unei imbinari se intalnesc in spatiu: boltul din latura cu canalul si cu excentricul din fund (0,05 mm).
+- Nicio gaura nu iese din placa, nu strapunge fara voie si nu taie alta gaura, in afara celor care fac aceeasi imbinare.
+- Doua gauri fata in fata lasa material intre ele; la despartitoare, imbinarile celor doua parti se decaleaza.
+- Conectorii gauriti = conectorii din pret. O diferenta e o avertizare, nu schimba pretul.
+- Usile, sertarele si politele nu se suprapun; o usa fara placa verticala la balamale se spune.
+
+Testul mare trece prin toate tipurile de corp, cu patru seturi de reguli (excentric, confirmat, rand complet de polite, toate
+feroneriile pornite): 1.032 de corpuri pe set, zero erori.
+
+## 6. Fisierele
+
+### 6.1 Pentru masinile de gaurit
+
+| Format | Masini | Siguranta regulilor |
+|---|---|---|
+| MPR (woodWOP) | HOMAG, Weeke; il importa si multe masini chinezesti | mare |
+| CIX (bSolid) | Biesse | medie |
+| XXL (Xilog Plus) | SCM, Morbidelli | medie |
+| TCN (TpaCAD) | Felder, Format-4, Vitap, Busellato | medie |
+| KDT (XML) | KDT, gaurire pe sase fete | medie |
+| DXF pe straturi | orice CAM: freze, VCarve, Aspire, Alphacam | medie |
+
+O piesa cu gauri infundate pe ambele fete are doua programe: `C1-05` si `C1-05_2`. Placa se intoarce peste latura aleasa in
+reguli. Etichetele au codul de bare al programului (Code 128).
+
+### 6.2 Pentru debitare
+
+- **Planul propriu**: taieturi complete, in cel mult trei faze, cu panza, marginea si resturile de pastrat. Pe 60 de lucrari de
+  proba (11.464 de piese) da 683 de placi, fata de 713 cu metoda veche, si niciodata mai multe.
+- **Liste** pentru furnizor (Excel), CutList Optimizer, OptiCut, Optimik, Cut Rite (PNX) si planul pentru fierastraul cu comanda
+  numerica (PTX). Fiecare spune daca are cota finita sau cota de taiere.
+
+### 6.3 Ce inseamna „experimental”
+
+Formatele sunt scrise dupa documentatie si fisiere publice, dar **niciunul nu a rulat pe o masina**. Pagina si fisele cer proba
+pe un panou de test. Nu se genereaza G-code: ar depinde de sculele si de originea fiecarei masini.
+
+## 7. Legatura cu „3D Builds” din Claude
+
+„3D Builds” e un tip de pagina din claude.ai. Nu are o cale oficiala prin care alta aplicatie sa-l includa sau sa-l porneasca.
+De aceea corpurile se fac in aplicatia noastra, iar legatura e fisierul **STEP**, pe care „3D Builds” (si orice program CAD) il
+deschide: corpul intreg, o piesa sau tot proiectul, cu gaurile taiate in placi.
+
+## 8. Studioul 3D
+
+Scris de echipa Studioului; vezi CHANGELOG. Pe scurt: camera desenata in Studio (pereti, usi, ferestre, culori si locul fiecarei
+piese) ajunge in proiectul de ofertare, fie din cererea clientului, fie prin butonul firmei „Trimite in Ofertare”.
+
+## 9. Limite cunoscute
+
+- Coltul in L, fronturile pliante si piesele fara corp (pat, masa, banca) au doar o parte din gauri sau niciuna.
+- Fundul cutiei de sertar din lista are alta cota decat cutia; fisele spun „taiati fundul dupa cutia montata” (§10.4).
+- Corpul nu are canal pentru spate: spatele e aplicat, cum e si in pret.
+- Planul de debitare nu stie ce resturi are firma pe stoc.
+
+## 10. DECIZIE NECESARA (PO)
+
+| # | Intrebarea | Ce am ales pana la raspuns |
+|---|---|---|
+| 1 | In ce abonament intra Productia | la fel ca Ofertarea: orice firma cu acces la unealta |
+| 2 | Ce masini si programe au firmele | toate cele din §6.1, marcate experimentale |
+| 3 | Regulile implicite de gaurire (§4) | cele din fisele producatorilor; ce nu e sigur e oprit |
+| 4 | Cutia sertarului: fundul din pret (ex. 544 × 500) nu se potriveste cu cutia (538 × 536), iar glisiera din catalogul de proba e una de sub sertar, care cere alta latime | pretul ramane; fisele avertizeaza |
+| 5 | Planul nou de debitare sa dea si pretul la „placi intregi” | nu: pretul ramane pe metoda veche |
+| 6 | Jocul politelor in latime | 0, ca in pret |
+| 7 | Sertarele la corpurile joase | deasupra usilor; se poate schimba pe corp |
+| 8 | Regulile unei versiuni vechi, fara reguli inghetate | cele de acum ale firmei, cu mesaj |
+| 9 | Citirea schitelor si chatul 3D cu AI pe productie | raman oprite pana la politica de confidentialitate (D-OR-13) |

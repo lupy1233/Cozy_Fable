@@ -7,7 +7,7 @@ import type {
   CutMaterialPlan, CutSheet, EdgeBands, HardwareItem, HardwareKind, ProductionCabinet, ProductionIssue, ProductionMaterial, ProductionPart, ProductionResult, SupportLevel,
 } from '../types';
 import { cutSheetSvg } from './cut-drawing';
-import { edgeWords, mm, partDrawingSvg } from './drawing';
+import { edgeWords, mirrorPairOf, mm, partDrawingSvg } from './drawing';
 import { cabinetFrontSvg, cabinetIsometricSvg } from './isometric';
 
 export interface ProductionDocumentInfo {
@@ -101,21 +101,25 @@ const WIDE_HOLES = 14, FULL_PX = 718, HALF_PX = 360;
 
 /* desenele la fel (aceeasi placa, aceleasi gauri, aceeasi asezare) apar o data, cu toate codurile */
 function drawingsOf(parts: ProductionPart[], rules: ProductionRules, skip: ReadonlySet<string>): { drawings: Drawing[]; of: Map<string, string[]> } {
-  const byLook = new Map<string, Drawing>(), of = new Map<string, string[]>();
+  const byLook = new Map<string, Drawing & { part: ProductionPart; program: CncProgram }>(), of = new Map<string, string[]>();
+  const draw = (part: ProductionPart, program: CncProgram, wide: boolean, pairId?: string) =>
+    partDrawingSvg(part, program, { theme: 'print', widthPx: wide ? FULL_PX : HALF_PX, maxBoardPx: wide ? 420 : 300, ...(pairId ? { pairId } : {}) });
   for (const part of parts) {
     if (!part.ops.length || skip.has(part.id)) continue;
     for (const program of programsFor(part, rules.files)) {
       const wide = program.drills.length + program.sideDrills.length > WIDE_HOLES;
-      const svg = partDrawingSvg(part, program, { theme: 'print', widthPx: wide ? FULL_PX : HALF_PX, maxBoardPx: wide ? 420 : 300 });
-      const look = svg.split(part.id).join('#').replace(/ · \d+ buc\./, '');
+      /* desenul fara cod si fara numar de bucati = cum arata placa */
+      const look = draw({ ...part, id: '#', quantity: 1 }, program, wide);
       let d = byLook.get(look);
-      if (!d) byLook.set(look, (d = { no: `D${byLook.size + 1}`, svg, wide, names: [], pieces: 0 }));
+      if (!d) byLook.set(look, (d = { no: `D${byLook.size + 1}`, svg: '', wide, names: [], pieces: 0, part, program }));
       d.names.push(program.name);
       d.pieces += part.quantity;
       of.set(part.id, [...(of.get(part.id) ?? []), d.no]);
     }
   }
-  return { drawings: [...byLook.values()], of };
+  /* perechea in oglinda se numeste doar cand desenul e al unei singure piese; altfel ramane observatia generala */
+  const drawings = [...byLook.values()].map(({ part, program, ...d }): Drawing => ({ ...d, svg: draw(part, program, d.wide, d.names.length === 1 ? mirrorPairOf({ parts }, part)?.id : undefined) }));
+  return { drawings, of };
 }
 
 function issuesHtml(issues: ProductionIssue[]): string {

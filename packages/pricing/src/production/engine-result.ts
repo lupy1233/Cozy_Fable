@@ -56,6 +56,13 @@ export interface CabinetExtras {
   } | null;
 }
 
+/* ce ia desenul si productia din corpul ciornei (oferta, vizualizarea 3D, gaurirea): un singur loc, ca toate sa arate acelasi corp */
+export function cabinetExtras(cabinet: unknown): CabinetExtras {
+  const c = (cabinet && typeof cabinet === 'object' ? cabinet : {}) as { bara?: unknown; production?: unknown };
+  const p = c.production as CabinetExtras['production'];
+  return { bara: !!c.bara, ...(p && typeof p === 'object' ? { production: p } : {}) };
+}
+
 export const num = (v: unknown, fallback: number): number => {
   const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
   return Number.isFinite(n) ? n : fallback;

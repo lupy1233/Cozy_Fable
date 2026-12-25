@@ -60,11 +60,17 @@ export function assertZipPath(path: string): void {
   }
 }
 
+/* taie semnele date de la coada; cu bucla, pentru ca /x+$/ e lenta pe siruri lungi */
+export function trimEndChars(text: string, chars: string): string {
+  let n = text.length;
+  while (n > 0 && chars.includes(text[n - 1])) n -= 1;
+  return text.slice(0, n);
+}
 /* un nume dat de om (corp, proiect) → o bucata sigura de cale: litere fara diacritice, cifre, „-”, „_”, „.” */
 export function safeFileName(text: string, fallback = 'fisier', maxLength = 60): string {
   let s = String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^A-Za-z0-9._-]+/g, '-').replace(/-{2,}/g, '-').replace(/\.{2,}/g, '.');
-  s = s.replace(/^[-._]+/, '').slice(0, Math.max(1, maxLength)).replace(/[-._]+$/, '');
+  s = trimEndChars(s.replace(/^[-._]+/, '').slice(0, Math.max(1, maxLength)), '-._');
   if (!s) return fallback;
   return RESERVED.test(s) ? `_${s}` : s;
 }

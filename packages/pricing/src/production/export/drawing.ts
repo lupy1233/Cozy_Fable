@@ -5,7 +5,8 @@
    Functii pure: aceleasi date dau acelasi text. Numele sunt scrise de oameni, deci orice text trece prin svgText. */
 import { clean } from '../geometry';
 import { faceSides, programPartEdges, programsFor, type CncProgram, type SideDrill, type TableEdge, type VerticalDrill, type WorldSide } from '../programs';
-import { HOLE_PURPOSES, type BoardKind, type EdgeBand, type GrooveOp, type HolePurpose, type ProductionModel, type ProductionPart } from '../types';
+import { DRAWING_TEXTS, drawingNumber, type DrawingLocale, type DrawingTexts } from './drawing-texts';
+import { HOLE_PURPOSES, type BoardKind, type EdgeBand, type HolePurpose, type ProductionModel, type ProductionPart } from '../types';
 
 /* ------------------------------ comune desenelor ------------------------------ */
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -54,11 +55,21 @@ export function fitText(text: string, size: number, max: number): string {
   while (chars.length && textWidth(`${chars.join('')}…`, size) > max) chars.pop();
   return `${chars.join('').trimEnd()}…`;
 }
-export function wrapText(text: string, size: number, max: number): string[] {
-  const rows: string[] = [];
+/* `tail` ramane pe acelasi rand cu ultimul cuvant; un cuvant mai lung decat randul se rupe la capatul randului */
+export function wrapText(text: string, size: number, max: number, tail = ''): string[] {
+  const rows: string[] = [], words = text.split(' ');
+  words[words.length - 1] += tail;
   let row = '';
-  for (const word of text.split(' ')) {
+  for (const word of words) {
     if (row && textWidth(`${row} ${word}`, size) > max) { rows.push(row); row = word; } else row = row ? `${row} ${word}` : word;
+    while (textWidth(row, size) > max) {
+      const chars = [...row];
+      let n = 1;
+      while (textWidth(chars.slice(0, n + 1).join(''), size) <= max) n += 1;
+      if (n < 2) break;
+      rows.push(chars.slice(0, n).join(''));
+      row = chars.slice(n).join('');
+    }
   }
   return row ? [...rows, row] : rows;
 }
@@ -127,41 +138,34 @@ export function holeTable(program: CncProgram): HoleRow[] {
   return list.map((r, i) => ({ ...r, mark: markAt(i), points: r.points.sort((a, b) => a.x - b.x || a.y - b.y || (a.z ?? 0) - (b.z ?? 0)) }));
 }
 
-export const HOLE_PURPOSE_LABELS: Record<HolePurpose, string> = {
-  CAM: 'Excentric', CAM_BOLT_EDGE: 'Bolț excentric, în muchie', CAM_BOLT_FACE: 'Bolț excentric, în placă', CONFIRMAT_FACE: 'Confirmat, trecere', CONFIRMAT_EDGE: 'Confirmat, în muchie',
-  DOWEL_FACE: 'Diblu, în placă', DOWEL_EDGE: 'Diblu, în muchie', SHELF_PIN: 'Suport de poliță', HINGE_CUP: 'Cupa balamalei', HINGE_SCREW: 'Șurub balama', HINGE_PLATE: 'Plăcuța balamalei',
-  RUNNER: 'Glisieră', HANDLE: 'Mâner', RAIL: 'Bară de haine', LEG: 'Picior', LIFT: 'Mecanism de ridicare', HANGER: 'Agățătoare de corp', OTHER: 'Altă gaură',
-};
-export const HOLE_FACE_LABELS: Record<HoleTableFace, string> = {
-  SUS: 'de sus', STANGA: 'muchia din stânga', DREAPTA: 'muchia din dreapta', MUCHIE_JOS: 'muchia de jos a desenului', MUCHIE_SUS: 'muchia de sus a desenului',
-};
-const GROOVE_LABELS: Record<GrooveOp['purpose'], string> = { BACK: 'Canal pentru spate', BOTTOM: 'Canal pentru fund', OTHER: 'Canal' };
+export const HOLE_PURPOSE_LABELS: Record<HolePurpose, string> = DRAWING_TEXTS.ro.purposes;
+export const HOLE_FACE_LABELS: Record<HoleTableFace, string> = DRAWING_TEXTS.ro.faces;
 
 /* coordonatele unui rand, adunate dupa cota comuna: „Y 37: X 64, 96, 480” */
-export function holeCoordinates(row: HoleRow): string[] {
+export function holeCoordinates(row: HoleRow, locale: DrawingLocale = 'ro'): string[] {
+  const n = (x: number) => drawingNumber(mm(x), locale);
   const group = (common: (p: HoleRow['points'][number]) => number, own: (p: HoleRow['points'][number]) => number): [number, number[]][] => {
     const m = new Map<number, number[]>();
     for (const p of row.points) { const k = common(p), g = m.get(k); if (g) g.push(own(p)); else m.set(k, [own(p)]); }
     return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([k, v]) => [k, v.sort((a, b) => a - b)]);
   };
-  const write = (groups: [number, number[]][], a: string, b: string) => groups.map(([k, v]) => `${a} ${mm(k)}: ${b} ${v.map(mm).join(', ')}`);
+  const write = (groups: [number, number[]][], a: string, b: string) => groups.map(([k, v]) => `${a} ${n(k)}: ${b} ${v.map(n).join(', ')}`);
   if (row.face !== 'SUS') {
     const along = row.face === 'STANGA' || row.face === 'DREAPTA';
-    return group((p) => p.z ?? 0, (p) => (along ? p.y : p.x)).map(([z, v]) => `${along ? 'Y' : 'X'} ${v.map(mm).join(', ')}, la ${mm(z)} mm de fața de jos`);
+    return group((p) => p.z ?? 0, (p) => (along ? p.y : p.x)).map(([z, v]) => DRAWING_TEXTS[locale].fromBelow(along ? 'Y' : 'X', v.map(n).join(', '), n(z)));
   }
   const byY = group((p) => p.y, (p) => p.x), byX = group((p) => p.x, (p) => p.y);
   return byX.length < byY.length ? write(byX, 'X', 'Y') : write(byY, 'Y', 'X');
 }
 
 /* ------------------------------ cum sta piesa ------------------------------ */
-const SIDE_WORDS: Record<WorldSide, string> = { FRONT: 'FAȚĂ', BACK: 'SPATE', TOP: 'SUS', BOTTOM: 'JOS', LEFT: 'STÂNGA', RIGHT: 'DREAPTA' };
 const TABLE_EDGES: TableEdge[] = ['LEFT', 'RIGHT', 'BOTTOM', 'TOP'];
 /* cuvantul fiecarei laturi a desenului, doar daca toate exemplarele piesei stau la fel in corp */
-export function edgeWords(part: Pick<ProductionPart, 'frames'>, program: Pick<CncProgram, 'edges'>): Partial<Record<TableEdge, string>> {
+export function edgeWords(part: Pick<ProductionPart, 'frames'>, program: Pick<CncProgram, 'edges'>, locale: DrawingLocale = 'ro'): Partial<Record<TableEdge, string>> {
   const sides = part.frames.map(faceSides), out: Partial<Record<TableEdge, string>> = {};
   for (const e of TABLE_EDGES) {
     const id = program.edges[e], first = sides[0]?.[id];
-    if (first && sides.every((s) => s[id] === first)) out[e] = SIDE_WORDS[first];
+    if (first && sides.every((s) => s[id] === first)) out[e] = DRAWING_TEXTS[locale].sides[first];
   }
   return out;
 }
@@ -169,15 +173,15 @@ export function edgeWords(part: Pick<ProductionPart, 'frames'>, program: Pick<Cn
 export const FRONT_KINDS: BoardKind[] = ['DOOR', 'SLIDING_DOOR', 'FLAP', 'DRAWER_FRONT', 'PULLOUT_FRONT', 'APPLIANCE_FRONT'];
 /* piese fara „interior” si „exterior”: se spune incotro priveste fata cand piesa e montata */
 const TWO_SIDED: BoardKind[] = ['SHELF', 'FIXED_SHELF', 'DIVIDER', 'TABLE_TOP', 'FURNITURE'];
-const BETWEEN: Record<WorldSide, string> = { TOP: 'fața de deasupra', BOTTOM: 'fața de dedesubt', LEFT: 'fața din stânga', RIGHT: 'fața din dreapta', FRONT: 'fața dinspre cameră', BACK: 'fața dinspre perete' };
 /* care fata a piesei e in sus pe masa */
-export function faceUpLabel(part: Pick<ProductionPart, 'kind' | 'frames'>, faceUp: 'A' | 'B'): string {
-  if (FRONT_KINDS.includes(part.kind)) return faceUp === 'A' ? 'spatele frontului' : 'fața văzută a frontului';
+export function faceUpLabel(part: Pick<ProductionPart, 'kind' | 'frames'>, faceUp: 'A' | 'B', locale: DrawingLocale = 'ro'): string {
+  const t = DRAWING_TEXTS[locale];
+  if (FRONT_KINDS.includes(part.kind)) return faceUp === 'A' ? t.frontBack : t.frontFace;
   if (TWO_SIDED.includes(part.kind)) {
     const sides = part.frames.map((f) => faceSides(f)[faceUp]);
-    if (sides.length && sides.every((s) => s === sides[0])) return BETWEEN[sides[0]];
+    if (sides.length && sides.every((s) => s === sides[0])) return t.between[sides[0]];
   }
-  return faceUp === 'A' ? 'fața interioară' : 'fața exterioară';
+  return faceUp === 'A' ? t.inside : t.outside;
 }
 
 /* perechea in oglinda din acelasi corp: latura cealalta, usa cu balamalele pe partea cealalta. Se gauresc diferit */
@@ -188,11 +192,11 @@ export function mirrorPairOf(model: Pick<ProductionModel, 'parts'>, part: Produc
   return model.parts.find((p) => p.id !== part.id && p.cabinetId === part.cabinetId && p.kind === part.kind && p.materialId === part.materialId
     && p.length === part.length && p.width === part.width && p.thickness === part.thickness && (hinge ? p.hinge === hinge : p.position === position)) ?? null;
 }
-function handNote(part: ProductionPart, pairId?: string): string {
+function handNote(part: ProductionPart, t: DrawingTexts, pairId?: string): string {
   const side = part.hinge ?? part.position;
-  const what = part.hinge === 'LEFT' ? 'Balamale pe STÂNGA' : part.hinge === 'RIGHT' ? 'Balamale pe DREAPTA' : part.hinge === 'TOP' ? 'Balamale SUS' : side === 'LEFT' ? 'Piesă de STÂNGA' : side === 'RIGHT' ? 'Piesă de DREAPTA' : '';
-  if (pairId) return `${what ? `${what}. ` : ''}Perechea în oglindă este ${pairId}: nu le schimbați între ele.`;
-  return what && !FRONT_KINDS.includes(part.kind) ? `${what}: nu o confundați cu cea de pe partea cealaltă.` : what && `${what}.`;
+  const what = part.hinge === 'LEFT' ? t.hand.HINGES_LEFT : part.hinge === 'RIGHT' ? t.hand.HINGES_RIGHT : part.hinge === 'TOP' ? t.hand.HINGES_TOP : side === 'LEFT' ? t.hand.PIECE_LEFT : side === 'RIGHT' ? t.hand.PIECE_RIGHT : '';
+  if (pairId) return t.pair(what, pairId);
+  return what && !FRONT_KINDS.includes(part.kind) ? t.notTheOther(what) : what && `${what}.`;
 }
 
 /* ------------------------------ semnele gaurilor ------------------------------ */
@@ -250,6 +254,8 @@ export interface DrawingOptions {
   maxBoardPx?: number;
   /* piesa pereche, in oglinda (mirrorPairOf) */
   pairId?: string;
+  locale?: DrawingLocale;      // implicit romana
+  partName?: string;           // numele piesei in limba paginii
 }
 interface Box { x: number; y: number; w: number; h: number }
 const hits = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -265,10 +271,10 @@ function programOf(part: ProductionPart, program: CncProgram | null): CncProgram
 }
 
 interface Ordinate { value: number; text: string; reach: number }     // reach = pana unde merge linia ajutatoare (mm)
-function ordinates(points: { at: number; reach: number }[]): Ordinate[] {
+function ordinates(points: { at: number; reach: number }[], write: (x: number) => string): Ordinate[] {
   const m = new Map<string, Ordinate>();
   for (const { at, reach } of [{ at: 0, reach: 0 }, ...points]) {
-    const text = mm(at), o = m.get(text);
+    const text = write(at), o = m.get(text);
     if (o) o.reach = Math.max(o.reach, reach); else m.set(text, { value: at, text, reach });
   }
   return [...m.values()].sort((a, b) => a.value - b.value);
@@ -285,6 +291,8 @@ function placeOrdinates(items: Ordinate[], toPx: (v: number) => number, min: num
 }
 
 export function partDrawingSvg(part: ProductionPart, program: CncProgram | null, options: DrawingOptions = {}): string {
+  const locale = options.locale ?? 'ro', t = DRAWING_TEXTS[locale], name = options.partName ?? part.name;
+  const n = (x: number) => drawingNumber(mm(x), locale);
   const c = drawingPalette(options.theme ?? 'screen');
   const W = Math.max(360, Math.round(options.widthPx ?? 900));
   const p = programOf(part, program), lx = Math.max(1, p.lx), ly = Math.max(1, p.ly);
@@ -293,41 +301,45 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     const key = holeKey(h);
     if (!markOf.has(key)) markOf.set(key, rows.find((r) => r.purpose === h.purpose && r.d === h.d && r.depth === h.depth && r.face === faceOf(h) && r.through === ('through' in h && h.through)) as HoleRow);
   }
-  const words = edgeWords(part, p), bands = programPartEdges(p, part.edges), out: string[] = [];
+  const words = edgeWords(part, p, locale), bands = programPartEdges(p, part.edges), out: string[] = [];
 
   /* ---- antetul: piesa, cotele, fata de sus, atentionarile ---- */
-  const up = `${faceUpLabel(part, p.faceUp)} în sus`, upText = `${up[0].toUpperCase()}${up.slice(1)}`;
-  const upWidth = textWidth(upText, 12) + 14;
+  const up = t.up(faceUpLabel(part, p.faceUp, locale)), upText = `${up[0].toUpperCase()}${up.slice(1)}`;
+  const upWidth = textWidth(upText, 12) + 14, heading = `${part.id} · ${name}`, room = W - 2 * PAD - upWidth - 12;
+  /* pe un desen ingust, un nume lung isi pastreaza randul: caseta cu fata de sus coboara sub el */
+  const below = W < 640 && textWidth(heading, 16) > room, upX = below ? PAD : W - PAD - upWidth;
   let y = PAD + 9;
-  out.push(textAt(PAD, y, fitText(`${part.id} · ${part.name}`, 16, W - 2 * PAD - upWidth - 12), 16, { fill: c.ink, bold: true }));
-  out.push(`<rect x="${px(W - PAD - upWidth)}" y="${px(y - 10)}" width="${px(upWidth)}" height="20" rx="3" fill="none" stroke="${c.ink}" stroke-width="1"/>`, textAt(W - PAD - upWidth / 2, y, upText, 12, { fill: c.ink, anchor: 'middle', bold: true }));
+  out.push(textAt(PAD, y, fitText(heading, 16, below ? W - 2 * PAD : room), 16, { fill: c.ink, bold: true }));
+  if (below) y += 23;
+  out.push(`<rect x="${px(upX)}" y="${px(y - 10)}" width="${px(upWidth)}" height="20" rx="3" fill="none" stroke="${c.ink}" stroke-width="1"/>`, textAt(upX + upWidth / 2, y, upText, 12, { fill: c.ink, anchor: 'middle', bold: true }));
   y += 19;
-  const finished = `Cotă finită ${mm(part.length)} × ${mm(part.width)} × ${mm(part.thickness)} mm`;
-  const cut = part.cutLength !== part.length || part.cutWidth !== part.width ? `De tăiat ${mm(part.cutLength)} × ${mm(part.cutWidth)} mm` : '';
-  const facts = [finished, cut, part.materialName, `${part.quantity} buc.`].filter(Boolean).join(' · ');
-  for (const row of wrapText(facts, 11, W - 2 * PAD)) { out.push(textAt(PAD, y, row, 11, { fill: c.muted })); y += 15; }
+  const finished = t.finished(`${n(part.length)} × ${n(part.width)} × ${n(part.thickness)}`);
+  const cut = part.cutLength !== part.length || part.cutWidth !== part.width ? t.toCut(`${n(part.cutLength)} × ${n(part.cutWidth)}`) : '';
+  /* numarul de bucati nu se rupe de cuvantul dinainte: fisele tiparite il cauta in text cand unesc desenele la fel */
+  const facts = [finished, cut, part.materialName].filter(Boolean).join(' · ');
+  for (const row of wrapText(facts, 11, W - 2 * PAD, ` · ${t.pieces(part.quantity)}`)) { out.push(textAt(PAD, y, row, 11, { fill: c.muted })); y += 15; }
   const notes: string[] = [];
-  const over = p.flip === 'LONG' ? 'lungă (marginea de jos ajunge sus)' : 'scurtă (stânga ajunge în dreapta)';
-  if (p.sides === 2 && p.side === 1) notes.push(`Partea 1 din 2. Se găurește pe ambele fețe: după partea 1 întoarceți placa peste latura ${over}.`);
-  if (p.side === 2) notes.push(`Partea 2 din 2. Placa este întoarsă peste latura ${over}. Găurile de trecere și cele din muchii se fac la partea 1.`);
+  const over = t.over[p.flip === 'LONG' ? 'LONG' : 'SHORT'];
+  if (p.sides === 2 && p.side === 1) notes.push(t.sideOne(over));
+  if (p.side === 2) notes.push(t.sideTwo(over));
   const finishedX = p.rotated ? part.width : part.length, finishedY = p.rotated ? part.length : part.width;
-  if (p.lx !== finishedX || p.ly !== finishedY) notes.push(`Se găurește înainte de cant: cotele de pe desen sunt ale plăcii tăiate, ${mm(p.lx)} × ${mm(p.ly)} mm.`);
-  const hand = handNote(part, options.pairId);
+  if (p.lx !== finishedX || p.ly !== finishedY) notes.push(t.beforeBanding(`${n(p.lx)} × ${n(p.ly)}`));
+  const hand = handNote(part, t, options.pairId);
   if (hand) notes.push(hand);
-  if (part.frames.length > 1 && TABLE_EDGES.some((e) => !words[e])) notes.push(`Aceeași piesă se montează în ${part.frames.length} locuri, întoarsă diferit: de aceea nu toate marginile au nume.`);
-  if (!rows.length && !p.grooves.length) notes.push('Fără găuri.');
-  for (const n of notes) for (const row of wrapText(n, 11, W - 2 * PAD)) { out.push(textAt(PAD, y, row, 11, { fill: c.ink, bold: true })); y += 15; }
+  if (part.frames.length > 1 && TABLE_EDGES.some((e) => !words[e])) notes.push(t.manyPlaces(part.frames.length));
+  if (!rows.length && !p.grooves.length) notes.push(t.noHoles);
+  for (const note of notes) for (const row of wrapText(note, 11, W - 2 * PAD)) { out.push(textAt(PAD, y, row, 11, { fill: c.ink, bold: true })); y += 15; }
 
   /* ---- cotele de la origine ---- */
   const flat = (e: TableEdge) => e === 'TOP' || e === 'BOTTOM', inner = (v: number, whole: number) => v > 0.05 && v < whole - 0.05;
   const xs = ordinates([
     ...p.drills.map((h) => ({ at: h.x, reach: h.y })), ...p.sideDrills.filter((h) => flat(h.edge)).map((h) => ({ at: h.x, reach: h.edge === 'TOP' ? ly - h.depth : 0 })),
     ...p.grooves.flatMap((g) => (g.x0 === g.x1 ? [{ at: g.x0, reach: Math.min(g.y0, g.y1) }] : [g.x0, g.x1].filter((v) => inner(v, lx)).map((v) => ({ at: v, reach: g.y0 })))),
-  ]);
+  ], n);
   const ys = ordinates([
     ...p.drills.map((h) => ({ at: h.y, reach: h.x })), ...p.sideDrills.filter((h) => !flat(h.edge)).map((h) => ({ at: h.y, reach: h.edge === 'RIGHT' ? lx - h.depth : 0 })),
     ...p.grooves.flatMap((g) => (g.y0 === g.y1 && g.x0 !== g.x1 ? [{ at: g.y0, reach: Math.min(g.x0, g.x1) }] : [g.y0, g.y1].filter((v) => inner(v, ly)).map((v) => ({ at: v, reach: g.x0 })))),
-  ]);
+  ], n);
   const wide = (list: Ordinate[]) => Math.max(...list.map((o) => textWidth(o.text, 10)));
 
   /* ---- scara si locul placii ---- */
@@ -365,13 +377,13 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
   /* cotele intregi: sus lungimea pe masa, in dreapta latimea pe masa */
   const tick = (x: number, yy: number) => `M${px(x - 3)} ${px(yy + 3)}L${px(x + 3)} ${px(yy - 3)}`, dy = by - 15, dx = bx + bw + 17;
   out.push(lineAt(bx, dy, bx + bw, dy, c.ink, 0.8), lineAt(dx, by, dx, by + bh, c.ink, 0.8), `<path d="${tick(bx, dy)}${tick(bx + bw, dy)}${tick(dx, by)}${tick(dx, by + bh)}" stroke="${c.ink}" stroke-width="1.1"/>`);
-  out.push(textAt(bx + bw / 2, dy - 8, mm(p.lx), 12, { fill: c.ink, anchor: 'middle', bold: true }), textAt(dx + 9, by + bh / 2, mm(p.ly), 12, { fill: c.ink, anchor: 'middle', bold: true, turn: true }));
+  out.push(textAt(bx + bw / 2, dy - 8, n(p.lx), 12, { fill: c.ink, anchor: 'middle', bold: true }), textAt(dx + 9, by + bh / 2, n(p.ly), 12, { fill: c.ink, anchor: 'middle', bold: true, turn: true }));
 
   /* cum stau laturile in corp; muchia din FATA e cea mai usor de incurcat, deci are fond plin */
   const wordAt = (e: TableEdge, x: number, yy: number, turn: boolean): void => {
-    const word = words[e] ?? '', band = bands[e] ? `cant ${bands[e].replace('.', ',')} mm` : '';
+    const word = words[e] ?? '', band = bands[e] ? t.band(n(Number(bands[e]))) : '';
     if (!word && !band) return;
-    const w1 = word ? textWidth(word, 11) : 0, w2 = band ? textWidth(band, 10) : 0, start = x - (w1 + w2 + (word && band ? 12 : 0)) / 2, front = word === SIDE_WORDS.FRONT;
+    const w1 = word ? textWidth(word, 11) : 0, w2 = band ? textWidth(band, 10) : 0, start = x - (w1 + w2 + (word && band ? 12 : 0)) / 2, front = word === t.sides.FRONT;
     let s = front ? `<rect x="${px(start - 5)}" y="${px(yy - 8)}" width="${px(w1 + 10)}" height="16" rx="2" fill="${c.ink}"/>` : '';
     if (word) s += textAt(start + w1 / 2, yy, word, 11, { fill: front ? c.inverse : c.ink, anchor: 'middle', bold: true });
     if (band) s += textAt(start + (word ? w1 + 12 : 0), yy, band, 10, { fill: c.muted });
@@ -404,7 +416,7 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
   const busy: Box[] = [];
   const holeGroup = (h: VerticalDrill | SideDrill, body: string, x: number, yy: number, r: number): string => {
     const row = markOf.get(holeKey(h)) as HoleRow, on = isPicked(h);
-    const tip = `${row.mark}: ${HOLE_PURPOSE_LABELS[h.purpose]}, Ø${mm(h.d)}${row.through ? ' străpunsă' : ` × ${mm(h.depth)}`}, ${row.face === 'STANGA' || row.face === 'DREAPTA' ? '' : `X ${mm(h.x)} `}${row.face === 'MUCHIE_JOS' || row.face === 'MUCHIE_SUS' ? '' : `Y ${mm(h.y)}`}`.trim();
+    const tip = `${row.mark}: ${t.purposes[h.purpose]}, Ø${n(h.d)}${row.through ? ` ${t.through}` : ` × ${n(h.depth)}`}, ${row.face === 'STANGA' || row.face === 'DREAPTA' ? '' : `X ${n(h.x)} `}${row.face === 'MUCHIE_JOS' || row.face === 'MUCHIE_SUS' ? '' : `Y ${n(h.y)}`}`.trim();
     return `<g data-hole="${row.mark}" data-purpose="${h.purpose}"${h.jointId ? ` data-joint="${svgText(h.jointId)}"` : ''}${chosen && !on ? ' opacity="0.3"' : ''}><title>${svgText(tip)}</title>${on ? `<circle cx="${px(x)}" cy="${px(yy)}" r="${px(r + 4)}" fill="none" stroke="${c.accent}" stroke-width="2.4"/>` : ''}${body}</g>`;
   };
   /* locurile incercate pentru litera, de la cel mai bun: in jurul gaurii, sau langa canalul din muchie; apoi inca o data, mai departe */
@@ -458,20 +470,20 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     });
     if (spot) {
       const [x, yy, along] = spot;
-      out.push(`<g data-grain="${p.rotated ? 'Y' : 'X'}">${p.rotated ? arrow(x, yy + along, x, yy - along, true) : arrow(x - along, yy, x + along, yy, true)}${p.rotated ? textAt(x - 9, yy, 'fibră', 10, { fill: c.ink, anchor: 'middle', turn: true }) : textAt(x, yy - 9, 'fibră', 10, { fill: c.ink, anchor: 'middle' })}</g>`);
+      out.push(`<g data-grain="${p.rotated ? 'Y' : 'X'}">${p.rotated ? arrow(x, yy + along, x, yy - along, true) : arrow(x - along, yy, x + along, yy, true)}${p.rotated ? textAt(x - 9, yy, t.grain, 10, { fill: c.ink, anchor: 'middle', turn: true }) : textAt(x, yy - 9, t.grain, 10, { fill: c.ink, anchor: 'middle' })}</g>`);
     }
   }
 
   /* ---- legenda ---- */
   let bottom = Math.max(underX + 18, by + bh + spill + 14);
-  const legend: { icon: (x: number, yy: number) => string; text: string }[] = [{ icon: (x, yy) => target(x + 9, yy), text: 'originea (0, 0): colțul din stânga jos' }];
+  const legend: { icon: (x: number, yy: number) => string; text: string }[] = [{ icon: (x, yy) => target(x + 9, yy), text: t.origin }];
   const used = new Set(Object.values(bands));
-  if (used.has('0.4')) legend.push({ icon: (x, yy) => lineAt(x, yy, x + 18, yy, c.accent, 1.4), text: 'cant 0,4 mm' });
-  if (used.has('2')) legend.push({ icon: (x, yy) => lineAt(x, yy, x + 18, yy, c.accent, 4), text: 'cant 2 mm' });
-  if (part.grain) legend.push({ icon: (x, yy) => arrow(x, yy, x + 18, yy, true), text: `fibra: pe latura de ${mm(p.rotated ? p.ly : p.lx)} mm, nu se rotește` });
-  if (p.sideDrills.length) legend.push({ icon: (x, yy) => `<rect x="${px(x)}" y="${px(yy - 3)}" width="18" height="6" fill="none" stroke="${c.ink}" stroke-width="0.9" stroke-dasharray="3 1.6"/>`, text: 'gaură în muchie, la scară' });
-  if (p.drills.some((h) => h.through)) legend.push({ icon: (x, yy) => `<circle cx="${px(x + 9)}" cy="${px(yy)}" r="3.4" fill="none" stroke="${c.ink}" stroke-width="1.1"/><circle cx="${px(x + 9)}" cy="${px(yy)}" r="6" fill="none" stroke="${c.ink}" stroke-width="0.8"/>`, text: 'cerc dublu: gaură străpunsă' });
-  if (Object.keys(words).length) legend.push({ icon: (x, yy) => textAt(x, yy, 'SUS', 9, { fill: c.ink, bold: true }), text: 'cuvintele de pe margini: cum stă piesa în corp' });
+  if (used.has('0.4')) legend.push({ icon: (x, yy) => lineAt(x, yy, x + 18, yy, c.accent, 1.4), text: t.band(n(0.4)) });
+  if (used.has('2')) legend.push({ icon: (x, yy) => lineAt(x, yy, x + 18, yy, c.accent, 4), text: t.band(n(2)) });
+  if (part.grain) legend.push({ icon: (x, yy) => arrow(x, yy, x + 18, yy, true), text: t.grainAlong(n(p.rotated ? p.ly : p.lx)) });
+  if (p.sideDrills.length) legend.push({ icon: (x, yy) => `<rect x="${px(x)}" y="${px(yy - 3)}" width="18" height="6" fill="none" stroke="${c.ink}" stroke-width="0.9" stroke-dasharray="3 1.6"/>`, text: t.edgeHole });
+  if (p.drills.some((h) => h.through)) legend.push({ icon: (x, yy) => `<circle cx="${px(x + 9)}" cy="${px(yy)}" r="3.4" fill="none" stroke="${c.ink}" stroke-width="1.1"/><circle cx="${px(x + 9)}" cy="${px(yy)}" r="6" fill="none" stroke="${c.ink}" stroke-width="0.8"/>`, text: t.doubleCircle });
+  if (Object.keys(words).length) legend.push({ icon: (x, yy) => textAt(x, yy, t.sides.TOP, 9, { fill: c.ink, bold: true }), text: t.wordsMean });
   let lxAt = PAD;
   for (const item of legend) {
     const w = 24 + textWidth(item.text, 10) + 16;
@@ -479,7 +491,7 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     out.push(item.icon(lxAt, bottom), textAt(lxAt + 24, bottom, item.text, 10, { fill: c.muted }));
     lxAt += w;
   }
-  if (xo.skipped + yo.skipped) { bottom += 16; out.push(textAt(PAD, bottom, 'Pe margini nu au încăput toate cotele: restul sunt în tabel.', 10, { fill: c.ink, bold: true })); }
+  if (xo.skipped + yo.skipped) { bottom += 16; out.push(textAt(PAD, bottom, t.notAllFit, 10, { fill: c.ink, bold: true })); }
   bottom += 14;
 
   /* ---- tabelul gaurilor ---- */
@@ -487,8 +499,8 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     const total = p.drills.length + p.sideDrills.length, side = W >= 640, textX = PAD + 40, coordX = side ? PAD + Math.round((W - 2 * PAD) * 0.47) : textX;
     out.push(lineAt(PAD, bottom, W - PAD, bottom, c.ink, 0.8));
     bottom += 12;
-    out.push(textAt(PAD, bottom, [total ? `Găuri: ${total}` : '', p.grooves.length ? `Canale: ${p.grooves.length}` : ''].filter(Boolean).join(' · '), 11, { fill: c.ink, bold: true }));
-    if (side) out.push(textAt(coordX, bottom, 'Cote în mm, de la origine', 10, { fill: c.muted }));
+    out.push(textAt(PAD, bottom, [total ? t.holes(total) : '', p.grooves.length ? t.grooveCount(p.grooves.length) : ''].filter(Boolean).join(' · '), 11, { fill: c.ink, bold: true }));
+    if (side) out.push(textAt(coordX, bottom, t.inMm, 10, { fill: c.muted }));
     bottom += 10;
     const entry = (mark: string, icon: string, title: string, coordinates: string[]): void => {
       out.push(lineAt(PAD, bottom, W - PAD, bottom, c.line, 0.6));
@@ -500,17 +512,17 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
       bottom += (side ? Math.max(head.length, own.length) : head.length + own.length) * 14 + 6;
     };
     for (const r of rows) {
-      const size = `Ø${mm(r.d)}${r.through ? ', străpunsă' : ` × ${mm(r.depth)} mm adâncime`}`, yy = bottom + 10;
+      const size = `Ø${n(r.d)}${r.through ? `, ${t.through}` : ` ${t.deep(n(r.depth))}`}`, yy = bottom + 10;
       const icon = r.face === 'SUS' ? glyphSvg(r.purpose, PAD + 26, yy, GLYPHS[r.purpose].min, r.through, c.ink, c.soft) : channelSvg(r.purpose, PAD + 17, yy, PAD + 35, yy, 6, c.ink, c.soft);
-      entry(r.mark, icon, `${HOLE_PURPOSE_LABELS[r.purpose]}: ${size}, ${HOLE_FACE_LABELS[r.face]}, ${r.points.length} buc.`, holeCoordinates(r));
+      entry(r.mark, icon, `${t.purposes[r.purpose]}: ${size}, ${t.faces[r.face]}, ${t.pieces(r.points.length)}`, holeCoordinates(r, locale));
     }
     for (const g of p.grooves) {
       entry('', `<rect x="${px(PAD + 17)}" y="${px(bottom + 7)}" width="18" height="6" fill="${c.soft}" stroke="${c.ink}" stroke-width="0.8"/>`,
-        `${GROOVE_LABELS[g.purpose]}: ${mm(g.width)} mm lățime × ${mm(g.depth)} mm adâncime, de sus`, [`axul de la X ${mm(g.x0)}, Y ${mm(g.y0)} la X ${mm(g.x1)}, Y ${mm(g.y1)}`]);
+        `${t.grooves[g.purpose]}: ${t.groove(n(g.width), n(g.depth))}`, [t.axisFrom(n(g.x0), n(g.y0), n(g.x1), n(g.y1))]);
     }
   }
 
-  const H = Math.ceil(bottom + 4), title = `Desenul piesei ${part.id}, ${part.name}: ${finished}, ${up}${p.sides === 2 ? `, partea ${p.side} din 2` : ''}`;
+  const H = Math.ceil(bottom + 4), title = t.title(part.id, name, finished, up, p.sides === 2 ? p.side : null);
   const id = options.idPrefix ? svgText(options.idPrefix.replace(/[^A-Za-z0-9_-]/g, '-')) : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" ${id ? `id="${id}" aria-labelledby="${id}-title"` : `aria-label="${svgText(title)}"`} font-family="${SVG_FONT}" data-part="${svgText(part.id)}" data-side="${p.side}">${id ? `<title id="${id}-title">${svgText(title)}</title>` : ''}${out.filter(Boolean).join('')}</svg>`;
 }

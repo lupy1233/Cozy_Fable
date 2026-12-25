@@ -4,7 +4,7 @@ import { listaRepere } from '../v2/cut-list';
 import { calculeazaCorp, optiuniPeCamera } from '../v2/engine';
 import { resolveLegacyCatalog } from '../v2/catalog-v1';
 import { assembleCabinet } from './assembly';
-import { num, positive, validRow, type CabinetExtras, type EngineResult } from './engine-result';
+import { cabinetExtras, num, positive, validRow, type CabinetExtras, type EngineResult } from './engine-result';
 import { clean } from './geometry';
 import { applyHardware, type HardwareContext } from './hardware';
 import { applyJoinery } from './joinery';
@@ -30,14 +30,8 @@ const opKey = (o: MachiningOp): string => (o.kind === 'HOLE'
 export const opsSignature = (ops: MachiningOp[]): string => ops.map(opKey).sort().join(';');
 const partKey = (b: PlacedBoard): string => [b.row, b.kind, b.edges.L1, b.edges.L2, b.edges.W1, b.edges.W2, opsSignature(b.ops)].join('#');
 
-export function cabinetExtras(cabinet: AnyRec): CabinetExtras {
-  const p = cabinet.production as CabinetExtras['production'] | undefined;
-  return { bara: !!cabinet.bara, ...(p && typeof p === 'object' ? { production: p } : {}) };
-}
-
 export interface CabinetBuild { assembly: CabinetAssembly; hardware: HardwareItem[]; issues: ProductionIssue[] }
 
-/* un corp: placile la locul lor, gaurile, feroneria asezata, verificarea */
 /* balamalele pe usa dupa inaltime: aceeasi regula ca in pret */
 export function hingeRule(catalog: unknown, options: Record<string, unknown>): HardwareContext['hingesFor'] {
   const resolved = (options.resolved ?? resolveLegacyCatalog(catalog as never)) as { rules?: { hingesByHeight?: { maxHeightMm: number | null; hinges: number }[] } };
@@ -45,6 +39,7 @@ export function hingeRule(catalog: unknown, options: Record<string, unknown>): H
   return (h) => (steps.find((x) => x.maxHeightMm === null || h <= x.maxHeightMm) ?? steps[steps.length - 1])?.hinges ?? 2;
 }
 
+/* un corp: placile la locul lor, gaurile, feroneria asezata, verificarea */
 export function buildCabinet(result: EngineResult, extras: CabinetExtras, rules: ProductionRules, thinPanelMm: number, context: HardwareContext): CabinetBuild {
   const assembly = assembleCabinet(result, extras, { thinPanelMm });
   const joints = applyJoinery(assembly, rules, result);
@@ -107,7 +102,8 @@ export function buildProduction(offer: AnyRec, catalog: AnyRec, options: AnyRec,
         mat: b.mat, materialId: r?.materialId ?? b.materialId, materialName: r?.materialNume ?? material?.name ?? '', materialCode: r?.materialCod ?? material?.code ?? '',
         materialKind: r?.fel ?? material?.kind ?? (b.mat === 'pfl' ? 'pfl' : b.mat === 'sticla' ? 'sticla' : 'pal'),
         thickness: b.thickness, length: b.length, width: b.width,
-        cutLength: r?.lBrut ?? b.length - bandL, cutWidth: r?.wBrut ?? b.width - bandW,
+        /* cota de taiere din lista ofertei; o piesa facuta mai ingusta (foile de la colt) scade la fel si la taiere */
+        cutLength: r ? r.lBrut - (r.l - b.length) : b.length - bandL, cutWidth: r ? r.wBrut - (r.w - b.width) : b.width - bandW,
         grain: r?.fibra ?? false, edges: b.edges, perCabinet: boards.length, quantity: boards.length * quantity,
         boardKeys: boards.map((x) => x.key), frames: boards.map((x) => x.frame), ops: b.ops,
       });

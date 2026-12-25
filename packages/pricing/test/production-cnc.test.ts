@@ -776,7 +776,7 @@ describe('fisiere de masina — citite inapoi cu alte reguli decat cele cu care 
         const want = fromProgram(p), got = v.read(v.write(p, NAMES)), label = `${v.name} ${p.name}`;
         expect(got.size, label).toEqual(want.size);
         expect(boreKeys(got.bores), label).toEqual(boreKeys(want.bores));
-        const cut = v.mill ? got.grooves.map((g, i) => milled(g, want.grooves[i].width, want.size)) : got.grooves;
+        const cut = v.mill ? got.grooves.map((g, i) => milled(g, want.grooves[i].width ?? 0, want.size)) : got.grooves;
         expect(grooveKeys(cut, v.width !== false), label).toEqual(grooveKeys(want.grooves, v.width !== false));
       }
     });
@@ -1008,6 +1008,10 @@ describe('fisiere de masina — octeti si cazuri de margine', () => {
     expect(layers).toContain('V.DRILL_D2.5_P13.5_F1');
     expect(layers.filter((l) => l.endsWith('_D8_P30_Z9_XP'))).toEqual(['GAURI_IN_MUCHIILE_D8_P30_Z9_XP']);
     expect(Math.max(...layers.map((l) => l.length))).toBeLessThanOrEqual(31);
+    /* si stratul fara cote in nume (textul) se opreste la 31 de caractere, cat primeste R12 */
+    const long = dxfEntities(dxfForProgram(PANEL, META, { prefixes: { text: 'NOTE PENTRU OPERATORUL DE LA MASINA CNC' } }));
+    expect(long.layers.filter((l) => l.startsWith('NOTE'))).toEqual(['NOTE_PENTRU_OPERATORUL_DE_LA_MA']);
+    expect(long.entities.filter((e) => e.kind === 'TEXT').every((e) => e.layer === 'NOTE_PENTRU_OPERATORUL_DE_LA_MA')).toBe(true);
     const labels = entities.filter((e) => e.kind === 'TEXT');
     expect(labels[0].codes.find((c) => c[0] === 1)?.[1]).toBe('Laterala stanga <usa & sertar> tsTS, fata 1 din 1');
     for (const e of labels) {
@@ -1042,7 +1046,7 @@ describe('fisiere de masina — lista formatelor', () => {
       const file = cncFile(f.id, { ...PANEL, partId: 'C1-05', name: 'C1-05' }, META);
       expect(file.name).toBe(`C1-05.${f.ext}`);
       expect(file.content.length).toBeGreaterThan(200);
-      for (const text of [f.notes, f.label, f.machine, ...file.warnings]) expect(text).not.toMatch(/atelier|preț|cost/i);
+      for (const text of [f.notes, f.label, f.machine, ...file.warnings]) expect(text).not.toMatch(/ateli.r|preț|cost/i);
       /* un om citeste avertizarile: propozitii intregi, cu diacritice, fara aceeasi propozitie de doua ori */
       expect(new Set(file.warnings).size).toBe(file.warnings.length);
     }
@@ -1075,7 +1079,7 @@ describe('fisiere de masina — lista formatelor', () => {
     expect(cncFile('MPR', PANEL, META, options).content).toContain('T_="40"');
     expect(cncFile('CIX', PANEL, META, options).content).toContain('NAME=TTP,VALUE=2');
     expect(cncFile('XXL', PANEL, META, options).content).toContain('XBO X=50 Y=483');
-    expect(cncFile('XXL', PANEL, META, options).warnings[0]).toMatch(/originea în spate/);
+    expect(cncFile('XXL', PANEL, META, options).warnings[0]).toMatch(/numai pentru mașini cu originea în spate .*cu originea în față, placa ar ieși oglindită/);
     expect(cncFile('TCN', PANEL, META, options).content).toContain('#201=2');
     expect(cncFile('DXF', PANEL, META, options).content).not.toContain('INFO_TEXT');
     const off: CncProgram = { ...PANEL, sideDrills: [side('LEFT', 0, 37, 6)] };
