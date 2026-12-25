@@ -149,7 +149,8 @@ describe('documentele de productie (docs/23)', () => {
       // control: textul chiar e in pagina, escapat
       expect([kind, html.includes('&gt;&lt;img src=http://ostil.invalid/a&gt;')]).toEqual([kind, true]);
       const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
-      const tags = html.replace(/<style\b[\s\S]*?<\/style>/g, '').match(/<\/?[a-z][^\s/>]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi) ?? [];
+      // un bloc de stil se citeste intreg, ca in browser; raman etichetele din afara lui
+      const tags = [...html.matchAll(/<style\b[^>]*>[\s\S]*?<\/style>|<\/?[a-z][^\s/>]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi)].map((m) => m[0]).filter((t) => !/^<style\b/i.test(t));
       // etichetele paginii sunt doar ale ei, iar textul firmei nu ajunge intr-o adresa, un stil sau un eveniment
       expect([kind, [...new Set(tags.map((t) => /^<\/?([a-z0-9]+)/i.exec(t)![1].toLowerCase()))].filter((t) => ['iframe', 'script', 'object', 'embed', 'link', 'base', 'form'].includes(t))]).toEqual([kind, []]);
       // atributele, luate pe rand cu valoarea lor intreaga (un `src=` dintr-un aria-label ramane text)
