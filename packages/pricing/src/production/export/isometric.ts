@@ -3,8 +3,9 @@
    Placile sunt cutii cu axe drepte, iar privitorul e la (1, 1, 1): dreapta, sus, fata. De aceea ce ascunde o placa dintr-o
    muchie e un singur interval, calculat exact, fara esantionare. Umplerile se pun de la spate la fata; doua placi care nu se
    intersecteaza au mereu o ordine, iar daca trei se acopera in cerc, una se taie dupa planul alteia. */
-import { boxOf, type Box3 } from '../geometry';
-import type { ProductionCabinet, ProductionModel, ProductionPart, Vec3 } from '../types';
+import { axisIndex, axisVector, boxOf, type Box3 } from '../geometry';
+import type { AssemblyStep } from '../steps';
+import type { HardwareItem, ProductionCabinet, ProductionModel, ProductionPart, Vec3 } from '../types';
 import { drawingPalette, FRONT_KINDS, lineAt, mm, px, spreadLabels, SVG_FONT, svgText, textAt, textWidth, wrapText, type DrawingPalette, type DrawingTheme } from './drawing';
 import { DRAWING_TEXTS, type DrawingLocale } from './drawing-texts';
 
@@ -274,6 +275,68 @@ export function cabinetIsometricSvg(model: ProductionModel, cabinetId: string, o
     bottom += 2;
   }
   return `${open(Math.ceil(bottom))}${out.join('')}</svg>`;
+}
+
+/* ------------------------------ montajul pas cu pas ------------------------------ */
+/* ce s-a pus deja e deschis, cu linie subtire; ce vine acum e mai inchis si cu linie groasa, deci se vede si alb-negru */
+const STEP_LOOK = { old: { top: '#fff', front: '#f4f2ee', right: '#e4e0d9', line: '#9a948b', width: 0.6 }, now: { top: '#fbe3d6', front: '#f2bd9f', right: '#e39c76', line: '#8f3a12', width: 1.1 } } as const;
+
+/** cate un desen mic pentru fiecare pas, toate la aceeasi scara: corpul creste pe loc. `pictures[i]` tine de `steps[i]` */
+export function assemblyStepSvgs(model: ProductionModel, cabinetId: string, steps: readonly AssemblyStep[], options: { widthPx?: number; heightPx?: number } = {}): string[] {
+  const cabinet = cabinetOf(model, cabinetId), solids = cabinetSolids(model, cabinetId), boxes = solids.map((s) => s.box);
+  if (!boxes.length) return steps.map(() => '');
+  const W = options.widthPx ?? 230, H = options.heightPx ?? 170;
+  const at = new Map(solids.map((s, i) => [`${s.part.id}|${s.frame}`, i])), byKey = new Map(solids.map((s, i) => [s.part.boardKeys[s.frame], i]));
+  const legs = cabinet.hardware.flatMap((h, i) => (h.kind === 'LEG' ? [{ i, from: h.position, to: [h.position[0], h.position[1] - (h.size ?? 0), h.position[2]] as Vec3 }] : []));
+  const corners = [...boxes.flatMap((b) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => project([n & 1 ? b.max[0] : b.min[0], n & 2 ? b.max[1] : b.min[1], n & 4 ? b.max[2] : b.min[2]]))), ...legs.map((l) => project(l.to))];
+  const x0 = Math.min(...corners.map((p) => p[0])), x1 = Math.max(...corners.map((p) => p[0])), y0 = Math.min(...corners.map((p) => p[1])), y1 = Math.max(...corners.map((p) => p[1]));
+  const scale = Math.min((W - 2 * PAD) / Math.max(1, x1 - x0), (H - 2 * PAD) / Math.max(1, y1 - y0)), left = W / 2 - ((x0 + x1) / 2) * scale, top = H / 2 - ((y0 + y1) / 2) * scale;
+  const xy = (p: Vec3): string => { const [x, y] = project(p); return `${px(Math.round((left + x * scale) * 10) / 10)} ${px(Math.round((top + y * scale) * 10) / 10)}`; };
+  /* bara de haine intra in ordinea de umplere ca o placa subtire: altfel s-ar vedea prin laterala din dreapta */
+  const rails = cabinet.hardware.flatMap((h, i): { i: number; box: Box3 }[] => {
+    if (h.kind !== 'RAIL') return [];
+    const [x, y, z] = h.position, half = (h.size ?? 0) / 2;
+    return [{ i, box: { min: [x - half, y - 12, z - 12], max: [x + half, y + 12, z + 12] } }];
+  });
+  /* ordinea de umplere a corpului intreg e buna si pentru o parte din el, iar conturul unei placi e acelasi la toti pasii */
+  const order = paintOrder([...boxes, ...rails.map((r) => r.box)]).map(({ box: { min: a, max: b }, of }) => ({
+    of,
+    top: `M${xy([a[0], b[1], a[2]])}L${xy([b[0], b[1], a[2]])}L${xy([b[0], b[1], b[2]])}L${xy([a[0], b[1], b[2]])}Z`,
+    right: `M${xy([b[0], b[1], b[2]])}L${xy([b[0], b[1], a[2]])}L${xy([b[0], a[1], a[2]])}L${xy([b[0], a[1], b[2]])}Z`,
+    front: `M${xy([a[0], b[1], b[2]])}L${xy([b[0], b[1], b[2]])}L${xy([b[0], a[1], b[2]])}L${xy([a[0], a[1], b[2]])}Z`,
+  }));
+  const placed = new Set<number>(), done = new Set<number>();
+  return steps.map((step) => {
+    const fresh = new Set(step.hardwareItems), now = new Set(step.boards.map((b) => at.get(`${b.partId}|${b.frame}`)).filter((i): i is number => i !== undefined));
+    const carrier = (h: HardwareItem): number | undefined => (h.boardKey === undefined ? undefined : byKey.get(h.boardKey));
+    /* pasul care pune doar feronerie in placi nemontate inca le arata pe acelea */
+    if (!now.size) for (const i of fresh) { const c = carrier(cabinet.hardware[i]); if (c !== undefined && !placed.has(c)) now.add(c); }
+    for (const i of fresh) done.add(i);
+    const seen = (i: number) => placed.has(i) || now.has(i), all = boxes.filter((_, i) => seen(i)), { old, now: hot } = STEP_LOOK;
+    const line = (a: Vec3, b: Vec3, stroke: string, width: number) => `<path d="M${xy(a)}L${xy(b)}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
+    let out = legs.filter((l) => done.has(l.i)).map((l) => line(l.from, l.to, fresh.has(l.i) ? hot.line : old.line, 3)).join('');
+    for (const o of order) {
+      const rail = rails[o.of - boxes.length];
+      if (rail ? !done.has(rail.i) : !seen(o.of)) continue;
+      const c = (rail ? fresh.has(rail.i) : now.has(o.of)) ? hot : old;
+      out += `<g stroke="${c.line}" stroke-width="${c.width}" stroke-linejoin="round"><path d="${o.front}" fill="${c.front}"/><path d="${o.right}" fill="${c.right}"/><path d="${o.top}" fill="${c.top}"/></g>`;
+    }
+    /* feroneria pasului: bare pentru manere si glisiere, puncte pentru restul; doar ce se vede din partea asta */
+    for (const i of fresh) {
+      const h = cabinet.hardware[i], d = axisVector(h.dir), p: Vec3 = [h.position[0] - d[0], h.position[1] - d[1], h.position[2] - d[2]];
+      if (h.kind === 'LEG' || h.kind === 'DOWEL' || h.kind === 'RAIL') continue;
+      const long = h.kind === 'RUNNER' ? 2 : h.kind === 'HANDLE' ? axisIndex(h.dir) : null;
+      if (!isVisible(h.kind === 'HANDLE' ? [h.position[0], h.position[1], h.position[2] + 1] : p, all)) continue;
+      if (long === null) { const [x, y] = xy(p).split(' '); out += `<circle cx="${x}" cy="${y}" r="1.7" fill="${hot.line}"/>`; continue; }
+      const a: Vec3 = [...h.position], b: Vec3 = [...h.position], half = (h.size ?? 30) / 2;
+      a[long] -= half; b[long] += half;
+      out += line(a, b, hot.line, 2.4);
+    }
+    for (const i of now) placed.add(i);
+    /* placile aratate doar pentru feronerie nu sunt inca puse */
+    if (!step.boards.length) for (const i of now) placed.delete(i);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" fill="none" data-step="${step.kind}">${out}</svg>`;
+  });
 }
 
 /* ------------------------------ vederea din fata ------------------------------ */

@@ -189,6 +189,25 @@ describe('ImportFromRequestButton (OR-5a)', () => {
     expect(JSON.parse(String(posts.at(-1)!.init!.body)).keys).toEqual(['room:a']);
   });
 
+  it('camera schimbata de client si aranjata altfel de firma: un rand in lista si dupa import; altfel nimic', async () => {
+    const room = 'Dormitor mare';
+    const s = setup({ previews: [{ ...PREVIEW, roomChanged: [room] }], importResult: { id: 'proj-1', projectId: 'proj-1', batchId: 'b1', added: 0, updated: 1, cabinets: 1, draftRevision: 3, roomChanged: [room] } });
+    await userEvent.click(await screen.findByTestId('import-from-request-open'));
+    const text = 'Clientul a schimbat camera „Dormitor mare”. Camera ta rămâne cum ai aranjat-o.';
+    expect((await screen.findByTestId('import-room-changed')).textContent).toBe(text);
+    await userEvent.click(screen.getByTestId('import-submit'));
+    await screen.findByTestId('import-done');
+    expect(screen.getByTestId('import-room-changed').textContent).toBe(text);
+    expect(s.previews()).toBe(1);
+  });
+
+  it('fara camera schimbata nu apare niciun rand', async () => {
+    setup();
+    await userEvent.click(await screen.findByTestId('import-from-request-open'));
+    await screen.findAllByTestId('import-piece');
+    expect(screen.queryByTestId('import-room-changed')).toBeNull();
+  });
+
   it('textele EN exista pentru fiecare cheie folosita', async () => {
     setup({ messages: en as unknown as typeof ro, locale: 'en' });
     await userEvent.click(await screen.findByTestId('import-from-request-open'));

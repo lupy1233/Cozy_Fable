@@ -25,6 +25,8 @@ const all: RoomCheck[] = [
   { id: '6', kind: 'DRAWER_BLOCKED', placementId: 'p2', otherId: 'p1', at },
   { id: '7', kind: 'DRAWER_BLOCKED', placementId: 'p2', at },
   { id: '8', kind: 'NARROW_PASSAGE', cm: 45, at },
+  { id: '9', kind: 'UNREACHABLE', placementId: 'p2', at },
+  { id: '10', kind: 'UNREACHABLE', at },
 ];
 
 function show(checks: RoomCheck[], messages: typeof ro | typeof en = ro, locale = 'ro') {

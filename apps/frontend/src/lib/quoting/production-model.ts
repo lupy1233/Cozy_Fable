@@ -9,6 +9,8 @@ export type Issue = production.ProductionIssue;
 export type Program = production.CncProgram;
 /** BOUGHT = produs cumparat gata (canapea, lavoar): nu are nicio piesa de taiat sau de gaurit */
 export type CabinetState = 'READY' | 'WARN' | 'ERROR' | 'CUT_ONLY' | 'BOUGHT';
+/** piesa nu se taie asa cum e desenata: are o eroare, sau se taie la alta cota (din alta placa) */
+export type CutMark = 'ERROR' | 'WARN';
 
 export interface HoleCounts {
   total: number;
@@ -43,6 +45,9 @@ export interface ProductionIndex {
   kindOfName: (name: string) => production.BoardKind | undefined;
   /** piesele care se taie la alta cota decat cea din lista, cu ce scrie la „Observații” */
   otherSizes: Map<string, string[]>;
+  cutMark: (partId: string) => CutMark | null;
+  /** de ce nu se taie asa: erorile piesei si avertizarile care ii ating cota (gol = se taie cum e desenata) */
+  cutIssues: (partId: string) => Issue[];
   totals: ProductionTotals;
 }
 
@@ -57,6 +62,9 @@ export function holeCounts(part: Pick<Part, 'ops'>): HoleCounts {
   }
   return { total: face + edge, face, edge, grooves };
 }
+
+/** bucatile adevarate ale unor piese: un cod poate insemna doua usi la fel */
+export const pieceCount = (parts: readonly Pick<Part, 'quantity'>[]): number => parts.reduce((s, p) => s + p.quantity, 0);
 
 const EMPTY_PARTS: Part[] = [];
 const EMPTY_ISSUES: Issue[] = [];
@@ -114,6 +122,18 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
   const kinds = new Map(model.parts.map((p) => [p.name, p.kind]));
   const otherSizes = new Map<string, string[]>();
   for (const line of production.cutLines(model)) for (const n of line.notes) for (const id of n.parts) push(otherSizes, id, n.text);
+  // avertizarile despre cota sunt ale corpului, iar ce placi ating stie doar motorul: i se da cate una pe rand. Rar si doar
+  // la cerere (o piesa aleasa), deci se tine minte pe piesa
+  const sizeIssues = new Map<string, Issue[]>();
+  const sizeIssuesOf = (part: Part): Issue[] => {
+    const known = sizeIssues.get(part.id);
+    if (known) return known;
+    const list = !otherSizes.has(part.id)
+      ? EMPTY_ISSUES
+      : model.issues.filter((i) => (i.partId ? i.partId === part.id : i.cabinetId === part.cabinetId) && production.cutLines({ ...model, parts: [part], issues: [i] }).some((line) => line.notes.length > 0));
+    sizeIssues.set(part.id, list);
+    return list;
+  };
   const boards = plan.materials.reduce((s, m) => s + m.sheetCount, 0);
   return {
     dto,
@@ -127,9 +147,14 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
     programsOf,
     kindOfName: (name) => kinds.get(name),
     otherSizes,
+    cutMark: (id) => (blocked.has(id) ? 'ERROR' : otherSizes.has(id) ? 'WARN' : null),
+    cutIssues: (id) => {
+      const part = parts.get(id);
+      return part ? [...new Set([...blockers(id), ...sizeIssuesOf(part)])] : EMPTY_ISSUES;
+    },
     totals: {
       cabinets: model.cabinets.reduce((s, c) => s + c.quantity, 0),
-      pieces: model.parts.reduce((s, p) => s + p.quantity, 0),
+      pieces: pieceCount(model.parts),
       holes: model.parts.reduce((s, p) => s + holeCounts(p).total * p.quantity, 0),
       boards: plan.materials.length ? boards : null,
       errors: model.issues.filter((i) => i.severity === 'ERROR').length,
@@ -176,6 +201,18 @@ export function doorPlace(c: Cabinet, door: number): DoorPlace {
     row: below && !above ? 'top' : above && !below ? 'bottom' : null,
     column: beside.length > 1 ? { n: beside.indexOf(own) + 1, of: beside.length } : null,
   };
+}
+
+/* ------------------------------ regulile inghetate ------------------------------ */
+/** avertizarile care se rezolva dintr-o regula: textul lor trimite omul la „Reguli” (testul le compara cu textele) */
+export const RULE_ISSUES: ReadonlySet<string> = new Set([
+  'BOX_SYSTEM_TEMPLATE', 'DRAWER_BOX_JOINT', 'RUNNER_TEMPLATE', 'HANDLE_TEMPLATE', 'HOLE_TOO_DEEP', 'SLIDING_DOOR_SIZE', 'SLIDING_DIVIDER_DEPTH', 'HANDLE_NO_ROOM', 'HINGE_SCREW_TEMPLATE',
+]);
+/** versiunea are regulile inghetate in ea si ceva de reparat: o regula schimbata acum nu mai ajunge la ea, trebuie o versiune
+    noua. O versiune veche, fara reguli in ea, se calculeaza cu cele de azi ale firmei: acolo nu e nevoie */
+export function rulesAreStuck(index: ProductionIndex): boolean {
+  const { source, rulesSource, model } = index.dto;
+  return source === 'VERSION' && rulesSource === 'VERSION' && model.issues.some((i) => i.severity === 'ERROR' || (i.severity === 'WARN' && RULE_ISSUES.has(i.code)));
 }
 
 /* ------------------------------ lista corpurilor ------------------------------ */

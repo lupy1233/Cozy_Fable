@@ -40,7 +40,10 @@ export function labelsFor(viewer: ViewerModel, matrixOf: (board: number) => Matr
 export function placeLabels(boxes: readonly LabelBox[], camera: Camera, size: { width: number; height: number }, targets: readonly PickTarget[], section: Plane | null): (PlacedLabel | null)[] {
   const kept: PlacedLabel[] = [], eye = new Vector3().setFromMatrixPosition(camera.matrixWorld);
   return boxes.map((b) => {
-    const { label, w, h } = b, spots = label.spots();
+    const { label, w, h } = b;
+    /* placa care nu e inca aici (montajul pas cu pas) nu are numar */
+    if (label.board && !targets.some((t) => t.board === label.board)) { b.spot = 0; return null; }
+    const spots = label.spots();
     for (const s of [b.spot, ...spots.keys()]) {
       const world = spots[s];
       if (!world) continue;

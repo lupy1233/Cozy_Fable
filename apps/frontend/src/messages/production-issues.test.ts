@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { RULE_ISSUES } from '@/lib/quoting/production-model';
 import en from './en.json';
 import ro from './ro.json';
 
@@ -27,6 +28,14 @@ describe('avertizarile motorului de productie', () => {
   ])('%s: fiecare cod are text si niciun text nu e al unui cod disparut', (_, texts) => {
     expect([...codes].filter((c) => !texts[c]?.trim()).sort()).toEqual([]);
     expect(Object.keys(texts).filter((c) => !codes.has(c)).sort()).toEqual([]);
+  });
+
+  // dintr-o versiune inghetata, sfatul „schimba regula” nu ajunge la calculul ei: pagina o spune doar la codurile acestea
+  it.each([
+    ['ro', ro.Quoting.production.issues as Record<string, string>, /(din|în) reguli/i],
+    ['en', en.Quoting.production.issues as Record<string, string>, /in (the (production )?)?rules/i],
+  ])('%s: codurile care trimit la reguli sunt cele stiute de pagina', (_, texts, sends) => {
+    expect(Object.keys(texts).filter((c) => sends.test(texts[c])).sort()).toEqual([...RULE_ISSUES].sort());
   });
 
   it('romaneste, ca restul paginii: „tu”, nu „dumneavoastră”', () => {

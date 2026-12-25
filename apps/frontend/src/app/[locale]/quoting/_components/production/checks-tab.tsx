@@ -2,11 +2,11 @@
 
 import { CircleCheck, CircleX, Info, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { issueGroups, type IssueGroup, type ProductionIndex } from '@/lib/quoting/production-model';
 import { cn } from '@/lib/utils';
-import { useProductionText } from './bits';
+import { FrozenRules, useProductionText } from './bits';
 
 // docs/23 — fila „Verificări”: tot ce a gasit motorul, erorile intai. Acelasi mesaj la mai multe corpuri sta pe un singur
 // rand, cu locurile lui ca butoane: apasarea arata corpul (si piesa) in 3D.
@@ -19,7 +19,7 @@ const LOOK = {
 // locurile aratate din prima; restul la cerere
 const FIRST_PLACES = 12;
 
-export function ChecksTab({ index, onShow }: { index: ProductionIndex; onShow: (cabinetId: string | undefined, partId: string | undefined) => void }) {
+export function ChecksTab({ index, onShow, onDraft }: { index: ProductionIndex; onShow: (cabinetId: string | undefined, partId: string | undefined) => void; onDraft: () => void }) {
   const t = useTranslations('Quoting.production.checks');
   const groups = useMemo(() => issueGroups(index.dto.model.issues), [index]);
   if (!groups.length) {
@@ -29,18 +29,23 @@ export function ChecksTab({ index, onShow }: { index: ProductionIndex; onShow: (
     <div className="mx-auto h-full w-full max-w-4xl overflow-y-auto px-4 py-4" data-testid="production-checks">
       {(['ERROR', 'WARN', 'INFO'] as const).map((severity) => {
         const own = groups.filter((g) => g.severity === severity);
-        if (!own.length) return null;
         const { icon: Icon, color } = LOOK[severity];
         return (
-          <section key={severity} className="mb-6 last:mb-0" aria-label={t(severity)} data-testid={`checks-${severity}`}>
-            <h2 className={cn('mb-2 flex items-center gap-2 text-sm font-semibold', severity === 'ERROR' && color)}>
-              <Icon className={cn('h-4 w-4 shrink-0', color)} aria-hidden />
-              {t(severity)}
-            </h2>
-            <ul className="divide-y divide-border border-y border-border">
-              {own.flatMap((g) => g.rows.map((row, k) => <CheckRow key={`${g.code}-${k}`} index={index} group={g} row={row} onShow={onShow} />))}
-            </ul>
-          </section>
+          <Fragment key={severity}>
+            {own.length > 0 && (
+              <section className="mb-6 last:mb-0" aria-label={t(severity)} data-testid={`checks-${severity}`}>
+                <h2 className={cn('mb-2 flex items-center gap-2 text-sm font-semibold', severity === 'ERROR' && color)}>
+                  <Icon className={cn('h-4 w-4 shrink-0', color)} aria-hidden />
+                  {t(severity)}
+                </h2>
+                <ul className="divide-y divide-border border-y border-border">
+                  {own.flatMap((g) => g.rows.map((row, k) => <CheckRow key={`${g.code}-${k}`} index={index} group={g} row={row} onShow={onShow} />))}
+                </ul>
+              </section>
+            )}
+            {/* sub erori; fara erori, deasupra avertizarilor */}
+            {severity === 'ERROR' && <FrozenRules index={index} onDraft={onDraft} className={cn('mb-6', own.length > 0 && '-mt-3')} />}
+          </Fragment>
         );
       })}
     </div>

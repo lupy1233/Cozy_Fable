@@ -332,7 +332,8 @@
         },
         "orbit": {
           "title": "Take a walk around it",
-          "body": "Press on an empty part of the room and move the mouse or your finger to turn the view; use the wheel to move closer or further away. The “Corner”, “Front” and “From above” buttons set the view in one press."
+          "body": "Press on an empty part of the room and move the mouse or your finger to turn the view; use the wheel or two fingers to move closer or further away.",
+          "views": "The “Corner”, “Front” and “From above” buttons set the view in one press."
         },
         "movePiece": {
           "title": "Put it in its place",
@@ -597,7 +598,9 @@
       "leafBlockedWall": "“{name}”: a door hits the wall and cannot open fully.",
       "drawerBlocked": "“{name}”: a drawer hits “{other}” and cannot slide out fully.",
       "drawerBlockedWall": "“{name}”: a drawer hits the wall and cannot slide out fully.",
-      "narrowPassage": "Only {cm} cm to pass through. Under 60 cm is hard to walk."
+      "narrowPassage": "Only {cm} cm to pass through. Under 60 cm is hard to walk.",
+      "unreachable": "“{name}” can’t be reached: furniture closes the way to it.",
+      "unreachableDoor": "One door is cut off from the rest of the room: furniture closes the way to it."
     }
   },
   "Partners": {
@@ -10013,7 +10016,7 @@
         "kinds": "Kinds of holes",
         "state": "State",
         "ok": "No errors",
-        "shown": "{shown} of {total, plural, one {# part} other {# parts}}",
+        "shown": "{shown} of {total, plural, one {# code} other {# codes}}",
         "more": "Show {n} more",
         "none": "No part matches the filters.",
         "clear": "Clear the filters",
@@ -10072,7 +10075,11 @@
         "choose": "Pick a piece on the board to see its details.",
         "more": "Show {n} more",
         "noSheets": "No piece fits the board of this material.",
-        "codes": "{n, plural, one {# code} other {# codes}}"
+        "codes": "{n, plural, one {# code} other {# codes}}",
+        "marked": "{n, plural, one {# hatched piece has an error or is cut at another size} other {# hatched pieces have errors or are cut at another size}}. See <link>“Checks”</link>.",
+        "toCheck": "{n, plural, one {# piece to check} other {# pieces to check}}",
+        "markERROR": "has errors",
+        "markWARN": "cut at another size"
       },
       "files": {
         "stale": "Files are made only from the current calculation. Wait for it to finish.",
@@ -10091,7 +10098,7 @@
           "machine": "For: {machine}",
           "ready": "{programs, plural, one {# program} other {# programs}} for {pieces, plural, one {# piece} other {# pieces}}",
           "none": "No part has holes in the program.",
-          "left": "{n, plural, one {# part stays} other {# parts stay}} without a file",
+          "left": "{n, plural, one {# piece stays} other {# pieces stay}} without a file",
           "leftHint": "Parts with errors never get a machine file.",
           "warnings": "{n, plural, one {# note to read} other {# notes to read}} in the “CITESTE” file of the archive.",
           "origin": "Machine origin",
@@ -10112,8 +10119,8 @@
           "FINISHED": "Finished, edge band included",
           "CUT": "Cutting size, without the 2 mm edge band",
           "needsPlan": "This format needs the cutting plan, which is not ready.",
-          "planBlocked": "{n, plural, one {# part in the plan has errors} other {# parts in the plan have errors}}: the file for the saw is not made until they are fixed.",
-          "withErrors": "{n, plural, one {# part has errors and is} other {# parts have errors and are}} in the list. See “Checks” before you cut."
+          "planBlocked": "{n, plural, one {# piece in the plan has errors} other {# pieces in the plan have errors}}: the file for the saw is not made until they are fixed.",
+          "withErrors": "{n, plural, one {# piece has errors and is} other {# pieces have errors and are}} in the list. See “Checks” before you cut."
         },
         "step": {
           "title": "3D model (STEP)",
@@ -10133,7 +10140,8 @@
           "askMore": "{n, plural, one {one more cabinet} other {# more cabinets}}",
           "asked": "Request copied. Paste it into Claude, next to the file.",
           "askFailed": "The request could not be copied. Try another browser.",
-          "none": "No cabinet has boards placed in 3D, so there is no model to download."
+          "none": "No cabinet has boards placed in 3D, so there is no model to download.",
+          "askZip": "I have attached an archive with {n, plural, one {the STEP file of one furniture cabinet} other {one STEP file for each of the # furniture cabinets}}: {list}. Sizes are in millimetres: width × height × depth. Every board is a separate part, with its own holes. Make a 3D Build with {n, plural, one {it} other {all of them}}: show me the furniture assembled and taken apart, then the assembly steps, one by one. Tell me what cannot be assembled or where the holes do not match. Do not change any size without asking me."
         },
         "print": {
           "title": "To print",
@@ -10147,9 +10155,9 @@
           "useVersion": "Use version {n}",
           "making": "Making the PDF…",
           "made": "The document is ready. You also find it in “Documents”.",
-          "withErrors": "{n, plural, one {# part has errors} other {# parts have errors}}: read the checks before production."
+          "withErrors": "{n, plural, one {# piece has errors} other {# pieces have errors}}: read the checks before production."
         },
-        "moreLeft": "{n} more",
+        "moreLeft": "{n, plural, one {# more code} other {# more codes}}",
         "lessLeft": "Fewer",
         "experimentalNote": "Written from the format documentation, not yet tried on a machine.",
         "cncLabels": {
@@ -10197,7 +10205,7 @@
           "hint": "For companies that cut and drill on a router: one drawing per board, with every part, its holes and grooves in place.",
           "cutter": "Cutter diameter (mm)",
           "note": "The plan is made again with the cutter diameter between the parts, so it differs from the one in “Cutting”. Edge holes are made separately.",
-          "left": "{n, plural, one {# part with errors is} other {# parts with errors are}} left out.",
+          "left": "{n, plural, one {# piece with errors is} other {# pieces with errors are}} left out.",
           "action": "Download the boards"
         },
         "conflict": "The project was changed somewhere else. Reload the project before you make files.",
@@ -10271,7 +10279,7 @@
         "FURNITURE_CUT_ONLY": "Item without a carcass (bed, table, bench, stool, mirror): it has its cutting list and the place of its boards, with no drilling program.",
         "PANEL_CUT_ONLY": "Stand-alone panel or front: cutting and edge band only. Fix it with the appliance template or on site.",
         "JOINT_NO_ROOM": "A connector between “{a}” and “{b}” has no room without touching another hole: drill it by hand.",
-        "CONFIRMAT_BLOCKED": "The confirmat screw between “{a}” and “{b}” has no room (margin too narrow or another board on the other side): the joint uses a cam in the program.",
+        "CONFIRMAT_BLOCKED": "The confirmat screw between “{a}” and “{b}” cannot be used (margin too narrow, another board on the other side, or its head would show from above): the joint uses a cam in the program.",
         "THIN_BOARD_JOINT": "The board “{a}” is {t} mm, too thin for connectors: the joint has to be made by hand.",
         "DRAWER_BOX_JOINT": "The drawer boxes have only their cut boards: their joint is chosen in the production rules.",
         "HINGE_NO_PANEL": "Door {door} has no vertical board where its hinges are, so the plates are not in the program: move the hinges to the other side or split the cabinet into zones, with a divider at the door.",
@@ -10287,7 +10295,7 @@
         "LIFT_TEMPLATE": "The flap lift is fitted with the manufacturer’s template: its holes are not in the program.",
         "RAIL_TEMPLATE": "The clothes rail supports are fixed with wood screws: their holes are not in the program.",
         "HANDLE_TEMPLATE": "The handles have no holes in the program: the distance between the holes is chosen in the production rules.",
-        "LEG_NO_ROOM": "The holes of a leg have no room next to the joints of the bottom: fix the leg with wood screws.",
+        "LEG_NO_ROOM": "Legs with room on the bottom, without touching the joints or another leg: {fit} of {all}. Place the others during assembly where there is room, fixed with wood screws.",
         "HOLE_OUTSIDE": "A Ø{d} mm hole goes outside the board “{board}”: the part has no program until this is fixed.",
         "HOLE_TOO_DEEP": "A Ø{d} × {depth} mm hole goes through the board “{board}”: check the depths in the production rules.",
         "HOLES_COLLIDE": "Two holes touch in the board “{board}” ({a} and {b}): the part has no program until this is fixed.",
@@ -10300,7 +10308,7 @@
         "CORNER_DOORS_CUT": "The folding corner doors are cut {first} and {second} mm wide, not {billedFirst} and {billedSecond} as in the quote: otherwise they overlap at the corner. Check the widths against your hinge before cutting.",
         "SLIDING_DOOR_SIZE": "The sliding door is {opening} mm, as tall as the whole opening: there is no room for the tracks. Take the height deduction from the data sheet of your system and write it in Rules, “Production” tab; until then the door gets no files.",
         "SLIDING_DOOR_CUT": "The sliding doors are cut {cut} mm tall, not {billed} as in the quote: {deduction} mm were taken off for the tracks. Check the door width in the data sheet of the system too, before cutting.",
-        "SLIDING_DIVIDER_DEPTH": "The dividers are {divider} mm deep and reach the tracks of the sliding doors, which take {doors} mm of the cabinet. Do not shorten them by hand, their holes are for this size: set “Sliding door overlap reduction” in Rules, “Advanced” tab, to at least {less} mm.",
+        "SLIDING_DIVIDER_DEPTH": "“{board}” is {divider} mm deep and reaches the tracks of the sliding doors, which take {doors} mm of the cabinet. Do not cut the board narrower by hand, its holes and those in the boards it joins are for this size: set “Sliding door overlap reduction” in Rules, “Advanced” tab, to at least {less} mm.",
         "SLIDING_DRAWERS": "Drawer behind the sliding doors: the {front} mm front does not fit the {opening} mm opening and goes through the doors. Change the cabinet (drawers below the doors, or fronts between the sides); until then the front gets no files.",
         "SLIDING_TRACK_SUPPORT": "There is no board under the sliding doors to carry the bottom track: add a fixed board {y} mm from the cabinet bottom.",
         "BOX_SYSTEM_SIZES": "{system} drawer: cut the bottom to {bottomW} × {bottomL} mm and the back to {backW} mm wide, not {quoteW} × {quoteL} and {quoteBackW} as in the quote. The bottom thickness and the back height are in the data sheet of the system.",
@@ -10316,7 +10324,10 @@
         "BOARDS_OVERLAP": "The boards “{a}” and “{b}” overlap in the cabinet: check the cabinet sizes before cutting.",
         "PART_NO_SIZE": "The part “{name}” comes out at {size} mm: it cannot be cut and it is missing from the plan. Check the cabinet sizes and how many fronts it has.",
         "SLIDING_DOOR_LOW": "The sliding door opening is {opening} mm: after taking off {deduction} mm for the tracks there is no door left. Choose another way of opening or a taller cabinet; until then the door gets no files.",
-        "SHELF_ON_HINGE": "A shelf behind door {door} ends up on a hinge plate, and the door is too small for another place of the hinge: on assembly move the shelf to other holes, or use fewer shelves."
+        "SHELF_ON_HINGE": "A shelf behind door {door} ends up on a hinge plate, and the door is too small for another place of the hinge: on assembly move the shelf to other holes, or use fewer shelves.",
+        "CORNER_PLINTH_CUT": "The corner plinth is cut {first} mm (arm 1) and {second} mm (arm 2) long, not {billedFirst} and {billedSecond} as in the quote: otherwise a gap is left at the inner corner.",
+        "DRAWER_BOX_JOINT_SIZE": "The chosen runner needs a different drawer box from the one in the quote, and the joint holes would be placed for the one in the quote: they are not in the program. Make the box parts to the sizes in the remarks of the cutting list and drill the holes during assembly.",
+        "RAIL_NO_ROOM": "The supports of a clothes rail have no room at the same place on both ends: the rail holes are not in the program. Fix the supports with wood screws, at the same height and depth."
       },
       "door": {
         "top": "upper",
@@ -10331,6 +10342,11 @@
         "number": "door {n}",
         "shortAt": "{code} ({place})",
         "shortOnly": "{code}"
+      },
+      "offline": "No connection: the calculation starts when the internet is back.",
+      "frozenRules": {
+        "text": "The rules of this version are frozen. Change the rule, choose “The current draft” and freeze a new version.",
+        "action": "Switch to the current draft"
       }
     },
     "ai": {
@@ -10568,7 +10584,7 @@
           "fromAi": "AI proposal",
           "aiUnsure": "AI is not sure:",
           "changed": "Changed in the request",
-          "changedHint": "The client changed the piece after the import. Open the request and add it again to update the cabinet.",
+          "changedHint": "The client changed the piece, its place or the room after the import. Open the request and add it again to update the cabinet.",
           "reviewed": "Checked",
           "reviewedHint": "Removes the \"to check\" marks from this cabinet.",
           "undoBatch": "Undo the import",
@@ -10576,7 +10592,8 @@
           "undoBatchHint": "Removes from the project the cabinets added by the last import from the request.",
           "undoWaitSave": "Saving your edits; the import can be undone after saving.",
           "undone": "The import was undone."
-        }
+        },
+        "roomChanged": "The client changed the room \"{room}\". Your room stays as you arranged it."
       },
     "cabinetTypes": {
       "buc_baza": "Base unit with doors",
@@ -12308,6 +12325,75 @@
     }
   },
   "Production3d": {
+    "steps": {
+      "toggle": "Assembly",
+      "hint": "Show the assembly step by step",
+      "label": "Assembly of cabinet {no}, step by step",
+      "count": "Step {n} of {total}",
+      "previous": "Previous step",
+      "next": "Next step",
+      "close": "Close the assembly view",
+      "pieces": "{count, plural, one {Piece} other {Pieces}} {list}",
+      "titles": {
+        "PREPARE": "Prepare the boards on the bench",
+        "FRAME": "Start the carcass on the left side panel",
+        "FRAME_DESK": "Fix the left leg panel to the top",
+        "CLOSE": "Close the carcass with the right side panel",
+        "CLOSE_DESK": "Fix the right leg panel",
+        "BACK": "Fit the back",
+        "FEET": "Fit the legs and the plinth",
+        "FEET_LEGS": "Fit the legs",
+        "FEET_PLINTH": "Fit the plinth",
+        "INSIDE": "Fit the shelves",
+        "INSIDE_RAIL": "Fit the hanging rail",
+        "INSIDE_BOTH": "Fit the shelves and the hanging rail",
+        "DRAWERS": "Put the drawer boxes together",
+        "DRAWER_FRONTS": "Fit the drawer fronts",
+        "DOORS": "Fit the doors",
+        "DOORS_FLAP": "Fit the flap",
+        "FINISH": "Fit the remaining pieces",
+        "FINISH_HANDLES": "Fit the handles",
+        "LOOSE": "The pieces, in their places"
+      },
+      "hardware": {
+        "CAM": "{count, plural, one {one cam} other {# cams}}",
+        "CAM_BOLT": "{count, plural, one {one cam bolt} other {# cam bolts}}",
+        "CONFIRMAT": "{count, plural, one {one confirmat screw} other {# confirmat screws}}",
+        "DOWEL": "{count, plural, one {one dowel} other {# dowels}}",
+        "SHELF_PIN": "{count, plural, one {one shelf pin} other {# shelf pins}}",
+        "HINGE": "{count, plural, one {one hinge} other {# hinges}}",
+        "HINGE_PLATE": "{count, plural, one {one hinge plate} other {# hinge plates}}",
+        "RUNNER": "{count, plural, one {one pair of runners} other {# pairs of runners}}",
+        "HANDLE": "{count, plural, one {one handle} other {# handles}}",
+        "LEG": "{count, plural, one {one leg} other {# legs}}",
+        "RAIL": "{count, plural, one {one hanging rail} other {# hanging rails}}",
+        "LIFT": "{count, plural, one {one flap lift} other {# flap lifts}}",
+        "HANGER": "{count, plural, one {one wall hanger} other {# wall hangers}}"
+      },
+      "notes": {
+        "MIRRORED_SIDES": "The left and right sides are mirror images: do not mix them up.",
+        "TOP_FACE_DOWN": "Work with the top turned face down.",
+        "DOWELS_DRY": "Fit the dowels without glue, so the cabinet can be taken apart.",
+        "DOWELS_GLUE": "Glue the dowels: this joint does not come apart again.",
+        "JOINTS_BY_HAND": "Some joints are not in the program: make them on the spot.",
+        "TIGHTEN_CAMS": "Tighten the cams only now, when all the boards are in place.",
+        "CHECK_DIAGONALS": "Measure the diagonals before you fix the back: they must be equal.",
+        "HANG_ON_WALL": "Hang the cabinet on the wall before you fit the shelves and the doors.",
+        "FIX_TO_WALL": "Tall cabinet: fix it to the wall so it cannot tip over.",
+        "SHELVES_BY_HAND": "The shelves have no pins in the program: adjust them while fitting.",
+        "BOX_JOINT_BY_HAND": "The boxes are only cut boards: their joints are not in the program.",
+        "BOX_SYSTEM_SHEET": "The metal sides belong to the chosen system: follow its data sheet.",
+        "EVEN_GAPS": "Even out the gaps before you tighten the fronts.",
+        "SLIDING_TRACKS": "The tracks are not in the drawing: fit them from the system's data sheet.",
+        "CORNER_DOORS": "The folding corner doors are adjusted while fitting.",
+        "HINGE_NO_PLATE": "Some hinges have no board next to them: see the warnings.",
+        "LIFT_TEMPLATE": "Fit the flap lift with the manufacturer's template.",
+        "ADJUST_HINGES": "Adjust the hinges at the end, until the gaps are even.",
+        "END_PANELS_LAST": "The end panels go on last: they hide the confirmat heads.",
+        "TEMPLATE": "Some of the hardware has no holes in the program: fit it with a template.",
+        "NO_JOINTS": "The joints of this furniture are not in the program: the company chooses them."
+      }
+    },
     "tools": "3D view tools",
     "loading": "Preparing the cabinet in 3D…",
     "noWebgl": "The cabinet cannot be shown in 3D here",

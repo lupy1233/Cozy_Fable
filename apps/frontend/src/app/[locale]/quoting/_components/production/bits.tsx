@@ -1,10 +1,11 @@
 'use client';
 
 import { production } from '@marketplace/pricing';
-import { CircleCheck, CircleX, Package, Scissors, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleX, Package, Scissors, Snowflake, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { doorPlace, nameTellsPlace, secondWallWidth, shownName, type Cabinet, type CabinetState, type Issue, type Part, type Program, type ProductionIndex } from '@/lib/quoting/production-model';
+import { Button } from '@/components/ui/button';
+import { doorPlace, nameTellsPlace, rulesAreStuck, secondWallWidth, shownName, type Cabinet, type CabinetState, type Issue, type Part, type Program, type ProductionIndex } from '@/lib/quoting/production-model';
 import { isKnownType, typeDef } from '@/lib/quoting/workspace-model';
 import { cn } from '@/lib/utils';
 import { useCabinetTypeName } from '../type-names';
@@ -138,6 +139,24 @@ export function StateIcon({ state, label, className }: { state: CabinetState; la
 export function partState(index: ProductionIndex, part: Part): 'ERROR' | 'WARN' | null {
   if (index.blockers(part.id).length) return 'ERROR';
   return index.issuesOfPart(part.id).some((i) => i.severity === 'WARN') ? 'WARN' : null;
+}
+
+/* ------------------------------ regulile inghetate ------------------------------ */
+// textele erorilor trimit la „Reguli”, dar o versiune inghetata nu mai asculta de ele: ce e de facut, cu butonul spre ciorna
+export function FrozenRules({ index, onDraft, className }: { index: ProductionIndex; onDraft: () => void; className?: string }) {
+  const t = useTranslations('Quoting.production.frozenRules');
+  if (!rulesAreStuck(index)) return null;
+  return (
+    <div className={cn('flex w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-ui', className)} data-testid="production-frozen-rules">
+      <p className="flex min-w-0 items-start gap-1.5">
+        <Snowflake className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden />
+        <span className="min-w-0">{t('text')}</span>
+      </p>
+      <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={onDraft} data-testid="frozen-rules-draft">
+        {t('action')}
+      </Button>
+    </div>
+  );
 }
 
 /* ------------------------------ cantul, ca desen mic ------------------------------ */

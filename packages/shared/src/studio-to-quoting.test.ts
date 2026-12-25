@@ -16,9 +16,12 @@ import {
 } from './studio.schemas';
 import {
   STUDIO_WALL_IDS,
+  samePlacements,
+  sameRoomPlan,
   sameRoomWalls,
   studioCabinetPlacements,
   studioDataForQuoting,
+  studioPiecePose,
   studioRoomPlan,
   studioSceneToQuoting,
 } from './studio-to-quoting';
@@ -188,6 +191,33 @@ describe('in proiect', () => {
     expect(sameRoomWalls(studioRoomPlan({ ...ROOM, widthM: 4.3 }).pereti, pereti)).toBe(false);
     expect(sameRoomWalls(undefined, pereti)).toBe(false);
     expect(sameRoomWalls([], [])).toBe(false);
+  });
+  it('sameRoomPlan: si inaltimea peretilor, golurile si culorile; ordinea si rotunjirea la 1 mm nu conteaza', () => {
+    const openings: StudioOpening[] = [{ id: 'usa', wall: 'S', kind: 'DOOR', offset: 0.5 }, { id: 'geam', wall: 'E', kind: 'WINDOW', offset: 0 }];
+    const plan = studioRoomPlan(ROOM, openings);
+    const same = { pereti: [...plan.pereti].reverse().map((w) => ({ ...w, x1: w.x1 + 0.6 })), goluri: [...plan.goluri!].reverse(), culori: { ...plan.culori, pereti: plan.culori.pereti.toUpperCase() } };
+    expect(sameRoomPlan(same, plan)).toBe(true);
+    const others = [
+      studioRoomPlan({ ...ROOM, widthM: 4.3 }, openings),
+      studioRoomPlan({ ...ROOM, wallHeightM: 2.7 }, openings),
+      studioRoomPlan({ ...ROOM, wallColor: 'GRI' }, openings),
+      studioRoomPlan({ ...ROOM, floorColor: 'NUC:PARCHET' }, openings),
+      studioRoomPlan(ROOM, [openings[0]]),
+      studioRoomPlan(ROOM, [openings[0], { ...openings[1], offset: 0.3 }]),
+      studioRoomPlan(ROOM, [openings[0], { ...openings[1], kind: 'WINDOW_WIDE' }]),
+    ];
+    expect(others.map((o) => [sameRoomPlan(o, plan), sameRoomPlan(plan, o)])).toEqual(others.map(() => [false, false]));
+    expect([sameRoomPlan(null, plan), sameRoomPlan({}, {}), sameRoomPlan({ pereti: plan.pereti }, plan)]).toEqual([false, false, false]);
+  });
+  it('samePlacements: aceleasi locuri la 1 mm, aceeasi rotire si acelasi numar de bucati', () => {
+    const at = [{ x: 1000, y: 0, z: 300, rot: 0 as const }, { x: 2000, y: 0, z: 300, rot: 0 as const }];
+    expect(samePlacements(at.map((p) => ({ ...p, x: p.x + 0.9 })), at)).toBe(true);
+    expect([samePlacements([{ ...at[0], x: 1002 }, at[1]], at), samePlacements([{ ...at[0], rot: 180 }, at[1]], at), samePlacements([at[0]], at), samePlacements(null, at), samePlacements([], [])]).toEqual([false, false, false, false, false]);
+  });
+  it('studioPiecePose: mijlocul piesei in cotele camerei, acelasi cu locul unui corp cat piesa', () => {
+    const placement = { x: -1.1, z: -1.4, rotation: 90 as const };
+    expect(studioPiecePose(ROOM, placement)).toEqual({ x: 1000, z: 300, rot: 90 });
+    expect(studioCabinetPlacements(ROOM, placement, {})).toEqual([{ ...studioPiecePose(ROOM, placement), y: 0 }]);
   });
   it('studioDataForQuoting: doar camerele alese care au mobila si piesele lor; rezultatul trece schema Studio', () => {
     const scenes = [

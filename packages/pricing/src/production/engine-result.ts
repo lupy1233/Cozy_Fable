@@ -18,6 +18,10 @@ export interface EngineRow {
   at?: { x: number; y: number; z?: number; hinge?: 'LEFT' | 'RIGHT' | 'TOP' }[];
 }
 
+/* numele aratat omului (desene, liste, etichete, ecran): „bifold” e cuvantul motorului. Se schimba o singura data, dupa ce
+   regulile de asezare au citit numele brut */
+export const partName = (name: string): string => name.replace(/^Front bifold\b/, 'Front pliant');
+
 export interface EngineZoneCell {
   index: number; y0: number; y1: number; height: number; frontY0: number; frontY1: number;
   cell: { type: string; fill?: string; count?: number };

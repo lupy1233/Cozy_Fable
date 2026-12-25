@@ -1,5 +1,5 @@
 import { production } from '@marketplace/pricing';
-import { holeCounts, nameTellsPlace, shownName, type Cabinet, type Issue, type Part, type Program, type ProductionIndex } from './production-model';
+import { holeCounts, nameTellsPlace, pieceCount, shownName, type Cabinet, type Issue, type Part, type Program, type ProductionIndex } from './production-model';
 
 // docs/23 — fisierele pentru masini, facute in browser din raspunsul de productie. Generatoarele sunt in
 // @marketplace/pricing (production/export); aici se aleg piesele care au voie, se aduna in arhiva si se lucreaza pe
@@ -119,6 +119,9 @@ const markLines = (index: ProductionIndex): string[] => [
   'Desenele, etichetele și fișierele din același calcul au același cod. Dacă diferă, sunt din calcule diferite: nu le amestecați.',
 ];
 const calculatedFrom = (index: ProductionIndex): string => `Calculat din: ${index.dto.versionNo === null ? 'ciorna proiectului (se poate schimba)' : `versiunea ${index.dto.versionNo}`}`;
+// titlurile listelor numara randurile (coduri); bucatile fiecaruia sunt pe randul lui. „1 cod”, „2 coduri”, „20 de coduri”
+const counted = (n: number, one: string, many: string): string => (n === 1 ? `1 ${one}` : `${n} ${n % 100 === 0 || n % 100 >= 20 ? 'de ' : ''}${many}`);
+const codes = (list: readonly unknown[]): string => counted(list.length, 'cod', 'coduri');
 const leftLines = (left: LeftOut[]): string[] => left.map((l) => `- ${l.part.id} ${partTitle(l.part)} (${l.part.quantity} buc.): ${reasonsOf(l).join(' ')}`);
 
 const diameters = (holes: { d: number }[]): string => [...new Set(holes.map((h) => h.d))].sort((a, b) => a - b).map((d) => `Ø${comma(d)}`).join(', ') || 'niciunul';
@@ -185,9 +188,9 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
     'Nu folosiți oglindirea din programul mașinii: stânga și dreapta au fișiere diferite.',
     '',
   ];
-  lines.push(left.length ? `PIESE CU GĂURI, FĂRĂ PROGRAM (${left.length})` : 'PIESE CU GĂURI, FĂRĂ PROGRAM: niciuna');
+  lines.push(left.length ? `PIESE CU GĂURI, FĂRĂ PROGRAM (${codes(left)})` : 'PIESE CU GĂURI, FĂRĂ PROGRAM: niciuna');
   lines.push(...leftLines(left));
-  if (plain.length) lines.push(`Fără nicio gaură în calcul, deci fără program (${plain.length}): ${plain.map((p) => p.id).join(', ')}. Dacă au nevoie de găuri, se fac pe loc.`);
+  if (plain.length) lines.push(`Fără nicio gaură în calcul, deci fără program (${codes(plain)}): ${plain.map((p) => p.id).join(', ')}. Dacă au nevoie de găuri, se fac pe loc.`);
   lines.push(...byHandLines(index));
   /* aceeasi observatie la mai multe programe se scrie o singura data */
   const notes = new Map<string, string[]>();
@@ -310,7 +313,7 @@ export interface RouterBundle extends MadeFile {
 function otherSizeLines(index: ProductionIndex, parts: readonly Part[]): string[] {
   const own = parts.filter((p) => index.otherSizes.has(p.id));
   if (!own.length) return [];
-  return ['', `PIESE CARE SE TAIE LA ALTĂ COTĂ DECÂT ÎN DESEN (${own.length}): scoateți-le din program sau schimbați-le conturul înainte de tăiere.`,
+  return ['', `PIESE CARE SE TAIE LA ALTĂ COTĂ DECÂT ÎN DESEN (${codes(own)}): scoateți-le din program sau schimbați-le conturul înainte de tăiere.`,
     ...own.map((p) => `- ${p.id} ${partTitle(p)} (${p.quantity} buc.): ${(index.otherSizes.get(p.id) ?? []).join('. ')}`)];
 }
 
@@ -373,16 +376,16 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
     'DE ȘTIUT',
     ...result.warnings.map((w) => `- ${decimals(w)}`),
     '',
-    left.length ? `PIESE LĂSATE PE DINAFARĂ, FIINDCĂ AU ERORI (${left.length})` : 'PIESE CU ERORI: niciuna',
+    left.length ? `PIESE LĂSATE PE DINAFARĂ, FIINDCĂ AU ERORI (${codes(left)})` : 'PIESE CU ERORI: niciuna',
     ...leftLines(left),
     ...(noSheet.length
-      ? ['', `PIESE CARE NU SUNT ÎN DESENE (${noSheet.length}): materialul lor nu are format de placă în catalog (de exemplu sticlă sau MDF vopsit). Se comandă sau se taie separat.`,
+      ? ['', `PIESE CARE NU SUNT ÎN DESENE (${codes(noSheet)}): materialul lor nu are format de placă în catalog (de exemplu sticlă sau MDF vopsit). Se comandă sau se taie separat.`,
         ...noSheet.map((p) => `- ${p.id} ${partTitle(p)} (${p.quantity} buc.), ${p.materialName}`)]
       : []),
     ...otherSizeLines(index, parts),
     ...projectWarnings(index),
   ];
-  const warnings = noSheet.length ? [`${noSheet.length === 1 ? 'O piesă nu este' : `${noSheet.length} piese nu sunt`} în desene: materialul nu are format de placă în catalog. CITESTE.txt le numește.`, ...result.warnings] : result.warnings;
+  const warnings = noSheet.length ? [`${pieceCount(noSheet) === 1 ? 'O piesă nu este' : `${counted(pieceCount(noSheet), 'piesă', 'piese')} nu sunt`} în desene: materialul nu are format de placă în catalog. CITESTE.txt le numește.`, ...result.warnings] : result.warnings;
   const files: production.ZipFile[] = [
     { path: 'CITESTE.txt', content: BOM + about.join(EOL) + EOL },
     { path: 'lista-placi.csv', content: list },

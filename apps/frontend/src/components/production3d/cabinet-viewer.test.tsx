@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { production } from '@marketplace/pricing';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { NextIntlClientProvider } from 'next-intl';
+import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../messages/en.json';
@@ -218,5 +219,120 @@ describe('CabinetViewer', { timeout: 40_000 }, () => {
     const { show } = await open();
     show(null, 'nu-exista');
     expect(screen.getByRole('status')).toHaveTextContent('Corpul nu mai este în proiect.');
+  });
+});
+
+describe('Montajul pas cu pas', { timeout: 40_000 }, () => {
+  const bar = () => screen.getByTestId('production3d-steps-bar');
+  /* textul pasului de acum, cel care se vede (pe telefon numele sta intre sageti, restul dedesubt) */
+  const now = () => { const seen = document.body.appendChild(document.createElement('div')); bar().querySelectorAll('[data-current]').forEach((x) => seen.append(x.cloneNode(true), ' ')); seen.remove(); return seen; };
+  const step = () => scene().steps!.views[scene().steps!.index];
+
+  it('butonul „Montaj” pune bara pasilor in locul desfacerii; inainte si inapoi, cu feroneria si nota pasului', async () => {
+    await open({ no: 'C2' });
+    expect(scene().steps).toBeNull();
+    expect(screen.queryByTestId('production3d-steps-bar')).toBeNull();
+    const button = screen.getByRole('button', { name: 'Montaj' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('production3d-explode')).toBeNull();
+    const views = scene().steps!.views;
+    expect(bar()).toHaveAccessibleName('Montajul corpului C2, pas cu pas');
+    expect(bar()).toHaveTextContent(`Pasul 1 din ${views.length}`);
+    expect(now()).toHaveTextContent('Pregătește plăcile pe masă');
+    expect(now()).toHaveTextContent(/8 bolțuri de excentric/);
+    expect(now()).toHaveTextContent('sunt în oglindă');
+    /* la capete butonul ramane cu focus, dar nu face nimic */
+    const next = screen.getByRole('button', { name: 'Pasul următor' }), previous = screen.getByRole('button', { name: 'Pasul dinainte' });
+    expect(next).toHaveFocus();
+    expect(previous).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(previous);
+    expect(scene().steps!.index).toBe(0);
+    fireEvent.click(next);
+    expect(step().step.kind).toBe('FRAME');
+    expect(now()).toHaveTextContent('Începe carcasa pe laterala din stânga');
+    expect(now()).toHaveTextContent(/4 excentrice/);
+    for (let i = 0; i < 20; i++) fireEvent.click(next);
+    expect(scene().steps!.index).toBe(views.length - 1);
+    expect(next).toHaveAttribute('aria-disabled', 'true');
+    expect(step().stages.every((x) => x === 'PLACED' || x === 'COMING')).toBe(true);
+  });
+
+  it('sagetile merg in bara, iar pasul se anunta politicos, o singura data', async () => {
+    await open({ no: 'C2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+    expect(scene().steps!.index).toBe(2);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft', altKey: true });
+    expect(scene().steps!.index).toBe(1);
+    const live = bar().querySelector('[aria-live="polite"]')!;
+    expect(live).toHaveTextContent(new RegExp(`^Pasul 2 din ${scene().steps!.views.length}: Începe carcasa pe laterala din stânga\\. Piesele .+4 excentrice`));
+    for (const seen of bar().querySelectorAll('[data-current]')) expect(seen.closest('[aria-hidden="true"]')).not.toBeNull();
+    /* in afara barei sagetile nu schimba pasul */
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Prelucrări' }), { key: 'ArrowRight' });
+    expect(scene().steps!.index).toBe(1);
+  });
+
+  it('usile, desfacerea, sectiunea, cotele si izolarea se opresc cat tine montajul si revin cum erau', async () => {
+    const { show, onSelectPart } = await open({ no: 'C2', selected: 'C2-01' });
+    fireEvent.click(screen.getByRole('button', { name: 'Deschide tot' }));
+    fireEvent.change(screen.getByRole('slider', { name: /Desfacere/ }), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Secțiune' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cote' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Izolează' }));
+    const before = scene();
+    expect([before.explode, before.section, before.showDimensions, before.look.isolate, before.open.some((x) => x > 0)]).toEqual([0.4, { axis: 'X', at: 0.5 }, true, true, true]);
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    expect([scene().explode, scene().section, scene().showDimensions, scene().look.isolate, scene().open.some((x) => x > 0)]).toEqual([0, null, false, false, false]);
+    for (const name of ['Secțiune', 'Cote', 'Izolează']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    expect(screen.queryByTestId('production3d-section-bar')).toBeNull();
+    /* doua apasari pe o usa nu o deschid; piesa se poate alege in continuare, iar culorile si numerele merg */
+    act(() => scene().onToggleMotion(0));
+    expect(scene().open.every((x) => x === 0)).toBe(true);
+    act(() => scene().onSelect('C2-02'));
+    expect(onSelectPart).toHaveBeenCalledWith('C2-02');
+    fireEvent.click(screen.getByRole('button', { name: 'Prelucrări' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Numere' }));
+    expect([scene().look.mode, scene().showNumbers]).toEqual(['MACHINING', true]);
+    fireEvent.click(screen.getByRole('button', { name: 'Interior' }));
+    expect(scene().open.every((x) => x === 0)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Închide montajul' }));
+    expect(screen.getByRole('button', { name: 'Montaj' })).toHaveFocus();
+    expect([scene().steps, scene().explode, scene().section, scene().showDimensions, scene().look.isolate]).toEqual([null, 0.4, { axis: 'X', at: 0.5 }, true, true]);
+    expect(scene().open).toEqual(before.open);
+    /* alt corp: vederea obisnuita, de la inceput */
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    show(null, cabinet('C15').id);
+    expect(scene().steps).toBeNull();
+    expect(screen.getByTestId('production3d-explode')).toBeInTheDocument();
+  });
+
+  it('telefon: butonul cu numele lui, bara sub scena; EN: aceleasi texte in engleza', async () => {
+    await open({ boxWidth: 393 });
+    const button = screen.getByRole('button', { name: 'Montaj' });
+    expect(button).toHaveClass('min-h-11', 'min-w-11');
+    fireEvent.click(button);
+    for (const name of ['Pasul dinainte', 'Pasul următor', 'Închide montajul']) expect(screen.getByRole('button', { name })).toHaveClass('min-h-11', 'min-w-11');
+    expect(now().textContent).toMatch(/^Pasul 1 din \d+Pregătește plăcile pe masă Piesele .*8 bolțuri de excentric/);
+    cleanup();
+    await open({ no: 'C2', locale: 'en' });
+    fireEvent.click(screen.getByRole('button', { name: 'Assembly' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
+    expect(bar()).toHaveTextContent('Step 2 of');
+    expect(now()).toHaveTextContent(/Start the carcass on the left side panel.*4 cams/);
+  });
+
+  it('fiecare nume, nota si piesa de feronerie are text in ambele limbi, cu pluralele romanesti', () => {
+    for (const texts of [ro.Production3d.steps, en.Production3d.steps]) {
+      expect(Object.keys(texts.titles).sort()).toEqual([...production.ASSEMBLY_TITLES].sort());
+      expect(Object.keys(texts.notes).sort()).toEqual([...production.ASSEMBLY_NOTES].sort());
+      expect(Object.keys(texts.hardware).sort()).toEqual([...production.HARDWARE_KINDS].sort());
+    }
+    const t = createTranslator({ locale: 'ro', messages: ro, namespace: 'Production3d.steps' });
+    expect([1, 3, 20].map((count) => t('hardware.CAM', { count }))).toEqual(['un excentric', '3 excentrice', '20 de excentrice']);
+    expect([1, 2, 24].map((count) => t('hardware.RUNNER', { count }))).toEqual(['o pereche de glisiere', '2 perechi de glisiere', '24 de perechi de glisiere']);
   });
 });

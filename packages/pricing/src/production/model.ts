@@ -4,7 +4,7 @@ import { listaRepere, verificaNumarPiese } from '../v2/cut-list';
 import { calculeazaCorp, optiuniPeCamera } from '../v2/engine';
 import { resolveLegacyCatalog } from '../v2/catalog-v1';
 import { assembleCabinet } from './assembly';
-import { cabinetExtras, num, positive, validRow, type CabinetExtras, type EngineResult } from './engine-result';
+import { cabinetExtras, num, partName, positive, validRow, type CabinetExtras, type EngineResult } from './engine-result';
 import { clean } from './geometry';
 import { applyHardware, type HardwareContext } from './hardware';
 import { applyJoinery } from './joinery';
@@ -110,7 +110,7 @@ export function buildProduction(offer: AnyRec, catalog: AnyRec, options: AnyRec,
         mat: b.mat, materialId: r?.materialId ?? b.materialId, materialName: r?.materialNume ?? material?.name ?? '', materialCode: r?.materialCod ?? material?.code ?? '',
         materialKind: r?.fel ?? material?.kind ?? (b.mat === 'pfl' ? 'pfl' : b.mat === 'sticla' ? 'sticla' : 'pal'),
         thickness: b.thickness, length: b.length, width: b.width,
-        /* cota de taiere din lista ofertei; o piesa facuta mai ingusta (foile de la colt) scade la fel si la taiere */
+        /* cota de taiere din lista ofertei; o piesa facuta mai ingusta sau mai lunga (foile si plinta coltului) se schimba la fel si la taiere */
         cutLength: r ? r.lBrut - (r.l - b.length) : b.length - bandL, cutWidth: r ? r.wBrut - (r.w - b.width) : b.width - bandW,
         grain: r?.fibra ?? false, edges: b.edges, perCabinet: boards.length, quantity: boards.length * quantity,
         boardKeys: boards.map((x) => x.key), frames: boards.map((x) => x.frame), ops: b.ops,
@@ -119,7 +119,7 @@ export function buildProduction(offer: AnyRec, catalog: AnyRec, options: AnyRec,
     }
     parts.push(...own);
     /* o placa fara nicio cota (corp prea mic pentru cate fronturi are) nu dispare pe tacute din lista si din planul de taiere */
-    result.panouri.filter((p) => p.buc > 0 && !validRow(p)).forEach((p) => issues.push({ ...noSize(p.nume, '', p.l1, p.l2), cabinetId: id, cabinetNo: no }));
+    result.panouri.filter((p) => p.buc > 0 && !validRow(p)).forEach((p) => issues.push({ ...noSize(partName(p.nume), '', p.l1, p.l2), cabinetId: id, cabinetNo: no }));
     own.filter(sizeless).forEach((p) => issues.push({ ...noSize(p.name, p.id, p.cutLength, p.cutWidth), cabinetId: id, cabinetNo: no, partId: p.id }));
     cabinets.push({
       id, no, name: String(corp.nume ?? ''), type: String(corp.tip ?? ''), shape: a.shape,

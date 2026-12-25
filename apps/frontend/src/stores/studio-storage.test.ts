@@ -127,6 +127,63 @@ describe('Studioul deschis in doua file', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  const twoRooms = (extra: object = {}) => {
+    const value = draft(2, 'Dormitor', extra);
+    value.state.scenes.push({ id: 'living', name: 'Living', room, placements: [{ ...placed[0], id: 'c' }], openings: [] });
+    return value;
+  };
+
+  it('alta camera aleasa in cealalta fila nu muta fila asta din camera ei si nu-i sterge „Inapoi”', async () => {
+    save(twoRooms());
+    const store = await load();
+    await settle();
+    // pagina isi traduce numele primei camere dupa fiecare citire: nici asta nu are voie sa trimita un ecou celeilalte file
+    store.persist.onFinishHydration(() => store.getState().nameFirstRoom('Room 1'));
+    store.getState().renameScene('room', 'Dormitorul meu');
+    store.getState().setSelected('b');
+    const steps = store.getState().history.length;
+    expect(steps).toBeGreaterThan(0);
+    const here = disk();
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    other({ version: 3, state: { ...here, activeSceneId: 'living', panelPos: { x: 9, y: 9 } } });
+    write.mockClear();
+    const scenes = store.getState().scenes;
+    await settle();
+    expect(store.getState()).toMatchObject({ activeSceneId: 'room', selectedId: 'b', panelPos: null });
+    expect(store.getState().history).toHaveLength(steps);
+    // acelasi desen: nimic nu se redeseneaza, nimic nu se scrie inapoi
+    expect(store.getState().scenes).toBe(scenes);
+    store.getState().clearCollision();
+    store.getState().setSelected('a');
+    expect(write).not.toHaveBeenCalled();
+    // urmatoarea piesa intra in camera in care lucreaza omul
+    store.getState().placePiece('p0');
+    expect(disk().scenes.map((sc: { placements: unknown[] }) => sc.placements.length)).toEqual([3, 1]);
+  });
+
+  it('desenul schimbat in cealalta fila vine, dar camera de aici ramane; daca a fost stearsa, se trece in cea ramasa', async () => {
+    save(twoRooms({ activeSceneId: 'living' }));
+    const store = await load();
+    await settle();
+    store.persist.onFinishHydration(() => store.getState().nameFirstRoom('Room 1'));
+    const newer = twoRooms();
+    newer.state.scenes[0].name = 'Dormitor mare';
+    other(newer);
+    // a doua salvare vine inainte sa se termine citirea primei
+    newer.state.scenes[0].name = 'Dormitor si mai mare';
+    other(newer);
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    await settle();
+    store.getState().clearCollision();
+    expect(write).not.toHaveBeenCalled();
+    expect(store.getState()).toMatchObject({ activeSceneId: 'living', history: [] });
+    expect(store.getState().scenes[0].name).toBe('Dormitor si mai mare');
+    other(draft(2));
+    await settle();
+    expect(store.getState().activeSceneId).toBe('room');
+    expect(store.getState().scenes).toHaveLength(1);
+  });
+
   it('in mijlocul unui gest nu se schimba nimic sub deget', async () => {
     save(draft(2));
     const store = await load();

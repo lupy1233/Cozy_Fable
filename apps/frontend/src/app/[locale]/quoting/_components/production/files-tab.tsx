@@ -39,11 +39,11 @@ import {
   type MadeFile,
   type SizeBasis,
 } from '@/lib/quoting/production-files';
-import type { ProductionIndex } from '@/lib/quoting/production-model';
+import { pieceCount, type ProductionIndex } from '@/lib/quoting/production-model';
 import { cn } from '@/lib/utils';
 import { useQuotingErrorText } from '../error-text';
 import { NumField, SelectField } from '../fields';
-import { Segmented, useProductionText } from './bits';
+import { FrozenRules, Segmented, useProductionText } from './bits';
 
 // docs/23 — fila „Fișiere”: programele de gaurire (ZIP), lista de debitare, modelul 3D si foile de tiparit. Fisierele se fac
 // aici, in browser, doar din calculul de acum; nimic nu pleaca singur nicaieri. PDF-urile vin din fluxul de documente, dintr-o
@@ -111,7 +111,8 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
   const isSolid = (id: string) => solid.some((c) => c.id === id);
   const what = stepWhat !== null && (stepWhat === STEP_PROJECT || stepWhat === STEP_ZIP || isSolid(stepWhat)) ? stepWhat : isSolid(cabinetId) ? cabinetId : STEP_PROJECT;
   // planul pentru fierastrau e fisier de masina: cu o piesa cu eroare in el, nu se face
-  const blockedInPlan = useMemo(() => index.dto.model.parts.filter((p) => index.blockers(p.id).length > 0), [index]);
+  // bucati, nu coduri: ca „256 de piese” din capul paginii
+  const blockedPieces = useMemo(() => pieceCount(index.dto.model.parts.filter((p) => index.blockers(p.id).length > 0)), [index]);
   // piesele care se taie la alta cota decat cea din lista (fundul de sertar, polita din spatele usilor glisante)
   const otherSizes = useMemo(() => {
     const own = [...index.otherSizes.keys()].map((id) => ({ n: index.parts.get(id)?.quantity ?? 0, stopped: index.blockers(id).length > 0 }));
@@ -131,14 +132,15 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
         })}
       </Warn>
     );
-  const cutBlocked = !cut.needsPlan ? null : !hasCutPlan(index) ? t('cut.needsPlan') : blockedInPlan.length ? t('cut.planBlocked', { n: blockedInPlan.length }) : null;
+  const cutBlocked = !cut.needsPlan ? null : !hasCutPlan(index) ? t('cut.needsPlan') : blockedPieces ? t('cut.planBlocked', { n: blockedPieces }) : null;
 
   // cererea gata scrisa pentru „3D Builds”: doar numarul si cotele corpurilor, fara nume (corpul sau camera pot avea numele clientului)
   const copyRequest = async () => {
     const chosen = what === STEP_PROJECT || what === STEP_ZIP ? solid : solid.filter((c) => c.id === what);
     const listed = chosen.slice(0, ASK_CABINETS).map((c) => t('step.askSize', { no: c.no, w: Math.round(c.W), h: Math.round(c.H), d: Math.round(c.D) }));
     const list = [...listed, ...(chosen.length > listed.length ? [t('step.askMore', { n: chosen.length - listed.length })] : [])].join(', ');
-    if (await copyText(t('step.ask', { n: chosen.length, list }))) toast.success(t('step.asked'));
+    // arhiva are cate un fisier de corp, nu un singur model
+    if (await copyText(t(what === STEP_ZIP ? 'step.askZip' : 'step.ask', { n: chosen.length, list }))) toast.success(t('step.asked'));
     else toast.error(t('step.askFailed'));
   };
 
@@ -233,14 +235,17 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
           {!!notes?.cnc && <Warn testId="files-cnc-warnings">{t('cnc.warnings', { n: notes.cnc })}</Warn>}
           {plan.left.length > 0 && (
             <div className="text-ui" data-testid="files-cnc-left">
-              <p className="font-medium text-crimson">{t('cnc.left', { n: plan.left.length })}</p>
+              <p className="font-medium text-crimson">{t('cnc.left', { n: pieceCount(plan.left.map((l) => l.part)) })}</p>
               <p className="text-meta text-muted-foreground">{t('cnc.leftHint')}</p>
               <ul className="mt-1 flex flex-col gap-0.5 text-meta">
                 {(allLeft ? plan.left : plan.left.slice(0, LEFT_SHOWN)).map((l) => (
                   <li key={l.part.id} className="flex gap-2">
-                    <button type="button" className="shrink-0 rounded font-mono font-semibold text-walnut underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut" onClick={() => onShow(l.part.cabinetId, l.part.id)}>
-                      {l.part.id}
-                    </button>
+                    <span className="shrink-0 font-mono">
+                      <button type="button" className="rounded font-semibold text-walnut underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut" onClick={() => onShow(l.part.cabinetId, l.part.id)}>
+                        {l.part.id}
+                      </button>
+                      {l.part.quantity > 1 && ` × ${l.part.quantity}`}
+                    </span>
                     <span className="min-w-0">{[...l.issues.map((i) => x.issue(i, index)), ...l.problems].join(' ')}</span>
                   </li>
                 ))}
@@ -299,7 +304,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
             {note('cutNotes', cut.id, cut.notes)}
           </Note>
           {cutBlocked && <Warn testId="files-cut-blocked">{cutBlocked}</Warn>}
-          {!cut.needsPlan && blockedInPlan.length > 0 && <Warn testId="files-cut-errors">{t('cut.withErrors', { n: blockedInPlan.length })}</Warn>}
+          {!cut.needsPlan && blockedPieces > 0 && <Warn testId="files-cut-errors">{t('cut.withErrors', { n: blockedPieces })}</Warn>}
           {!cutBlocked && otherSizesNote(otherSizes.list, 'files-cut-other-sizes')}
           <Actions>
             {progress('cut') || (
@@ -319,7 +324,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
           <Note>
             {t('experimentalNote')} {t('router.note')}
           </Note>
-          {blockedInPlan.length > 0 && <p className="text-ui text-crimson" data-testid="files-router-left">{t('router.left', { n: blockedInPlan.length })}</p>}
+          {blockedPieces > 0 && <p className="text-ui text-crimson" data-testid="files-router-left">{t('router.left', { n: blockedPieces })}</p>}
           {/* observatiile vin din motor, in romana; in engleza se spune unde se citesc */}
           {!!notes?.router?.length && locale !== 'ro' && <Warn testId="files-router-warnings">{t('cnc.warnings', { n: notes.router.length })}</Warn>}
           {!!notes?.router?.length && locale === 'ro' && (
@@ -407,7 +412,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
           </Actions>
         </Group>
 
-        <PrintGroup projectId={projectId} source={source} onSource={onSource} readOnly={readOnly} draftSaved={draftSaved} blocked={blockedInPlan.length} />
+        <PrintGroup index={index} projectId={projectId} source={source} onSource={onSource} readOnly={readOnly} draftSaved={draftSaved} blocked={blockedPieces} />
       </div>
       <div className="border-t border-border" aria-hidden />
     </div>
@@ -417,7 +422,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
 /* ------------------------------ foile de tiparit ------------------------------ */
 const PRINT_KINDS = ['production_sheets_pdf', 'production_labels_pdf'] as const satisfies readonly QuotingDocumentKind[];
 
-function PrintGroup({ projectId, source, onSource, readOnly, draftSaved, blocked }: { projectId: string; source: ProductionSource; onSource: (s: ProductionSource) => void; readOnly: boolean; draftSaved: boolean; blocked: number }) {
+function PrintGroup({ index, projectId, source, onSource, readOnly, draftSaved, blocked }: { index: ProductionIndex; projectId: string; source: ProductionSource; onSource: (s: ProductionSource) => void; readOnly: boolean; draftSaved: boolean; blocked: number }) {
   const t = useTranslations('Quoting.production.files');
   const tDocs = useTranslations('Quoting.documents');
   const errText = useQuotingErrorText();
@@ -481,7 +486,8 @@ function PrintGroup({ projectId, source, onSource, readOnly, draftSaved, blocked
         </>
       ) : (
         <>
-          {blocked > 0 && <Warn>{t('print.withErrors', { n: blocked })}</Warn>}
+          {blocked > 0 && <Warn testId="files-print-errors">{t('print.withErrors', { n: blocked })}</Warn>}
+          <FrozenRules index={index} onDraft={() => onSource('draft')} />
           <Actions>
             <Button type="button" size="sm" disabled={generate.isPending} onClick={() => make('production_sheets_pdf')} data-testid="files-print-sheets">
               <Printer className="h-4 w-4" aria-hidden />

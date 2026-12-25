@@ -118,6 +118,9 @@ export function alongWallUnderRay({ origin: o, direction: d }: PointerRay, room:
   return horizontal ? o.x + t * d.x : o.z + t * d.z;
 }
 
+// piesa trasa din biblioteca asculta doar de degetul care o duce
+const otherFinger = (ev: PointerEvent) => { const by = useStudioStore.getState().dropPayload?.pointerId; return by !== undefined && by !== ev.pointerId; };
+
 const activeSceneOf = (s: ReturnType<typeof useStudioStore.getState>) => s.scenes.find((sc) => sc.id === s.activeSceneId) ?? s.scenes[0];
 
 export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; onDraggingChange: (dragging: boolean) => void }) {
@@ -241,7 +244,7 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
       }
       // piesa trasa din biblioteca: umbra ei 3D urmeaza cursorul cat e deasupra camerei
       const store = useStudioStore.getState();
-      if (store.dropPayload?.type !== 'piece') return;
+      if (store.dropPayload?.type !== 'piece' || otherFinger(ev)) return;
       setDragPreview(ghostAt(ev.clientX, ev.clientY, ev.altKey));
       invalidate();
     };
@@ -274,7 +277,7 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
       }
       const store = useStudioStore.getState();
       const payload = store.dropPayload;
-      if (!payload) return;
+      if (!payload || otherFinger(ev)) return;
       // locul se calculeaza din nou la eliberare: ultima miscare poate fi chiar cea care a ridicat piesa
       const ghost = payload.type === 'piece' ? ghostAt(ev.clientX, ev.clientY, ev.altKey) : null;
       store.setDropPayload(null);
@@ -293,7 +296,7 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
     const onCancel = (ev: PointerEvent) => {
       fingers.current.delete(ev.pointerId);
       if (press.current && ev.pointerId === press.current.pointerId) end(false);
-      if (useStudioStore.getState().dropPayload) { useStudioStore.getState().setDropPayload(null); setDragPreview(null); invalidate(); }
+      if (useStudioStore.getState().dropPayload && !otherFinger(ev)) { useStudioStore.getState().setDropPayload(null); setDragPreview(null); invalidate(); }
     };
     // fereastra pierde focusul in mijlocul gestului: piesa ramane unde a ajuns
     const onBlur = () => end(true);
@@ -363,8 +366,8 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
       selectedBefore: { piece: selectedId, opening: selectedOpeningId },
     };
   };
-  // o apasare e deja in curs, sau degetele fac zoom
-  const busy = () => press.current !== null || handover.current || fingers.current.size > 1;
+  // o apasare e deja in curs, un deget duce ceva din biblioteca, sau degetele fac zoom
+  const busy = () => press.current !== null || handover.current || fingers.current.size > 1 || useStudioStore.getState().dropPayload !== null;
 
   const onPiecePointerDown = (e: ThreeEvent<PointerEvent>, placement: StudioPlacement) => {
     // doar butonul principal / atingerea trage piese (dreapta ramane orbitei)

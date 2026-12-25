@@ -92,6 +92,59 @@ describe('verificarile camerei', () => {
       for (const gap of [0.65, 0.8]) expect(facing(a, b, gap)).toEqual([]);
     });
 
+  // un pat de-a curmezisul unui dormitor ingust, intre usa si dulap; `gap` = cat ramane la picioarele lui
+  const narrowBedroom = (gap: number) => {
+    pieces.bed = piece('bed', 'BED', { widthM: 1.8, heightM: 1, depthM: 2.2 });
+    const r = { ...room, widthM: 4.4, depthM: 2.2 + gap };
+    return check([put('bed', -0.2, -r.depthM / 2 + 1.1), put('wardrobe', 1.9, 0, 270)], [{ id: 'd', wall: 'W', kind: 'DOOR', offset: 0 }], r);
+  };
+
+  it('un drum inchis de tot se spune, nu trece drept „totul e in regula”', () => {
+    for (const gap of [0.02, 0.05, 0.1, 0.12]) {
+      const hits = narrowBedroom(gap);
+      expect(hits.map((c) => [c.kind, c.placementId])).toEqual([['UNREACHABLE', 'wardrobe@1.9:0']]);
+    }
+    // de la 20 cm in sus se spune cat a ramas, oriunde ar cadea fata de grila
+    for (const cm of [20, 21, 22, 23, 24, 25, 30, 45, 55]) expect(narrowBedroom(cm / 100).map((c) => [c.kind, c.cm])).toEqual([['NARROW_PASSAGE', cm]]);
+    expect(narrowBedroom(0.65)).toEqual([]);
+  });
+
+  it('o camera taiata in doua: jumatatea fara usa se spune o data, iar o usa ramasa singura, si ea', () => {
+    pieces.wall = piece('wall', 'BOOKCASE', { widthM: 2, heightM: 2, depthM: 0.35 });
+    const row = [put('wall', -1, 0), put('wall', 1, 0)];
+    const south: StudioOpening = { id: 'd', wall: 'S', kind: 'DOOR', offset: 0 }, north: StudioOpening = { id: 'n', wall: 'N', kind: 'DOOR', offset: 1 };
+    const pair = check([...row, put('dresser', -1.3, -1.775), put('dresser', 0, -1.775)], [south]);
+    expect(pair.map((c) => [c.kind, c.placementId])).toEqual([['UNREACHABLE', 'dresser@-1.3:-1.775']]);
+    const alone = check(row, [south, north]);
+    expect(kinds(alone)).toEqual(['UNREACHABLE']);
+    expect(alone[0].placementId).toBeUndefined();
+    // un raft fara usi, acoperit cu totul de alt corp
+    pieces.shelf = piece('shelf', 'BOOKCASE', { widthM: 1, heightM: 2, depthM: 0.35 });
+    expect(kinds(check([put('shelf', 0, -1.825), put('table', 0, -1.24)], [south]))).toEqual(['UNREACHABLE']);
+  });
+
+  it('un colt pe unde nu are nimeni de ce sa treaca nu e o trecere ingusta', () => {
+    pieces.desk = piece('desk', 'DESK', { widthM: 1.4, heightM: 0.75, depthM: 0.6 });
+    // 50 cm intre latura biroului si perete; de la usa la birou se merge pe unde sunt 60
+    expect(check([put('desk', 0, -1.03)], [{ id: 'd', wall: 'E', kind: 'DOOR', offset: -0.24 }], { ...room, widthM: 2.4, depthM: 2.66 })).toEqual([]);
+  });
+
+  it('acelasi loc stramt se spune o singura data si cand in fata e peretele', () => {
+    const facingWall = (gap: number, door: StudioOpening) => kinds(check([put('wardrobe', 0, 2 - gap - 0.3)], [door]));
+    const here: StudioOpening = { id: 'd', wall: 'S', kind: 'DOOR', offset: 0.6 }, away: StudioOpening = { ...here, wall: 'N', offset: 1 };
+    for (const gap of [0.45, 0.55]) expect(facingWall(gap, here)).toEqual(['DOOR_BLOCKED']);
+    expect(facingWall(0.3, here)).not.toContain('NARROW_PASSAGE');
+    expect(facingWall(0.2, away)).not.toContain('NARROW_PASSAGE');
+    expect(facingWall(0.45, away)).toEqual(['NARROW_PASSAGE']);
+  });
+
+  it('un lavoar suspendat are nevoie de loc in fata, ca unul pe podea', () => {
+    pieces.vanity = piece('vanity', 'BATHROOM_VANITY', { widthM: 0.8, heightM: 0.5, depthM: 0.5, mountingHeightM: 0.3 });
+    pieces.low = piece('low', 'BOOKCASE', { widthM: 0.8, heightM: 1, depthM: 0.3 });
+    const hits = check([put('vanity', 0, -1.75), put('low', 0, -0.95)]);
+    expect(hits.filter((c) => c.kind === 'NARROW_PASSAGE').map((c) => c.cm)).toEqual([40]);
+  });
+
   it('ramane rapida si intr-o camera plina', () => {
     const many = Array.from({ length: 40 }, (_, i) => put('table', -3.2 + (i % 8) * 0.9, -3.4 + Math.floor(i / 8) * 1.5));
     const start = performance.now();

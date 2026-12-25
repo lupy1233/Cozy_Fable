@@ -285,7 +285,7 @@ describe('productie — fisierele de debitare', () => {
     expect(codes.size).toBeGreaterThan(40);
     for (const code of Object.keys(CUT_SIZE_ISSUES)) expect(codes.has(code), `${code} nu mai exista in motor`).toBe(true);
     /* nu schimba cota din lista: lista are deja cota buna, sau avertizarea e despre gauri, despre loc ori despre corpurile fara program */
-    const known = ['SLIDING_DOOR_CUT', 'CORNER_DOORS_CUT', 'UNKNOWN_PIECE', 'FURNITURE_CUT_ONLY', 'PANEL_CUT_ONLY', 'DRAWER_BOX_JOINT'];
+    const known = ['SLIDING_DOOR_CUT', 'CORNER_DOORS_CUT', 'CORNER_PLINTH_CUT', 'UNKNOWN_PIECE', 'FURNITURE_CUT_ONLY', 'PANEL_CUT_ONLY', 'DRAWER_BOX_JOINT'];
     expect([...cutting].filter((c) => !Object.hasOwn(CUT_SIZE_ISSUES, c) && !known.includes(c))).toEqual([]);
   });
 

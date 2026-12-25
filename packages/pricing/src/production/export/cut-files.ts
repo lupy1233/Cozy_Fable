@@ -40,7 +40,7 @@ export interface CutListLine {
    Lista are cotele din oferta, aceleasi cu pretul, iar unele nu sunt bune de taiat: fundul cutiei de sertar se ia dupa cutia
    montata, polita din spatele usilor glisante trebuie mai ingusta. Avertizarile acestea sunt ale corpului, nu ale piesei, deci
    aici scrie, cod cu cod, ce placi ating si ce se spune la „Observații”. Un cod nou de felul acesta se adauga aici.
-   SLIDING_DOOR_CUT si CORNER_DOORS_CUT lipsesc cu buna stiinta: piesa lor are deja in lista cota de taiat. */
+   SLIDING_DOOR_CUT, CORNER_DOORS_CUT si CORNER_PLINTH_CUT lipsesc cu buna stiinta: piesa lor are deja in lista cota de taiat. */
 interface CutWarning {
   touches: (p: ProductionPart, n: (name: string) => number, c: ProductionCabinet | undefined) => boolean;
   text: (v: (name: string) => string, p: ProductionPart) => string;
@@ -63,17 +63,18 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
     text: (v) => `${BY_THE_BOX}: la exterior cutia are ${v('boxW')} × ${v('boxL')} mm`,
   },
   SLIDING_SHELF_DEPTH: {
-    touches: (p, n, c) => (p.kind === 'SHELF' || p.kind === 'FIXED_SHELF') && inTracks(p, n('doors'), c),
+    touches: (p, n, c) => p.kind === 'SHELF' && inTracks(p, n('doors'), c),
     text: (v) => `Lățimea finită e de cel mult ${v('max')} mm: la cota din listă atinge șinele ușilor glisante`,
   },
   SLIDING_DIVIDER_DEPTH: {
-    touches: (p, n, c) => p.kind === 'DIVIDER' && inTracks(p, n('doors'), c),
-    /* gaurile lui sunt puse pentru cota din lista: nu se ingusteaza de mana, se schimba regula si se recalculeaza */
+    touches: (p, n, c) => (p.kind === 'DIVIDER' || p.kind === 'FIXED_SHELF') && inTracks(p, n('doors'), c),
+    /* gaurile lor sunt puse pentru cota din lista: nu se ingusteaza de mana, se schimba regula si se recalculeaza */
     text: (v) => `Nu se taie la cota din listă: atinge șinele ușilor glisante. Puneți întâi „Reducerea la mediana ușilor glisante” din Reguli, fila Avansat, la cel puțin ${v('less')} mm`,
   },
   BOX_SYSTEM_TEMPLATE: { touches: metalBox, text: () => 'Nu se taie la cota din listă: alegeți sistemul sertarului și luați cota din fișa lui' },
   BOX_SYSTEM_SIZES: {
-    touches: (p, n) => metalBox(p) && (p.kind === 'BOX_BOTTOM' ? same(p.length, n('quoteW')) && same(p.width, n('quoteL')) : same(p.length, n('quoteBackW'))),
+    /* exact cota randului din oferta: doua coloane pot fi mai late una decat alta si cu 1 mm */
+    touches: (p, n) => metalBox(p) && (p.kind === 'BOX_BOTTOM' ? p.length === n('quoteW') && p.width === n('quoteL') : p.length === n('quoteBackW')),
     text: (v, p) => (p.kind === 'BOX_BOTTOM' ? `Se taie la ${v('bottomW')} × ${v('bottomL')} mm finit` : `Se taie la ${v('backW')} mm lungime finită`) + `, nu la cota din listă (sertar ${v('system')})`,
   },
   BOX_SYSTEM_BOARDS: {

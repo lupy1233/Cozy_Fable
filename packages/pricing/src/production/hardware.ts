@@ -6,7 +6,7 @@ import { axisIndex, axisSign, faceByNormal, faceNormal, opposite } from './geome
 import type { MachiningResult } from './joinery';
 import { holeAt, Machining, move, type PlacedHole } from './machining';
 import { cupDepthFor, HINGE_PATTERNS, type ProductionRules } from './rules';
-import type { AxisDir, CabinetAssembly, DoorSlot, FaceId, HoleOp, IssueSeverity, PlacedBoard, Vec3 } from './types';
+import type { AxisDir, CabinetAssembly, DoorSlot, DrawerSlot, FaceId, HoleOp, IssueSeverity, PlacedBoard, Vec3 } from './types';
 
 export interface HardwareContext {
   /* cate balamale are o usa de inaltimea data: regula din oferta (hingesByHeight) */
@@ -46,7 +46,10 @@ const SHELF_FRONT_COVER_MM = 20;          // suportul la minim atat in spatele m
 const SHELF_REAR_COVER_MM = 25;
 const LEG_END_MM = 39.5;                  // AXILO 78: centrul piciorului de la capatul fundului
 const LEG_PINS_MM = [20.5, 84.5];
+const LEG_PLATE_MM = 79;                  // talpa suportului: mijloacele gaurilor a doua picioare stau la minim atat, pe latime sau pe adancime
+const LEG_EDGE_MM = 41;                   // mijlocul gaurilor fata de muchia fundului: ±32 pana la axul gaurii, 5 raza, 4 perete
 const PLINTH_BACK_MM = 50;
+const PLINTH_REAR_MM = PLINTH_BACK_MM + 9;   // spatele plintei: talpa piciorului incepe dupa el
 
 const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, string | number>) => string }> = {
   HINGE_NO_PANEL: { severity: 'WARN', text: (p) => `Ușa ${p.door} nu are o placă verticală în dreptul balamalelor — plăcuțele nu sunt în program; mutați balamalele pe cealaltă parte sau împărțiți corpul pe zone, cu un despărțitor în dreptul ușii.` },
@@ -63,6 +66,7 @@ const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, 
   RUNNER_BOX_SIDES: { severity: 'WARN', text: (p) => `Glisiera aleasă primește laterale de sertar de cel mult ${p.max} mm grosime, iar cele din ofertă au ${p.t} mm — faceți cutia din altă placă.` },
   RUNNER_NO_ROOM: { severity: 'WARN', text: (p) => `Găurile glisierei sertarului ${p.drawer} nu au loc pe toate laturile — verificați înălțimea ei.` },
   LIFT_TEMPLATE: { severity: 'INFO', text: () => 'Ridicătorul clapetei se montează după șablonul producătorului: găurile lui nu sunt în program.' },
+  RAIL_NO_ROOM: { severity: 'WARN', text: () => 'Suporții unei bare de haine nu au loc la aceeași cotă pe ambele capete — găurile barei nu sunt în program; prindeți suporții cu holșuruburi, la aceeași înălțime și adâncime.' },
   RAIL_TEMPLATE: { severity: 'INFO', text: () => 'Suporții barei de haine se prind cu holșuruburi: găurile lor nu sunt în program.' },
   HANDLE_TEMPLATE: { severity: 'INFO', text: () => 'Mânerele nu au găuri în program: distanța dintre ele se alege din regulile de producție.' },
   HANDLE_NO_ROOM: { severity: 'WARN', text: () => 'Mânerul din reguli nu are loc pe un front — găurile lui nu sunt în program; alegeți alt mâner sau alt loc pentru el.' },
@@ -71,20 +75,21 @@ const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, 
   LEG_TEMPLATE: { severity: 'INFO', text: () => 'Picioarele se prind cu holșuruburi: găurile lor nu sunt în program.' },
   HANGER_TEMPLATE: { severity: 'INFO', text: () => 'Colțarele de suspendare se montează după șablonul producătorului: găurile lor nu sunt în program.' },
   PUSH_TEMPLATE: { severity: 'INFO', text: () => 'Deschiderea prin apăsare se montează după șablonul producătorului: găurile ei nu sunt în program.' },
-  LEG_NO_ROOM: { severity: 'WARN', text: () => 'Găurile unui picior nu au loc lângă îmbinările fundului — prindeți piciorul cu holșuruburi.' },
+  LEG_NO_ROOM: { severity: 'WARN', text: (p) => `Picioare care au loc pe fund, fără să atingă îmbinările sau alt picior: ${p.fit} din ${p.all} — puneți-le pe celelalte la montaj, unde este loc, prinse cu holșuruburi.` },
 };
 
 export function applyHardware(a: CabinetAssembly, rules: ProductionRules, r: EngineResult, context: HardwareContext): MachiningResult {
   if (a.support === 'CUT_ONLY') return { hardware: [], issues: [] };
   const m = new Machining(a, TEXTS);
   const role = (...roles: string[]) => (r.liniiFeronerie ?? []).filter((l) => l.role && roles.includes(l.role)).reduce((s, l) => s + l.buc, 0);
+  settleShelves(m, rules);
   doors(m, rules, context);
   if (rules.hinges.screwPattern === 'NONE' && m.hardware.some((h) => h.kind === 'HINGE')) m.issue('HINGE_SCREW_TEMPLATE');
   runners(m, rules, r.deschidere === 'push');
   rails(m, rules);
   shelves(m, rules);
   handles(m, rules, role('HANDLE'));
-  legs(m, rules, role('LEG'));
+  legs(m, rules, role('LEG'), r.optiuni.soclu === 'plinta');
   if (a.boards.some((b) => b.kind === 'FLAP')) m.issue('LIFT_TEMPLATE');
   if (rules.legs.holes === 'NONE' && m.hardware.some((h) => h.kind === 'LEG')) m.issue('LEG_TEMPLATE');
   if (role('WALL_HANGER')) m.issue('HANGER_TEMPLATE');
@@ -238,19 +243,24 @@ function flapHinges(m: Machining, rules: ProductionRules, d: DoorSlot, board: Pl
 
 /* ------------------------------ polite mobile ------------------------------ */
 type Carrier = { board: PlacedBoard; face: FaceId };
+/* gaurile pe tot compartimentul: prima polita da pasul, celelalte se aseaza pe cel mai apropiat rand (sunt mobile). Se face inaintea
+   balamalelor, ca placutele lor sa ocoleasca politele asa cum raman */
+function settleShelves(m: Machining, rules: ProductionRules): void {
+  if (rules.shelves.holes !== 'ROWS') return;
+  const grid = new Map<string, number>();
+  for (const shelf of m.a.boards) {
+    if (shelf.kind !== 'SHELF' || shelf.approximate) continue;
+    const box = m.box(shelf), key = `${Math.round(box.min[0])}:${Math.round(box.max[0])}`, base = grid.get(key);
+    if (base === undefined) grid.set(key, box.min[1]);
+    else m.moveUp(shelf, base + 32 * Math.round((box.min[1] - base) / 32) - box.min[1]);
+  }
+}
 function shelves(m: Machining, rules: ProductionRules): void {
   const s = rules.shelves;
   if (s.holes === 'NONE') return;
   const extras: (() => void)[] = [];
-  /* gaurile pe tot compartimentul: prima polita da pasul, celelalte se aseaza pe cel mai apropiat rand (sunt mobile) */
-  const grid = new Map<string, number>();
   for (const shelf of m.a.boards) {
     if (shelf.kind !== 'SHELF' || shelf.approximate) continue;
-    if (s.holes === 'ROWS') {
-      const box = m.box(shelf), key = `${Math.round(box.min[0])}:${Math.round(box.max[0])}`, base = grid.get(key);
-      if (base === undefined) grid.set(key, box.min[1]);
-      else m.moveUp(shelf, base + 32 * Math.round((box.min[1] - base) / 32) - box.min[1]);
-    }
     const box = m.box(shelf);
     const x0 = box.min[0] + m.a.W / 2, x1 = box.max[0] + m.a.W / 2;
     const y = box.min[1] - m.a.plinth - s.supportOffsetMm;
@@ -325,6 +335,20 @@ function shelfRows(m: Machining, rules: ProductionRules, y: number, x0: number, 
 }
 
 /* ------------------------------ glisiere ------------------------------ */
+export interface UndermountBox { need: number; box: number; t: number; needDeep: number; deep: number; side: number; maxSide: number; sideMm: number; fits: boolean }
+/* cutia pe care o cere glisiera de sub sertar, langa cea din oferta; null = glisiera nu cere nimic de la cutie. `fits` = cutia din
+   lista e chiar cea ceruta, deci imbinarile ei se pot gauri */
+export function undermountBox(boards: readonly PlacedBoard[], d: DrawerSlot, rules: ProductionRules): UndermountBox | null {
+  const wanted = d.system === 'BOX_SYSTEM' ? undefined : UNDERMOUNT[rules.runners.ball], of = (kind: PlacedBoard['kind']) => boards.find((b) => b.kind === kind && b.drawer === d.index);
+  const side = of('BOX_SIDE'), front = of('BOX_FRONT');
+  if (!wanted || !side || !front) return null;
+  const t = Math.min(side.thickness, wanted.maxSide), need = Math.round(d.innerX1 - d.innerX0 - wanted.inner(t) + 2 * t);
+  const ends = 2 * front.thickness, deep = side.length + ends, needDeep = side.length - wanted.short;
+  return {
+    need, box: front.length, t, needDeep, deep, side: needDeep - ends, maxSide: wanted.maxSide, sideMm: side.thickness,
+    fits: Math.abs(front.length - need) <= 1 && Math.abs(deep - needDeep) <= 1 && side.thickness <= wanted.maxSide,
+  };
+}
 function runners(m: Machining, rules: ProductionRules, push: boolean): void {
   if (!m.a.drawers.length) return;
   for (const d of m.a.drawers) {
@@ -345,13 +369,11 @@ function runners(m: Machining, rules: ProductionRules, push: boolean): void {
     const xs = kind === 'TEMPLATE' ? null : RUNNER_X[kind].find((e) => e.nl.includes(Math.round(length)))?.x ?? null;
     if (kind === 'TEMPLATE') m.issue('RUNNER_TEMPLATE');
     else if (!xs) m.issue('RUNNER_LENGTH', { length: Math.round(length) });
-    const wanted = UNDERMOUNT[kind], front = m.a.boards.find((b) => b.kind === 'BOX_FRONT' && b.drawer === d.index);
-    if (side && front && wanted) {
-      const t = Math.min(side.thickness, wanted.maxSide), need = Math.round(d.innerX1 - d.innerX0 - wanted.inner(t) + 2 * t);
-      if (Math.abs(front.length - need) > 1) m.issue('RUNNER_BOX_WIDTH', { need, box: front.length, t });
-      const ends = 2 * front.thickness, deep = side.length + ends, needDeep = length - wanted.short;
-      if (Math.abs(deep - needDeep) > 1) m.issue('RUNNER_BOX_DEPTH', { need: needDeep, box: deep, side: needDeep - ends });
-      if (side.thickness > wanted.maxSide) m.issue('RUNNER_BOX_SIDES', { max: wanted.maxSide, t: side.thickness });
+    const w = undermountBox(m.a.boards, d, rules);
+    if (w) {
+      if (Math.abs(w.box - w.need) > 1) m.issue('RUNNER_BOX_WIDTH', { need: w.need, box: w.box, t: w.t });
+      if (Math.abs(w.deep - w.needDeep) > 1) m.issue('RUNNER_BOX_DEPTH', { need: w.needDeep, box: w.deep, side: w.side });
+      if (w.sideMm > w.maxSide) m.issue('RUNNER_BOX_SIDES', { max: w.maxSide, t: w.sideMm });
     }
     let drilled = !!xs;
     for (const [x, dir] of [[d.innerX0, '+X'], [d.innerX1, '-X']] as const) {
@@ -409,61 +431,88 @@ function handles(m: Machining, rules: ProductionRules, billed: number): void {
 }
 
 /* ------------------------------ bara de haine ------------------------------ */
+const RAIL_SHIFTS = [0, 32, -32, 64, -64];
 function rails(m: Machining, rules: ProductionRules): void {
   if (!m.a.rails.length) return;
   const drill = rules.rails.holes === 'PINS32';
   if (!drill) m.issue('RAIL_TEMPLATE');
   for (const r of m.a.rails) {
-    const f = m.a.D / 2;
-    let all = drill;
-    for (const [x, dir] of [[r.x0, '+X'], [r.x1, '-X']] as const) {
-      const c = verticalAt(m, x, dir, r.y);
-      if (!drill || !c) { all = false; continue; }
-      const id = m.nextJoint('B');
-      const set = [-16, 16].map((dy) => holeAt(c.board, c.face, [planeX(m, c.board, c.face), yOf(m, r.y + dy), zOf(m, f)], rules.rails.diameterMm, Math.min(rules.rails.depthMm, c.board.thickness - 3), 'RAIL', id));
-      /* pe un despartitor cu bara de ambele parti, a doua pereche se muta 32 mm in spate */
-      const shifted = set.map((h) => ({ board: h.board, op: { ...h.op, q: h.op.q + 32 } }));
-      const good = [set, shifted].find((x2) => m.fits(x2, 6, 3));
-      if (good) m.add(good); else all = false;
-    }
-    m.hardware.push({ kind: 'RAIL', position: [xOf(m, (r.x0 + r.x1) / 2), yOf(m, r.y), zOf(m, f)], dir: '+X', size: r.x1 - r.x0, drilled: all });
+    const ends = ([[r.x0, '+X'], [r.x1, '-X']] as const).map(([x, dir]) => ({ on: verticalAt(m, x, dir, r.y), id: drill ? m.nextJoint('B') : '' }));
+    /* capetele unei bare stau mereu la aceeasi inaltime si adancime. Pe un despartitor cu bara de ambele parti gaurile s-ar atinge:
+       bara a doua se muta cu totul (32 mm in spate, apoi in fata), nu doar capatul ei de pe despartitor */
+    const at = (shift: number): PlacedHole[] | null => {
+      const set = ends.flatMap(({ on, id }) => (on ? [-16, 16].map((dy) => holeAt(on.board, on.face, [planeX(m, on.board, on.face), yOf(m, r.y + dy), zOf(m, m.a.D / 2 + shift)], rules.rails.diameterMm, Math.min(rules.rails.depthMm, on.board.thickness - 3), 'RAIL', id)) : []));
+      return set.length === 4 && m.fits(set, 6, 3) ? set : null;
+    };
+    const shift = drill ? RAIL_SHIFTS.find((s) => at(s) !== null) : undefined;
+    if (shift !== undefined) m.add(at(shift) as PlacedHole[]); else if (drill) m.issue('RAIL_NO_ROOM');
+    m.hardware.push({ kind: 'RAIL', position: [xOf(m, (r.x0 + r.x1) / 2), yOf(m, r.y), zOf(m, m.a.D / 2 + (shift ?? 0))], dir: '+X', size: r.x1 - r.x0, drilled: shift !== undefined });
   }
 }
 
-/* ------------------------------ picioare reglabile ------------------------------ */
-function legs(m: Machining, rules: ProductionRules, billed: number): void {
-  if (!billed || m.a.suspended || m.a.plinth < 20) return;
-  const drill = rules.legs.holes === 'AXILO_PRESS';
+/* ------------------------------ picioare reglabile ------------------------------
+   Cate sunt in oferta (4, sau 6 la corpurile late), pe colturi si la mijloc. Doua talpi nu stau una peste alta: in corpurile inguste
+   sau putin adanci picioarele se decaleaza (pe adancime sau pe latime); ce nu mai are loc se spune. */
+interface LegPlace { x: number; middle: number; f: number; pins: number[] }
+/* cat se poate muta un picior spre interior: intai doar pe adancime, cu pana la 24 mm, apoi de la cea mai mica mutare la cea mai mare */
+const LEG_STEPS = Array.from({ length: 41 }, (_, i) => 8 * i);
+const moveCost = (x: { across: number; deep: number }): number => (x.across === 0 && Math.abs(x.deep) <= 24 ? 0 : 1000) + x.across + Math.abs(x.deep);
+const LEG_MOVES = LEG_STEPS.flatMap((across) => LEG_STEPS.flatMap((deep) => [{ across, deep }, ...(deep > 0 && deep <= 24 ? [{ across, deep: -deep }] : [])]))
+  .sort((a, b) => moveCost(a) - moveCost(b) || a.across - b.across || b.deep - a.deep);
+
+function legs(m: Machining, rules: ProductionRules, sold: number, plinth: boolean): void {
+  if (!sold || m.a.suspended || m.a.plinth < 20) return;
+  const press = rules.legs.holes === 'AXILO_PRESS';
   for (const bottom of m.a.boards.filter((b) => b.kind === 'BOTTOM' && !b.approximate)) {
     const box = m.box(bottom);
     if (bottom.position && axisIndex(bottom.frame.u) !== 0) continue;
-    const front = PLINTH_BACK_MM + 9 + 48, rear = m.a.D - 60;
-    const xs = [box.min[0] + LEG_END_MM, box.max[0] - LEG_END_MM];
-    const columns: { x: number; end: -1 | 0 | 1 }[] = [{ x: xs[0], end: -1 }, { x: xs[1], end: 1 }];
-    if (billed >= 6) columns.splice(1, 0, { x: (xs[0] + xs[1]) / 2, end: 0 });
-    for (const c of columns) {
-      for (const f of [front, rear]) {
-        if (rear - front < 60 && f === rear) continue;
-        let at: Vec3 = [c.x, box.min[1], zOf(m, f)];
-        let ok = false;
-        if (drill) {
-          const id = m.nextJoint('P');
-          const nominal = at;
-          /* stifturile nu sunt pe mijlocul talpii: 20,5 si 84,5 mm de la capat; piciorul din mijloc e asezat ca cel din stanga */
-          const xPins = LEG_PINS_MM.map((p) => (c.end > 0 ? box.max[0] - p : c.end < 0 ? box.min[0] + p : c.x - LEG_END_MM + p));
-          for (const shift of [0, 8, -8, 16, -16, 24, -24]) {
-            const z = nominal[2] + (f === front ? -shift : shift);
-            const set = xPins.flatMap((x) => [-32, 32].map((dz) => holeAt(bottom, faceByNormal(bottom.frame, '-Y'), [x, box.min[1], z + dz], 10, Math.min(12, bottom.thickness - 5), 'LEG', id)));
-            if (!m.fits(set, 4, 3)) continue;
-            m.add(set);
-            at = [c.x, box.min[1], z];
-            ok = true;
-            break;
+    const left = box.min[0], right = box.max[0], face = faceByNormal(bottom.frame, '-Y');
+    /* randul din fata in spatele plintei, cel din spate la 60 mm de spate; la corpurile putin adanci se departeaza cat le lasa fundul */
+    const min = plinth ? Math.ceil(PLINTH_REAR_MM + LEG_PLATE_MM / 2) : LEG_EDGE_MM, max = m.a.D - LEG_EDGE_MM;
+    let front = PLINTH_REAR_MM + 48, rear = m.a.D - 60;
+    if (rear - front < LEG_PLATE_MM) rear = Math.min(max, front + LEG_PLATE_MM);
+    if (rear - front < LEG_PLATE_MM) front = Math.max(min, rear - LEG_PLATE_MM);
+    /* stifturile nu sunt pe mijlocul talpii: 20,5 si 84,5 mm de la capat; piciorul din mijloc e asezat ca cel din stanga */
+    const place = (end: -1 | 0 | 1, x: number, f: number): LegPlace => {
+      const pins = LEG_PINS_MM.map((p) => x + (end > 0 ? LEG_END_MM - p : p - LEG_END_MM));
+      return { x, f, pins, middle: (pins[0] + pins[1]) / 2 };
+    };
+    const inside = (p: LegPlace) => p.f >= min - 1e-6 && p.f <= max + 1e-6 && Math.min(...p.pins) >= left + 9 && Math.max(...p.pins) <= right - 9;
+    const apart = (a: LegPlace, b: LegPlace) => Math.abs(a.middle - b.middle) >= LEG_PLATE_MM - 1e-6 || Math.abs(a.f - b.f) >= LEG_PLATE_MM - 1e-6;
+    const drill = (p: LegPlace, id: string): PlacedHole[] => p.pins.flatMap((x) => [-32, 32].map((dz) => holeAt(bottom, face, [x, box.min[1], zOf(m, p.f) + dz], 10, Math.min(12, bottom.thickness - 5), 'LEG', id)));
+
+    /* locurile dorite, pe rand, si cat de aproape de ele incap picioarele */
+    type Wish = { end: -1 | 0 | 1; x: number; f: number; back: boolean };
+    const settle = (wishes: Wish[]): { p: LegPlace; drilled: boolean }[] => {
+      const out: { p: LegPlace; drilled: boolean }[] = [];
+      for (const w of wishes) {
+        const free = (holes: boolean): LegPlace | null => {
+          for (const { across, deep } of LEG_MOVES) for (const way of w.end === 0 && across ? [1, -1] : [w.end > 0 ? -1 : 1]) {
+            const p = place(w.end, w.x + way * across, w.f + (w.back ? -deep : deep));
+            if (inside(p) && out.every((o) => apart(o.p, p)) && (!holes || m.fits(drill(p, 'P?'), 4, 3))) return p;
           }
-          if (!ok) m.issue('LEG_NO_ROOM', {}, bottom);
-        }
-        m.hardware.push({ kind: 'LEG', position: at, dir: '+Y', boardKey: bottom.key, size: m.a.plinth, drilled: ok });
+          return null;
+        };
+        const p = free(press) ?? (press ? free(false) : null);
+        if (p) out.push({ p, drilled: press && m.fits(drill(p, 'P?'), 4, 3) });
       }
+      return out;
+    };
+    const ends: { end: -1 | 0 | 1; x: number }[] = [{ end: -1, x: left + LEG_END_MM }, { end: 1, x: right - LEG_END_MM }];
+    if (sold >= 6) ends.splice(1, 0, { end: 0, x: (left + right) / 2 });
+    const both = (c: { end: -1 | 0 | 1; x: number }): Wish[] => [{ ...c, f: front, back: false }, { ...c, f: rear, back: true }];
+    let found = settle(ends.flatMap(both));
+    /* nu incap toate: decat doua pe aceeasi latura, mai bine pe mijlocul latimii */
+    if (found.length < 2 * ends.length) {
+      const centred = settle(both({ end: 0, x: (left + right) / 2 - (LEG_PINS_MM[0] + LEG_PINS_MM[1]) / 2 + LEG_END_MM }));
+      if (centred.length >= found.length) found = centred;
     }
+    for (const { p, drilled } of found) {
+      const id = m.nextJoint('P');
+      if (drilled) m.add(drill(p, id));
+      m.hardware.push({ kind: 'LEG', position: [p.x, box.min[1], zOf(m, p.f)], dir: '+Y', boardKey: bottom.key, size: m.a.plinth, drilled });
+    }
+    const fit = found.filter((x) => x.drilled || !press).length;
+    if (fit < 2 * ends.length) m.issue('LEG_NO_ROOM', { fit, all: 2 * ends.length }, bottom);
   }
 }

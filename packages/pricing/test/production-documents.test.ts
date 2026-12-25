@@ -3,8 +3,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { code128, productionLabelsHtml, productionSheetsHtml, type ProductionDocumentInfo } from '../src/production/export/documents';
+import { code128, productionLabelsHtml, productionSheetsHtml, STEP_PAGES_MAX, type ProductionDocumentInfo } from '../src/production/export/documents';
+import { cutLines } from '../src/production/export/cut-files';
 import { productionResult } from '../src/production/model';
+import { assemblySteps } from '../src/production/steps';
 import type { ProductionResult } from '../src/production/types';
 import { AZI, clona } from './harness.mjs';
 import { corp, project, sampleOffer } from './production-fixtures';
@@ -79,6 +81,70 @@ describe('productie — documentele tiparite', () => {
     const text = 'C15-01_2', check = [...text].reduce((s, c, i) => s + (c.charCodeAt(0) - 32) * (i + 1), 104) % 103;
     if (check < 95) expect(code128(text).slice(-13, -7)).toBe(all[check]);
     expect(() => code128('ș')).toThrow();
+  });
+
+  it('planul de debitare spune pe placa piesei ca nu se taie la cota din lista; aceeasi observatie se scrie o data', () => {
+    const r = project([corp('dor_comoda'), corp('dor_comoda'), corp('buc_baza')]), html = productionSheetsHtml(r, INFO);
+    const lines = cutLines(r.model).flatMap((l) => l.notes), bottoms = r.model.parts.filter((p) => p.kind === 'BOX_BOTTOM').map((p) => p.id);
+    expect(bottoms.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(lines.flatMap((n) => n.parts))).toEqual(new Set(bottoms));
+    const pages = html.split('<section class="page">').filter((s) => s.includes('class="pieces"'));
+    let seen = 0;
+    for (const page of pages) {
+      const here = bottoms.filter((id) => page.includes(`<span class="code">${id} !</span>`));
+      /* nicio piesa buna nu e insemnata, niciun fund de sertar nu scapa neinsemnat */
+      expect(page.split(' !</span>').length - 1).toBe(here.length);
+      for (const id of bottoms) expect(page.includes(`<span class="code">${id}</span>`), id).toBe(false);
+      expect(page.includes('! = citiți întâi observația')).toBe(here.length > 0);
+      if (!here.length) { expect(page).not.toContain('class="issue'); continue; }
+      seen += 1;
+      for (const { text, parts } of lines) if (parts.some((id) => here.includes(id))) {
+        expect(page.split(`</b> ${text}.</div>`).length - 1, text).toBe(1);
+        const ids = here.filter((id) => lines.some((n) => n.text === text && n.parts.includes(id)));
+        expect(page).toContain(`<div class="issue WARN"><b>${ids.join(', ')}:</b> ${text}.</div>`);
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    /* fara astfel de piese: planul e ca inainte */
+    const plain = productionSheetsHtml(project([corp('buc_baza')]), INFO).split('<section class="page">').filter((s) => s.includes('class="pieces"')).join('');
+    expect(plain).not.toMatch(/ !<\/span>|class="issue/);
+  });
+  it('multe observatii diferite pe o placa: primele opt se scriu, restul trimit la lista de debitare; piesa cu eroare ramane la „Nu tăiați încă”', () => {
+    const r = project(Array.from({ length: 24 }, (_, i) => corp('dor_noptiera', { latime: 400 + i * 7, sertare: 2, usi: 0 }))), html = productionSheetsHtml(r, INFO);
+    const pages = html.split('<section class="page">').filter((s) => s.includes('class="pieces"'));
+    for (const page of pages) expect(page.split('<div class="issue').length - 1).toBeLessThanOrEqual(9);
+    expect(pages.some((p) => /<div class="issue WARN"><b>[^<]+:<\/b> (are|au) alte observații; citiți-le în „Listă de debitare” din fila Fișiere, coloana „Observații”\./.test(p))).toBe(true);
+    const sliding = project([corp('dor_dulap_glisant')]), door = sliding.model.parts.find((p) => p.kind === 'SLIDING_DOOR')!.id;
+    const withDoor = productionSheetsHtml(sliding, INFO).split('<section class="page">').filter((s) => s.includes(`<span class="code">${door} !</span>`));
+    expect(withDoor.length).toBeGreaterThan(0);
+    for (const page of withDoor) { expect(page).toContain(`<b>Nu tăiați încă ${door}:</b>`); expect(page).not.toMatch(new RegExp(`issue WARN"><b>[^<]*${door}`)); }
+  });
+  it('montajul pas cu pas: o pagina la fiecare corp, cu un desen, piesele, feroneria si nota fiecarui pas', () => {
+    const page = (no: string) => sheets.split('<section class="page">').find((s) => s.includes(`<h2>${no} · Montajul pas cu pas</h2>`));
+    let pages = 0;
+    for (const c of result.model.cabinets) {
+      const steps = assemblySteps(result.model, c.id), own = page(c.no);
+      /* corpul fara imbinari in program are un singur pas: nimic de aratat in plus */
+      if (steps.length < 2) { expect(own, c.no).toBeUndefined(); continue; }
+      pages += 1;
+      expect(own!.split('<div class="step">').length - 1, c.no).toBe(steps.length);
+      expect(own!.match(/data-step="[A-Z_]+"/g)).toEqual(steps.map((s) => `data-step="${s.kind}"`));
+      expect(own).toContain(`· ${steps.length} pași</span>`);
+    }
+    expect(pages).toBeGreaterThan(10);
+    const base = page(result.model.cabinets.find((c) => c.type === 'buc_baza')!.no)!;
+    for (const text of ['1. Pregătiți plăcile pe masă', '8 bolțuri de excentric', '4 excentrice', 'Strângeți excentricele abia acum', 'Măsurați diagonalele înainte să fixați spatele']) expect(base).toContain(text);
+    /* pasii multi stau cate patru pe rand, ca montajul sa incapa pe o singura coala */
+    const wardrobe = result.model.cabinets.find((c) => c.type === 'dor_dulap')!;
+    expect(assemblySteps(result.model, wardrobe.id).length).toBeGreaterThan(9);
+    expect(page(wardrobe.no)).toContain('repeat(4,1fr)');
+    expect(page(wardrobe.no)).toMatch(/2 perechi de glisiere/);
+  });
+  it('montajul nu incetineste proiectele mari: peste limita paginile lui lipsesc, iar fisa spune unde se vede', () => {
+    const many = (n: number) => productionSheetsHtml(project(Array.from({ length: n }, () => corp('buc_baza'))), INFO);
+    const some = many(2), lots = many(STEP_PAGES_MAX + 1);
+    expect([some.split('class="steps"').length - 1, some.includes('cu butonul „Montaj”')]).toEqual([2, false]);
+    expect([lots.split('class="steps"').length - 1, lots.includes('cu butonul „Montaj”')]).toEqual([0, true]);
   });
 
   it('merge si fara nicio placa', () => {

@@ -41,9 +41,12 @@ function checkBoards(id: string, r: EngineResult, a: CabinetAssembly): void {
   expect(new Set(a.boards.map((b) => b.key)).size, id).toBe(a.boards.length);
   for (const b of a.boards as PlacedBoard[]) {
     const p = r.panouri[b.row];
-    /* foile de la colt: mai inguste decat in oferta cu 2 mm + grosimea foii, ca sa nu se suprapuna */
+    /* foile de la colt: mai inguste decat in oferta cu 2 mm + grosimea foii, ca sa nu se suprapuna; plinta coltului: mai lunga, ca
+       bucatile sa se intalneasca la 50 mm in spatele fetei */
     const less = p.nume.startsWith('Front bifold') ? 2 + b.thickness : 0;
-    expect([b.length, b.width], `${id} ${b.name}`).toEqual([Math.round(p.l1), Math.round(p.l2) - less]);
+    const more = p.nume.startsWith('Plintă braț') ? 50 + (p.nume.includes('braț 1') ? -1 : 1) * (b.thickness / 2) : 0;
+    expect(Math.abs(b.length - Math.round(p.l1) - more), `${id} ${b.name}`).toBeLessThanOrEqual(0.5);
+    expect(b.width, `${id} ${b.name}`).toBe(Math.round(p.l2) - less);
     const box = boxOf(b);
     for (const v of [...box.min, ...box.max]) expect(Number.isFinite(v), `${id} ${b.name}`).toBe(true);
     const dims = [0, 1, 2].map((k) => box.max[k] - box.min[k]).sort((x, y) => x - y);

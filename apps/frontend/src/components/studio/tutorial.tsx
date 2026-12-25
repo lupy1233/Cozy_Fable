@@ -471,6 +471,8 @@ export function StudioTutorial({
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {t(`tutorial.steps.${step.key}.body`)}
+                {/* pe ecrane mici bara vederii lipseste cat tine turul */}
+                {step.key === 'orbit' && <span className="max-lg:hidden"> {t('tutorial.steps.orbit.views')}</span>}
               </p>
               {step.key === 'undo' && !canUndo && (
                 <p className="mt-1.5 rounded-lg bg-amber-soft/60 px-2 py-1.5 text-meta leading-relaxed text-foreground/80">

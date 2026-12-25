@@ -126,7 +126,10 @@ function ImportDialog({ claimSlotId, onClose }: { claimSlotId: string; onClose: 
         </DialogHeader>
 
         {done ? (
-          <ImportDone result={done} />
+          <div className="flex flex-col gap-3">
+            <ImportDone result={done} />
+            <KeptRooms rooms={done.roomChanged} />
+          </div>
         ) : preview.isPending || (data && selected === null) ? (
           <SkeletonList rows={3} />
         ) : preview.isError ? (
@@ -144,6 +147,7 @@ function ImportDialog({ claimSlotId, onClose }: { claimSlotId: string; onClose: 
                 {t('changedBody')}
               </Alert>
             )}
+            <KeptRooms rooms={data.roomChanged} />
             <ul className="flex flex-col gap-2" aria-label={t('listLabel')}>
               {data.pieces.map((p) => (
                 <PieceRow
@@ -270,6 +274,19 @@ function StatusBadge({ piece: p }: { piece: ImportPreviewPieceDto }) {
   if (p.problem) return <Badge tone="crimson">{t('BLOCKED')}</Badge>;
   const tone = p.status === 'NEW' ? 'walnut' : p.status === 'ADDED' ? 'sage' : p.status === 'CHANGED' ? 'amber' : 'muted';
   return <Badge tone={tone}>{t(p.status)}</Badge>;
+}
+
+/** clientul a schimbat camera in cerere, dar firma a aranjat-o altfel in proiect: importul nu o atinge, doar o spune */
+function KeptRooms({ rooms }: { rooms: string[] | undefined }) {
+  const t = useTranslations('Quoting.import');
+  if (!rooms?.length) return null;
+  return (
+    <Alert tone="amber" className="py-2" data-testid="import-room-changed">
+      {rooms.map((room, i) => (
+        <p key={`${i}-${room}`}>{t('roomChanged', { room })}</p>
+      ))}
+    </Alert>
+  );
 }
 
 function ImportDone({ result }: { result: QuotingImportResultDto }) {

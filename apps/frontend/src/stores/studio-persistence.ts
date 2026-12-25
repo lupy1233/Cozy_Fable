@@ -136,10 +136,16 @@ function sameState(a: Record<string, unknown> | null, b: Record<string, unknown>
 let loading = false;
 export function setStudioLoading(value: boolean): void { loading = value; }
 
+// Ultima stare aflata pe disc, asa cum o are fila asta in memorie.
+let last: Record<string, unknown> | null = null;
+// Dupa ce fila a preluat desenul din cealalta, dar si-a pastrat camera si panoul, ea tot nu are nimic nou de scris:
+// altfel prima schimbare marunta (un mesaj inchis) ar trimite celeilalte file un ecou, iar aceea inapoi, la nesfarsit.
+export function setStudioSaved(state: Record<string, unknown>): void { last = state; }
+
 export function studioPersistStorage<S>(getStorage: () => StateStorage): PersistStorage<S> | undefined {
   let storage: StateStorage;
   try { storage = getStorage(); } catch { return undefined; }
-  let last: Record<string, unknown> | null = null;
+  last = null;
   return {
     getItem: async (name) => {
       const raw = await storage.getItem(name);

@@ -74,6 +74,32 @@ export async function launchPdfBrowser(logger?: Pick<Logger, 'warn'>): Promise<B
   return launchWithFallback((o) => puppeteer.launch(o), { logger });
 }
 
+/** S-a incheiat (bine sau rau) in `ms`? Fara `ms` se asteapta oricat. O respingere tarzie nu ramane nepreluata. */
+export async function settlesWithin(work: Promise<unknown>, ms?: number): Promise<boolean> {
+  const settled = work.then(() => true, () => true);
+  if (ms === undefined) return settled;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<false>((resolve) => { timer = setTimeout(() => resolve(false), ms); });
+  try {
+    return await Promise.race([settled, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Opreste pe loc Chrome-ul pornit de serviciu, cu procesele lui (pe Linux puppeteer il porneste in grupul lui). SIGKILL:
+ *  un proces incremenit nu mai raspunde la SIGTERM. */
+function killBrowser(browser: Browser): void {
+  const child = browser.process();
+  if (!child?.pid) return;
+  try {
+    if (process.platform === 'win32') child.kill('SIGKILL');
+    else process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
+}
+
 // g4 (revizie m7): un singur browser pe serviciu. Doua cereri simultane asteapta aceeasi pornire
 // (o singura promisiune), iar dupa o eroare de randare browserul se inchide si se uita — un
 // Chrome agatat dar "connected" nu mai blocheaza toate PDF-urile pana la repornire.
@@ -81,8 +107,11 @@ export class PdfBrowserHolder {
   private browser: Browser | null = null;
   private launching: Promise<Browser> | null = null;
 
+  // closeMs: cat se asteapta inchiderea, inainte ca procesul sa fie oprit (PDF-urile de productie, docs/23: randul lor nu sta
+  // dupa un Chrome incremenit). Lipsa = se asteapta oricat, ca la celelalte documente
   constructor(
     private readonly launch: () => Promise<Browser>,
+    private readonly closeMs?: number,
   ) {}
 
   async get(): Promise<Browser> {
@@ -102,7 +131,7 @@ export class PdfBrowserHolder {
   async reset(): Promise<void> {
     const b = this.browser;
     this.browser = null;
-    await b?.close().catch(() => undefined);
+    if (b && !(await settlesWithin(b.close(), this.closeMs))) killBrowser(b);
   }
 
   async close(): Promise<void> {

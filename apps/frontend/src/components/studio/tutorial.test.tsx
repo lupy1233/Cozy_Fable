@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +26,12 @@ function openOrbitMission() {
 }
 
 describe('misiunea „plimba-te in jurul ei”', () => {
+  it('butoanele vederii se numesc doar pe ecranele pe care se vad', () => {
+    openOrbitMission();
+    const views = screen.getByText(ro.Studio.tutorial.steps.orbit.views);
+    expect(views.className).toContain('max-lg:hidden');
+  });
+
   beforeEach(() => useStudioDrag.setState({ preview: null, openingId: null, held: false }));
 
   it('se bifeaza cand gestul roteste camera sau cand se apropie cu rotita', () => {

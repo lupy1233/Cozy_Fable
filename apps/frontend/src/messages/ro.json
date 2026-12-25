@@ -332,7 +332,8 @@
         },
         "orbit": {
           "title": "Dă o tură în jurul ei",
-          "body": "Ține apăsat pe o zonă liberă a camerei și mișcă mouse-ul sau degetul ca să rotești vederea; din rotiță te apropii și te depărtezi. Butoanele „Colț”, „Din față” și „De sus” așază vederea dintr-o apăsare."
+          "body": "Ține apăsat pe o zonă liberă a camerei și mișcă mouse-ul sau degetul ca să rotești vederea; din rotiță sau cu două degete te apropii și te depărtezi.",
+          "views": "Butoanele „Colț”, „Din față” și „De sus” așază vederea dintr-o apăsare."
         },
         "movePiece": {
           "title": "Mută-o la locul ei",
@@ -597,7 +598,9 @@
       "leafBlockedWall": "„{name}”: o ușă se lovește de perete și nu se deschide complet.",
       "drawerBlocked": "„{name}”: un sertar se lovește de „{other}” și nu iese până la capăt.",
       "drawerBlockedWall": "„{name}”: un sertar se lovește de perete și nu iese până la capăt.",
-      "narrowPassage": "Trecere de numai {cm} cm. Sub 60 cm se trece greu."
+      "narrowPassage": "Trecere de numai {cm} cm. Sub 60 cm se trece greu.",
+      "unreachable": "La „{name}” nu se poate ajunge: mobila închide drumul până acolo.",
+      "unreachableDoor": "O ușă e ruptă de restul camerei: mobila închide drumul până la ea."
     }
   },
   "Partners": {
@@ -10013,7 +10016,7 @@
         "kinds": "Felul găurilor",
         "state": "Stare",
         "ok": "Fără erori",
-        "shown": "{shown} din {total, plural, one {# piesă} few {# piese} other {# de piese}}",
+        "shown": "{shown} din {total, plural, one {# cod} few {# coduri} other {# de coduri}}",
         "more": "Arată încă {n}",
         "none": "Nicio piesă nu se potrivește filtrelor.",
         "clear": "Scoate filtrele",
@@ -10072,7 +10075,11 @@
         "choose": "Apasă o piesă de pe placă ca să-i vezi datele.",
         "more": "Arată încă {n}",
         "noSheets": "Nicio piesă nu încape pe placa materialului.",
-        "codes": "{n, plural, one {# cod} few {# coduri} other {# de coduri}}"
+        "codes": "{n, plural, one {# cod} few {# coduri} other {# de coduri}}",
+        "marked": "{n, plural, one {# piesă hașurată are o eroare sau se taie la altă cotă} few {# piese hașurate au erori sau se taie la altă cotă} other {# de piese hașurate au erori sau se taie la altă cotă}}. Vezi <link>„Verificări”</link>.",
+        "toCheck": "{n, plural, one {# piesă de verificat} few {# piese de verificat} other {# de piese de verificat}}",
+        "markERROR": "are erori",
+        "markWARN": "se taie la altă cotă"
       },
       "files": {
         "stale": "Fișierele se fac doar din calculul de acum. Așteaptă recalcularea.",
@@ -10133,7 +10140,8 @@
           "askMore": "{n, plural, one {încă un corp} few {încă # corpuri} other {încă # de corpuri}}",
           "asked": "Cererea e copiată. Lipește-o în Claude, lângă fișier.",
           "askFailed": "Cererea nu s-a putut copia. Încearcă din alt browser.",
-          "none": "Niciun corp nu are plăci așezate în 3D, deci nu există un model de descărcat."
+          "none": "Niciun corp nu are plăci așezate în 3D, deci nu există un model de descărcat.",
+          "askZip": "Am atașat o arhivă cu {n, plural, one {fișierul STEP al unui corp de mobilă} few {câte un fișier STEP pentru fiecare dintre cele # corpuri de mobilă} other {câte un fișier STEP pentru fiecare dintre cele # de corpuri de mobilă}}: {list}. Cotele sunt în milimetri: lățime × înălțime × adâncime. Fiecare placă e o piesă separată, cu găurile ei. Fă un 3D Build cu {n, plural, one {el} other {toate}}: arată-mi mobila montată și desfăcută, apoi pașii de montaj, în ordine. Spune-mi ce nu se poate monta sau unde nu se potrivesc găurile. Nu schimba cotele fără să mă întrebi."
         },
         "print": {
           "title": "De tipărit",
@@ -10149,7 +10157,7 @@
           "made": "Documentul e gata. Îl găsești și la „Documente”.",
           "withErrors": "{n, plural, one {# piesă are erori} few {# piese au erori} other {# de piese au erori}}: citește verificările înainte de producție."
         },
-        "moreLeft": "încă {n}",
+        "moreLeft": "{n, plural, one {încă # cod} few {încă # coduri} other {încă # de coduri}}",
         "lessLeft": "Mai puține",
         "experimentalNote": "Format scris după documentație, neîncercat încă pe un utilaj.",
         "cncLabels": {
@@ -10271,7 +10279,7 @@
         "FURNITURE_CUT_ONLY": "Piesă fără corp (pat, masă, bancă, taburet, oglindă): are lista de tăiere și locul plăcilor, fără program de găurire.",
         "PANEL_CUT_ONLY": "Panou sau front de sine stătător: doar tăiere și cant. Prinderea se face după șablonul electrocasnicului sau pe loc.",
         "JOINT_NO_ROOM": "Un conector dintre „{a}” și „{b}” nu are loc fără să atingă altă gaură: fă-l pe loc.",
-        "CONFIRMAT_BLOCKED": "Confirmatul dintre „{a}” și „{b}” nu are loc (margine prea îngustă sau altă placă de cealaltă parte): îmbinarea are excentric în program.",
+        "CONFIRMAT_BLOCKED": "Confirmatul dintre „{a}” și „{b}” nu se poate pune (margine prea îngustă, altă placă de cealaltă parte sau capul lui s-ar vedea de sus): îmbinarea are excentric în program.",
         "THIN_BOARD_JOINT": "Placa „{a}” are {t} mm, prea subțire pentru conectori: îmbinarea rămâne de făcut pe loc.",
         "DRAWER_BOX_JOINT": "Cutiile de sertar au doar plăcile tăiate: felul îmbinării lor se alege din regulile de producție.",
         "HINGE_NO_PANEL": "Ușa {door} nu are o placă verticală în dreptul balamalelor, deci plăcuțele nu sunt în program: mută balamalele pe cealaltă parte sau împarte corpul pe zone, cu un despărțitor în dreptul ușii.",
@@ -10287,7 +10295,7 @@
         "LIFT_TEMPLATE": "Ridicătorul clapetei se montează după șablonul producătorului: găurile lui nu sunt în program.",
         "RAIL_TEMPLATE": "Suporții barei de haine se prind cu holșuruburi: găurile lor nu sunt în program.",
         "HANDLE_TEMPLATE": "Mânerele nu au găuri în program: distanța dintre găuri se alege din regulile de producție.",
-        "LEG_NO_ROOM": "Găurile unui picior nu au loc lângă îmbinările fundului: prinde piciorul cu holșuruburi.",
+        "LEG_NO_ROOM": "Picioare care au loc pe fund, fără să atingă îmbinările sau alt picior: {fit} din {all}. Pe celelalte pune-le la montaj, unde este loc, prinse cu holșuruburi.",
         "HOLE_OUTSIDE": "O gaură de Ø{d} mm iese din placa „{board}”: piesa nu are program până nu se corectează.",
         "HOLE_TOO_DEEP": "O gaură de Ø{d} × {depth} mm trece prin placa „{board}”: verifică adâncimile din regulile de producție.",
         "HOLES_COLLIDE": "Două găuri se ating în placa „{board}” ({a} și {b}): piesa nu are program până nu se corectează.",
@@ -10300,7 +10308,7 @@
         "CORNER_DOORS_CUT": "Foile pliante de la colț se taie la {first} și {second} mm lățime, nu la {billedFirst} și {billedSecond} ca în ofertă: altfel se suprapun la colț. Verifică lățimile cu balamaua ta înainte de tăiere.",
         "SLIDING_DOOR_SIZE": "Ușa glisantă are {opening} mm, cât tot golul: nu rămâne loc pentru șine. Ia din fișa sistemului cât se scade din înălțime și scrie în Reguli, fila „Producție”; până atunci ușa nu are fișiere.",
         "SLIDING_DOOR_CUT": "Ușile glisante se taie la {cut} mm înălțime, nu la {billed} ca în ofertă: s-au scăzut {deduction} mm pentru șine. Verifică în fișa sistemului și lățimea ușilor, înainte de tăiere.",
-        "SLIDING_DIVIDER_DEPTH": "Despărțitoarele au {divider} mm adâncime și ajung în șinele ușilor glisante, care ocupă {doors} mm din corp. Nu le scurta de mână, găurile lor sunt pentru cota asta: pune „Reducerea la mediana ușilor glisante” din Reguli, fila „Avansat”, la cel puțin {less} mm.",
+        "SLIDING_DIVIDER_DEPTH": "„{board}” are {divider} mm adâncime și ajunge în șinele ușilor glisante, care ocupă {doors} mm din corp. Nu tăia placa mai îngustă de mână, găurile ei și ale plăcilor de care se prinde sunt pentru cota asta: pune „Reducerea la mediana ușilor glisante” din Reguli, fila „Avansat”, la cel puțin {less} mm.",
         "SLIDING_DRAWERS": "Sertar în spatele ușilor glisante: frontul de {front} mm nu intră în golul de {opening} mm și trece prin uși. Schimbă corpul (sertare sub uși sau fronturi între laterale); până atunci frontul nu are fișiere.",
         "SLIDING_TRACK_SUPPORT": "Sub ușile glisante nu e nicio placă pe care să stea șina de jos: adaugă o placă fixă la {y} mm de fundul corpului.",
         "BOX_SYSTEM_SIZES": "Sertar {system}: taie fundul la {bottomW} × {bottomL} mm și spatele la {backW} mm lățime, nu la {quoteW} × {quoteL} și {quoteBackW} ca în ofertă. Grosimea fundului și înălțimea spatelui sunt în fișa sistemului.",
@@ -10316,7 +10324,10 @@
         "PART_NO_SIZE": "Piesa „{name}” iese de {size} mm: nu se poate tăia și lipsește din plan. Verifică cotele corpului și câte fronturi are.",
         "BOX_SYSTEM_BOARDS": "Sertar {system}: fundul e din placă de {thick} mm, iar spatele are una dintre înălțimile sistemului: {heights} mm.",
         "SLIDING_DOOR_LOW": "Golul ușilor glisante are {opening} mm: după ce se scad {deduction} mm pentru șine nu mai rămâne ușă. Alege alt fel de deschidere sau un corp mai înalt; până atunci ușa nu are fișiere.",
-        "SHELF_ON_HINGE": "O poliță din spatele ușii {door} ajunge pe plăcuța unei balamale, iar ușa e prea mică pentru alt loc al balamalei: la montaj mută polița la altă gaură sau pune mai puține polițe."
+        "SHELF_ON_HINGE": "O poliță din spatele ușii {door} ajunge pe plăcuța unei balamale, iar ușa e prea mică pentru alt loc al balamalei: la montaj mută polița la altă gaură sau pune mai puține polițe.",
+        "CORNER_PLINTH_CUT": "Plinta colțului se taie la {first} mm (brațul 1) și {second} mm (brațul 2) lungime, nu la {billedFirst} și {billedSecond} ca în ofertă: altfel rămâne un gol la colțul dinăuntru.",
+        "DRAWER_BOX_JOINT_SIZE": "Glisiera aleasă cere altă cutie de sertar decât cea din ofertă, iar găurile de îmbinare ar fi puse pentru cea din ofertă: nu sunt în program. Fă piesele cutiei la cotele de la „Observații” din lista de tăiere și dă găurile la montaj.",
+        "RAIL_NO_ROOM": "Suporții unei bare de haine nu au loc la aceeași cotă pe ambele capete: găurile barei nu sunt în program. Prinde suporții cu holșuruburi, la aceeași înălțime și adâncime."
       },
       "door": {
         "top": "de sus",
@@ -10331,6 +10342,11 @@
         "number": "ușa {n}",
         "shortAt": "{place} ({code})",
         "shortOnly": "({code})"
+      },
+      "offline": "Fără conexiune: calculul pornește când revine internetul.",
+      "frozenRules": {
+        "text": "Regulile versiunii sunt înghețate. Schimbă regula, alege „Ciorna de acum” și îngheață o versiune nouă.",
+        "action": "Treci la ciorna de acum"
       }
     },
     "ai": {
@@ -10568,7 +10584,7 @@
           "fromAi": "Propunerea AI",
           "aiUnsure": "AI nu e sigur:",
           "changed": "S-a schimbat în cerere",
-          "changedHint": "Clientul a schimbat piesa după import. Deschide cererea și adaug-o din nou ca să actualizezi corpul.",
+          "changedHint": "Clientul a schimbat piesa, locul ei sau camera după import. Deschide cererea și adaug-o din nou ca să actualizezi corpul.",
           "reviewed": "Am verificat",
           "reviewedHint": "Scoate semnele „de verificat” de pe acest corp.",
           "undoBatch": "Anulează importul",
@@ -10576,7 +10592,8 @@
           "undoBatchHint": "Scoate din proiect corpurile adăugate la ultimul import din cerere.",
           "undoWaitSave": "Se salvează editările; anularea importului merge după salvare.",
           "undone": "Importul a fost anulat."
-        }
+        },
+        "roomChanged": "Clientul a schimbat camera „{room}”. Camera ta rămâne cum ai aranjat-o."
       },
     "cabinetTypes": {
       "buc_baza": "Corp bază cu uși",
@@ -12308,6 +12325,75 @@
     }
   },
   "Production3d": {
+    "steps": {
+      "toggle": "Montaj",
+      "hint": "Arată montajul pas cu pas",
+      "label": "Montajul corpului {no}, pas cu pas",
+      "count": "Pasul {n} din {total}",
+      "previous": "Pasul dinainte",
+      "next": "Pasul următor",
+      "close": "Închide montajul",
+      "pieces": "{count, plural, one {Piesa} other {Piesele}} {list}",
+      "titles": {
+        "PREPARE": "Pregătește plăcile pe masă",
+        "FRAME": "Începe carcasa pe laterala din stânga",
+        "FRAME_DESK": "Prinde piciorul din stânga de blat",
+        "CLOSE": "Închide carcasa cu laterala din dreapta",
+        "CLOSE_DESK": "Prinde piciorul din dreapta",
+        "BACK": "Pune spatele",
+        "FEET": "Pune picioarele și plinta",
+        "FEET_LEGS": "Pune picioarele",
+        "FEET_PLINTH": "Pune plinta",
+        "INSIDE": "Pune polițele",
+        "INSIDE_RAIL": "Pune bara de haine",
+        "INSIDE_BOTH": "Pune polițele și bara de haine",
+        "DRAWERS": "Montează cutiile sertarelor",
+        "DRAWER_FRONTS": "Prinde fronturile sertarelor",
+        "DOORS": "Pune ușile",
+        "DOORS_FLAP": "Pune clapeta",
+        "FINISH": "Pune restul pieselor",
+        "FINISH_HANDLES": "Pune mânerele",
+        "LOOSE": "Piesele, la locul lor"
+      },
+      "hardware": {
+        "CAM": "{count, plural, one {un excentric} few {# excentrice} other {# de excentrice}}",
+        "CAM_BOLT": "{count, plural, one {un bolț de excentric} few {# bolțuri de excentric} other {# de bolțuri de excentric}}",
+        "CONFIRMAT": "{count, plural, one {un confirmat} few {# confirmate} other {# de confirmate}}",
+        "DOWEL": "{count, plural, one {un diblu} few {# dibluri} other {# de dibluri}}",
+        "SHELF_PIN": "{count, plural, one {un suport de poliță} few {# suporți de poliță} other {# de suporți de poliță}}",
+        "HINGE": "{count, plural, one {o balama} few {# balamale} other {# de balamale}}",
+        "HINGE_PLATE": "{count, plural, one {o plăcuță de balama} few {# plăcuțe de balama} other {# de plăcuțe de balama}}",
+        "RUNNER": "{count, plural, one {o pereche de glisiere} few {# perechi de glisiere} other {# de perechi de glisiere}}",
+        "HANDLE": "{count, plural, one {un mâner} few {# mânere} other {# de mânere}}",
+        "LEG": "{count, plural, one {un picior} few {# picioare} other {# de picioare}}",
+        "RAIL": "{count, plural, one {o bară de haine} few {# bare de haine} other {# de bare de haine}}",
+        "LIFT": "{count, plural, one {un ridicător} few {# ridicătoare} other {# de ridicătoare}}",
+        "HANGER": "{count, plural, one {un agățător de perete} few {# agățători de perete} other {# de agățători de perete}}"
+      },
+      "notes": {
+        "MIRRORED_SIDES": "Laterala din stânga și cea din dreapta sunt în oglindă: nu le încurca.",
+        "TOP_FACE_DOWN": "Lucrează cu blatul întors, cu fața în jos.",
+        "DOWELS_DRY": "Diblurile se pun fără adeziv, ca să se poată desface corpul.",
+        "DOWELS_GLUE": "Pune adeziv la dibluri: îmbinarea nu se mai desface.",
+        "JOINTS_BY_HAND": "O parte din îmbinări nu sunt în program: se fac pe loc.",
+        "TIGHTEN_CAMS": "Strânge excentricele abia acum, când toate plăcile stau la locul lor.",
+        "CHECK_DIAGONALS": "Măsoară diagonalele înainte să fixezi spatele: trebuie să fie egale.",
+        "HANG_ON_WALL": "Agață corpul pe perete înainte să pui polițele și ușile.",
+        "FIX_TO_WALL": "Corp înalt: prinde-l de perete, ca să nu se răstoarne.",
+        "SHELVES_BY_HAND": "Polițele nu au suporți în program: potrivește-le la montaj.",
+        "BOX_JOINT_BY_HAND": "Cutiile au doar plăcile tăiate: îmbinarea lor nu e în program.",
+        "BOX_SYSTEM_SHEET": "Lateralele metalice țin de sistemul ales: urmează fișa lui.",
+        "EVEN_GAPS": "Potrivește rosturile înainte să strângi fronturile.",
+        "SLIDING_TRACKS": "Șinele nu sunt în desen: montează-le după fișa sistemului.",
+        "CORNER_DOORS": "Ușile pliante ale colțului se potrivesc la montaj.",
+        "HINGE_NO_PLATE": "Unele balamale nu au placă în dreptul lor: vezi avertizările.",
+        "LIFT_TEMPLATE": "Ridicătorul clapetei se pune după șablonul producătorului.",
+        "ADJUST_HINGES": "Reglează balamalele la sfârșit, până sunt rosturile egale.",
+        "END_PANELS_LAST": "Panourile de capăt se pun la urmă: ascund capetele confirmatelor.",
+        "TEMPLATE": "O parte din feronerie nu are găuri în program: se pune după șablon.",
+        "NO_JOINTS": "Îmbinările acestui mobilier nu sunt în program: le alege firma."
+      }
+    },
     "tools": "Uneltele vizualizării 3D",
     "loading": "Se pregătește corpul în 3D…",
     "noWebgl": "Corpul nu se poate arăta în 3D aici",

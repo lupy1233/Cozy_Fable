@@ -18,7 +18,7 @@ import { type CompanyContext } from '../../../common/company-context/company-con
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { runTx } from '../../../infra/prisma/tx';
 import { StorageService } from '../../../infra/storage/storage.service';
-import { PdfBrowserHolder, documentRenderFailed, launchPdfBrowser, reportPdfRenderFailure } from '../../billing/pdf-browser';
+import { PdfBrowserHolder, documentRenderFailed, launchPdfBrowser, reportPdfRenderFailure, settlesWithin } from '../../billing/pdf-browser';
 import { OutboxService } from '../../outbox/outbox.service';
 import { CatalogResolverService, sectionsFromRow } from '../catalog-resolver.service';
 import { QuotingOnboardingService } from '../onboarding/quoting-onboarding.service';
@@ -79,13 +79,22 @@ interface PdfOptions {
   timeoutMs?: number;
   /** structura pentru cititoarele de ecran; lipsa = valoarea puppeteer (da) */
   tagged?: boolean;
+  /** cat se asteapta deschiderea si, separat, inchiderea paginii; lipsa = cat asteapta puppeteer un raspuns (180 s) */
+  openMs?: number;
+  closeMs?: number;
 }
 /** docs/23: fisele unui proiect mare nu incap in cele 30 s implicite. Masurat pe fise reale, pe un calculator ocupat
     (2026-12-25): 280 de corpuri = 626 de pagini in 16 s; 980 de corpuri (un proiect are cel mult 1.000) = 1.839 de pagini in
     97 s. Limita ramane sub cele 180 s ale unui apel catre Chrome (protocolTimeout), ca jurnalul sa spuna „timp depasit” */
 export const PRODUCTION_PDF_TIMEOUT_MS = 150_000;
+/** un Chrome incremenit (procesul exista, dar nu mai raspunde) ar tine randul tuturor firmelor minute in sir: pagina se deschide in
+    cel mult 30 s, iar dupa o eroare pagina si browserul au cate 5 s sa se inchida, apoi procesul se opreste */
+export const PRODUCTION_PDF_OPEN_MS = 30_000;
+export const PRODUCTION_PDF_CLOSE_MS = 5_000;
 // fara structura pentru cititoare de ecran: pe 2.000 de pagini de desene, 20 MB in loc de 85 si o treime din timp in minus
-const PRODUCTION_PDF: PdfOptions = { margin: '0mm', preferCSSPageSize: true, timeoutMs: PRODUCTION_PDF_TIMEOUT_MS, tagged: false };
+const PRODUCTION_PDF: PdfOptions = {
+  margin: '0mm', preferCSSPageSize: true, timeoutMs: PRODUCTION_PDF_TIMEOUT_MS, tagged: false, openMs: PRODUCTION_PDF_OPEN_MS, closeMs: PRODUCTION_PDF_CLOSE_MS,
+};
 
 const fileLimit = () =>
   new ConflictException({
@@ -117,7 +126,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
   private readonly logger = new Logger(QuotingDocumentsService.name);
   private readonly browsers = new PdfBrowserHolder(() => launchPdfBrowser(this.logger));
   // docs/23: documentele lungi de productie au Chrome-ul lor (inchis cand nu mai asteapta niciunul) si se fac pe rand
-  private readonly productionBrowsers = new PdfBrowserHolder(() => launchPdfBrowser(this.logger));
+  private readonly productionBrowsers = new PdfBrowserHolder(() => launchPdfBrowser(this.logger), PRODUCTION_PDF_CLOSE_MS);
   private readonly productionPdfs = new PdfQueue();
 
   constructor(
@@ -383,11 +392,13 @@ export class QuotingDocumentsService implements OnModuleDestroy {
   }
 
   // Chrome comun (o pornire), fara JavaScript pe pagina; esecul → 503 DOCUMENT_RENDER_FAILED si alerta zilnica a adminilor
-  private async pdf(html: string, { margin = '14mm', preferCSSPageSize = false, timeoutMs, tagged }: PdfOptions = {}, browsers = this.browsers): Promise<Buffer> {
+  private async pdf(html: string, { margin = '14mm', preferCSSPageSize = false, timeoutMs, tagged, openMs, closeMs }: PdfOptions = {}, browsers = this.browsers): Promise<Buffer> {
     const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
     try {
       const browser = await browsers.get();
-      const page = await browser.newPage();
+      const opening = browser.newPage();
+      if (!(await settlesWithin(opening, openMs))) throw new Error(`Chrome did not open a page in ${openMs} ms`);
+      const page = await opening;
       try {
         await page.setJavaScriptEnabled(false);
         await page.setContent(html, { waitUntil: 'load', ...limit });
@@ -401,7 +412,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
         });
         return Buffer.from(out);
       } finally {
-        await page.close().catch(() => undefined);
+        await settlesWithin(page.close(), closeMs);
       }
     } catch (err) {
       await browsers.reset();

@@ -5,7 +5,7 @@
 import {
   arrangeStandard, FRONT_GAP_MM, isDividerRow, isDoorRow, isDrawerFrontRow, isFixedNicheRow, isShelfRow, isStandardCabinet, slidingMode, type Arrangement,
 } from './arrangement';
-import { num, positive, validRow, WALL_CABINET_MOUNT_MM, type CabinetExtras, type EngineResult, type EngineRow } from './engine-result';
+import { num, partName, positive, validRow, WALL_CABINET_MOUNT_MM, type CabinetExtras, type EngineResult, type EngineRow } from './engine-result';
 import { axisIndex, boxOf, cross, frameFromBox, type Box3 } from './geometry';
 import { DEFAULT_PRODUCTION_RULES, type ProductionRules } from './rules';
 import type {
@@ -38,6 +38,7 @@ const BOX_SYSTEMS: Record<Exclude<ProductionRules['runners']['box'], 'TEMPLATE'>
   TANDEMBOX_30: { name: 'TANDEMBOX', w: 75, l: 24, back: 87, thick: 0, heights: '' },
   LEGRABOX_40: { name: 'LEGRABOX', w: 35, l: 10, back: 38, thick: 0, heights: '' },
 };
+const PLINTH_ARMS = ['Plintă braț 1 (material front)', 'Plintă braț 2 (material front)'] as const;
 const comma = (v: unknown): string => String(v).replace('.', ',');
 
 const T = {
@@ -50,7 +51,7 @@ const T = {
   SLIDING_DOOR_LOW: (p: Record<string, unknown>) => `Golul ușilor glisante are ${p.opening} mm: după ce se scad ${comma(p.deduction)} mm pentru șine nu mai rămâne ușă. Alegeți alt fel de deschidere sau un corp mai înalt; până atunci ușa nu are fișiere.`,
   SLIDING_DOOR_CUT: (p: Record<string, unknown>) => `Ușile glisante se taie la ${p.cut} mm înălțime, nu la ${p.billed} ca în ofertă: s-au scăzut ${comma(p.deduction)} mm pentru șine. Verificați în fișa sistemului și lățimea ușilor, înainte de tăiere.`,
   SLIDING_SHELF_DEPTH: (p: Record<string, unknown>) => `Polițele au ${p.shelf} mm adâncime și ajung în șinele ușilor glisante, care ocupă ${comma(p.doors)} mm din corp — tăiați-le la cel mult ${p.max} mm.`,
-  SLIDING_DIVIDER_DEPTH: (p: Record<string, unknown>) => `Despărțitoarele au ${p.divider} mm adâncime și ajung în șinele ușilor glisante, care ocupă ${comma(p.doors)} mm din corp. Nu le scurtați de mână, găurile lor sunt pentru cota aceasta: puneți „Reducerea la mediana ușilor glisante” din Reguli, fila Avansat, la cel puțin ${p.less} mm.`,
+  SLIDING_DIVIDER_DEPTH: (p: Record<string, unknown>) => `„${p.board}” are ${p.divider} mm adâncime și ajunge în șinele ușilor glisante, care ocupă ${comma(p.doors)} mm din corp. Nu tăiați placa mai îngustă de mână, găurile ei și ale plăcilor de care se prinde sunt pentru cota aceasta: puneți „Reducerea la mediana ușilor glisante” din Reguli, fila Avansat, la cel puțin ${p.less} mm.`,
   SLIDING_DRAWERS: (p: Record<string, unknown>) => `Sertar în spatele ușilor glisante: frontul de ${p.front} mm nu intră în golul de ${p.opening} mm și trece prin uși. Schimbați corpul (sertare sub uși sau fronturi între laterale); până atunci frontul nu are fișiere.`,
   SLIDING_TRACK_SUPPORT: (p: Record<string, unknown>) => `Sub ușile glisante nu e nicio placă pe care să stea șina de jos — adăugați o placă fixă la ${p.y} mm de fundul corpului.`,
   SHELVES_NO_ROOM: (p: Record<string, unknown>) => `${p.n === 1 ? 'Polița nu are' : `Cele ${p.n} polițe nu au`} loc: ar rămâne doar ${p.gap} mm liberi — locul lor este orientativ.`,
@@ -62,6 +63,7 @@ const T = {
   BOX_SYSTEM_BOARDS: (p: Record<string, unknown>) => `Sertar ${p.system}: fundul e din placă de ${p.thick} mm, iar spatele are una dintre înălțimile sistemului: ${p.heights} mm.`,
   CORNER_TEMPLATE: () => 'Corp de colț în L: polițele în două bucăți și fronturile pliante se ajustează la montaj — găurile lor nu sunt în program.',
   CORNER_DOORS_CUT: (p: Record<string, unknown>) => `Foile pliante de la colț se taie la ${p.first} și ${p.second} mm lățime, nu la ${p.billedFirst} și ${p.billedSecond} ca în ofertă — altfel se suprapun la colț. Verificați lățimile cu balamaua aleasă înainte de tăiere.`,
+  CORNER_PLINTH_CUT: (p: Record<string, unknown>) => `Plinta colțului se taie la ${p.first} mm (brațul 1) și ${p.second} mm (brațul 2) lungime, nu la ${p.billedFirst} și ${p.billedSecond} ca în ofertă — altfel rămâne un gol la colțul dinăuntru.`,
   CORNER_INVALID: () => 'Corp de colț cu un braț mai scurt decât adâncimea — verificați lățimile.',
   FURNITURE_CUT_ONLY: () => 'Piesă fără corp (pat, masă, bancă, taburet, oglindă): are lista de tăiere și locul plăcilor, fără program de găurire.',
   PANEL_CUT_ONLY: () => 'Panou sau front de sine stătător: doar tăiere și cant; prinderea se face după șablonul electrocasnicului sau pe loc.',
@@ -71,7 +73,7 @@ export type AssemblyIssueCode = keyof typeof T;
 const SEVERITY: Record<AssemblyIssueCode, IssueSeverity> = {
   UNKNOWN_PIECE: 'ERROR', SHORT_DIVIDER: 'WARN', NICHE_AT_TOP: 'WARN', NICHE_AT_BOTTOM: 'WARN', NICHE_WITH_DRAWERS: 'WARN', SHELVES_NO_ROOM: 'WARN',
   SLIDING_DOOR_SIZE: 'ERROR', SLIDING_DOOR_LOW: 'ERROR', SLIDING_DOOR_CUT: 'WARN', SLIDING_SHELF_DEPTH: 'WARN', SLIDING_DIVIDER_DEPTH: 'WARN', SLIDING_DRAWERS: 'ERROR', SLIDING_TRACK_SUPPORT: 'WARN',
-  DRAWER_BOX_DEEP: 'WARN', DRAWER_BOX_TIGHT: 'WARN', DRAWER_BOTTOM_SIZE: 'WARN', BOX_SYSTEM_TEMPLATE: 'WARN', BOX_SYSTEM_SIZES: 'WARN', BOX_SYSTEM_BOARDS: 'WARN', CORNER_TEMPLATE: 'INFO', CORNER_DOORS_CUT: 'WARN', CORNER_INVALID: 'WARN',
+  DRAWER_BOX_DEEP: 'WARN', DRAWER_BOX_TIGHT: 'WARN', DRAWER_BOTTOM_SIZE: 'WARN', BOX_SYSTEM_TEMPLATE: 'WARN', BOX_SYSTEM_SIZES: 'WARN', BOX_SYSTEM_BOARDS: 'WARN', CORNER_TEMPLATE: 'INFO', CORNER_DOORS_CUT: 'WARN', CORNER_PLINTH_CUT: 'WARN', CORNER_INVALID: 'WARN',
   FURNITURE_CUT_ONLY: 'INFO', PANEL_CUT_ONLY: 'INFO',
 };
 
@@ -137,6 +139,13 @@ class Builder {
     if (rank.indexOf(level) < rank.indexOf(this.support)) this.support = level;
   }
 
+  /* cantul se pune doar pe PAL, ca in lista de debitare (v2/cut-list.js): sticla si MDF-ul vopsit nu au cant */
+  banded(p: EngineRow): boolean {
+    if (p.mat === 'pfl' || p.mat === 'sticla') return false;
+    const m = p.mat === 'corp' ? this.r.matCorp : (p.materialId && this.r.frontPeMaterial?.[p.materialId]?.material) || this.r.matFront;
+    return m?.fel === 'pal';
+  }
+
   thickness(p: EngineRow): number {
     if (p.mat === 'pfl') return this.options.thinPanelMm;
     if (p.mat === 'sticla') return GLASS_MM;
@@ -159,11 +168,11 @@ class Builder {
     const zMax = this.D / 2 - low(o.f, ext[2]);
     const box: Box3 = { min: [x, y, zMax - ext[2]], max: [x + ext[0], y + ext[1], zMax] };
     const board: PlacedBoard = {
-      key: `${row}:${instance}`, row, instance, name: p.nume, kind,
+      key: `${row}:${instance}`, row, instance, name: partName(p.nume), kind,
       ...(o.position ? { position: o.position } : {}),
       ...(p.role ? { role: p.role } : {}), ...(p.component ? { component: p.component } : {}),
       mat: p.mat, materialId: p.materialId ?? null,
-      length, width, thickness, frame: frameFromBox(box, o.u, o.v), edges: edgesOf(p, !!o.flip),
+      length, width, thickness, frame: frameFromBox(box, o.u, o.v), edges: this.banded(p) ? edgesOf(p, !!o.flip) : { ...NO_EDGES },
       ...(o.hinge ? { hinge: o.hinge } : {}),
       ...(o.door !== undefined ? { door: o.door } : {}), ...(o.drawer !== undefined ? { drawer: o.drawer } : {}),
       ...(o.approximate ? { approximate: true } : {}),
@@ -253,6 +262,8 @@ class Builder {
     };
     const link = (s: DrawerSlot, b: PlacedBoard) => { this.motions.find((m) => m.key === `drawer-${s.index}`)?.boardKeys.push(b.key); };
     const nth = { side: 0, frontBack: 0, bottom: 0, back: 0 };
+    /* sertarul k are al k-lea fund si al k-lea spate: coloanele pot avea latimi diferite */
+    const kth = (name: string, k: number): EngineRow | undefined => rows.flatMap((q) => (q.nume === name ? Array.from({ length: q.buc }, () => q) : []))[k];
     const sideRow = rows.find((p) => p.nume === 'Laterală cutie sertar');
     const runnerL = sideRow ? Math.round(sideRow.l1) : 0;
     const yBox = (s: DrawerSlot, h: number): number => {
@@ -287,14 +298,14 @@ class Builder {
           const boxW = Math.round(s.innerX1 - s.innerX0 - 2 * BALL_SLIDE_SIDE_MM), boxL = runnerL + 2 * G;
           if (Math.abs(b.length - boxW) > 1 || Math.abs(b.width - boxL) > 1) this.issue('DRAWER_BOTTOM_SIZE', { w: b.length, l: b.width, boxW, boxL });
         } else if (p.nume === 'Fund sertar (tandembox)') {
-          const s = order[Math.min(order.length - 1, nth.bottom++)];
+          const k = nth.bottom++, s = order[Math.min(order.length - 1, k)];
           const [lo] = room(s);
           link(s, this.put(p, 'BOX_BOTTOM', { u: '+X', v: '-Z', x: [s.innerX0, s.innerX1], y: lo + 25, f: 0, drawer: s.index, approximate: true }));
-          this.metalBox(s, p, rows.find((q) => q.nume === 'Spate sertar (tandembox)'));
+          this.metalBox(s, p, kth('Spate sertar (tandembox)', k));
         } else if (p.nume === 'Spate sertar (tandembox)') {
-          const s = order[Math.min(order.length - 1, nth.back++)];
+          const k = nth.back++, s = order[Math.min(order.length - 1, k)];
           const [lo] = room(s);
-          const depth = rows.find((q) => q.nume === 'Fund sertar (tandembox)')?.l2 ?? this.D - 60;
+          const depth = kth('Fund sertar (tandembox)', k)?.l2 ?? this.D - 60;
           link(s, this.put(p, 'BOX_BACK', { u: '-X', v: '-Y', x: [s.innerX0, s.innerX1], y: lo + 25 + this.options.thinPanelMm, f: Math.round(depth) - G, position: 'BACK', drawer: s.index, approximate: true }));
         }
       }
@@ -322,10 +333,14 @@ class Builder {
       const box = boxOf(b);
       return openings.some((o) => box.max[0] + this.W / 2 > o.x0 + 1 && box.min[0] + this.W / 2 < o.x1 - 1 && box.max[1] - this.plinth > o.y0 + 1 && box.min[1] - this.plinth < o.y1 - 1);
     };
-    const reach = (...kinds: BoardKind[]) => Math.max(0, ...this.boards.filter((b) => kinds.includes(b.kind) && D - b.width < depth && behind(b)).map((b) => b.width));
-    const shelf = reach('SHELF', 'FIXED_SHELF'), divider = reach('DIVIDER'), max = Math.floor(D - depth - TRACK_ROOM_MM);
+    const reach = (...kinds: BoardKind[]) => this.boards.filter((b) => kinds.includes(b.kind) && D - b.width < depth && behind(b));
+    const widest = (list: PlacedBoard[]) => Math.max(0, ...list.map((b) => b.width));
+    const shelf = widest(reach('SHELF')), max = Math.floor(D - depth - TRACK_ROOM_MM);
     if (shelf) this.issue('SLIDING_SHELF_DEPTH', { shelf, doors: depth, max });
-    if (divider) this.issue('SLIDING_DIVIDER_DEPTH', { divider, doors: depth, less: D - max });
+    /* placile prinse cu gauri (despartitoare, polite fixe): mai inguste ar avea excentricele la margine si gaurile alaturi de cele din
+       laterale, deci nu se scurteaza de mana, ca politele mobile; se mareste regula care le scurteaza in calcul */
+    const joined = reach('DIVIDER', 'FIXED_SHELF');
+    for (const board of new Set(joined.map((b) => b.name))) this.issue('SLIDING_DIVIDER_DEPTH', { board, divider: widest(joined.filter((b) => b.name === board)), doors: depth, less: D - max });
     for (const b of this.boards.filter((x) => x.kind === 'DRAWER_FRONT' && behind(x))) {
       const s = this.drawers.find((x) => x.index === b.drawer), box = boxOf(b);
       this.issue('SLIDING_DRAWERS', { front: Math.round(box.max[0] - box.min[0]), opening: Math.round(s ? s.innerX1 - s.innerX0 : this.W - 2 * this.G) }, b);
@@ -333,6 +348,14 @@ class Builder {
     }
     const y = Math.min(...openings.map((o) => o.y0));
     if (!this.boards.some((b) => (b.kind === 'BOTTOM' || b.kind === 'FIXED_SHELF') && Math.abs(boxOf(b).max[1] - this.plinth - y) <= 2)) this.issue('SLIDING_TRACK_SUPPORT', { y: Math.round(y) });
+  }
+
+  /* plinta coltului: in oferta fiecare bucata merge pana la coltul carcasei, dar montate stau cu 50 mm in spate, deci intre ele ramanea
+     un gol. Prima merge pana la fata celei de-a doua, iar a doua trece peste capatul primei */
+  cornerPlinth(p: EngineRow, arm: 0 | 1): number {
+    const half = this.thickness(p) / 2, billed = Math.round(p.l1);
+    if (!PLINTH_ARMS.every((name) => this.r.panouri.some((q) => q.nume === name && validRow(q)))) return billed;
+    return arm === 0 ? Math.floor(billed + PLINTH_SETBACK_MM - half) : Math.ceil(billed + PLINTH_SETBACK_MM + half);
   }
 
   /* laturile vazute, umplerile si plinta: la fel la toate formele cu carcasa */
@@ -362,12 +385,12 @@ class Builder {
       });
       return true;
     }
-    if (p.nume === 'Plintă (material front)' || p.nume === 'Plintă braț 1 (material front)') {
-      this.put(p, 'PLINTH', { u: '+X', v: '-Y', x: 0, y: -Math.round(p.l2), f: PLINTH_SETBACK_MM - t / 2, position: 'FRONT' });
+    if (p.nume === 'Plintă (material front)' || p.nume === PLINTH_ARMS[0]) {
+      this.put(p, 'PLINTH', { u: '+X', v: '-Y', x: 0, y: -Math.round(p.l2), f: PLINTH_SETBACK_MM - t / 2, position: 'FRONT', ...(p.nume === PLINTH_ARMS[0] ? { length: this.cornerPlinth(p, 0) } : {}) });
       return true;
     }
-    if (p.nume === 'Plintă braț 2 (material front)') {
-      this.put(p, 'PLINTH', { u: '+Z', v: '-Y', x: this.W - this.D + PLINTH_SETBACK_MM - t / 2, y: -Math.round(p.l2), f: -Math.round(p.l1), position: 'ARM_2' });
+    if (p.nume === PLINTH_ARMS[1]) {
+      this.put(p, 'PLINTH', { u: '+Z', v: '-Y', x: this.W - this.D + PLINTH_SETBACK_MM - t / 2, y: -Math.round(p.l2), f: -Math.round(p.l1), position: 'ARM_2', length: this.cornerPlinth(p, 1) });
       return true;
     }
     return false;
@@ -377,7 +400,7 @@ class Builder {
     this.checkSliding();
     const byRow = this.r.panouri.map((p, i) => ({ p, placed: this.placedPerRow.get(i) ?? 0 }));
     for (const { p, placed } of byRow) {
-      if (validRow(p) && placed !== p.buc) { this.issue('UNKNOWN_PIECE', { name: p.nume }); this.lower('CUT_ONLY'); }
+      if (validRow(p) && placed !== p.buc) { this.issue('UNKNOWN_PIECE', { name: partName(p.nume) }); this.lower('CUT_ONLY'); }
     }
     return {
       W: this.W, H: this.H, D: this.D, G: this.G, plinth: this.plinth, mountMm: this.mountMm, shape: this.r.forma, suspended: this.r.suspendat,
@@ -523,6 +546,8 @@ function placeCorner(b: Builder): void {
   const leaf = (p: EngineRow) => Math.round(p.l2) - setback - b.thickness(p);
   const leaves = rows.filter((p) => p.nume.startsWith('Front bifold'));
   if (leaves.length === 2) b.issue('CORNER_DOORS_CUT', { first: leaf(leaves[0]), second: leaf(leaves[1]), billedFirst: Math.round(leaves[0].l2), billedSecond: Math.round(leaves[1].l2) });
+  const [plinth1, plinth2] = PLINTH_ARMS.map((name) => rows.find((p) => p.nume === name));
+  if (plinth1 && plinth2) b.issue('CORNER_PLINTH_CUT', { first: b.cornerPlinth(plinth1, 0), second: b.cornerPlinth(plinth2, 1), billedFirst: Math.round(plinth1.l1), billedSecond: Math.round(plinth2.l1) });
   for (const p of rows) {
     const t = b.thickness(p), l2 = Math.round(p.l2), l1 = Math.round(p.l1);
     const levels = (i: number) => G + ((H - 2 * G) * (i + 1)) / (p.buc + 1) - G / 2;

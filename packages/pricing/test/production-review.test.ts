@@ -62,7 +62,7 @@ describe('productie — usi glisante intre fund si capac', () => {
   it('sinele ocupa cat scrie in regula: politele si despartitorul se verifica fata de ea, iar suportii stau in spatele lor', () => {
     const r = project([dulap]), D = r.model.cabinets[0].D;
     expect(issue(r, 'SLIDING_SHELF_DEPTH').map((i) => i.params)).toEqual([{ shelf: 570, doors: 82.5, max: D - 85 }]);
-    expect(issue(r, 'SLIDING_DIVIDER_DEPTH').map((i) => i.params)).toEqual([{ divider: 550, doors: 82.5, less: 85 }]);
+    expect(issue(r, 'SLIDING_DIVIDER_DEPTH').map((i) => i.params)).toEqual([{ board: 'Despărțitor vertical (median)', divider: 550, doors: 82.5, less: 85 }]);
     const pins = r.model.parts.filter((p) => p.kind === 'SIDE').flatMap((p) => holes(p, 'SHELF_PIN').map((h) => h.q));
     expect(pins.length).toBeGreaterThan(0);
     /* din fata: sinele 82,5 + 2, apoi cel putin acoperirea politei */

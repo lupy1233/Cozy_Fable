@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, CircleCheck, CircleX, Factory, Fingerprint, RefreshCw, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, CircleCheck, CircleX, Factory, Fingerprint, RefreshCw, TriangleAlert, WifiOff } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { QuotingDraft } from '@marketplace/shared';
@@ -85,7 +85,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
   const setSource = useCallback((next: ProductionSource) => setPlace({ source: next }), [setPlace]);
   const setCabinetId = useCallback((id: string) => setPlace({ cabinetId: id }), [setPlace]);
   const versions = useProjectVersions(projectId, true);
-  const { dto, current, busy, error, recalculate } = useQuotingProduction({ projectId, userId, source, draft, readOnly, catalogStamp });
+  const { dto, current, busy, offline, error, recalculate } = useQuotingProduction({ projectId, userId, source, draft, readOnly, catalogStamp });
   const index = useMemo(() => (dto ? productionIndex(dto) : null), [dto]);
   const visuals = useMemo(() => workspaceVisuals(catalog), [catalog]);
 
@@ -170,7 +170,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
   const stale = !!dto && !current;
   // fisierele se fac doar din calculul de acum si, din ciorna, doar cat ea e si cea de pe server
   const conflicted = conflict && source === 'draft';
-  const filesOff = conflicted ? t('files.conflict') : current ? null : error ? t('stale') : t('files.stale');
+  const filesOff = conflicted ? t('files.conflict') : current ? null : offline ? t('offline') : error ? t('stale') : t('files.stale');
   // un proiect doar cu produse cumparate (canapele, lavoare) nu are ce taia si ce gauri
   const onlyBought = !!index && index.dto.model.cabinets.length > 0 && index.dto.model.cabinets.every((c) => index.stateOf(c.id) === 'BOUGHT');
   const narrowDetail = narrow && ((tab === 'cabinets' && cabinetDetail) || (tab === 'drilling' && drillingDetail && !!part));
@@ -178,7 +178,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
   const waitS = useCountdown(waitUntil);
   const errorText = !error ? null : error instanceof EstimateWaitError ? (waitS ? t('error.wait', { s: waitS }) : t('error.waitOver')) : errText(error);
   const retry = (
-    <Button type="button" size="sm" variant="outline" onClick={recalculate} disabled={busy || waitS !== null} data-testid="production-retry">
+    <Button type="button" size="sm" variant="outline" onClick={recalculate} disabled={busy || offline || waitS !== null} data-testid="production-retry">
       <RefreshCw className={cn('h-4 w-4', busy && 'animate-spin')} aria-hidden />
       {t('recalculate')}
     </Button>
@@ -219,7 +219,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
               </option>
             ))}
           </SelectField>
-          <Button type="button" size="sm" variant="outline" className="shrink-0 px-2.5" onClick={recalculate} disabled={busy || waitS !== null} title={t('recalculateHint')} aria-label={t('recalculate')} data-testid="production-recalculate">
+          <Button type="button" size="sm" variant="outline" className="shrink-0 px-2.5" onClick={recalculate} disabled={busy || offline || waitS !== null} title={t('recalculateHint')} aria-label={t('recalculate')} data-testid="production-recalculate">
             <RefreshCw className={cn('h-4 w-4', busy && 'animate-spin')} aria-hidden />
             <span className="max-lg:hidden">{t('recalculate')}</span>
           </Button>
@@ -240,7 +240,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
             <EmptyState icon={CircleX} tone="error" role="alert" title={t('error.title')} hint={errorText} action={retry} />
           </div>
         ) : (
-          <ProductionSkeleton label={t('calculating')} />
+          <ProductionSkeleton label={offline ? t('offline') : t('calculating')} />
         )
       ) : !cabinet || onlyBought ? (
         <div className="flex flex-1 items-center justify-center overflow-y-auto" data-testid="production-empty">
@@ -264,17 +264,25 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
               onChange={(v) => openTab(v as Tab)}
               panelId={PANEL_ID}
               label={t('tabs.label')}
-              className="mb-0 shrink-0 border-b-0 px-1"
+              // telefon ingust: filele mai stranse, ca din a cincea sa se vada macar inceputul
+              className="mb-0 shrink-0 border-b-0 px-1 max-[440px]:[&>[role=tab]]:px-2.5"
               scrollable
               compact={!narrow}
             />
             {/* telefon, corpul sau piesa deschisa: randul cu numere face loc corpului */}
-            <div className={cn('ml-auto flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap px-3 text-meta text-muted-foreground max-lg:ml-0 max-lg:flex-wrap max-lg:gap-y-0 max-lg:border-t max-lg:border-border max-lg:py-1', narrowDetail && !busy && 'hidden')} data-testid="production-totals">
-              {busy && (
-                <span role="status" className="inline-flex items-center gap-1 text-foreground" data-testid="production-recalculating">
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-amber" aria-hidden />
-                  {stale ? t('recalculating') : t('calculating')}
+            <div className={cn('ml-auto flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap px-3 text-meta text-muted-foreground max-lg:ml-0 max-lg:flex-wrap max-lg:gap-y-0 max-lg:border-t max-lg:border-border max-lg:py-1', narrowDetail && !busy && !offline && 'hidden')} data-testid="production-totals">
+              {offline ? (
+                <span role="status" className="inline-flex items-start gap-1 whitespace-normal text-foreground" data-testid="production-offline">
+                  <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber" aria-hidden />
+                  {t('offline')}
                 </span>
+              ) : (
+                busy && (
+                  <span role="status" className="inline-flex items-center gap-1 text-foreground" data-testid="production-recalculating">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin text-amber" aria-hidden />
+                    {stale ? t('recalculating') : t('calculating')}
+                  </span>
+                )
               )}
               <span className={cn('truncate', stale && 'opacity-50')}>
                 {[
@@ -341,13 +349,13 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
               <DrillingTab index={index} stale={stale} part={part} side={side} onSide={setSide} onPart={choosePart} highlight={highlight} onHighlight={setHighlight} onShow3d={showPart} narrow={narrow} detail={drillingDetail} onDetail={setDrillingDetail} />
             </TabBody>
             <TabBody flow={low && narrow} active={tab === 'cutting'} mounted={visited.has('cutting')}>
-              <CuttingTab index={index} stale={stale} part={part} onPart={choosePart} onShow3d={showPart} onOpenFiles={() => openTab('files')} canEditRules={canEditRules} narrow={narrow} />
+              <CuttingTab index={index} stale={stale} part={part} onPart={choosePart} onShow3d={showPart} onOpenFiles={() => openTab('files')} onOpenChecks={() => openTab('checks')} canEditRules={canEditRules} narrow={narrow} />
             </TabBody>
             <TabBody flow={low && narrow} active={tab === 'files'} mounted={visited.has('files')}>
               <FilesTab index={index} current={filesOff === null} why={filesOff} projectId={projectId} source={source} onSource={setSource} readOnly={readOnly} draftSaved={draftSaved} visuals={visuals} cabinetId={cabinet.id} onShow={showPlace} onOpenChecks={() => openTab('checks')} />
             </TabBody>
             <TabBody flow={low && narrow} active={tab === 'checks'} mounted={visited.has('checks')}>
-              <ChecksTab index={index} onShow={showPlace} />
+              <ChecksTab index={index} onShow={showPlace} onDraft={() => setSource('draft')} />
             </TabBody>
           </div>
           <footer className="flex shrink-0 flex-wrap items-center gap-x-4 border-t border-border px-3 py-1 text-meta text-muted-foreground">
@@ -359,7 +367,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
         </>
       )}
       <span className="sr-only" aria-live="polite">
-        {index && !busy && !stale ? t('fingerprint', { code: index.dto.fingerprint }) : ''}
+        {index && !stale ? t('fingerprint', { code: index.dto.fingerprint }) : ''}
       </span>
     </section>
   );
@@ -375,11 +383,19 @@ function TabBody({ active, mounted, flow, children }: { active: boolean; mounted
   );
 }
 
-// erorile si avertizarile, la vedere in orice fila; apasarea deschide verificarile
+// erorile si avertizarile, la vedere in orice fila; apasarea deschide verificarile. Pe telefon doar semnele si numerele
+// (cuvintele raman pentru cititorul de ecran): altfel din titlul proiectului nu mai ramane nimic
 function HealthBadge({ index, onOpen }: { index: ProductionIndex; onOpen: () => void }) {
   const t = useTranslations('Quoting.production.badge');
   const { errors, warnings } = index.totals;
   const Icon = errors ? CircleX : warnings ? TriangleAlert : CircleCheck;
+  const count = (Sign: typeof CircleX, n: number, color?: string) =>
+    n > 0 && (
+      <span className="inline-flex items-center gap-1 tabular-nums">
+        <Sign className={cn('h-4 w-4', color)} />
+        {n}
+      </span>
+    );
   return (
     <button
       type="button"
@@ -389,12 +405,20 @@ function HealthBadge({ index, onOpen }: { index: ProductionIndex; onOpen: () => 
       data-errors={errors}
       data-warnings={warnings}
       className={cn(
-        'inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut',
+        'inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-opacity max-sm:px-2.5 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut',
         errors ? 'bg-crimson-soft text-crimson' : warnings ? 'bg-amber-soft text-foreground' : 'bg-sage-soft text-sage',
       )}
     >
-      <Icon className={cn('h-4 w-4', !errors && warnings > 0 && 'text-amber')} aria-hidden />
-      {!errors && !warnings ? t('ok') : [errors ? t('errors', { n: errors }) : '', warnings ? t('warnings', { n: warnings }) : ''].filter(Boolean).join(' · ')}
+      {errors || warnings ? (
+        <span className="inline-flex items-center gap-2 sm:hidden" aria-hidden data-testid="production-health-short">
+          {count(CircleX, errors)}
+          {count(TriangleAlert, warnings, 'text-amber')}
+        </span>
+      ) : null}
+      <Icon className={cn('h-4 w-4', (errors || warnings) && 'max-sm:hidden', !errors && warnings > 0 && 'text-amber')} aria-hidden />
+      <span className={cn((errors || warnings) && 'max-sm:sr-only')} data-testid="production-health-text">
+        {!errors && !warnings ? t('ok') : [errors ? t('errors', { n: errors }) : '', warnings ? t('warnings', { n: warnings }) : ''].filter(Boolean).join(' · ')}
+      </span>
     </button>
   );
 }

@@ -75,6 +75,12 @@ interface Controls {
 }
 
 const MOVE_MS = 420;
+
+// Ce vedere se aseaza. O camera noua se arata din colt; daca omul a cerut deja o vedere cat se incarca scena, pe aceea.
+export function viewToFrame({ first, mounting, resized, request }: { first: boolean; mounting: boolean; resized: CameraView | null; request: CameraRequest | null }): CameraView {
+  if (first) return mounting && request && request.view !== 'fit' ? request.view : 'corner';
+  return resized ?? request?.view ?? 'corner';
+}
 // barele Studioului peste imagine (px): sus proiectul, jos vederea si uneltele
 const BAR_TOP = 72;
 const BAR_BOTTOM = 146;
@@ -102,7 +108,7 @@ export function StudioCameraRig({ widthM, depthM, heightM, sceneId, cutaway, req
 
   useEffect(() => {
     if (!controls || size.width < 50 || size.height < 50) return;
-    const first = framed.current?.sceneId !== sceneId;
+    const mounting = framed.current === null, first = framed.current?.sceneId !== sceneId;
     const asked = !!request && framed.current?.nonce !== request.nonce;
     // fereastra si-a schimbat marimea (telefon intors, ecran complet): vederea neatinsa se potriveste din nou
     const was = placed.current;
@@ -116,8 +122,8 @@ export function StudioCameraRig({ widthM, depthM, heightM, sceneId, cutaway, req
     const offset = camera.position.clone().sub(controls.target);
     const distance0 = offset.length() || 1;
     const polar0 = Math.acos(Math.min(1, Math.max(-1, offset.y / distance0))), azimuth0 = Math.atan2(offset.x, offset.z);
-    const view = first ? 'corner' : resized ? was.view : request!.view;
-    const angles = view === 'fit' ? { azimuth: azimuth0, polar: polar0 } : resized ? { azimuth: azimuth0, polar: viewPolar(view, aspect) } : first ? viewAngles('corner', CORNERS[0], 0, aspect) : viewAngles(view, azimuth0, polar0, aspect);
+    const view = viewToFrame({ first, mounting, resized: resized ? was.view : null, request });
+    const angles = view === 'fit' ? { azimuth: azimuth0, polar: polar0 } : resized ? { azimuth: azimuth0, polar: viewPolar(view, aspect) } : first ? viewAngles(view, CORNERS[0], 0, aspect) : viewAngles(view, azimuth0, polar0, aspect);
     const pose = fitRoom({ widthM, depthM, heightM, fov, aspect, cutaway, freeY: Math.max(0.5, 1 - (BAR_TOP + BAR_BOTTOM) / size.height), ...angles });
 
     const apply = (azimuth: number, polar: number, distance: number, target: { x: number; y: number; z: number }) => {

@@ -42,7 +42,7 @@ import {
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useRouter } from '@/i18n/routing';
 import { Button } from '@/components/ui/button';
@@ -128,10 +128,14 @@ function lockBodyScroll(): () => void {
 
 interface EditorState {
   pieceId?: string;
+  // camera in care intra piesa noua: cea din momentul deschiderii (alta fila o poate sterge intre timp)
+  roomId: string;
   kind: Piece3dKind | null;
   name: string;
   config: PieceConfig3d | null;
 }
+
+const never = () => () => {};
 
 // amprenta piesei din editor; configuratorul poate rescrie configul la deschidere fara ca omul sa fi schimbat ceva
 const editorKey = (e: EditorState) => (e.kind ? stableKey([e.name.trim(), normalizePieceConfig(e.kind, e.config ?? defaultPieceConfig(e.kind))]) : '');
@@ -1213,10 +1217,13 @@ export function StudioPage() {
     if (id && window.matchMedia('(max-width: 1023.98px)').matches) setFoldedFor(id);
   }, []);
   useEffect(() => useStudioDrag.subscribe((s) => foldOnPhone(s.openingId ?? s.preview?.placementId ?? null)), [foldOnPhone]);
+  // vederea ceruta la vizita de dinainte nu se mai aplica; cea ceruta de acum, cat se incarca scena, da
+  useEffect(() => { useStudioView.setState({ camera: null }); }, []);
   // la fel la deschiderea usilor: altfel panoul ar acoperi tocmai piesa deschisa
   useEffect(() => useStudioView.subscribe((s, before) => {
     if (s.allOpen !== before.allOpen || s.flipped !== before.flipped) foldOnPhone(useStudioStore.getState().selectedId);
   }), [foldOnPhone]);
+  const hydrated = useSyncExternalStore(never, () => true, () => false);
   const selectionId = selectedId ?? selectedOpeningId;
   if (foldedFor !== null && foldedFor !== selectionId) setFoldedFor(null);
   const selectionFolded = selectionMinimized || foldedFor !== null;
@@ -1254,7 +1261,8 @@ export function StudioPage() {
     setHouseVisited(true);
     setWorkspaceView((current) => current === 'house' ? 'room' : 'house');
   };
-  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameFor, setRenameFor] = useState<string | null>(null);
+  const renameOpen = renameFor !== null;
   const [confirmState, setConfirmState] = useState<{
     title: string;
     body?: string;
@@ -1410,7 +1418,7 @@ export function StudioPage() {
         if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return;
         d.active = true;
         suppressOpeningClickRef.current = d.payload.type === 'opening';
-        useStudioStore.getState().setDropPayload(d.payload);
+        useStudioStore.getState().setDropPayload({ ...d.payload, pointerId: d.pointerId });
         document.body.style.cursor = 'grabbing';
       }
       const panel = document.getElementById('studio-tool-panel')?.getBoundingClientRect();
@@ -1428,7 +1436,11 @@ export function StudioPage() {
     };
     const onUp = (ev: PointerEvent) => { if (ev.pointerId === dragStartRef.current?.pointerId) stop(); };
     // gest intrerupt (apel, derulare, Esc): nimic nu ramane „in mana”, nici daca vederea 3D nu e pornita
-    const onCancel = () => { if (dragStartRef.current?.active) useStudioStore.getState().setDropPayload(null); stop(); };
+    const onCancel = (ev: Event) => {
+      if ('pointerId' in ev && ev.pointerId !== dragStartRef.current?.pointerId) return;
+      if (dragStartRef.current?.active) useStudioStore.getState().setDropPayload(null);
+      stop();
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
@@ -1567,10 +1579,10 @@ export function StudioPage() {
   const openNewPiece = () => {
     // biblioteca plina se spune inainte, nu dupa ce omul a construit piesa
     if (Object.keys(pieces).length >= STUDIO_MAX_PIECES) { useStudioStore.getState().notify('PIECE_LIMIT'); return; }
-    startEditor({ kind: null, name: '', config: null });
+    startEditor({ kind: null, name: '', config: null, roomId: scene.id });
   };
   const openEditPiece = (piece: StudioPiece) =>
-    startEditor({ pieceId: piece.id, kind: piece.kind, name: piece.name, config: piece.config });
+    startEditor({ pieceId: piece.id, kind: piece.kind, name: piece.name, config: piece.config, roomId: scene.id });
   const changeEditor = (patch: Partial<EditorState>) => {
     if (!editor) return;
     if (patch.kind && patch.kind !== editor.kind) startEditor({ ...editor, ...patch });
@@ -1597,7 +1609,7 @@ export function StudioPage() {
     });
     if (!saved) return;
     // piesa noua intra direct in camera — sa se vada imediat rezultatul
-    if (!editor.pieceId) placePiece(saved.id);
+    if (!editor.pieceId && editor.roomId === scene.id) placePiece(saved.id);
     setEditor(null);
   };
 
@@ -1786,7 +1798,8 @@ export function StudioPage() {
         <div className={cn('absolute inset-x-2 top-2 z-20 flex min-h-12 items-center gap-2 rounded-xl border border-border-2 bg-surface/95 p-1.5 shadow-sm backdrop-blur-md sm:inset-x-3 sm:top-3 sm:gap-3', toolsHidden && 'hidden')}>
           <h1 className="sr-only font-serif text-xl lg:not-sr-only lg:shrink-0 lg:px-2">{t('title')}</h1>
           <label htmlFor="studio-active-room" className="label hidden shrink-0 xl:block">{t('workspace.activeRoom')}</label>
-          <Select id="studio-active-room" aria-label={t('workspace.activeRoom')} value={scene.id} onChange={(e) => { setActiveScene(e.target.value); }} className="min-w-0 max-w-44 flex-1 text-sm max-sm:h-11 max-sm:pl-2 max-sm:pr-7 sm:max-w-56">
+          {/* id-ul primei camere difera intre server si browser, iar hidratarea nu repara valorile din lista: se face din nou */}
+          <Select key={hydrated ? 'browser' : 'server'} id="studio-active-room" aria-label={t('workspace.activeRoom')} value={scene.id} onChange={(e) => { setActiveScene(e.target.value); }} className="min-w-0 max-w-44 flex-1 text-sm max-sm:h-11 max-sm:pl-2 max-sm:pr-7 sm:max-w-56">
             {scenes.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
           </Select>
           {/* butoanele au si text, nu doar iconita; textul apare de la latimea la care incape pe un rand */}
@@ -1949,7 +1962,7 @@ export function StudioPage() {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-3.5 gap-y-0.5">
-                  <button type="button" title={t('renameScene')} aria-label={t('renameScene')} onClick={() => setRenameOpen(true)} className={cn(rowAction, 'gap-1 text-walnut')}>
+                  <button type="button" title={t('renameScene')} aria-label={t('renameScene')} onClick={() => setRenameFor(scene.id)} className={cn(rowAction, 'gap-1 text-walnut')}>
                     <Pencil aria-hidden className="h-3.5 w-3.5" />
                     {t('renameShort')}
                   </button>
@@ -2174,13 +2187,13 @@ export function StudioPage() {
         />
       )}
 
-      {renameOpen && (
+      {renameFor !== null && (
         <NameDialog
           title={t('renameScene')}
           initial={scene.name}
           submitLabel={t('save')}
-          onSubmit={(name) => renameScene(scene.id, name)}
-          onClose={() => setRenameOpen(false)}
+          onSubmit={(name) => renameScene(renameFor, name)}
+          onClose={() => setRenameFor(null)}
         />
       )}
 

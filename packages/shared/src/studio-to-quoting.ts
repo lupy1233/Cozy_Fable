@@ -139,6 +139,35 @@ export function sameRoomWalls(a: readonly QuotingRoomWall[] | undefined, b: read
   return b.every((w) => a.some((v) => v.id === w.id && near(v.x0, w.x0) && near(v.z0, w.z0) && near(v.x1, w.x1) && near(v.z1, w.z1)));
 }
 
+type RoomPlanLike = { pereti?: readonly QuotingRoomWall[]; goluri?: readonly QuotingRoomOpening[]; culori?: QuotingRoomColors };
+
+/** Camera e intreaga cum a desenat-o clientul: aceiasi pereti (si inaltimea lor), aceleasi goluri si culori. Ordinea nu conteaza,
+ *  iar cotele se compara la 1 mm (planificatorul 3D rescrie peretii la fiecare mutare, rotunjiti). */
+export function sameRoomPlan(a: RoomPlanLike | null | undefined, b: RoomPlanLike | null | undefined): boolean {
+  if (!a || !b || !sameRoomWalls(a.pereti, b.pereti)) return false;
+  const near = (p: number, q: number) => Math.abs(p - q) <= 1;
+  const heights = (room: RoomPlanLike) => new Map((room.pereti ?? []).map((w) => [w.id, w.heightMm ?? 0]));
+  const ha = heights(a);
+  if ([...heights(b)].some(([id, h]) => !near(ha.get(id) ?? 0, h))) return false;
+  const [ga, gb] = [a.goluri ?? [], b.goluri ?? []];
+  const sameOpening = (p: QuotingRoomOpening, q: QuotingRoomOpening) =>
+    p.id === q.id && p.perete === q.perete && p.fel === q.fel && near(p.cotaMm, q.cotaMm) && near(p.latimeMm, q.latimeMm) && near(p.inaltimeMm, q.inaltimeMm) && near(p.parapetMm, q.parapetMm);
+  if (ga.length !== gb.length || !gb.every((q) => ga.some((p) => sameOpening(p, q)))) return false;
+  const colors = (c: QuotingRoomColors | undefined) => [c?.pereti, c?.podea, c?.model].join('|').toLowerCase();
+  return colors(a.culori) === colors(b.culori);
+}
+
+/** Bucatile stau in aceleasi locuri (la 1 mm), cu aceeasi rotire. */
+export function samePlacements(a: readonly QuotingScenePlacement[] | null | undefined, b: readonly QuotingScenePlacement[] | null | undefined): boolean {
+  if (!a?.length || !b || a.length !== b.length) return false;
+  return a.every((p, i) => p.rot === b[i].rot && !p.mirror === !b[i].mirror && [p.x - b[i].x, p.y - b[i].y, p.z - b[i].z].every((d) => Math.abs(d) <= 1));
+}
+
+/** Mijlocul piesei din Studio, in cotele camerei din oferta (mm): nu depinde de marimea piesei si nici de setarile firmei. */
+export function studioPiecePose(room: Pick<StudioRoom, 'widthM' | 'depthM'>, placement: Pick<StudioPlacement, 'x' | 'z' | 'rotation'>): Pick<QuotingScenePlacement, 'x' | 'z' | 'rot'> {
+  return { x: r1(placement.x * 1000 + mm(room.widthM) / 2), z: r1(placement.z * 1000 + mm(room.depthM) / 2), rot: placement.rotation };
+}
+
 /* ------------------------------ „Trimite în Ofertare”: POST /quoting/projects/from-studio ------------------------------ */
 /** Corpul cererii = un proiect Studio (aceeasi schema stricta si aceleasi limite ca ciornele din cont), doar cu camerele trimise. */
 export const quotingFromStudioSchema = studioDraftDataSchema;

@@ -80,7 +80,10 @@ export interface QuotingProduction {
   // doar asa se fac fisiere: rezultatul e al ciornei de pe ecran si al regulilor de acum, nu se recalculeaza nimic si
   // ultimul calcul nu a esuat
   current: boolean;
+  /** se calculeaza acum */
   busy: boolean;
+  /** fara internet: calculul cerut asteapta si porneste singur cand revine conexiunea */
+  offline: boolean;
   error: unknown;
   recalculate: () => void;
 }
@@ -154,9 +157,10 @@ export function useQuotingProduction(opts: {
   // doua intrebari diferite. Ciorna de pe ecran nu mai e cea calculata: un calcul nou, dupa o pauza scurta (cel vechi, in
   // zbor, se opreste). Un calcul esuat NU se reia singur, deci eroarea nu intra aici
   const changed = isDraft && own && data.draftKey !== shownKey;
-  // si se pot face fisiere din ce e pe ecran? `paused` = fara internet, calculul cerut asteapta
-  const busy = fetchStatus !== 'idle';
-  const current = own && !changed && !busy && !error;
+  // si se pot face fisiere din ce e pe ecran? Nu, cat se calculeaza sau cat calculul cerut asteapta internetul (`paused`)
+  const busy = fetchStatus === 'fetching';
+  const offline = fetchStatus === 'paused';
+  const current = own && !changed && !busy && !offline && !error;
   const recalculate = useCallback(() => void refetch(), [refetch]);
   useEffect(() => {
     if (!changed) return;
@@ -164,5 +168,5 @@ export function useQuotingProduction(opts: {
     return () => clearTimeout(id);
   }, [changed, shownKey, refetch]);
 
-  return { dto, current, busy, error: error ?? null, recalculate };
+  return { dto, current, busy, offline, error: error ?? null, recalculate };
 }

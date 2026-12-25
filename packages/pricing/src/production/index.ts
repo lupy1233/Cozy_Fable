@@ -21,4 +21,5 @@ export {
   edgeWords, faceUpLabel, HOLE_FACE_LABELS, HOLE_PURPOSE_LABELS, holeCoordinates, holeTable, mirrorPairOf, partDrawingSvg, type DrawingOptions, type HoleRow, type HoleTableFace,
 } from './export/drawing';
 export { DRAWING_TEXTS, type DrawingLocale } from './export/drawing-texts';
+export { ASSEMBLY_NOTES, ASSEMBLY_STEP_KINDS, ASSEMBLY_TITLES, assemblySteps, type AssemblyBoard, type AssemblyNote, type AssemblyStep, type AssemblyStepKind, type AssemblyTitle } from './steps';
 export { cabinetFrontSvg, cabinetIsometricSvg, type FrontViewOptions, type IsometricOptions } from './export/isometric';

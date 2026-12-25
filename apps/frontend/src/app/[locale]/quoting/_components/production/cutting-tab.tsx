@@ -1,25 +1,30 @@
 'use client';
 
 import { production } from '@marketplace/pricing';
-import { Box, Scissors } from 'lucide-react';
+import { Box, CircleX, Scissors, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Link } from '@/i18n/routing';
-import type { Part, ProductionIndex } from '@/lib/quoting/production-model';
+import type { CutMark, Part, ProductionIndex } from '@/lib/quoting/production-model';
 import { cn } from '@/lib/utils';
 import { CheckField, SelectField } from '../fields';
 import { EdgeIcon, useProductionText, useWidth } from './bits';
+import { markPieces } from './cut-marks';
 
 // docs/23 — fila „Debitare”: pe fiecare material, cate placi si cum se taie. Placile la fel sunt desenate o data („× 3”).
-// Apasarea unei piese (pe desen sau in lista de sub placa) ii arata datele; de acolo se vede in 3D.
+// Apasarea unei piese (pe desen sau in lista de sub placa) ii arata datele; de acolo se vede in 3D. Piesele care nu se taie
+// asa cum sunt desenate (o eroare, alta cota) sunt hasurate, numarate deasupra planului, iar motivul sta pe fisa piesei.
 
 // desenele puse din prima pentru un material; restul la cerere
 const PAGE = 12;
 
 type MaterialPlan = production.CutMaterialPlan;
 type Sheet = production.CutSheet;
+const MARK_LOOK = { ERROR: { icon: CircleX, color: 'text-crimson' }, WARN: { icon: TriangleAlert, color: 'text-amber' } } as const;
+/** bucatile hasurate de pe placile unui material (o placa taiata de trei ori la fel = de trei ori piesele ei) */
+const markedPieces = (index: ProductionIndex, m: MaterialPlan): number => m.sheets.reduce((s, sheet) => s + sheet.repeat * sheet.pieces.filter((p) => index.cutMark(p.partId)).length, 0);
 
 export interface CuttingTabProps {
   index: ProductionIndex;
@@ -28,11 +33,12 @@ export interface CuttingTabProps {
   onPart: (id: string | null) => void;
   onShow3d: (partId: string) => void;
   onOpenFiles: () => void;
+  onOpenChecks: () => void;
   canEditRules: boolean;
   narrow: boolean;
 }
 
-export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, canEditRules, narrow }: CuttingTabProps) {
+export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, onOpenChecks, canEditRules, narrow }: CuttingTabProps) {
   const t = useTranslations('Quoting.production.cutting');
   const tFiles = useTranslations('Quoting.production');
   const x = useProductionText();
@@ -48,12 +54,13 @@ export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, 
   useEffect(() => setLimit(PAGE), [selected?.materialId]);
   // materialele care nu se taie din placa: se cer gata taiate, la cotele finite
   const readyMade = useMemo(() => model.parts.filter((p) => p.materialId !== null && names.get(p.materialId)?.sheet === null), [model, names]);
+  const marked = useMemo(() => new Map(plan.materials.map((m) => [m.materialId, markedPieces(index, m)])), [index, plan]);
 
   if (!materials.length) {
     return (
       <div className="h-full overflow-y-auto">
         <EmptyState icon={Scissors} title={t('none')} hint={t('noneHint')} action={<Button type="button" size="sm" variant="outline" onClick={onOpenFiles}>{tFiles('tabs.files')}</Button>} />
-        {readyMade.length > 0 && <div className="mx-auto max-w-xl px-4 pb-6"><ReadyMade parts={readyMade} /></div>}
+        {readyMade.length > 0 && <div className="mx-auto max-w-xl px-4 pb-6"><ReadyMade index={index} parts={readyMade} /></div>}
       </div>
     );
   }
@@ -65,7 +72,23 @@ export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, 
     t('offcuts', { n: m.sheets.reduce((s, sheet) => s + sheet.offcuts.length * sheet.repeat, 0) }),
   ];
   const chosen = part && selected?.sheets.some((s) => s.pieces.some((p) => p.partId === part.id)) ? part : null;
-  const info = chosen && selected && <PieceInfo plan={selected} part={chosen} onShow3d={onShow3d} />;
+  const info = chosen && selected && <PieceInfo index={index} plan={selected} part={chosen} onShow3d={onShow3d} />;
+  const markedHere = selected ? (marked.get(selected.materialId) ?? 0) : 0;
+  const markedLine = markedHere > 0 && (
+    <p className="flex items-start gap-1.5 text-ui" data-testid="cutting-marked">
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber" aria-hidden />
+      <span className="min-w-0">
+        {t.rich('marked', {
+          n: markedHere,
+          link: (text) => (
+            <button type="button" onClick={onOpenChecks} className="rounded text-walnut underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut">
+              {text}
+            </button>
+          ),
+        })}
+      </span>
+    </p>
+  );
 
   const side = (
     <div className="flex flex-col gap-4">
@@ -105,7 +128,7 @@ export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, 
           )}
         </p>
       </section>
-      {readyMade.length > 0 && <ReadyMade parts={readyMade} />}
+      {readyMade.length > 0 && <ReadyMade index={index} parts={readyMade} />}
     </div>
   );
 
@@ -132,6 +155,7 @@ export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, 
           ))}
         </SelectField>
         {selected && <p className="text-ui text-muted-foreground" data-testid="cutting-stats">{stats(selected).join(' · ')}</p>}
+        {markedLine}
         <CheckField checked={showCuts} onChange={setShowCuts} label={t('cuts')} testId="cutting-show-cuts" />
         {sheets}
         <p className="text-meta text-muted-foreground">{t('sizes')}</p>
@@ -180,17 +204,25 @@ export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, 
                   {t('boards', { n: m.sheetCount })} · {t('pieces', { n: m.pieceCount })}
                 </span>
                 {m.unplaced.length > 0 && <span className="text-meta text-crimson">{t('unplaced')}</span>}
+                {!!marked.get(m.materialId) && (
+                  <span className="inline-flex items-center gap-1 text-meta" data-testid="cutting-material-marked">
+                    <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden />
+                    {t('toCheck', { n: marked.get(m.materialId) ?? 0 })}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
         <div className="px-3">{side}</div>
       </div>
-      <div className="min-h-0 overflow-y-auto px-4 py-3">
+      {/* alt material = alt plan: de la inceputul lui, nu de unde ramasese derulat cel dinainte */}
+      <div key={selected?.materialId} className="min-h-0 overflow-y-auto px-4 py-3" data-testid="cutting-plan">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           {selected && <p className="text-ui" data-testid="cutting-stats">{stats(selected).join(' · ')}</p>}
           <CheckField checked={showCuts} onChange={setShowCuts} label={t('cuts')} testId="cutting-show-cuts" />
         </div>
+        {markedLine && <div className="mb-3">{markedLine}</div>}
         {sheets}
         <p className="mt-4 text-meta text-muted-foreground">{t('sizes')}</p>
       </div>
@@ -207,13 +239,17 @@ function SheetView({ index, plan, sheet, selectedPart, showCuts, onPart, info, m
   const x = useProductionText();
   const [box, width] = useWidth<HTMLDivElement>(720);
   const [open, setOpen] = useState(false);
+  // hasurile sunt chemate dupa id, iar id-ul e al intregii pagini
+  const markKey = `cut${useId().replace(/\W/g, '')}`;
   const own = selectedPart && sheet.pieces.some((p) => p.partId === selectedPart) ? selectedPart : null;
   // placa intreaga incape pe ecran: latimea se opreste cand inaltimea ar trece de ce ramane sub bara si titlu
   const shown = Math.min(width, Math.round((window.innerHeight * 0.58 * sheet.length) / sheet.width));
   const svg = useMemo(() => {
     const names = x.locale === 'ro' ? {} : { partNames: (id: string, name: string) => { const p = index.parts.get(id); return p ? x.partName(p) : name; } };
-    return production.cutSheetSvg(index.dto.model, plan, sheet, { widthPx: shown, theme: 'screen', highlightPartId: own, showCuts, locale: x.locale, ...names });
-  }, [index, plan, sheet, shown, own, showCuts, x]);
+    const drawn = production.cutSheetSvg(index.dto.model, plan, sheet, { widthPx: shown, theme: 'screen', highlightPartId: own, showCuts, locale: x.locale, ...names });
+    // un pixel de ecran in mm de placa, socotit ca in desen (marginile lui iau vreo 6 % din latime)
+    return markPieces(drawn, index.cutMark, (sheet.length * 1.06) / Math.max(200, shown), markKey);
+  }, [index, plan, sheet, shown, own, showCuts, x, markKey]);
   // aceeasi piesa de mai multe ori pe placa = un singur buton in lista
   const counted = useMemo(() => {
     const m = new Map<string, number>();
@@ -255,20 +291,23 @@ function SheetView({ index, plan, sheet, selectedPart, showCuts, onPart, info, m
         <ul className="mt-1 flex flex-wrap gap-1" data-testid="cutting-pieces">
           {counted.map(([id, n]) => {
             const p = index.parts.get(id);
+            const mark = index.cutMark(id);
             return (
               <li key={id}>
                 <button
                   type="button"
                   aria-pressed={id === selectedPart}
                   onClick={() => onPart(id === selectedPart ? null : id)}
-                  title={p ? `${x.partName(p)}, ${x.size(p.cutLength, p.cutWidth)} mm` : id}
+                  title={[p ? `${x.partName(p)}, ${x.size(p.cutLength, p.cutWidth)} mm` : id, mark ? t(`mark${mark}`) : ''].filter(Boolean).join(', ')}
                   className={cn(
                     'inline-flex min-h-7 items-center rounded border px-2 font-mono text-meta tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut max-lg:min-h-11 max-lg:px-3',
                     id === selectedPart ? 'border-walnut bg-walnut text-white' : 'border-border-2 bg-surface hover:bg-walnut-soft',
                   )}
                 >
+                  {mark && <MarkIcon mark={mark} plain={id === selectedPart} />}
                   {id}
                   {n > 1 && <span className="ml-1 opacity-70">×{n}</span>}
+                  {mark && <span className="sr-only">, {t(`mark${mark}`)}</span>}
                 </button>
               </li>
             );
@@ -279,10 +318,17 @@ function SheetView({ index, plan, sheet, selectedPart, showCuts, onPart, info, m
   );
 }
 
+// `plain` = pe butonul ales (fond nuc): semnul ia culoarea textului
+function MarkIcon({ mark, plain }: { mark: CutMark; plain: boolean }) {
+  const { icon: Icon, color } = MARK_LOOK[mark];
+  return <Icon className={cn('mr-1 h-3.5 w-3.5 shrink-0', !plain && color)} aria-hidden />;
+}
+
 /* ------------------------------ piesa aleasa ------------------------------ */
-function PieceInfo({ plan, part, onShow3d }: { plan: MaterialPlan; part: Part; onShow3d: (partId: string) => void }) {
+function PieceInfo({ index, plan, part, onShow3d }: { index: ProductionIndex; plan: MaterialPlan; part: Part; onShow3d: (partId: string) => void }) {
   const t = useTranslations('Quoting.production');
   const x = useProductionText();
+  const why = index.cutIssues(part.id);
   const at = plan.sheets.filter((s) => s.pieces.some((p) => p.partId === part.id));
   const rotated = at.some((s) => s.pieces.some((p) => p.partId === part.id && p.rotated));
   const partSide = x.partSide(part);
@@ -298,6 +344,19 @@ function PieceInfo({ plan, part, onShow3d }: { plan: MaterialPlan; part: Part; o
         <span className="font-mono">{part.id}</span> {x.partName(part)}
         {partSide && <span className="font-normal text-muted-foreground">, {partSide}</span>}
       </h3>
+      {why.length > 0 && (
+        <ul className="mt-1.5 flex flex-col gap-1.5 text-ui leading-snug" data-testid="cutting-piece-why">
+          {why.map((i, k) => {
+            const { icon: Icon, color } = MARK_LOOK[i.severity === 'ERROR' ? 'ERROR' : 'WARN'];
+            return (
+              <li key={k} className={cn('flex items-start gap-1.5', i.severity === 'ERROR' && 'text-crimson')} data-code={i.code}>
+                <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', color)} aria-hidden />
+                <span className="min-w-0">{x.issue(i, index)}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
         {row(t('parts.cut'), <span className="font-mono tabular-nums">{x.size(part.cutLength, part.cutWidth)} mm</span>)}
         {row(t('parts.finished'), <span className="font-mono tabular-nums">{x.size(part.length, part.width)} mm</span>)}
@@ -316,7 +375,8 @@ function PieceInfo({ plan, part, onShow3d }: { plan: MaterialPlan; part: Part; o
   );
 }
 
-function ReadyMade({ parts }: { parts: Part[] }) {
+// se cer la cotele scrise aici, deci si aici se spune care nu sunt bune asa
+function ReadyMade({ index, parts }: { index: ProductionIndex; parts: Part[] }) {
   const t = useTranslations('Quoting.production.cutting');
   const x = useProductionText();
   const byMaterial = new Map<string, Part[]>();
@@ -329,12 +389,23 @@ function ReadyMade({ parts }: { parts: Part[] }) {
         <div key={name} className="mb-1.5">
           <p className="truncate text-meta font-medium" title={name}>{name}</p>
           <ul className="text-meta">
-            {list.map((p) => (
-              <li key={p.id} className="flex justify-between gap-2 font-mono tabular-nums">
-                <span>{p.id}</span>
-                <span className="text-muted-foreground">{x.size(p.length, p.width)} × {p.quantity}</span>
-              </li>
-            ))}
+            {list.map((p) => {
+              const mark = index.cutMark(p.id);
+              return (
+                <li key={p.id}>
+                  <span className="flex justify-between gap-2 font-mono tabular-nums">
+                    <span>{p.id}</span>
+                    <span className="text-muted-foreground">{x.size(p.length, p.width)} × {p.quantity}</span>
+                  </span>
+                  {mark && (
+                    <span className="flex items-center" data-testid="cutting-ready-mark">
+                      <MarkIcon mark={mark} plain={false} />
+                      {t(`mark${mark}`)}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       ))}

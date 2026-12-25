@@ -14,7 +14,7 @@ const REQUEST_TOKEN_PREFIX = 'mm_req_token_';
 export const LOCAL_OWNER_KEY = 'mm_local_owner';
 const CONFIGURATOR_KEY = CONFIGURATOR_STORAGE_KEY;
 
-function safeGet(key: string): string | null {
+export function safeGet(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -22,7 +22,15 @@ function safeGet(key: string): string | null {
   }
 }
 
-function safeRemove(key: string): void {
+export function safeSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // storage indisponibil: valoarea ramane doar in memoria paginii
+  }
+}
+
+export function safeRemove(key: string): void {
   try {
     localStorage.removeItem(key);
   } catch {

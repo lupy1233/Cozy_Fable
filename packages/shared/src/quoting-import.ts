@@ -744,6 +744,9 @@ export interface ImportPreviewDto {
   pieces: ImportPreviewPieceDto[];
   /** suma vanzarii pieselor noi / schimbate (fara TVA, fara montaj si transport) */
   totalSale: number;
+  /** camerele pe care clientul le-a schimbat in cerere dupa import, dar pe care firma le-a aranjat altfel: raman ale firmei
+   *  (numele lor din proiect); lipsa = niciuna */
+  roomChanged?: string[];
 }
 
 export const IMPORT_MAX_KEYS = 60;
@@ -768,6 +771,8 @@ export interface QuotingImportResultDto {
   updated: number;
   cabinets: number;
   draftRevision: number;
+  /** ca in ImportPreviewDto */
+  roomChanged?: string[];
 }
 
 export interface QuotingRequestSourceDto {
@@ -780,4 +785,6 @@ export interface QuotingRequestSourcesDto {
   claimSlotId: string | null;
   sources: QuotingRequestSourceDto[];
   batches: { batchId: string; cabinets: number }[];
+  /** ca in ImportPreviewDto */
+  roomChanged?: string[];
 }

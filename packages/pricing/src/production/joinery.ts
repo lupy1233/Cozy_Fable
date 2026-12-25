@@ -4,6 +4,7 @@
    prinde, canalul in capatul ei, boltul in fata placii vecine; confirmatul: prin fata vecinei, in capat. */
 import type { EngineResult } from './engine-result';
 import { axisIndex, axisSign, faceNormal, opposite } from './geometry';
+import { undermountBox } from './hardware';
 import { holeAt, Machining, move, TOUCH_MM, type PlacedHole } from './machining';
 import { camDepthFor, type ProductionRules } from './rules';
 import type { AxisDir, BoardKind, CabinetAssembly, EdgeId, HardwareItem, IssueSeverity, PlacedBoard, ProductionIssue, Vec3 } from './types';
@@ -84,23 +85,29 @@ export function connectorPositions(c: Pick<Contact, 'axis' | 'from' | 'to'>, cou
   return [...new Set(out)];
 }
 
+/* capacul se vede de sus cand nu are blat si e jos: corpurile joase (aceeasi regula ca la cantul laturii, in motor) si cele
+   agatate sub ochi */
+const topShows = (a: CabinetAssembly, r: Pick<EngineResult, 'optiuni'>): boolean => !r.optiuni.subBlat && (a.mountMm > 0 ? a.mountMm + a.H < EYE_LEVEL_MM : a.H <= 1200);
+/* capul confirmatului ar iesi pe fata de sus a blatului de birou sau a unui capac care se vede */
+const headShows = (c: Contact, a: CabinetAssembly, r: Pick<EngineResult, 'optiuni'>): boolean => (c.q.kind === 'TABLE_TOP' || (c.q.kind === 'TOP' && topShows(a, r)))
+  && faceNormal(c.q.frame, c.face === 'A' ? 'B' : 'A') === '+Y';
+
 /* fata pe care sta locasul excentricului: cea care nu se vede cand corpul e montat */
 const INSIDE_KINDS = new Set<BoardKind>(['SIDE', 'TABLE_LEG', 'TABLE_RAIL', 'DIVIDER']);
 export function camFaceOf(p: PlacedBoard, a: CabinetAssembly, r: Pick<EngineResult, 'optiuni'>, rules: ProductionRules, yMid: number): 'A' | 'B' {
   if (rules.joinery.camFace === 'INSIDE' || INSIDE_KINDS.has(p.kind)) return 'A';
   if (p.kind === 'BOTTOM') return a.suspended ? 'A' : 'B';
   if (p.kind === 'RAIL') return 'B';
-  /* capacul se vede de sus cand nu are blat si e jos: corpurile joase (aceeasi regula ca la cantul laturii, in motor) si cele
-     agatate sub ochi */
-  if (p.kind === 'TOP') return !r.optiuni.subBlat && (a.mountMm > 0 ? a.mountMm + a.H < EYE_LEVEL_MM : a.H <= 1200) ? 'A' : 'B';
+  if (p.kind === 'TOP') return topShows(a, r) ? 'A' : 'B';
   if (p.kind === 'FIXED_SHELF') return a.mountMm + yMid > EYE_LEVEL_MM ? 'B' : 'A';
   return 'A';
 }
 
 const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, string | number>) => string }> = {
   JOINT_NO_ROOM: { severity: 'WARN', text: (p) => `Un conector dintre „${p.a}” și „${p.b}” nu are loc fără să atingă altă gaură — faceți-l pe loc.` },
-  CONFIRMAT_BLOCKED: { severity: 'INFO', text: (p) => `Confirmatul dintre „${p.a}” și „${p.b}” nu are loc (margine prea îngustă sau altă placă de cealaltă parte) — îmbinarea are excentric în program.` },
+  CONFIRMAT_BLOCKED: { severity: 'INFO', text: (p) => `Confirmatul dintre „${p.a}” și „${p.b}” nu se poate pune (margine prea îngustă, altă placă de cealaltă parte sau capul lui s-ar vedea de sus) — îmbinarea are excentric în program.` },
   THIN_BOARD_JOINT: { severity: 'WARN', text: (p) => `Placa „${p.a}” are ${p.t} mm — prea subțire pentru conectori; îmbinarea rămâne de făcut pe loc.` },
+  DRAWER_BOX_JOINT_SIZE: { severity: 'WARN', text: () => 'Glisiera aleasă cere altă cutie de sertar decât cea din ofertă, iar găurile de îmbinare ar fi puse pentru cea din ofertă — nu sunt în program. Faceți piesele cutiei la cotele de la „Observații” din listă și dați găurile la montaj.' },
   DRAWER_BOX_JOINT: { severity: 'INFO', text: () => 'Cutiile de sertar au doar plăcile tăiate: felul îmbinării lor se alege din regulile de producție.' },
 };
 
@@ -163,7 +170,7 @@ function connect(m: Machining, c: Contact, s: number, system: JointSystem, rules
     }
     return null;
   };
-  let at = put(system);
+  let at = system === 'CONFIRMAT' && headShows(c, m.a, r) ? null : put(system);
   if (at === null && system === 'CONFIRMAT') {
     at = put('ECCENTRIC');
     if (at !== null) m.issue('CONFIRMAT_BLOCKED', { a: c.p.name, b: c.q.name }, c.p);
@@ -250,6 +257,9 @@ function joinDrawerBoxes(m: Machining, sides: PlacedBoard[], ends: PlacedBoard[]
   if (!sides.length) return;
   if (rules.joinery.boxJoint === 'NONE') { m.issue('DRAWER_BOX_JOINT'); return; }
   for (const p of sides) {
+    /* cutia se taie la cota ceruta de glisiera, nu la cea din oferta: gaurile pentru cea din oferta ar cadea alaturi */
+    const slot = m.a.drawers.find((d) => d.index === p.drawer), box = slot ? undermountBox(m.a.boards, slot, rules) : null;
+    if (box && !box.fits) { m.issue('DRAWER_BOX_JOINT_SIZE'); continue; }
     for (const c of contactsOf(m, p, ['W1', 'W2'], ends.filter((q) => q.drawer === p.drawer))) {
       const e = Math.min(35, (c.to - c.from) / 4);
       for (const s of [c.from + e, c.to - e]) {

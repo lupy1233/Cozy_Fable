@@ -1,12 +1,13 @@
 import { production, type SceneVisuals } from '@marketplace/pricing';
 import {
-  Box3, BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh,
+  Box3, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh,
   MeshBasicMaterial, TorusGeometry, Vector3, type Plane,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { BoardStage, StepView } from './assembly-view';
 import { createBoardGeometry, M, type BoardGeometry } from './board-geometry';
 import { hardwareBasis, hardwareGeometry, shapesOf, type HardwareShape } from './hardware-geometry';
-import { groupOfHardware, groupOfPurpose, type GroupId } from './legend';
+import { GROUP_COLORS, groupOfHardware, groupOfPurpose, type GroupId } from './legend';
 import {
   boardLook, createBoardMaterial, createBoreMaterial, createHardwareMaterial, DoubleSide, FrontSide, partTint, setSurface, type BoardMaterial, type BoreMaterial, type ColorMode, type HardwareMaterial,
 } from './materials';
@@ -38,6 +39,23 @@ const ACCENT = '#e2662e';
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const LINK_MAX = 0.075;
 const boxCorners = ({ min, max }: Box3): Vector3[] => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z));
+/* montajul: cat stau departate placile de pe masa, la pasul care le pune doar feroneria */
+const BENCH_SPREAD = 0.4;
+const spreadOf = (stage: BoardStage, progress: number): number => (stage === 'COMING' ? 1 - progress : stage === 'BENCH' ? BENCH_SPREAD : 0);
+/* muchiile unei placi ca bare subtiri: placa pasului se vede clar, iar materialul ei ramane cum e */
+function edgeFrame(size: readonly [number, number, number], bar: number): BufferGeometry {
+  const bars = [0, 1, 2].flatMap((axis) => [0, 1, 2, 3].map((k) => {
+    const [a, b] = [0, 1, 2].filter((i) => i !== axis), dims = [bar, bar, bar], at = [0, 0, 0];
+    dims[axis] = size[axis] + bar;
+    at[axis] = size[axis] / 2;
+    at[a] = k & 1 ? size[a] : 0;
+    at[b] = k & 2 ? size[b] : 0;
+    return new BoxGeometry(dims[0], dims[1], dims[2]).translate(at[0], at[1], at[2]).scale(M, M, M);
+  }));
+  const all = mergeGeometries(bars, false)!;
+  bars.forEach((g) => g.dispose());
+  return all;
+}
 const PURPOSES: GroupId[] = [...production.HOLE_PURPOSES.map(groupOfPurpose), 'GROOVE'];
 
 export class CabinetScene {
@@ -60,6 +78,13 @@ export class CabinetScene {
   private readonly outlineMaterial = new LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.4, depthTest: false });
   private pulses: Mesh[] = [];
   private readonly pulseMaterial = new MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.8, depthTest: false });
+  /* montajul pas cu pas; null = corpul intreg. `progress` = cat au ajuns la loc placile pasului (0…1) */
+  private view: StepView | null = null;
+  private progress = 1;
+  private frames: Mesh[] = [];
+  private readonly frameMaterial = new MeshBasicMaterial({ color: ACCENT, toneMapped: false });
+  /* aceleasi muchii prin celelalte placi, abia vazute: spatele se pune in spatele corpului */
+  private readonly behindMaterial = new MeshBasicMaterial({ color: ACCENT, toneMapped: false, transparent: true, opacity: 0.22, depthTest: false, depthWrite: false });
   private look: SceneLook | null = null;
   private explode = 0;
   private open: readonly number[] = [];
@@ -161,11 +186,63 @@ export class CabinetScene {
   }
   /** colturile tuturor placilor intr-o pozitie ceruta, fara sa mute corpul (incadrarea camerei inainte de animatie) */
   cornersAt(explode: number, open: readonly number[]): Vector3[] {
-    const { matrices } = this.poseOf(explode, open);
-    const corners = matrices.flatMap((m, i) => boxCorners(this.assets.get(this.nodes[i].board.part.id)!.geometry.geometry.boundingBox!).map((p) => p.applyMatrix4(m)));
+    const { matrices } = this.poseOf(explode, open, null);
+    const corners = matrices.flatMap((m, i) => this.cornersOf(i, m));
     if (this.model.cabinet.plinth > 0 && !this.model.cabinet.suspended) { const { W, D } = this.model.cabinet; corners.push(new Vector3((W / 2) * M, 0, (D / 2) * M), new Vector3((-W / 2) * M, 0, (D / 2) * M)); }
     return corners;
   }
+  private cornersOf(node: number, matrix: Matrix4): Vector3[] {
+    return boxCorners(this.assets.get(this.nodes[node].board.part.id)!.geometry.geometry.boundingBox!).map((p) => p.applyMatrix4(matrix));
+  }
+  /** incadrarea montajului, aceeasi la toti pasii: corpul intreg si placile departate de pe masa */
+  cornersOfSteps(views: readonly StepView[], closed: readonly number[]): Vector3[] {
+    const bench = views.find((v) => v.stages.includes('BENCH')), whole = this.cornersAt(0, closed);
+    return bench ? [...whole, ...this.poseOf(0, closed, bench, 1).matrices.flatMap((m, i) => (bench.stages[i] === 'BENCH' ? this.cornersOf(i, m) : []))] : whole;
+  }
+
+  /* ------------------------------ montajul pas cu pas ------------------------------ */
+  setSteps(view: StepView | null, progress: number): void {
+    if (view === this.view && progress === this.progress) return;
+    const changed = view !== this.view;
+    this.view = view;
+    this.progress = progress;
+    if (changed) {
+      this.nodes.forEach((n, i) => { n.mesh.visible = !view || view.stages[i] !== 'HIDDEN'; });
+      this.frameStep();
+      if (this.look) this.setLook(this.look);
+    }
+    this.setPose(this.explode, this.open);
+  }
+  /* placile pasului de acum, cu muchiile colorate */
+  private frameStep(): void {
+    for (const f of this.frames) { f.removeFromParent(); f.geometry.dispose(); }
+    this.frames = [];
+    const { view, model } = this, { W, H, D } = model.cabinet, bar = Math.max(2.5, Math.min(7, Math.max(W, H, D) * 0.0035));
+    if (view) this.nodes.forEach((n, i) => {
+      if (view.stages[i] !== 'COMING') return;
+      const { length, width, thickness } = n.board.part, geometry = edgeFrame([length, width, thickness], bar);
+      const mesh = new Mesh(geometry, this.frameMaterial), behind = new Mesh(geometry, this.behindMaterial);
+      behind.renderOrder = 9;
+      n.mesh.add(mesh, behind);
+      this.frames.push(mesh, behind);
+    });
+  }
+  /** placile care se vad acum: doar ele se pot alege, isi arata numarul si ascund ceva */
+  get visibleTargets(): readonly PickTarget[] {
+    const { view, targets } = this;
+    return view ? targets.filter((_, i) => view.stages[i] !== 'HIDDEN') : targets;
+  }
+  /* la montaj se vad doar piesele puse pana acum, pe placi care sunt aici */
+  private away(hw: ViewerHardware): number { return this.view ? (this.view.fresh.has(hw.index) ? 1 - this.progress : 0) : this.explode; }
+  private absent(batch: Batch, i: number): boolean {
+    const { view } = this;
+    if (!view) return false;
+    const here = (board: number) => board < 0 || view.stages[board] !== 'HIDDEN';
+    if (batch.shape === 'HINGE_LINK') return !here(this.links[i].plate) || !here(this.links[i].cup);
+    const { hw, carrier } = batch.items[i];
+    return !view.shown.has(hw.index) || !here(carrier);
+  }
+
   /** din ce parte se vad usile: la corpul de colt golul lui e intr-o parte, altfel s-ar vedea spatele */
   get openSide(): 1 | -1 {
     const { cabinet, motions, boards } = this.model;
@@ -179,19 +256,23 @@ export class CabinetScene {
     return boxCorners(new Box3(new Vector3(-W / 2, plinth, -D / 2).multiplyScalar(M), new Vector3(W / 2, plinth + H, D / 2).multiplyScalar(M)));
   }
   private get legDrop(): number { return explodeScale(this.model).down * 0.35; }
-  private poseOf(explode: number, open: readonly number[]): { matrices: Matrix4[]; offsets: Vec3[]; lift: number; bounds: Box3 } {
-    const { nodes, model, legDrop } = this, offsets = nodes.map((n) => explodeOffset(n.step, explode));
-    let low = 0;
-    nodes.forEach((n, i) => { low = Math.min(low, n.board.box.min[1] + offsets[i][1] - Math.min(0, n.board.box.min[1])); });
-    for (const h of model.hardware) if (h.item.kind === 'LEG' && h.board >= 0) low = Math.min(low, h.item.position[1] - (h.item.size ?? 0) + offsets[h.board][1] - legDrop * explode);
+  private poseOf(explode: number, open: readonly number[], view: StepView | null = this.view, progress = this.progress): { matrices: Matrix4[]; offsets: Vec3[]; lift: number; bounds: Box3 } {
+    const { nodes, model, legDrop } = this, offsets = nodes.map((n, i) => explodeOffset(n.step, view ? spreadOf(view.stages[i], progress) : explode));
+    /* la montaj carcasa sta pe jos pana i se pun picioarele */
+    let low = view ? Infinity : 0;
+    nodes.forEach((n, i) => { if (!view || view.stages[i] !== 'HIDDEN') low = Math.min(low, n.board.box.min[1] + offsets[i][1] - Math.min(0, n.board.box.min[1])); });
+    for (const h of model.hardware) {
+      if (h.item.kind !== 'LEG' || h.board < 0 || (view && !view.shown.has(h.index))) continue;
+      low = Math.min(low, h.item.position[1] - (h.item.size ?? 0) + offsets[h.board][1] - legDrop * (view ? (view.fresh.has(h.index) ? 1 - progress : 0) : explode));
+    }
     /* fundul si picioarele coboara fata de rest, dar podeaua ramane podea: urca tot corpul */
-    const lift = -low, bounds = new Box3(), box = new Box3();
+    const lift = Number.isFinite(low) ? -low : 0, bounds = new Box3(), box = new Box3();
     const matrices = nodes.map((n, i) => {
       const m = model.motions[n.board.motion], matrix = boardMatrix(n.frame, m ? motionMatrix(m, open[m.index] ?? 0) : null, offsets[i], lift);
-      bounds.union(box.copy(this.assets.get(n.board.part.id)!.geometry.geometry.boundingBox!).applyMatrix4(matrix));
+      if (!view || view.stages[i] !== 'HIDDEN') bounds.union(box.copy(this.assets.get(n.board.part.id)!.geometry.geometry.boundingBox!).applyMatrix4(matrix));
       return matrix;
     });
-    if (model.cabinet.plinth > 0 && !model.cabinet.suspended) bounds.expandByPoint(new Vector3(0, 0, 0));
+    if ((model.cabinet.plinth > 0 && !model.cabinet.suspended) || bounds.isEmpty()) bounds.expandByPoint(new Vector3(0, 0, 0));
     return { matrices, offsets, lift, bounds };
   }
   /* placile din partea taiata de sectiune nu mai lasa umbra pe podea */
@@ -203,7 +284,7 @@ export class CabinetScene {
   }
   /* umbra din colturi tine de corpul montat: se stinge la primii pasi ai desfacerii si in modul „Prelucrari” */
   private shadeAll(): void {
-    const k = this.look?.mode === 'MACHINING' ? 0 : Math.max(0, 1 - this.explode * 7);
+    const k = this.look?.mode === 'MACHINING' || this.view ? 0 : Math.max(0, 1 - this.explode * 7);
     for (const a of this.assets.values()) a.material.userData.uniforms.uShade.value = k;
   }
 
@@ -212,7 +293,7 @@ export class CabinetScene {
     return boardMatrix(base, m ? motionMatrix(m, (this.open[m.index] ?? 0) * half) : null, b ? this.offsets[carrier] : [0, 0, 0], this.lift);
   }
   private poseHardware(legDrop: number): void {
-    const { look, model, explode } = this, only = look?.isolate ? look.selectedPartId : null;
+    const { look, model } = this, only = look?.isolate ? look.selectedPartId : null;
     for (const batch of this.batches) {
       batch.items.forEach((it, i) => {
         let matrix: Matrix4;
@@ -220,11 +301,11 @@ export class CabinetScene {
         else if (batch.shape === 'RUNNER_MID') {
           const m = model.motions[it.hw.motion], side = it.hw.board >= 0 ? this.offsets[it.hw.board] : ([0, 0, 0] as Vec3);
           matrix = boardMatrix(it.base, m ? motionMatrix(m, (this.open[m.index] ?? 0) * 0.5) : null, side, this.lift);
-        } else if (batch.shape === 'LEG') matrix = this.carried(it.carrier, it.base).premultiply(new Matrix4().makeTranslation(0, -legDrop * explode * M, 0));
-        else if (batch.shape === 'RAIL') matrix = boardMatrix(it.base, null, [0, 0, (model.cabinet.D / 2) * explode], this.lift);
+        } else if (batch.shape === 'LEG') matrix = this.carried(it.carrier, it.base).premultiply(new Matrix4().makeTranslation(0, -legDrop * this.away(it.hw) * M, 0));
+        else if (batch.shape === 'RAIL') matrix = boardMatrix(it.base, null, [0, 0, (model.cabinet.D / 2) * this.away(it.hw)], this.lift);
         else matrix = this.carried(it.carrier, it.base);
         const cup = batch.shape === 'HINGE_LINK' ? this.links[i].cup : it.carrier;
-        if (only && (cup < 0 || model.boards[cup].part.id !== only)) matrix = HIDDEN;
+        if ((only && (cup < 0 || model.boards[cup].part.id !== only)) || this.absent(batch, i)) matrix = HIDDEN;
         batch.mesh.setMatrixAt(i, matrix);
       });
       batch.mesh.instanceMatrix.needsUpdate = true;
@@ -286,9 +367,12 @@ export class CabinetScene {
     for (const b of this.batches) {
       const u = b.material.userData.uniforms;
       b.mesh.visible = !xray || !look.hidden.has(b.group);
-      u.uTintMix.value = xray ? 1 : 0;
+      /* la montaj, feroneria pasului are aceeasi culoare ca muchiile placilor lui; in „Prelucrari” raman culorile legendei */
+      const now = !xray && !!this.view && b.items.some((it) => this.view!.fresh.has(it.hw.index));
+      u.uTint.value.set(now ? ACCENT : GROUP_COLORS[b.group]);
+      u.uTintMix.value = xray ? 1 : now ? 0.9 : 0;
       /* loc orientativ: mai deschis; in „Prelucrari” si transparent */
-      u.uPale.value = b.indicative ? (xray ? 0.22 : 0.42) : 0;
+      u.uPale.value = b.indicative && !now ? (xray ? 0.22 : 0.42) : 0;
       u.uCutMetal.value = cut ? 1 : 0;
       setSurface(b.material, xray && b.indicative, cut ? DoubleSide : FrontSide);
       b.material.opacity = xray && b.indicative ? 0.66 : 1;
@@ -365,7 +449,7 @@ export class CabinetScene {
 
   /* doar resursele placii video: three le reface singur daca scena se mai deseneaza (efectele dublate din dezvoltare) */
   dispose(): void {
-    for (const o of [...this.outlines, ...this.pulses]) o.geometry.dispose();
+    for (const o of [...this.outlines, ...this.pulses, ...this.frames]) o.geometry.dispose();
     for (const a of this.assets.values()) { a.geometry.geometry.dispose(); a.bores?.dispose(); a.material.dispose(); }
     for (const b of this.batches) { b.mesh.geometry.dispose(); b.material.dispose(); b.mesh.dispose(); }
     this.lines.geometry.dispose();
@@ -373,5 +457,7 @@ export class CabinetScene {
     this.boreMaterial.dispose();
     this.outlineMaterial.dispose();
     this.pulseMaterial.dispose();
+    this.frameMaterial.dispose();
+    this.behindMaterial.dispose();
   }
 }

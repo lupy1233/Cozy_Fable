@@ -1,6 +1,7 @@
 import { production } from '@marketplace/pricing';
-import { Matrix4, Plane, Ray, Vector3 } from 'three';
+import { Group, InstancedMesh, Matrix4, Mesh, Plane, Ray, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { stepViews } from './assembly-view';
 import { M } from './board-geometry';
 import { CabinetScene, type SceneLook } from './cabinet-scene';
 import { GROUP_COLORS, legendFor } from './legend';
@@ -144,5 +145,86 @@ describe('production3d — scena', { timeout: 60_000 }, () => {
       const b = v.boards[h.board], [u, w, t] = production.worldToLocal(b.frame, h.item.position);
       expect(u > 0 && u < b.part.length && w > 0 && w < b.part.width && t > -0.5 && t < b.part.thickness + 0.5).toBe(true);
     }
+  });
+});
+
+describe('production3d — montajul pas cu pas', { timeout: 60_000 }, () => {
+  const viewsOf = (v: ViewerModel, m = model) => stepViews(v, production.assemblySteps(m, v.cabinet.id));
+  const closed = (v: ViewerModel) => v.motions.map(() => 0);
+  /* piesele de feronerie care se deseneaza acum (locul ascuns = matrice de zero) */
+  const drawn = (s: CabinetScene) => s.root.children.filter((c): c is InstancedMesh => c instanceof InstancedMesh).reduce((n, mesh) => {
+    const at = new Matrix4();
+    for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, at); if (Math.abs(at.determinant()) > 1e-9) n += 1; }
+    return n;
+  }, 0);
+  const meshes = (root: Group) => { let n = 0; root.traverse((o) => { if (o instanceof Mesh) n += 1; }); return n; };
+
+  it('la fiecare pas: ce s-a pus ramane, ce urmeaza nu se vede, iar la ultimul pas se vede tot', () => {
+    for (const [list, m] of [[all, model], [drilled, full]] as const) for (const v of list) {
+      const views = viewsOf(v, m);
+      expect(views.length).toBeGreaterThan(0);
+      let seen = new Set<number>();
+      for (const { stages, shown, fresh, step } of views) {
+        const placed = stages.flatMap((s, i) => (s === 'PLACED' ? [i] : [])), coming = stages.flatMap((s, i) => (s === 'COMING' ? [i] : []));
+        expect(placed).toEqual([...seen].sort((a, b) => a - b));
+        expect(coming.length).toBe(step.boards.length);
+        seen = new Set([...placed, ...coming]);
+        /* nicio piesa de feronerie nu sta in aer: placa ei e in scena */
+        for (const i of shown) { const board = v.hardware[i].board; if (board >= 0) expect(stages[board]).not.toBe('HIDDEN'); }
+        /* pasul care pune doar feronerie isi arata placile */
+        if (step.kind === 'PREPARE') { expect(stages.some((s) => s === 'BENCH')).toBe(true); expect([...fresh].every((i) => shown.has(i) || v.hardware[i].board < 0)).toBe(true); }
+      }
+      const last = views[views.length - 1];
+      expect(last.stages).not.toContain('HIDDEN');
+      expect(last.stages).not.toContain('BENCH');
+      expect(last.shown.size).toBe(v.hardware.length);
+    }
+  });
+
+  it('placile vin din locul lor desfacut si ajung exact la loc; la iesire corpul e cum era, fara nimic in plus de desenat', () => {
+    for (const v of all) {
+      const s = new CabinetScene(v), views = viewsOf(v), start = v.boards.map((b) => s.matrixOf(b.index).clone()), before = [meshes(s.root), drawn(s)];
+      s.setLook(LOOK);
+      for (const view of views) {
+        const coming = view.stages.flatMap((x, i) => (x === 'COMING' ? [i] : []));
+        s.setSteps(view, 0);
+        expect(s.bounds.min.y).toBeGreaterThan(-0.002);
+        const from = coming.map((i) => new Vector3().setFromMatrixPosition(s.matrixOf(i)));
+        s.setSteps(view, 1);
+        /* corpul fara picioare sta pe jos: fata de locul final difera doar inaltimea, aceeasi la toate placile puse */
+        const down = view.stages.flatMap((x, i) => (x === 'PLACED' || x === 'COMING' ? [new Vector3().setFromMatrixPosition(s.matrixOf(i)).sub(new Vector3().setFromMatrixPosition(start[i]))] : []));
+        for (const d of down) { expect(Math.hypot(d.x, d.z)).toBeLessThan(1e-9); expect(d.y).toBeCloseTo(down[0].y, 9); expect(d.y).toBeLessThan(1e-9); }
+        const moved = coming.filter((i, k) => from[k].distanceTo(new Vector3().setFromMatrixPosition(s.matrixOf(i))) > 0.05);
+        if (coming.length && v.boards.length > 1 && !['DIVIDER', 'FURNITURE'].includes(v.boards[coming[0]].part.kind)) expect(moved.length, `${v.cabinet.type} ${view.step.kind}`).toBeGreaterThan(0);
+        expect(s.visibleTargets.length).toBe(view.stages.filter((x) => x !== 'HIDDEN').length);
+        expect(s.root.children.filter((c) => c instanceof Mesh && !(c instanceof InstancedMesh) && c.visible).length).toBe(s.visibleTargets.length);
+      }
+      s.setSteps(null, 1);
+      v.boards.forEach((b, i) => expect(s.matrixOf(b.index).equals(start[i])).toBe(true));
+      expect([meshes(s.root), drawn(s)]).toEqual(before);
+      expect(s.visibleTargets.length).toBe(v.boards.length);
+      s.dispose();
+    }
+  });
+
+  it('usa care nu s-a pus inca nu se poate alege si nu ascunde ce e in spatele ei; feroneria vine odata cu pasul ei', () => {
+    const v = byType('buc_baza'), s = new CabinetScene(v), views = viewsOf(v), at = (kind: string) => views.find((x) => x.step.kind === kind)!;
+    s.setLook(LOOK);
+    const ray = () => new Ray(new Vector3(0.12, 0.45, 3), new Vector3(0, 0, -1));
+    s.setSteps(at('BACK'), 1);
+    expect(pickBoard(ray(), s.visibleTargets)!.board.part.kind).toBe('BACK_PANEL');
+    const back = drawn(s);
+    s.setSteps(at('FEET'), 1);
+    expect(drawn(s)).toBe(back + 4);
+    /* cu picioarele puse, corpul s-a ridicat la inaltimea lui */
+    expect(s.matrixOf(0).elements[13]).toBeCloseTo((v.boards[0].frame.origin[1]) * M, 6);
+    s.setSteps(at('DOORS'), 1);
+    expect(pickBoard(ray(), s.visibleTargets)!.board.part.kind).toBe('DOOR');
+    /* piesele de luat, cu numarul de pe eticheta: doua usi la fel se scriu o data, cu numarul lor */
+    expect([at('PREPARE').pieces, at('DOORS').pieces, at('DOORS').boards]).toEqual([['01', '02'], ['07\u00a0×\u00a02'], 2]);
+    /* incadrarea cuprinde si placile departate de pe masa */
+    const wide = (points: Vector3[]) => Math.max(...points.map((p) => p.x)) - Math.min(...points.map((p) => p.x));
+    expect(wide(s.cornersOfSteps(views, closed(v)))).toBeGreaterThan(wide(s.cornersAt(0, closed(v))) + 0.1);
+    s.dispose();
   });
 });

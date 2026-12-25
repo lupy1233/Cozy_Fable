@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { fitRoom, nextAngle, viewAngles, type CameraPose } from './studio-camera';
+import { fitRoom, nextAngle, viewAngles, viewToFrame, type CameraPose } from './studio-camera';
 
 const place = (pose: CameraPose, aspect: number) => {
   const camera = new PerspectiveCamera(36, aspect, 0.05, 200);
@@ -10,6 +10,22 @@ const place = (pose: CameraPose, aspect: number) => {
   camera.updateMatrixWorld();
   return camera;
 };
+
+describe('ce vedere se aseaza', () => {
+  const top = { view: 'top', nonce: 1 } as const;
+  it('camera noua se arata din colt; o vedere ceruta cat se incarca scena nu se pierde', () => {
+    expect(viewToFrame({ first: true, mounting: true, resized: null, request: null })).toBe('corner');
+    expect(viewToFrame({ first: true, mounting: true, resized: null, request: top })).toBe('top');
+    // alta camera deschisa dupa ce omul a privit-o pe prima de sus
+    expect(viewToFrame({ first: true, mounting: false, resized: null, request: top })).toBe('corner');
+    // „toata camera” nu are inca ce sa pastreze
+    expect(viewToFrame({ first: true, mounting: true, resized: null, request: { view: 'fit', nonce: 1 } })).toBe('corner');
+  });
+  it('fereastra redimensionata pastreaza vederea, o apasare o schimba', () => {
+    expect(viewToFrame({ first: false, mounting: false, resized: 'front', request: top })).toBe('front');
+    expect(viewToFrame({ first: false, mounting: false, resized: null, request: top })).toBe('top');
+  });
+});
 
 describe('incadrarea camerei', () => {
   const rooms = [[4.2, 3.4, 2.6], [8, 8, 3.2], [2, 8, 2.2], [8, 2, 3.2]];

@@ -5,11 +5,12 @@ import type { DraftJob } from '@marketplace/pricing/dist/compute/draft-compute';
 import { ERROR_CODES, QUOTING_DOCUMENT_KINDS, QUOTING_PRICED_DOCUMENT_KINDS, type QuotingDocumentKind } from '@marketplace/shared';
 import { ServiceUnavailableException } from '@nestjs/common';
 import { inlineEngineService } from '../../../test/engine-inline';
+import { PdfBrowserHolder } from '../../billing/pdf-browser';
 import { QuotingProductionService } from '../production/quoting-production.service';
 import { QuotingProjectsService } from '../quoting-projects.service';
 import { DOCUMENT_FONT_FAMILY } from './document-font';
 import { withDocumentFont } from './quoting-documents.html';
-import { PRODUCTION_PDF_TIMEOUT_MS, QuotingDocumentsService, documentFilename, isPricedKind } from './quoting-documents.service';
+import { PRODUCTION_PDF_CLOSE_MS, PRODUCTION_PDF_OPEN_MS, PRODUCTION_PDF_TIMEOUT_MS, QuotingDocumentsService, documentFilename, isPricedKind } from './quoting-documents.service';
 
 /* docs/23 — fisele de productie si etichetele pieselor, fara Chrome si fara baza de date: numele fisierelor, ce intra in
    document (aceeasi intrare ca pagina de productie, deci aceeasi amprenta) si optiunile PDF-ului, doar pentru aceste feluri. */
@@ -176,6 +177,35 @@ describe('documentele de productie (docs/23)', () => {
     expect(h.printed[0].closed).toBe(true);
     // doar Chrome-ul lor: ofertele care se fac in acel moment nu patesc nimic
     expect([h.productionBrowsers.reset.mock.calls.length, h.browsers.reset.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  /* revizia din 25.12: un Chrome incremenit tinea randul tuturor firmelor peste 6 minute (180 s pagina, inca 180 s inchiderea) */
+  it.each([
+    ['nu mai deschide nicio pagina', () => new Promise(() => undefined), PRODUCTION_PDF_OPEN_MS],
+    ['cade la mijloc si nu se mai inchide', async () => ({ setJavaScriptEnabled: async () => undefined, setContent: () => Promise.reject(new Error('Timed out')), close: () => new Promise(() => undefined) }), PRODUCTION_PDF_CLOSE_MS],
+  ])('Chrome incremenit (%s): e oprit in cateva secunde, iar urmatoarea firma isi primeste documentul', async (_name, newPage, before) => {
+    const h = harness();
+    const kill = jest.fn();
+    const frozen = { connected: true, newPage, close: () => new Promise(() => undefined), process: () => ({ pid: 2 ** 30, kill }) };
+    const good = Object.assign(await h.browsers.get(), { connected: true, close: async () => undefined });
+    const launch = jest.fn().mockResolvedValueOnce(frozen).mockResolvedValue(good);
+    const holder = new PdfBrowserHolder(launch, PRODUCTION_PDF_CLOSE_MS);
+    Object.assign(h.documents, { productionBrowsers: holder });
+    type ProductionPdf = { productionPdf(companyId: string, html: () => Promise<string>): Promise<Buffer> };
+    const ask = (company: string) => (h.documents as unknown as ProductionPdf).productionPdf(company, async () => '<html><head></head><body>fisa</body></html>');
+    jest.useFakeTimers();
+    try {
+      const done: unknown[] = [];
+      void ask('firma-a').catch((e: ServiceUnavailableException) => done.push((e.getResponse() as Rec).code));
+      void ask('firma-b').then((pdf) => done.push(pdf.length));
+      await jest.advanceTimersByTimeAsync(before - 100);
+      expect([done, kill.mock.calls.length]).toEqual([[], 0]);
+      await jest.advanceTimersByTimeAsync(PRODUCTION_PDF_CLOSE_MS + 200);
+      expect(done.sort()).toEqual([4, ERROR_CODES.DOCUMENT_RENDER_FAILED]);
+      expect([kill.mock.calls, launch.mock.calls.length]).toEqual([[['SIGKILL']], 2]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('documentele de productie se fac pe rand; ofertele nu asteapta dupa ele, iar Chrome-ul lor se inchide la urma', async () => {

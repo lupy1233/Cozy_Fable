@@ -4,13 +4,15 @@
 import { PricingInputError } from '../../errors';
 import { firstPlacement, programPartEdges, programsFor, type CncProgram, type TableEdge } from '../programs';
 import type { ProductionRules } from '../rules';
+import { assemblySteps, type AssemblyNote, type AssemblyTitle } from '../steps';
 import type {
-  CutMaterialPlan, CutSheet, EdgeBand, EdgeBands, HardwareItem, HardwareKind, ProductionCabinet, ProductionIssue, ProductionMaterial, ProductionPart, ProductionResult, SupportLevel,
+  CutMaterialPlan, CutSheet, EdgeBand, EdgeBands, HardwareItem, HardwareKind, ProductionCabinet, ProductionIssue, ProductionMaterial, ProductionModel, ProductionPart, ProductionResult, SupportLevel,
 } from '../types';
 import { blockedParts } from '../validate';
 import { cutSheetSvg } from './cut-drawing';
+import { cutLines } from './cut-files';
 import { edgeWords, faceUpLabel, mirrorPairOf, mm, partDrawingSvg } from './drawing';
-import { cabinetFrontSvg, cabinetIsometricSvg } from './isometric';
+import { assemblyStepSvgs, cabinetFrontSvg, cabinetIsometricSvg, partNumber } from './isometric';
 
 /* doar numarul proiectului, niciodata titlul: poate avea numele clientului, iar fisele ajung si la alte firme (debitarea) */
 export interface ProductionDocumentInfo {
@@ -98,7 +100,60 @@ const SHEETS_CSS = `
 /* un desen mai inalt decat pagina se micsoreaza cat sa ramana intreg pe ea (sub randul cu codul lui) */
 .draw svg { width: 100%; height: auto; max-height: 258mm; }
 .draw .tag { display: flex; gap: 3mm; align-items: baseline; font-size: 8.5pt; border-top: 0.35mm solid #111; padding-top: 1.5mm; margin-bottom: 1mm; }
-.draw .tag b { font-size: 11pt; }`;
+.draw .tag b { font-size: 11pt; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm 6mm; }
+.step { break-inside: avoid; border-top: 0.25mm solid #cfcac2; padding-top: 1.5mm; }
+.step svg { width: 100%; height: auto; }
+.step h4 { margin: 1mm 0 0.8mm; font-size: 9.2pt; font-weight: 600; line-height: 1.25; } .step p { margin: 0 0 0.8mm; font-size: 8.2pt; line-height: 1.3; }`;
+
+/* ------------------------------ montajul pas cu pas ------------------------------ */
+/* aceiasi pasi ca in pagina (steps.ts), cu textele hartiei: aici se vorbeste cu „dumneavoastra” */
+const STEP_TITLES: Record<AssemblyTitle, string> = {
+  PREPARE: 'Pregătiți plăcile pe masă', FRAME: 'Începeți carcasa pe laterala din stânga', FRAME_DESK: 'Prindeți piciorul din stânga de blat', CLOSE: 'Închideți carcasa cu laterala din dreapta',
+  CLOSE_DESK: 'Prindeți piciorul din dreapta', BACK: 'Puneți spatele', FEET: 'Puneți picioarele și plinta', FEET_LEGS: 'Puneți picioarele', FEET_PLINTH: 'Puneți plinta',
+  INSIDE: 'Puneți polițele', INSIDE_RAIL: 'Puneți bara de haine', INSIDE_BOTH: 'Puneți polițele și bara de haine', DRAWERS: 'Montați cutiile sertarelor', DRAWER_FRONTS: 'Prindeți fronturile sertarelor',
+  DOORS: 'Puneți ușile', DOORS_FLAP: 'Puneți clapeta', FINISH: 'Puneți restul pieselor', FINISH_HANDLES: 'Puneți mânerele', LOOSE: 'Piesele, la locul lor',
+};
+const STEP_NOTES: Record<AssemblyNote, string> = {
+  MIRRORED_SIDES: 'Laterala din stânga și cea din dreapta sunt în oglindă: nu le încurcați.', TOP_FACE_DOWN: 'Lucrați cu blatul întors, cu fața în jos.',
+  DOWELS_DRY: 'Diblurile se pun fără adeziv, ca să se poată desface corpul.', DOWELS_GLUE: 'Puneți adeziv la dibluri: îmbinarea nu se mai desface.',
+  JOINTS_BY_HAND: 'O parte din îmbinări nu sunt în program: se fac pe loc.', TIGHTEN_CAMS: 'Strângeți excentricele abia acum, când toate plăcile stau la locul lor.',
+  CHECK_DIAGONALS: 'Măsurați diagonalele înainte să fixați spatele: trebuie să fie egale.', HANG_ON_WALL: 'Agățați corpul pe perete înainte să puneți polițele și ușile.',
+  FIX_TO_WALL: 'Corp înalt: prindeți-l de perete, ca să nu se răstoarne.', SHELVES_BY_HAND: 'Polițele nu au suporți în program: potriviți-le la montaj.',
+  BOX_JOINT_BY_HAND: 'Cutiile au doar plăcile tăiate: îmbinarea lor nu e în program.', BOX_SYSTEM_SHEET: 'Lateralele metalice țin de sistemul ales: urmați fișa lui.',
+  EVEN_GAPS: 'Potriviți rosturile înainte să strângeți fronturile.', SLIDING_TRACKS: 'Șinele nu sunt în desen: montați-le după fișa sistemului.', CORNER_DOORS: 'Ușile pliante ale colțului se potrivesc la montaj.',
+  HINGE_NO_PLATE: 'Unele balamale nu au placă în dreptul lor: vedeți avertizările corpului.', LIFT_TEMPLATE: 'Ridicătorul clapetei se pune după șablonul producătorului.',
+  ADJUST_HINGES: 'Reglați balamalele la sfârșit, până sunt rosturile egale.', END_PANELS_LAST: 'Panourile de capăt se pun la urmă: ascund capetele confirmatelor.',
+  TEMPLATE: 'O parte din feronerie nu are găuri în program: se pune după șablon.', NO_JOINTS: 'Îmbinările acestui mobilier nu sunt în program: le alege firma.',
+};
+const STEP_HARDWARE: Record<HardwareKind, [string, string]> = {
+  CAM: ['excentric', 'excentrice'], CAM_BOLT: ['bolț de excentric', 'bolțuri de excentric'], CONFIRMAT: ['confirmat', 'confirmate'], DOWEL: ['diblu', 'dibluri'], SHELF_PIN: ['suport de poliță', 'suporți de poliță'],
+  HINGE: ['balama', 'balamale'], HINGE_PLATE: ['plăcuță de balama', 'plăcuțe de balama'], RUNNER: ['pereche de glisiere', 'perechi de glisiere'], HANDLE: ['mâner', 'mânere'], LEG: ['picior', 'picioare'],
+  RAIL: ['bară de haine', 'bare de haine'], LIFT: ['ridicător', 'ridicătoare'], HANGER: ['agățător de perete', 'agățători de perete'],
+};
+/* o pagina in plus la fiecare corp: la proiectele mari documentul ar iesi prea incet, deci acolo montajul ramane pe ecran */
+export const STEP_PAGES_MAX = 60;
+
+function stepsHtml(model: ProductionModel, c: ProductionCabinet): string {
+  const steps = assemblySteps(model, c.id);
+  /* un singur pas (piese fara imbinari in program) nu are ce arata in plus fata de pagina corpului */
+  if (steps.length < 2) return '';
+  const pictures = attempt(() => assemblyStepSvgs(model, c.id, steps, { widthPx: 230, heightPx: 170 }));
+  if (!pictures) return '';
+  const carrier = new Map(model.parts.filter((p) => p.cabinetId === c.id).flatMap((p) => p.boardKeys.map((key) => [key, p.id] as const)));
+  const cell = (s: (typeof steps)[number], i: number): string => {
+    /* la pregatire: placile in care se pune feroneria */
+    const keys = new Set(s.kind === 'PREPARE' ? s.hardwareItems.map((h) => c.hardware[h].boardKey) : []), ids = s.boards.length ? s.boards.map((b) => b.partId) : [...keys].flatMap((k) => (k && carrier.get(k)) || []);
+    const own = new Map<string, number>();
+    for (const id of ids) { const no = partNumber(id); own.set(no, (own.get(no) ?? 0) + 1); }
+    const pieces = [...own].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true })).map(([no, n]) => `<span class="nw">${esc(no)}${n > 1 ? ` × ${n}` : ''}</span>`);
+    const hardware = s.hardware.map((h) => many(h.kind === 'RUNNER' ? Math.ceil(h.count / 2) : h.count, ...STEP_HARDWARE[h.kind])).join(', ');
+    const what = [pieces.length ? `${ids.length === 1 ? 'Piesa' : 'Piesele'} ${pieces.join(', ')}` : '', esc(hardware)].filter(Boolean).join(' · ');
+    return `<div class="step">${pictures[i]}<h4>${i + 1}. ${STEP_TITLES[s.title]}</h4>${what ? `<p class="soft">${what}</p>` : ''}${s.notes.map((n) => `<p>${STEP_NOTES[n]}</p>`).join('')}</div>`;
+  };
+  return `<section class="page"><div class="head"><h2>${esc(c.no)} · Montajul pas cu pas</h2><span class="nw">${esc(c.name)} · ${many(steps.length, 'pas', 'pași')}</span></div>
+<p class="soft">Mai închis: ce se pune la pasul acela. Numerele pieselor sunt cele de pe etichete, fără codul corpului.</p><div class="steps"${steps.length > 9 ? ' style="grid-template-columns:repeat(4,1fr)"' : ''}>${steps.map(cell).join('')}</div></section>`;
+}
 
 interface Drawing { no: string; svg: string; wide: boolean; names: string[]; pieces: number }
 /* peste atatea gauri desenul ia toata latimea colii; celelalte stau cate doua pe rand */
@@ -182,23 +237,41 @@ function summaryHtml(result: ProductionResult, info: ProductionDocumentInfo): st
 <h3>Materiale</h3><table><thead><tr><th>Material</th><th>Placa (mm)</th><th class="n">Piese</th><th class="n">m²</th><th class="n">Plăci</th><th class="n">Folosit</th><th class="n">Tăietură (m)</th></tr></thead><tbody>${model.materials.map(material).join('')}</tbody></table>
 ${lost.length ? `<div class="issue ERROR" style="margin-top:2mm"><b>Nu încap pe placă:</b> ${esc(list(lost))}.</div>` : ''}
 <h3>Corpuri</h3><table><thead><tr><th>Nr.</th><th>Corp</th><th>Camera</th><th>L × Î × A (mm)</th><th class="n">Buc.</th><th class="n">Piese</th><th>Găurire</th></tr></thead><tbody>${model.cabinets.map((c) => `<tr><td class="b">${esc(c.no)}</td><td>${esc(c.name)}</td><td>${esc(c.roomName)}</td><td class="nw">${mm(c.W)} × ${mm(c.H)} × ${mm(c.D)}</td><td class="n">${c.quantity}</td><td class="n">${boards.get(c.id) ?? 0}</td><td>${SUPPORT[c.support]}</td></tr>`).join('')}</tbody></table>
+${model.cabinets.length > STEP_PAGES_MAX ? `<p class="soft" style="margin-top:1.5mm">Paginile „Montajul pas cu pas” se tipăresc la proiectele de cel mult ${STEP_PAGES_MAX} de corpuri; la acesta montajul se vede pe ecran, la fiecare corp, cu butonul „Montaj”.</p>` : ''}
 ${model.issues.length ? `<h3>De verificat</h3>${issuesHtml(model.issues)}` : ''}
 <h3>Regulile de găurire folosite</h3>${rulesHtml(result.rules, model.parts.some((p) => p.kind === 'SLIDING_DOOR'))}`;
 }
 
-function sheetHtml(result: ProductionResult, plan: CutMaterialPlan, sheet: CutSheet, before: number, material: ProductionMaterial | undefined, wrong: ReadonlySet<string>): string {
+/* piesa → ce scrie la „Observații” in lista de debitare: nu se taie la cota din lista (fundul de sertar, polita de langa sine) */
+function remarksOf(model: ProductionModel): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const { notes } of cutLines(model)) for (const { text, parts } of notes) for (const id of parts) out.set(id, [...(out.get(id) ?? []), text]);
+  return out;
+}
+/* mai multe observatii diferite ar impinge desenul pe alta coala: restul raman in lista de debitare */
+const REMARKS_MAX = 8;
+function remarksHtml(ids: string[], remarks: ReadonlyMap<string, string[]>): string {
+  const same = new Map<string, string[]>();
+  for (const id of ids) for (const text of remarks.get(id) ?? []) same.set(text, [...(same.get(text) ?? []), id]);
+  const rows = [...same], rest = [...new Set(rows.slice(REMARKS_MAX).flatMap(([, own]) => own))];
+  return rows.slice(0, REMARKS_MAX).map(([text, own]) => `<div class="issue WARN"><b>${esc(list(own))}:</b> ${esc(text.replace(/\.$/, ''))}.</div>`).join('')
+    + (rest.length ? `<div class="issue WARN"><b>${esc(list(rest))}:</b> ${rest.length === 1 ? 'are' : 'au'} alte observații; citiți-le în „Listă de debitare” din fila Fișiere, coloana „Observații”.</div>` : '');
+}
+
+function sheetHtml(result: ProductionResult, plan: CutMaterialPlan, sheet: CutSheet, before: number, material: ProductionMaterial | undefined, wrong: ReadonlySet<string>, remarks: ReadonlyMap<string, string[]>): string {
   const parts = new Map(result.model.parts.map((p) => [p.id, p])), rows = new Map<string, { n: number; l: number; w: number; id: string }>();
   for (const p of sheet.pieces) { const r = rows.get(p.partId); if (r) r.n += 1; else { const own = parts.get(p.partId); rows.set(p.partId, { n: 1, id: p.partId, l: own?.cutLength ?? p.l, w: own?.cutWidth ?? p.w }); } }
   /* planul e hartia de langa fierastrau: piesa cu cota gresita (ex. usa glisanta fara loc pentru sine) se spune chiar aici */
   const held = [...rows.keys()].filter((id) => wrong.has(id));
   const stop = held.length ? `<div class="issue ERROR"><b>Nu tăiați încă ${esc(list(held))}:</b> ${held.length === 1 ? 'piesa are o eroare' : 'piesele au erori'}; vedeți „De verificat”.</div>` : '';
+  const other = [...rows.keys()].filter((id) => !wrong.has(id) && remarks.has(id)), marked = held.length + other.length > 0;
   const which = sheet.repeat > 1 ? `Plăcile ${before + 1}–${before + sheet.repeat}` : `Placa ${before + 1}`;
   const line = (r: { n: number; l: number; w: number; id: string }): string => {
     const p = parts.get(r.id);
-    return `<div><span class="code">${esc(r.id)}</span><span class="nw">${mm(r.l)} × ${mm(r.w)}</span><span class="name soft">${esc(p?.name ?? '')}</span>${p ? edgeIcon(byLength(p.edges), 24) : ''}<span class="nw">${r.n} buc.</span></div>`;
+    return `<div><span class="code">${esc(r.id)}${wrong.has(r.id) || remarks.has(r.id) ? ' !' : ''}</span><span class="nw">${mm(r.l)} × ${mm(r.w)}</span><span class="name soft">${esc(p?.name ?? '')}</span>${p ? edgeIcon(byLength(p.edges), 24) : ''}<span class="nw">${r.n} buc.</span></div>`;
   };
   return `<section class="page"><div class="head"><h2>${which} din ${plan.sheetCount} · ${esc(material?.name ?? '')}</h2><span class="nw">${sheet.repeat > 1 ? `<b>se taie de ${sheet.repeat} ori</b> · ` : ''}folosită ${percent(sheet.usage)}</span></div>
-${stop}<div class="board">${cutSheetSvg(result.model, plan, sheet, { theme: 'print', widthPx: 718, showCuts: true })}</div><p class="soft" style="margin:2mm 0 0">Cotele sunt de tăiere, fără cantul de 2 mm. Numerele roșii sunt ordinea tăieturilor; cele întrerupte îndreaptă marginea.${sheet.offcuts.length ? ` Rest de păstrat: ${sheet.offcuts.map((o) => `${mm(o.l)} × ${mm(o.w)}`).join(', ')} mm.` : ''}</p>
+${stop}${remarksHtml(other, remarks)}<div class="board">${cutSheetSvg(result.model, plan, sheet, { theme: 'print', widthPx: 718, showCuts: true })}</div><p class="soft" style="margin:2mm 0 0">Cotele sunt de tăiere, fără cantul de 2 mm. Numerele roșii sunt ordinea tăieturilor; cele întrerupte îndreaptă marginea.${sheet.offcuts.length ? ` Rest de păstrat: ${sheet.offcuts.map((o) => `${mm(o.l)} × ${mm(o.w)}`).join(', ')} mm.` : ''}${marked ? ' <b>! = citiți întâi observația de deasupra desenului.</b>' : ''}</p>
 <div class="pieces">${[...rows.values()].map(line).join('')}</div></section>`;
 }
 
@@ -234,9 +307,10 @@ export function productionSheetsHtml(result: ProductionResult, info: ProductionD
   /* piesele cu erori nu primesc desen: gaurile lor nu sunt sigure */
   const wrong = blockedParts(model), { drawings, of, failed } = drawingsOf(model.parts, rules, wrong);
   const bare = model.parts.filter((p) => p.ops.length && (wrong.has(p.id) || failed.includes(p.id))).map((p) => p.id);
+  const remarks = remarksOf(model);
   const boards = plan.materials.map((m) => {
     let before = 0;
-    return m.sheets.map((s) => { const html = sheetHtml(result, m, s, before, model.materials.find((x) => x.id === m.materialId), wrong); before += s.repeat; return html; }).join('');
+    return m.sheets.map((s) => { const html = sheetHtml(result, m, s, before, model.materials.find((x) => x.id === m.materialId), wrong, remarks); before += s.repeat; return html; }).join('');
   }).join('');
   const drill = (d: Drawing): string => `<div class="draw"><div class="tag"><b>${d.no}</b><span>${esc(list(d.names))}</span><span class="soft nw">${many(d.pieces, 'piesă', 'piese')}</span></div>${d.svg}</div>`;
   const rows: Drawing[][] = [];
@@ -245,7 +319,7 @@ export function productionSheetsHtml(result: ProductionResult, info: ProductionD
   const foot = `font-family: "Inter Documente", Inter, Arial, sans-serif; font-size: 7.5pt; color: #555;`;
   return `<!DOCTYPE html><html lang="ro"><head><meta charset="utf-8"><title>${esc(`Fișe de producție ${info.projectNumber}`)}</title><style>
 @page { size: A4 portrait; margin: 11mm 10mm 13mm; @bottom-left { content: "${cssText(info.projectNumber)} · ${cssText(versionText(info))} · ${cssText(result.fingerprint)}"; ${foot} } @bottom-right { content: counter(page) " / " counter(pages); ${foot} } }
-${BASE_CSS}${SHEETS_CSS}</style></head><body>${summaryHtml(result, info)}${boards}${model.cabinets.map((c) => cabinetHtml(result, c, of)).join('')}
+${BASE_CSS}${SHEETS_CSS}</style></head><body>${summaryHtml(result, info)}${boards}${model.cabinets.map((c) => cabinetHtml(result, c, of) + (model.cabinets.length <= STEP_PAGES_MAX ? stepsHtml(model, c) : '')).join('')}
 ${drawings.length || bare.length ? `<section class="page"><div class="head"><h2>Desenele de găurire</h2><span class="soft nw">${many(drawings.length, 'desen', 'desene')}</span></div><p class="soft">Fiecare desen arată placa așa cum stă pe masă, cu fața numită în colț în sus. Cotele se iau de la originea din stânga jos.</p>${bare.length ? `<div class="issue ERROR"><b>Fără desen, au erori:</b> ${esc(list(bare))}.</div>` : ''}${drills}</section>` : ''}
 </body></html>`;
 }

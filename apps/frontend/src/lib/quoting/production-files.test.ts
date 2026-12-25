@@ -196,8 +196,8 @@ describe('arhiva programelor de gaurire', () => {
       expect(readMe).toContain('OF-0007');
       expect(readMe).toContain('AB12CD34');
       expect(readMe).toContain('panou de test');
-      expect(readMe).toContain('PIESE CU GĂURI, FĂRĂ PROGRAM (2)');
-      expect(readMe).toMatch(/Fără nicio gaură în calcul, deci fără program \(\d+\): .*C1-03/);
+      expect(readMe).toContain('PIESE CU GĂURI, FĂRĂ PROGRAM (2 coduri)');
+      expect(readMe).toContain('Fără nicio gaură în calcul, deci fără program (1 cod): C1-03.');
       expect(readMe).toMatch(/Burghie necesare: de sus Ø[^;]+; din muchie [^.]+\./);
       expect(readMe).toMatch(/C2-02 .*iese din placa/);
       expect(readMe).toMatch(/C3-01 .*regulă de așezare/);
@@ -350,10 +350,13 @@ describe('placile intregi pentru router', () => {
     const kept = dto.model.parts.find((p) => p.id === 'C1-02')!;
     dto.model.materials.push({ ...material, id: 'm-alta', name: 'Alt PAL', sheet: { length: 2800, width: 2070 } });
     kept.materialId = 'm-alta';
+    // un cod poate insemna mai multe bucati: pagina numara bucatile, titlul din CITESTE codurile
+    dto.model.parts.find((p) => p.id === 'C2-01')!.quantity = 20;
     const bundle = await routerBundle(productionIndex(dto), 12, { date: DATE });
     const readMe = (await unzip(bundle.blob)).get('CITESTE.txt')!;
     const missing = own.filter((id) => id !== 'C1-02');
-    expect(readMe).toMatch(/PIESE CARE NU SUNT ÎN DESENE \(\d+\)/);
+    expect(readMe).toContain(`PIESE CARE NU SUNT ÎN DESENE (${missing.length} coduri)`);
+    expect(bundle.warnings[0]).toContain(`${missing.length + 19} de piese nu sunt în desene`);
     for (const id of missing) expect(readMe, id).toMatch(new RegExp(`^- ${id} `, 'm'));
     expect(bundle.warnings[0]).toContain('format de placă');
     expect((await routerBundle(index(), 12, { date: DATE })).warnings.join(' ')).not.toContain('format de placă');

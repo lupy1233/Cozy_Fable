@@ -1,7 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { NextIntlClientProvider } from 'next-intl';
+import { NextIntlClientProvider, createTranslator } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuotingDraft } from '@marketplace/shared';
@@ -97,6 +97,13 @@ const DOWNLOADS = ['files-cnc-download', 'files-cut-download', 'files-router-dow
 const allOff = () => DOWNLOADS.forEach((id) => expect(screen.getByTestId(id), id).toBeDisabled());
 const allOn = () => DOWNLOADS.forEach((id) => expect(screen.getByTestId(id), id).toBeEnabled());
 const T = ro.Quoting.production;
+/** cu doua funduri de sertar care se taie dupa cutie, nu la cota din lista */
+function withOtherSizes() {
+  const dto = sampleProduction();
+  dto.model.parts.push({ ...dto.model.parts[2], id: 'C1-05', name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', length: 553, width: 350, quantity: 2, ops: [] });
+  dto.model.issues.push({ code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: 'Fundul cutiei…' });
+  return dto;
+}
 const props = () => viewer.last as CabinetViewerProps;
 const openTab = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
 const partButton = (id: string) => within(screen.getByTestId('production-parts')).getByRole('button', { name: id });
@@ -276,6 +283,135 @@ describe('pagina Producție', () => {
     expect(props()).toMatchObject({ cabinetId: 'cab-C2', selectedPartId: 'C2-01' });
   });
 
+  it('debitare: piesele care nu se taie asa sunt hasurate, cu semn si numarate; motivul e pe fisa piesei, in limba paginii', async () => {
+    const dto = withOtherSizes();
+    const sheet = dto.plan.materials[0].sheets[0];
+    sheet.pieces.push({ partId: 'C1-05', x: 10, y: 900, l: 553, w: 350, rotated: false }, { partId: 'C2-02', x: 700, y: 900, l: 720, w: 560, rotated: false });
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    const { unmount } = show();
+    await screen.findByTestId('production-totals');
+    await openTab('Debitare');
+    // placa se taie de trei ori la fel: 2 piese × 3
+    expect(screen.getByTestId('cutting-marked').textContent).toBe('6 piese hașurate au erori sau se taie la altă cotă. Vezi „Verificări”.');
+    expect(screen.getAllByTestId('cutting-material-marked').map((e) => e.textContent)).toEqual(['6 piese de verificat']);
+    const drawn = (id: string) => screen.getByTestId('cutting-sheet').querySelector(`[data-part="${id}"]`)!;
+    expect([...screen.getByTestId('cutting-sheet').querySelectorAll('[data-cut-mark]')].map((m) => [m.closest('[data-part]')!.getAttribute('data-part'), m.getAttribute('data-cut-mark')])).toEqual([['C1-05', 'WARN'], ['C2-02', 'ERROR']]);
+    for (const id of ['C1-05', 'C2-02']) {
+      // hasura chiar exista, are cotele piesei, iar semnul e langa ea; numele piesei ramane deasupra
+      const [piece, hatched] = [...drawn(id).querySelectorAll('rect')];
+      const pattern = /^url\(#(.+)\)$/.exec(hatched.getAttribute('fill')!)![1];
+      expect(document.getElementById(pattern)?.tagName, id).toBe('pattern');
+      for (const a of ['x', 'y', 'width', 'height']) expect(hatched.getAttribute(a), `${id} ${a}`).toBe(piece.getAttribute(a));
+      expect(drawn(id).querySelector('[data-cut-mark] > g'), id).not.toBeNull();
+      expect(drawn(id).lastElementChild?.tagName, id).toBe('text');
+    }
+    fireEvent.click(drawn('C1-05'));
+    expect(screen.getByTestId('cutting-piece-why').textContent).toContain('taie fundul după cutia montată');
+    fireEvent.click(drawn('C2-02'));
+    expect(screen.getByTestId('cutting-piece-why').textContent).toContain('iese din placa');
+    fireEvent.click(drawn('C1-01'));
+    expect(screen.getByTestId('cutting-piece-info')).toHaveAttribute('data-part', 'C1-01');
+    expect(screen.queryByTestId('cutting-piece-why')).toBeNull();
+    await userEvent.click(screen.getByTestId('cutting-pieces-toggle'));
+    const list = within(screen.getByTestId('cutting-pieces'));
+    for (const name of ['C1-01', 'C1-05, se taie la altă cotă', 'C2-02, are erori']) expect(list.getByRole('button', { name }), name).toBeInTheDocument();
+    await userEvent.click(within(screen.getByTestId('cutting-marked')).getByRole('button', { name: '„Verificări”' }));
+    expect(screen.getByRole('tab', { name: 'Verificări' })).toHaveAttribute('aria-selected', 'true');
+    // materialul fara astfel de piese nu are randul
+    await openTab('Debitare');
+    await userEvent.click(screen.getAllByTestId('cutting-material')[1]);
+    expect(screen.queryByTestId('cutting-marked')).toBeNull();
+    unmount();
+    show({}, 'en');
+    await screen.findByTestId('production-totals');
+    await openTab('Cutting');
+    expect(screen.getByTestId('cutting-marked').textContent).toBe('6 hatched pieces have errors or are cut at another size. See “Checks”.');
+    fireEvent.click(drawn('C1-05'));
+    expect(screen.getByTestId('cutting-piece-why').textContent).toContain('cut the bottom to the assembled box');
+  });
+
+  it('debitare: si piesele care nu se taie din placa, dar au eroare sau alta cota, o spun in lista lor', async () => {
+    const dto = withOtherSizes();
+    dto.model.materials[0].sheet = null;
+    dto.plan.materials.shift();
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Debitare');
+    const rows = within(screen.getByTestId('cutting-ready-made')).getAllByRole('listitem');
+    const marked = rows.filter((r) => within(r).queryByTestId('cutting-ready-mark')).map((r) => `${r.textContent!.slice(0, 5)} ${within(r).getByTestId('cutting-ready-mark').textContent}`);
+    expect(marked.sort()).toEqual(['C1-05 se taie la altă cotă', 'C2-02 are erori', 'C3-01 are erori']);
+    expect(rows.length).toBeGreaterThan(marked.length);
+  });
+
+  it('numaratorile sunt pe bucati, ca in capul paginii; unde se numara coduri, scrie „coduri”', async () => {
+    const dto = sampleProduction();
+    // doua piese la fel, cu acelasi cod
+    dto.model.parts.find((p) => p.id === 'C2-02')!.quantity = 2;
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    show();
+    expect((await screen.findByTestId('production-totals')).textContent).toContain('8 piese');
+    await openTab('Găurire');
+    await userEvent.click(screen.getByTestId('drilling-cabinet'));
+    expect(screen.getByTestId('drilling-shown').textContent).toMatch(/^\d din 7 coduri$/);
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-cnc-left').textContent).toContain('3 piese rămân fără fișier');
+    expect(screen.getByTestId('files-cnc-left').textContent).toContain('C2-02 × 2');
+    expect(screen.getByTestId('files-cut-errors').textContent).toContain('3 piese au erori și sunt în listă');
+    expect(screen.getByTestId('files-router-left').textContent).toBe('3 piese cu erori rămân pe dinafară.');
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'cutrite-ptx');
+    expect(screen.getByTestId('files-cut-blocked').textContent).toContain('3 piese din plan au erori');
+  });
+
+  it('versiune cu ceva de reparat: regulile ei sunt inghetate, deci se spune calea spre o versiune noua, cu butonul spre ciorna', async () => {
+    const from = (v: number, over: (dto: ReturnType<typeof sampleProduction>) => void) => {
+      const dto = sampleProduction({ source: 'VERSION', versionNo: v, rulesSource: 'VERSION' });
+      over(dto);
+      return dto;
+    };
+    const base = handler;
+    let answer = from(2, () => {});
+    handler = (path, method, body) => (/versions\/2\/production$/.test(path) ? answer : base(path, method, body));
+    const enter = async () => {
+      useQuotingWorkspace.setState({ projectId: P, productionPlace: { ...PRODUCTION_START, source: 2, tab: 'checks' } });
+      const shown = show();
+      await screen.findByTestId('production-checks');
+      await waitFor(() => expect(screen.queryByTestId('production-recalculating')).toBeNull(), SECOND);
+      return shown;
+    };
+    const first = await enter();
+    const line = screen.getByTestId('production-frozen-rules');
+    expect(line.textContent).toContain('Regulile versiunii sunt înghețate. Schimbă regula, alege „Ciorna de acum” și îngheață o versiune nouă.');
+    // sub erori, inainte de avertizari
+    expect(line.previousElementSibling).toHaveAttribute('data-testid', 'checks-ERROR');
+    await openTab('Fișiere');
+    const print = within(screen.getByTestId('files-print'));
+    expect(print.getByTestId('files-print-errors').textContent).toContain('2 piese au erori');
+    expect(print.getByTestId('production-frozen-rules').textContent).toContain(T.frozenRules.text);
+    await userEvent.click(print.getByTestId('frozen-rules-draft'));
+    expect(screen.getByTestId('production-source')).toHaveValue('draft');
+    await waitFor(() => expect(screen.queryByTestId('production-frozen-rules')).toBeNull(), SECOND);
+    first.unmount();
+    // o avertizare care se rezolva din reguli, fara nicio eroare
+    answer = from(2, (dto) => void (dto.model.issues = [{ code: 'BOX_SYSTEM_TEMPLATE', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', message: 'Sertar…' }]));
+    const second = await enter();
+    expect(screen.getByTestId('production-frozen-rules')).toBeInTheDocument();
+    second.unmount();
+    // alta avertizare (nu tine de reguli) sau o versiune veche, calculata cu regulile de azi ale firmei: nu e nevoie de alta versiune
+    for (const over of [
+      (dto: ReturnType<typeof sampleProduction>) => void (dto.model.issues = dto.model.issues.filter((i) => i.severity !== 'ERROR')),
+      (dto: ReturnType<typeof sampleProduction>) => void (dto.rulesSource = 'COMPANY'),
+    ]) {
+      answer = from(2, over);
+      const next = await enter();
+      expect(screen.queryByTestId('production-frozen-rules')).toBeNull();
+      next.unmount();
+    }
+  });
+
   it('fișiere: piesele cu erori sunt numite si lasate afara; arhiva se descarca; formatul ramane ales', async () => {
     const { unmount } = show();
     await screen.findByTestId('production-totals');
@@ -328,14 +464,23 @@ describe('pagina Producție', () => {
       await userEvent.click(screen.getByTestId('files-step-ask'));
       await waitFor(() => expect(copied).toHaveLength(2));
       expect(copied[1]).toContain('al unui corp de mobilă: C2 (600 × 700 × 560).');
+      // arhiva: cate un fisier de corp, nu „modelul 3D al unui proiect”
+      await userEvent.selectOptions(screen.getByTestId('files-step-what'), T.files.step.projectZip);
+      await userEvent.click(screen.getByTestId('files-step-ask'));
+      await waitFor(() => expect(copied).toHaveLength(3));
+      expect(copied[2]).toMatch(/^Am atașat o arhivă cu câte un fișier STEP pentru fiecare dintre cele 3 corpuri de mobilă: C1 \(600 × 720 × 560\), C2 .*Fă un 3D Build cu toate:/);
       unmount();
       show({}, 'en');
       await screen.findByTestId('production-totals');
       await openTab('Files');
       await userEvent.selectOptions(screen.getByTestId('files-step-what'), en.Quoting.production.files.step.projectZip);
       await userEvent.click(screen.getByTestId('files-step-ask'));
-      await waitFor(() => expect(copied).toHaveLength(3));
-      expect(copied[2]).toContain('a project with 3 furniture cabinets: C1 (600 × 720 × 560)');
+      await waitFor(() => expect(copied).toHaveLength(4));
+      expect(copied[3]).toMatch(/^I have attached an archive with one STEP file for each of the 3 furniture cabinets: C1 \(600 × 720 × 560\)/);
+      const zip = (locale: 'ro' | 'en', n: number) => createTranslator({ locale, messages: locale === 'ro' ? ro : en, namespace: 'Quoting.production.files.step' })('askZip', { n, list: 'C1' });
+      expect(zip('ro', 1)).toContain('o arhivă cu fișierul STEP al unui corp de mobilă: C1.');
+      expect(zip('ro', 20)).toContain('pentru fiecare dintre cele 20 de corpuri de mobilă: C1.');
+      expect(zip('en', 1)).toContain('an archive with the STEP file of one furniture cabinet: C1.');
       for (const text of copied) expect(text).not.toMatch(/Proiect de prob|Bucătărie|Hol|Corp bază|Corp suspendat|OF-0007|probă 18|[{}]/);
       // browserul nu lasa copierea: se spune, nu se tace
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('refuzat')) } });
@@ -426,7 +571,10 @@ describe('pagina Producție', () => {
   it('verificările: insigna le deschide; erorile intai, in limba paginii; locul duce la piesa', async () => {
     show();
     const health = await screen.findByTestId('production-health');
-    expect(health.textContent).toBe('2 erori · 1 avertizare');
+    expect(health).toHaveAccessibleName('2 erori · 1 avertizare');
+    // pe telefon se vad doar semnele si numerele
+    expect(within(health).getByTestId('production-health-short').textContent).toBe('21');
+    expect(within(health).getByTestId('production-health-short').querySelectorAll('svg')).toHaveLength(2);
     await userEvent.click(health);
     expect(screen.getByRole('tab', { name: 'Verificări' })).toHaveAttribute('aria-selected', 'true');
     const rows = screen.getAllByTestId('check-row');
@@ -597,10 +745,39 @@ describe('fișierele se fac doar cu regulile de acum', () => {
     expect(reported.list).toHaveLength(1);
   });
 
+  it('fara internet: se spune ca se asteapta conexiunea, nu ca se calculeaza; fisierele stau oprite pana revine', async () => {
+    const { change, unmount } = show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    allOn();
+    try {
+      act(() => onlineManager.setOnline(false));
+      // regulile s-au schimbat: calculul nou se cere, dar nu are cum sa plece
+      change({ stamp: 'c2' });
+      expect((await screen.findByTestId('production-offline')).textContent).toBe('Fără conexiune: calculul pornește când revine internetul.');
+      expect(screen.getByTestId('files-stale').textContent).toBe(T.offline);
+      expect(screen.queryByTestId('production-recalculating')).toBeNull();
+      expect(screen.getByTestId('production-recalculate')).toBeDisabled();
+      allOff();
+      expect(drafts()).toHaveLength(1);
+      act(() => onlineManager.setOnline(true));
+      await waitFor(allOn, SECOND);
+      expect(screen.queryByTestId('production-offline')).toBeNull();
+      expect(drafts()).toHaveLength(2);
+      unmount();
+      // prima deschidere, tot fara internet: acelasi mesaj in locul paginii goale
+      act(() => onlineManager.setOnline(false));
+      show({}, 'en');
+      expect((await screen.findAllByText(en.Quoting.production.offline)).length).toBeGreaterThan(0);
+      expect(screen.queryByText(en.Quoting.production.calculating)).toBeNull();
+      expect(drafts()).toHaveLength(2);
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
   it('piesele care se taie la alta cota: spus langa lista si langa placi, cu legatura spre verificari', async () => {
-    const dto = sampleProduction();
-    dto.model.parts.push({ ...dto.model.parts[2], id: 'C1-05', name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', length: 553, width: 350, quantity: 2, ops: [] });
-    dto.model.issues.push({ code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: 'Fundul cutiei…' });
+    const dto = withOtherSizes();
     const base = handler;
     handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
     show();

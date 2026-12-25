@@ -12,13 +12,14 @@ import {
   type StudioPlacement,
   type StudioRoom,
   type StudioScene,
+  type StudioWall,
 } from '@marketplace/shared';
 import { rotateLocal } from './drag-plane';
 import { doorZone, frontZone, rectOf, rectOverlap, wallHabit, type PlanRect } from './placement-magnet';
 
 // Verificarile camerei: sfaturi, niciodata blocaje. Functii pure, calculate dupa ce s-a terminat o mutare.
 
-export type RoomCheckKind = 'DOOR_BLOCKED' | 'WINDOW_COVERED' | 'OUTLET_COVERED' | 'LEAF_BLOCKED' | 'DRAWER_BLOCKED' | 'NARROW_PASSAGE';
+export type RoomCheckKind = 'DOOR_BLOCKED' | 'WINDOW_COVERED' | 'OUTLET_COVERED' | 'LEAF_BLOCKED' | 'DRAWER_BLOCKED' | 'NARROW_PASSAGE' | 'UNREACHABLE';
 export interface RoomCheck {
   id: string;
   kind: RoomCheckKind;
@@ -26,6 +27,8 @@ export interface RoomCheck {
   placementId?: string;
   // cu ce se loveste usa sau sertarul; lipsa = peretele
   otherId?: string;
+  // peretele de care e vorba: cel al usii camerei sau cel de care se loveste frontul
+  wall?: StudioWall;
   // unde se pune semnul, in camera
   at: { x: number; y: number; z: number };
   // latimea trecerii, in cm
@@ -51,7 +54,7 @@ function openingChecks(room: StudioRoom, items: readonly Item[], openings: reado
       const at = { x: placement.x, y: top + 0.12, z: placement.z };
       if (o.kind === 'DOOR' || o.kind === 'DOOR_DOUBLE') {
         // corpul de deasupra usii nu incurca
-        if (yMin < h - 0.05 && rectOverlap(rect, doorZone(room, o, DOOR_CLEAR_M)) > 0.01) checks.push({ id: `door:${o.id}:${placement.id}`, kind: 'DOOR_BLOCKED', placementId: placement.id, at });
+        if (yMin < h - 0.05 && rectOverlap(rect, doorZone(room, o, DOOR_CLEAR_M)) > 0.01) checks.push({ id: `door:${o.id}:${placement.id}`, kind: 'DOOR_BLOCKED', placementId: placement.id, wall: o.wall, at });
         continue;
       }
       const gap = o.wall === 'N' ? rect.back + room.depthM / 2 : o.wall === 'S' ? room.depthM / 2 - rect.front : o.wall === 'W' ? rect.left + room.widthM / 2 : room.widthM / 2 - rect.right;
@@ -69,9 +72,10 @@ function openingChecks(room: StudioRoom, items: readonly Item[], openings: reado
   return checks;
 }
 
-// Ce se afla in punctul dat, intre doua inaltimi: null = liber, 'WALL' = in afara camerei, altfel piesa.
-function hitAt(room: StudioRoom, items: readonly Item[], self: string, x: number, z: number, y0: number, y1: number): Item | 'WALL' | null {
-  if (Math.abs(x) > room.widthM / 2 + 1e-6 || Math.abs(z) > room.depthM / 2 + 1e-6) return 'WALL';
+// Ce se afla in punctul dat, intre doua inaltimi: null = liber, un perete = in afara camerei, altfel piesa.
+function hitAt(room: StudioRoom, items: readonly Item[], self: string, x: number, z: number, y0: number, y1: number): Item | StudioWall | null {
+  if (Math.abs(x) > room.widthM / 2 + 1e-6) return x > 0 ? 'E' : 'W';
+  if (Math.abs(z) > room.depthM / 2 + 1e-6) return z > 0 ? 'S' : 'N';
   for (const item of items) {
     if (item.placement.id === self) continue;
     const { rect, footprint: f, top } = item;
@@ -95,7 +99,7 @@ function frontChecks(room: StudioRoom, items: readonly Item[]): RoomCheck[] {
       const kind: RoomCheckKind = f.role === 'DOOR_FRONT' ? 'LEAF_BLOCKED' : 'DRAWER_BLOCKED';
       if (seen.has(kind)) continue;
       const y0 = base + f.y - f.h / 2, y1 = base + f.y + f.h / 2, face = f.z + f.d / 2;
-      let hit: Item | 'WALL' | null = null;
+      let hit: Item | StudioWall | null = null;
       if (f.role === 'DOOR_FRONT') {
         const sign = f.hinge === 'R' ? 1 : -1, pivot = f.x + (sign * f.w) / 2;
         for (let deg = 15; deg <= LEAF_MIN_DEG && !hit; deg += 10) for (const r of [0.55, 0.8, 1]) {
@@ -116,13 +120,15 @@ function frontChecks(room: StudioRoom, items: readonly Item[]): RoomCheck[] {
       if (!hit) continue;
       seen.add(kind);
       const at = world(f.x, face + 0.1);
-      checks.push({ id: `${kind}:${placement.id}`, kind, placementId: placement.id, ...(hit === 'WALL' ? {} : { otherId: hit.placement.id }), at: { ...at, y: Math.min(base + piece.config.heightM, y1) + 0.12 } });
+      checks.push({ id: `${kind}:${placement.id}`, kind, placementId: placement.id, ...(typeof hit === 'string' ? { wall: hit } : { otherId: hit.placement.id }), at: { ...at, y: Math.min(base + piece.config.heightM, y1) + 0.12 } });
     }
   }
   return checks;
 }
 
 const CELL = 0.05;
+// sub 20 cm nu se trece deloc
+const CLOSED_M = 0.2;
 // Locul de picioare dintre un scaun si o masa nu e o trecere: 40-50 cm intre canapea si masuta e chiar distanta buna.
 const LEG_ROOM: Partial<Record<Piece3dKind, readonly Piece3dKind[]>> = {
   SOFA: ['TABLE', 'OTTOMAN', 'BENCH', 'ARMCHAIR', 'DESK'],
@@ -133,7 +139,9 @@ const LEG_ROOM: Partial<Record<Piece3dKind, readonly Piece3dKind[]>> = {
 const legRoom = (a?: Item, b?: Item) => !!a && !!b && !!(LEG_ROOM[a.piece.kind]?.includes(b.piece.kind) || LEG_ROOM[b.piece.kind]?.includes(a.piece.kind));
 // in fata celorlalte piese omul chiar sta in picioare si deschide usi sau sertare
 const NOT_STOOD_AT: ReadonlySet<Piece3dKind> = new Set<Piece3dKind>(['SOFA', 'BENCH', 'BED', 'NIGHTSTAND']);
-const standsAt = (item: Item) => wallHabit(item.piece.kind, item.piece.config) === 'BACKED' && !NOT_STOOD_AT.has(item.piece.kind);
+// un corp prins jos pe perete (un lavoar suspendat) se foloseste ca unul pus pe podea
+const onFloor = (item: Item) => wallHabit(item.piece.kind, item.piece.config) === 'BACKED' || (wallHabit(item.piece.kind, item.piece.config) === 'MOUNTED' && (item.footprint.yMin ?? 0) < 0.6);
+const standsAt = (item: Item) => onFloor(item) && !NOT_STOOD_AT.has(item.piece.kind);
 const pairOf = (a: string, b: string) => [a, b].sort().join('|');
 
 interface Obstacle { id: string; rect: PlanRect; item?: Item }
@@ -158,10 +166,10 @@ function nearestInFront(item: Item, others: readonly Obstacle[]): { other: Obsta
   return best;
 }
 
-// Trecerile sub 60 cm care despart locuri unde omul chiar trebuie sa ajunga (usi si fetele mobilei).
-// Harta de distante pe o grila de 5 cm; zonele largi se unesc in ordinea descrescatoare a spatiului liber,
+// Trecerile sub 60 cm care despart locuri unde omul chiar trebuie sa ajunga (usi si fetele mobilei) si locurile la care nu
+// mai ajunge deloc. Harta de distante pe o grila de 5 cm; zonele largi se unesc in ordinea descrescatoare a spatiului liber,
 // iar locul unde se unesc doua zone e gatul dintre ele. Latimea se masoara exact, nu pe grila.
-function passageChecks(room: StudioRoom, items: readonly Item[], openings: readonly StudioOpening[], fronts: readonly RoomCheck[]): RoomCheck[] {
+function passageChecks(room: StudioRoom, items: readonly Item[], openings: readonly StudioOpening[], said: readonly RoomCheck[]): RoomCheck[] {
   const solid = items.filter((i) => (i.footprint.yMin ?? 0) < 1.9);
   if (!solid.length) return [];
   const hw = room.widthM / 2, hd = room.depthM / 2;
@@ -181,11 +189,10 @@ function passageChecks(room: StudioRoom, items: readonly Item[], openings: reado
     clear[i] = d;
   }
   // locurile importante: in fata usilor si in fata pieselor (nu in fata corpurilor suspendate)
-  const wanted: PlanRect[] = [
-    ...openings.filter((o) => o.kind === 'DOOR' || o.kind === 'DOOR_DOUBLE').map((o) => doorZone(room, o, 0.6)),
-    ...items.filter((i) => wallHabit(i.piece.kind, i.piece.config) === 'BACKED').map((i) => frontZone(i.piece.config, i.placement)),
-  ];
-  const order = Array.from({ length: total }, (_, i) => i).filter((i) => clear[i] > 0.1).sort((a, b) => clear[b] - clear[a]);
+  const doors = openings.filter((o) => o.kind === 'DOOR' || o.kind === 'DOOR_DOUBLE').map((o) => doorZone(room, o, 0.6));
+  const wanted: PlanRect[] = [...doors, ...items.filter(onFloor).map((i) => frontZone(i.piece.config, i.placement))];
+  // pragul e coborat cu jumatate de pas: o trecere de 20 cm se vede oriunde ar cadea fata de grila
+  const order = Array.from({ length: total }, (_, i) => i).filter((i) => clear[i] > (CLOSED_M - CELL) / 2).sort((a, b) => clear[b] - clear[a]);
   const parent = new Int32Array(total).fill(-1);
   const useful = new Uint8Array(total);
   const find = (i: number): number => { let r = i; while (parent[r] !== r) r = parent[r]; while (parent[i] !== r) { const next = parent[i]; parent[i] = r; i = next; } return r; };
@@ -215,7 +222,7 @@ function passageChecks(room: StudioRoom, items: readonly Item[], openings: reado
   };
   const checks: RoomCheck[] = [];
   // aceleasi doua obstacole = aceeasi trecere, oricate guri are; unde usa sau sertarul oricum se loveste, s-a spus deja
-  const told = new Set(fronts.flatMap((c) => (c.placementId && c.otherId ? [pairOf(c.placementId, c.otherId)] : [])));
+  const told = new Set(said.flatMap((c) => { const other = c.otherId ?? c.wall; return c.placementId && other ? [pairOf(c.placementId, other)] : []; }));
   const report = (a: Obstacle, b: Obstacle, width: number, x: number, z: number) => {
     const pair = pairOf(a.id, b.id);
     if (legRoom(a.item, b.item) || width <= 0.05 || width >= PASSAGE_M - 0.005 || told.has(pair)) return;
@@ -224,15 +231,18 @@ function passageChecks(room: StudioRoom, items: readonly Item[], openings: reado
     checks.push({ id: `passage:${pair}`, kind: 'NARROW_PASSAGE', at: { x, y: 0.12, z }, cm: Math.round(width * 100) });
   };
   // Intai locul din fata corpurilor cu usi sau sertare, masurat direct: cu cat e mai stramt, cu atat mai mult trebuie spus.
+  const shut: Item[] = [];
   for (const item of solid) {
     const front = standsAt(item) ? nearestInFront(item, shapes) : null;
-    if (front) report({ id: item.placement.id, rect: item.rect, item }, front.other, front.gap, front.at.x, front.at.z);
+    if (!front) continue;
+    if (front.gap <= 0.05 && !legRoom(item, front.other.item) && !told.has(pairOf(item.placement.id, front.other.id))) shut.push(item);
+    report({ id: item.placement.id, rect: item.rect, item }, front.other, front.gap, front.at.x, front.at.z);
   }
+  const inside = (i: number, r: PlanRect) => { const x = cx(i), z = cz(i); return x >= r.left && x <= r.right && z >= r.back && z <= r.front; };
+  const standing = (i: number) => clear[i] >= PASSAGE_M / 2 - CELL / 2;
   for (const i of order) {
     parent[i] = i;
-    const x = cx(i), z = cz(i);
-    const inside = clear[i] >= PASSAGE_M / 2 - CELL / 2 && wanted.some((r) => x >= r.left && x <= r.right && z >= r.back && z <= r.front);
-    if (inside) useful[i] = 1;
+    if (standing(i) && wanted.some((r) => inside(i, r))) useful[i] = 1;
     const col = i % nx;
     for (const j of [col > 0 ? i - 1 : -1, col < nx - 1 ? i + 1 : -1, i - nx, i + nx]) {
       if (j < 0 || j >= total || parent[j] < 0) continue;
@@ -240,12 +250,40 @@ function passageChecks(room: StudioRoom, items: readonly Item[], openings: reado
       if (a === b) continue;
       if (useful[a] && useful[b]) {
         const gap = neck(i);
-        if (gap) report(gap.near, gap.far, gap.width, x, z);
+        // cele doua obstacole pot fi mai apropiate altundeva, intr-un colt pe unde nu trece nimeni: aici incape cercul liber
+        if (gap) report(gap.near, gap.far, gap.width >= 2 * clear[i] - 0.01 ? gap.width : gap.near.d + gap.far.d, cx(i), cz(i));
       }
       parent[b] = a;
       if (useful[b]) useful[a] = 1;
     }
   }
+  // La ce nu se mai ajunge: locul din fata lui a ramas in alta zona decat usa camerei (fara usa: decat zona cea mai mare).
+  const size = new Map<number, number>();
+  for (const i of order) size.set(find(i), (size.get(find(i)) ?? 0) + 1);
+  const zonesOf = (rect: PlanRect, free: (i: number) => boolean) => new Set(order.filter((i) => free(i) && inside(i, rect)).map(find));
+  const biggest = (zones: Iterable<number>) => [...zones].sort((a, b) => size.get(b)! - size.get(a)!)[0];
+  const atDoors = doors.map((d) => zonesOf(d, standing));
+  const main = biggest(new Set(atDoors.flatMap((zones) => [...zones]))) ?? biggest(size.keys());
+  const closed = new Set<number>();
+  const unreachable = (id: string, at: { x: number; z: number }, zones: Set<number>, placementId?: string) => {
+    // o zona inchisa se spune o data, la prima piesa din ea
+    if (zones.has(main) || [...zones].some((zone) => closed.has(zone))) return;
+    zones.forEach((zone) => closed.add(zone));
+    checks.push({ id: `unreachable:${id}`, kind: 'UNREACHABLE', ...(placementId ? { placementId } : {}), at: { x: at.x, y: 0.12, z: at.z } });
+  };
+  const middle = (r: PlanRect) => ({ x: (r.left + r.right) / 2, z: (r.back + r.front) / 2 });
+  for (const item of solid) {
+    const { placement: { id }, piece: { kind }, rect: r } = item;
+    if (standsAt(item)) {
+      const front = frontZone(item.piece.config, item.placement), zones = zonesOf(front, standing);
+      if (zones.size || shut.includes(item)) unreachable(id, middle(front), zones, id);
+    } else if (kind === 'BED' || kind === 'SOFA') {
+      // aici se ajunge din orice parte
+      const zones = zonesOf({ left: r.left - 0.35, right: r.right + 0.35, back: r.back - 0.35, front: r.front + 0.35 }, () => true);
+      unreachable(id, middle(r), zones, id);
+    }
+  }
+  atDoors.forEach((zones, k) => { if (zones.size) unreachable(`door${k}`, middle(doors[k]), zones); });
   return checks;
 }
 
@@ -256,7 +294,7 @@ export function roomChecks(scene: Pick<StudioScene, 'room' | 'placements' | 'ope
     const footprint = studioFootprint(piece.config, placement);
     return [{ placement, piece, footprint, rect: rectOf(footprint), top: pieceElevation(piece.config) + piece.config.heightM }];
   });
-  const fronts = frontChecks(scene.room, items);
-  return [...openingChecks(scene.room, items, scene.openings), ...fronts, ...passageChecks(scene.room, items, scene.openings, fronts)];
+  const said = [...openingChecks(scene.room, items, scene.openings), ...frontChecks(scene.room, items)];
+  return [...said, ...passageChecks(scene.room, items, scene.openings, said)];
 }
 

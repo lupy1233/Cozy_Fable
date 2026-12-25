@@ -1,7 +1,8 @@
 'use client';
 
+import { production } from '@marketplace/pricing';
 import {
-  Box as BoxIcon, Check, DoorClosed, DoorOpen, EllipsisVertical, Eye, Hash, ImageDown, Layers, Maximize2, Minimize2, Palette, Ruler, ScanSearch, Scissors, SquareDashed, SwatchBook, X, type LucideIcon,
+  Box as BoxIcon, Check, DoorClosed, DoorOpen, EllipsisVertical, Eye, Hammer, Hash, ImageDown, Layers, Maximize2, Minimize2, Palette, Ruler, ScanSearch, Scissors, SquareDashed, SwatchBook, X, type LucideIcon,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -10,12 +11,15 @@ import { toast } from '@/components/ui/toaster';
 import { useMediaQuery } from '@/components/ui/use-media-query';
 import { saveBlob } from '@/lib/download';
 import { cn } from '@/lib/utils';
+import { stepViews } from './assembly-view';
 import type { SceneLook } from './cabinet-scene';
 import type { ViewPreset } from './camera';
 import type { CabinetViewerProps } from './cabinet-viewer';
+import { chip } from './chip';
 import { legendFor, type GroupId, type LegendEntry } from './legend';
 import { LegendIcon } from './legend-icon';
 import type { ColorMode } from './materials';
+import { StepBar } from './step-bar';
 import { ViewerBoundary, ViewerFailed, ViewerMessage } from './viewer-boundary';
 import ViewerCanvas, { type HoverInfo, type SectionState, type ViewerApi, type ViewState } from './viewer-canvas';
 import { usePartName } from './part-name';
@@ -31,12 +35,6 @@ const VIEWS: ViewPreset[] = ['front', 'corner', 'back', 'inside'];
 const COMPACT = 600;
 const WIDE = 960;
 const NOTHING: ReadonlySet<GroupId> = new Set();
-
-const chip = (active: boolean, compact: boolean) => cn(
-  'inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut disabled:cursor-not-allowed disabled:opacity-45 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0',
-  compact ? 'min-h-11 min-w-11' : 'min-h-8 min-w-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11',
-  active ? 'border-walnut bg-walnut text-white' : 'border-border-2 bg-surface text-foreground hover:bg-walnut-soft',
-);
 
 type LegendPlace = 'over' | 'below' | 'strip';
 function Legend({ entries, hidden, onToggle, onAll, place }: { entries: LegendEntry[]; hidden: ReadonlySet<GroupId>; onToggle: (id: GroupId) => void; onAll: () => void; place: LegendPlace }) {
@@ -95,12 +93,13 @@ export default function ViewerPanel(props: ViewerPanelProps) {
 
 /* ce tine de un singur corp: la alt corp o ia de la inceput. Modul de culoare, cotele si numerele raman (cine verifica gaurile
    corp cu corp nu le aprinde de fiecare data), iar scena nu se reporneste */
-interface OwnState { id: string; explode: number; open: Record<string, number>; section: SectionState | null; isolate: boolean; view: ViewState }
-const freshState = (id: string): OwnState => ({ id, explode: 0, open: {}, section: null, isolate: false, view: { preset: 'corner', nonce: 0 } });
+interface OwnState { id: string; explode: number; open: Record<string, number>; section: SectionState | null; isolate: boolean; /** pasul montajului; null = oprit */ step: number | null; view: ViewState }
+const freshState = (id: string): OwnState => ({ id, explode: 0, open: {}, section: null, isolate: false, step: null, view: { preset: 'corner', nonce: 0 } });
 
-function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight = null, onApi }: ViewerPanelProps & { viewer: ViewerModel }) {
+function CabinetPanel({ viewer, model, visuals, selectedPartId, onSelectPart, highlight = null, onApi }: ViewerPanelProps & { viewer: ViewerModel }) {
   const t = useTranslations('Production3d'), locale = useLocale(), partName = usePartName();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const stepsButton = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null), layer = useRef<HTMLDivElement>(null), api = useRef<ViewerApi | null>(null);
   const [size, setSize] = useState<'compact' | 'medium' | 'wide'>('wide');
   const [mode, setMode] = useState<ColorMode>('MATERIAL');
@@ -122,7 +121,14 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
 
   const compact = size === 'compact';
   const selected = selectedPartId && viewer.partById.has(selectedPartId) ? selectedPartId : null;
-  const alone = isolate && !!selected;
+  /* montajul pas cu pas: usile, desfacerea, sectiunea, cotele si izolarea se opresc cat tine, dar starea lor ramane; la iesire
+     corpul e cum era */
+  const stepping = own.step !== null;
+  const views = useMemo(() => (stepping ? stepViews(viewer, production.assemblySteps(model, cabinetId)) : null), [stepping, viewer, model, cabinetId]);
+  const stepIndex = Math.min(own.step ?? 0, Math.max(0, (views?.length ?? 1) - 1));
+  const steps = useMemo(() => (views?.length ? { views, index: stepIndex } : null), [views, stepIndex]);
+  const closed = useMemo(() => viewer.motions.map(() => 0), [viewer]);
+  const alone = isolate && !!selected && !steps;
   const legend = useMemo(() => legendFor(viewer), [viewer]);
   const open = useMemo(() => viewer.motions.map((m) => openSet[m.key] ?? 0), [viewer, openSet]);
   const anyOpen = open.some((x) => x > 0);
@@ -140,10 +146,13 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
   }, []);
 
   const allOpen = () => Object.fromEntries(viewer.motions.map((m) => [m.key, m.share]));
-  const goTo = (preset: ViewPreset) => patch((s) => ({ view: { preset, nonce: s.view.nonce + 1 }, ...(preset === 'inside' ? { open: allOpen() } : {}) }));
+  const goTo = (preset: ViewPreset) => patch((s) => ({ view: { preset, nonce: s.view.nonce + 1 }, ...(preset === 'inside' && s.step === null ? { open: allOpen() } : {}) }));
   const reframe = useCallback(() => patch((s) => ({ view: { ...s.view, nonce: s.view.nonce + 1 } })), [patch]);
   const toggleAll = () => patch(() => ({ open: anyOpen ? {} : allOpen() }));
   const toggleMotion = useCallback((index: number) => { const m = viewer.motions[index]; if (m) patch((s) => ({ open: { ...s.open, [m.key]: (s.open[m.key] ?? 0) > 0 ? 0 : 1 } })); }, [viewer, patch]);
+  const nothing = useCallback(() => undefined, []);
+  const toggleSteps = () => patch((s) => ({ step: s.step === null ? 0 : null }));
+  const closeSteps = () => { patch(() => ({ step: null })); stepsButton.current?.focus({ preventScroll: true }); };
   const toggleIsolate = () => patch((s) => ({ isolate: !s.isolate }));
   const toggleGroup = (id: GroupId) => setHidden((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; });
   const toggleSection = () => patch((s) => ({ section: s.section ? null : { axis: 'X', at: 0.5 } }));
@@ -194,14 +203,20 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
     </button>
   );
 
+  const stepsTool = (
+    <button ref={stepsButton} type="button" className={chip(!!steps, compact)} onClick={toggleSteps} aria-pressed={!!steps} aria-label={t('steps.toggle')} title={t('steps.hint')} data-testid="production3d-steps">
+      <Hammer aria-hidden />{!compact && <span>{t('steps.toggle')}</span>}
+    </button>
+  );
+
   return (
     <div ref={root} data-testid="production3d" data-compact={compact || undefined} data-full={full === 'no' ? undefined : full}
       className={cn('flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface', full === 'page' && 'fixed inset-0 z-[70] h-dvh', full === 'native' && 'h-screen')}>
       {/* bara de sus */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-2 py-1.5" role="toolbar" aria-label={t('tools')}>
+      <div className={cn('flex flex-wrap items-center gap-y-1.5 border-b border-border px-2 py-1.5', compact ? 'gap-x-1.5' : 'gap-x-3')} role="toolbar" aria-label={t('tools')}>
         <div role="group" aria-label={t('mode.label')} className={cn('flex gap-1', compact && 'min-w-0 flex-1')}>
           {MODES.map(({ id, Icon }) => (
-            <button key={id} type="button" className={cn(chip(mode === id, compact), compact && 'min-w-0 flex-1 px-1.5')} aria-pressed={mode === id} onClick={() => setMode(id)} data-testid={`production3d-mode-${id}`}>
+            <button key={id} type="button" className={cn(chip(mode === id, compact), compact && 'min-w-0 flex-auto px-1.5')} aria-pressed={mode === id} onClick={() => setMode(id)} data-testid={`production3d-mode-${id}`}>
               {!compact && <Icon aria-hidden />}<span className="truncate">{t(`mode.${id}`)}</span>
             </button>
           ))}
@@ -213,10 +228,11 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
               {tool(SquareDashed, t('reframe'), reframe, { id: 'reframe', title: t('reframeHint') })}
             </div>
             <div className="flex gap-1">
-              {tool(Scissors, t('section.toggle'), toggleSection, { id: 'section', pressed: !!section, text: true })}
-              {tool(Ruler, t('dimensions'), () => setDimensions((x) => !x), { id: 'dimensions', pressed: dimensions, text: true })}
+              {stepsTool}
+              {tool(Scissors, t('section.toggle'), toggleSection, { id: 'section', pressed: !!section && !steps, disabled: !!steps, text: true })}
+              {tool(Ruler, t('dimensions'), () => setDimensions((x) => !x), { id: 'dimensions', pressed: dimensions && !steps, disabled: !!steps, text: true })}
               {tool(Hash, t('numbers'), () => setNumbers((x) => !x), { id: 'numbers', pressed: numbers, text: true })}
-              {tool(Eye, t('isolate'), toggleIsolate, { id: 'isolate', pressed: alone, disabled: !selected, text: true, title: selected ? t('isolate') : t('isolateHint') })}
+              {tool(Eye, t('isolate'), toggleIsolate, { id: 'isolate', pressed: alone, disabled: !selected || !!steps, text: true, title: selected ? t('isolate') : t('isolateHint') })}
             </div>
             <div className="ml-auto flex gap-1">
               {tool(ImageDown, t('save'), () => void save(), { id: 'save', disabled: saving })}
@@ -225,6 +241,8 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
           </>
         )}
         {compact && (
+          <div className="flex gap-1">
+          {stepsTool}
           <DropdownMenu>
             <DropdownMenuTrigger className={chip(false, true)} aria-label={t('more')} data-testid="production3d-more"><EllipsisVertical aria-hidden /></DropdownMenuTrigger>
             <DropdownMenuContent className="z-[80] max-h-[70dvh] overflow-y-auto">
@@ -232,15 +250,16 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
               {VIEWS.map((v) => <DropdownMenuItem key={v} className="min-h-11" onSelect={() => goTo(v)}><BoxIcon aria-hidden />{t(`views.${v}`)}</DropdownMenuItem>)}
               <DropdownMenuItem className="min-h-11" onSelect={reframe}><SquareDashed aria-hidden />{t('reframe')}</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <MenuToggle on={!!section} onSelect={toggleSection}>{t('section.toggle')}</MenuToggle>
-              <MenuToggle on={dimensions} onSelect={() => setDimensions((x) => !x)}>{t('dimensions')}</MenuToggle>
+              <MenuToggle on={!!section && !steps} disabled={!!steps} onSelect={toggleSection}>{t('section.toggle')}</MenuToggle>
+              <MenuToggle on={dimensions && !steps} disabled={!!steps} onSelect={() => setDimensions((x) => !x)}>{t('dimensions')}</MenuToggle>
               <MenuToggle on={numbers} onSelect={() => setNumbers((x) => !x)}>{t('numbers')}</MenuToggle>
-              <MenuToggle on={alone} disabled={!selected} onSelect={toggleIsolate}>{t('isolate')}</MenuToggle>
+              <MenuToggle on={alone} disabled={!selected || !!steps} onSelect={toggleIsolate}>{t('isolate')}</MenuToggle>
               <DropdownMenuSeparator />
               <DropdownMenuItem className="min-h-11" onSelect={() => void save()}><ImageDown aria-hidden />{t('save')}</DropdownMenuItem>
               <DropdownMenuItem className="min-h-11" onSelect={() => void toggleFull()}><FullIcon aria-hidden />{fullLabel}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          </div>
         )}
       </div>
 
@@ -248,8 +267,8 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
       <div className="production3d-stage relative min-h-0 flex-1">
         <ViewerBoundary resetKey={cabinetId}>
         <div className="absolute inset-0" role="img" aria-label={t('canvas', { no: viewer.cabinet.no, w: formatMm(viewer.cabinet.W), h: formatMm(viewer.cabinet.H + viewer.cabinet.plinth), d: formatMm(viewer.cabinet.D) })}>
-          <ViewerCanvas key={stage.run} viewer={viewer} look={look} explode={explode} open={open} highlight={highlight} section={section} view={view} showNumbers={numbers} showDimensions={dimensions} reducedMotion={reducedMotion}
-            labels={layer} formatMm={formatMm} onSelect={onSelectPart} onToggleMotion={toggleMotion} onHover={setHover} onReady={onReady} onContext={onContext} />
+          <ViewerCanvas key={stage.run} viewer={viewer} look={look} explode={steps ? 0 : explode} open={steps ? closed : open} highlight={highlight} section={steps ? null : section} steps={steps} view={view} showNumbers={numbers} showDimensions={dimensions && !steps} reducedMotion={reducedMotion}
+            labels={layer} formatMm={formatMm} onSelect={onSelectPart} onToggleMotion={steps ? nothing : toggleMotion} onHover={setHover} onReady={onReady} onContext={onContext} />
         </div>
         </ViewerBoundary>
         <div ref={layer} className="production3d-labels pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
@@ -264,7 +283,7 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
       </div>
 
       {mode === 'MACHINING' && size !== 'wide' && legend.length > 0 && <Legend entries={legend} hidden={hidden} onToggle={toggleGroup} onAll={() => setHidden(NOTHING)} place={compact ? 'strip' : 'below'} />}
-      {section && (
+      {section && !steps && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border bg-surface px-2 py-1.5" data-testid="production3d-section-bar">
           <div role="group" aria-label={t('section.axis')} className="flex gap-1">
             {(['X', 'Z'] as const).map((axis) => <button key={axis} type="button" className={chip(section.axis === axis, compact)} aria-pressed={section.axis === axis} onClick={() => patch(() => ({ section: { axis, at: 0.5 } }))}>{t(`section.${axis}`)}</button>)}
@@ -274,7 +293,8 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
         </div>
       )}
 
-      {/* bara de jos: deschiderea si desfacerea sunt mereu la vedere */}
+      {/* bara de jos: deschiderea si desfacerea sunt mereu la vedere; la montaj, in locul lor sta pasul */}
+      {steps ? <StepBar no={viewer.cabinet.no} views={steps.views} index={steps.index} compact={compact} onGo={(step) => patch(() => ({ step }))} onClose={closeSteps} /> : (
       <div className="flex items-center gap-3 border-t border-border px-2 py-1.5">
         {viewer.motions.length > 0 && (
           <button type="button" className={cn(chip(anyOpen, compact), 'shrink-0')} aria-pressed={anyOpen} onClick={toggleAll} title={t('openHint')} data-testid="production3d-open"><OpenIcon aria-hidden /><span>{t(anyOpen ? 'closeAll' : 'openAll')}</span></button>
@@ -286,6 +306,7 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
           <span className="w-11 shrink-0 text-right tabular-nums text-muted-foreground">{t('percent', { value: Math.round(explode * 100) })}</span>
         </label>
       </div>
+      )}
     </div>
   );
 }

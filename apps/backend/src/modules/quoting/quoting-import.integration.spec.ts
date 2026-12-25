@@ -347,7 +347,9 @@ const TABLE = defaultPieceConfig('TABLE');
       const p = await preview(req.slotId, f.users.OWNER);
       expect(p.pieces.map((x) => x.status)).toEqual(['CHANGED', 'UNDONE', 'UNDONE']);
       const row = await prisma.quotingImportSource.findFirstOrThrow({ where: { projectId, sourceKey: `room:${req.rooms[0].id}` } });
-      expect([row.batchId, row.status, row.previousState]).toEqual([batch1, 'ADDED', null]);
+      expect([row.batchId, row.status]).toEqual([batch1, 'ADDED']);
+      // nicio stare de dinainte: ramane doar insemnarea primului import (camera facuta de el)
+      expect(row.previousState).toEqual({ given: expect.objectContaining({ id: 'cerere-scena-dormitor' }) });
     });
   });
 
@@ -415,7 +417,8 @@ const TABLE = defaultPieceConfig('TABLE');
     expect((await http('POST', `/projects/${b1.projectId}/import/${b2.batchId}/undo`, f.users.OWNER)).json).toMatchObject({ removed: 1, restored: 1 });
     expect(await state()).toEqual([[2400, 'Varianta A']]);
     const row = await prisma.quotingImportSource.findFirstOrThrow({ where: { projectId: b1.projectId, sourceKey: key } });
-    expect([row.batchId, row.status, row.previousState]).toEqual([b1.batchId, 'ADDED', null]);
+    expect([row.batchId, row.status]).toEqual([b1.batchId, 'ADDED']);
+    expect(row.previousState).toEqual({ given: expect.objectContaining({ id: 'cerere-piese' }) });
   });
 
   it('revizie: titlul cererii si numele scenei intra mascate in proiect', async () => {
@@ -530,6 +533,58 @@ const TABLE = defaultPieceConfig('TABLE');
       expect(await draftOf(first.projectId)).toEqual(d);
       expect((await http('POST', `/projects/${first.projectId}/import/${first.batchId}/undo`, f.users.OWNER)).status).toBe(201);
       expect(await draftOf(first.projectId)).toMatchObject({ camere: [], corpuri: [] });
+    });
+
+    it('clientul schimba camera dupa import: actualizarea o aduce cat timp firma nu a atins-o; altfel ramane a firmei si raspunsurile o spun', async () => {
+      const f = await firm(true, false);
+      const req = await claimedRequest(f, [piece('PIECE_WARDROBE', WARDROBE), piece('PIECE_DESK', DESK)], {
+        studio: ([a, b]) => ({ scene, pieces, requestEntryIds: { a, b }, requestEntryIdKind: 'PERSISTED' }),
+      });
+      const who = f.users.OWNER;
+      const state = async (projectId: string) => {
+        const p = await preview(req.slotId, who);
+        const src = (await http('GET', `/projects/${projectId}/request-sources`, f.users.EMPLOYEE_MANAGED)).json as QuotingRequestSourcesDto;
+        return { p, list: p.pieces.map((x) => x.status), sources: src.sources.map((x) => x.status), kept: [p.roomChanged, src.roomChanged] };
+      };
+      // clientul editeaza cererea: scena din Studio (cu camera ei) se rescrie, versiunea creste
+      const clientEdits = async (room: typeof ROOM, version: number, x: number) => {
+        const [a, b] = req.rooms.map((r) => r.id);
+        const next = { ...scene, room, openings: [{ id: 'usa', wall: 'W', kind: 'DOOR', offset: 0.9 }], placements: [{ ...scene.placements[0], x }, scene.placements[1]] };
+        await prisma.requestStudioScene.updateMany({ where: { requestId: req.requestId }, data: { data: { scene: next, pieces, requestEntryIds: { a, b }, requestEntryIdKind: 'PERSISTED' } as never } });
+        await prisma.requestVersion.create({ data: { requestId: req.requestId, version, snapshot: {} } });
+        return studioRoomPlan(next.room, next.openings as StudioOpening[]);
+      };
+      const first = (await doImport(req.slotId, who, await preview(req.slotId, who))).json as QuotingImportResultDto;
+      const before = await draftOf(first.projectId);
+      expect(await state(first.projectId)).toMatchObject({ list: ['ADDED', 'ADDED'], sources: ['ADDED', 'ADDED'], kept: [undefined, undefined] });
+
+      // doar camera s-a schimbat, nicio piesa: actualizarea se ofera, iar firma nu a atins nimic
+      const wide = await clientEdits({ ...ROOM, widthM: 6 }, 2, 1.5);
+      const offered = await state(first.projectId);
+      expect(offered).toMatchObject({ list: ['CHANGED', 'CHANGED'], sources: ['CHANGED', 'CHANGED'], kept: [undefined, undefined] });
+      expect(costKeys(offered.p)).toEqual([]);
+      const up = (await doImport(req.slotId, who, offered.p)).json as QuotingImportResultDto;
+      expect(up).toMatchObject({ added: 0, updated: 2 });
+      expect(up).not.toHaveProperty('roomChanged');
+      const after = await draftOf(first.projectId);
+      expect(after.camere).toEqual([{ id: 'cerere-dorm', tip: 'dormitor', nume: 'Dormitor', ...wide }]);
+      expect(after.corpuri.map((c) => c.amplasare)).toEqual([[{ x: 4500, y: 0, z: 300, rot: 0 }], [{ x: 4800, y: 0, z: 1900, rot: 270 }], [{ x: 4800, y: 20, z: 1428, rot: 270 }]]);
+      expect(await state(first.projectId)).toMatchObject({ list: ['ADDED', 'ADDED'], sources: ['ADDED', 'ADDED'] });
+
+      // anularea readuce camera si locurile de dinainte; apoi firma isi redeseneaza camera, iar clientul o schimba din nou
+      expect((await http('POST', `/projects/${first.projectId}/import/${up.batchId}/undo`, who)).status).toBe(201);
+      const back = await draftOf(first.projectId);
+      expect(back.camere).toEqual(before.camere);
+      const placeOf = (d: typeof back) => Object.fromEntries(d.corpuri.map((c) => [c.id, c.amplasare]));
+      expect(placeOf(back)).toEqual(placeOf(before));
+      const mine = { ...back.camere[0], nume: 'Dormitor mare', pereti: (back.camere[0].pereti as { heightMm: number }[]).map((w) => ({ ...w, heightMm: 2700 })) };
+      const row = await prisma.quotingProject.findUniqueOrThrow({ where: { id: first.projectId } });
+      expect((await http('PUT', `/projects/${first.projectId}`, who, { draft: { ...back, camere: [mine] } }, { 'if-match': `"${row.draftRevision}"` })).status).toBe(200);
+      expect(await state(first.projectId)).toMatchObject({ list: ['ADDED', 'ADDED'], sources: ['ADDED', 'ADDED'], kept: [['Dormitor mare'], ['Dormitor mare']] });
+      expect((await draftOf(first.projectId)).camere).toEqual([mine]);
+      // anularea primului import lasa camera schimbata de firma, goala
+      expect((await http('POST', `/projects/${first.projectId}/import/${first.batchId}/undo`, who)).status).toBe(201);
+      expect(await draftOf(first.projectId)).toMatchObject({ camere: [mine], corpuri: [] });
     });
 
     it('„Trimite în Ofertare”: proiect nou din Studio; aceeasi cheie = acelasi proiect; fara costuri in raspuns', async () => {

@@ -17,6 +17,7 @@ const TEXT: Record<RoomCheckKind, string> = {
   LEAF_BLOCKED: 'leafBlocked',
   DRAWER_BLOCKED: 'drawerBlocked',
   NARROW_PASSAGE: 'narrowPassage',
+  UNREACHABLE: 'unreachable',
 };
 
 function useCheckText(scene: StudioScene, pieces: Record<string, StudioPiece>) {
@@ -27,7 +28,8 @@ function useCheckText(scene: StudioScene, pieces: Record<string, StudioPiece>) {
   };
   return (check: RoomCheck) => {
     const hitsWall = (check.kind === 'LEAF_BLOCKED' || check.kind === 'DRAWER_BLOCKED') && !check.otherId;
-    return t(`${TEXT[check.kind]}${hitsWall ? 'Wall' : ''}`, { name: nameOf(check.placementId), other: nameOf(check.otherId), cm: check.cm ?? 0 });
+    const door = check.kind === 'UNREACHABLE' && !check.placementId;
+    return t(`${TEXT[check.kind]}${hitsWall ? 'Wall' : door ? 'Door' : ''}`, { name: nameOf(check.placementId), other: nameOf(check.otherId), cm: check.cm ?? 0 });
   };
 }
 

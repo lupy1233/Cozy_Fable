@@ -48,7 +48,7 @@ import {
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { findWallSpot, frontZone } from '@/components/studio/placement-magnet';
-import { setStudioLoading, studioPersistStorage, studioVersionedStorage, studioWritesHeld, type StudioRecovery } from './studio-persistence';
+import { setStudioLoading, setStudioSaved, studioPersistStorage, studioVersionedStorage, studioWritesHeld, type StudioRecovery } from './studio-persistence';
 
 // Studio 3D ("modul Sims") — joc SEPARAT de formular: biblioteca de piese
 // create in configuratorul 3D + camere (scene) in care piesele se aseaza
@@ -381,8 +381,9 @@ interface StudioStore {
 
 // ce se afla "in mana" in timpul unui drag din paleta spre camera
 export type StudioDropPayload =
-  | { type: 'piece'; pieceId: string }
-  | { type: 'opening'; kind: StudioOpeningKind };
+  // degetul care o duce: altul pus intre timp pe camera nu o misca si nu o lasa jos
+  | { type: 'piece'; pieceId: string; pointerId?: number }
+  | { type: 'opening'; kind: StudioOpeningKind; pointerId?: number };
 
 // continutul curent ca snapshot (referinte — starea e imutabila)
 function currentData(s: Pick<StudioStore, 'pieces' | 'scenes' | 'activeSceneId' | 'house'>): StudioDraftData {
@@ -438,6 +439,41 @@ const STUDIO_KEY = 'mm_studio_v3';
 // Raportul reparatiei asteapta sfarsitul citirii: o schimbare de stare inainte de el ar scrie pe disc camera goala
 // de la pornire, peste desenul abia citit (si peste orice pagina care doar incarca magazinul).
 let repaired: StudioRecovery | null = null;
+
+// Cate citiri pornite de cealalta fila sunt in curs. Ele aduc desenul; camera in care lucrezi aici, selectia si locul panoului
+// raman ale filei acesteia. Nimic nu se scrie inapoi, altfel filele si-ar raspunde la nesfarsit.
+let fromOtherTab = 0;
+const drawingOf = (s: StudioStore) => JSON.stringify([s.pieces, s.scenes, currentData(s).house ?? null]);
+
+const toDisk = (s: StudioStore) => ({
+  pieces: s.pieces,
+  scenes: s.scenes,
+  activeSceneId: s.activeSceneId,
+  house: currentData(s).house,
+  accountDraft: s.accountDraft,
+  panelPos: s.panelPos,
+  tutorialSeen: s.tutorialSeen,
+  cutawayWalls: s.cutawayWalls,
+  wallsChosen: s.wallsChosen,
+  magnet: s.magnet,
+  quality: s.quality,
+  recovery: s.recovery,
+});
+
+function keepThisTab(next: StudioStore, current: StudioStore): StudioStore {
+  const scene = next.scenes.find((sc) => sc.id === current.activeSceneId) ?? next.scenes.find((sc) => sc.id === next.activeSceneId) ?? next.scenes[0];
+  return {
+    ...next,
+    // „Inapoi” din aceasta fila ar sterge ce s-a desenat in cealalta; cat desenul e acelasi, ramane
+    ...(drawingOf(next) === drawingOf(current)
+      ? { pieces: current.pieces, scenes: current.scenes, house: current.house }
+      : { history: [], future: [] }),
+    activeSceneId: scene.id,
+    panelPos: current.panelPos,
+    selectedId: scene.placements.some((p) => p.id === current.selectedId) ? current.selectedId : null,
+    selectedOpeningId: scene.openings.some((o) => o.id === current.selectedOpeningId) ? current.selectedOpeningId : null,
+  };
+}
 
 export const useStudioStore = create<StudioStore>()(
   persist(
@@ -1089,9 +1125,14 @@ export const useStudioStore = create<StudioStore>()(
       storage: typeof window === 'undefined' ? undefined : studioPersistStorage(() => studioVersionedStorage(localStorage, () => {
         queueMicrotask(() => useStudioStore.setState({ persistenceError: true }));
       }, (recovery) => { repaired = recovery; })),
+      merge: (persisted, current) => {
+        const next = { ...current, ...(persisted as Partial<StudioStore>) };
+        return fromOtherTab ? keepThisTab(next, current) : next;
+      },
       onRehydrateStorage: () => {
         setStudioLoading(true);
         return () => {
+          if (fromOtherTab) setStudioSaved(toDisk(useStudioStore.getState()));
           setStudioLoading(false);
           const recovery = repaired;
           repaired = null;
@@ -1112,20 +1153,7 @@ export const useStudioStore = create<StudioStore>()(
         };
         return { pieces: old.pieces ?? {}, scenes: [scene], activeSceneId: scene.id };
       },
-      partialize: (s) => ({
-        pieces: s.pieces,
-        scenes: s.scenes,
-        activeSceneId: s.activeSceneId,
-        house: currentData(s).house,
-        accountDraft: s.accountDraft,
-        panelPos: s.panelPos,
-        tutorialSeen: s.tutorialSeen,
-        cutawayWalls: s.cutawayWalls,
-        wallsChosen: s.wallsChosen,
-        magnet: s.magnet,
-        quality: s.quality,
-        recovery: s.recovery,
-      }),
+      partialize: toDisk,
     },
   ),
 );
@@ -1134,16 +1162,8 @@ export const useStudioStore = create<StudioStore>()(
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (ev) => {
     if (ev.key !== STUDIO_KEY || !ev.newValue || studioWritesHeld()) return;
-    void Promise.resolve(useStudioStore.persist?.rehydrate()).then(() => {
-      const s = useStudioStore.getState();
-      const scene = s.scenes.find((sc) => sc.id === s.activeSceneId) ?? s.scenes[0];
-      useStudioStore.setState({
-        // „Inapoi” din aceasta fila ar sterge ce s-a facut in cealalta
-        history: [], future: [],
-        selectedId: scene.placements.some((p) => p.id === s.selectedId) ? s.selectedId : null,
-        selectedOpeningId: scene.openings.some((o) => o.id === s.selectedOpeningId) ? s.selectedOpeningId : null,
-      });
-    });
+    fromOtherTab++;
+    void Promise.resolve(useStudioStore.persist?.rehydrate()).finally(() => { fromOtherTab--; });
   });
 }
 

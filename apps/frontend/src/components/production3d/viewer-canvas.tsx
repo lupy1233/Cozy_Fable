@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ShowroomContactShadow } from '@/components/configurator/piece3d/showroom-contact-shadow';
+import type { StepView } from './assembly-view';
 import { M } from './board-geometry';
 import { CabinetScene, type HighlightRequest, type SceneLook } from './cabinet-scene';
 import { fitView, FOV, framePreset, type CameraPose, type ViewPreset } from './camera';
@@ -43,6 +44,8 @@ export interface ViewerCanvasProps {
   open: readonly number[];
   highlight: HighlightRequest | null;
   section: SectionState | null;
+  /** montajul pas cu pas: cat e pornit, `explode`, `open` si `section` vin la zero */
+  steps?: { views: readonly StepView[]; index: number } | null;
   view: ViewState;
   showNumbers: boolean;
   showDimensions: boolean;
@@ -59,6 +62,7 @@ export interface ViewerCanvasProps {
 
 type Controls = { target: Vector3; update: () => void; minDistance: number; maxDistance: number; addEventListener: (type: string, f: () => void) => void; removeEventListener: (type: string, f: () => void) => void };
 const OPEN_MS = 620;
+const STEP_MS = 520;
 const CLICK_PX = 5;
 const DOUBLE_MS = 340;
 const DISPOSE_MS = 400;
@@ -120,14 +124,15 @@ function Orbit({ reducedMotion }: { reducedMotion: boolean }) {
 
 /* camera: incadrarea la schimbarea corpului sau la o presetare. Cat timp omul nu a miscat-o, urmareste corpul (usi deschise,
    alta forma de ecran); dupa ce a miscat-o ramane unde a lasat-o, si la recalcularea modelului */
-function CameraRig({ scene, viewer, view, explode, open, reducedMotion }: Pick<SceneProps, 'scene' | 'viewer' | 'view' | 'explode' | 'open' | 'reducedMotion'>) {
+function CameraRig({ scene, viewer, view, explode, open, views, reducedMotion }: Pick<SceneProps, 'scene' | 'viewer' | 'view' | 'explode' | 'open' | 'reducedMotion'> & { views: readonly StepView[] | null }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
   const size = useThree((s) => s.size), invalidate = useThree((s) => s.invalidate);
   const framed = useRef<{ cabinet: string; nonce: number; explode: number; open: string; aspect: number; corners: Vector3[] } | null>(null);
   const move = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; start: number; ms: number } | null>(null);
   const touched = useRef(false);
-  const aspect = size.width / Math.max(size.height, 1), id = viewer.cabinet.id, openKey = open.join();
+  /* la montaj incadrarea e una singura, pentru toti pasii: camera sta pe loc cat se pun placile */
+  const aspect = size.width / Math.max(size.height, 1), id = viewer.cabinet.id, openKey = open.join(), spread = views ? -1 : explode;
 
   useEffect(() => {
     if (!controls) return;
@@ -148,8 +153,8 @@ function CameraRig({ scene, viewer, view, explode, open, reducedMotion }: Pick<S
 
   useEffect(() => {
     if (!controls || size.width <= 0) return;
-    const was = framed.current, corners = scene.cornersAt(explode, open), asked = !was || was.cabinet !== id || was.nonce !== view.nonce;
-    framed.current = { cabinet: id, nonce: view.nonce, explode, open: openKey, aspect, corners };
+    const was = framed.current, corners = views ? scene.cornersOfSteps(views, open) : scene.cornersAt(explode, open), asked = !was || was.cabinet !== id || was.nonce !== view.nonce;
+    framed.current = { cabinet: id, nonce: view.nonce, explode: spread, open: openKey, aspect, corners };
     const go = (pose: CameraPose, animate: boolean) => {
       const far = pose.position.distanceTo(pose.target);
       controls.minDistance = Math.min(0.12, far * 0.1);
@@ -173,7 +178,7 @@ function CameraRig({ scene, viewer, view, explode, open, reducedMotion }: Pick<S
     }
     const target = move.current?.to[1] ?? controls.target, direction = (move.current?.to[0] ?? camera.position).clone().sub(target);
     if (direction.lengthSq() < 1e-8) return;
-    if (was.explode !== explode) {
+    if (was.explode !== spread) {
       /* corpul creste la desfacere: camera se departeaza in aceeasi proportie, deci incadrarea aleasa de om ramane */
       const now = fitView(corners, direction, aspect), old = fitView(was.corners, direction, aspect);
       const ratio = now.position.distanceTo(now.target) / old.position.distanceTo(old.target), at = target.clone().add(now.target).sub(old.target);
@@ -181,7 +186,7 @@ function CameraRig({ scene, viewer, view, explode, open, reducedMotion }: Pick<S
     } else if (!touched.current && view.preset !== 'inside' && (was.open !== openKey || was.aspect !== aspect)) {
       go(fitView(corners, direction, aspect), was.open !== openKey);
     }
-  }, [camera, controls, invalidate, scene, id, view.nonce, view.preset, aspect, size.width, reducedMotion, explode, open, openKey]);
+  }, [camera, controls, invalidate, scene, id, view.nonce, view.preset, aspect, size.width, reducedMotion, explode, open, openKey, views, spread]);
 
   useFrame(() => {
     const m = move.current;
@@ -211,7 +216,7 @@ function Pointer({ scene, viewer, look, onSelect, onToggleMotion, onHover }: Pic
       const r = dom.getBoundingClientRect();
       caster.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
       const { look: l } = live.current, solo = l.isolate ? l.selectedPartId : null;
-      return (solo ? pickBoard(caster.ray, scene.targets, scene.section, (b) => b.part.id === solo) : null) ?? pickBoard(caster.ray, scene.targets, scene.section);
+      return (solo ? pickBoard(caster.ray, scene.visibleTargets, scene.section, (b) => b.part.id === solo) : null) ?? pickBoard(caster.ray, scene.visibleTargets, scene.section);
     };
     let down: { x: number; y: number; id: number } | null = null, before: { t: number; motion: number } | null = null, frame = 0;
     const active = new Set<number>();
@@ -253,15 +258,15 @@ function Pointer({ scene, viewer, look, onSelect, onToggleMotion, onHover }: Pic
   return null;
 }
 
-/* corpul: infatisarea, desfacerea, deschiderea animata, sectiunea si gaurile evidentiate */
-function Cabinet({ scene, viewer, look, explode, open, highlight, section, reducedMotion }: Pick<SceneProps, 'scene' | 'viewer' | 'look' | 'explode' | 'open' | 'highlight' | 'section' | 'reducedMotion'>) {
+/* corpul: infatisarea, desfacerea, deschiderea animata, sectiunea, gaurile evidentiate si montajul pas cu pas */
+function Cabinet({ scene, viewer, look, explode, open, highlight, section, step, reducedMotion }: Pick<SceneProps, 'scene' | 'viewer' | 'look' | 'explode' | 'open' | 'highlight' | 'section' | 'reducedMotion'> & { step: StepView | null }) {
   const invalidate = useThree((s) => s.invalidate), gl = useThree((s) => s.gl);
   /* umbra nu tine de camera: harta ei se reface doar cand se schimba ceva in scena. three incarca locurile feroneriei o data pe
      numar de cadru, iar harta de umbre il foloseste deja pe al cadrului urmator: fara numar nou, umbra de pe podea (desenata
      prima) ar ramane la locurile vechi */
   const redraw = useCallback(() => { gl.shadowMap.autoUpdate = false; gl.shadowMap.needsUpdate = true; gl.info.render.frame += 1; invalidate(); }, [gl, invalidate]);
   const [doors] = useState(() => new DoorMotion());
-  const pulse = useRef(0);
+  const pulse = useRef(0), coming = useRef<number | null>(null);
   const plane = useMemo(() => new Plane(), []);
 
   /* corpul vechi se elibereaza dupa ce se deseneaza cel nou: programele placii video, aceleasi, nu se mai compileaza o data */
@@ -288,6 +293,13 @@ function Cabinet({ scene, viewer, look, explode, open, highlight, section, reduc
     }
     redraw();
   }, [scene, viewer, section, plane, gl, redraw]);
+  /* placile pasului vin la locul lor; fara miscare cand omul a cerut asa */
+  useLayoutEffect(() => {
+    const animate = !!step && !reducedMotion;
+    coming.current = animate ? performance.now() : null;
+    scene.setSteps(step, animate ? 0 : 1);
+    redraw();
+  }, [scene, step, reducedMotion, redraw]);
   useLayoutEffect(() => {
     scene.setHighlight(highlight);
     pulse.current = performance.now();
@@ -298,6 +310,12 @@ function Cabinet({ scene, viewer, look, explode, open, highlight, section, reduc
   useFrame(() => {
     const now = performance.now(), at = doors.next(now);
     if (at) { scene.setPose(explode, at); redraw(); }
+    if (coming.current !== null) {
+      const t = Math.min(1, (now - coming.current) / STEP_MS);
+      scene.setSteps(step, 1 - (1 - t) ** 3);
+      if (t >= 1) coming.current = null;
+      redraw();
+    }
     if (scene.hasHighlight && !reducedMotion) {
       const t = (now - pulse.current) / 900;
       /* bate de patru ori, apoi ramane aprinsa: fara cadre cerute la nesfarsit */
@@ -347,7 +365,7 @@ function Labels({ scene, viewer, layer, numbers, dimensions, formatMm, place }: 
 
   /* si poza PNG le cere asezate pe loc, fara sa astepte cadrul urmator */
   const layout = (): PlacedLabel[] => {
-    const at = placeLabels(nodes.current, camera, size, scene.targets, scene.section);
+    const at = placeLabels(nodes.current, camera, size, scene.visibleTargets, scene.section);
     nodes.current.forEach(({ el, w, h }, i) => {
       const p = at[i];
       el.style.opacity = p ? '1' : '0';
@@ -440,7 +458,7 @@ function ContextWatch({ onContext }: Pick<ViewerCanvasProps, 'onContext'>) {
 }
 
 export default function ViewerCanvas(props: ViewerCanvasProps) {
-  const { viewer, look, explode, open, highlight, section, view, showNumbers, showDimensions, reducedMotion, labels, formatMm, onSelect, onToggleMotion, onHover, onReady, onContext } = props;
+  const { viewer, look, explode, open, highlight, section, steps = null, view, showNumbers, showDimensions, reducedMotion, labels, formatMm, onSelect, onToggleMotion, onHover, onReady, onContext } = props;
   const scene = useMemo(() => new CabinetScene(viewer), [viewer]);
   const place = useRef<() => PlacedLabel[]>(() => []);
   /* cutia corpului desfacut complet: umbra si lumina nu sar in timpul glisarii */
@@ -449,7 +467,7 @@ export default function ViewerCanvas(props: ViewerCanvasProps) {
     const s = box.getSize(new Vector3()), grow = new Vector3(0.45, 0.42, Math.max(0.5, (viewer.cabinet.D * M) * 1.5));
     return [box, new Box3(box.min.clone().sub(new Vector3(grow.x, 0, 0.4)), box.max.clone().add(grow)).expandByScalar(s.length() * 0.02)];
   }, [viewer]);
-  const spread = explode > 0.02 || open.some((x) => x > 0), box = spread ? wide : closed, xray = look.mode === 'MACHINING';
+  const step = steps ? steps.views[steps.index] : null, spread = !!step || explode > 0.02 || open.some((x) => x > 0), box = spread ? wide : closed, xray = look.mode === 'MACHINING';
   const ground = Math.max(...wide.getSize(new Vector3()).toArray()) * 1.9;
   const shared = { scene, viewer };
   return (
@@ -464,12 +482,12 @@ export default function ViewerCanvas(props: ViewerCanvasProps) {
     >
       <StudioEnvironment intensity={xray ? 0.7 : 0.42} />
       <StudioLights box={box} xray={xray} />
-      <Cabinet {...shared} look={look} explode={explode} open={open} highlight={highlight} section={section} reducedMotion={reducedMotion} />
+      <Cabinet {...shared} look={look} explode={explode} open={open} highlight={highlight} section={section} step={step} reducedMotion={reducedMotion} />
       <DimensionLines viewer={viewer} visible={showDimensions && explode < 0.02} />
-      <ShowroomContactShadow dirtyKey={`${viewer.cabinet.id}|${explode}|${open.join()}|${look.mode}|${look.isolate}|${look.selectedPartId}|${section ? `${section.axis}${section.at}` : ''}`} animationKey={open.join()} animationWindowMs={OPEN_MS + 200}
+      <ShowroomContactShadow dirtyKey={`${viewer.cabinet.id}|${explode}|${open.join()}|${look.mode}|${look.isolate}|${look.selectedPartId}|${section ? `${section.axis}${section.at}` : ''}|${steps ? steps.index : ''}`} animationKey={`${open.join()}|${steps ? steps.index : ''}`} animationWindowMs={OPEN_MS + 200}
         scale={ground} far={0.9} y={-0.002} opacity={section ? 0.3 : xray ? 0.3 : 0.62} blur={256 / SHADOW_PX} resolution={SHADOW_PX} color="#43382c" />
       <Orbit reducedMotion={reducedMotion} />
-      <CameraRig {...shared} view={view} explode={explode} open={open} reducedMotion={reducedMotion} />
+      <CameraRig {...shared} view={view} explode={explode} open={open} views={steps?.views ?? null} reducedMotion={reducedMotion} />
       <Pointer {...shared} look={look} onSelect={onSelect} onToggleMotion={onToggleMotion} onHover={onHover} />
       <Labels {...shared} layer={labels} numbers={showNumbers} dimensions={showDimensions && explode < 0.02} formatMm={formatMm} place={place} />
       <Bridge {...shared} place={place} onReady={onReady} />
