@@ -216,13 +216,13 @@ export type { LayoutZones, LayoutZoneColumn, LayoutZoneCell } from './v2/layout'
 /* OR-7a: scena 3D a proiectului (asezarea pe pereti + materialele din catalog), aceeasi pentru firma, client si cadrele trimise */
 export {
   buildScene, placeAlongWall, toRoom, scenePlacements, sceneVisuals, kindOfGroup, panelKind, panelLook, normalizeHex,
-  sceneInputFromPriced, sceneRowOf, readPlacements, readWalls, readPozitie, sceneView, sceneCopies, SCENE_MAX_ITEMS,
+  sceneInputFromPriced, sceneRowOf, readPlacements, readWalls, readOpenings, readRoomColors, readSceneRoom, readPozitie, sceneView, sceneCopies, SCENE_MAX_ITEMS,
   SCENE_CATEGORY_COLORS, SCENE_NEUTRAL_COLORS, WALL_MOUNT_DEFAULT_MM, SCENE_WALL_HEIGHT_MM
 } from './v2/scene3d';
 export type {
   SceneRotation, SceneRow, ScenePlacement, SceneWallInput, ScenePanelInput, SceneCabinetInput, SceneRoomInput, SceneWall,
   SceneItem, ScenePanel, SceneBounds, SceneRoom, WallRowItem, SceneMaterialKind, SceneGloss, SceneVisual, SceneVisuals, SceneCatalogRow,
-  SceneView, SceneViewRoom, SceneViewPanel, SceneViewMaterial
+  SceneView, SceneViewRoom, SceneViewPanel, SceneViewMaterial, SceneOpening, SceneOpeningKind, SceneRoomColors, SceneViewOpening
 } from './v2/scene3d';
 /* OR-Z: zonele corpului (modelul, citirea, geometria, limitele) — aceeasi functie pentru motor, desen si editor */
 export {

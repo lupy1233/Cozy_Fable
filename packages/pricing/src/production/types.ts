@@ -262,7 +262,8 @@ export interface CutSettings {
 }
 export interface CutPlacement { partId: string; x: number; y: number; l: number; w: number; rotated: boolean }
 /* o taietura completa a unui dreptunghi, in ordinea in care se fac: axis X = paralela cu lungimea placii, la y = at;
-   axis Y = de-a curmezisul, la x = at. stage 0 = dreptarea marginii, 1 = fasii, 2 = bucati, 3+ = retaieri */
+   axis Y = de-a curmezisul, la x = at. stage 0 = dreptarea marginii, 1 = fasii, 2 = bucati, 3+ = retaieri.
+   at = muchia piesei pastrate: panza sta dincolo de ea (la dreptarea din fata, inaintea ei) */
 export interface CutStep { stage: number; axis: 'X' | 'Y'; at: number; from: number; to: number }
 export interface CutOffcut { x: number; y: number; l: number; w: number }
 export interface CutSheet {

@@ -3,7 +3,7 @@
    acoperire trece prin toate tipurile si optiunile). Cotele de lucru: x de la latura stanga, y de la fundul carcasei,
    f de la planul din fata al carcasei spre spate (fronturile au f negativ). */
 import {
-  arrangeStandard, FRONT_GAP_MM, isDividerRow, isDoorRow, isDrawerFrontRow, isFixedNicheRow, isShelfRow, slidingMode, type Arrangement,
+  arrangeStandard, FRONT_GAP_MM, isDividerRow, isDoorRow, isDrawerFrontRow, isFixedNicheRow, isShelfRow, isStandardCabinet, slidingMode, type Arrangement,
 } from './arrangement';
 import { num, positive, validRow, type CabinetExtras, type EngineResult, type EngineRow } from './engine-result';
 import { axisIndex, boxOf, cross, frameFromBox, type Box3 } from './geometry';
@@ -574,7 +574,7 @@ export function assembleCabinet(result: EngineResult, extras: CabinetExtras = {}
   else if (shape === 'panou' || shape === 'front') placePanels(b);
   else if (FURNITURE_SHAPES.has(shape)) placeFurniture(b);
   else if (shape === 'produs') { /* produs cumparat: nicio placa */ b.lower('CUT_ONLY'); }
-  else if (result.zone?.ok) placeZones(b, extras);
+  else if (!isStandardCabinet(result)) placeZones(b, extras);
   else placeStandard(b, extras);
   return b.finish();
 }

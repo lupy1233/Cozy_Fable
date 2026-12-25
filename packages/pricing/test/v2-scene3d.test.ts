@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  buildScene, panelLook, placeAlongWall, sceneCopies, SCENE_MAX_ITEMS, priceOfferV2, sampleKitchenL, sceneInputFromPriced, scenePlacements, sceneVisuals,
+  buildScene, panelLook, placeAlongWall, sceneCopies, SCENE_MAX_ITEMS, priceOfferV2, sampleKitchenL, sceneInputFromPriced, scenePlacements, sceneView, sceneVisuals,
   SAMPLE_KITCHEN_ROOM_ID, SCENE_CATEGORY_COLORS, SCENE_NEUTRAL_COLORS, type SceneCabinetInput, type SceneRoom,
 } from '../src/index';
 import { AZI } from './harness.mjs';
@@ -241,5 +241,65 @@ describe('OR-7a — culoarea, textura (fibra) si luciul din catalog; modul pe ca
     expect(panelLook({ mat: 'pfl', role: 'BACK', materialId: null }, visuals, true).kind).toBe('BACK');
     expect(panelLook({ mat: 'blat', role: 'WORKTOP', materialId: null }, visuals, true).kind).toBe('WORKTOP');
     expect(new Set(Object.values(SCENE_CATEGORY_COLORS)).size).toBe(Object.keys(SCENE_CATEGORY_COLORS).length);
+  });
+});
+
+describe('camera desenata de client in Studio: golurile si culorile', () => {
+  const pereti = [
+    { id: 'A', x0: 0, z0: 0, x1: 4000, z1: 0, heightMm: 2600 }, { id: 'B', x0: 4000, z0: 0, x1: 4000, z1: 3000, heightMm: 2600 },
+    { id: 'C', x0: 4000, z0: 3000, x1: 0, z1: 3000, heightMm: 2600 }, { id: 'D', x0: 0, z0: 3000, x1: 0, z1: 0, heightMm: 2600 },
+  ];
+  const usa = { id: 'g1', perete: 'C', fel: 'DOOR', cotaMm: 300, latimeMm: 900, inaltimeMm: 2050, parapetMm: 0 };
+  const geam = { id: 'g2', perete: 'B', fel: 'WINDOW', cotaMm: 900, latimeMm: 1200, inaltimeMm: 1300, parapetMm: 900 };
+  const corp = (id: string, over: AnyRec = {}) => ({ id, tip: 'dor_comoda', cameraId: 'r', nume: id, latime: 1000, inaltime: 800, adancime: 450, sertare: 3, cantitate: 1, palId: catalog.pal[0].id, optiuni: {}, ...over });
+  const draft = (cam: AnyRec, corpuri: AnyRec[]) => ({ camere: [{ id: 'r', tip: 'dormitor', nume: 'Dormitor', ...cam }], corpuri });
+  const asezat = { amplasare: [{ x: 500, y: 0, z: 225, rot: 0 }] };
+
+  it('trec prin scena si prin vedere (peretele = index), camera fara ele nu are campurile', () => {
+    const { scene } = sceneOf(draft({ pereti, goluri: [usa, geam], culori: { pereti: '#B3C0AF', podea: '#8a6544' } }, [corp('k', asezat)]));
+    expect(scene[0].openings).toEqual([
+      { wall: 'C', kind: 'DOOR', offset: 300, width: 900, height: 2050, sill: 0 },
+      { wall: 'B', kind: 'WINDOW', offset: 900, width: 1200, height: 1300, sill: 900 },
+    ]);
+    expect(scene[0].colors).toEqual({ wall: '#b3c0af', floor: '#8a6544' });
+    const [room] = sceneView(scene, {}).rooms;
+    expect(room.openings).toEqual([{ w: 2, kind: 'DOOR', offset: 300, width: 900, height: 2050, sill: 0 }, { w: 1, kind: 'WINDOW', offset: 900, width: 1200, height: 1300, sill: 900 }]);
+    expect(room.colors).toEqual({ wall: '#b3c0af', floor: '#8a6544' });
+    const plain = sceneOf(draft({ pereti }, [corp('k', asezat)])).scene;
+    for (const r of [plain[0], sceneView(plain, {}).rooms[0]]) expect(Object.keys(r).filter((k) => k === 'openings' || k === 'colors')).toEqual([]);
+    // geometria corpurilor si a peretilor nu depinde de goluri
+    expect({ ...scene[0], openings: undefined, colors: undefined }).toEqual({ ...plain[0], openings: undefined, colors: undefined });
+  });
+
+  it('golul de pe un perete care nu mai exista sau care nu mai incape nu se deseneaza; datele gresite se ignora', () => {
+    const { scene } = sceneOf(draft({
+      pereti: pereti.filter((w) => w.id !== 'D').map((w) => (w.id === 'B' ? { ...w, z1: 2000 } : w)),
+      goluri: [usa, geam, { ...usa, perete: 'D' }, { ...usa, fel: 'GATE' }, { ...usa, latimeMm: 'x' }, { ...geam, perete: 'A', parapetMm: 1400 }],
+      culori: { pereti: 'red', podea: '#8a6544' },
+    }, [corp('k', asezat)]));
+    expect(scene[0].openings!.map((o) => [o.wall, o.kind])).toEqual([['C', 'DOOR']]);
+    expect(scene[0].colors).toBeUndefined();
+  });
+
+  it('corpul adaugat din lista (inca neasezat) nu pune alt perete peste cel din spate al clientului', () => {
+    const cam = { pereti, goluri: [geam], culori: { pereti: '#b3c0af', podea: '#8a6544' } };
+    const { scene } = sceneOf(draft(cam, [corp('k', asezat), corp('nou')]));
+    expect(scene[0].walls.map((w) => w.id).sort()).toEqual(['A', 'B', 'C', 'D']);
+    expect(scene[0].items.map((it) => it.cabinetId)).toEqual(['k', 'nou']);
+    // fara camera clientului: ca inainte, sirul are peretele lui
+    expect(sceneOf(draft({ pereti }, [corp('k', asezat), corp('nou')])).scene[0].walls.map((w) => w.id).sort()).toEqual(['A', 'B', 'C', 'D', '~']);
+  });
+
+  it('inghetarea (locurile si peretii scrisi din scena) da aceeasi camera, cu golurile si culorile ei', () => {
+    const cam = { pereti, goluri: [usa, geam], culori: { pereti: '#b3c0af', podea: '#8a6544' } };
+    const d = draft(cam, [corp('k', asezat), corp('nou')]);
+    const { scene } = sceneOf(d);
+    const { cabinets, walls } = scenePlacements(scene);
+    const frozen = { camere: [{ ...d.camere[0], pereti: walls.get('r') }], corpuri: d.corpuri.map((c) => ({ ...c, amplasare: cabinets.get(c.id) })) };
+    const again = sceneOf(frozen).scene;
+    expect(again[0].openings).toEqual(scene[0].openings);
+    expect(again[0].colors).toEqual(scene[0].colors);
+    expect(again[0].panels).toEqual(scene[0].panels);
+    expect(again[0].walls).toEqual(expect.arrayContaining(scene[0].walls));
   });
 });

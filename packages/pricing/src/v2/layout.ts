@@ -62,6 +62,8 @@ export interface EngineCabinetResult {
   desen?: { nume: string; role: string; mat: string; x: number; y: number; z: number; w: number; h: number; d: number }[] | null;
 }
 
+import { arrangeStandard, isDividerRow, isFixedNicheRow, isShelfRow, isStandardCabinet, type Arrangement } from '../production/arrangement';
+import type { CabinetExtras, EngineResult } from '../production/engine-result';
 import { zoneCount } from './zones';
 
 const SCOATERE_LATERALA = 400;
@@ -85,7 +87,9 @@ function dims(ax: string, l1: number, l2: number, t: number): Pick<PanelLayout, 
 
 const FRONT_AX: Record<string, string> = { PLINTH: 'WH', END_PANEL: 'HD' };
 
-export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
+/* `extras` = ce stie corpul din ciorna si nu ajunge in rezultat (bara, partea balamalelor, sertarele sus / jos): cu ele
+   desenul e exact corpul gaurit (docs/23) */
+export function layoutFromResult(r: EngineCabinetResult, extras: CabinetExtras = {}): CabinetLayout {
   const { W, H, D } = r;
   const G = pozitiv(r.grosime, 18);
   const y0 = r.suspendat ? 0 : pozitiv(r.yCarcasa, 0);
@@ -111,12 +115,17 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
     });
   };
 
+  /* asezarea pe inaltime a corpului standard: aceeasi ca la gaurire (production/arrangement.ts), deci imaginea aprobata de
+     client si gaurile sunt acelasi corp */
+  let asezare: Arrangement | null = null;
+  if (isStandardCabinet(r as unknown as EngineResult)) { try { asezare = arrangeStandard(r as unknown as EngineResult, extras); } catch { asezare = null; } }
+
   /* fronturile: sertarele de jos in sus, usile de sus in jos */
   const fronturi = piese.filter(p => p.mat === 'front' || p.mat === 'sticla');
   const sloturiSertar: { yJos: number; yCentru: number; x: number; w: number }[] = [];
   const sertare = fronturi.filter(p => p.component === 'DRAWER_FRONT');
   if (sertare.length) {
-    const coloane = Math.max(1, Math.round(W / (sertare[0].l2 + 4)));
+    const coloane = asezare?.drawers.length ? Math.max(...asezare.drawers.map(s => s.column + 1)) : Math.max(1, Math.round(W / (sertare[0].l2 + 4)));
     const cursor = new Array(coloane).fill(y0 + ROST);
     let k = 0;
     for (const p of sertare) {
@@ -124,6 +133,8 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
       for (let i = 0; i < p.buc; i++, k++) {
         const c = k % coloane;
         const x = coloane > 1 ? -W / 2 + (c + 0.5) * (W / coloane) : 0;
+        const loc = asezare?.drawers[k];
+        if (loc) cursor[c] = y0 + loc.y0 + ROST;
         const y = cursor[c] + dm.h / 2;
         sloturiSertar.push({ yJos: cursor[c], yCentru: y, x, w: dm.w });
         pune(p, 'DRAWER_FRONT', dm, [x, y, D / 2 + t / 2], { motion: { key: `drawer-${k}`, type: 'SLIDE', travel: [0, 0, Math.round(D * 0.8)] } });
@@ -144,13 +155,15 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
         let x = 0, y: number;
         if (suprapuse) { y = yCursor - dm.h / 2; yCursor -= dm.h + 2 * ROST; }
         else { x = -W / 2 + (k + 0.5) * (latFata / nrUsi); y = y0 + H - ROST - dm.h / 2; }
+        const loc = asezare?.doors[k];
+        if (loc) { x = (loc.x0 + loc.x1) / 2 - W / 2; y = y0 + (loc.y0 + loc.y1) / 2; }
         const z = D / 2 + t / 2 + (glisante ? (k % 2) * t : 0);
         if (clapeta) {
           pune(p, 'DOOR', dm, [x, y, z], { hinge: 'TOP', motion: { key: `door-${k}`, type: 'ROTATE_X', pivot: [x, y + dm.h / 2, D / 2], angle: -95 } });
         } else if (glisante) {
           pune(p, 'DOOR', dm, [x, y, z], { motion: { key: `door-${k}`, type: 'SLIDE', travel: [k % 2 ? -dm.w : dm.w, 0, 0] } });
         } else {
-          const stanga = nrUsi === 1 || k % 2 === 0;
+          const stanga = loc?.hinge ? loc.hinge === 'LEFT' : nrUsi === 1 || k % 2 === 0;
           const pivotX = stanga ? x - dm.w / 2 : x + dm.w / 2;
           pune(p, 'DOOR', dm, [x, y, z], { hinge: stanga ? 'LEFT' : 'RIGHT', motion: { key: `door-${k}`, type: 'ROTATE_Y', pivot: [pivotX, y, D / 2], angle: stanga ? -105 : 105 } });
         }
@@ -181,6 +194,7 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
 
   /* carcasa */
   const nc = Math.max(1, r.compartimente || 1);
+  let fixa = 0;
   for (const p of piese.filter(x => x.mat === 'corp' || x.mat === 'pfl')) {
     const t = grosime(p), role = p.role || 'SHELF', dm = dims(p.ax || 'WD', p.l1, p.l2, t);
     for (let i = 0; i < p.buc; i++) {
@@ -203,10 +217,18 @@ export function layoutFromResult(r: EngineCabinetResult): CabinetLayout {
         case 'SHELF': {
           const cols = nc > 1 && p.buc % nc === 0 && dm.w < W / 2 ? nc : 1;
           const k = p.buc / cols, c = Math.floor(i / k), j = i % k;
-          const x = cols > 1 ? -W / 2 + G + (c + 0.5) * ((W - 2 * G) / cols) : (colt ? -W / 2 + G + dm.w / 2 : 0);
-          pune(p, role, dm, [x, y0 + t + (H - 2 * t) * (j + 1) / (k + 1), -D / 2 + dm.d / 2]); break;
+          let x = cols > 1 ? -W / 2 + G + (c + 0.5) * ((W - 2 * G) / cols) : (colt ? -W / 2 + G + dm.w / 2 : 0);
+          let y = y0 + t + (H - 2 * t) * (j + 1) / (k + 1);
+          if (asezare && isShelfRow(p as never) && asezare.shelfCentres.length) {
+            y = y0 + asezare.shelfCentres[Math.min(j, asezare.shelfCentres.length - 1)];
+            if (cols > 1) x = (asezare.columns[c].x0 + asezare.columns[c].x1) / 2 - W / 2;
+          } else if (asezare && isFixedNicheRow(p as never) && asezare.fixedShelves.length) y = y0 + asezare.fixedShelves[Math.min(fixa++, asezare.fixedShelves.length - 1)] + G / 2;
+          pune(p, role, dm, [x, y, -D / 2 + dm.d / 2]); break;
         }
-        case 'DIVIDER': pune(p, role, dm, [-W / 2 + G + (i + 1) * ((W - 2 * G) / (p.buc + 1)), y0 + G + dm.h / 2, D / 2 - dm.d / 2]); break;
+        case 'DIVIDER': {
+          const col = asezare && isDividerRow(p as never) && p.buc === asezare.columns.length - 1 ? asezare.columns[i] : null;
+          pune(p, role, dm, [col ? col.x1 + G / 2 - W / 2 : -W / 2 + G + (i + 1) * ((W - 2 * G) / (p.buc + 1)), y0 + (col ? asezare!.dividerY0 : G) + dm.h / 2, D / 2 - dm.d / 2]); break;
+        }
         case 'BACK': {
           const traversa = dm.h < H / 2;   // traversa din spate a mesei
           pune(p, role, dm, [colt ? -W / 2 + dm.w / 2 : 0, traversa ? y0 + H - G - dm.h / 2 : y0 + H / 2, -D / 2 + t / 2]); break;

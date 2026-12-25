@@ -15,6 +15,10 @@ export const LOW_CABINET_MM = 1200;
 const RAIL_DROP_MM = 60;
 const HANGING_TOP_SHELF_MM = 300, HANGING_LOW_SHELF_STEP_MM = 320;
 
+/* formele care nu trec prin asezarea standard (au regulile lor in assembly.ts / layout.ts) */
+const OWN_SHAPES = new Set(['colt', 'clapeta', 'masa', 'panou', 'front', 'pat', 'masa_libera', 'banca', 'taburet', 'oglinda', 'produs']);
+export const isStandardCabinet = (r: { forma: string; zone?: { ok: boolean } | null }): boolean => !OWN_SHAPES.has(r.forma) && !r.zone?.ok;
+
 export interface ArrangementIssue { code: string; params?: Record<string, string | number> }
 
 export interface Arrangement {
@@ -53,6 +57,13 @@ export function defaultHinge(index: number, doors: number, columns: number): 'LE
   if (columns > 1 && doors === columns) return index < doors / 2 ? 'LEFT' : 'RIGHT';
   if (doors === 3 && columns === 1) return index === 2 ? 'RIGHT' : 'LEFT';
   return index % 2 === 0 ? 'LEFT' : 'RIGHT';
+}
+
+/* balamalele au nevoie de o placa verticala sub muchia usii: latura, sau un despartitor pe care usa il acopera */
+function hingeSide(preferred: 'LEFT' | 'RIGHT', x0: number, x1: number, columns: { x0: number; x1: number }[], G: number): 'LEFT' | 'RIGHT' {
+  const on = { LEFT: columns.some((c) => c.x0 - x0 >= 1 && c.x0 - x0 <= G + 6), RIGHT: columns.some((c) => x1 - c.x1 >= 1 && x1 - c.x1 <= G + 6) };
+  const other = preferred === 'LEFT' ? 'RIGHT' : 'LEFT';
+  return on[preferred] || !on[other] ? preferred : other;
 }
 
 /* n polite egal distantate in intervalele libere: fiecare polita merge in intervalul cu golul cel mai mare */
@@ -157,7 +168,9 @@ export function arrangeStandard(r: EngineResult, extras: CabinetExtras = {}): Ar
         doors.push({ index: k, x0, x1: x0 + p.l2, y0: lowerY0 + G, y1: lowerY0 + G + p.l1, hinge });
       } else {
         const x0 = (k * W) / U + FRONT_GAP_MM / 2;
-        doors.push({ index: k, x0, x1: x0 + p.l2, y0: lowerY0 + FRONT_GAP_MM / 2, y1: lowerY0 + FRONT_GAP_MM / 2 + p.l1, hinge });
+        const chosen = extras.production?.hinges?.[k];
+        const side = hinge === null || chosen ? hinge : hingeSide(hinge as 'LEFT' | 'RIGHT', x0, x0 + p.l2, columns, G);
+        doors.push({ index: k, x0, x1: x0 + p.l2, y0: lowerY0 + FRONT_GAP_MM / 2, y1: lowerY0 + FRONT_GAP_MM / 2 + p.l1, hinge: side });
       }
     }
   }

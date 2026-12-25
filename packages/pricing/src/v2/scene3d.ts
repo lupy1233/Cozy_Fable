@@ -9,6 +9,8 @@
    - Corpul de colt are bratul al doilea pe +X (layoutFromResult); cand coltul sta la capatul stang al peretelui se oglindeste.
    - Piesele fara corp (pat, masa, canapea …) stau libere in fata peretilor, in ordinea listei.
    - Rotatiile sunt multipli de 90°, deci piesele raman paralele cu axele: w / d se schimba intre ele la 90° si 270°.
+   - Camera desenata de client in Studio 3D aduce si golurile peretilor (usi, ferestre, prize) si culorile ei (`goluri`, `culori`
+     pe camera): trec neschimbate in scena; camerele fara ele raman exact ca inainte (campurile lipsesc).
    Testat: fiecare piesa platita apare o data (Σ buc × cantitate), aceleasi pozitii la acelasi proiect, colturile cu brate
    inegale, cotele din kitchen3d si ordinea ca in desenul frontal 2D (placeAlongWall e folosit si de desen). */
 
@@ -40,13 +42,20 @@ export interface SceneCabinetInput {
   amplasare?: readonly ScenePlacement[] | null;
 }
 
-export interface SceneRoomInput { id: string; name: string; pereti?: readonly SceneWallInput[] | null }
+/** Un gol din peretele camerei: `offset` = de la capatul de pornire al peretelui (x0, z0) la marginea lui, `sill` = de la podea, mm.
+ *  Priza (OUTLET) nu taie peretele: sta pe el. */
+export type SceneOpeningKind = 'DOOR' | 'DOOR_DOUBLE' | 'WINDOW' | 'WINDOW_WIDE' | 'OUTLET';
+export interface SceneOpening { wall: string; kind: SceneOpeningKind; offset: number; width: number; height: number; sill: number }
+/** culorile alese de client pentru camera (hex) */
+export interface SceneRoomColors { wall: string; floor: string }
+
+export interface SceneRoomInput { id: string; name: string; pereti?: readonly SceneWallInput[] | null; openings?: readonly SceneOpening[] | null; colors?: SceneRoomColors | null }
 
 export interface SceneWall { id: string; x0: number; z0: number; x1: number; z1: number; height: number }
 export interface SceneItem { cabinetId: string; copy: number; nr: number; name: string; wall: string | null; placement: ScenePlacement; approximate: boolean }
 export interface ScenePanel { item: number; role: string; mat: string; materialId: string | null; x: number; y: number; z: number; w: number; h: number; d: number }
 export interface SceneBounds { min: [number, number, number]; max: [number, number, number] }
-export interface SceneRoom { id: string; name: string; walls: SceneWall[]; items: SceneItem[]; panels: ScenePanel[]; bounds: SceneBounds; approximate: boolean }
+export interface SceneRoom { id: string; name: string; walls: SceneWall[]; items: SceneItem[]; panels: ScenePanel[]; bounds: SceneBounds; approximate: boolean; openings?: SceneOpening[]; colors?: SceneRoomColors }
 
 export const WALL_MOUNT_DEFAULT_MM = 1450;
 export const SCENE_WALL_HEIGHT_MM = 2600;
@@ -123,6 +132,20 @@ const mountOf = (c: SceneCabinetInput): number | null => {
 };
 
 interface PlacedOnWall { slot: Slot; x0: number; y0: number }
+
+/** sirul `f` sta chiar pe linia unui perete dat al camerei */
+const onGivenWall = (walls: readonly SceneWallInput[] | null | undefined, f: WallFrame): boolean => Boolean(walls?.some((w) => (f.dx
+  ? Math.abs(w.z0 - f.oz) <= 1 && Math.abs(w.z1 - f.oz) <= 1
+  : Math.abs(w.x0 - f.ox) <= 1 && Math.abs(w.x1 - f.ox) <= 1)));
+
+/** golurile care incap pe peretii scenei (peretele sters sau scurtat intre timp: golul nu se mai deseneaza) */
+function openingsOn(walls: readonly SceneWall[], openings: readonly SceneOpening[] | null | undefined): SceneOpening[] {
+  return (openings ?? []).filter((o) => {
+    const w = walls.find((x) => x.id === o.wall);
+    return Boolean(w) && o.width > 0 && o.height > 0 && o.offset >= -1 && o.sill >= 0
+      && o.offset + o.width <= Math.hypot(w!.x1 - w!.x0, w!.z1 - w!.z0) + 1 && o.sill + o.height <= w!.height + 1;
+  }).map((o) => ({ wall: o.wall, kind: o.kind, offset: o.offset, width: o.width, height: o.height, sill: o.sill }));
+}
 
 function layoutWall(slots: Slot[], start: { base: number; wall: number }): PlacedOnWall[] {
   const pos = placeAlongWall(slots.map(({ cab, copy }) => ({ width: cab.layout.width, row: rowOnWall(cab), xMm: cotaOf(cab, copy), mountMm: mountOf(cab) })), start);
@@ -252,7 +275,9 @@ function buildRoom(room: SceneRoomInput, cabs: SceneCabinetInput[], copies: Map<
     }
     frames.push(frame);
     const given = room.pereti?.find((w) => w.id === key);
-    walls.push(given
+    // camera clientului: corpurile inca neasezate se insira pe peretele din spate; nu se pune alt perete peste el (i-ar acoperi golurile)
+    const covered = !given && key === '~' && Boolean(room.openings?.length || room.colors) && onGivenWall(room.pereti, frame);
+    if (!covered) walls.push(given
       ? { id: key, x0: given.x0, z0: given.z0, x1: given.x1, z1: given.z1, height: wallHeight(key) }
       : { id: key, x0: frame.ox, z0: frame.oz, x1: frame.ox + frame.dx * length, z1: frame.oz + frame.dz * length, height: wallHeight(key) });
     for (const p of placed) {
@@ -306,7 +331,11 @@ function buildRoom(room: SceneRoomInput, cabs: SceneCabinetInput[], copies: Map<
   const sortedPanels = panels.map((p) => ({ ...p, item: newIndex.get(p.item)! })).sort((a, b) => a.item - b.item);
   for (const it of sortedItems) it.nr = nrOf.get(it.cabinetId) ?? 0;
   const bounds = boundsOf(sortedPanels, walls);
-  return { id: room.id, name: room.name, walls, items: sortedItems, panels: sortedPanels, bounds, approximate };
+  const openings = openingsOn(walls, room.openings);
+  return {
+    id: room.id, name: room.name, walls, items: sortedItems, panels: sortedPanels, bounds, approximate,
+    ...(openings.length ? { openings } : {}), ...(room.colors ? { colors: room.colors } : {}),
+  };
 }
 
 function boundsOf(panels: readonly ScenePanel[], walls: readonly SceneWall[]): SceneBounds {
@@ -448,6 +477,25 @@ export function readWalls(v: unknown): SceneWallInput[] | null {
   return list.length ? list.map((w) => ({ id: w.id as string, x0: w.x0 as number, z0: w.z0 as number, x1: w.x1 as number, z1: w.z1 as number, ...(fin(w.heightMm) !== null ? { heightMm: w.heightMm as number } : {}) })) : null;
 }
 
+const OPENING_KINDS: readonly string[] = ['DOOR', 'DOOR_DOUBLE', 'WINDOW', 'WINDOW_WIDE', 'OUTLET'];
+/** `goluri` din camera ciornei (validate de schema; ce nu e valid se ignora) */
+export function readOpenings(v: unknown): SceneOpening[] | null {
+  const list = arr(v).map(rec).filter((o) => typeof o.perete === 'string' && OPENING_KINDS.includes(String(o.fel)) && [o.cotaMm, o.latimeMm, o.inaltimeMm, o.parapetMm].every((n) => fin(n) !== null));
+  return list.length ? list.map((o) => ({ wall: o.perete as string, kind: o.fel as SceneOpeningKind, offset: o.cotaMm as number, width: o.latimeMm as number, height: o.inaltimeMm as number, sill: o.parapetMm as number })) : null;
+}
+
+/** `culori` din camera ciornei */
+export function readRoomColors(v: unknown): SceneRoomColors | null {
+  const wall = normalizeHex(rec(v).pereti), floor = normalizeHex(rec(v).podea);
+  return wall && floor ? { wall, floor } : null;
+}
+
+/** Camera ciornei → camera scenei (serverul, clientul si spatiul de lucru citesc aceleasi campuri). */
+export function readSceneRoom(c: AnyRec, name: string): SceneRoomInput {
+  const openings = readOpenings(c.goluri), colors = readRoomColors(c.culori);
+  return { id: c.id as string, name, pereti: readWalls(c.pereti), ...(openings ? { openings } : {}), ...(colors ? { colors } : {}) };
+}
+
 export function readPozitie(v: unknown): SceneCabinetInput['pozitie'] {
   const p = rec(v);
   if (typeof p.perete !== 'string' || !p.perete) return null;
@@ -465,7 +513,7 @@ export function sceneInputFromPriced(
   nameOf: (corp: AnyRec) => string,
 ): { rooms: SceneRoomInput[]; cabinets: SceneCabinetInput[] } {
   const rooms: SceneRoomInput[] = arr(draft.camere).map(rec).filter((c) => typeof c.id === 'string')
-    .map((c) => ({ id: c.id as string, name: typeof c.nume === 'string' ? c.nume : '', pereti: readWalls(c.pereti) }));
+    .map((c) => readSceneRoom(c, typeof c.nume === 'string' ? c.nume : ''));
   const byId = new Map(arr(draft.corpuri).map(rec).map((c) => [String(c.id ?? ''), c] as const));
   const cabinets: SceneCabinetInput[] = [];
   for (const row of arr(result.rezultate).map(rec)) {
@@ -507,7 +555,11 @@ export interface SceneViewRoom {
   panels: SceneViewPanel[];
   bounds: { min: [number, number, number]; max: [number, number, number] };
   approximate: boolean;
+  /** golurile camerei clientului: w = indexul peretelui din `walls` */
+  openings?: SceneViewOpening[];
+  colors?: SceneRoomColors;
 }
+export interface SceneViewOpening { w: number; kind: SceneOpeningKind; offset: number; width: number; height: number; sill: number }
 export interface SceneView { rooms: SceneViewRoom[]; materials: SceneViewMaterial[] }
 
 const SCENE_FRONT_ROLES = new Set(['DOOR', 'DRAWER_FRONT', 'APPLIANCE_FRONT']);
@@ -536,6 +588,8 @@ export function sceneView(scene: readonly SceneRoom[], visuals: SceneVisuals, na
     panels: room.panels.map((p) => ({ i: p.item, m: materialOf(p), f: SCENE_FRONT_ROLES.has(p.role), b: [r0(p.x), r0(p.y), r0(p.z), Math.max(1, r0(p.w)), Math.max(1, r0(p.h)), Math.max(1, r0(p.d))] as [number, number, number, number, number, number] })),
     bounds: { min: room.bounds.min.map(r0) as [number, number, number], max: room.bounds.max.map(r0) as [number, number, number] },
     approximate: room.approximate,
+    ...(room.openings ? { openings: room.openings.map((o) => ({ w: room.walls.findIndex((w) => w.id === o.wall), kind: o.kind, offset: r0(o.offset), width: r0(o.width), height: r0(o.height), sill: r0(o.sill) })) } : {}),
+    ...(room.colors ? { colors: { wall: room.colors.wall, floor: room.colors.floor } } : {}),
   }));
   return { rooms, materials };
 }
