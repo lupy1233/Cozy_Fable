@@ -423,3 +423,8 @@ export { sampleKitchenL, SAMPLE_KITCHEN_ROOM_ID } from './v2/scene-sample';
 export * as draftEdit from './workspace/draft-edit';
 /** geometria planificatorului 3D (OR-7b): mutarea, adaugarea, laturile, perechile — aceeasi in interfata si in chatul AI */
 export * as planner3d from './workspace/planner';
+
+/* ============================ productie (docs/23) ============================ */
+/** modelul 3D exact al corpurilor, programul de gaurire, planul de debitare si fisierele pentru masini; fara preturi.
+ *  In backend, buildProduction / productionResult ruleaza doar in piscina motorului (engine-guard.spec.ts). */
+export * as production from './production';

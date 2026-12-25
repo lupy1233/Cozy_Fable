@@ -1,0 +1,441 @@
+/* Productie: feroneria asezata pe placi — balamale, suporti de polita, glisiere, manere, bara, picioare. Placa pe care se
+   prinde fiecare piesa se gaseste din geometrie (ce placa verticala e in dreptul muchiei cu balamale etc.). Cotele au sursa in
+   docs/23 §4; unde nu exista fisa sigura gaurile sunt oprite implicit si piesa apare doar ca loc orientativ (`drilled: false`). */
+import type { EngineResult } from './engine-result';
+import { axisIndex, axisSign, faceByNormal, faceNormal, opposite } from './geometry';
+import type { MachiningResult } from './joinery';
+import { holeAt, Machining, move, type PlacedHole } from './machining';
+import { cupDepthFor, HINGE_PATTERNS, type ProductionRules } from './rules';
+import type { AxisDir, CabinetAssembly, DoorSlot, FaceId, HoleOp, IssueSeverity, PlacedBoard, Vec3 } from './types';
+
+export interface HardwareContext {
+  /* cate balamale are o usa de inaltimea data: regula din oferta (hingesByHeight) */
+  hingesFor: (height: number) => number;
+}
+
+/* cotele gaurilor de glisiera pe latura, de la muchia din fata (docs/23 §4); lungimile pe care sunt date */
+const RUNNER_X: Record<string, { nl: number[]; x: number[] }[]> = {
+  BALL_45: [
+    { nl: [250], x: [37, 133] }, { nl: [300], x: [37, 133, 229] }, { nl: [350], x: [37, 165, 261] }, { nl: [400], x: [37, 165, 293] },
+    { nl: [450], x: [37, 165, 325] }, { nl: [500], x: [37, 165, 357] }, { nl: [550], x: [37, 165, 389] },
+  ],
+  MATRIX_UM_A30: [
+    { nl: [250, 300], x: [37, 165, 261] }, { nl: [350, 400, 450], x: [37, 69, 165, 261] }, { nl: [500], x: [37, 69, 165, 325] }, { nl: [550], x: [37, 69, 165, 261, 357] },
+  ],
+  TANDEM_560H: [
+    { nl: [250, 270], x: [37, 69, 133] }, { nl: [300, 320, 350, 380], x: [37, 69, 261] }, { nl: [400, 420], x: [37, 69, 229] }, { nl: [450, 480, 500, 520, 550], x: [37, 69, 261] },
+  ],
+  MATRIX_BOX_S35: [{ nl: [270, 300], x: [37, 69, 261] }, { nl: [350, 400], x: [37, 69, 261, 325] }, { nl: [450, 500, 550], x: [37, 69, 261, 293] }],
+  MATRIX_BOX_P35: [{ nl: [270], x: [37, 197] }, { nl: [300, 350, 400], x: [37, 261] }, { nl: [450, 500, 550], x: [37, 325] }],
+  TANDEMBOX_30: [{ nl: [270], x: [19, 37, 133] }, { nl: [300, 350], x: [19, 37, 165] }, { nl: [400], x: [19, 37, 229] }, { nl: [450, 500, 550], x: [19, 37, 261] }],
+  LEGRABOX_40: [{ nl: [270], x: [19, 37, 69, 197] }, { nl: [300, 350], x: [19, 37, 69, 261] }, { nl: [400, 450, 500], x: [19, 37, 69, 261, 293] }, { nl: [550], x: [19, 37, 69, 261, 293, 357] }],
+};
+/* randul de suruburi peste limita de jos a locului sertarului; la glisierele cu bile: pe axul lateralei cutiei */
+const RUNNER_ROW: Record<string, number> = { MATRIX_UM_A30: 35, TANDEM_560H: 37, MATRIX_BOX_S35: 33, MATRIX_BOX_P35: 53, TANDEMBOX_30: 33, LEGRABOX_40: 33 };
+/* latimea exterioara a cutiei din placi de 18 mm ceruta de glisierele de sub sertar: interiorul corpului minus atat */
+const UNDERMOUNT_BOX: Record<string, number> = { MATRIX_UM_A30: 13, TANDEM_560H: 6 };
+
+const HINGE_PLATE_HALF_MM = 16;           // doua gauri la 32 mm, pe axul balamalei
+const HINGE_PLATE_ROOM_MM = 30;           // placuta ocupa ±30 mm pe inaltime
+const SHELF_FRONT_COVER_MM = 20;          // suportul la minim atat in spatele muchiei din fata a politei
+const SHELF_REAR_COVER_MM = 25;
+const LEG_END_MM = 39.5;                  // AXILO 78: centrul piciorului de la capatul fundului
+const LEG_PINS_MM = [20.5, 84.5];
+const PLINTH_BACK_MM = 50;
+
+const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, string | number>) => string }> = {
+  HINGE_NO_PANEL: { severity: 'WARN', text: (p) => `Ușa ${p.door} nu are o placă verticală în dreptul balamalelor — plăcuțele nu sunt în program; mutați balamalele pe cealaltă parte sau împărțiți corpul pe zone, cu un despărțitor în dreptul ușii.` },
+  HINGE_NO_ROOM: { severity: 'WARN', text: (p) => `O balama a ușii ${p.door} nu are loc (poliță fixă sau altă gaură în dreptul ei) — așezați-o pe loc.` },
+  HINGE_OVERLAY: { severity: 'WARN', text: (p) => `Ușa ${p.door} acoperă ${p.overlay} mm din placa pe care stă — alegeți balamaua și plăcuța după această suprapunere.` },
+  HINGE_GLASS: { severity: 'INFO', text: () => 'Ușile de sticlă nu au locașuri de balama în program — prinderea e cea a ramei sau a balamalei pentru sticlă.' },
+  HINGE_THIN_DOOR: { severity: 'WARN', text: (p) => `Frontul de ${p.t} mm e prea subțire pentru locașul balamalei — verificați balamaua.` },
+  SHELF_PIN_NO_ROOM: { severity: 'WARN', text: () => 'Pentru o poliță nu încap toate găurile suporților — verificați înălțimea ei.' },
+  RUNNER_TEMPLATE: { severity: 'INFO', text: () => 'Glisierele se montează după șablonul producătorului: găurile lor nu sunt în program (se pot porni din regulile de producție).' },
+  RUNNER_LENGTH: { severity: 'WARN', text: (p) => `Nu avem cotele glisierei pentru lungimea ${p.length} mm — găurile ei rămân după șablon.` },
+  RUNNER_BOX_WIDTH: { severity: 'WARN', text: (p) => `Glisiera aleasă cere o cutie de sertar lată de ${p.need} mm la exterior, iar cea din ofertă are ${p.box} mm — corectați cutia înainte de tăiere.` },
+  RUNNER_NO_ROOM: { severity: 'WARN', text: (p) => `Găurile glisierei sertarului ${p.drawer} nu au loc pe toate laturile — verificați înălțimea ei.` },
+  LIFT_TEMPLATE: { severity: 'INFO', text: () => 'Ridicătorul clapetei se montează după șablonul producătorului: găurile lui nu sunt în program.' },
+  RAIL_TEMPLATE: { severity: 'INFO', text: () => 'Suporții barei de haine se prind cu holșuruburi: găurile lor nu sunt în program.' },
+  HANDLE_TEMPLATE: { severity: 'INFO', text: () => 'Mânerele nu au găuri în program: distanța dintre ele se alege din regulile de producție.' },
+  LEG_NO_ROOM: { severity: 'WARN', text: () => 'Găurile unui picior nu au loc lângă îmbinările fundului — prindeți piciorul cu holșuruburi.' },
+};
+
+export function applyHardware(a: CabinetAssembly, rules: ProductionRules, r: EngineResult, context: HardwareContext): MachiningResult {
+  if (a.support === 'CUT_ONLY') return { hardware: [], issues: [] };
+  const m = new Machining(a, TEXTS);
+  const role = (...roles: string[]) => (r.liniiFeronerie ?? []).filter((l) => l.role && roles.includes(l.role)).reduce((s, l) => s + l.buc, 0);
+  doors(m, rules, context);
+  runners(m, rules);
+  rails(m, rules);
+  shelves(m, rules);
+  handles(m, rules, role('HANDLE'));
+  legs(m, rules, role('LEG'));
+  if (a.boards.some((b) => b.kind === 'FLAP')) m.issue('LIFT_TEMPLATE');
+  return { hardware: m.hardware, issues: m.issues };
+}
+
+const xOf = (m: Machining, x: number) => x - m.a.W / 2;
+const yOf = (m: Machining, y: number) => y + m.a.plinth;
+const zOf = (m: Machining, f: number) => m.a.D / 2 - f;
+const spans = (lo: number, hi: number, at: number, tol = 0.6) => at >= lo - tol && at <= hi + tol;
+
+/* placa verticala cu fata spre `dir` in planul x (de la latura stanga), care acopera cota y */
+function verticalAt(m: Machining, x: number, dir: AxisDir, y: number, tol = 1.2): { board: PlacedBoard; face: FaceId } | null {
+  for (const b of m.a.boards) {
+    if (b.approximate || (b.kind !== 'SIDE' && b.kind !== 'DIVIDER')) continue;
+    if (axisIndex(b.frame.n) !== 0) continue;
+    const box = m.box(b), plane = axisSign(dir) > 0 ? box.max[0] : box.min[0];
+    if (Math.abs(plane - xOf(m, x)) <= tol && spans(box.min[1], box.max[1], yOf(m, y))) return { board: b, face: faceByNormal(b.frame, dir) };
+  }
+  return null;
+}
+/* dreptunghiul din jurul unui punct de pe o fata e liber (fara placi lipite)? */
+function free(m: Machining, board: PlacedBoard, face: FaceId, centre: Vec3, half: Vec3): boolean {
+  const n = faceNormal(board.frame, face), i = axisIndex(n), s = axisSign(n);
+  return !m.a.boards.some((x) => {
+    if (x === board || x.approximate || x.kind === 'SHELF') return false;
+    const box = m.box(x), plane = s > 0 ? box.min[i] : box.max[i];
+    if (Math.abs(plane - centre[i]) > 1.2) return false;
+    return ([0, 1, 2] as const).every((k) => k === i || (centre[k] + half[k] > box.min[k] + 0.6 && centre[k] - half[k] < box.max[k] - 0.6));
+  });
+}
+
+/* ------------------------------ usi si clapete ------------------------------ */
+function doors(m: Machining, rules: ProductionRules, context: HardwareContext): void {
+  for (const d of m.a.doors) {
+    if (d.hinge === null) continue;
+    const board = m.a.boards.find((b) => (b.kind === 'DOOR' || b.kind === 'FLAP') && b.door === d.index && !b.approximate);
+    if (!board) continue;
+    if (board.mat === 'sticla') { m.issue('HINGE_GLASS'); continue; }
+    if (board.thickness < 15) { m.issue('HINGE_THIN_DOOR', { t: board.thickness }, board); continue; }
+    if (d.hinge === 'TOP') flapHinges(m, rules, d, board); else sideHinges(m, rules, context, d, board);
+  }
+}
+/* prima si ultima balama la aceeasi distanta de capete, restul la pas egal */
+export function hingePositions(length: number, count: number, end: number): number[] {
+  const e = Math.min(end, length / 4);
+  if (count <= 1) return [length / 2];
+  return Array.from({ length: count }, (_, i) => e + (i * (length - 2 * e)) / (count - 1));
+}
+const SHIFTS = [0, 32, -32, 64, -64, 96, -96, 16, -16, 48, -48];
+
+function cupHoles(rules: ProductionRules, board: PlacedBoard, centre: Vec3, along: AxisDir, away: AxisDir, id: string): PlacedHole[] {
+  const h = rules.hinges, set = [holeAt(board, 'A', centre, h.cupDiameterMm, cupDepthFor(rules, board.thickness), 'HINGE_CUP', id)];
+  if (h.screwPattern !== 'NONE') {
+    const pattern = HINGE_PATTERNS[h.screwPattern];
+    for (const s of [-1, 1]) set.push(holeAt(board, 'A', move(move(centre, away, pattern.offset), along, (s * pattern.spacing) / 2), h.screwDiameterMm, Math.min(h.screwDepthMm, board.thickness - 3), 'HINGE_SCREW', id));
+  }
+  return set;
+}
+/* holsuruburile balamalei fac parte din aceeasi piesa cu locasul; intre gauri diferite ramane regula peretelui */
+const hingeFits = (m: Machining, set: PlacedHole[]) => m.fits(set, 3);
+
+function sideHinges(m: Machining, rules: ProductionRules, context: HardwareContext, d: DoorSlot, board: PlacedBoard): void {
+  const h = rules.hinges, left = d.hinge === 'LEFT', height = d.y1 - d.y0, G = m.a.G;
+  const edge = left ? d.x0 : d.x1, inward: AxisDir = left ? '+X' : '-X';
+  /* fata interioara a placii pe care sta usa: cea mai apropiata fata verticala spre golul usii */
+  let carrier: { board: PlacedBoard; face: FaceId } | null = null, overlay = 0;
+  const faces = m.a.boards.filter((b) => !b.approximate && (b.kind === 'SIDE' || b.kind === 'DIVIDER') && axisIndex(b.frame.n) === 0).map((b) => {
+    const box = m.box(b);
+    return { b, plane: (left ? box.max[0] : box.min[0]) + m.a.W / 2, other: (left ? box.min[0] : box.max[0]) + m.a.W / 2, box };
+  });
+  for (const f of faces) {
+    const over = left ? f.plane - edge : edge - f.plane;
+    if (over < 1 || over > G + 6) continue;
+    if (f.box.min[1] > yOf(m, d.y0) + height / 2 || f.box.max[1] < yOf(m, d.y0) + height / 2) continue;
+    if (!carrier || over < overlay) { carrier = { board: f.b, face: faceByNormal(f.b.frame, inward) }; overlay = over; }
+  }
+  if (!carrier) m.issue('HINGE_NO_PANEL', { door: d.index + 1 }, board);
+  const variant = overlay >= 11 ? 'FULL' : 'HALF';
+  /* Metalla 110: aplicata 11 + K − D, semiaplicata 2 + K − D, cu placuta D = 0 / 2 / 4 si K = 3…7 */
+  const base = variant === 'FULL' ? 11 : 2;
+  if (carrier && ![0, 2, 4].some((plate) => Math.abs(base + h.cupEdgeMm - plate - overlay) <= 1.5)) m.issue('HINGE_OVERLAY', { door: d.index + 1, overlay: Math.round(overlay * 10) / 10 }, board);
+
+  const zRear = m.box(board).min[2], xCup = xOf(m, edge) + (left ? 1 : -1) * (h.cupEdgeMm + h.cupDiameterMm / 2);
+  for (const y0 of hingePositions(height, context.hingesFor(height), h.endMm)) {
+    const id = m.nextJoint('H');
+    let placed = false;
+    for (const shift of SHIFTS) {
+      const y = y0 + (y0 > height / 2 ? -shift : shift);
+      if (y < 60 || y > height - 60) continue;
+      const world = yOf(m, d.y0) + y;
+      const cup: Vec3 = [xCup, world, zRear];
+      const set = cupHoles(rules, board, cup, '+Y', inward, id);
+      const plate: Vec3 = carrier ? [xOf(m, left ? edge + overlay : edge - overlay), world, zOf(m, h.plateSetbackMm)] : cup;
+      if (carrier) {
+        if (!free(m, carrier.board, carrier.face, plate, [0, HINGE_PLATE_ROOM_MM, 20])) continue;
+        if (h.plate !== 'NONE') for (const s of [-1, 1]) set.push(holeAt(carrier.board, carrier.face, move(plate, '+Y', s * HINGE_PLATE_HALF_MM), h.plateDiameterMm, Math.min(h.plateDepthMm, carrier.board.thickness - 3), 'HINGE_PLATE', id));
+      }
+      if (!hingeFits(m, set)) continue;
+      m.add(set);
+      m.hardware.push({ kind: 'HINGE', position: cup, dir: '+Z', boardKey: board.key, jointId: id, size: h.cupDiameterMm, variant, drilled: true, door: d.index });
+      if (carrier) m.hardware.push({ kind: 'HINGE_PLATE', position: plate, dir: opposite(inward), boardKey: carrier.board.key, jointId: id, variant, drilled: h.plate !== 'NONE' });
+      placed = true;
+      break;
+    }
+    if (!placed) m.issue('HINGE_NO_ROOM', { door: d.index + 1 }, board);
+  }
+}
+
+/* clapeta: doua balamale pe muchia de sus, placutele pe fata de jos a placii de deasupra */
+function flapHinges(m: Machining, rules: ProductionRules, d: DoorSlot, board: PlacedBoard): void {
+  const h = rules.hinges, width = d.x1 - d.x0;
+  const top = yOf(m, d.y1), x0 = xOf(m, d.x0), zRear = m.box(board).min[2];
+  let carrier: PlacedBoard | null = null, under = 0;
+  for (const b of m.a.boards) {
+    if (b.approximate || !['TOP', 'RAIL', 'FIXED_SHELF'].includes(b.kind)) continue;
+    const box = m.box(b), over = top - box.min[1];
+    if (over < 1 || over > m.a.G + 6 || box.min[0] > x0 + width / 2 || box.max[0] < x0 + width / 2) continue;
+    if (box.max[2] < zOf(m, h.plateSetbackMm + 15) || box.min[2] > zOf(m, h.plateSetbackMm - 15)) continue;
+    if (!carrier || over < under) { carrier = b; under = over; }
+  }
+  if (!carrier) m.issue('HINGE_NO_PANEL', { door: d.index + 1 }, board);
+  for (const at of hingePositions(width, 2, h.endMm)) {
+    const id = m.nextJoint('H');
+    let placed = false;
+    for (const shift of SHIFTS) {
+      const x = at + (at > width / 2 ? -shift : shift);
+      if (x < 60 || x > width - 60) continue;
+      const cup: Vec3 = [x0 + x, top - h.cupEdgeMm - h.cupDiameterMm / 2, zRear];
+      const set = cupHoles(rules, board, cup, '+X', '-Y', id);
+      const plate: Vec3 = [x0 + x, top - under, zOf(m, h.plateSetbackMm)];
+      if (carrier) {
+        const face = faceByNormal(carrier.frame, '-Y');
+        if (!free(m, carrier, face, plate, [HINGE_PLATE_ROOM_MM, 0, 20])) continue;
+        if (h.plate !== 'NONE') for (const s of [-1, 1]) set.push(holeAt(carrier, face, move(plate, '+X', s * HINGE_PLATE_HALF_MM), h.plateDiameterMm, Math.min(h.plateDepthMm, carrier.thickness - 3), 'HINGE_PLATE', id));
+      }
+      if (!hingeFits(m, set)) continue;
+      m.add(set);
+      m.hardware.push({ kind: 'HINGE', position: cup, dir: '+Z', boardKey: board.key, jointId: id, size: h.cupDiameterMm, variant: under >= 11 ? 'FULL' : 'HALF', drilled: true, door: d.index });
+      if (carrier) m.hardware.push({ kind: 'HINGE_PLATE', position: plate, dir: '+Y', boardKey: carrier.key, jointId: id, drilled: h.plate !== 'NONE' });
+      placed = true;
+      break;
+    }
+    if (!placed) m.issue('HINGE_NO_ROOM', { door: d.index + 1 }, board);
+  }
+}
+
+/* ------------------------------ polite mobile ------------------------------ */
+type Carrier = { board: PlacedBoard; face: FaceId };
+function shelves(m: Machining, rules: ProductionRules): void {
+  const s = rules.shelves;
+  if (s.holes === 'NONE') return;
+  const extras: (() => void)[] = [];
+  /* gaurile pe tot compartimentul: prima polita da pasul, celelalte se aseaza pe cel mai apropiat rand (sunt mobile) */
+  const grid = new Map<string, number>();
+  for (const shelf of m.a.boards) {
+    if (shelf.kind !== 'SHELF' || shelf.approximate) continue;
+    if (s.holes === 'ROWS') {
+      const box = m.box(shelf), key = `${Math.round(box.min[0])}:${Math.round(box.max[0])}`, base = grid.get(key);
+      if (base === undefined) grid.set(key, box.min[1]);
+      else m.moveUp(shelf, base + 32 * Math.round((box.min[1] - base) / 32) - box.min[1]);
+    }
+    const box = m.box(shelf);
+    const x0 = box.min[0] + m.a.W / 2, x1 = box.max[0] + m.a.W / 2;
+    const front = m.a.D / 2 - box.max[2], rear = m.a.D / 2 - box.min[2];
+    const y = box.min[1] - m.a.plinth - s.supportOffsetMm;
+    const left = verticalAt(m, x0, '+X', y), right = verticalAt(m, x1, '-X', y);
+    if (!left || !right) { m.issue('SHELF_PIN_NO_ROOM', {}, shelf); continue; }
+    const carriers: Carrier[] = [left, right];
+    /* randul din fata sub polita (politele sunt retrase), cel din spate la minim 25 mm de muchia ei din spate */
+    const f0 = s.frontMm + 32 * Math.max(0, Math.ceil((front + SHELF_FRONT_COVER_MM - s.frontMm) / 32));
+    const f1 = s.frontMm + 32 * Math.floor((rear - SHELF_REAR_COVER_MM - s.frontMm) / 32);
+    let ok = true;
+    for (const [f, inward] of [[f0, 1], [f1, -1]] as const) {
+      /* randul nominal trebuie sa existe; la nevoie coloana se muta 32 mm spre mijloc */
+      const at = [0, 32, 64].map((step) => f + inward * step).find((x) => x > front + 10 && x < rear - 10 && drillPins(m, rules, carriers, x, y));
+      if (at === undefined) { ok = false; continue; }
+      extras.push(() => { for (const dy of shelfRows(m, rules, y, x0, x1)) drillPins(m, rules, carriers, at, y + dy); });
+      for (const c of carriers) {
+        m.hardware.push({ kind: 'SHELF_PIN', position: [planeX(m, c.board, c.face), yOf(m, y), zOf(m, at)], dir: opposite(faceNormal(c.board.frame, c.face)), boardKey: c.board.key, size: s.diameterMm, drilled: true });
+      }
+    }
+    if (!ok) m.issue('SHELF_PIN_NO_ROOM', {}, shelf);
+  }
+  /* pozitiile in plus vin dupa ce toate politele au suportii lor */
+  for (const add of extras) add();
+}
+/* perechea de gauri (stanga si dreapta) la aceeasi inaltime; amandoua sau niciuna */
+function drillPins(m: Machining, rules: ProductionRules, carriers: Carrier[], f: number, y: number): boolean {
+  const s = rules.shelves, set: PlacedHole[] = [], twins: { hole: HoleOp; board: PlacedBoard }[] = [];
+  for (const c of carriers) {
+    const at: Vec3 = [planeX(m, c.board, c.face), yOf(m, y), zOf(m, f)];
+    const h = holeAt(c.board, c.face, at, s.diameterMm, Math.min(s.depthMm, c.board.thickness - 3), 'SHELF_PIN');
+    const twin = twinOf(c.board, h.op);
+    if (twin) { twins.push({ hole: twin, board: c.board }); continue; }
+    if (m.covered(c.board, c.face, at, s.diameterMm / 2, (b) => b.kind === 'SHELF') || !m.fits([h], 6, 3)) return false;
+    set.push(h);
+  }
+  m.add(set);
+  for (const t of twins) if (t.hole.face !== carriers.find((c) => c.board === t.board)?.face) passThrough(t.board, t.hole);
+  return true;
+}
+/* aceeasi gaura, pusa deja pe placa (pe oricare fata): pe fata opusa devine gaura de trecere */
+const twinOf = (board: PlacedBoard, op: HoleOp): HoleOp | undefined => board.ops.find((o): o is HoleOp => o.kind === 'HOLE' && o.purpose === op.purpose && o.d === op.d && Math.abs(o.p - op.p) < 0.5 && Math.abs(o.q - op.q) < 0.5);
+const passThrough = (board: PlacedBoard, op: HoleOp): void => { op.through = true; op.depth = board.thickness; };
+const planeX = (m: Machining, b: PlacedBoard, face: FaceId): number => (axisSign(faceNormal(b.frame, face)) > 0 ? m.box(b).max[0] : m.box(b).min[0]);
+
+/* pozitiile in plus fata de cea nominala: in jurul ei sau pe tot compartimentul */
+function shelfRows(m: Machining, rules: ProductionRules, y: number, x0: number, x1: number): number[] {
+  const s = rules.shelves;
+  if (s.holes === 'EXACT') return [];
+  /* golul in care se poate muta polita: intre placile orizontale fixe de dedesubt si de deasupra */
+  const mid = xOf(m, (x0 + x1) / 2);
+  let lo = 0, hi = m.a.H;
+  for (const b of m.a.boards) {
+    if (b.approximate || !['BOTTOM', 'TOP', 'RAIL', 'FIXED_SHELF'].includes(b.kind)) continue;
+    const box = m.box(b);
+    if (box.min[0] > mid || box.max[0] < mid) continue;
+    if (box.max[1] - m.a.plinth <= y + 5) lo = Math.max(lo, box.max[1] - m.a.plinth);
+    else if (box.min[1] - m.a.plinth >= y) hi = Math.min(hi, box.min[1] - m.a.plinth);
+  }
+  for (const d of m.a.drawers) {
+    if (xOf(m, d.innerX1) < mid || xOf(m, d.innerX0) > mid) continue;
+    if (d.y1 <= y + 5) lo = Math.max(lo, d.y1); else if (d.y0 >= y) hi = Math.min(hi, d.y0);
+  }
+  const below = Math.floor((y - lo - 60) / 32), above = Math.floor((hi - y - 80) / 32);
+  const down = s.holes === 'ROWS' ? below : Math.min(s.extraPositions, below), up = s.holes === 'ROWS' ? above : Math.min(s.extraPositions, above);
+  const out: number[] = [];
+  for (let k = 1; k <= Math.max(0, down); k++) out.push(-32 * k);
+  for (let k = 1; k <= Math.max(0, up); k++) out.push(32 * k);
+  return out;
+}
+
+/* ------------------------------ glisiere ------------------------------ */
+function runners(m: Machining, rules: ProductionRules): void {
+  if (!m.a.drawers.length) return;
+  for (const d of m.a.drawers) {
+    const side = m.a.boards.find((b) => b.kind === 'BOX_SIDE' && b.drawer === d.index);
+    const bottom = m.a.boards.find((b) => b.kind === 'BOX_BOTTOM' && b.drawer === d.index);
+    const length = side?.length ?? bottom?.width ?? 0;
+    if (!length) continue;
+    const kind = d.system === 'BOX_SYSTEM' ? rules.runners.box : rules.runners.ball;
+    /* limita de jos a locului sertarului: placa orizontala de sub el sau marginea frontului */
+    let floor = d.y0;
+    const mid = xOf(m, (d.innerX0 + d.innerX1) / 2);
+    for (const b of m.a.boards) {
+      if (b.approximate || !['BOTTOM', 'FIXED_SHELF'].includes(b.kind)) continue;
+      const box = m.box(b), y1 = box.max[1] - m.a.plinth;
+      if (box.min[0] <= mid && box.max[0] >= mid && y1 <= (d.y0 + d.y1) / 2) floor = Math.max(floor, y1);
+    }
+    const y = side && (kind === 'TEMPLATE' || kind === 'BALL_45') ? (m.box(side).min[1] + m.box(side).max[1]) / 2 - m.a.plinth : floor + (RUNNER_ROW[kind] ?? 33);
+    const xs = kind === 'TEMPLATE' ? null : RUNNER_X[kind].find((e) => e.nl.includes(Math.round(length)))?.x ?? null;
+    if (kind === 'TEMPLATE') m.issue('RUNNER_TEMPLATE');
+    else if (!xs) m.issue('RUNNER_LENGTH', { length: Math.round(length) });
+    if (side && UNDERMOUNT_BOX[kind] !== undefined) {
+      const need = Math.round(d.innerX1 - d.innerX0 - UNDERMOUNT_BOX[kind]), front = m.a.boards.find((b) => b.kind === 'BOX_FRONT' && b.drawer === d.index);
+      if (front && Math.abs(front.length - need) > 1) m.issue('RUNNER_BOX_WIDTH', { need, box: front.length });
+    }
+    let drilled = !!xs;
+    for (const [x, dir] of [[d.innerX0, '+X'], [d.innerX1, '-X']] as const) {
+      const c = verticalAt(m, x, dir, y);
+      if (c && xs) {
+        const set = xs.map((f) => holeAt(c.board, c.face, [planeX(m, c.board, c.face), yOf(m, y), zOf(m, f)], rules.runners.diameterMm, Math.min(rules.runners.depthMm, c.board.thickness - 3), 'RUNNER'));
+        const good = set.filter((h) => {
+          /* aceeasi glisiera pe cealalta fata a despartitorului: gaura de trecere */
+          const twin = twinOf(c.board, h.op);
+          if (twin) { if (twin.face !== h.op.face) passThrough(c.board, twin); return true; }
+          if (!m.fits([h], 6, 3)) return false;
+          m.add([h]);
+          return true;
+        });
+        if (good.length < set.length) { m.issue('RUNNER_NO_ROOM', { drawer: d.index + 1 }); drilled = false; }
+      }
+      m.hardware.push({ kind: 'RUNNER', position: [xOf(m, x), yOf(m, y), zOf(m, 2 + length / 2)], dir: opposite(dir), size: length, drilled: drilled && !!c, drawer: d.index, ...(c ? { boardKey: c.board.key } : {}) });
+    }
+  }
+}
+
+/* ------------------------------ manere ------------------------------ */
+function handles(m: Machining, rules: ProductionRules, billed: number): void {
+  if (!billed) return;
+  const h = rules.handles, drill = h.holes !== 'NONE';
+  if (!drill) m.issue('HANDLE_TEMPLATE');
+  const bar = h.holes === 'KNOB' ? 0 : h.spacingMm;
+  const put = (board: PlacedBoard, centre: Vec3, along: AxisDir, who: { door?: number; drawer?: number }) => {
+    const id = m.nextJoint('M');
+    const points = bar ? [move(centre, along, -bar / 2), move(centre, along, bar / 2)] : [centre];
+    const set = points.map((p) => holeAt(board, 'A', p, h.diameterMm, board.thickness, 'HANDLE', id, true));
+    const ok = drill && m.fits(set, 8);
+    if (ok) m.add(set);
+    const outside: Vec3 = [centre[0], centre[1], m.box(board).max[2]];
+    m.hardware.push({ kind: 'HANDLE', position: outside, dir: along, boardKey: board.key, jointId: id, size: bar || 30, variant: bar ? 'BAR' : 'KNOB', drilled: ok, ...who });
+  };
+  for (const b of m.a.boards) {
+    if (b.approximate || b.mat === 'sticla') continue;
+    const box = m.box(b), w = box.max[0] - box.min[0], height = box.max[1] - box.min[1];
+    if (b.kind === 'DOOR') {
+      const x = b.hinge === 'RIGHT' ? box.min[0] + h.doorEdgeMm : box.max[0] - h.doorEdgeMm;
+      /* de la podea: usile de sus au manerul jos, cele joase sus, cele inalte la inaltimea mainii */
+      const floor = m.a.suspended ? 1400 : 0;
+      const reach = 1050 - floor;
+      const y = height > 1200 && box.min[1] < reach && box.max[1] > reach ? reach
+        : floor + box.min[1] > 900 ? box.min[1] + h.doorEndMm + bar / 2 : box.max[1] - h.doorEndMm - bar / 2;
+      put(b, [x, y, box.min[2]], '+Y', { door: b.door });
+    } else if (b.kind === 'DRAWER_FRONT' || b.kind === 'PULLOUT_FRONT' || b.kind === 'FLAP') {
+      const y = b.kind === 'FLAP' ? box.min[1] + h.doorEndMm : h.drawer === 'TOP' || b.kind === 'PULLOUT_FRONT' ? box.max[1] - Math.min(h.drawerTopMm, height / 2) : (box.min[1] + box.max[1]) / 2;
+      if (w < bar + 40 && bar) continue;
+      put(b, [(box.min[0] + box.max[0]) / 2, y, box.min[2]], '+X', b.kind === 'FLAP' ? { door: b.door } : { drawer: b.drawer });
+    }
+  }
+}
+
+/* ------------------------------ bara de haine ------------------------------ */
+function rails(m: Machining, rules: ProductionRules): void {
+  if (!m.a.rails.length) return;
+  const drill = rules.rails.holes === 'PINS32';
+  if (!drill) m.issue('RAIL_TEMPLATE');
+  for (const r of m.a.rails) {
+    const f = m.a.D / 2;
+    let all = drill;
+    for (const [x, dir] of [[r.x0, '+X'], [r.x1, '-X']] as const) {
+      const c = verticalAt(m, x, dir, r.y);
+      if (!drill || !c) { all = false; continue; }
+      const id = m.nextJoint('B');
+      const set = [-16, 16].map((dy) => holeAt(c.board, c.face, [planeX(m, c.board, c.face), yOf(m, r.y + dy), zOf(m, f)], rules.rails.diameterMm, Math.min(rules.rails.depthMm, c.board.thickness - 3), 'RAIL', id));
+      /* pe un despartitor cu bara de ambele parti, a doua pereche se muta 32 mm in spate */
+      const shifted = set.map((h) => ({ board: h.board, op: { ...h.op, q: h.op.q + 32 } }));
+      const good = [set, shifted].find((x2) => m.fits(x2, 6, 3));
+      if (good) m.add(good); else all = false;
+    }
+    m.hardware.push({ kind: 'RAIL', position: [xOf(m, (r.x0 + r.x1) / 2), yOf(m, r.y), zOf(m, f)], dir: '+X', size: r.x1 - r.x0, drilled: all });
+  }
+}
+
+/* ------------------------------ picioare reglabile ------------------------------ */
+function legs(m: Machining, rules: ProductionRules, billed: number): void {
+  if (!billed || m.a.suspended || m.a.plinth < 20) return;
+  const drill = rules.legs.holes === 'AXILO_PRESS';
+  for (const bottom of m.a.boards.filter((b) => b.kind === 'BOTTOM' && !b.approximate)) {
+    const box = m.box(bottom);
+    if (bottom.position && axisIndex(bottom.frame.u) !== 0) continue;
+    const front = PLINTH_BACK_MM + 9 + 48, rear = m.a.D - 60;
+    const xs = [box.min[0] + LEG_END_MM, box.max[0] - LEG_END_MM];
+    const columns: { x: number; end: -1 | 0 | 1 }[] = [{ x: xs[0], end: -1 }, { x: xs[1], end: 1 }];
+    if (billed >= 6) columns.splice(1, 0, { x: (xs[0] + xs[1]) / 2, end: 0 });
+    for (const c of columns) {
+      for (const f of [front, rear]) {
+        if (rear - front < 60 && f === rear) continue;
+        let at: Vec3 = [c.x, box.min[1], zOf(m, f)];
+        let ok = false;
+        if (drill) {
+          const id = m.nextJoint('P');
+          const nominal = at;
+          /* stifturile nu sunt pe mijlocul talpii: 20,5 si 84,5 mm de la capat; piciorul din mijloc e asezat ca cel din stanga */
+          const xPins = LEG_PINS_MM.map((p) => (c.end > 0 ? box.max[0] - p : c.end < 0 ? box.min[0] + p : c.x - LEG_END_MM + p));
+          for (const shift of [0, 8, -8, 16, -16, 24, -24]) {
+            const z = nominal[2] + (f === front ? -shift : shift);
+            const set = xPins.flatMap((x) => [-32, 32].map((dz) => holeAt(bottom, faceByNormal(bottom.frame, '-Y'), [x, box.min[1], z + dz], 10, Math.min(12, bottom.thickness - 5), 'LEG', id)));
+            if (!m.fits(set, 4, 3)) continue;
+            m.add(set);
+            at = [c.x, box.min[1], z];
+            ok = true;
+            break;
+          }
+          if (!ok) m.issue('LEG_NO_ROOM', {}, bottom);
+        }
+        m.hardware.push({ kind: 'LEG', position: at, dir: '+Y', boardKey: bottom.key, size: m.a.plinth, drilled: ok });
+      }
+    }
+  }
+}

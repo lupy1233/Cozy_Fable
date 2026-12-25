@@ -9727,6 +9727,7 @@
     "invalid": "This date doesn't exist (for example, 31 February). Choose another day."
   },
   "Quoting": {
+    "production": {},
     "ai": {
       "notConfigured": "The AI reader is not switched on on the platform yet.",
       "notInPlan": "Reading sketches with AI is not included in the company plan.",
@@ -11132,6 +11133,7 @@
       "action": "Start the assistant"
     }
   },
+  "Production3d": {},
   "Scene3d": {
     "openFirm": "3D",
     "openFirmHint": "See the project in 3D, on the room walls",

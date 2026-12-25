@@ -117,6 +117,11 @@ function pregatesteDebitare(oferta, cat, opt = {}) {
   return { repere, peMaterial, avertizari: avertizari.gata(), avertizariDebitare: avertizariDebitare.gata(), reguli };
 }
 
+/* productie (docs/23): aceleasi repere, materiale si cote de taiere ca in lista de debitare, fara nesting */
+export function listaRepere(oferta, cat, opt = {}) {
+  return pregatesteDebitare(oferta, cat, opt);
+}
+
 /* doar numarul de piese de la nesting, fara nesting (migrarea il verifica inainte de motorul vechi) */
 export function numarPieseNesting(oferta, cat, opt = {}) {
   return piesePeGrupe(pregatesteDebitare(oferta, cat, opt).peMaterial);

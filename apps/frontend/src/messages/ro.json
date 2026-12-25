@@ -9727,6 +9727,7 @@
     "invalid": "Data aceasta nu există în calendar (de exemplu, 31 februarie). Alege altă zi."
   },
   "Quoting": {
+    "production": {},
     "ai": {
       "notConfigured": "Cititorul AI nu e pornit încă pe platformă.",
       "notInPlan": "Citirea schițelor cu AI nu e inclusă în planul firmei.",
@@ -11132,6 +11133,7 @@
       "action": "Pornește asistentul"
     }
   },
+  "Production3d": {},
   "Scene3d": {
     "openFirm": "3D",
     "openFirmHint": "Vezi proiectul în 3D, pe pereții camerelor",
