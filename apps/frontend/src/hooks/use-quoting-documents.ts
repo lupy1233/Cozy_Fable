@@ -105,7 +105,8 @@ export function useGenerateDocument(projectId: string) {
   return useMutation({
     mutationFn: (v: { versionNo: number; kind: QuotingDocumentKind }) =>
       api<GeneratedDocument>(`/quoting/projects/${projectId}/versions/${v.versionNo}/documents`, { method: 'POST', body: JSON.stringify({ kind: v.kind }) }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: DOCUMENT_KEYS.documents(projectId) }),
+    // si dupa o eroare: un document mare se poate termina pe server dupa ce s-a intrerupt legatura
+    onSettled: () => void qc.invalidateQueries({ queryKey: DOCUMENT_KEYS.documents(projectId) }),
     onError: (e) => refreshAccessOnDocRefusal(qc, e),
   });
 }

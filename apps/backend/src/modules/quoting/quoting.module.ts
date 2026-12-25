@@ -19,6 +19,8 @@ import { QuotingOnboardingController } from './onboarding/quoting-onboarding.con
 import { QuotingOnboardingService } from './onboarding/quoting-onboarding.service';
 import { QuotingAccessGuard } from './quoting-access.guard';
 import { QuotingCatalogService } from './quoting-catalog.service';
+import { QuotingProductionController } from './production/quoting-production.controller';
+import { QuotingProductionService } from './production/quoting-production.service';
 import { QuotingProjectsService } from './quoting-projects.service';
 import { QuotingController } from './quoting.controller';
 import { QuotingImportController } from './quoting-import.controller';
@@ -38,7 +40,7 @@ import { activeOnlyProviders } from '../../config/deployment-mode';
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
   imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule, UploadsModule, QuotesModule],
-  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController, QuotingAiController, QuotingSendController, QuotingEstimateController, AdminEstimateReportController],
+  controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingProductionController, QuotingOnboardingController, QuotingImportController, QuotingAiController, QuotingSendController, QuotingEstimateController, AdminEstimateReportController],
   providers: [
     // PR-1: piscina de calcul (worker_threads) — singura cale prin care serverul calculeaza o ciorna
     QuotingEngineService,
@@ -46,6 +48,8 @@ import { activeOnlyProviders } from '../../config/deployment-mode';
     QuotingCatalogService,
     QuotingProjectsService,
     QuotingDocumentsService,
+    // docs/23: modelul 3D exact, gaurirea si debitarea (ciorna si versiunile inghetate), fara preturi
+    QuotingProductionService,
     QuotingOnboardingService,
     QuotingImportService,
     QuotingAiService,

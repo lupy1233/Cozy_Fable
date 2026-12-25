@@ -2,7 +2,8 @@ import { priceOfferV2, sampleKitchenL, sceneVisuals } from '@marketplace/pricing
 import { GOLDEN_TODAY, goldenCatalog } from '../../../test/quoting-fixtures';
 import { SEND_IMAGE_SOURCES, sourceOf, view3dSource } from '../send/quoting-send.images';
 import { cabinetDisplayName, clientSceneDto, sceneOf, snapshotVisuals, withFrozenPlacements } from './quoting-scene.model';
-import { axonometricSvg, viewDirection } from './quoting-scene.svg';
+import { studioRoomPlan, type StudioOpening } from '@marketplace/shared';
+import { axonometricSvg, drawOrder, viewDirection } from './quoting-scene.svg';
 
 // OR-7a — scena 3D a versiunii pe server: lista alba catre client, locurile inghetate, cadrul 3D trimis (D-OR-9).
 // Catalogul anonimizat (D-OR-5), date inventate; santinelele: un telefon in numele corpului, preturile si id-urile de catalog.
@@ -57,6 +58,80 @@ describe('OR-7a — scena clientului (lista alba)', () => {
     expect(old.materials.every((m) => !m.fromCatalog)).toBe(true);
     const bad = snapshotVisuals({ visuals: { x: { color: 'javascript:alert(1)', gloss: 'NOPE', kind: 'EVIL', grain: 'yes' } } });
     expect(bad.x).toEqual({ color: null, gloss: null, grain: false, kind: 'PAL' });
+  });
+});
+
+/* camera desenata de client in Studio: patru pereti, goluri, culori (studio-to-quoting) */
+const OPENINGS: StudioOpening[] = [{ id: 'usa', wall: 'N', kind: 'DOOR', offset: 1.6 }, { id: 'geam', wall: 'E', kind: 'WINDOW_WIDE', offset: 0 }, { id: 'priza', wall: 'W', kind: 'OUTLET', offset: 1 }];
+const clientRoom = (rot: 0 | 180 = 0) => priced((d) => {
+  d.camere[0] = { ...d.camere[0], ...studioRoomPlan({ widthM: 6, depthM: 4, wallHeightM: 2.7, wallColor: 'SALVIE', floorColor: 'NUC' }, OPENINGS) };
+  d.corpuri = d.corpuri.slice(0, 2).map((c, i) => ({ ...c, amplasare: [{ x: 1000 + i * 1500, y: 0, z: rot ? 3700 : 300, rot }] }));
+});
+
+describe('camera desenata de client (Studio 3D): golurile si culorile', () => {
+  it('ajung la client in lista alba, fara id-uri; peretele golului = indexul lui din lista', () => {
+    const { draft, result } = clientRoom();
+    const [room] = clientSceneDto(sceneOf(draft, result), {}).rooms;
+    expect(Object.keys(room).sort()).toEqual(['approximate', 'bounds', 'colors', 'items', 'name', 'openings', 'panels', 'walls']);
+    expect(room.colors).toEqual({ wall: '#b3c0af', floor: '#8a6544' });
+    expect(room.openings).toEqual([
+      { w: 0, kind: 'DOOR', offset: 4150, width: 900, height: 2050, sill: 0 },
+      { w: 1, kind: 'WINDOW_WIDE', offset: 1000, width: 2000, height: 1400, sill: 800 },
+      { w: 3, kind: 'OUTLET', offset: 925, width: 150, height: 90, sill: 300 },
+    ]);
+    expect(room.walls.map((w) => Object.keys(w).sort())).toEqual(Array(4).fill(['height', 'x0', 'x1', 'z0', 'z1']));
+    expect(JSON.stringify(room)).not.toMatch(/"(id|perete|fel|culori|goluri|pereti|cheie|sursa)"/);
+  });
+
+  it('versiunea inghetata le pastreaza, cu aceeasi scena', () => {
+    const { draft, result } = clientRoom();
+    draft.corpuri[1] = { ...draft.corpuri[1], amplasare: undefined };
+    const frozen = withFrozenPlacements(draft, result) as { camere: AnyRec[]; corpuri: AnyRec[] };
+    expect([frozen.camere[0].goluri, frozen.camere[0].culori, frozen.camere[0].pereti]).toEqual([draft.camere[0].goluri, draft.camere[0].culori, draft.camere[0].pereti]);
+    expect(frozen.corpuri.every((c) => Array.isArray(c.amplasare))).toBe(true);
+    const was = sceneOf(draft, result)[0], now = sceneOf(frozen, result)[0];
+    expect([now.openings, now.colors, now.panels, now.walls]).toEqual([was.openings, was.colors, was.panels, expect.arrayContaining(was.walls)]);
+  });
+
+  it('cadrul trimis: peretii vazuti din spate lipsesc, golurile sunt desenate, iar privirea vine din partea fetelor', () => {
+    const { draft, result } = clientRoom();
+    const room = sceneOf(draft, result)[0];
+    const { svg } = axonometricSvg(room, {}, { widthPx: 800 });
+    // podeaua + doi pereti in culorile clientului; usa e pe peretele vazut, fereastra e pe cel vazut din spate
+    expect((svg.match(/fill="#8a6544"/g) ?? []).length).toBe(2);   // podeaua NUC + foaia usii (acelasi ton)
+    expect(svg).toContain('fill="#b3c0af"');
+    expect(svg).not.toContain('fill="#cfe0e6"');
+    expect(svg).toContain('fill="#fbfaf7"');                          // priza de pe peretele din stanga
+    expect(viewDirection(room)[2]).toBeLessThan(0);
+    // corpurile de pe peretele din fata se privesc din spatele camerei, deci li se vad fronturile
+    const turned = clientRoom(180);
+    expect(viewDirection(sceneOf(turned.draft, turned.result)[0])[2]).toBeGreaterThan(0);
+    expect(axonometricSvg(room, {}, { widthPx: 800 }).svg).toBe(svg);
+  });
+});
+
+describe('ordinea de desen a cadrului trimis', () => {
+  it('nimic din spate nu se deseneaza peste ce e in fata, la corpurile din toate rotatiile', () => {
+    const kitchen = priced();
+    const rooms = [...sceneOf(kitchen.draft, kitchen.result), ...[0, 180].map((rot) => { const c = clientRoom(rot as 0 | 180); return sceneOf(c.draft, c.result)[0]; })];
+    for (const room of rooms) {
+      const v = viewDirection(room);
+      const place = new Map(drawOrder(room.panels, v).map((panel, i) => [panel, i]));
+      expect(place.size).toBe(room.panels.length);
+      const axes = [['x', 'w', 0], ['y', 'h', 1], ['z', 'd', 2]] as const;
+      const wrong: string[] = [];
+      // se acopera pe desen (dreptunghiurile proiectiei): doar atunci conteaza ordinea
+      const flat = Math.hypot(v[0], v[2]), R = [-v[2] / flat, 0, v[0] / flat], U = [-v[1] * R[2], R[2] * v[0] - R[0] * v[2], v[1] * R[0]];
+      const covers = (a: (typeof room.panels)[number], b: (typeof room.panels)[number]) => [R, U].every((s) =>
+        Math.abs((a.x - b.x) * s[0] + (a.y - b.y) * s[1] + (a.z - b.z) * s[2]) < ((a.w + b.w) * Math.abs(s[0]) + (a.h + b.h) * Math.abs(s[1]) + (a.d + b.d) * Math.abs(s[2])) / 2 - 1);
+      room.panels.forEach((a, i) => room.panels.forEach((b, j) => {
+        // a e clar in spatele lui b: despartite pe o axa, cu a dincolo, si nicio alta axa care le desparte
+        const gaps = axes.map(([c, s, k]) => ({ apart: Math.abs(a[c] - b[c]) - (a[s] + b[s]) / 2 >= -0.5, far: (a[c] - b[c]) * v[k] }));
+        const apart = gaps.filter((g) => g.apart);
+        if (i !== j && apart.length === 1 && apart[0].far > 0 && covers(a, b) && place.get(i)! > place.get(j)!) wrong.push(`${a.role} peste ${b.role}`);
+      }));
+      expect(wrong).toEqual([]);
+    }
   });
 });
 

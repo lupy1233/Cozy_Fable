@@ -32,6 +32,13 @@ exports[`planForRoom — toate tipurile configuratorului > aurul pe tipuri (tip,
       "inaltime": 510,
       "latime": 1000,
       "nume": "Mobilier lavoar",
+      "offsets": [
+        {
+          "x": 0,
+          "y": 200,
+          "z": 0,
+        },
+      ],
       "optiuni": {
         "deschidere": "push",
         "soclu": "fara",
@@ -58,6 +65,13 @@ exports[`planForRoom — toate tipurile configuratorului > aurul pe tipuri (tip,
       "inaltime": 150,
       "latime": 1000,
       "nume": "Lavoar",
+      "offsets": [
+        {
+          "x": 0,
+          "y": 710,
+          "z": 0,
+        },
+      ],
       "optiuni": {},
       "parte": "lavoar",
       "polite": 0,
@@ -194,6 +208,13 @@ exports[`planForRoom — toate tipurile configuratorului > aurul pe tipuri (tip,
       "inaltime": 712,
       "latime": 420,
       "nume": "Casetieră",
+      "offsets": [
+        {
+          "x": -472,
+          "y": 20,
+          "z": 0,
+        },
+      ],
       "optiuni": {
         "deschidere": "push",
         "soclu": "fara",
@@ -297,6 +318,13 @@ exports[`planForRoom — toate tipurile configuratorului > aurul pe tipuri (tip,
       "inaltime": 1550,
       "latime": 952,
       "nume": "Cuier",
+      "offsets": [
+        {
+          "x": -224,
+          "y": 450,
+          "z": -201,
+        },
+      ],
       "optiuni": {},
       "parte": "cuier",
       "polite": 4,
@@ -314,6 +342,13 @@ exports[`planForRoom — toate tipurile configuratorului > aurul pe tipuri (tip,
       "inaltime": 1410,
       "latime": 448,
       "nume": "Oglindă",
+      "offsets": [
+        {
+          "x": 476,
+          "y": 520,
+          "z": -197.5,
+        },
+      ],
       "optiuni": {},
       "parte": "oglinda",
       "piesa": {
@@ -573,6 +608,13 @@ exports[`planForRoom — toate tipurile configuratorului > aurul pe tipuri (tip,
       "inaltime": 600,
       "latime": 1200,
       "nume": "Corp suspendat",
+      "offsets": [
+        {
+          "x": 0,
+          "y": 1200,
+          "z": 0,
+        },
+      ],
       "optiuni": {
         "deschidere": "push",
         "soclu": "fara",

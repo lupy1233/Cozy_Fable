@@ -1,16 +1,24 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, DEFAULT_NUMBER_PREFIX, salesOfferView, type EngineCatalog } from '@marketplace/pricing';
+import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, DEFAULT_NUMBER_PREFIX, readPlacements, salesOfferView, type EngineCatalog } from '@marketplace/pricing';
 import {
   ERROR_CODES,
   MAX_DRAFT_CABINETS,
   MAX_DRAFT_ROOMS,
+  MAX_STUDIO_DRAFT_BYTES,
   cutAtCharBoundary,
+  partPlacements,
   planForRoom,
+  quotingFromStudioSchema,
   quotingImportInputSchema,
+  quotingTitleOfScenes,
   readRequestStudioSceneData,
   roomKindForPieces,
+  sameRoomWalls,
   sourceFingerprint,
+  studioPlanPlacements,
+  studioRoomPlan,
+  studioSceneToQuoting,
   type ClaimQuoteContextDto,
   type ImportCabinetSpec,
   type ImportFirmDefaults,
@@ -19,8 +27,13 @@ import {
   type ImportPreviewDto,
   type ImportPreviewPieceDto,
   type QuotingDraft,
+  type QuotingFromStudioResultDto,
   type QuotingImportResultDto,
   type QuotingRequestSourcesDto,
+  type QuotingScenePlacement,
+  type StudioPlacement,
+  type StudioRoomPlan,
+  type StudioScene,
 } from '@marketplace/shared';
 import { Prisma, type QuotingImportSource, type QuotingProject } from '@prisma/client';
 import type { CompanyContext } from '../../common/company-context/company-context';
@@ -39,7 +52,9 @@ import { bucharestToday, zodOrBadRequest } from './quoting.helpers';
    - Cererea se citeste DOAR prin vederea fisei de lucru (QuotesService.getClaimContext): mascarea textelor, preluarile
      limitate (REDACTED / TOMBSTONE) si regulile de vizibilitate ale membrului raman ale ei.
    - Maparea e in @marketplace/shared (planForRoom): pura, determinista; serverul nu primeste niciodata corpuri de la client.
-   - Pasul 1 (preview) nu scrie nimic; pasul 2 (import) scrie intr-o singura tranzactie, cu Idempotency-Key; lotul se poate anula. */
+   - Pasul 1 (preview) nu scrie nimic; pasul 2 (import) scrie intr-o singura tranzactie, cu Idempotency-Key; lotul se poate anula.
+   - Camera desenata in Studio vine cu piesele ei: peretii, golurile si culorile pe camera, locul fiecarui corp (studio-to-quoting).
+     Doar pe o camera noua sau pe una in care nu ramane nimic din afara importului; asezarea facuta de firma nu se rescrie. */
 
 type AnyRec = Record<string, unknown>;
 type DraftCabinet = QuotingDraft['corpuri'][number];
@@ -62,6 +77,8 @@ interface PlanInRoom {
   plan: ImportPiecePlan;
   cameraId: string;
   cameraName: string | null;
+  /** camera clientului din Studio si locul corpurilor piesei in ea, dupa parte (gol = piesa fara loc in scena) */
+  studio?: { room: StudioRoomPlan; amplasari: Record<string, QuotingScenePlacement[]> };
 }
 
 /** id-ul determinist al unui corp importat: aceeasi piesa → acelasi id (cel mult 64 de caractere) */
@@ -69,21 +86,28 @@ export function importedCabinetId(roomId: string, parte: string): string {
   return cutAtCharBoundary(`imp-${roomId}-${parte}`.replace(/[^A-Za-z0-9_:-]/g, '_'), 64);
 }
 
-/** Corpul din ciorna: implicitele tipului (ca „Corp nou” din spatiul de lucru), peste ele ce a hotarat importul. */
-export function materializeCabinet(spec: ImportCabinetSpec, plan: ImportPiecePlan, cameraId: string, batchId: string): DraftCabinet {
+/** Campurile corpului: implicitele tipului (ca „Corp nou” din spatiul de lucru), peste ele ce a hotarat maparea. */
+function cabinetFields(spec: ImportCabinetSpec): AnyRec {
   const def = (CABINET_TYPES as Record<string, { implicite?: AnyRec }>)[spec.tip];
   if (!def) throw new Error(`unknown cabinet type ${spec.tip}`);
   const imp = def.implicite ?? {};
   const optiuni: AnyRec = {};
   for (const k of Object.keys(DEFAULT_CABINET_OPTIONS)) optiuni[k] = k in imp ? imp[k] : (DEFAULT_CABINET_OPTIONS as AnyRec)[k];
   Object.assign(optiuni, spec.optiuni);
-  const { parte, semne, pozitie, culoare, optiuni: _o, ...fields } = spec;
-  void _o;
+  // ce tine doar de import (sursa) sau de asezare (offsets) nu e camp al corpului
+  const { parte: _p, semne: _s, pozitie: _z, culoare: _c, offsets: _f, optiuni: _o, ...fields } = spec;
+  void [_p, _s, _z, _c, _f, _o];
+  return { ...fields, optiuni };
+}
+
+/** Corpul din ciorna, cu sursa lui (piesa cererii, lotul) si, cand piesa are loc in camera clientului, `amplasare`. */
+export function materializeCabinet(spec: ImportCabinetSpec, plan: ImportPiecePlan, cameraId: string, batchId: string, amplasare?: QuotingScenePlacement[]): DraftCabinet {
+  const { parte, semne, pozitie, culoare } = spec;
   return {
-    ...fields,
+    ...cabinetFields(spec),
     id: importedCabinetId(plan.roomId, parte),
     cameraId,
-    optiuni,
+    ...(amplasare?.length ? { amplasare } : {}),
     sursa: {
       cheie: plan.key,
       lot: batchId,
@@ -93,6 +117,37 @@ export function materializeCabinet(spec: ImportCabinetSpec, plan: ImportPiecePla
       ...(culoare ? { culoare } : {}),
     },
   } as DraftCabinet;
+}
+
+const placesOf = (c: DraftCabinet | undefined): QuotingScenePlacement[] | null => readPlacements((c as AnyRec | undefined)?.amplasare);
+
+/**
+ * Locurile corpurilor unei piese actualizate din cerere: piesa ramane unde a lasat-o firma (sau importul), cu spatele pe aceeasi
+ * linie cand adancimea s-a schimbat; partile ei se reaseaza dupa piesa noua (casetierele dupa latimea noua a biroului, inaltimea
+ * de montaj noua). null = piesa nu avea loc in camera.
+ */
+export function placesOnUpdate(plan: ImportPiecePlan, old: ReadonlyMap<string, DraftCabinet>): Record<string, QuotingScenePlacement[]> | null {
+  const [main] = plan.cabinets;
+  const was = main ? old.get(main.parte) : undefined;
+  const list = placesOf(was);
+  if (!main || !was || !list) {
+    // corpul principal a fost sters sau scos din camera de firma: celelalte parti raman unde sunt
+    const kept = plan.cabinets.flatMap((spec) => { const p = placesOf(old.get(spec.parte)); return p ? [[spec.parte, p] as const] : []; });
+    return kept.length ? Object.fromEntries(kept) : null;
+  }
+  const grow = (main.adancime - (Number(was.adancime) || main.adancime)) / 2;
+  const poses = list.map((p) => partPlacements(p, { offsets: [{ x: 0, y: 0, z: grow }] })[0]);
+  return Object.fromEntries(plan.cabinets.map((spec) => [spec.parte, spec === main
+    // toate bucatile corpului principal isi pastreaza locul (o pereche de noptiere asezata de firma)
+    ? poses.map((pose) => partPlacements(pose, spec)[0])
+    : partPlacements(poses[0], spec)]));
+}
+
+/** Camera fara planul clientului: la anulare, cand in ea nu mai e niciun corp asezat. */
+function withoutClientRoom(room: DraftRoom): DraftRoom {
+  const { pereti: _p, goluri: _g, culori: _c, ...rest } = room as AnyRec;
+  void [_p, _g, _c];
+  return rest as DraftRoom;
 }
 
 // starea de dinainte a unei piese actualizate; `previous` = starea de dinaintea ei (stiva, cel mult PREVIOUS_DEPTH niveluri)
@@ -163,7 +218,7 @@ export class QuotingImportService {
 
   /** planurile camerelor cererii, grupate pe camerele de ofertare (o scena Studio = o camera; restul in „Piese din cerere”) */
   plansOf(claim: ClaimQuoteContextDto, firm: ImportFirmDefaults): PlanInRoom[] {
-    const sceneOfRoom = new Map<string, { id: string; name: string }>();
+    const sceneOfRoom = new Map<string, { id: string; name: string; scene: StudioScene; plan: StudioRoomPlan; placement: StudioPlacement | undefined }>();
     for (const s of claim.detail.studioScenes ?? []) {
       let data;
       try {
@@ -173,8 +228,10 @@ export class QuotingImportService {
       }
       // scenele vechi fara legatura spre camerele cererii nu dau piese (ar dubla camerele cererii)
       if (!data.requestEntryIds) continue;
-      for (const roomId of Object.values(data.requestEntryIds)) {
-        if (!sceneOfRoom.has(roomId)) sceneOfRoom.set(roomId, { id: data.scene.id, name: s.name });
+      const { scene } = data;
+      const plan = studioRoomPlan(scene.room, scene.openings);
+      for (const [placementId, roomId] of Object.entries(data.requestEntryIds)) {
+        if (!sceneOfRoom.has(roomId)) sceneOfRoom.set(roomId, { id: scene.id, name: s.name, scene, plan, placement: scene.placements.find((p) => p.id === placementId) });
       }
     }
     const out: PlanInRoom[] = [];
@@ -192,7 +249,12 @@ export class QuotingImportService {
       const scene = sceneOfRoom.get(r.id);
       out.push(scene
         // proiectul il vede toata firma: numele scenei intra mascat (ca pentru membrii care nu vad contactele)
-        ? { plan, cameraId: cutAtCharBoundary(`cerere-${scene.id}`.replace(/[^A-Za-z0-9_:-]/g, '_'), 64), cameraName: maskSceneName(scene.name) }
+        ? {
+            plan,
+            cameraId: cutAtCharBoundary(`cerere-${scene.id}`.replace(/[^A-Za-z0-9_:-]/g, '_'), 64),
+            cameraName: maskSceneName(scene.name),
+            studio: { room: scene.plan, amplasari: scene.placement ? studioPlanPlacements(scene.scene.room, scene.placement, plan) : {} },
+          }
         : { plan, cameraId: LOOSE_ROOM_ID, cameraName: null });
     }
     return out;
@@ -213,9 +275,9 @@ export class QuotingImportService {
   /** camerele de ofertare de care au nevoie piesele (tipul dedus din piesele camerei); cele existente raman neatinse */
   roomsFor(items: PlanInRoom[], existing: DraftRoom[]): DraftRoom[] {
     const have = new Set(existing.map((c) => c.id));
-    const kinds = new Map<string, { name: string | null; kinds: string[] }>();
+    const kinds = new Map<string, { name: string | null; kinds: string[]; studio?: StudioRoomPlan }>();
     for (const it of items) {
-      const k = kinds.get(it.cameraId) ?? { name: it.cameraName, kinds: [] };
+      const k = kinds.get(it.cameraId) ?? { name: it.cameraName, kinds: [], studio: it.studio?.room };
       k.kinds.push(it.plan.roomKind);
       kinds.set(it.cameraId, k);
     }
@@ -223,7 +285,27 @@ export class QuotingImportService {
     for (const [id, k] of kinds) {
       if (have.has(id)) continue;
       const nume = cutAtCharBoundary((k.name ?? LOOSE_ROOM_NAME).trim() || LOOSE_ROOM_NAME, 120);
-      out.push({ id, tip: roomKindForPieces(k.kinds), nume } as DraftRoom);
+      out.push({ id, tip: roomKindForPieces(k.kinds), nume, ...(k.studio ?? {}) } as DraftRoom);
+    }
+    return out;
+  }
+
+  /**
+   * Camerele proiectului in care corpurile scrise acum stau in camera desenata de client: cele noi; cele care o au deja (un import de
+   * dinainte); cele fara pereti in care nu ramane niciun alt corp (goale, sau cu toate piesele rescrise acum). Celelalte raman
+   * cum le-a asezat firma: corpurile noi intra in ele fara loc, ca pana acum, iar planificatorul le gaseste un loc liber.
+   */
+  private clientRooms(draft: QuotingDraft, items: PlanInRoom[], writing: ReadonlySet<string>): Set<string> {
+    const out = new Set<string>();
+    for (const it of items) {
+      if (!it.studio || out.has(it.cameraId)) continue;
+      const room = draft.camere.find((r) => r.id === it.cameraId);
+      const own = room?.pereti;
+      const ours = !room
+        || (own?.length
+          ? sameRoomWalls(own, it.studio.room.pereti)
+          : draft.corpuri.every((c) => c.cameraId !== room.id || (writing.has(String(((c as AnyRec).sursa as AnyRec | undefined)?.cheie)) && !placesOf(c))));
+      if (ours) out.add(it.cameraId);
     }
     return out;
   }
@@ -297,7 +379,7 @@ export class QuotingImportService {
     const probeBatch = 'preview';
     const probe: QuotingDraft = {
       camere: this.roomsFor(priced, []),
-      corpuri: priced.flatMap((it) => it.plan.cabinets.map((c) => materializeCabinet(c, it.plan, it.cameraId, probeBatch))),
+      corpuri: priced.flatMap((it) => it.plan.cabinets.map((c) => materializeCabinet(c, it.plan, it.cameraId, probeBatch, it.studio?.amplasari[c.parte]))),
       extra: [],
       ajustari: {},
       ...(stored?.materiale ? { materiale: stored.materiale } : {}),
@@ -395,6 +477,8 @@ export class QuotingImportService {
       const writes: { key: string; fingerprint: string; cabinetIds: string[]; written: number; previous: PreviousState | null }[] = [];
       let added = 0;
       let updated = 0;
+      const writing = new Set(input.keys.filter((k) => this.statusOf(byKey.get(k)!.plan, rowByKey.get(k), draft) !== 'ADDED'));
+      const inClientRoom = this.clientRooms(draft, [...writing].map((k) => byKey.get(k)!), writing);
 
       for (const key of input.keys) {
         const it = byKey.get(key)!;
@@ -412,8 +496,10 @@ export class QuotingImportService {
         };
         const skippedIds = it.plan.cabinets.flatMap((spec) => deletedByFirm(spec.parte));
         const specs = it.plan.cabinets.filter((spec) => !deletedByFirm(spec.parte).length);
+        // locul in camera: al firmei la o piesa actualizata, altfel cel desenat de client
+        const places = placesOnUpdate(it.plan, byPart) ?? (inClientRoom.has(it.cameraId) ? it.studio!.amplasari : {});
         const fresh = specs.map((spec) => {
-          const next = materializeCabinet(spec, it.plan, it.cameraId, batchId);
+          const next = materializeCabinet(spec, it.plan, it.cameraId, batchId, places[spec.parte]);
           const old = byPart.get(spec.parte);
           if (!old) return next;
           // „Actualizeaza din cerere”: acelasi id si aceeasi camera, alegerile firmei raman
@@ -444,7 +530,12 @@ export class QuotingImportService {
       }
 
       if (corpuri.length > MAX_DRAFT_CABINETS) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Too many cabinets in the project' });
-      const camere = [...draft.camere, ...this.roomsFor(touched, draft.camere)];
+      // camera ramasa fara nimic din afara importului primeste camera clientului (cele noi o au din roomsFor)
+      const clientRoom = new Map(touched.filter((it) => it.studio && inClientRoom.has(it.cameraId)).map((it) => [it.cameraId, it.studio!.room]));
+      const camere = [
+        ...draft.camere.map((r) => (clientRoom.has(r.id) && !r.pereti?.length ? { ...r, ...clientRoom.get(r.id) } : r)),
+        ...this.roomsFor(touched, draft.camere),
+      ];
       if (camere.length > MAX_DRAFT_ROOMS) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Too many rooms in the project' });
       const nextDraft = this.projects.validateDraft({ ...draft, camere, corpuri });
 
@@ -480,6 +571,56 @@ export class QuotingImportService {
         cabinets: writes.reduce((s, w) => s + w.written, 0),
         draftRevision,
       };
+      if (getIdempotentOperation()?.transactional) await saveIdempotentResult(tx, out);
+      return out;
+    });
+  }
+
+  /* ------------------------------------------------------------------ din Studio 3D ------------------------------------------------------------------ */
+
+  /**
+   * „Trimite în Ofertare”: camerele desenate de firma in Studio 3D devin un proiect nou, cu aceeasi mapare ca importul (corpurile,
+   * locurile lor, peretii, golurile, culorile). Nu are cerere in spate, deci corpurile nu poarta `sursa` („din cerere”).
+   */
+  async createFromStudio(ctx: CompanyContext, userId: string, raw: unknown): Promise<QuotingFromStudioResultDto> {
+    // plafonul de marime inaintea parcurgerii zod, ca la ciornele Studio din cont
+    if (Buffer.byteLength(JSON.stringify(raw ?? null), 'utf8') > MAX_STUDIO_DRAFT_BYTES) {
+      throw new BadRequestException({ code: ERROR_CODES.STUDIO_DRAFT_TOO_LARGE, message: 'The studio data exceeds the size limit' });
+    }
+    const parsed = quotingFromStudioSchema.safeParse(raw);
+    if (!parsed.success) throw new BadRequestException({ code: ERROR_CODES.STUDIO_DRAFT_INVALID, message: 'The studio data failed validation' });
+    const { scenes, pieces } = parsed.data;
+    return runTx(this.prisma, 'write', async (tx) => {
+      await lockIdempotentOperation(tx);
+      const firm = this.firmDefaults(await this.resolver.resolve(ctx.companyId, 'v2', tx));
+      const camere: DraftRoom[] = [];
+      const corpuri: DraftCabinet[] = [];
+      const used: StudioScene[] = [];
+      let skipped = 0;
+      scenes.forEach((scene, i) => {
+        const mapped = studioSceneToQuoting(scene, pieces, firm);
+        const usable = mapped.pieces.filter((p) => !p.plan.problem);
+        skipped += mapped.pieces.length - usable.length;
+        if (!usable.length) return;
+        const cameraId = `studio-${i + 1}`;
+        used.push(scene);
+        camere.push({ id: cameraId, tip: roomKindForPieces(usable.map((p) => p.plan.roomKind)), nume: scene.name, ...mapped.room } as DraftRoom);
+        usable.forEach((p, k) => {
+          for (const spec of p.plan.cabinets) {
+            corpuri.push({ ...cabinetFields(spec), id: `st${i + 1}-${k + 1}-${spec.parte}`, cameraId, amplasare: p.amplasari[spec.parte] } as DraftCabinet);
+          }
+        });
+      });
+      if (!corpuri.length) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'There is no furniture to add', details: { skipped } });
+      if (corpuri.length > MAX_DRAFT_CABINETS) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Too many cabinets in the project' });
+
+      const sections = sectionsFromRow(await this.resolver.rulesRow(ctx.companyId, tx));
+      const draft = this.projects.validateDraft(seedNewProjectAdjustments({ camere, corpuri, extra: [], ajustari: {} }, sections));
+      const number = await this.projects.nextNumber(tx, ctx.companyId, sections.document.numberPrefix || DEFAULT_NUMBER_PREFIX, Number(bucharestToday().slice(0, 4)));
+      const project = await tx.quotingProject.create({
+        data: { companyId: ctx.companyId, number, title: quotingTitleOfScenes(used), recipeSet: 'v2', draft: draft as unknown as Prisma.InputJsonValue, createdByUserId: userId },
+      });
+      const out: QuotingFromStudioResultDto = { id: project.id, number: project.number, title: project.title, rooms: camere.length, cabinets: corpuri.length, skipped };
       if (getIdempotentOperation()?.transactional) await saveIdempotentResult(tx, out);
       return out;
     });
@@ -523,7 +664,11 @@ export class QuotingImportService {
       // camerele create de import ramase goale pleaca; camerele firmei raman
       const used = new Set(corpuri.map((c) => c.cameraId));
       // (si camerele propuse de AI, OR-5: id-uri „ai-…”)
-      const camere = draft.camere.filter((r) => !((String(r.id).startsWith('cerere-') || String(r.id).startsWith('ai-')) && !used.has(r.id) && removed.some((c) => c.cameraId === r.id)));
+      const placed = new Set(corpuri.filter((c) => placesOf(c)).map((c) => c.cameraId));
+      const camere = draft.camere
+        .filter((r) => !((String(r.id).startsWith('cerere-') || String(r.id).startsWith('ai-')) && !used.has(r.id) && removed.some((c) => c.cameraId === r.id)))
+        // camera clientului pleaca odata cu ultimul corp asezat in ea (raman doar corpuri fara loc)
+        .map((r) => ((r.goluri || r.culori) && !placed.has(r.id) && removed.some((c) => c.cameraId === r.id) ? withoutClientRoom(r) : r));
       const up = await tx.quotingProject.update({
         where: { id: projectId },
         data: { draft: this.projects.validateDraft({ ...draft, camere, corpuri }) as unknown as Prisma.InputJsonValue, draftRevision: { increment: 1 } },

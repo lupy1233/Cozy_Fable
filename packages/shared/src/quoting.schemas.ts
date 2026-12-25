@@ -3,6 +3,7 @@
 // Tipurile tinta sunt cele din pricing (RuleSections, RecipeLine); campurile necunoscute se resping.
 import { z } from 'zod';
 import { importSourceSchema } from './quoting-import';
+import { STUDIO_MAX_OPENINGS_PER_SCENE, STUDIO_OPENING_KINDS } from './studio.schemas';
 
 const frac = (max = 10) => z.number().finite().min(0).max(max);
 const mm = z.number().finite().min(0).max(20_000);
@@ -166,6 +167,93 @@ export const documentRulesSchema = z
   })
   .strict();
 
+/* Productie (docs/23): regulile de gaurire ale firmei. Toate campurile sunt optionale: ce lipseste ia valoarea implicita din
+   @marketplace/pricing (DEFAULT_PRODUCTION_RULES), deci {} = toate implicite. Limitele si optiunile sunt aceleasi cu
+   PRODUCTION_RULE_LIMITS / listele de acolo (testul production-rules.spec.ts din backend le compara). Nu schimba pretul. */
+const between = (min: number, max: number) => z.number().finite().min(min).max(max);
+export const productionRulesSchema = z
+  .object({
+    joinery: z
+      .object({
+        system: z.enum(['AUTO', 'ECCENTRIC', 'CONFIRMAT']),
+        grid: z.enum(['SNAP32', 'SYMMETRIC']),
+        frontMm: between(15, 200),
+        rearMm: between(10, 200),
+        dowels: z.enum(['NONE', 'RAILS', 'ALL']),
+        dowelDiameterMm: between(5, 12),
+        dowelFaceDepthMm: between(5, 16),
+        dowelEdgeDepthMm: between(10, 40),
+        camDiameterMm: between(10, 26),
+        camDistanceMm: between(15, 60),
+        camDepthMm: between(6, 25).nullable(),
+        camFace: z.enum(['HIDDEN', 'INSIDE']),
+        boltEdgeDiameterMm: between(5, 10),
+        boltFaceDiameterMm: between(3, 10),
+        boltFaceDepthMm: between(6, 18),
+        confirmatFaceDiameterMm: between(5, 10),
+        confirmatEdgeDiameterMm: between(3, 8),
+        confirmatEdgeDepthMm: between(20, 70),
+        confirmatEndMm: between(20, 150),
+        boxJoint: z.enum(['NONE', 'CONFIRMAT', 'DOWEL']),
+      })
+      .partial()
+      .strict(),
+    shelves: z
+      .object({
+        holes: z.enum(['AROUND', 'ROWS', 'EXACT', 'NONE']),
+        extraPositions: z.number().int().min(0).max(10),
+        diameterMm: between(3, 8),
+        depthMm: between(6, 16),
+        frontMm: between(20, 150),
+        supportOffsetMm: between(0, 10),
+      })
+      .partial()
+      .strict(),
+    hinges: z
+      .object({
+        cupDiameterMm: between(26, 40),
+        cupDepthMm: between(8, 16).nullable(),
+        cupEdgeMm: between(3, 9),
+        endMm: between(50, 250),
+        screwPattern: z.enum(['NONE', 'P48_6', 'P45_95', 'P52_55']),
+        screwDiameterMm: between(1.5, 10),
+        screwDepthMm: between(5, 14),
+        plate: z.enum(['EURO32', 'NONE']),
+        plateSetbackMm: between(20, 70),
+        plateDiameterMm: between(2, 10),
+        plateDepthMm: between(6, 16),
+      })
+      .partial()
+      .strict(),
+    runners: z
+      .object({
+        ball: z.enum(['TEMPLATE', 'BALL_45', 'MATRIX_UM_A30', 'TANDEM_560H']),
+        box: z.enum(['TEMPLATE', 'MATRIX_BOX_S35', 'MATRIX_BOX_P35', 'TANDEMBOX_30', 'LEGRABOX_40']),
+        diameterMm: between(2, 8),
+        depthMm: between(6, 16),
+      })
+      .partial()
+      .strict(),
+    handles: z
+      .object({
+        holes: z.enum(['NONE', 'BAR', 'KNOB']),
+        spacingMm: between(16, 1_200),
+        diameterMm: between(3, 8),
+        doorEdgeMm: between(15, 200),
+        doorEndMm: between(15, 600),
+        drawer: z.enum(['CENTRE', 'TOP']),
+        drawerTopMm: between(15, 200),
+      })
+      .partial()
+      .strict(),
+    rails: z.object({ holes: z.enum(['NONE', 'PINS32']), diameterMm: between(3, 8), depthMm: between(6, 16) }).partial().strict(),
+    legs: z.object({ holes: z.enum(['NONE', 'AXILO_PRESS']) }).partial().strict(),
+    files: z.object({ flipAxis: z.enum(['SHORT', 'LONG']), programSize: z.enum(['FINISHED', 'CUT']) }).partial().strict(),
+  })
+  .partial()
+  .strict();
+export type ProductionRulesSectionInput = z.infer<typeof productionRulesSchema>;
+
 export const quotingRuleSectionsSchema = z
   .object({
     simple: simpleRulesSchema,
@@ -173,12 +261,13 @@ export const quotingRuleSectionsSchema = z
     labour: labourRulesSchema,
     installationTransport: installationTransportRulesSchema,
     document: documentRulesSchema,
+    production: productionRulesSchema,
   })
   .strict();
 export type QuotingRuleSectionsInput = z.infer<typeof quotingRuleSectionsSchema>;
 
 /* PUT pe o singura sectiune (pagina „Preturi si procente” trimite doar `simple`) */
-export const QUOTING_RULE_SECTION_KEYS = ['simple', 'advanced', 'labour', 'installationTransport', 'document'] as const;
+export const QUOTING_RULE_SECTION_KEYS = ['simple', 'advanced', 'labour', 'installationTransport', 'document', 'production'] as const;
 export type QuotingRuleSectionKey = (typeof QUOTING_RULE_SECTION_KEYS)[number];
 
 /* ------------------------------ catalogul (§3.2–3.6) ------------------------------ */
@@ -355,8 +444,34 @@ export const scenePlacementSchema = z
 export const roomWallSchema = z
   .object({ id: z.string().min(1).max(20), x0: roomCoord, z0: roomCoord, x1: roomCoord, z1: roomCoord, heightMm: mm.optional() })
   .strict();
+/* Camera desenata de client in Studio 3D (studio-to-quoting.ts): golurile din pereti si culorile ei. Optionale; motorul nu le
+   citeste. `cotaMm` = de la capatul de pornire al peretelui (x0, z0 = stanga, privind peretele din camera) la marginea golului.
+   Culorile sunt hex, nu id-uri de paleta: versiunea inghetata ramane la fel si daca paleta din Studio se schimba. */
+export const MAX_ROOM_OPENINGS = STUDIO_MAX_OPENINGS_PER_SCENE;
+export const roomOpeningSchema = z
+  .object({
+    id: z.string().min(1).max(40),
+    perete: z.string().min(1).max(20),
+    fel: z.enum(STUDIO_OPENING_KINDS),
+    cotaMm: z.number().finite().min(0).max(100_000),
+    latimeMm: mm,
+    inaltimeMm: mm,
+    parapetMm: mm,
+  })
+  .strict();
+const roomColor = z.string().regex(/^#[0-9a-f]{6}$/i);
+/** modelul podelei din Studio (parchet, spic, gresie); lipsa = culoare plata */
+export const ROOM_FLOOR_PATTERNS = ['PARCHET', 'SPIC', 'GRESIE'] as const;
+export const roomColorsSchema = z.object({ pereti: roomColor, podea: roomColor, model: z.enum(ROOM_FLOOR_PATTERNS).optional() }).strict();
+export type QuotingRoomWall = z.infer<typeof roomWallSchema>;
+export type QuotingRoomOpening = z.infer<typeof roomOpeningSchema>;
+export type QuotingRoomColors = z.infer<typeof roomColorsSchema>;
+export type QuotingScenePlacement = z.infer<typeof scenePlacementSchema>;
 const roomSchema = z
-  .object({ id: z.string().min(1).max(64), tip: z.string().min(1).max(40), nume: shortText(120).optional(), optiuni: looseObject.optional(), pereti: z.array(roomWallSchema).max(MAX_ROOM_WALLS).optional() })
+  .object({
+    id: z.string().min(1).max(64), tip: z.string().min(1).max(40), nume: shortText(120).optional(), optiuni: looseObject.optional(), pereti: z.array(roomWallSchema).max(MAX_ROOM_WALLS).optional(),
+    goluri: z.array(roomOpeningSchema).max(MAX_ROOM_OPENINGS).optional(), culori: roomColorsSchema.optional(),
+  })
   .passthrough();
 /* OR-Z (D-OR-31): zonele corpului (coloane × compartimente). Aceleasi limite ca in @marketplace/pricing (src/v2/zones.ts;
    testul pricing-error-codes.spec le compara); peste ele motorul refuza corpul cu CABINET_COUNT_TOO_LARGE. Cotele sunt libere
@@ -427,6 +542,14 @@ export const furniturePieceSchema = z
   })
   .strict();
 export type FurniturePieceInput = z.infer<typeof furniturePieceSchema>;
+/* Productie: alegerile unui corp care schimba doar gaurirea (partea balamalelor pe fiecare usa, sertarele sus sau jos) */
+export const cabinetProductionSchema = z
+  .object({
+    hinges: z.array(z.enum(['LEFT', 'RIGHT']).nullable()).max(MAX_CABINET_FRONTS).optional(),
+    drawersAt: z.enum(['TOP', 'BOTTOM']).optional(),
+  })
+  .strict();
+export type CabinetProductionInput = z.infer<typeof cabinetProductionSchema>;
 const cabinetSchema = z
   .object({
     id: z.string().min(1).max(64),
@@ -450,6 +573,7 @@ const cabinetSchema = z
     sursa: importSourceSchema.optional(),
     // OR-7a: locul fiecarei bucati in camera (cel mult cate bucati are corpul; restul se aseaza langa ultima)
     amplasare: z.array(scenePlacementSchema).max(1_000).optional(),
+    production: cabinetProductionSchema.optional(),
   })
   .passthrough();
 const extraLineSchema = z
@@ -609,6 +733,9 @@ export const QUOTING_DOCUMENT_KINDS = [
   'labels_pdf',
   'supplier_needs_csv',
   'supplier_needs_priced_csv',
+  // Productie (docs/23): fisele pieselor cu gaurire si planul de debitare; etichetele cu codul piesei si cod de bare
+  'production_sheets_pdf',
+  'production_labels_pdf',
 ] as const;
 export type QuotingDocumentKind = (typeof QUOTING_DOCUMENT_KINDS)[number];
 /* felurile care poarta preturi de achizitie: le genereaza, le vede si le descarca doar cine are QUOTING_COSTS_VIEW */

@@ -1,4 +1,4 @@
-import { hasMoneyAmount, isFurnitureShape, layoutFromResult, type CabinetLayout } from '@marketplace/pricing';
+import { hasMoneyAmount, isFurnitureShape, layoutFromResult, production, type CabinetLayout } from '@marketplace/pricing';
 
 type AnyRec = Record<string, unknown>;
 
@@ -224,9 +224,9 @@ function line(x: AnyRec): WorkspaceLine {
   return { name: str(x.nume) ?? '', code: str(x.cod), role: str(x.role), count: num(x.buc), unit: str(x.um), length: numOrNull(x.lungime) };
 }
 
-function safeLayout(r: AnyRec): CabinetLayout | null {
+function safeLayout(r: AnyRec, corp: AnyRec | undefined): CabinetLayout | null {
   try {
-    return layoutFromResult(r as never);
+    return layoutFromResult(r as never, production.cabinetExtras(corp));
   } catch {
     // corp fara geometrie desenabila (ex. un rezultat partial): fara desen, restul ramane
     return null;
@@ -245,7 +245,7 @@ export function workspaceCabinetView(row: AnyRec): WorkspaceCabinetView | null {
     zone: zoneOfResult(r),
     carcass: material(r.matCorp),
     front: frontMaterialOf(r),
-    layout: workspaceLayout(safeLayout(r), numOrNull(r.H) ?? undefined),
+    layout: workspaceLayout(safeLayout(r, corp), numOrNull(r.H) ?? undefined),
     warnings: strings(r.avertizari).filter((w) => !hasMoneyAmount(w) && !isCatalogWideWarning(w)),
     workHours: round2(num(r.ore)),
     contents: {

@@ -4,7 +4,10 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { salesOfferView } from '@marketplace/pricing';
-import { defaultPieceConfig, sourceFingerprint, type ImportPreviewDto, type PieceConfig3d, type QuotingImportResultDto, type QuotingRequestSourcesDto } from '@marketplace/shared';
+import {
+  defaultPieceConfig, normalizePieceConfig, sourceFingerprint, studioRoomPlan,
+  type ImportPreviewDto, type PieceConfig3d, type QuotingFromStudioResultDto, type QuotingImportResultDto, type QuotingRequestSourcesDto, type StudioOpening,
+} from '@marketplace/shared';
 import type { CompanyMemberRole, RoomType } from '@prisma/client';
 import { SettingsService } from '../../common/settings/settings.service';
 import { AllExceptionsFilter } from '../../common/filters/all-exceptions.filter';
@@ -107,7 +110,7 @@ const TABLE = defaultPieceConfig('TABLE');
   type Firm = Awaited<ReturnType<typeof firm>>;
 
   type RoomSeed = { roomType: RoomType; answers: Record<string, unknown> };
-  async function claimedRequest(f: Firm, rooms: RoomSeed[], opts: { status?: 'ACTIVE' | 'WITHDRAWN'; withScene?: boolean; title?: string; sceneName?: string } = {}) {
+  async function claimedRequest(f: Firm, rooms: RoomSeed[], opts: { status?: 'ACTIVE' | 'WITHDRAWN'; withScene?: boolean; title?: string; sceneName?: string; studio?: (roomIds: string[]) => { scene: { name: string } } } = {}) {
     const client = await user('CLIENT');
     const request = await prisma.request.create({ data: { clientUserId: client, status: 'CLAIMED_PARTIAL', title: opts.title ?? 'Cerere de probă', includesPaidDesign: false, hasOwnProject: false } });
     requests.push(request.id);
@@ -119,6 +122,10 @@ const TABLE = defaultPieceConfig('TABLE');
       await prisma.requestStudioScene.create({
         data: { requestId: request.id, name: opts.sceneName ?? 'Dormitor', data: { scene, pieces: {}, requestEntryIds: { p1: created[0].id, p2: created[1].id }, requestEntryIdKind: 'PERSISTED' } as never },
       });
+    }
+    if (opts.studio) {
+      const data = opts.studio(created.map((r) => r.id));
+      await prisma.requestStudioScene.create({ data: { requestId: request.id, name: data.scene.name, data: data as never } });
     }
     const slot = await prisma.claimSlot.create({
       data: {
@@ -487,5 +494,77 @@ const TABLE = defaultPieceConfig('TABLE');
     expect(d.corpuri.every((c) => c.sursa.pozitie?.perete === 'A')).toBe(true);
     // amprenta din pasul 1 e cea calculata din randul cererii
     expect(p.pieces[0].fingerprint).toBe(sourceFingerprint({ id: req.rooms[0].id, roomType: 'KITCHEN', answers: { kitchen3d } }));
+  });
+
+  describe('camera desenata in Studio 3D', () => {
+    const ROOM = { widthM: 4.2, depthM: 3.4, wallHeightM: 2.6, wallColor: 'SALVIE', floorColor: 'NUC:PARCHET' };
+    const OPENINGS: StudioOpening[] = [{ id: 'usa', wall: 'S', kind: 'DOOR', offset: 0.5 }, { id: 'geam', wall: 'E', kind: 'WINDOW', offset: 0 }];
+    const WARDROBE = normalizePieceConfig('WARDROBE', { ...defaultPieceConfig('WARDROBE'), widthM: 2, heightM: 2.4, depthM: 0.6 });
+    const DESK = normalizePieceConfig('DESK', { ...defaultPieceConfig('DESK'), widthM: 1.4, depthM: 0.6 });
+    const pieces = {
+      kd: { id: 'kd', name: 'Dulap', kind: 'WARDROBE' as const, config: WARDROBE, updatedAt: 1 },
+      kb: { id: 'kb', name: 'Birou', kind: 'DESK' as const, config: DESK, updatedAt: 1 },
+    };
+    const scene = {
+      id: 'dorm', name: 'Dormitor', room: ROOM, openings: OPENINGS,
+      placements: [{ id: 'a', pieceId: 'kd', x: -1.1, z: -1.4, rotation: 0 as const }, { id: 'b', pieceId: 'kb', x: 1.8, z: 0.2, rotation: 270 as const }],
+    };
+    type Draft = { camere: Record<string, unknown>[]; corpuri: Record<string, unknown>[] };
+    const draftOf = async (id: string) => (await prisma.quotingProject.findUniqueOrThrow({ where: { id } })).draft as unknown as Draft;
+    const PLACES = [[{ x: 1000, y: 0, z: 300, rot: 0 }], [{ x: 3900, y: 0, z: 1900, rot: 270 }], [{ x: 3900, y: 20, z: 1428, rot: 270 }]];
+
+    it('importul din cerere: peretii, golurile, culorile si locurile; a doua oara nimic; anularea scoate si camera', async () => {
+      const f = await firm();
+      const req = await claimedRequest(f, [piece('PIECE_WARDROBE', WARDROBE), piece('PIECE_DESK', DESK)], {
+        studio: ([a, b]) => ({ scene, pieces, requestEntryIds: { a, b }, requestEntryIdKind: 'PERSISTED' }),
+      });
+      const p = await preview(req.slotId, f.users.OWNER);
+      expect(costKeys(p)).toEqual([]);
+      const first = (await doImport(req.slotId, f.users.OWNER, p)).json as QuotingImportResultDto;
+      expect(first).toMatchObject({ added: 2, updated: 0, cabinets: 3 });
+      const d = await draftOf(first.projectId);
+      expect(d.camere).toEqual([{ id: 'cerere-dorm', tip: 'dormitor', nume: 'Dormitor', ...studioRoomPlan(ROOM, OPENINGS) }]);
+      expect(d.corpuri.map((c) => c.amplasare)).toEqual(PLACES);
+      const again = (await doImport(req.slotId, f.users.OWNER, await preview(req.slotId, f.users.OWNER))).json as QuotingImportResultDto;
+      expect(again).toMatchObject({ added: 0, updated: 0, cabinets: 0, draftRevision: first.draftRevision });
+      expect(await draftOf(first.projectId)).toEqual(d);
+      expect((await http('POST', `/projects/${first.projectId}/import/${first.batchId}/undo`, f.users.OWNER)).status).toBe(201);
+      expect(await draftOf(first.projectId)).toMatchObject({ camere: [], corpuri: [] });
+    });
+
+    it('„Trimite în Ofertare”: proiect nou din Studio; aceeasi cheie = acelasi proiect; fara costuri in raspuns', async () => {
+      const f = await firm(true, false);
+      const body = { version: 3, pieces, scenes: [scene], activeSceneId: 'dorm' };
+      const key = randomUUID();
+      const send = (who: string, data: unknown, k = randomUUID()) => http('POST', '/projects/from-studio', who, data, { 'idempotency-key': k });
+      const a = await send(f.users.OWNER, body, key);
+      expect([a.status, a.json]).toEqual([201, expect.objectContaining({ title: 'Dormitor', rooms: 1, cabinets: 3, skipped: 0 })]);
+      expect(costKeys(a.json)).toEqual([]);
+      const b = await send(f.users.OWNER, body, key);
+      expect(b.json).toEqual(a.json);
+      const { id } = a.json as QuotingFromStudioResultDto;
+      expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(1);
+      const project = await prisma.quotingProject.findUniqueOrThrow({ where: { id } });
+      expect([project.requestId, project.claimSlotId, project.recipeSet, project.createdByUserId]).toEqual([null, null, 'v2', f.users.OWNER]);
+      const d = await draftOf(id);
+      expect(d.camere).toEqual([{ id: 'studio-1', tip: 'dormitor', nume: 'Dormitor', ...studioRoomPlan(ROOM, OPENINGS) }]);
+      expect(d.corpuri.map((c) => ['sursa' in c, c.amplasare])).toEqual(PLACES.map((at) => [false, at]));
+      // proiectul se deschide si se calculeaza ca oricare altul
+      expect((await http('GET', `/projects/${id}`, f.users.OWNER)).status).toBe(200);
+
+      const code = (r: { json: unknown }) => (r.json as { error?: { code?: string } }).error?.code;
+      const bad = await send(f.users.OWNER, { ...body, activeSceneId: 'alta', extra: true });
+      expect([bad.status, code(bad)]).toEqual([400, 'STUDIO_DRAFT_INVALID']);
+      const empty = await send(f.users.OWNER, { ...body, pieces: {}, scenes: [{ ...scene, placements: [] }] });
+      expect([empty.status, code(empty)]).toEqual([400, 'VALIDATION_ERROR']);
+      expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(1);
+    });
+
+    it('„Trimite în Ofertare” pentru firma fara unealta: 403, nimic scris', async () => {
+      const f = await firm(false);
+      const r = await http('POST', '/projects/from-studio', f.users.OWNER, { version: 3, pieces, scenes: [scene], activeSceneId: 'dorm' }, { 'idempotency-key': randomUUID() });
+      expect(r.status).toBe(403);
+      expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(0);
+    });
   });
 });

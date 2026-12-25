@@ -1,5 +1,6 @@
 import 'reflect-metadata';
-import { GUARDS_METADATA, INTERCEPTORS_METADATA, PATH_METADATA } from '@nestjs/common/constants';
+import { RequestMethod } from '@nestjs/common';
+import { GUARDS_METADATA, INTERCEPTORS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from '@prisma/client';
 import { can } from '@marketplace/shared';
@@ -61,5 +62,13 @@ describe('QuotingImportController — lista rutelor (OR-5a)', () => {
     expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handlerOf('importPieces'))).toEqual({ action: 'QUOTING_REQUEST_IMPORTED', entityType: 'quoting_project' });
     expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handlerOf('undoImport'))).toEqual({ action: 'QUOTING_IMPORT_UNDONE', entityType: 'quoting_project' });
     expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handlerOf('importPreview'))).toBeUndefined();
+  });
+
+  it('proiectul din Studio: POST projects/from-studio, idempotent in tranzactie, in jurnal ca orice proiect creat', () => {
+    const h = handlerOf('createFromStudio');
+    expect([Reflect.getMetadata(PATH_METADATA, h), Reflect.getMetadata(METHOD_METADATA, h)]).toEqual(['projects/from-studio', RequestMethod.POST]);
+    expect(Reflect.getMetadata(IDEMPOTENT_KEY, h)).toEqual({ transactional: true });
+    expect(Reflect.getMetadata(INTERCEPTORS_METADATA, h)).toEqual([IdempotencyInterceptor]);
+    expect(Reflect.getMetadata(AUDIT_ACTION_KEY, h)).toEqual({ action: 'QUOTING_PROJECT_CREATED', entityType: 'quoting_project' });
   });
 });

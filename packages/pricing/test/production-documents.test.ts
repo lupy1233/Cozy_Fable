@@ -52,7 +52,7 @@ describe('productie — documentele tiparite', () => {
   });
 
   it('cate o eticheta pe bucata, cu programul in codul de bare; piesele cu erori nu au desen si cod', () => {
-    expect((labels.match(/<div class="label">/g) ?? []).length).toBe(result.model.parts.reduce((s, p) => s + p.quantity, 0));
+    expect((labels.match(/<div class="label(?: long)?">/g) ?? []).length).toBe(result.model.parts.reduce((s, p) => s + p.quantity, 0));
     expect((labels.match(/class="bar"/g) ?? []).length).toBe(result.model.parts.filter((p) => p.ops.length).reduce((s, p) => s + p.quantity, 0));
     const bad = clona(result) as ProductionResult, part = bad.model.parts.find((p) => p.ops.length)!;
     bad.model.issues.push({ code: 'X', severity: 'ERROR', partId: part.id, cabinetId: part.cabinetId, cabinetNo: part.cabinetNo, message: 'Găuri suprapuse.' });

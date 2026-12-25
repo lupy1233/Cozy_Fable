@@ -33,7 +33,8 @@ function draftWith(plan: NonNullable<ReturnType<typeof planForRoom>>) {
   return {
     camere: [{ id: 'cam', tip: plan.roomKind }],
     corpuri: plan.cabinets.map((c, i) => {
-      const { parte, semne, pozitie, culoare, ...rest } = c;
+      const { parte, semne, pozitie, culoare, offsets, ...rest } = c;
+      void offsets; // locul in camera, doar pentru asezare (ca in materializeCabinet)
       return { ...rest, id: `c${i}`, cameraId: 'cam', sursa: { cheie: plan.key, lot: 'lot1', parte, semne, ...(pozitie ? { pozitie } : {}), ...(culoare ? { culoare } : {}) } };
     }),
     extra: [],

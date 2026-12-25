@@ -1,4 +1,4 @@
-import { CABINET_TYPES, WALL_MOUNT_DEFAULT_MM, isFurnitureShape, layoutFromResult, placeAlongWall, readZones, zoneCount, type CabinetLayout, type CabinetZones, type ZoneCell } from '@marketplace/pricing';
+import { CABINET_TYPES, WALL_MOUNT_DEFAULT_MM, isFurnitureShape, layoutFromResult, placeAlongWall, production, readZones, zoneCount, type CabinetLayout, type CabinetZones, type ZoneCell } from '@marketplace/pricing';
 import {
   MAX_QUOTING_SEND_DESCRIPTION,
   maskContactInfo,
@@ -329,7 +329,7 @@ export function elevations(src: DetailSource): Elevation[] {
         const r = rec(x.r);
         let layout: CabinetLayout | null = null;
         try {
-          layout = layoutFromResult(r as unknown as Parameters<typeof layoutFromResult>[0]);
+          layout = layoutFromResult(r as unknown as Parameters<typeof layoutFromResult>[0], production.cabinetExtras(corp));
         } catch {
           layout = null;
         }

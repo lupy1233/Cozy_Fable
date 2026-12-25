@@ -200,6 +200,14 @@ export interface ImportCabinetSpec {
   semne: ImportFlagCode[];
   pozitie?: ImportSource['pozitie'];
   culoare?: string;
+  /** locul fiecarei bucati fata de piesa clientului (mijlocul ei, la podea, fata spre +Z), in mm; lipsa = chiar mijlocul piesei.
+   *  Doar pentru asezarea in camera (studio-to-quoting); nu ajunge in ciorna. */
+  offsets?: ImportPartOffset[];
+}
+export interface ImportPartOffset {
+  x: number;
+  y: number;
+  z: number;
 }
 export interface ImportZoneCell {
   type: 'OPEN' | 'DOOR' | 'DRAWERS';
@@ -271,6 +279,8 @@ export const importSourceKey = (roomId: string): string => `room:${roomId}`;
 // Ajutoare
 // ---------------------------------------------------------------------------------------------------------------------
 const mm = (m: number): number => Math.max(1, Math.round(m * 1000));
+/** inaltimea de montaj in mm (0 = pe podea) */
+const mountMm = (config: PieceConfig3d): number => Math.round((config.mountingHeightM ?? 0) * 1000);
 const PIECE_ROOM_PREFIX = 'PIECE_';
 
 /** Tipul piesei dintr-o camera `PIECE_<tip>`; null pentru alte camere. */
@@ -445,7 +455,7 @@ function zonedCabinet(p: PieceCtx, tip: string): ImportCabinetSpec {
     zones: zonesFromPieceConfig(p.kind, p.config),
     optiuni: { ...opening.optiuni, soclu },
     semne: uniq(semne),
-    ...(p.config.mountingHeightM !== undefined ? { pozitie: { perete: '-', ordine: 0, inaltimeMontajMm: mm(p.config.mountingHeightM) } } : {}),
+    ...(p.config.mountingHeightM !== undefined ? { pozitie: { perete: '-', ordine: 0, inaltimeMontajMm: mm(p.config.mountingHeightM) }, offsets: [{ x: 0, y: mountMm(p.config), z: 0 }] } : {}),
     culoare: colorOf(p.config),
   };
 }
@@ -460,6 +470,7 @@ function deskCabinets(p: PieceCtx): ImportCabinetSpec[] {
     ...NO_COUNTS, optiuni: {}, semne: uniq(['composite', ...mat]), culoare: colorOf(p.config),
   }];
   const opening = openingOf(p);
+  const baseMm = Math.round(pieceBaseHeight('DESK', p.config) * 1000);
   p.config.columns.slice(0, 2).forEach((col, i) => {
     const single: PieceConfig3d = { ...p.config, columns: [col] };
     out.push({
@@ -475,6 +486,8 @@ function deskCabinets(p: PieceCtx): ImportCabinetSpec[] {
       optiuni: { ...opening.optiuni, soclu: 'fara' },
       semne: uniq(['composite', ...opening.flags, ...materialFlags(p.answers.material, configHasFronts('DESK', single) ? p.firm.frontDefaultGroup : p.firm.carcassDefaultGroup)]),
       culoare: colorOf(p.config),
+      // sub blat, lipita de piciorul biroului: prima in stanga, a doua in dreapta (deskPedestalLayouts din model.ts)
+      offsets: [{ x: (i === 0 ? -1 : 1) * (W / 2 - mm(PANEL_T) - mm(DESK_PEDESTAL_W) / 2), y: baseMm, z: 0 }],
     });
   });
   return out;
@@ -491,6 +504,7 @@ function vanityCabinets(p: PieceCtx): ImportCabinetSpec[] {
   const firmPlinth = p.firm.plinthHeightMm;
   // ca in configurator (catalog-model): blatul cu cuva ocupa 14 cm deasupra corpului; pe podea, 12 cm de picioare
   const bodyTotal = Math.max(1, H - 140);
+  const mount = mountMm(p.config);
   const inaltime = floor ? Math.max(1, bodyTotal - firmPlinth) : bodyTotal;
   const semne: ImportFlagCode[] = ['composite'];
   if (floor && firmPlinth !== VANITY_LEGS_MM) semne.push('plinth');
@@ -506,10 +520,13 @@ function vanityCabinets(p: PieceCtx): ImportCabinetSpec[] {
       usi: v.storage === 'DOORS' ? units * 2 : 0, sertare: v.storage === 'DRAWERS' ? units * 2 : 0, polite: 0, bara: false,
       optiuni, semne: uniq(semne), culoare: colorOf(p.config),
       ...(!floor && p.config.mountingHeightM !== undefined ? { pozitie: { perete: '-', ordine: 0, inaltimeMontajMm: mm(p.config.mountingHeightM) } } : {}),
+      ...(mount ? { offsets: [{ x: 0, y: mount, z: 0 }] } : {}),
     },
     {
       parte: 'lavoar', tip: 'prod_lavoar', nume: 'Lavoar', latime: Math.round(W / units), inaltime: 150, adancime: D, cantitate: units,
       ...NO_COUNTS, produsId: null, optiuni: {}, semne: ['product', 'composite'],
+      // pe corp, cate unul pe jumatate la doua cuve
+      offsets: Array.from({ length: units }, (_, i) => ({ x: -W / 2 + (W / units) * (i + 0.5), y: mount + bodyTotal, z: 0 })),
     },
   ];
 }
@@ -524,6 +541,8 @@ function entrywayCabinets(p: PieceCtx): ImportCabinetSpec[] {
   const firmPlinth = p.firm.plinthHeightMm;
   const n = Math.ceil(W / 600);
   const mirrorW = e.mirror === 'NONE' ? 0 : Math.round(W * 0.32);
+  // oglinda la capatul ales de client, cuierul pe restul latimii; amandoua cu spatele pe perete, deasupra bancii
+  const mirrorSide = e.mirror === 'LEFT' ? -1 : 1;
   const out: ImportCabinetSpec[] = [
     {
       parte: 'banca', tip: 'hol_pantofar', nume: 'Bancă cu pantofar', latime: W, inaltime: Math.max(1, seat - firmPlinth), adancime: D, cantitate: 1,
@@ -536,12 +555,14 @@ function entrywayCabinets(p: PieceCtx): ImportCabinetSpec[] {
       parte: 'cuier', tip: 'hol_cuier', nume: 'Cuier', latime: Math.max(1, W - mirrorW), inaltime: Math.max(1, H - seat), adancime: 18, cantitate: 1,
       // motorul citeste agatatorile cuierului din `polite` (campul de stocare, ca in aplicatia veche); polita de sus nu are camp
       usi: 0, sertare: 0, polite: e.hooks, bara: false, optiuni: {}, semne: ['composite'], culoare: colorOf(p.config),
+      offsets: [{ x: mirrorW ? (-mirrorSide * mirrorW) / 2 : 0, y: seat, z: -D / 2 + 9 }],
     },
   ];
   if (mirrorW) {
     out.push({
       parte: 'oglinda', tip: 'mob_oglinda', nume: 'Oglindă', latime: mirrorW, inaltime: Math.max(1, H - seat - 140), adancime: 25, cantitate: 1,
       ...NO_COUNTS, piesa: { rama: true }, optiuni: {}, semne: ['composite'],
+      offsets: [{ x: mirrorSide * (W / 2 - mirrorW / 2), y: seat + 70, z: -D / 2 + 12.5 }],
     });
   }
   return out;

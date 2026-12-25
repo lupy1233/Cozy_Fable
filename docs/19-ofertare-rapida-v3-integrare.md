@@ -375,6 +375,7 @@ Unic pe `(company_id, code, recipe_set)`.
 | labour | jsonb | manopera A si B, plus modul care intra in pret (§9.7–9.8) |
 | installation_transport | jsonb | §9.9 |
 | document | jsonb | prefixul numerotarii, valabilitatea, conditiile, avansul, antetul pentru documentele din afara platformei |
+| production | jsonb | regulile de gaurire (`docs/23` §4): doar ce difera de valorile implicite; nu intra in pret |
 | schema_version | int | |
 | updated_by_user_id | uuid | |
 | updated_at | timestamptz | |
@@ -447,7 +448,8 @@ Corpurile importate poarta in ciorna `sursa` `{cheie, lot, parte, semne?, poziti
 `price_snapshot` contine:
 - articolele folosite: id, nume, cod, pret efectiv, moneda, unitate, `price_status`;
 - regulile si retetele aplicate;
-- cursul si TVA-ul.
+- cursul si TVA-ul;
+- regulile de gaurire ale firmei, complete (`production`, `docs/23`).
 
 Nicio coloana nu se actualizeaza dupa scriere (eventual un trigger `BEFORE UPDATE`, ca la `audit_logs`).
 
@@ -549,7 +551,10 @@ Toate rutele `/quoting/*` au:
 | POST `/quoting/projects/:id/versions` | ingheata o versiune | `Idempotency-Key` |
 | GET `/quoting/projects/:id/versions` | versiunile proiectului, cea mai noua prima | READ |
 | GET `/quoting/projects/:id/versions/:versionNo` | versiunea inghetata | READ |
-| POST `/quoting/projects/:id/versions/:versionNo/documents` | genereaza un document `{kind}` din versiunea inghetata (OR-4 2b): `offer_pdf`, `cut_list_csv`, `cutting_plan_pdf`, `labels_pdf`, `supplier_needs_csv`, `supplier_needs_priced_csv` | READ (merge si in doar citire, D-OR-27); `QUOTING_USE`; `supplier_needs_priced_csv` cere `QUOTING_COSTS_VIEW` (403). Regenerarea aceluiasi fel pe aceeasi versiune il inlocuieste (`replaced: true`); un fel nou peste 50 de fisiere pe proiect → 409 `QUOTING_PROJECT_FILES_LIMIT` (D-OR-28). Raspunde cu documentul si o adresa presemnata (5 min). 10 pe minut pe membru |
+| POST `/quoting/projects/:id/production` | modelul 3D exact, gaurile si planul de debitare ale ciornei (`docs/23`), fara preturi | READ; `QUOTING_USE`; corpul `{draft?}`; in doar citire se calculeaza ciorna salvata; acelasi contor ca `/calculate` |
+| GET `/quoting/projects/:id/versions/:versionNo/production` | la fel, dintr-o versiune inghetata, cu regulile ei | READ; `QUOTING_USE` |
+| POST `/quoting/projects/from-studio` | camerele desenate in Studio 3D devin un proiect nou (`docs/23` §8) | WRITE; `Idempotency-Key`; corpul = datele Studio, cu aceleasi limite ca ciornele din cont |
+| POST `/quoting/projects/:id/versions/:versionNo/documents` | genereaza un document `{kind}` din versiunea inghetata (OR-4 2b): `offer_pdf`, `cut_list_csv`, `cutting_plan_pdf`, `labels_pdf`, `supplier_needs_csv`, `supplier_needs_priced_csv`, iar din `docs/23` `production_sheets_pdf` si `production_labels_pdf` | READ (merge si in doar citire, D-OR-27); `QUOTING_USE`; `supplier_needs_priced_csv` cere `QUOTING_COSTS_VIEW` (403). Regenerarea aceluiasi fel pe aceeasi versiune il inlocuieste (`replaced: true`); un fel nou peste 50 de fisiere pe proiect → 409 `QUOTING_PROJECT_FILES_LIMIT` (D-OR-28). Raspunde cu documentul si o adresa presemnata (5 min). 10 pe minut pe membru |
 | GET `/quoting/projects/:id/documents` | documentele proiectului `{items, used, limit}` | READ; necesarul cu preturi lipseste din lista pentru cine nu vede costurile; `used` numara toate atasamentele proiectului |
 | GET `/quoting/projects/:id/documents/:documentId/download` | adresa presemnata a documentului | READ; necesarul cu preturi → 404 pentru cine nu vede costurile |
 | DELETE `/quoting/projects/:id/documents/:documentId` | sterge documentul (atasamentul si fisierul), elibereaza locul | WRITE (refuzata in doar citire) |

@@ -46,7 +46,7 @@ ciorna / versiunea inghetata ──► motorul v2 (pretul) ──► panouri[]  
 |---|---|---|
 | `POST /quoting/projects/:id/production` `{ draft? }` | modelul, planul si regulile, din ciorna de lucru | orice membru cu `QUOTING_USE` |
 | `GET /quoting/projects/:id/versions/:versionNo/production` | la fel, dintr-o versiune inghetata | la fel |
-| `PUT /quoting/rules/production` | regulile de productie ale firmei | cine poate schimba regulile |
+| `PUT /quoting/rules` `{ production: { … } }` | regulile de productie ale firmei | cine poate schimba regulile |
 | documentele `production_sheets_pdf`, `production_labels_pdf` | fisele si etichetele unei versiuni | prin documentele existente |
 
 Raspunsul nu are preturi si nici datele clientului, deci il primesc si angajatii care nu vad costurile. Fisierele pentru masini
@@ -55,8 +55,9 @@ se fac in browser, din acelasi raspuns.
 ### 2.2 Baza de date
 
 - Coloana noua `company_pricing_rules.production JSONB NOT NULL DEFAULT '{}'`: doar abaterile de la valorile implicite.
-- La inghetarea unei versiuni, regulile de productie intra in fotografia ei, langa materiale. Versiunile vechi, fara ele,
-  folosesc regulile de acum ale firmei, iar pagina o spune.
+- La inghetarea unei versiuni, regulile de productie intra in fotografia ei, langa materiale: toate, si cele implicite, ca
+  gaurile unei versiuni sa nu se schimbe nici cand schimbam noi o valoare implicita. Versiunile vechi, fara ele, folosesc
+  regulile de acum ale firmei, iar pagina o spune.
 - `quoting_documents`: doua feluri noi de document.
 
 ## 3. Corpul si coordonatele

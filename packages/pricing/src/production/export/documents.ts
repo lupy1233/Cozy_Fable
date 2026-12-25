@@ -264,7 +264,8 @@ const LABELS_CSS = `
 .label .foot { grid-column: 1 / 3; display: flex; justify-content: space-between; align-items: flex-end; gap: 2mm; }
 .label .from { min-width: 0; overflow: hidden; }
 .label .bar { width: 34mm; height: 6.4mm; }
-.label .prog { font-size: 6pt; text-align: center; }`;
+.label .prog { font-size: 6pt; text-align: center; }
+.label.long .what { padding-top: 0; } .label.long .name { font-size: 7pt; line-height: 1.1; } .label.long .dims { margin: 0; }`;
 const PER_SHEET = 24;
 
 /** etichetele: una pe fiecare bucata, cu codul piesei si codul de bare al programului */
@@ -276,9 +277,10 @@ export function productionLabelsHtml(result: ProductionResult, info: ProductionD
     const words = edgeWords(p, { edges: { BOTTOM: 'L1', TOP: 'L2', LEFT: 'W1', RIGHT: 'W2' } });
     const program = programs.length ? `<div>${barcodeSvg(programs[0].name)}<div class="prog">${programs.map((x) => esc(x.name)).join(' + ')}</div></div>` : '<div class="prog">fără găuri în program</div>';
     const side = p.hinge === 'LEFT' ? ' · balamale stânga' : p.hinge === 'RIGHT' ? ' · balamale dreapta' : p.position === 'LEFT' ? ' · stânga' : p.position === 'RIGHT' ? ' · dreapta' : '';
-    const body = (copy: number): string => `<div class="label"><div class="code">${esc(p.id)}</div><div class="copy">bucata <b>${copy}</b> din ${p.quantity}</div>
+    /* numele lung sta pe doua randuri: literele lui se micsoreaza, ca subsolul (programul, amprenta) sa incapa */
+    const body = (copy: number): string => `<div class="label${(p.name + side).length > 24 ? ' long' : ''}"><div class="code">${esc(p.id)}</div><div class="copy">bucata <b>${copy}</b> din ${p.quantity}</div>
 <div class="what"><div class="name">${esc(p.name)}${side}</div><div class="dims">${mm(p.length)} × ${mm(p.width)} × ${mm(p.thickness)}</div><div class="mat">${esc(p.materialName)}</div><div class="cut">${esc(c?.name ?? '')}${c?.roomName ? ` · ${esc(c.roomName)}` : ''}</div></div>${edgeIcon(p.edges, 100, words)}
-<div class="foot"><div class="from"><div class="cut">${esc(info.projectNumber)} · ${versionText(info)}</div><div class="cut">${esc(result.fingerprint)}</div></div>${program}</div></div>`;
+<div class="foot"><div class="from"><div class="cut">${esc(info.projectNumber)} · ${info.versionNo === null ? 'ciornă' : `v${info.versionNo}`}</div><div class="cut">${esc(result.fingerprint)}</div></div>${program}</div></div>`;
     for (let i = 1; i <= p.quantity; i++) labels.push(body(i));
   }
   const pages: string[] = [];

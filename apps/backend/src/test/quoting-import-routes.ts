@@ -7,6 +7,7 @@ import type { QuotingAccessKind } from '../modules/quoting/quoting-access.guard'
 export const QUOTING_IMPORT_ROUTES: Record<string, { access: QuotingAccessKind; permission: CompanyPermission }> = {
   importPreview: { access: 'WRITE', permission: 'QUOTING_USE' },
   importPieces: { access: 'WRITE', permission: 'QUOTING_USE' },
+  createFromStudio: { access: 'WRITE', permission: 'QUOTING_USE' },
   undoImport: { access: 'WRITE', permission: 'QUOTING_USE' },
   requestSources: { access: 'READ', permission: 'QUOTING_USE' },
 };

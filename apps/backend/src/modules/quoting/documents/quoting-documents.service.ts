@@ -24,8 +24,9 @@ import { CatalogResolverService, sectionsFromRow } from '../catalog-resolver.ser
 import { QuotingOnboardingService } from '../onboarding/quoting-onboarding.service';
 import { QuotingProjectsService } from '../quoting-projects.service';
 import { QuotingEngineService } from '../engine/quoting-engine.service';
+import { versionProductionInput } from '../production/production-rules';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
-import { cuttingPlanHtml, labelsHtml, offerHtml } from './quoting-documents.html';
+import { cuttingPlanHtml, labelsHtml, offerHtml, safeLogo, withDocumentFont } from './quoting-documents.html';
 
 // OR-4 2b — documentele uneltei de ofertare (docs/19 §2.2 QuotingDocumentsService; docs/20 §OR-4 livrabilul 4).
 //  - Se genereaza doar dintr-o versiune inghetata (D-OR-27): din datele, fotografia de pret si rezultatul ei, deci un
@@ -44,6 +45,8 @@ import { cuttingPlanHtml, labelsHtml, offerHtml } from './quoting-documents.html
 //  - D-OR-26: necesarul cu preturile de achizitie e un fel separat; il genereaza, il vede in lista, il descarca si il sterge
 //    doar cine are QUOTING_COSTS_VIEW (dupa setarea firmei). Pentru ceilalti nu exista (404), ca la proiectul altei firme.
 //  - Chrome si storage-ul raman in afara tranzactiei: se randeaza si se urca intai, apoi o tranzactie scurta scrie randurile.
+//  - docs/23: fisele de productie si etichetele pieselor vin din acelasi calcul ca pagina de productie a versiunii
+//    (versionProductionInput: aceleasi date, aceleasi reguli inghetate, deci aceeasi amprenta); fara preturi si fara client.
 
 type DocumentRow = QuotingDocument & { attachment: Attachment; version: Pick<QuotingProjectVersion, 'versionNo'> };
 
@@ -60,9 +63,28 @@ const FILE_SUFFIX: Record<QuotingDocumentKind, string> = {
   labels_pdf: 'etichete.pdf',
   supplier_needs_csv: 'necesar-furnizori.csv',
   supplier_needs_priced_csv: 'necesar-furnizori-preturi.csv',
+  production_sheets_pdf: 'fise-productie.pdf',
+  production_labels_pdf: 'etichete-piese.pdf',
 };
 const MIME_PDF = 'application/pdf';
 const MIME_CSV = 'text/csv; charset=utf-8';
+
+interface PdfOptions {
+  /** marginea colii A4, pe toate laturile (implicit 14 mm) */
+  margin?: string;
+  /** marimea si marginile colii vin din `@page`-ul paginii (fisele si etichetele de productie), nu A4 cu `margin` */
+  preferCSSPageSize?: boolean;
+  /** cat asteapta Chrome incarcarea paginii si, separat, scrierea PDF-ului; lipsa = valoarea puppeteer (30 s) */
+  timeoutMs?: number;
+  /** structura pentru cititoarele de ecran; lipsa = valoarea puppeteer (da) */
+  tagged?: boolean;
+}
+/** docs/23: fisele unui proiect mare nu incap in cele 30 s implicite. Masurat pe fise reale, pe un calculator ocupat
+    (2026-12-25): 280 de corpuri = 626 de pagini in 16 s; 980 de corpuri (un proiect are cel mult 1.000) = 1.839 de pagini in
+    97 s. Limita ramane sub cele 180 s ale unui apel catre Chrome (protocolTimeout), ca jurnalul sa spuna „timp depasit” */
+export const PRODUCTION_PDF_TIMEOUT_MS = 150_000;
+// fara structura pentru cititoare de ecran: pe 2.000 de pagini de desene, 20 MB in loc de 85 si o treime din timp in minus
+const PRODUCTION_PDF: PdfOptions = { margin: '0mm', preferCSSPageSize: true, timeoutMs: PRODUCTION_PDF_TIMEOUT_MS, tagged: false };
 
 const fileLimit = () =>
   new ConflictException({
@@ -293,12 +315,30 @@ export class QuotingDocumentsService implements OnModuleDestroy {
       case 'labels_pdf': {
         const list = await this.engine.cutList(draft, eng(), day, ctx.companyId);
         const html = labelsHtml({ title, labels: cutLabels(list) as unknown as Record<string, unknown>[] });
-        return { bytes: await this.pdf(html, '8mm'), mimeType: MIME_PDF, filename };
+        return { bytes: await this.pdf(html, { margin: '8mm' }), mimeType: MIME_PDF, filename };
       }
       case 'supplier_needs_csv':
       case 'supplier_needs_priced_csv': {
         const needs = await this.engine.supplyNeeds(draft, eng(), day, ctx.companyId);
         return { bytes: Buffer.from(supplierNeedsCsv(needs, { withPrices: kind === 'supplier_needs_priced_csv' }), 'utf8'), mimeType: MIME_CSV, filename };
+      }
+      case 'production_sheets_pdf':
+      case 'production_labels_pdf': {
+        const [input, header, logo] = await Promise.all([
+          versionProductionInput(version, () => this.resolver.rulesRow(ctx.companyId)),
+          this.header(ctx, false),
+          this.logos ? this.logos.logoDataUri(ctx.companyId) : Promise.resolve(null),
+        ]);
+        // numele si logo-ul firmei, ca pe oferta; fara datele de contact si fara client (D-OR-37)
+        const html = await this.engine.productionDocument(kind === 'production_sheets_pdf' ? 'sheets' : 'labels', input.draft, input.eng, input.day, ctx.companyId, input.rules, {
+          projectNumber: project.number,
+          projectTitle: project.title,
+          versionNo: version.versionNo,
+          day: input.day,
+          companyName: header.companyName,
+          logoDataUri: safeLogo(logo),
+        });
+        return { bytes: await this.pdf(withDocumentFont(html), PRODUCTION_PDF), mimeType: MIME_PDF, filename };
       }
     }
   }
@@ -329,14 +369,22 @@ export class QuotingDocumentsService implements OnModuleDestroy {
   }
 
   // Chrome comun (o pornire), fara JavaScript pe pagina; esecul → 503 DOCUMENT_RENDER_FAILED si alerta zilnica a adminilor
-  private async pdf(html: string, margin = '14mm'): Promise<Buffer> {
+  private async pdf(html: string, { margin = '14mm', preferCSSPageSize = false, timeoutMs, tagged }: PdfOptions = {}): Promise<Buffer> {
+    const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
     try {
       const browser = await this.browsers.get();
       const page = await browser.newPage();
       try {
         await page.setJavaScriptEnabled(false);
-        await page.setContent(html, { waitUntil: 'load' });
-        const out = await page.pdf({ format: 'A4', printBackground: true, margin: { top: margin, bottom: margin, left: margin, right: margin } });
+        await page.setContent(html, { waitUntil: 'load', ...limit });
+        const out = await page.pdf({
+          format: 'A4',
+          printBackground: true,
+          preferCSSPageSize,
+          margin: { top: margin, bottom: margin, left: margin, right: margin },
+          ...(tagged === undefined ? {} : { tagged }),
+          ...limit,
+        });
         return Buffer.from(out);
       } finally {
         await page.close().catch(() => undefined);

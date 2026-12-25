@@ -61,14 +61,20 @@ function canon(v: unknown): string {
 }
 
 describe('paritate: piscina = calculul in proces', () => {
+  // docs/23: fisele si etichetele vin din aceeasi lucrare (calculul productiei, apoi pagina HTML)
+  const production = { draft: kitchen() as never, eng: eng() as never, today: TODAY, rules: { joinery: { frontMm: 45 } } };
+  const info = { projectNumber: 'OF-2026-0007', projectTitle: 'Bucătărie de probă', versionNo: 1, day: TODAY, companyName: 'Firmă de probă', logoDataUri: null };
   const jobs: DraftJob[] = [
     { kind: 'price', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'geometry', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'cutList', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'supplyNeeds', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'legacyTotals', draft: { ...sampleKitchenL(), extra: [], ajustari: {} } as never, catalog, today: TODAY },
+    { kind: 'production', ...production },
+    { kind: 'productionDocument', document: 'sheets', ...production, info },
+    { kind: 'productionDocument', document: 'labels', ...production, info },
   ];
-  it.each(jobs.map((j) => [j.kind, j] as const))('%s: rezultat identic (forma si valorile)', async (_kind, job) => {
+  it.each(jobs.map((j) => ['document' in j ? `${j.kind} ${j.document}` : j.kind, j] as const))('%s: rezultat identic (forma si valorile)', async (_kind, job) => {
     const p = pool();
     const viaPool = await p.run(job);
     const local = computeDraft(job);

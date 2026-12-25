@@ -143,6 +143,9 @@ export interface Scene3dRoomDto {
   panels: Scene3dPanelDto[];
   bounds: { min: [number, number, number]; max: [number, number, number] };
   approximate: boolean;
+  /** golurile camerei desenate de client (w = indexul peretelui din `walls`, offset de la capatul lui de pornire, mm) si culorile ei */
+  openings?: { w: number; kind: 'DOOR' | 'DOOR_DOUBLE' | 'WINDOW' | 'WINDOW_WIDE' | 'OUTLET'; offset: number; width: number; height: number; sill: number }[];
+  colors?: { wall: string; floor: string; pattern?: 'PARCHET' | 'SPIC' | 'GRESIE' };
 }
 export interface Scene3dDto {
   rooms: Scene3dRoomDto[];
