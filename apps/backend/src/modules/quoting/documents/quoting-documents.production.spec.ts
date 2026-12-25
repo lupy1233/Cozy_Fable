@@ -14,6 +14,8 @@ import { PRODUCTION_PDF_CLOSE_MS, PRODUCTION_PDF_OPEN_MS, PRODUCTION_PDF_TIMEOUT
 
 /* docs/23 — fisele de productie si etichetele pieselor, fara Chrome si fara baza de date: numele fisierelor, ce intra in
    document (aceeasi intrare ca pagina de productie, deci aceeasi amprenta) si optiunile PDF-ului, doar pentru aceste feluri. */
+// un document cere calcule intregi: pe serverul de CI, cu masurarea acoperirii, trec de cele 5 s implicite
+jest.setTimeout(60_000);
 type Rec = Record<string, unknown>;
 const COMPANY = 'firma-1';
 const LOGO = 'data:image/png;base64,iVBORw0KGgo=';

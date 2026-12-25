@@ -12,6 +12,8 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
+  // in CI implicit sunt doar puncte: asa se vede si cat a durat fiecare test
+  reporter: 'list',
   use: {
     baseURL: greenStudioAudit ? greenStudioOrigin : `http://127.0.0.1:${port}`,
     trace: greenStudioAudit ? 'off' : 'retain-on-failure',

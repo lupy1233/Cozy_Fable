@@ -23,6 +23,8 @@ import { QuotingProductionService } from './quoting-production.service';
 
 /* docs/23 — productia unui proiect, fara baza de date: ciorna calculata e exact cea de la /calculate, regulile vin din locul
    potrivit (versiune → firma → implicite), iar raspunsul e acelasi pentru toti membrii si nu depinde de niciun pret. */
+// un test face cateva calcule intregi: pe serverul de CI, cu masurarea acoperirii, trec de cele 5 s implicite
+jest.setTimeout(60_000);
 type Rec = Record<string, unknown>;
 type Catalog = Record<string, Rec[]> & { setari: Rec };
 const readCatalog = (): Catalog => JSON.parse(readFileSync(join(__dirname, '../../../../../../packages/pricing/test/fixtures/catalog.snapshot.json'), 'utf8')) as Catalog;

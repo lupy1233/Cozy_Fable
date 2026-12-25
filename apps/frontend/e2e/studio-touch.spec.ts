@@ -106,7 +106,11 @@ test('two fingers on a piece zoom the view; one finger moves the piece', async (
 const panel = (page: Page) => page.locator('#studio-tool-panel');
 const library = (page: Page) => page.getByRole('button', { name: en.Studio.workspace.furniture, exact: true });
 const libraryGrip = async (page: Page): Promise<Point> => {
-  await library(page).click();
+  // imediat dupa incarcare butonul se vede, dar pagina inca nu asculta (in CI, secunde intregi): apasarea se repeta pana se deschide panoul
+  await expect(async () => {
+    if (!(await panel(page).isVisible())) await library(page).click();
+    await expect(panel(page)).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 60_000 });
   const grip = panel(page).locator('li', { hasText: 'Nightstand' }).locator('[data-grab]');
   await grip.scrollIntoViewIfNeeded();
   const g = (await grip.boundingBox())!;
