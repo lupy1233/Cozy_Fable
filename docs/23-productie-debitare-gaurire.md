@@ -139,10 +139,18 @@ feroneriile pornite): 1.032 de corpuri pe set, zero erori.
 O piesa cu gauri infundate pe ambele fete are doua programe: `C1-05` si `C1-05_2`. Placa se intoarce peste latura aleasa in
 reguli. Etichetele au codul de bare al programului (Code 128).
 
+- **SCM / Morbidelli**: originea mesei si semnul adancimii se aleg in pagina, din manualul masinii; pana atunci fisierul nu se
+  descarca. Cu originea gresita, placa iese in oglinda (manualul Xilog: in fata la Record si Ergon, in spate la Author, Pratix, Tech).
+- **Gaurile de trecere** merg exact cat grosimea placii; cat sa treaca burghiul dedesubt se alege in pagina (0–5 mm).
+- **CIX si KDT** nu au loc pentru text in fisier: asezarea placii pe masa se citeste din fisa piesei si din `lista-programe.csv`.
+
 ### 6.2 Pentru debitare
 
 - **Planul propriu**: taieturi complete, in cel mult trei faze, cu panza, marginea si resturile de pastrat. Pe 60 de lucrari de
   proba (11.464 de piese) da 683 de placi, fata de 713 cu metoda veche, si niciodata mai multe.
+- **Placa intreaga pentru router** (`sheet-dxf.ts`): cate un DXF pe placa, cu fiecare piesa la locul ei, gaurile si canalele ei,
+  pentru firmele care taie si gauresc la freza (nesting). Planul se reface cu diametrul frezei intre piese. Gaurile din muchii si
+  cele de pe fata a doua nu se pot face la router: fisierul le numara si o spune. O piesa cu eroare are doar conturul.
 - **Liste** pentru furnizor (Excel), CutList Optimizer, OptiCut, Optimik, Cut Rite (PNX) si planul pentru fierastraul cu comanda
   numerica (PTX). Fiecare spune daca are cota finita sau cota de taiere.
 
@@ -150,6 +158,11 @@ reguli. Etichetele au codul de bare al programului (Code 128).
 
 Formatele sunt scrise dupa documentatie si fisiere publice, dar **niciunul nu a rulat pe o masina**. Pagina si fisele cer proba
 pe un panou de test. Nu se genereaza G-code: ar depinde de sculele si de originea fiecarei masini.
+
+### 6.4 Desenele
+
+Desenele pieselor, ale placilor si ale corpului (`drawing.ts`, `cut-drawing.ts`, `isometric.ts`) au textele intr-un singur loc
+(`drawing-texts.ts`), in romana si engleza: aceeasi geometrie, alte cuvinte. Documentele PDF raman in romana.
 
 ## 7. Legatura cu „3D Builds” din Claude
 
@@ -165,6 +178,8 @@ piese) ajunge in proiectul de ofertare, fie din cererea clientului, fie prin but
 ## 9. Limite cunoscute
 
 - Coltul in L, fronturile pliante si piesele fara corp (pat, masa, banca) au doar o parte din gauri sau niciuna.
+- Foile pliante de la colt se taie mai inguste decat in pret (distanta pana la corp + grosimea foii, 20 mm la PAL de 18): la
+  latimile din oferta s-ar suprapune la colt. Pretul ramane la fel, iar corpul are o avertizare cu cele patru latimi.
 - Fundul cutiei de sertar din lista are alta cota decat cutia; fisele spun „taiati fundul dupa cutia montata” (§10.4).
 - Corpul nu are canal pentru spate: spatele e aplicat, cum e si in pret.
 - Planul de debitare nu stie ce resturi are firma pe stoc.
@@ -181,4 +196,6 @@ piese) ajunge in proiectul de ofertare, fie din cererea clientului, fie prin but
 | 6 | Jocul politelor in latime | 0, ca in pret |
 | 7 | Sertarele la corpurile joase | deasupra usilor; se poate schimba pe corp |
 | 8 | Regulile unei versiuni vechi, fara reguli inghetate | cele de acum ale firmei, cu mesaj |
-| 9 | Citirea schitelor si chatul 3D cu AI pe productie | raman oprite pana la politica de confidentialitate (D-OR-13) |
+| 9 | **Greseala in motorul de pret (azi pe live):** foile pliante de la coltul in L sunt socotite cu 20 mm prea late (436 in loc de 416 la bratul de 1000), iar lista de debitare a ofertei le tipareste asa. Repararea sta in `v2/engine.js` si scade putin pretul corpului de colt | motorul ramane neatins pana la „da”; „Productie” taie latimea corecta si avertizeaza |
+| 10 | Citirea schitelor si chatul 3D cu AI pe productie | raman oprite pana la politica de confidentialitate (D-OR-13) |
+| 11 | **Propunere: drumul inapoi, din „3D Builds” in oferta.** O piesa desenata cu Claude (fisier STEP) ar da placile, gaurile, lista de debitare si pretul. Fisierul are doar corpuri solide: rolul placilor, materialul si cantul trebuie alese de firma, iar pretul cere o regula noua | nefacut: azi legatura merge doar din aplicatie spre „3D Builds” |
