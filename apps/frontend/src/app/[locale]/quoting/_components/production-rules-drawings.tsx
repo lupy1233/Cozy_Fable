@@ -370,6 +370,36 @@ export function HingesDrawing({ rules, active }: DrawingProps) {
   );
 }
 
+/* ------------------------------ usi glisante ------------------------------ */
+// sectiune prin corp, vazuta din lateral: adancimea e la scara, inaltimea nu (golul e de zeci de ori mai mare decat scaderea)
+export function SlidingDrawing({ rules, active }: DrawingProps) {
+  const { t, fmt, is } = useDraw(active);
+  const { heightDeductionMm: less, trackDepthMm } = rules.sliding;
+  const x0 = 140, w = 210, k = w / 560, top = 54, bottom = 196, track = trackDepthMm * k;
+  const spare = Math.min(40, Math.max(8, (less ?? 40) * 0.25)) / 2, thick = Math.min(18 * k, track / 2 - 1.5);
+  const doorName = t('slidingDoor', { value: less === null ? '?' : fmt(less) });
+  return (
+    <Picture height={240} label={t('alt.sliding', { deduction: less === null ? t('slidingUnknown') : `${fmt(less)} mm`, depth: fmt(trackDepthMm) })} caption={t('slidingCaption')}>
+      <Label x={x0} y={18} text={t('front')} anchor="start" />
+      <Label x={x0 + w} y={34} text={t('top')} anchor="end" />
+      <Board x={x0} y={top - 14} w={w} h={14} />
+      <Board x={x0} y={bottom} w={w} h={14} />
+      <Board x={x0 + track + 8} y={164} w={w - track - 8} h={8} soft />
+      {[top, bottom - 4].map((y) => (
+        <rect key={y} x={x0} y={y} width={track} height={4} fill={C.metal} stroke={C.line} strokeWidth={0.8} />
+      ))}
+      {[0, 1].map((lane) => (
+        <Board key={lane} x={x0 + (track * (1 + 2 * lane)) / 4 - thick / 2} y={top + spare} w={thick} h={bottom - top - 2 * spare} />
+      ))}
+      <Label x={x0 + w - 8} y={158} text={t('shelf')} anchor="end" />
+      <Label x={x0 + w} y={226} text={t('bottomBoard')} anchor="end" />
+      <Dim axis="y" a={top + spare} b={bottom - spare} at={x0 - 22} from={x0} text={doorName} on={is('sliding.heightDeductionMm')} side="before" />
+      <Dim axis="y" a={top} b={bottom} at={x0 + w + 14} from={x0 + w} text={t('opening')} side="before" />
+      <Dim axis="x" a={x0} b={x0 + track} at={bottom + 26} from={bottom + 14} text={fmt(trackDepthMm)} on={is('sliding.trackDepthMm')} />
+    </Picture>
+  );
+}
+
 /* ------------------------------ glisiere ------------------------------ */
 export function RunnersDrawing({ rules, joinery, active }: DrawingProps) {
   const { t, fmt, is } = useDraw(active);

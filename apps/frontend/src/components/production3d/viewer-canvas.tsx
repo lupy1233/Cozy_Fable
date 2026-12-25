@@ -280,8 +280,10 @@ function Cabinet({ scene, viewer, look, explode, open, highlight, section, reduc
       const { W, D } = viewer.cabinet, outer = viewer.bounds;
       const lo = (section.axis === 'X' ? Math.min(-W / 2, outer.min[0]) : Math.min(-D / 2, outer.min[2])) * M, hi = (section.axis === 'X' ? Math.max(W / 2, outer.max[0]) : Math.max(D / 2, outer.max[2])) * M;
       const cut = lo + (hi - lo) * section.at;
-      /* ramane partea din stanga, respectiv din spate: privirea intra din dreapta sau din fata */
-      plane.set(section.axis === 'X' ? new Vector3(-1, 0, 0) : new Vector3(0, 0, -1), cut);
+      /* ramane partea din stanga, respectiv din spate: privirea intra din dreapta sau din fata. Corpul de colt se vede din
+         stanga: la el, sectiunea pe latime lasa partea din dreapta, altfel ar arata doar exteriorul lateralei din stanga */
+      if (section.axis === 'X' && scene.openSide < 0) plane.set(new Vector3(1, 0, 0), -cut);
+      else plane.set(section.axis === 'X' ? new Vector3(-1, 0, 0) : new Vector3(0, 0, -1), cut);
       scene.setSection(plane);
     }
     redraw();

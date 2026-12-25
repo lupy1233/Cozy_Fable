@@ -31,6 +31,8 @@ interface PressBase {
   lastX: number;
   lastY: number;
   started: boolean;
+  // ce era selectat inainte de apasare (al doilea deget o anuleaza)
+  selectedBefore: { piece: string | null; opening: string | null };
 }
 interface PiecePress extends PressBase {
   type: 'piece';
@@ -125,6 +127,9 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
   const getThree = useThree((s) => s.get);
   const press = useRef<Press | null>(null);
   const lastTap = useRef<{ id: string; at: number; x: number; y: number } | null>(null);
+  // degetele aflate acum pe camera: al doilea inseamna zoom, nu mutare
+  const fingers = useRef(new Set<number>());
+  const handover = useRef(false);
   // golul tras acum (pentru cote)
   const openingId = useStudioDrag((s) => s.openingId);
   const setOpeningId = (id: string | null) => useStudioDrag.setState({ openingId: id });
@@ -192,6 +197,27 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
       invalidate();
     };
 
+    // Al doilea deget: piesa se intoarce unde era, iar orbita preia amandoua degetele (pe primul nu l-a vazut, era tinuta pe loc).
+    const onFinger = (ev: PointerEvent) => {
+      if (ev.pointerType !== 'touch' || handover.current) return;
+      if (ev.isPrimary) fingers.current.clear();
+      if (ev.target !== canvas) return;
+      fingers.current.add(ev.pointerId);
+      const p = press.current;
+      if (!p || ev.pointerId === p.pointerId) return;
+      end(false);
+      const store = useStudioStore.getState();
+      if (p.selectedBefore.opening) store.setSelectedOpening(p.selectedBefore.opening);
+      else store.setSelected(p.selectedBefore.piece);
+      const orbit = getThree().controls as unknown as { domElement?: HTMLElement } | null;
+      if (!orbit?.domElement) return;
+      handover.current = true;
+      orbit.domElement.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: p.pointerId, pointerType: 'touch', isPrimary: true, button: 0, buttons: 1, clientX: p.lastX, clientY: p.lastY,
+      }));
+      handover.current = false;
+    };
+
     const onMove = (ev: PointerEvent) => {
       const p = press.current;
       if (p) {
@@ -239,6 +265,7 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
     };
 
     const onUp = (ev: PointerEvent) => {
+      fingers.current.delete(ev.pointerId);
       if (press.current) {
         if (ev.pointerId !== press.current.pointerId) return;
         swallowTap = ev.pointerType === 'touch';
@@ -264,6 +291,7 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
     };
 
     const onCancel = (ev: PointerEvent) => {
+      fingers.current.delete(ev.pointerId);
       if (press.current && ev.pointerId === press.current.pointerId) end(false);
       if (useStudioStore.getState().dropPayload) { useStudioStore.getState().setDropPayload(null); setDragPreview(null); invalidate(); }
     };
@@ -304,16 +332,19 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
     };
 
     canvas.addEventListener('touchend', onTouchEnd, { passive: false });
+    window.addEventListener('pointerdown', onFinger, true);
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    // Inaintea paginii: la eliberare ea readuce panoul dat la o parte, iar locul de sub deget n-ar mai fi al camerei.
+    window.addEventListener('pointerup', onUp, true);
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('blur', onBlur);
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('keyup', onKey, true);
     return () => {
       canvas.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('pointerdown', onFinger, true);
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('keydown', onKey, true);
@@ -324,16 +355,22 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, gl, invalidate]);
 
-  const base = (e: ThreeEvent<PointerEvent>): PressBase => ({
-    pointerId: e.pointerId, startX: e.nativeEvent.clientX, startY: e.nativeEvent.clientY,
-    lastX: e.nativeEvent.clientX, lastY: e.nativeEvent.clientY, started: false,
-  });
+  const base = (e: ThreeEvent<PointerEvent>): PressBase => {
+    const { selectedId, selectedOpeningId } = useStudioStore.getState();
+    return {
+      pointerId: e.pointerId, startX: e.nativeEvent.clientX, startY: e.nativeEvent.clientY,
+      lastX: e.nativeEvent.clientX, lastY: e.nativeEvent.clientY, started: false,
+      selectedBefore: { piece: selectedId, opening: selectedOpeningId },
+    };
+  };
+  // o apasare e deja in curs, sau degetele fac zoom
+  const busy = () => press.current !== null || handover.current || fingers.current.size > 1;
 
   const onPiecePointerDown = (e: ThreeEvent<PointerEvent>, placement: StudioPlacement) => {
     // doar butonul principal / atingerea trage piese (dreapta ramane orbitei)
     if (e.button !== undefined && e.button !== 0) return;
     e.stopPropagation();
-    if (press.current) return;
+    if (busy()) return;
     const store = useStudioStore.getState();
     const piece = store.pieces[placement.pieceId];
     if (!piece) return;
@@ -354,7 +391,7 @@ export function useRoomDrag({ cutaway, onDraggingChange }: { cutaway: boolean; o
   const onOpeningPointerDown = (e: ThreeEvent<PointerEvent>, opening: StudioOpening) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.stopPropagation();
-    if (press.current) return;
+    if (busy()) return;
     const { widthM, depthM } = activeSceneOf(useStudioStore.getState()).room;
     const across = alongAxis(opening.wall) === 'x' ? depthM / 2 - Math.abs(e.point.z) : widthM / 2 - Math.abs(e.point.x);
     press.current = {

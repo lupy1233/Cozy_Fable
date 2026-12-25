@@ -309,6 +309,8 @@ export interface StudioRepairReport {
   openings: number;
   scenes: number;
   names: number;
+  // cotele aduse in limite: camerele si golurile (cate una de fiecare camera / gol schimbat)
+  sizes: number;
   // legaturile dintre camere (sau tot planul casei) nu au mai putut fi pastrate
   house: boolean;
 }
@@ -329,13 +331,14 @@ function repairedName(value: unknown, fallback: string, report: StudioRepairRepo
 }
 const clampTo = (v: unknown, range: DimRange, fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(range.max, Math.max(range.min, v)) : fallback;
+const differs = (raw: Record<string, unknown>, fixed: object): boolean => Object.entries(fixed).some(([key, v]) => raw[key] !== v);
 
 // Pastreaza tot ce se poate citi si scoate doar ce depaseste limitele sau e stricat. Functie pura: nu schimba originalul.
 // null = nu e o ciorna de Studio pe care sa o stim citi (alta versiune, alta forma).
 export function repairStudioDraftData(raw: unknown): { data: StudioDraftData; report: StudioRepairReport } | null {
   if (!isRecord(raw) || (raw.version !== 2 && raw.version !== 3)) return null;
   if (!isRecord(raw.pieces) || !Array.isArray(raw.scenes) || raw.scenes.length === 0) return null;
-  const report: StudioRepairReport = { pieces: 0, placements: 0, openings: 0, scenes: 0, names: 0, house: false };
+  const report: StudioRepairReport = { pieces: 0, placements: 0, openings: 0, scenes: 0, names: 0, sizes: 0, house: false };
   const rawScenes = raw.scenes.filter(isRecord);
 
   const uses = new Map<unknown, number>();
@@ -371,10 +374,14 @@ export function repairStudioDraftData(raw: unknown): { data: StudioDraftData; re
     if (sceneIds.has(id)) id = `room-${index + 1}-${sceneIds.size}`;
     sceneIds.add(id);
     const rawRoom = isRecord(scene.room) ? scene.room : {};
-    const room: StudioRoom = {
+    const size = {
       widthM: clampTo(rawRoom.widthM, STUDIO_ROOM_LIMITS.width, 4.2),
       depthM: clampTo(rawRoom.depthM, STUDIO_ROOM_LIMITS.depth, 3.4),
       wallHeightM: clampTo(rawRoom.wallHeightM, STUDIO_ROOM_LIMITS.wallHeight, 2.6),
+    };
+    if (differs(rawRoom, size)) report.sizes++;
+    const room: StudioRoom = {
+      ...size,
       wallColor: typeof rawRoom.wallColor === 'string' ? rawRoom.wallColor.slice(0, 20) : 'VAR',
       floorColor: typeof rawRoom.floorColor === 'string' ? rawRoom.floorColor.slice(0, 20) : 'STEJAR',
     };
@@ -400,6 +407,11 @@ export function repairStudioDraftData(raw: unknown): { data: StudioDraftData; re
     const keep = new Set([...readableOpenings].sort((a, b) => Number(linked.has(b.id)) - Number(linked.has(a.id))).slice(0, STUDIO_MAX_OPENINGS_PER_SCENE));
     const openings = readableOpenings.filter((o) => keep.has(o));
     report.openings += rawOpenings.length - openings.length;
+    const asDrawn = new Map(rawOpenings.filter(isRecord).map((o) => [o.id, o]));
+    for (const o of openings) {
+      const was = asDrawn.get(o.id);
+      if (was && (['w', 'h', 'sill'] as const).some((key) => o[key] !== undefined && o[key] !== was[key])) report.sizes++;
+    }
     scenes.push({ id, name: repairedName(scene.name, `Camera ${index + 1}`, report), room, placements, openings });
   });
   if (!scenes.length) return null;

@@ -23,9 +23,10 @@ import { OutboxService } from '../../outbox/outbox.service';
 import { CatalogResolverService, sectionsFromRow } from '../catalog-resolver.service';
 import { QuotingOnboardingService } from '../onboarding/quoting-onboarding.service';
 import { QuotingProjectsService } from '../quoting-projects.service';
-import { QuotingEngineService } from '../engine/quoting-engine.service';
+import { QuotingEngineService, engineHttpError } from '../engine/quoting-engine.service';
 import { versionProductionInput } from '../production/production-rules';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
+import { PdfQueue } from './production-pdf-queue';
 import { cuttingPlanHtml, labelsHtml, offerHtml, safeLogo, withDocumentFont } from './quoting-documents.html';
 
 // OR-4 2b — documentele uneltei de ofertare (docs/19 §2.2 QuotingDocumentsService; docs/20 §OR-4 livrabilul 4).
@@ -115,6 +116,9 @@ export const isPricedKind = (kind: string): boolean => (QUOTING_PRICED_DOCUMENT_
 export class QuotingDocumentsService implements OnModuleDestroy {
   private readonly logger = new Logger(QuotingDocumentsService.name);
   private readonly browsers = new PdfBrowserHolder(() => launchPdfBrowser(this.logger));
+  // docs/23: documentele lungi de productie au Chrome-ul lor (inchis cand nu mai asteapta niciunul) si se fac pe rand
+  private readonly productionBrowsers = new PdfBrowserHolder(() => launchPdfBrowser(this.logger));
+  private readonly productionPdfs = new PdfQueue();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -129,7 +133,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
   ) {}
 
   async onModuleDestroy(): Promise<void> {
-    await this.browsers.close();
+    await Promise.all([this.browsers.close(), this.productionBrowsers.close()]);
   }
 
   private canSee(ctx: CompanyContext, kind: string): boolean {
@@ -330,16 +334,26 @@ export class QuotingDocumentsService implements OnModuleDestroy {
           this.logos ? this.logos.logoDataUri(ctx.companyId) : Promise.resolve(null),
         ]);
         // numele si logo-ul firmei, ca pe oferta; fara datele de contact si fara client (D-OR-37)
-        const html = await this.engine.productionDocument(kind === 'production_sheets_pdf' ? 'sheets' : 'labels', input.draft, input.eng, input.day, ctx.companyId, input.rules, {
+        const html = () => this.engine.productionDocument(kind === 'production_sheets_pdf' ? 'sheets' : 'labels', input.draft, input.eng, input.day, ctx.companyId, input.rules, {
           projectNumber: project.number,
-          projectTitle: project.title,
           versionNo: version.versionNo,
           day: input.day,
           companyName: header.companyName,
           logoDataUri: safeLogo(logo),
         });
-        return { bytes: await this.pdf(withDocumentFont(html), PRODUCTION_PDF), mimeType: MIME_PDF, filename };
+        return { bytes: await this.productionPdf(ctx.companyId, html), mimeType: MIME_PDF, filename };
       }
+    }
+  }
+
+  /** un document de productie, la randul lui. Pagina se calculeaza abia atunci: ea singura poate avea zeci de MB */
+  private async productionPdf(companyId: string, html: () => Promise<string>): Promise<Buffer> {
+    try {
+      return await this.productionPdfs.run(companyId, async () => this.pdf(withDocumentFont(await html()), PRODUCTION_PDF, this.productionBrowsers));
+    } catch (e) {
+      throw engineHttpError(e);
+    } finally {
+      if (this.productionPdfs.idle) await this.productionBrowsers.close();
     }
   }
 
@@ -369,10 +383,10 @@ export class QuotingDocumentsService implements OnModuleDestroy {
   }
 
   // Chrome comun (o pornire), fara JavaScript pe pagina; esecul → 503 DOCUMENT_RENDER_FAILED si alerta zilnica a adminilor
-  private async pdf(html: string, { margin = '14mm', preferCSSPageSize = false, timeoutMs, tagged }: PdfOptions = {}): Promise<Buffer> {
+  private async pdf(html: string, { margin = '14mm', preferCSSPageSize = false, timeoutMs, tagged }: PdfOptions = {}, browsers = this.browsers): Promise<Buffer> {
     const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
     try {
-      const browser = await this.browsers.get();
+      const browser = await browsers.get();
       const page = await browser.newPage();
       try {
         await page.setJavaScriptEnabled(false);
@@ -390,7 +404,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
         await page.close().catch(() => undefined);
       }
     } catch (err) {
-      await this.browsers.reset();
+      await browsers.reset();
       await reportPdfRenderFailure({ prisma: this.prisma, outbox: this.outbox, logger: this.logger }, 'quoting_document', err);
       throw documentRenderFailed();
     }

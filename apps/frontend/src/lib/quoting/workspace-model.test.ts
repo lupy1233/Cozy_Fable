@@ -110,6 +110,17 @@ describe('modelul spatiului de lucru (OR-4)', () => {
     expect(bulkUpdate(d, new Set(), { palFrontId: 'x' })).toBe(d);
   });
 
+  it('corpul mutat in alta camera isi pierde locul din 3D (era masurat in camera veche); altfel locul ramane', () => {
+    const d = kitchen();
+    const id = d.corpuri[0].id, amplasare = [{ x: 900, y: 0, z: 300, rot: 0 as const }];
+    const placed = updateCabinet(d, id, { amplasare } as never);
+    const room = placed.corpuri[0].cameraId;
+    expect(updateCabinet(placed, id, { cameraId: room, latime: 450 }).corpuri[0]).toMatchObject({ amplasare, latime: 450 });
+    expect(updateCabinet(placed, id, { cameraId: 'alta' }).corpuri[0]).not.toHaveProperty('amplasare');
+    // camera noua data odata cu locul din ea: locul ramane
+    expect(updateCabinet(placed, id, { cameraId: 'alta', amplasare } as never).corpuri[0]).toMatchObject({ cameraId: 'alta', amplasare });
+  });
+
   it('optiunile se completeaza, nu se inlocuiesc; schimbarea tipului pastreaza dimensiunile', () => {
     const d = kitchen();
     const id = d.corpuri[0].id;

@@ -7,7 +7,8 @@ export type Part = production.ProductionPart;
 export type Cabinet = production.ProductionCabinet;
 export type Issue = production.ProductionIssue;
 export type Program = production.CncProgram;
-export type CabinetState = 'READY' | 'WARN' | 'ERROR' | 'CUT_ONLY';
+/** BOUGHT = produs cumparat gata (canapea, lavoar): nu are nicio piesa de taiat sau de gaurit */
+export type CabinetState = 'READY' | 'WARN' | 'ERROR' | 'CUT_ONLY' | 'BOUGHT';
 
 export interface HoleCounts {
   total: number;
@@ -40,6 +41,8 @@ export interface ProductionIndex {
   programsOf: (partId: string) => Program[];
   /** felul placii cu numele dat (parametrii avertizarilor au nume, nu coduri) */
   kindOfName: (name: string) => production.BoardKind | undefined;
+  /** piesele care se taie la alta cota decat cea din lista, cu ce scrie la „Observații” */
+  otherSizes: Map<string, string[]>;
   totals: ProductionTotals;
 }
 
@@ -81,6 +84,8 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
     if (i.cabinetId) push(cabinetErrors, i.cabinetId, i);
     else projectErrors.push(i);
   }
+  // cine e oprit hotaraste motorul (aceeasi regula ca pe fise si pe etichete); aici se aduna doar motivele
+  const blocked = production.blockedParts(model);
   const programs = new Map<string, Program[]>();
   const programsOf = (partId: string): Program[] => {
     const known = programs.get(partId);
@@ -92,20 +97,23 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
   };
   const blockers = (partId: string): Issue[] => {
     const part = parts.get(partId);
-    if (!part) return EMPTY_ISSUES;
+    if (!part || !blocked.has(partId)) return EMPTY_ISSUES;
     const own = (issuesByPart.get(partId) ?? EMPTY_ISSUES).filter((i) => i.severity === 'ERROR');
     const cabinet = cabinetErrors.get(part.cabinetId) ?? EMPTY_ISSUES;
-    return own.length || cabinet.length || projectErrors.length ? [...own, ...cabinet, ...projectErrors] : EMPTY_ISSUES;
+    return [...own, ...cabinet, ...projectErrors];
   };
   const stateOf = (cabinetId: string): CabinetState => {
     const list = issuesByCabinet.get(cabinetId) ?? EMPTY_ISSUES;
     if (list.some((i) => i.severity === 'ERROR')) return 'ERROR';
+    if (!byCabinet.has(cabinetId)) return 'BOUGHT';
     const c = cabinets.get(cabinetId);
     if (c?.support === 'CUT_ONLY') return 'CUT_ONLY';
     if (c?.support === 'PARTIAL' || list.some((i) => i.severity === 'WARN')) return 'WARN';
     return 'READY';
   };
   const kinds = new Map(model.parts.map((p) => [p.name, p.kind]));
+  const otherSizes = new Map<string, string[]>();
+  for (const line of production.cutLines(model)) for (const n of line.notes) for (const id of n.parts) push(otherSizes, id, n.text);
   const boards = plan.materials.reduce((s, m) => s + m.sheetCount, 0);
   return {
     dto,
@@ -118,6 +126,7 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
     blockers,
     programsOf,
     kindOfName: (name) => kinds.get(name),
+    otherSizes,
     totals: {
       cabinets: model.cabinets.reduce((s, c) => s + c.quantity, 0),
       pieces: model.parts.reduce((s, p) => s + p.quantity, 0),
@@ -129,8 +138,51 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
   };
 }
 
+/* ------------------------------ cotele si usile unui corp ------------------------------ */
+/** corpul de colt are doi pereti: al doilea se masoara pe placile lui (acelasi din ciorna si dintr-o versiune); null = un perete */
+export function secondWallWidth(index: ProductionIndex, c: Cabinet): number | null {
+  if (c.shape !== 'colt') return null;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of index.partsOf(c.id)) {
+    if (p.kind !== 'SIDE' && p.kind !== 'BOTTOM' && p.kind !== 'TOP') continue;
+    for (const frame of p.frames) {
+      const box = production.boxOf({ frame, length: p.length, width: p.width, thickness: p.thickness });
+      lo = Math.min(lo, box.min[2]);
+      hi = Math.max(hi, box.max[2]);
+    }
+  }
+  return hi > lo ? Math.round(hi - lo) : null;
+}
+
+export interface DoorPlace {
+  /** codul piesei usii; null = usa nu are piesa in model */
+  code: string | null;
+  row: 'top' | 'bottom' | null;
+  /** 1 = prima din stanga; null = o singura usa pe randul ei */
+  column: { n: number; of: number } | null;
+}
+/** care usa e, dupa locul ei pe corp: „de sus”, „din stânga”; o singura usa nu are nevoie de loc */
+export function doorPlace(c: Cabinet, door: number): DoorPlace {
+  const code = c.motions.find((m) => m.key === `door-${door}`)?.instances[0]?.partId ?? null;
+  const own = c.doors.find((d) => d.index === door);
+  if (!own) return { code, row: null, column: null };
+  const middle = (d: { y0: number; y1: number }) => (d.y0 + d.y1) / 2;
+  const beside = c.doors.filter((d) => middle(d) > own.y0 && middle(d) < own.y1).sort((a, b) => a.x0 - b.x0);
+  const above = c.doors.some((d) => middle(d) > own.y1);
+  const below = c.doors.some((d) => middle(d) < own.y0);
+  return {
+    code,
+    row: below && !above ? 'top' : above && !below ? 'bottom' : null,
+    column: beside.length > 1 ? { n: beside.indexOf(own) + 1, of: beside.length } : null,
+  };
+}
+
 /* ------------------------------ lista corpurilor ------------------------------ */
 export const plainText = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** „bifold” e cuvantul motorului (numele randului din oferta); pentru om foaia e pliabila */
+export const shownName = (name: string): string => name.replace(/\bbifold\b/gi, 'pliant');
 
 /** numele spune deja care din doua e piesa („Traversă sus față”, „Fund (jos) — piesa 2”): partea nu se mai repeta dupa el */
 export const nameTellsPlace = (name: string, place: string): boolean => plainText(name).includes(plainText(place)) || / \d+$/.test(name);
@@ -166,7 +218,7 @@ const SEVERITIES: production.IssueSeverity[] = ['ERROR', 'WARN', 'INFO'];
 export interface IssueGroup {
   severity: production.IssueSeverity;
   code: string;
-  /** acelasi mesaj la mai multe corpuri = un singur rand, cu toate locurile lui */
+  /** acelasi mesaj la mai multe corpuri = un singur rand, cu toate locurile lui (cel despre o usa are randul lui: o numeste) */
   rows: { message: string; issue: Issue; places: { cabinetId?: string; cabinetNo?: string; partId?: string }[] }[];
   count: number;
 }
@@ -181,7 +233,8 @@ export function issueGroups(issues: readonly Issue[]): IssueGroup[] {
       groups.set(key, g);
     }
     g.count += 1;
-    let row = g.rows.find((r) => r.message === i.message);
+    const door = i.params?.door !== undefined;
+    let row = g.rows.find((r) => r.message === i.message && (!door || (r.issue.partId === i.partId && r.issue.cabinetId === i.cabinetId)));
     if (!row) {
       row = { message: i.message, issue: i, places: [] };
       g.rows.push(row);

@@ -8,6 +8,8 @@ import type { QuotingDraft } from '@marketplace/shared';
 import { ApiError } from '@/lib/api';
 import { sampleProduction } from '@/lib/quoting/production-fixture';
 import type { CabinetViewerProps } from '@/components/production3d/cabinet-viewer';
+import { afterCatalogChange } from '@/hooks/use-quoting-settings';
+import { PRODUCTION_START, useQuotingWorkspace } from '@/stores/quoting-workspace-store';
 import en from '../../../../../messages/en.json';
 import ro from '../../../../../messages/ro.json';
 
@@ -45,6 +47,10 @@ vi.mock('@/components/ui/toaster', () => {
   return { toast: { error: add, success: add, info: add, warning: add } };
 });
 
+const reported = vi.hoisted(() => ({ list: [] as unknown[] }));
+vi.mock('@/lib/monitoring', async (orig) => ({ ...(await orig<typeof import('@/lib/monitoring')>()), reportClientError: (e: unknown) => reported.list.push(e) }));
+
+import * as files from '@/lib/quoting/production-files';
 import { ProductionView } from './production-view';
 
 // unele teste asteapta pauza dintre doua calcule ale aceluiasi membru
@@ -61,25 +67,35 @@ let current: QuotingDraft;
 // alt membru la fiecare test: bugetul de calcule pe minut e al membrului si tine de modul, nu de pagina
 let userId = 'u0';
 let users = 0;
-function Harness({ readOnly = false, draftSaved = true, onExit = () => {} }: { readOnly?: boolean; draftSaved?: boolean; onExit?: () => void }) {
+interface HarnessProps { readOnly?: boolean; draftSaved?: boolean; conflict?: boolean; stamp?: string; activeId?: string | null; onExit?: () => void }
+function Harness({ readOnly = false, draftSaved = true, conflict = false, stamp = 'c1', activeId = null, onExit = () => {} }: HarnessProps) {
   const [draft, setDraft] = useState(startDraft);
   current = draft;
   return (
-    <ProductionView projectId={P} userId={userId} projectNumber="OF-0007" projectTitle="Proiect de probă" draft={draft} readOnly={readOnly} draftSaved={draftSaved} catalog={[]} canEditRules edit={(fn) => setDraft((d) => fn(d))} onExit={onExit} />
+    <ProductionView projectId={P} userId={userId} projectNumber="OF-0007" projectTitle="Proiect de probă" draft={draft} readOnly={readOnly} draftSaved={draftSaved} catalog={[]} catalogStamp={stamp} conflict={conflict} activeCabinetId={activeId} canEditRules edit={(fn) => setDraft((d) => fn(d))} onExit={onExit} />
   );
 }
-function show(props: Parameters<typeof Harness>[0] = {}, locale: 'ro' | 'en' = 'ro') {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  userId = `u${(users += 1)}`;
-  qc.setQueryData(['auth', 'me'], { id: userId });
-  return render(
-    <QueryClientProvider client={qc}>
-      <NextIntlClientProvider locale={locale} messages={locale === 'ro' ? ro : en} timeZone="Europe/Bucharest">
-        <Harness {...props} />
-      </NextIntlClientProvider>
-    </QueryClientProvider>,
-  );
+let qc: QueryClient;
+const page = (props: HarnessProps, locale: 'ro' | 'en') => (
+  <QueryClientProvider client={qc}>
+    <NextIntlClientProvider locale={locale} messages={locale === 'ro' ? ro : en} timeZone="Europe/Bucharest">
+      <Harness {...props} />
+    </NextIntlClientProvider>
+  </QueryClientProvider>
+);
+/** `again` = acelasi membru si aceeasi memorie a paginii: iesirea din „Producție” si intoarcerea */
+function show(props: HarnessProps = {}, locale: 'ro' | 'en' = 'ro', again = false) {
+  if (!again) {
+    qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    userId = `u${(users += 1)}`;
+    qc.setQueryData(['auth', 'me'], { id: userId });
+  }
+  const r = render(page(props, locale));
+  return { ...r, change: (next: HarnessProps) => r.rerender(page(next, locale)) };
 }
+const DOWNLOADS = ['files-cnc-download', 'files-cut-download', 'files-router-download', 'files-step-download'];
+const allOff = () => DOWNLOADS.forEach((id) => expect(screen.getByTestId(id), id).toBeDisabled());
+const allOn = () => DOWNLOADS.forEach((id) => expect(screen.getByTestId(id), id).toBeEnabled());
 const T = ro.Quoting.production;
 const props = () => viewer.last as CabinetViewerProps;
 const openTab = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
@@ -90,7 +106,10 @@ beforeEach(() => {
   calls.length = 0;
   saved.files.length = 0;
   toasts.list.length = 0;
+  reported.list.length = 0;
   window.localStorage.clear();
+  // locul tinut minte (sursa, fila, corpul) nu trece dintr-un test in altul
+  useQuotingWorkspace.setState({ projectId: P, productionPlace: PRODUCTION_START });
   handler = (path, method) => {
     if (path === `/quoting/projects/${P}/versions` && method === 'GET') return [version(2), version(1)];
     if (path === `/quoting/projects/${P}/versions`) return version(3);
@@ -109,8 +128,12 @@ describe('pagina Producție', () => {
     expect(screen.getByTestId('production-exit')).toHaveFocus();
     expect((await screen.findByTestId('production-totals')).textContent).toContain('4 corpuri · 7 piese · 8 găuri · 4 plăci');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('OF-0007Proiect de probă');
-    expect(screen.getByTestId('production-fingerprint').textContent).toBe('Amprentă AB12CD34');
-    expect(screen.getByTestId('production-fingerprint')).toHaveAttribute('title', T.fingerprintHint);
+    expect(screen.getByTestId('production-fingerprint').textContent).toBe('Codul calculului AB12CD34');
+    // ce inseamna codul se afla si la atingere, nu doar la trecerea cu mausul
+    expect(screen.getByTestId('production-code-hint')).not.toBeVisible();
+    await userEvent.click(screen.getByTestId('production-fingerprint'));
+    expect(screen.getByTestId('production-code-hint')).toBeVisible();
+    expect(screen.getByTestId('production-code-hint').textContent).toBe(T.fingerprintHint);
     expect(screen.getByTestId('production-test-panel').textContent).toBe('Fă întâi o probă pe un panou de test.');
     // ciorna de pe ecran pleaca in cerere
     expect(drafts()).toEqual([{ path: `/quoting/projects/${P}/production`, method: 'POST', body: { draft: startDraft() } }]);
@@ -126,7 +149,7 @@ describe('pagina Producție', () => {
     await userEvent.selectOptions(source, '2');
     // pana vine raspunsul, ce era pe ecran ramane, marcat ca vechi
     expect(screen.getByTestId('production-view')).toHaveAttribute('data-stale', 'true');
-    await waitFor(() => expect(screen.getByTestId('production-fingerprint').textContent).toBe('Amprentă 00000002'), SECOND);
+    await waitFor(() => expect(screen.getByTestId('production-fingerprint').textContent).toBe('Codul calculului 00000002'), SECOND);
     expect(calls.at(-1)).toMatchObject({ path: `/quoting/projects/${P}/versions/2/production`, method: 'GET' });
     expect(screen.queryByTestId('production-choices')).toBeNull();
     expect(screen.getByTestId('production-choices-frozen')).toBeInTheDocument();
@@ -245,7 +268,7 @@ describe('pagina Producție', () => {
     expect(screen.getByTestId('cutting-piece-info')).toHaveAttribute('data-part', 'C1-02');
     expect(screen.getByTestId('cutting-piece-info').textContent).toContain('Pe plăcile: 1');
     expect(screen.getByTestId('cutting-settings').textContent).toContain('4 mm');
-    expect(within(screen.getByTestId('cutting-settings')).getByRole('link')).toHaveAttribute('href', '/quoting/rules');
+    expect(within(screen.getByTestId('cutting-settings')).getByRole('link')).toHaveAttribute('href', '/quoting/rules?tab=advanced');
     // si fara mouse: lista pieselor de pe placa
     await userEvent.click(screen.getByTestId('cutting-pieces-toggle'));
     await userEvent.click(within(screen.getByTestId('cutting-pieces')).getByRole('button', { name: 'C2-01' }));
@@ -287,6 +310,41 @@ describe('pagina Producție', () => {
     await screen.findByTestId('production-totals');
     await openTab('Fișiere');
     expect(screen.getByTestId('files-cnc-format')).toHaveValue('KDT');
+  });
+
+  it('„Copiază cererea” pentru 3D Builds: numerele si cotele corpurilor, in limba paginii; niciun nume din proiect', async () => {
+    const copied: string[] = [];
+    const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });
+    try {
+      const { unmount } = show();
+      await screen.findByTestId('production-totals');
+      await openTab('Fișiere');
+      await userEvent.selectOptions(screen.getByTestId('files-step-what'), T.files.step.project);
+      await userEvent.click(screen.getByTestId('files-step-ask'));
+      await waitFor(() => expect(toasts.list.at(-1)).toBe(T.files.step.asked));
+      expect(copied[0]).toContain('unui proiect cu 3 corpuri de mobilă: C1 (600 × 720 × 560), C2 (600 × 700 × 560), C3 (600 × 720 × 560).');
+      await userEvent.selectOptions(screen.getByTestId('files-step-what'), 'cab-C2');
+      await userEvent.click(screen.getByTestId('files-step-ask'));
+      await waitFor(() => expect(copied).toHaveLength(2));
+      expect(copied[1]).toContain('al unui corp de mobilă: C2 (600 × 700 × 560).');
+      unmount();
+      show({}, 'en');
+      await screen.findByTestId('production-totals');
+      await openTab('Files');
+      await userEvent.selectOptions(screen.getByTestId('files-step-what'), en.Quoting.production.files.step.projectZip);
+      await userEvent.click(screen.getByTestId('files-step-ask'));
+      await waitFor(() => expect(copied).toHaveLength(3));
+      expect(copied[2]).toContain('a project with 3 furniture cabinets: C1 (600 × 720 × 560)');
+      for (const text of copied) expect(text).not.toMatch(/Proiect de prob|Bucătărie|Hol|Corp bază|Corp suspendat|OF-0007|probă 18|[{}]/);
+      // browserul nu lasa copierea: se spune, nu se tace
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => Promise.reject(new Error('refuzat')) } });
+      await userEvent.click(screen.getByTestId('files-step-ask'));
+      await waitFor(() => expect(toasts.list.at(-1)).toBe(en.Quoting.production.files.step.askFailed));
+    } finally {
+      if (before) Object.defineProperty(navigator, 'clipboard', before);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('SCM: fara origine si semnul adancimii alese de om, programele nu se pot descarca; alegerile raman data viitoare', async () => {
@@ -414,8 +472,193 @@ describe('pagina Producție', () => {
       if (name === 'Drilling') expect(within(screen.getByTestId('drilling-detail')).getByTestId('part-drawing').textContent).toContain('Side panel');
       if (name === 'Cutting') expect(screen.getByTestId('cutting-stats').textContent).toContain('21% used');
     }
-    expect(screen.getByTestId('production-fingerprint').textContent).toBe('Fingerprint AB12CD34');
+    expect(screen.getByTestId('production-fingerprint').textContent).toBe('Calculation code AB12CD34');
     expect(screen.getAllByTestId('check-row')[0].textContent).toContain('A Ø5 mm hole goes outside the board “Side panel”');
+    // CITESTE si listele raman in romana: pagina o spune
+    await openTab('Files');
+    expect(screen.getByTestId('files-language').textContent).toBe(en.Quoting.production.files.language);
     expect(problems).toEqual([]);
+  });
+});
+
+describe('fișierele se fac doar cu regulile de acum', () => {
+  it('reguli salvate, apoi intoarcerea in pagina: descarcarile sunt oprite pana vine calculul nou', async () => {
+    const first = show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    allOn();
+    first.unmount();
+    // pagina Reguli: salvarea scoate raspunsurile facute cu regulile vechi
+    let release: (v: unknown) => void = () => {};
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? new Promise((r) => (release = r)) : base(path, method, body));
+    afterCatalogChange(qc);
+    show({ stamp: 'c2' }, 'ro', true);
+    // nimic din calculul vechi pe ecran, nici codul lui
+    expect(screen.queryByTestId('production-fingerprint')).toBeNull();
+    await waitFor(() => expect(drafts()).toHaveLength(2), SECOND);
+    await act(async () => release(sampleProduction({ fingerprint: '8C8C23EE' })));
+    // fila tinuta minte se deschide direct
+    await waitFor(allOn);
+    expect(screen.getByTestId('production-fingerprint').textContent).toContain('8C8C23EE');
+  });
+
+  it('intoarcerea fara nicio schimbare aratata: ce era in memorie se vede, dar fisierele asteapta recalcularea', async () => {
+    const first = show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    first.unmount();
+    let release: (v: unknown) => void = () => {};
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? new Promise((r) => (release = r)) : base(path, method, body));
+    show({}, 'ro', true);
+    expect(screen.getByTestId('production-fingerprint').textContent).toContain('AB12CD34');
+    allOff();
+    expect(screen.getByTestId('files-stale').textContent).toBe(T.files.stale);
+    await waitFor(() => expect(drafts()).toHaveLength(2), SECOND);
+    await act(async () => release(sampleProduction({ fingerprint: '11112222' })));
+    await waitFor(allOn);
+  });
+
+  it('regulile se schimba cu pagina deschisa si calculul nou e refuzat (429): ramane ce era, cu descarcarile oprite; fara alte cereri singure', async () => {
+    const view = show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    allOn();
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? new ApiError('RATE_LIMITED', 429, 'too many') : base(path, method, body));
+    view.change({ stamp: 'c2' });
+    // din prima clipa, inainte sa plece cererea
+    allOff();
+    const band = await screen.findByTestId('production-error', {}, SECOND);
+    expect(band.textContent).toContain(T.stale);
+    expect(screen.getByTestId('production-fingerprint').textContent).toContain('AB12CD34');
+    allOff();
+    expect(screen.getByTestId('files-stale').textContent).toBe(T.stale);
+    const asked = drafts().length;
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(drafts()).toHaveLength(asked);
+    expect(screen.getByTestId('production-retry')).toBeInTheDocument();
+  });
+
+  it('versiune cu regulile firmei (fara reguli inghetate): se calculeaza la fiecare intrare; cea cu regulile in ea, o singura data', async () => {
+    const base = handler;
+    handler = (path, method, body) => {
+      const v = /versions\/(\d+)\/production$/.exec(path);
+      return v ? sampleProduction({ source: 'VERSION', versionNo: Number(v[1]), rulesSource: v[1] === '1' ? 'COMPANY' : 'VERSION', fingerprint: `0000000${v[1]}` }) : base(path, method, body);
+    };
+    const reads = (n: number) => calls.filter((c) => c.path.endsWith(`/versions/${n}/production`)).length;
+    const pick = async (value: string, code: string) => {
+      await userEvent.selectOptions(screen.getByTestId('production-source'), value);
+      await waitFor(() => expect(screen.getByTestId('production-fingerprint').textContent).toContain(code), SECOND);
+      await waitFor(() => expect(screen.getByTestId('production-view')).not.toHaveAttribute('data-stale'), SECOND);
+    };
+    show();
+    await screen.findByTestId('production-totals');
+    await screen.findByRole('option', { name: /Versiunea 1/ });
+    await openTab('Fișiere');
+    await pick('1', '00000001');
+    expect(reads(1)).toBe(1);
+    allOn();
+    await pick('draft', 'AB12CD34');
+    // inapoi pe ea: ce era in memorie nu e destul pentru fisiere
+    await userEvent.selectOptions(screen.getByTestId('production-source'), '1');
+    allOff();
+    await waitFor(() => expect(reads(1)).toBe(2), SECOND);
+    await waitFor(allOn, SECOND);
+    await pick('2', '00000002');
+    await pick('1', '00000001');
+    await pick('2', '00000002');
+    expect(reads(2)).toBe(1);
+  });
+
+  it('conflict de salvare: din ciorna nu se fac fisiere, dintr-o versiune da', async () => {
+    show({ conflict: true });
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    allOff();
+    expect(screen.getByTestId('files-stale').textContent).toBe(T.files.conflict);
+    await screen.findByRole('option', { name: /Versiunea 2/ });
+    await userEvent.selectOptions(screen.getByTestId('production-source'), '2');
+    await waitFor(allOn, SECOND);
+  });
+
+  it('o eroare a aplicatiei nu da vina pe cotele piesei si se raporteaza; refuzul formatului, da', async () => {
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    const spy = vi.spyOn(files, 'cutListFile').mockImplementationOnce(() => { throw new TypeError('x is not a function'); });
+    await userEvent.click(screen.getByTestId('files-cut-download'));
+    await waitFor(() => expect(toasts.list.at(-1)).toContain(T.files.failedGeneric));
+    expect(reported.list).toHaveLength(1);
+    spy.mockImplementationOnce(() => { throw new Error('cut-files: numar nevalid (NaN)'); });
+    await userEvent.click(screen.getByTestId('files-cut-download'));
+    await waitFor(() => expect(toasts.list.at(-1)).toContain(T.files.failedSize));
+    expect(reported.list).toHaveLength(1);
+  });
+
+  it('piesele care se taie la alta cota: spus langa lista si langa placi, cu legatura spre verificari', async () => {
+    const dto = sampleProduction();
+    dto.model.parts.push({ ...dto.model.parts[2], id: 'C1-05', name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', length: 553, width: 350, quantity: 2, ops: [] });
+    dto.model.issues.push({ code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: 'Fundul cutiei…' });
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    for (const id of ['files-cut-other-sizes', 'files-router-other-sizes']) expect(screen.getByTestId(id).textContent, id).toBe('2 piese se taie la alte cote decât în listă. Vezi „Verificări”.');
+    await userEvent.click(within(screen.getByTestId('files-cut-other-sizes')).getByRole('button', { name: '„Verificări”' }));
+    expect(screen.getByRole('tab', { name: 'Verificări' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+describe('locul in pagina', () => {
+  it('sursa, fila si corpul se tin minte; prima deschidere porneste de la corpul deschis in spatiul de lucru', async () => {
+    const first = show({ activeId: 'cab-C2' });
+    await screen.findByTestId('production-totals');
+    expect(props().cabinetId).toBe('cab-C2');
+    await userEvent.click(screen.getAllByTestId('production-cabinet')[2]);
+    await openTab('Debitare');
+    first.unmount();
+    show({ activeId: 'cab-C2' }, 'ro', true);
+    expect(screen.getByRole('tab', { name: 'Debitare' })).toHaveAttribute('aria-selected', 'true');
+    expect(props().cabinetId).toBe('cab-C3');
+    // alt corp deschis in spatiul de lucru e alegerea cea mai noua; alt proiect o ia de la capat
+    act(() => useQuotingWorkspace.getState().setActive('cab-C1'));
+    expect(useQuotingWorkspace.getState().productionPlace).toEqual({ source: 'draft', tab: 'cutting', cabinetId: null });
+    act(() => useQuotingWorkspace.getState().open('p2'));
+    expect(useQuotingWorkspace.getState().productionPlace).toEqual(PRODUCTION_START);
+  });
+
+  it('ușile se numesc dupa locul si codul lor, in alegeri si in verificari', async () => {
+    const dto = sampleProduction();
+    const [c1] = dto.model.cabinets;
+    dto.model.parts.push({ ...dto.model.parts[3], id: 'C1-05' });
+    c1.doors = [{ ...c1.doors[0], index: 0, y0: 1002, y1: 1998 }, { ...c1.doors[0], index: 1, y0: 2, y1: 998 }];
+    c1.motions = [{ key: 'door-0', type: 'ROTATE_Y', instances: [{ partId: 'C1-04', frame: 0 }] }, { key: 'door-1', type: 'ROTATE_Y', instances: [{ partId: 'C1-05', frame: 0 }] }];
+    dto.model.issues = [{ code: 'HINGE_NO_PANEL', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', partId: 'C1-04', params: { door: 1 }, message: 'Ușa 1 nu are…' }];
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    show();
+    const named = await screen.findByTestId('production-choices');
+    expect(within(named).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Balamalele, ușa de sus (C1-04)', 'Balamalele, ușa de jos (C1-05)']);
+    await openTab('Verificări');
+    expect(screen.getByTestId('check-row').textContent).toContain('Ușa de sus (C1-04) nu are o placă verticală');
+  });
+
+  it('produsul cumparat are starea lui; un proiect doar cu produse cumparate spune ca nu are ce taia', async () => {
+    const dto = sampleProduction();
+    dto.model.cabinets.push({ ...dto.model.cabinets[2], id: 'cab-C4', no: 'C4', name: 'Canapea', partIds: [], support: 'CUT_ONLY' });
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    const first = show();
+    await screen.findByTestId('production-totals');
+    expect(screen.getAllByTestId('production-cabinet')[3].textContent).toContain(T.state.BOUGHT);
+    first.unmount();
+    dto.model.cabinets = dto.model.cabinets.slice(3);
+    dto.model.parts = [];
+    dto.model.issues = [];
+    show();
+    expect(await screen.findByTestId('production-empty')).toHaveTextContent(T.empty.boughtTitle);
   });
 });

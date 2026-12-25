@@ -4198,10 +4198,12 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Fisiere pentru masini, nu G-code.** MPR, CIX, XXL, TCN, KDT si DXF, toate marcate experimentale: niciunul nu a rulat inca pe o masina. O piesa cu eroare nu primeste niciodata fisier.
 - **„3D Builds” nu se poate pune in aplicatie** (nu exista o cale oficiala); legatura e fisierul STEP, azi intr-un singur sens: din aplicatie spre Claude.
 - **Cine vede**: orice firma cu acces la Ofertare; raspunsurile nu au preturi si nici date ale clientului.
+- **Ce s-a trimis clientului nu se schimba.** Sertarele corpurilor joase stau de acum deasupra usilor, iar balamalele au alte parti implicite; versiunile inghetate inainte raman desenate cum au fost trimise (`docs/23` §2.2).
 
 **De hotarat de PO:** lista din `docs/23` §10; cele mai importante sunt cutia de sertar, foile de la colt (o greseala de 20 mm in motorul de pret de azi) si masinile firmelor.
 
 **Impact:** `docs/04` (coloana `company_pricing_rules.production`, doua feluri de `quoting_documents`), migrarea `20261225090000_quoting_production`, `docs/23`; rutele din `docs/23` §2.1.
+
 ### D-E15-1. Cursul EUR vine zilnic de la BNR, cu data lui (2026-12-10, PO; detaliile = alegerea coordonatorului, de confirmat de PO)
 
 **Decizie: **Cererea PO: „cursul de la euro sa fie luat zilnic de la BNR”. Serverul citeste cursul EUR din fluxul public al Bancii Nationale (`https://curs.bnr.ro/nbrfxrates.xml`) in fiecare zi la 13:15 si la 16:15, ora Romaniei, si o data la pornire. Scrie valoarea in `eur_ron_rate` si data cursului in setarea noua `eur_ron_rate_date`. Tabelul de comparare a ofertelor si PDF-ul ofertei arata „Curs BNR din <data>: 1 EUR = … lei”. Alese de coordonator, de confirmat de PO:

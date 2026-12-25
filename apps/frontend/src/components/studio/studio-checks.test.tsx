@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import en from '../../messages/en.json';
 import ro from '../../messages/ro.json';
 import type { RoomCheck } from './room-checks';
-import { StudioChecksPanel } from './studio-checks';
+import { behindWall, StudioChecksPanel } from './studio-checks';
 
 const piece = (id: string, name: string): StudioPiece => ({ id, name, kind: 'DRESSER', config: defaultPieceConfig('DRESSER'), updatedAt: 1 });
 const pieces = { a: piece('a', 'Comoda mare'), b: piece('b', 'Dulapul') };
@@ -36,6 +36,19 @@ function show(checks: RoomCheck[], messages: typeof ro | typeof en = ro, locale 
   );
   return { onSelect, onClose, onError };
 }
+
+describe('semnele din camera, cu peretii intregi', () => {
+  const inside = { x: 1, y: 0.5, z: 0 };
+  it('un semn din spatele unui perete se ascunde; de sus sau din camera se vede', () => {
+    expect(behindWall({ x: 0, y: 1.5, z: 6 }, inside, scene.room)).toBe(true);
+    expect(behindWall({ x: 7, y: 1.5, z: 0.5 }, inside, scene.room)).toBe(true);
+    // camera de filmat e mult deasupra peretelui: raza trece peste el
+    expect(behindWall({ x: 0, y: 9, z: 4 }, inside, scene.room)).toBe(false);
+    expect(behindWall({ x: -1.5, y: 1.6, z: 1 }, inside, scene.room)).toBe(false);
+    // privita pe diagonala, raza ocoleste peretele din fata si trece prin cel din dreapta
+    expect(behindWall({ x: 9, y: 1.4, z: 2 }, { x: 1.9, y: 0.5, z: 1.2 }, scene.room)).toBe(true);
+  });
+});
 
 describe('lista verificarilor', () => {
   it.each([['ro', ro], ['en', en]] as const)('fiecare observatie are text complet (%s)', (locale, messages) => {

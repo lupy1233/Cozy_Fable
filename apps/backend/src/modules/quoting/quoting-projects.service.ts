@@ -507,7 +507,8 @@ export class QuotingProjectsService {
         // ca 3D-ul versiunii (firma, client, cadrele trimise) sa nu se schimbe cand se schimba catalogul sau asezarea automata
         // docs/23: si regulile de gaurire din acest moment, TOATE (si cele implicite): fisele si fisierele versiunii raman aceleasi
         // si daca firma isi schimba regulile, si daca o versiune noua a aplicatiei schimba o valoare implicita (cititorul: snapshotProduction)
-        const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng), production: production.resolveProductionRules(drilling) };
+        // `arrangement` = cu ce reguli stau usile, sertarele si balamalele: desenul trimis nu se schimba cand se schimba ele (versionDraft)
+        const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng), production: production.resolveProductionRules(drilling), arrangement: production.ARRANGEMENT_VERSION };
         const frozenData = withFrozenPlacements(draft, totals);
         const last = await tx.quotingProjectVersion.aggregate({ where: { projectId: id }, _max: { versionNo: true } });
         const v = await tx.quotingProjectVersion.create({

@@ -76,20 +76,32 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   // server (revizia altcuiva adusa la revenirea in fila, conflictul, anularea importului) goleste istoria: pasii vechi ar
   // suprascrie fara conflict ce a salvat altcineva
   const [history] = useState(() => new EditHistory<QuotingDraft>());
-  const { draft, edit: rawEdit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly, onLoad: () => history.clear() });
+  // docs/23: „Alegeri pentru găurire” (balamalele, sertarele) facute in „Producție” au istoria lor, cat e deschisa pagina
+  const [choices] = useState(() => new EditHistory<QuotingDraft>());
+  const clearHistory = useCallback(() => {
+    history.clear();
+    choices.clear();
+  }, [history, choices]);
+  const { draft, edit: rawEdit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly, onLoad: clearHistory });
   // alt proiect: istoria porneste goala
-  useEffect(() => () => history.clear(), [history, projectId]);
+  useEffect(() => clearHistory, [clearHistory, projectId]);
   const plannerRef = useRef(planner);
   plannerRef.current = planner;
+  const productionRef = useRef(production);
+  productionRef.current = production;
   const edit = useCallback(
     (fn: (d: QuotingDraft) => QuotingDraft, group?: string | null) =>
       rawEdit((d) => {
         // perechile scrise din 3D nu mai sunt adevarate dupa o editare din lista a corpurilor camerei (revizia OR-7b)
         const next = dropStalePairs(d, fn(d));
-        if (next !== d && plannerRef.current) history.record(d, group);
+        if (next !== d && productionRef.current) {
+          choices.record(d, group);
+          // pasii planificatorului tin ciorne intregi, fara alegerea asta: anulati mai tarziu, ar sterge-o pe tacute
+          history.clear();
+        } else if (next !== d && plannerRef.current) history.record(d, group);
         return next;
       }),
-    [rawEdit, history],
+    [rawEdit, history, choices],
   );
   const undo = useCallback(() => rawEdit((d) => history.undo(d) ?? d), [rawEdit, history]);
   const redo = useCallback(() => rawEdit((d) => history.redo(d) ?? d), [rawEdit, history]);
@@ -97,18 +109,25 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     if (!planner || save.state === 'conflict') history.clear();
   }, [planner, save.state, history]);
   useEffect(() => {
-    if (!planner || readOnly) return;
+    if (!production || save.state === 'conflict') choices.clear();
+  }, [production, save.state, choices]);
+  // Ctrl+Z: in „Producție” anuleaza doar alegerile facute acolo, nu pasii planificatorului (deschis sau nu pe dedesubt)
+  useEffect(() => {
+    if (!(planner || production) || readOnly) return;
     const onKey = (e: KeyboardEvent) => {
       const k = historyKey(e);
       if (!k || e.defaultPrevented) return;
       if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+      // o versiune inghetata pe ecran: ciorna nu se schimba pe la spatele omului
+      if (production && useQuotingWorkspace.getState().productionPlace.source !== 'draft') return;
       e.preventDefault();
-      if (k === 'undo') undo();
+      if (production) rawEdit((d) => (k === 'undo' ? choices.undo(d) : choices.redo(d)) ?? d);
+      else if (k === 'undo') undo();
       else redo();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [planner, readOnly, undo, redo]);
+  }, [planner, production, readOnly, undo, redo, rawEdit, choices]);
   // OR-5a: starea pieselor importate din cerere (pe proiectul unei preluari); OR-5: si pe proiectul cu corpuri propuse de AI
   // loturile citirilor AI (pentru textul anuntului de anulare)
   const aiBatches = useMemo(
@@ -447,6 +466,9 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               readOnly={readOnly}
               draftSaved={!save.unsaved && save.state !== 'saving'}
               catalog={catalogItems}
+              catalogStamp={access.catalogStamp ?? null}
+              conflict={save.state === 'conflict'}
+              activeCabinetId={activeId}
               canEditRules={access.permissions.manageCatalog}
               edit={edit}
               notices={

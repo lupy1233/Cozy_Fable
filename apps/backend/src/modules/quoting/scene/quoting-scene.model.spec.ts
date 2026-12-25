@@ -135,6 +135,22 @@ describe('ordinea de desen a cadrului trimis', () => {
   });
 });
 
+describe('cadrul trimis la proiectele mari', () => {
+  it('zeci de mii de placi se deseneaza in cateva secunde, nu in minute (desenul se face in procesul serverului)', () => {
+    const { draft, result } = clientRoom();
+    const room = sceneOf(draft, result)[0];
+    const copies = Math.ceil(30_000 / room.panels.length);
+    const panels = Array.from({ length: copies }, (_, i) => room.panels.map((p) => ({ ...p, item: p.item + i * room.items.length, x: p.x + i * 700 }))).flat();
+    const items = Array.from({ length: copies }, () => room.items).flat();
+    const started = Date.now();
+    const { svg } = axonometricSvg({ ...room, panels, items }, {}, { widthPx: 800 });
+    const took = Date.now() - started;
+    expect(panels.length).toBeGreaterThanOrEqual(30_000);
+    expect(svg.length).toBeGreaterThan(100_000);
+    expect(took).toBeLessThan(6_000);
+  });
+});
+
 describe('OR-7a — inghetarea scrie locurile in datele versiunii', () => {
   it('amplasare pe fiecare corp, peretii pe camera; aceeasi scena din datele inghetate; ciorna nu se schimba', () => {
     const { draft, result } = priced((d) => {

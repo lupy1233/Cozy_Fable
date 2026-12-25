@@ -46,11 +46,16 @@ describe('productie — gaurirea tuturor corpurilor', () => {
       handles: { holes: 'BAR' }, rails: { holes: 'PINS32' }, legs: { holes: 'AXILO_PRESS' },
     }],
   ];
+  /* singura eroare admisa cu regulile implicite: usa glisanta dintre fund si capac, cat timp firma n-a scris cat iau sinele din
+     inaltime. Cu cota scrisa nu mai ramane niciuna, la niciun corp si la nicio varianta */
+  const SLIDING_ONLY = 'ERROR SLIDING_DOOR_SIZE';
   for (const [label, rules] of variants) {
     it(label, () => {
-      const by = run(rules);
+      const by = run(rules), glisante = new Set(engine.filter((e: AnyRec) => e.input.optiuni?.deschidere === 'glisante' || e.input.tip === 'dor_dulap_glisant').map((e: AnyRec) => e.id));
       debug(label, by);
-      expect([...by.keys()].filter((k) => k.startsWith('ERROR'))).toEqual([]);
+      expect([...by.keys()].filter((k) => k.startsWith('ERROR') && k !== SLIDING_ONLY)).toEqual([]);
+      for (const text of by.get(SLIDING_ONLY) ?? []) expect(glisante.has(text.split(': ')[0]), text).toBe(true);
+      expect([...run({ ...rules, sliding: { heightDeductionMm: 45 } }).keys()].filter((k) => k.startsWith('ERROR'))).toEqual([]);
     });
   }
 });

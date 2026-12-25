@@ -2,14 +2,16 @@
 
 import type { SceneVisuals } from '@marketplace/pricing';
 import type { QuotingDocumentKind } from '@marketplace/shared';
-import { Download, FileDown, Printer, Snowflake } from 'lucide-react';
+import { Copy, Download, FileDown, Printer, Snowflake, TriangleAlert } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toaster';
 import { openPendingTab, useFreezeVersion, useGenerateDocument, useProjectVersions } from '@/hooks/use-quoting-documents';
 import type { ProductionSource } from '@/hooks/use-quoting-production';
+import { copyText } from '@/lib/clipboard';
 import { saveBlob } from '@/lib/download';
+import { reportClientError } from '@/lib/monitoring';
 import {
   CNC_FORMATS,
   CUTTER_LIMITS,
@@ -18,6 +20,7 @@ import {
   THROUGH_LIMITS,
   cutListFile,
   hasCutPlan,
+  isSizeError,
   isStopped,
   machineChoices,
   machineMissing,
@@ -52,11 +55,15 @@ const STEP_PROJECT = 'project';
 const STEP_ZIP = 'zip';
 // atatea piese lasate pe dinafara se vad din prima
 const LEFT_SHOWN = 8;
+// atatea corpuri se scriu in cererea pentru „3D Builds”
+const ASK_CABINETS = 12;
 
 export interface FilesTabProps {
   index: ProductionIndex;
-  /** rezultatul e al ciornei de pe ecran (sau al unei versiuni): doar atunci se fac fisiere */
+  /** rezultatul e al ciornei de pe ecran (sau al unei versiuni) si al regulilor de acum: doar atunci se fac fisiere */
   current: boolean;
+  /** de ce nu se pot face acum (gol cand se pot) */
+  why: string | null;
   projectId: string;
   source: ProductionSource;
   onSource: (source: ProductionSource) => void;
@@ -65,9 +72,10 @@ export interface FilesTabProps {
   visuals: SceneVisuals;
   cabinetId: string;
   onShow: (cabinetId: string | undefined, partId: string | undefined) => void;
+  onOpenChecks: () => void;
 }
 
-export function FilesTab({ index, current, projectId, source, onSource, readOnly, draftSaved, visuals, cabinetId, onShow }: FilesTabProps) {
+export function FilesTab({ index, current, why, projectId, source, onSource, readOnly, draftSaved, visuals, cabinetId, onShow, onOpenChecks }: FilesTabProps) {
   const t = useTranslations('Quoting.production.files');
   const x = useProductionText();
   const locale = useLocale();
@@ -86,6 +94,10 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
   const stop = useRef<AbortController | null>(null);
   // iesirea din pagina sau alt calcul opreste generarea: fisierul ar fi al altui rezultat
   useEffect(() => () => stop.current?.abort(), [index]);
+  // regulile s-au schimbat sau proiectul are un conflict cat se scria arhiva: nu se mai descarca
+  useEffect(() => {
+    if (!current) stop.current?.abort();
+  }, [current]);
 
   const cnc = CNC_FORMATS.find((f) => f.id === choices.cnc) ?? CNC_FORMATS[0];
   const machine = machineChoices(choices);
@@ -100,7 +112,35 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
   const what = stepWhat !== null && (stepWhat === STEP_PROJECT || stepWhat === STEP_ZIP || isSolid(stepWhat)) ? stepWhat : isSolid(cabinetId) ? cabinetId : STEP_PROJECT;
   // planul pentru fierastrau e fisier de masina: cu o piesa cu eroare in el, nu se face
   const blockedInPlan = useMemo(() => index.dto.model.parts.filter((p) => index.blockers(p.id).length > 0), [index]);
+  // piesele care se taie la alta cota decat cea din lista (fundul de sertar, polita din spatele usilor glisante)
+  const otherSizes = useMemo(() => {
+    const own = [...index.otherSizes.keys()].map((id) => ({ n: index.parts.get(id)?.quantity ?? 0, stopped: index.blockers(id).length > 0 }));
+    // placile pentru freza CNC nu au piesele cu erori: ele se numara doar la lista
+    return { list: own.reduce((s, p) => s + p.n, 0), router: own.reduce((s, p) => s + (p.stopped ? 0 : p.n), 0) };
+  }, [index]);
+  const otherSizesNote = (n: number, testId: string) =>
+    n > 0 && (
+      <Warn testId={testId}>
+        {t.rich('otherSizes', {
+          n,
+          link: (text) => (
+            <button type="button" onClick={onOpenChecks} className="rounded text-walnut underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut">
+              {text}
+            </button>
+          ),
+        })}
+      </Warn>
+    );
   const cutBlocked = !cut.needsPlan ? null : !hasCutPlan(index) ? t('cut.needsPlan') : blockedInPlan.length ? t('cut.planBlocked', { n: blockedInPlan.length }) : null;
+
+  // cererea gata scrisa pentru „3D Builds”: doar numarul si cotele corpurilor, fara nume (corpul sau camera pot avea numele clientului)
+  const copyRequest = async () => {
+    const chosen = what === STEP_PROJECT || what === STEP_ZIP ? solid : solid.filter((c) => c.id === what);
+    const listed = chosen.slice(0, ASK_CABINETS).map((c) => t('step.askSize', { no: c.no, w: Math.round(c.W), h: Math.round(c.H), d: Math.round(c.D) }));
+    const list = [...listed, ...(chosen.length > listed.length ? [t('step.askMore', { n: chosen.length - listed.length })] : [])].join(', ');
+    if (await copyText(t('step.ask', { n: chosen.length, list }))) toast.success(t('step.asked'));
+    else toast.error(t('step.askFailed'));
+  };
 
   const run = async (kind: JobKind, make: (r: FileRun) => MadeFile | Promise<MadeFile>) => {
     if (job || !current) return;
@@ -114,7 +154,12 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
       toast.success(t('saved', { name: file.name }));
     } catch (e) {
       if (isStopped(e)) toast.info(t('stopped'));
-      else toast.error(t('failed', { reason: t('failedGeneric') }));
+      else if (isSizeError(e)) toast.error(t('failed', { reason: t('failedSize') }));
+      else {
+        // o greseala a aplicatiei, nu a piesei: nu se da vina pe cotele omului
+        reportClientError(e instanceof Error ? e : new Error(String(e)), 'locale');
+        toast.error(t('failed', { reason: t('failedGeneric') }));
+      }
     } finally {
       if (stop.current === control) stop.current = null;
       setJob(null);
@@ -138,11 +183,13 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
 
   return (
     <div className="h-full overflow-y-auto" data-testid="production-files">
-      {!current && (
-        <p className="border-b border-amber/25 bg-amber-soft px-4 py-2 text-ui text-amber" role="status" data-testid="files-stale">
-          {t('stale')}
+      {why && (
+        <p className="flex items-start gap-1.5 border-b border-amber/25 bg-amber-soft px-4 py-2 text-ui text-foreground" role="status" data-testid="files-stale">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber" aria-hidden />
+          {why}
         </p>
       )}
+      {locale !== 'ro' && <p className="border-b border-border px-4 py-1.5 text-meta text-muted-foreground lg:px-6" data-testid="files-language">{t('language')}</p>}
       <div className="grid gap-px bg-border lg:grid-cols-2">
         {/* a) programele de gaurire */}
         <Group title={t('cnc.title')} hint={t('cnc.hint')} testId="files-cnc">
@@ -183,7 +230,7 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
             {t('cnc.machine', { machine: label('cncMachines', cnc.id, cnc.machine) })}. {t('experimentalNote')} {note('cncNotes', cnc.id, cnc.notes)}
           </Note>
           <p className="text-ui" data-testid="files-cnc-ready">{plan.programs ? t('cnc.ready', { programs: plan.programs, pieces: plan.pieces }) : t('cnc.none')}</p>
-          {!!notes?.cnc && <p className="text-ui text-amber" data-testid="files-cnc-warnings">{t('cnc.warnings', { n: notes.cnc })}</p>}
+          {!!notes?.cnc && <Warn testId="files-cnc-warnings">{t('cnc.warnings', { n: notes.cnc })}</Warn>}
           {plan.left.length > 0 && (
             <div className="text-ui" data-testid="files-cnc-left">
               <p className="font-medium text-crimson">{t('cnc.left', { n: plan.left.length })}</p>
@@ -205,7 +252,7 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
               )}
             </div>
           )}
-          {chooseMachine && <p className="text-ui text-amber" data-testid="files-cnc-choose">{t('cnc.chooseMachine')}</p>}
+          {chooseMachine && <Warn testId="files-cnc-choose">{t('cnc.chooseMachine')}</Warn>}
           <Actions>
             {progress('cnc') || (
               <Button
@@ -242,7 +289,7 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
           <div className="flex flex-wrap items-center gap-2 text-ui">
             <span className="text-meta text-muted-foreground">{t('cut.sizeLabel')}</span>
             {cut.sizes.length > 1 ? (
-              <Segmented label={t('cut.sizeLabel')} value={size} options={cut.sizes.map((s) => ({ value: s, label: t(`cut.${s}`) }))} onChange={(v) => choose({ size: v })} testId="files-cut-size" />
+              <Segmented label={t('cut.sizeLabel')} value={size} options={cut.sizes.map((s) => ({ value: s, label: t(`cut.${s}`) }))} onChange={(v) => choose({ size: v })} testId="files-cut-size" stack />
             ) : (
               <span data-testid="files-cut-size">{t(`cut.${size}`)}</span>
             )}
@@ -251,16 +298,9 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
             {cut.experimental ? `${t('experimentalNote')} ` : ''}
             {note('cutNotes', cut.id, cut.notes)}
           </Note>
-          {cutBlocked && (
-            <p className="text-ui text-amber" data-testid="files-cut-blocked">
-              {cutBlocked}
-            </p>
-          )}
-          {!cut.needsPlan && blockedInPlan.length > 0 && (
-            <p className="text-ui text-amber" data-testid="files-cut-errors">
-              {t('cut.withErrors', { n: blockedInPlan.length })}
-            </p>
-          )}
+          {cutBlocked && <Warn testId="files-cut-blocked">{cutBlocked}</Warn>}
+          {!cut.needsPlan && blockedInPlan.length > 0 && <Warn testId="files-cut-errors">{t('cut.withErrors', { n: blockedInPlan.length })}</Warn>}
+          {!cutBlocked && otherSizesNote(otherSizes.list, 'files-cut-other-sizes')}
           <Actions>
             {progress('cut') || (
               <Button type="button" size="sm" disabled={!current || busy || !!cutBlocked} onClick={() => void run('cut', () => cutListFile(index, cut.id, size))} data-testid="files-cut-download">
@@ -281,7 +321,7 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
           </Note>
           {blockedInPlan.length > 0 && <p className="text-ui text-crimson" data-testid="files-router-left">{t('router.left', { n: blockedInPlan.length })}</p>}
           {/* observatiile vin din motor, in romana; in engleza se spune unde se citesc */}
-          {!!notes?.router?.length && locale !== 'ro' && <p className="text-ui text-amber" data-testid="files-router-warnings">{t('cnc.warnings', { n: notes.router.length })}</p>}
+          {!!notes?.router?.length && locale !== 'ro' && <Warn testId="files-router-warnings">{t('cnc.warnings', { n: notes.router.length })}</Warn>}
           {!!notes?.router?.length && locale === 'ro' && (
             <ul className="ml-4 list-disc text-meta leading-snug text-muted-foreground" data-testid="files-router-warnings">
               {notes.router.map((w, i) => (
@@ -289,6 +329,7 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
               ))}
             </ul>
           )}
+          {hasCutPlan(index) && otherSizesNote(otherSizes.router, 'files-router-other-sizes')}
           <Actions>
             {progress('router') || (
               <Button
@@ -341,7 +382,7 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
             </ol>
             <p className="mt-0.5 text-meta text-muted-foreground">{t('step.claudeNote')}</p>
           </div>
-          {!solid.length && <p className="text-ui text-amber">{t('step.none')}</p>}
+          {!solid.length && <Warn>{t('step.none')}</Warn>}
           <Actions>
             {progress('step') || (
               <Button
@@ -355,6 +396,12 @@ export function FilesTab({ index, current, projectId, source, onSource, readOnly
               >
                 <FileDown className="h-4 w-4" aria-hidden />
                 {t('step.action')}
+              </Button>
+            )}
+            {!!solid.length && (
+              <Button type="button" size="sm" variant="outline" onClick={() => void copyRequest()} data-testid="files-step-ask">
+                <Copy className="h-4 w-4" aria-hidden />
+                {t('step.askAction')}
               </Button>
             )}
           </Actions>
@@ -434,7 +481,7 @@ function PrintGroup({ projectId, source, onSource, readOnly, draftSaved, blocked
         </>
       ) : (
         <>
-          {blocked > 0 && <p className="text-ui text-amber">{t('print.withErrors', { n: blocked })}</p>}
+          {blocked > 0 && <Warn>{t('print.withErrors', { n: blocked })}</Warn>}
           <Actions>
             <Button type="button" size="sm" disabled={generate.isPending} onClick={() => make('production_sheets_pdf')} data-testid="files-print-sheets">
               <Printer className="h-4 w-4" aria-hidden />
@@ -469,6 +516,15 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
       <span className="text-meta text-muted-foreground" aria-hidden>{label}</span>
       {children}
     </div>
+  );
+}
+// textul ramane negru (galbenul pe alb nu se citeste la soare), doar semnul e galben
+function Warn({ children, testId }: { children: ReactNode; testId?: string }) {
+  return (
+    <p className="flex max-w-prose items-start gap-1.5 text-ui" data-testid={testId}>
+      <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber" aria-hidden />
+      <span className="min-w-0">{children}</span>
+    </p>
   );
 }
 function Note({ children }: { children: ReactNode }) {

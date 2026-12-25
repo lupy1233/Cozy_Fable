@@ -67,6 +67,31 @@ describe('verificarile camerei', () => {
     expect(split(0.7)).toEqual([]);
   });
 
+  // doua piese fata in fata, la distanta data, in mijlocul unei camere largi
+  const facing = (a: Piece3dKind, b: Piece3dKind, gap: number) => {
+    const da = defaultPieceConfig(a).depthM, db = defaultPieceConfig(b).depthM;
+    pieces.front = piece('front', a);
+    pieces.across = piece('across', b);
+    return check([put('front', 0, -2.5 + da / 2), put('across', 0, -2.5 + da + gap + db / 2, 180)], [{ id: 'd', wall: 'E', kind: 'DOOR', offset: 1.4 }], { ...room, widthM: 5, depthM: 5 });
+  };
+
+  it('intre canapea si masuta sau taburet e loc de picioare, nu trecere', () => {
+    for (const low of ['TABLE', 'OTTOMAN'] as const) for (const gap of [0.3, 0.4, 0.45, 0.5, 0.55]) expect(facing('SOFA', low, gap)).toEqual([]);
+    expect(facing('BED', 'BENCH', 0.4)).toEqual([]);
+  });
+
+  it.each([['WARDROBE', 'BED'], ['DRESSER', 'TABLE'], ['BOOKCASE', 'SOFA'], ['TV_UNIT', 'TABLE'], ['DESK', 'BED']] as const)(
+    '%s in fata %s: o observatie la orice distanta sub 60 cm, cu masura ei, si niciuna peste', (a, b) => {
+      for (const gap of [0.3, 0.4, 0.45, 0.5, 0.55, 0.59]) {
+        const hits = facing(a, b, gap);
+        const narrow = hits.filter((c) => c.kind === 'NARROW_PASSAGE');
+        // unde sertarul sau usa oricum se loveste de piesa aceea, nu se mai spune inca o data
+        if (hits.some((c) => c.kind !== 'NARROW_PASSAGE')) expect(narrow).toEqual([]);
+        else expect(narrow.map((c) => c.cm)).toEqual([Math.round(gap * 100)]);
+      }
+      for (const gap of [0.65, 0.8]) expect(facing(a, b, gap)).toEqual([]);
+    });
+
   it('ramane rapida si intr-o camera plina', () => {
     const many = Array.from({ length: 40 }, (_, i) => put('table', -3.2 + (i % 8) * 0.9, -3.4 + Math.floor(i / 8) * 1.5));
     const start = performance.now();

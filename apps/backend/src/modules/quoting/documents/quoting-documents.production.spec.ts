@@ -64,11 +64,13 @@ function harness(o: { logo?: string | null; frozen?: Rec; pdf?: () => Promise<Ui
     reset: jest.fn(async () => undefined),
     close: jest.fn(async () => undefined),
   };
-  (documents as unknown as { browsers: unknown }).browsers = browsers;
+  // documentele de productie au Chrome-ul lor; in proba, aceeasi inlocuire, numarata separat
+  const productionBrowsers = { ...browsers, reset: jest.fn(async () => undefined), close: jest.fn(async () => undefined) };
+  Object.assign(documents, { browsers, productionBrowsers });
   const ctx = { companyId: COMPANY, memberRole: 'EMPLOYEE_MANAGED', status: 'APPROVED', quotingAccess: 'READ_ONLY' } as never;
   type Build = (c: never, p: unknown, v: unknown, kind: QuotingDocumentKind) => Promise<{ bytes: Buffer; mimeType: string; filename: string }>;
   const build = (kind: QuotingDocumentKind) => (documents as unknown as { build: Build }).build(ctx, project, version, kind);
-  return { build, documents, production, jobs, printed, browsers, ctx, project, version, prisma };
+  return { build, documents, production, jobs, printed, browsers, productionBrowsers, ctx, project, version, prisma };
 }
 type DocumentJob = Extract<DraftJob, { kind: 'productionDocument' }>;
 
@@ -112,7 +114,7 @@ describe('documentele de productie (docs/23)', () => {
     const h = harness();
     await h.build('production_sheets_pdf');
     const job = h.jobs[0] as DocumentJob;
-    expect(job.info).toEqual({ projectNumber: 'OF-2026-0007', projectTitle: 'Bucătărie <b>de probă</b>', versionNo: 3, day: '2026-07-23', companyName: 'Firmă de probă', logoDataUri: LOGO });
+    expect(job.info).toEqual({ projectNumber: 'OF-2026-0007', versionNo: 3, day: '2026-07-23', companyName: 'Firmă de probă', logoDataUri: LOGO });
     // logo-ul intra doar ca imagine raster incorporata (safeLogo): nimic din retea, nimic care poate rula cod
     for (const logo of [null, 'https://example.test/logo.png', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,AA"onload="x']) {
       const x = harness({ logo });
@@ -172,7 +174,45 @@ describe('documentele de productie (docs/23)', () => {
     expect(e).toBeInstanceOf(ServiceUnavailableException);
     expect((e as ServiceUnavailableException).getResponse()).toMatchObject({ code: ERROR_CODES.DOCUMENT_RENDER_FAILED });
     expect(h.printed[0].closed).toBe(true);
-    expect(h.browsers.reset).toHaveBeenCalledTimes(1);
+    // doar Chrome-ul lor: ofertele care se fac in acel moment nu patesc nimic
+    expect([h.productionBrowsers.reset.mock.calls.length, h.browsers.reset.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it('documentele de productie se fac pe rand; ofertele nu asteapta dupa ele, iar Chrome-ul lor se inchide la urma', async () => {
+    const done: string[] = [];
+    let running = 0, most = 0;
+    const waits: (() => void)[] = [];
+    const h = harness({
+      pdf: async () => {
+        most = Math.max(most, ++running);
+        await new Promise<void>((resolve) => waits.push(resolve));
+        running--;
+        return new Uint8Array([37, 80, 68, 70]);
+      },
+    });
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    const until = async (n: number) => { for (let i = 0; i < 200 && waits.length < n; i++) await tick(); };
+    const first = h.build('production_sheets_pdf').then(() => done.push('fise'));
+    await until(1);
+    const second = h.build('production_labels_pdf').then(() => done.push('etichete'));
+    for (let i = 0; i < 20; i++) await tick();
+    // al doilea asteapta (nici nu si-a calculat pagina), o oferta trece imediat
+    expect([waits.length, h.jobs.filter((j) => j.kind === 'productionDocument').length]).toEqual([1, 1]);
+    // al treilea al aceleiasi firme e refuzat, ca la calcule: 503 cu reincercare
+    const third = await h.build('production_labels_pdf').then(() => null, (e: unknown) => e);
+    expect((third as ServiceUnavailableException).getResponse()).toMatchObject({ code: ERROR_CODES.QUOTING_ENGINE_BUSY, details: { reason: 'KEY_LIMIT' } });
+    const offer = h.documents.renderPdf('<html></html>').then(() => done.push('oferta'));
+    await until(2);
+    waits[1]();
+    await offer;
+    expect([done, h.productionBrowsers.close.mock.calls.length]).toEqual([['oferta'], 0]);
+    waits[0]();
+    await first;
+    await until(3);
+    expect(h.productionBrowsers.close).not.toHaveBeenCalled();
+    waits[2]();
+    await second;
+    expect([done, most, h.productionBrowsers.close.mock.calls.length, h.browsers.close.mock.calls.length]).toEqual([['oferta', 'fise', 'etichete'], 2, 1, 0]);
   });
 });
 

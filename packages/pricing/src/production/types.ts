@@ -154,6 +154,10 @@ export type SupportLevel = 'FULL' | 'PARTIAL' | 'CUT_ONLY';
 export interface CabinetAssembly {
   W: number; H: number; D: number; G: number;
   plinth: number;              // y-ul fundului carcasei fata de podea
+  /* de la podea la zeroul corpului (y = 0): 0 la corpurile de pe podea; montajul suspendatelor si al corpului pus pe dulap */
+  mountMm: number;
+  /* usi glisante intre fund si capac: pana unde intra sinele lor in corp (cu tot cu joc) si golurile din dreptul carora stau */
+  tracks?: { depth: number; openings: { x0: number; x1: number; y0: number; y1: number }[] };
   shape: string;
   suspended: boolean;
   boards: PlacedBoard[];

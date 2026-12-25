@@ -17,6 +17,7 @@ import { productionIndex, type ProductionIndex } from '@/lib/quoting/production-
 import { workspaceVisuals } from '@/lib/quoting/scene-3d';
 import type { QuotingCatalogItem } from '@/lib/quoting/types';
 import { cn } from '@/lib/utils';
+import { useQuotingWorkspace, type ProductionTab } from '@/stores/quoting-workspace-store';
 import { useQuotingErrorText } from '../error-text';
 import { SelectField } from '../fields';
 import { useQuotingFormat } from '../format';
@@ -32,11 +33,14 @@ import { FilesTab } from './files-tab';
 // docs/23 — pagina „Producție”, in locul spatiului de lucru (ca prezentarea): corpurile exacte in 3D, gaurirea, debitarea,
 // fisierele si verificarile. Tot ce se vede vine dintr-un singur raspuns (ciorna de acum sau o versiune inghetata), deci
 // poarta aceeasi amprenta. Fara preturi. Alegerea (corp, piesa, fata) e comuna tuturor filelor; o fila vizitata ramane
-// montata, ascunsa, ca sa-si pastreze camera, filtrele si derularea.
+// montata, ascunsa, ca sa-si pastreze camera, filtrele si derularea. Sursa, fila si corpul se tin minte pe proiect (in
+// memorie): iesirea la spatiul de lucru si intoarcerea nu o iau de la capat.
 
-const TABS = ['cabinets', 'drilling', 'cutting', 'files', 'checks'] as const;
-type Tab = (typeof TABS)[number];
+const TABS = ['cabinets', 'drilling', 'cutting', 'files', 'checks'] as const satisfies readonly ProductionTab[];
+type Tab = ProductionTab;
 const PANEL_ID = 'production-panel';
+// ecran scund (telefon culcat, zoom 200 %): bara, totalurile si subsolul ar lasa corpului o banda; pagina se deruleaza normal
+const LOW_SCREEN = '(max-height: 599.98px)';
 
 export const ProductionButton = forwardRef<HTMLButtonElement, { onClick: () => void }>(function ProductionButton({ onClick }, ref) {
   const t = useTranslations('Quoting.production');
@@ -57,6 +61,12 @@ export interface ProductionViewProps {
   readOnly: boolean;
   draftSaved: boolean;
   catalog: readonly QuotingCatalogItem[];
+  /** amprenta regulilor si a catalogului (/quoting/access): alta amprenta = alt calcul */
+  catalogStamp: string | null;
+  /** ciorna de pe ecran nu e cea de pe server: din ea nu se fac fisiere pana nu se reincarca */
+  conflict: boolean;
+  /** corpul deschis in spatiul de lucru: de la el se porneste */
+  activeCabinetId: string | null;
   canEditRules: boolean;
   edit: (fn: (d: QuotingDraft) => QuotingDraft, group?: string | null) => void;
   // conflictul de salvare, doar citire, erorile: aceleasi ca in lista
@@ -64,34 +74,39 @@ export interface ProductionViewProps {
   onExit: () => void;
 }
 
-export function ProductionView({ projectId, userId, projectNumber, projectTitle, draft, readOnly, draftSaved, catalog, canEditRules, edit, notices, onExit }: ProductionViewProps) {
+export function ProductionView({ projectId, userId, projectNumber, projectTitle, draft, readOnly, draftSaved, catalog, catalogStamp, conflict, activeCabinetId, canEditRules, edit, notices, onExit }: ProductionViewProps) {
   const t = useTranslations('Quoting.production');
   const f = useQuotingFormat();
   const errText = useQuotingErrorText();
   const narrow = useMediaQuery(BELOW_LG);
-  const [source, setSource] = useState<ProductionSource>('draft');
+  const low = useMediaQuery(LOW_SCREEN);
+  const { source, tab, cabinetId: rememberedId } = useQuotingWorkspace((s) => s.productionPlace);
+  const setPlace = useQuotingWorkspace((s) => s.setProductionPlace);
+  const setSource = useCallback((next: ProductionSource) => setPlace({ source: next }), [setPlace]);
+  const setCabinetId = useCallback((id: string) => setPlace({ cabinetId: id }), [setPlace]);
   const versions = useProjectVersions(projectId, true);
-  const { dto, current, busy, error, recalculate } = useQuotingProduction({ projectId, userId, source, draft, readOnly });
+  const { dto, current, busy, error, recalculate } = useQuotingProduction({ projectId, userId, source, draft, readOnly, catalogStamp });
   const index = useMemo(() => (dto ? productionIndex(dto) : null), [dto]);
   const visuals = useMemo(() => workspaceVisuals(catalog), [catalog]);
 
-  const [tab, setTab] = useState<Tab>('cabinets');
-  const [visited, setVisited] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(['cabinets']));
-  const openTab = useCallback((next: Tab) => {
-    setTab(next);
-    setVisited((v) => (v.has(next) ? v : new Set([...v, next])));
-  }, []);
+  const [visited, setVisited] = useState<ReadonlySet<Tab>>(() => new Set<Tab>(['cabinets', tab]));
+  const openTab = useCallback(
+    (next: Tab) => {
+      setPlace({ tab: next });
+      setVisited((v) => (v.has(next) ? v : new Set([...v, next])));
+    },
+    [setPlace],
+  );
   // telefon: lista sau corpul / piesa (pe PC se vad amandoua)
   const [cabinetDetail, setCabinetDetail] = useState(false);
   const [drillingDetail, setDrillingDetail] = useState(false);
 
   /* alegerea comuna */
-  const [cabinetId, setCabinetId] = useState<string | null>(null);
   const [partId, setPartId] = useState<string | null>(null);
   const [side, setSide] = useState<1 | 2>(1);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   // dupa o recalculare, corpul sau piesa pot sa nu mai existe
-  const cabinet = index ? (index.cabinets.get(cabinetId ?? '') ?? index.dto.model.cabinets[0] ?? null) : null;
+  const cabinet = index ? (index.cabinets.get(rememberedId ?? '') ?? index.cabinets.get(activeCabinetId ?? '') ?? index.dto.model.cabinets[0] ?? null) : null;
   const part = (index && partId && index.parts.get(partId)) || null;
   const choosePart = useCallback(
     (id: string | null) => {
@@ -101,14 +116,17 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
       const owner = id ? index?.parts.get(id)?.cabinetId : null;
       if (owner) setCabinetId(owner);
     },
-    [index],
+    [index, setCabinetId],
   );
-  const chooseCabinet = useCallback((id: string) => {
-    setCabinetId(id);
-    setPartId(null);
-    setSide(1);
-    setHighlight(null);
-  }, []);
+  const chooseCabinet = useCallback(
+    (id: string) => {
+      setCabinetId(id);
+      setPartId(null);
+      setSide(1);
+      setHighlight(null);
+    },
+    [setCabinetId],
+  );
   const showPart = useCallback(
     (id: string) => {
       choosePart(id);
@@ -132,7 +150,29 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
   // intrarea muta focusul pe iesire: tastatura nu ramane pe un buton ascuns al spatiului de lucru
   useEffect(() => exitRef.current?.focus(), []);
 
+  // primul Esc inchide desenul piesei, al doilea pagina. Spatiul de lucru hotaraste inchiderea la capatul evenimentului, daca
+  // nu l-a consumat nimeni; 3D-ul intins peste pagina isi ia Esc-ul lui
+  const partShown = !!part && (tab === 'cabinets' || tab === 'drilling' || tab === 'cutting');
+  useEffect(() => {
+    if (!partShown) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.fullscreenElement) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="menu"]')) return;
+      if (document.querySelector('[data-testid="production3d"][data-full="page"]')) return;
+      e.preventDefault();
+      choosePart(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [partShown, choosePart]);
+  const [codeExplained, setCodeExplained] = useState(false);
+
   const stale = !!dto && !current;
+  // fisierele se fac doar din calculul de acum si, din ciorna, doar cat ea e si cea de pe server
+  const conflicted = conflict && source === 'draft';
+  const filesOff = conflicted ? t('files.conflict') : current ? null : error ? t('stale') : t('files.stale');
+  // un proiect doar cu produse cumparate (canapele, lavoare) nu are ce taia si ce gauri
+  const onlyBought = !!index && index.dto.model.cabinets.length > 0 && index.dto.model.cabinets.every((c) => index.stateOf(c.id) === 'BOUGHT');
   const narrowDetail = narrow && ((tab === 'cabinets' && cabinetDetail) || (tab === 'drilling' && drillingDetail && !!part));
   const waitUntil = error instanceof EstimateWaitError ? error.until : null;
   const waitS = useCountdown(waitUntil);
@@ -145,7 +185,14 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
   );
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-clip rounded-md border border-border bg-surface" aria-label={t('title')} aria-busy={busy || undefined} data-testid="production-view" data-stale={stale || undefined}>
+    <section
+      className={cn('flex min-w-0 flex-col overflow-clip rounded-md border border-border bg-surface', low ? 'flex-none' : 'min-h-0 flex-1')}
+      aria-label={t('title')}
+      aria-busy={busy || undefined}
+      data-testid="production-view"
+      data-stale={stale || undefined}
+      data-low={low || undefined}
+    >
       <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-2 py-1.5 lg:flex-nowrap">
         <Button ref={exitRef} type="button" size="sm" variant="ghost" className="shrink-0 px-2" onClick={onExit} title={t('exitHint')} aria-label={t('exit')} data-testid="production-exit">
           <ArrowLeft className="h-4 w-4" aria-hidden />
@@ -156,7 +203,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
           <span className="truncate font-serif text-lg">{projectTitle}</span>
           <span className="sr-only">{t('title')}</span>
         </h1>
-        {index && index.dto.model.cabinets.length > 0 && <HealthBadge index={index} onOpen={() => openTab('checks')} />}
+        {index && cabinet && !onlyBought && <HealthBadge index={index} onOpen={() => openTab('checks')} />}
         <div className="flex min-w-0 items-center gap-2 max-lg:basis-full">
           <SelectField
             value={String(source)}
@@ -195,12 +242,12 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
         ) : (
           <ProductionSkeleton label={t('calculating')} />
         )
-      ) : !cabinet ? (
+      ) : !cabinet || onlyBought ? (
         <div className="flex flex-1 items-center justify-center overflow-y-auto" data-testid="production-empty">
           <EmptyState
             icon={Factory}
-            title={t('empty.title')}
-            hint={t('empty.hint')}
+            title={t(onlyBought ? 'empty.boughtTitle' : 'empty.title')}
+            hint={t(onlyBought ? 'empty.boughtHint' : 'empty.hint')}
             action={
               <Button type="button" size="sm" variant="outline" onClick={onExit}>
                 {t('exit')}
@@ -224,7 +271,8 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
             {/* telefon, corpul sau piesa deschisa: randul cu numere face loc corpului */}
             <div className={cn('ml-auto flex min-w-0 items-center gap-3 overflow-hidden whitespace-nowrap px-3 text-meta text-muted-foreground max-lg:ml-0 max-lg:flex-wrap max-lg:gap-y-0 max-lg:border-t max-lg:border-border max-lg:py-1', narrowDetail && !busy && 'hidden')} data-testid="production-totals">
               {busy && (
-                <span role="status" className="text-amber" data-testid="production-recalculating">
+                <span role="status" className="inline-flex items-center gap-1 text-foreground" data-testid="production-recalculating">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin text-amber" aria-hidden />
                   {stale ? t('recalculating') : t('calculating')}
                 </span>
               )}
@@ -236,15 +284,28 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
                   index.totals.boards === null ? t('counts.noBoards') : t('counts.boards', { n: index.totals.boards }),
                 ].join(' · ')}
               </span>
-              <span className={cn('inline-flex shrink-0 items-center gap-1 font-mono tabular-nums', stale && 'opacity-50')} title={t('fingerprintHint')} data-testid="production-fingerprint">
+              {/* buton, nu doar un text cu explicatia la trecerea cu mausul: pe telefon explicatia se deschide la atingere */}
+              <button
+                type="button"
+                onClick={() => setCodeExplained((v) => !v)}
+                aria-expanded={codeExplained}
+                aria-controls="production-code-hint"
+                className={cn('inline-flex shrink-0 items-center gap-1 rounded underline decoration-dotted underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut', stale && 'opacity-50')}
+                title={t('fingerprintHint')}
+                data-testid="production-fingerprint"
+              >
                 <Fingerprint className="h-3.5 w-3.5" aria-hidden />
                 {t('fingerprint', { code: index.dto.fingerprint })}
-              </span>
+              </button>
             </div>
           </div>
+          <p id="production-code-hint" hidden={!codeExplained} className="shrink-0 border-b border-border bg-surface-2 px-3 py-1.5 text-meta" data-testid="production-code-hint">
+            {t('fingerprintHint')}
+          </p>
 
-          <div role="tabpanel" id={PANEL_ID} aria-labelledby={`${PANEL_ID}-tab-${tab}`} className="relative min-h-0 flex-1">
-            <TabBody active={tab === 'cabinets'} mounted>
+          {/* ecran scund: pe telefon fila are inaltimea ei si se deruleaza toata pagina; pe un ecran lat, trei coloane de 560 px */}
+          <div role="tabpanel" id={PANEL_ID} aria-labelledby={`${PANEL_ID}-tab-${tab}`} className={cn('relative', !low ? 'min-h-0 flex-1' : narrow ? 'flex-none' : 'h-[560px] flex-none')}>
+            <TabBody flow={low && narrow} active={tab === 'cabinets'} mounted>
               <CabinetsTab
                 index={index}
                 stale={stale}
@@ -276,16 +337,16 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
                 onDetail={setCabinetDetail}
               />
             </TabBody>
-            <TabBody active={tab === 'drilling'} mounted={visited.has('drilling')}>
+            <TabBody flow={low && narrow} active={tab === 'drilling'} mounted={visited.has('drilling')}>
               <DrillingTab index={index} stale={stale} part={part} side={side} onSide={setSide} onPart={choosePart} highlight={highlight} onHighlight={setHighlight} onShow3d={showPart} narrow={narrow} detail={drillingDetail} onDetail={setDrillingDetail} />
             </TabBody>
-            <TabBody active={tab === 'cutting'} mounted={visited.has('cutting')}>
+            <TabBody flow={low && narrow} active={tab === 'cutting'} mounted={visited.has('cutting')}>
               <CuttingTab index={index} stale={stale} part={part} onPart={choosePart} onShow3d={showPart} onOpenFiles={() => openTab('files')} canEditRules={canEditRules} narrow={narrow} />
             </TabBody>
-            <TabBody active={tab === 'files'} mounted={visited.has('files')}>
-              <FilesTab index={index} current={current} projectId={projectId} source={source} onSource={setSource} readOnly={readOnly} draftSaved={draftSaved} visuals={visuals} cabinetId={cabinet.id} onShow={showPlace} />
+            <TabBody flow={low && narrow} active={tab === 'files'} mounted={visited.has('files')}>
+              <FilesTab index={index} current={filesOff === null} why={filesOff} projectId={projectId} source={source} onSource={setSource} readOnly={readOnly} draftSaved={draftSaved} visuals={visuals} cabinetId={cabinet.id} onShow={showPlace} onOpenChecks={() => openTab('checks')} />
             </TabBody>
-            <TabBody active={tab === 'checks'} mounted={visited.has('checks')}>
+            <TabBody flow={low && narrow} active={tab === 'checks'} mounted={visited.has('checks')}>
               <ChecksTab index={index} onShow={showPlace} />
             </TabBody>
           </div>
@@ -305,10 +366,10 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
 }
 
 // o fila deschisa o data ramane montata: `hidden` pastreaza derularea, filtrele si camera 3D
-function TabBody({ active, mounted, children }: { active: boolean; mounted: boolean; children: ReactNode }) {
+function TabBody({ active, mounted, flow, children }: { active: boolean; mounted: boolean; flow: boolean; children: ReactNode }) {
   if (!mounted) return null;
   return (
-    <div className="absolute inset-0" hidden={!active} data-active={active || undefined}>
+    <div className={flow ? undefined : 'absolute inset-0'} hidden={!active} data-active={active || undefined}>
       {children}
     </div>
   );
@@ -329,10 +390,10 @@ function HealthBadge({ index, onOpen }: { index: ProductionIndex; onOpen: () => 
       data-warnings={warnings}
       className={cn(
         'inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut',
-        errors ? 'bg-crimson-soft text-crimson' : warnings ? 'bg-amber-soft text-amber' : 'bg-sage-soft text-sage',
+        errors ? 'bg-crimson-soft text-crimson' : warnings ? 'bg-amber-soft text-foreground' : 'bg-sage-soft text-sage',
       )}
     >
-      <Icon className="h-4 w-4" aria-hidden />
+      <Icon className={cn('h-4 w-4', !errors && warnings > 0 && 'text-amber')} aria-hidden />
       {!errors && !warnings ? t('ok') : [errors ? t('errors', { n: errors }) : '', warnings ? t('warnings', { n: warnings }) : ''].filter(Boolean).join(' · ')}
     </button>
   );

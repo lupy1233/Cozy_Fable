@@ -6,7 +6,7 @@
    Producatorul masinii poate numerota altfel fetele sau poate intoarce semnul: de aceea sunt in profil.
    EXPERIMENTAL: niciun fisier scris aici nu a fost deschis in TpaCAD si nu a rulat pe o masina. */
 import type { CncProgram, TableEdge } from '../programs';
-import { CRLF, grooveEnds, grooveRun, num, operatorLines, throughNote, type CncMeta } from './mpr';
+import { CRLF, grooveEnds, grooveRun, num, operatorLines, partTitle, placementText, throughNote, type CncMeta } from './mpr';
 
 export interface TcnProfile {
   zSign: 1 | -1;
@@ -22,6 +22,15 @@ export const DEFAULT_TCN_PROFILE: TcnProfile = {
   zSign: -1, faces: { FACE: 1, BOTTOM: 3, RIGHT: 4, TOP: 5, LEFT: 6 }, p201: 1, p203: 1, counter: 'WS', grooveTool: null, throughExtraMm: 0,
 };
 const NOTE_MAX = 100;
+
+/* antetul are un singur rand de text: piesa si fata, apoi MEREU cum se asaza placa; numele prea lung se scurteaza, asezarea
+   niciodata. Restul randurilor operatorului intra cat mai este loc, fara acoladele care inchid sectiunile fisierului */
+function noteFor(program: CncProgram, meta: CncMeta): string {
+  const place = placementText(program), side = `, fata ${program.side} din ${program.sides}; `;
+  const head = `${partTitle(program, meta, NOTE_MAX - side.length - place.length)}${side}${place}`;
+  return operatorLines(program, meta).slice(1).filter((l) => l !== place)
+    .reduce((s, l) => (s.length + 2 + l.length <= NOTE_MAX ? `${s}; ${l}` : s), head).replace(/[{}]/g, ' ');
+}
 
 export function tcnProgram(program: CncProgram, meta: CncMeta, profile: Partial<TcnProfile> = {}): string {
   const p: TcnProfile = { ...DEFAULT_TCN_PROFILE, ...profile };
@@ -45,12 +54,10 @@ export function tcnProgram(program: CncProgram, meta: CncMeta, profile: Partial<
     put(p.faces.FACE, `W#2201{ ::WTl #8015=0 #1=${num(r.x1)} #2=${num(r.y1)} }W`);
   }
 
-  /* un singur rand de text in antet: randurile operatorului cat incap, fara acoladele care inchid sectiunile fisierului */
-  const note = operatorLines(program, meta).reduce((s, l) => (s === '' ? l : s.length + 2 + l.length <= NOTE_MAX ? `${s}; ${l}` : s), '').replace(/[{}]/g, ' ');
   const faces = [...sides.keys()].sort((a, b) => a - b);
   const listed = faces.length ? faces : [p.faces.FACE];
   return [
-    'TPA\\ALBATROS\\EDICAD\\02.00:4:r0w0h0', `$=${note}`, `::SIDE=${listed.join(';')};`, `::UNm DL=${num(lx)} DH=${num(ly)} DS=${num(lz)}`,
+    'TPA\\ALBATROS\\EDICAD\\02.00:4:r0w0h0', `$=${noteFor(program, meta)}`, `::SIDE=${listed.join(';')};`, `::UNm DL=${num(lx)} DH=${num(ly)} DS=${num(lz)}`,
     'OFFS{', '#0=0|0', '#1=0|0', '#2=0|0', '}OFFS', 'VARV{', '#0=0', '#1=0', '}VARV', 'VAR{', '}VAR',
     ...listed.flatMap((f) => [`SIDE#${f}{`, ...(sides.get(f) ?? []), '}SIDE']),
   ].join(CRLF) + CRLF;

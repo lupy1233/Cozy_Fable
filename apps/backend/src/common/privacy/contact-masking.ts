@@ -1,4 +1,4 @@
-import { maskContactInfo, maskRoomAnswers, type AnswerMap, type RequestStudioSceneData, type RoomType } from '@marketplace/shared';
+import { cutAtCharBoundary, maskContactInfo, maskRoomAnswers, type AnswerMap, type RequestStudioSceneData, type RoomType } from '@marketplace/shared';
 
 // E-admin-platform-45 (F2-16, docs/03 4.2): mascarea la citire a datelor de contact
 // scrise in texte libere, pentru DTO-urile catre firme fara acces la contacte
@@ -35,7 +35,7 @@ export function maskRoomForFirm<R extends MaskableRoom>(room: R): R {
 }
 
 export function maskSceneName(name: string): string {
-  return maskFreeText(name).slice(0, STUDIO_NAME_MAX);
+  return cutAtCharBoundary(maskFreeText(name), STUDIO_NAME_MAX);
 }
 
 // Numele scenei si ale pieselor din snapshotul Studio (etichetele casei raman —

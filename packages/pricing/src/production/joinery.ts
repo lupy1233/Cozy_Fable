@@ -52,7 +52,8 @@ export function contactsOf(m: Machining, p: PlacedBoard, edges: EdgeId[], qs: Pl
       const sign: 1 | -1 = along === 0 ? 1 : -1, start = along === 0 ? -m.a.W / 2 : along === 1 ? m.a.plinth + m.a.H : m.a.D / 2;
       const from = sign > 0 ? lo - start : start - hi, to = sign > 0 ? hi - start : start - lo;
       const mid: Vec3 = [0, 0, 0];
-      mid[i] = plane; mid[thick] = (a.min[thick] + a.max[thick]) / 2;
+      /* capatul placii care se prinde, nu fata vecinei: la o cota rotunjita raman zecimi de rost, iar excentricul se masoara de la capat */
+      mid[i] = at; mid[thick] = (a.min[thick] + a.max[thick]) / 2;
       out.push({ p, edge, q, face: q.frame.n === opposite(n) ? 'A' : 'B', axis: along, from, to, start, sign, plane: mid });
     }
   }
@@ -89,9 +90,10 @@ export function camFaceOf(p: PlacedBoard, a: CabinetAssembly, r: Pick<EngineResu
   if (rules.joinery.camFace === 'INSIDE' || INSIDE_KINDS.has(p.kind)) return 'A';
   if (p.kind === 'BOTTOM') return a.suspended ? 'A' : 'B';
   if (p.kind === 'RAIL') return 'B';
-  /* capacul se vede de sus doar la corpurile joase fara blat (aceeasi regula ca la cantul laturii, in motor) */
-  if (p.kind === 'TOP') return !a.suspended && !r.optiuni.subBlat && a.H <= 1200 ? 'A' : 'B';
-  if (p.kind === 'FIXED_SHELF') return yMid > EYE_LEVEL_MM ? 'B' : 'A';
+  /* capacul se vede de sus cand nu are blat si e jos: corpurile joase (aceeasi regula ca la cantul laturii, in motor) si cele
+     agatate sub ochi */
+  if (p.kind === 'TOP') return !r.optiuni.subBlat && (a.mountMm > 0 ? a.mountMm + a.H < EYE_LEVEL_MM : a.H <= 1200) ? 'A' : 'B';
+  if (p.kind === 'FIXED_SHELF') return a.mountMm + yMid > EYE_LEVEL_MM ? 'B' : 'A';
   return 'A';
 }
 
@@ -117,7 +119,14 @@ export function applyJoinery(a: CabinetAssembly, rules: ProductionRules, r: Engi
         const short = c.to - c.from <= RAIL_MAX_MM;
         const count = short ? 1 : CARCASS.includes(kind) && a.H > TALL_MM ? 3 : 2;
         const dowel = rules.joinery.dowels === 'ALL' || (rules.joinery.dowels === 'RAILS' && short && c.axis === 2);
-        for (const s of connectorPositions(c, count, rules, a.D, system === 'CONFIRMAT')) connect(m, c, s, system, rules, r, dowel);
+        const spots = connectorPositions(c, count, rules, a.D, system === 'CONFIRMAT');
+        let first: number | null = null;
+        spots.forEach((s, i) => {
+          /* grila simetrica: cand primul s-a mutat (plinta ii acopera locasul), ultimul se muta la fel, ca laterala sa ramana simetrica */
+          const mirrored = rules.joinery.grid === 'SYMMETRIC' && i > 0 && i === spots.length - 1 && first !== null && first !== spots[0];
+          const at = connect(m, c, mirrored ? c.from + c.to - (first as number) : s, system, rules, r, dowel);
+          if (i === 0) first = at;
+        });
       }
     }
   }
@@ -127,9 +136,11 @@ export function applyJoinery(a: CabinetAssembly, rules: ProductionRules, r: Engi
 }
 
 /* un conector (cu diblu langa el, cand e cerut), mutat din 32 in 32 cand locul e ocupat */
-function connect(m: Machining, c: Contact, s: number, system: JointSystem, rules: ProductionRules, r: EngineResult, dowel: boolean): void {
-  if (c.p.thickness < 15) { m.issue('THIN_BOARD_JOINT', { a: c.p.name, t: c.p.thickness }, c.p); return; }
-  const inward = s <= (c.from + c.to) / 2 ? 1 : -1;
+function connect(m: Machining, c: Contact, s: number, system: JointSystem, rules: ProductionRules, r: EngineResult, dowel: boolean): number | null {
+  if (c.p.thickness < 15) { m.issue('THIN_BOARD_JOINT', { a: c.p.name, t: c.p.thickness }, c.p); return null; }
+  /* spre mijlocul imbinarii; un singur conector la mijloc (traversele): spre mijlocul corpului, ca fata si spatele sa iasa in oglinda */
+  const middle = (c.from + c.to) / 2, centre = c.axis === 2 ? m.a.D / 2 : middle;
+  const inward = Math.abs(s - middle) < 0.01 ? (s <= centre ? 1 : -1) : s < middle ? 1 : -1;
   const steps = (c.to - c.from > 200 ? [0, 32, -32, 64, -64, 96] : [0, 16, -16, 24, -24]).map((x) => x * inward);
   const into = opposite(faceNormal(c.p.frame, c.edge));
   const put = (kind: JointSystem): number | null => {
@@ -145,7 +156,8 @@ function connect(m: Machining, c: Contact, s: number, system: JointSystem, rules
       const mouth = kind === 'ECCENTRIC'
         ? move(move(w, into, rules.joinery.camDistanceMm), faceNormal(c.p.frame, camFace), c.p.thickness / 2)
         : move(w, faceNormal(c.q.frame, open.op.face), c.q.thickness);
-      if (m.covered(open.board, open.op.face, mouth, open.op.d / 2 + 1)) continue;
+      /* capul confirmatului de sub un panou de capat e bun: panoul se pune la urma, tocmai ca sa-l ascunda */
+      if (m.covered(open.board, open.op.face, mouth, open.op.d / 2 + 1, kind === 'CONFIRMAT' ? (b) => b.kind === 'END_PANEL' : undefined)) continue;
       commit(m, c, set, id);
       return at;
     }
@@ -156,15 +168,16 @@ function connect(m: Machining, c: Contact, s: number, system: JointSystem, rules
     at = put('ECCENTRIC');
     if (at !== null) m.issue('CONFIRMAT_BLOCKED', { a: c.p.name, b: c.q.name }, c.p);
   }
-  if (at === null) { m.issue('JOINT_NO_ROOM', { a: c.p.name, b: c.q.name }, c.p); return; }
-  if (!dowel) return;
+  if (at === null) { m.issue('JOINT_NO_ROOM', { a: c.p.name, b: c.q.name }, c.p); return null; }
+  if (!dowel) return at;
   const id = m.nextJoint();
   for (const step of [32, -32, 48, -48, 24, -24].map((x) => x * inward)) {
     const d = at + step;
     if (d < c.from + 12 || d > c.to - 12) continue;
     const set = dowelPair(c, d, rules, id);
-    if (m.fits(set)) { commit(m, c, set, id); return; }
+    if (m.fits(set)) { commit(m, c, set, id); return at; }
   }
+  return at;
 }
 
 /* prima gaura din set e cea care trebuie sa ramana la vedere */

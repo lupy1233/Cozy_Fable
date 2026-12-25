@@ -1,9 +1,11 @@
 'use client';
 
-import type { StudioPiece, StudioScene } from '@marketplace/shared';
+import type { StudioPiece, StudioRoom, StudioScene } from '@marketplace/shared';
 import { Html } from '@react-three/drei';
+import { useFrame } from '@react-three/fiber';
 import { CircleCheck, TriangleAlert, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import type { RoomCheck, RoomCheckKind } from './room-checks';
 import { isDragging, useStudioDrag } from './studio-drag';
@@ -29,13 +31,35 @@ function useCheckText(scene: StudioScene, pieces: Record<string, StudioPiece>) {
   };
 }
 
+type Point = { x: number; y: number; z: number };
+
+// Un perete intreg sta intre camera de filmat (aflata in afara) si locul din camera?
+export function behindWall(from: Point, to: Point, room: Pick<StudioRoom, 'widthM' | 'depthM' | 'wallHeightM'>): boolean {
+  return (['x', 'z'] as const).some((axis) => {
+    const other = axis === 'x' ? 'z' : 'x';
+    const plane = Math.sign(from[axis]) * ((axis === 'x' ? room.widthM : room.depthM) / 2);
+    if (Math.abs(from[axis]) <= Math.abs(plane)) return false;
+    const t = (plane - from[axis]) / (to[axis] - from[axis]);
+    return Math.abs(from[other] + t * (to[other] - from[other])) <= (other === 'x' ? room.widthM : room.depthM) / 2
+      && from.y + t * (to.y - from.y) < room.wallHeightM;
+  });
+}
+
 // Semnele mici din camera: deasupra piesei sau pe podea, la trecerea ingusta. Nu prind apasarile si dispar cat timp se trage ceva.
-export function CheckMarkers({ checks }: { checks: readonly RoomCheck[] }) {
+// Cu peretii intregi, un semn acoperit de perete nu pluteste peste el (lista din panou il spune oricum).
+export function CheckMarkers({ checks, room, cutaway }: { checks: readonly RoomCheck[]; room: StudioRoom; cutaway: boolean }) {
   const dragging = useStudioDrag(isDragging);
+  const [covered, setCovered] = useState('');
+  useFrame(({ camera }) => {
+    const next = cutaway ? '' : checks.filter((c) => behindWall(camera.position, c.at, room)).map((c) => c.id).join('\n');
+    if (next !== covered) setCovered(next);
+  });
   if (dragging) return null;
+  const hidden = new Set(covered.split('\n'));
   // un singur semn pe piesa, oricate observatii are
   const seen = new Set<string>();
   const shown = checks.filter((c) => {
+    if (hidden.has(c.id)) return false;
     if (!c.placementId) return true;
     if (seen.has(c.placementId)) return false;
     seen.add(c.placementId);

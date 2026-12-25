@@ -29,8 +29,9 @@ export function writeRule(rules: Rules, path: RulePath, value: RuleValue): Rules
 export const limitsOf = (path: RulePath): [number, number] => production.PRODUCTION_RULE_LIMITS[path] ?? [0, 0];
 // singura regula numarata, nu masurata: schema cere numar intreg
 export const isWhole = (path: RulePath): boolean => path === 'shelves.extraPositions';
-// implicit null = „automat” (dupa grosimea placii)
+// implicit null = „automat” (dupa grosimea placii), in afara de o cota pe care o stie doar fisa sistemului: acolo null = necompletat
 export const isNullable = (path: RulePath): boolean => readRule(DEFAULTS, path) === null;
+export const isBlankable = (path: RulePath): boolean => path === 'sliding.heightDeductionMm';
 
 /* ------------------------------ ce se salveaza ------------------------------ */
 // sectiunea salvata, completata cu implicitele (o cheie necunoscuta sau in afara limitelor nu strica nimic)
@@ -72,7 +73,7 @@ export function isUsed(rules: Rules, path: RulePath): boolean {
   const { joinery: j, shelves, hinges, runners, handles, rails } = rules;
   const eccentric = j.system !== 'CONFIRMAT', confirmat = j.system !== 'ECCENTRIC';
   switch (path) {
-    // cotele excentricului insusi conteaza si la „Confirmat”: unde surubul nu are loc (de ex. langa o laterala vazuta) motorul
+    // cotele excentricului insusi conteaza si la „Confirmat”: unde surubul nu are loc (de ex. la un spate vazut) motorul
     // pune excentric, la locul confirmatului; grila si distantele de la muchii nu se mai folosesc atunci
     case 'joinery.grid':
     case 'joinery.frontMm':
@@ -142,6 +143,7 @@ export const SECTIONS: SectionPlan[] = [
     main: ['hinges.cupEdgeMm', 'hinges.endMm', 'hinges.screwPattern', 'hinges.plate', 'hinges.plateSetbackMm'],
     more: ['hinges.cupDiameterMm', 'hinges.cupDepthMm', 'hinges.screwDiameterMm', 'hinges.screwDepthMm', 'hinges.plateDiameterMm', 'hinges.plateDepthMm'],
   },
+  { key: 'sliding', groups: ['sliding'], main: ['sliding.heightDeductionMm', 'sliding.trackDepthMm'], more: [] },
   { key: 'runners', groups: ['runners'], main: ['runners.ball', 'runners.box'], more: ['runners.diameterMm', 'runners.depthMm'] },
   {
     key: 'handles', groups: ['handles'],

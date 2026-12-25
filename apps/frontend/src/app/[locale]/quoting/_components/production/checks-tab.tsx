@@ -33,8 +33,8 @@ export function ChecksTab({ index, onShow }: { index: ProductionIndex; onShow: (
         const { icon: Icon, color } = LOOK[severity];
         return (
           <section key={severity} className="mb-6 last:mb-0" aria-label={t(severity)} data-testid={`checks-${severity}`}>
-            <h2 className={cn('mb-2 flex items-center gap-2 text-sm font-semibold', color)}>
-              <Icon className="h-4 w-4 shrink-0" aria-hidden />
+            <h2 className={cn('mb-2 flex items-center gap-2 text-sm font-semibold', severity === 'ERROR' && color)}>
+              <Icon className={cn('h-4 w-4 shrink-0', color)} aria-hidden />
               {t(severity)}
             </h2>
             <ul className="divide-y divide-border border-y border-border">

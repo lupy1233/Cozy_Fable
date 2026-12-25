@@ -5,8 +5,9 @@
 import {
   arrangeStandard, FRONT_GAP_MM, isDividerRow, isDoorRow, isDrawerFrontRow, isFixedNicheRow, isShelfRow, isStandardCabinet, slidingMode, type Arrangement,
 } from './arrangement';
-import { num, positive, validRow, type CabinetExtras, type EngineResult, type EngineRow } from './engine-result';
+import { num, positive, validRow, WALL_CABINET_MOUNT_MM, type CabinetExtras, type EngineResult, type EngineRow } from './engine-result';
 import { axisIndex, boxOf, cross, frameFromBox, type Box3 } from './geometry';
+import { DEFAULT_PRODUCTION_RULES, type ProductionRules } from './rules';
 import type {
   AxisDir, BoardKind, BoardPosition, CabinetAssembly, DoorSlot, DrawerSlot, EdgeBand, EdgeBands, FrontMotion, HingeSide, IssueSeverity,
   PlacedBoard, ProductionIssue, RailSlot, SupportLevel, Vec3,
@@ -17,15 +18,27 @@ export interface AssemblyOptions {
   thinPanelMm?: number;
   /* distanta dintre carcasa si spatele frontului (tampoanele) */
   frontSetbackMm?: number;
+  /* regulile firmei de care tin cotele placilor: usile glisante si sertarele cu laterale metalice */
+  rules?: Pick<ProductionRules, 'sliding' | 'runners'>;
 }
 
 const GLASS_MM = 4;
 const PLINTH_SETBACK_MM = 50;          // ca RETRAGERE_PLINTA din layout.ts
 const BALL_SLIDE_SIDE_MM = 13;         // glisiera cu bile: 13 mm pe fiecare parte a cutiei (wInt − 26 in motor)
 const APPLIANCE_GAP_MM = 3;            // stackedGapMm implicit
-const SLIDING_LANE_MM = 3;             // prima usa glisanta fata de muchia carcasei
+const MIN_SLIDING_DOOR_MM = 100;       // sub atat, dupa ce se scad sinele, nu mai ramane usa
+const TRACK_ROOM_MM = 2;               // jocul dintre sine si politele din spatele lor
 const RAIL_DROP_MM = 60;
 const OPEN_ANGLE = 105;
+/* sertarele cu laterale metalice (docs/23 §4): fundul = (golul − w) × (lungimea − l), spatele = golul − back; `thick` = grosimea
+   fundului si `heights` = inaltimile spatelui, doar unde fisa le spune */
+const BOX_SYSTEMS: Record<Exclude<ProductionRules['runners']['box'], 'TEMPLATE'>, { name: string; w: number; l: number; back: number; thick: number; heights: string }> = {
+  MATRIX_BOX_S35: { name: 'Matrix Box S35', w: 75, l: 24, back: 87, thick: 16, heights: '84, 120, 135, 199' },
+  MATRIX_BOX_P35: { name: 'Matrix Box P35', w: 62, l: 3, back: 62, thick: 16, heights: '69, 92, 157' },
+  TANDEMBOX_30: { name: 'TANDEMBOX', w: 75, l: 24, back: 87, thick: 0, heights: '' },
+  LEGRABOX_40: { name: 'LEGRABOX', w: 35, l: 10, back: 38, thick: 0, heights: '' },
+};
+const comma = (v: unknown): string => String(v).replace('.', ',');
 
 const T = {
   UNKNOWN_PIECE: (p: Record<string, unknown>) => `Piesa „${p.name}” nu are o regulă de așezare — corpul are doar lista de tăiere, fără găuri.`,
@@ -33,12 +46,20 @@ const T = {
   NICHE_AT_TOP: () => 'Nișa electrocasnicului ajunge până la capac — polița de deasupra nișei stă lipită de capac; verificați înălțimea nișei.',
   NICHE_AT_BOTTOM: () => 'Nișa electrocasnicului pornește de la fundul corpului — polița de sub nișă nu are loc; verificați înălțimea nișei.',
   NICHE_WITH_DRAWERS: () => 'Corp cu nișă pentru frigider și sertare — locul sertarelor este orientativ.',
-  SLIDING_SHELF_DEPTH: (p: Record<string, unknown>) => `Polițele au ${p.shelf} mm adâncime și ajung în dreptul ușilor glisante, care ocupă ${p.doors} mm din corp — tăiați polițele la cel mult ${p.max} mm.`,
-  SHELVES_NO_ROOM: (p: Record<string, unknown>) => `Cele ${p.n} polițe nu au loc lângă sertare — locul lor este orientativ.`,
+  SLIDING_DOOR_SIZE: (p: Record<string, unknown>) => `Ușa glisantă are ${p.opening} mm, cât tot golul: nu rămâne loc pentru șine. Luați din fișa sistemului cât se scade din înălțime și scrieți în Reguli, fila Producție; până atunci ușa nu are fișiere.`,
+  SLIDING_DOOR_LOW: (p: Record<string, unknown>) => `Golul ușilor glisante are ${p.opening} mm: după ce se scad ${comma(p.deduction)} mm pentru șine nu mai rămâne ușă. Alegeți alt fel de deschidere sau un corp mai înalt; până atunci ușa nu are fișiere.`,
+  SLIDING_DOOR_CUT: (p: Record<string, unknown>) => `Ușile glisante se taie la ${p.cut} mm înălțime, nu la ${p.billed} ca în ofertă: s-au scăzut ${comma(p.deduction)} mm pentru șine. Verificați în fișa sistemului și lățimea ușilor, înainte de tăiere.`,
+  SLIDING_SHELF_DEPTH: (p: Record<string, unknown>) => `Polițele au ${p.shelf} mm adâncime și ajung în șinele ușilor glisante, care ocupă ${comma(p.doors)} mm din corp — tăiați-le la cel mult ${p.max} mm.`,
+  SLIDING_DIVIDER_DEPTH: (p: Record<string, unknown>) => `Despărțitoarele au ${p.divider} mm adâncime și ajung în șinele ușilor glisante, care ocupă ${comma(p.doors)} mm din corp. Nu le scurtați de mână, găurile lor sunt pentru cota aceasta: puneți „Reducerea la mediana ușilor glisante” din Reguli, fila Avansat, la cel puțin ${p.less} mm.`,
+  SLIDING_DRAWERS: (p: Record<string, unknown>) => `Sertar în spatele ușilor glisante: frontul de ${p.front} mm nu intră în golul de ${p.opening} mm și trece prin uși. Schimbați corpul (sertare sub uși sau fronturi între laterale); până atunci frontul nu are fișiere.`,
+  SLIDING_TRACK_SUPPORT: (p: Record<string, unknown>) => `Sub ușile glisante nu e nicio placă pe care să stea șina de jos — adăugați o placă fixă la ${p.y} mm de fundul corpului.`,
+  SHELVES_NO_ROOM: (p: Record<string, unknown>) => `${p.n === 1 ? 'Polița nu are' : `Cele ${p.n} polițe nu au`} loc: ar rămâne doar ${p.gap} mm liberi — locul lor este orientativ.`,
   DRAWER_BOX_DEEP: (p: Record<string, unknown>) => `Cutia sertarului are ${p.box} mm adâncime cu tot cu față și spate, iar corpul are ${p.depth} mm — alegeți o glisieră mai scurtă.`,
   DRAWER_BOX_TIGHT: (p: Record<string, unknown>) => `Cutia sertarului (${p.box} mm) nu încape pe înălțime în locul de ${p.room} mm — verificați înălțimea sertarului.`,
   DRAWER_BOTTOM_SIZE: (p: Record<string, unknown>) => `Fundul cutiei de sertar din lista de tăiere are ${p.w}×${p.l} mm, iar cutia are ${p.boxW}×${p.boxL} mm la exterior — tăiați fundul după cutia montată.`,
-  BOX_SYSTEM_TEMPLATE: () => 'Sertar cu laterale metalice (tandembox): fundul și spatele au cotele din ofertă; verificați-le cu fișa sistemului ales înainte de tăiere.',
+  BOX_SYSTEM_TEMPLATE: () => 'Sertar cu laterale metalice: fundul și spatele au în listă cotele din ofertă, nu cele ale unui sistem. Nu le tăiați așa: alegeți sistemul în Reguli, fila Producție, și luați cotele din fișa lui.',
+  BOX_SYSTEM_SIZES: (p: Record<string, unknown>) => `Sertar ${p.system}: tăiați fundul la ${p.bottomW} × ${p.bottomL} mm și spatele la ${p.backW} mm lățime, nu la ${p.quoteW} × ${p.quoteL} și ${p.quoteBackW} ca în ofertă. Grosimea fundului și înălțimea spatelui sunt în fișa sistemului.`,
+  BOX_SYSTEM_BOARDS: (p: Record<string, unknown>) => `Sertar ${p.system}: fundul e din placă de ${p.thick} mm, iar spatele are una dintre înălțimile sistemului: ${p.heights} mm.`,
   CORNER_TEMPLATE: () => 'Corp de colț în L: polițele în două bucăți și fronturile pliante se ajustează la montaj — găurile lor nu sunt în program.',
   CORNER_DOORS_CUT: (p: Record<string, unknown>) => `Foile pliante de la colț se taie la ${p.first} și ${p.second} mm lățime, nu la ${p.billedFirst} și ${p.billedSecond} ca în ofertă — altfel se suprapun la colț. Verificați lățimile cu balamaua aleasă înainte de tăiere.`,
   CORNER_INVALID: () => 'Corp de colț cu un braț mai scurt decât adâncimea — verificați lățimile.',
@@ -48,8 +69,9 @@ const T = {
 export type AssemblyIssueCode = keyof typeof T;
 
 const SEVERITY: Record<AssemblyIssueCode, IssueSeverity> = {
-  UNKNOWN_PIECE: 'ERROR', SHORT_DIVIDER: 'WARN', NICHE_AT_TOP: 'WARN', NICHE_AT_BOTTOM: 'WARN', NICHE_WITH_DRAWERS: 'WARN', SLIDING_SHELF_DEPTH: 'WARN', SHELVES_NO_ROOM: 'WARN',
-  DRAWER_BOX_DEEP: 'WARN', DRAWER_BOX_TIGHT: 'WARN', DRAWER_BOTTOM_SIZE: 'WARN', BOX_SYSTEM_TEMPLATE: 'INFO', CORNER_TEMPLATE: 'INFO', CORNER_DOORS_CUT: 'WARN', CORNER_INVALID: 'WARN',
+  UNKNOWN_PIECE: 'ERROR', SHORT_DIVIDER: 'WARN', NICHE_AT_TOP: 'WARN', NICHE_AT_BOTTOM: 'WARN', NICHE_WITH_DRAWERS: 'WARN', SHELVES_NO_ROOM: 'WARN',
+  SLIDING_DOOR_SIZE: 'ERROR', SLIDING_DOOR_LOW: 'ERROR', SLIDING_DOOR_CUT: 'WARN', SLIDING_SHELF_DEPTH: 'WARN', SLIDING_DIVIDER_DEPTH: 'WARN', SLIDING_DRAWERS: 'ERROR', SLIDING_TRACK_SUPPORT: 'WARN',
+  DRAWER_BOX_DEEP: 'WARN', DRAWER_BOX_TIGHT: 'WARN', DRAWER_BOTTOM_SIZE: 'WARN', BOX_SYSTEM_TEMPLATE: 'WARN', BOX_SYSTEM_SIZES: 'WARN', BOX_SYSTEM_BOARDS: 'WARN', CORNER_TEMPLATE: 'INFO', CORNER_DOORS_CUT: 'WARN', CORNER_INVALID: 'WARN',
   FURNITURE_CUT_ONLY: 'INFO', PANEL_CUT_ONLY: 'INFO',
 };
 
@@ -74,8 +96,9 @@ interface PutOptions {
   door?: number;
   drawer?: number;
   approximate?: boolean;
-  /* latimea de taiat, cand nu e cea din oferta (foile de la colt) */
+  /* cotele de taiat, cand nu sunt cele din oferta (foile de la colt; usile glisante, mai scunde cu sinele) */
   width?: number;
+  length?: number;
 }
 
 class Builder {
@@ -89,18 +112,25 @@ class Builder {
   rails: RailSlot[] = [];
   niche: CabinetAssembly['niche'] = null;
   support: SupportLevel = 'FULL';
-  /* cat ocupa usile glisante din adancimea carcasei */
+  /* cat ocupa sinele usilor glisante din adancimea carcasei si golul fiecarei usi (cu tot cu sine) */
   slidingDepth = 0;
+  readonly slidingOpenings: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  readonly mountMm: number;
 
-  constructor(readonly r: EngineResult, readonly options: Required<AssemblyOptions>) {
+  constructor(readonly r: EngineResult, readonly options: Required<AssemblyOptions>, extras: CabinetExtras) {
     this.W = r.W; this.H = r.H; this.D = r.D;
     this.G = positive(r.grosime, 18);
     this.plinth = r.suspendat ? 0 : Math.max(0, num(r.yCarcasa, 0));
+    this.mountMm = extras.mountMm ?? (r.suspendat ? WALL_CABINET_MOUNT_MM : 0);
   }
 
-  issue(code: AssemblyIssueCode, params: Record<string, string | number> = {}): void {
-    if (this.issues.some((i) => i.code === code && JSON.stringify(i.params ?? {}) === JSON.stringify(params))) return;
-    this.issues.push({ code, severity: SEVERITY[code], ...(Object.keys(params).length ? { params } : {}), message: (T[code] as (p: Record<string, unknown>) => string)(params) });
+  /* `board` = placa cu problema: piesa ei nu primeste fisiere cand e o eroare */
+  issue(code: AssemblyIssueCode, params: Record<string, string | number> = {}, board?: PlacedBoard): void {
+    if (this.issues.some((i) => i.code === code && i.boardKey === board?.key && JSON.stringify(i.params ?? {}) === JSON.stringify(params))) return;
+    this.issues.push({
+      code, severity: SEVERITY[code], ...(board ? { boardKey: board.key } : {}), ...(Object.keys(params).length ? { params } : {}),
+      message: (T[code] as (p: Record<string, unknown>) => string)(params),
+    });
   }
   lower(level: SupportLevel): void {
     const rank: SupportLevel[] = ['CUT_ONLY', 'PARTIAL', 'FULL'];
@@ -119,7 +149,7 @@ class Builder {
     const row = this.r.panouri.indexOf(p);
     const instance = this.placedPerRow.get(row) ?? 0;
     this.placedPerRow.set(row, instance + 1);
-    const length = Math.round(p.l1), width = Math.round(o.width ?? p.l2), thickness = this.thickness(p);
+    const length = Math.round(o.length ?? p.l1), width = Math.round(o.width ?? p.l2), thickness = this.thickness(p);
     const n = cross(o.u, o.v);
     const ext: Vec3 = [0, 0, 0];
     ext[axisIndex(o.u)] = length; ext[axisIndex(o.v)] = width; ext[axisIndex(n)] = thickness;
@@ -169,12 +199,25 @@ class Builder {
     const t = this.thickness(p), s = this.options.frontSetbackMm;
     /* L1 (v = 0) = muchia cu balamale; clapeta are balamalele sus (W1) */
     const flipped = d.hinge === 'RIGHT' || d.hinge === 'TOP';
-    const lane = d.index % 2;
-    const f = sliding === 'INSET' ? SLIDING_LANE_MM + lane * (t + 4) : -(s + t) - (sliding === 'OVERLAY' ? lane * (t + 2) : 0);
-    if (sliding === 'INSET') this.slidingDepth = Math.max(this.slidingDepth, f + t);
+    const lane = d.index % 2, { heightDeductionMm: deduction, trackDepthMm } = this.options.rules.sliding;
+    /* intre fund si capac: doua sine una langa alta, usa la mijlocul sinei ei */
+    const f = sliding === 'INSET' ? (lane * trackDepthMm) / 2 + Math.max(0, (trackDepthMm / 2 - t) / 2) : -(s + t) - (sliding === 'OVERLAY' ? lane * (t + 2) : 0);
+    /* sinele iau din inaltimea golului; cat, scrie doar in fisa sistemului ales. In pret usa ramane cat golul */
+    const opening = Math.round(p.l1);
+    const cut = sliding === 'INSET' && deduction !== null && opening - deduction >= MIN_SLIDING_DOOR_MM ? Math.floor(opening - deduction) : null;
+    if (sliding === 'INSET') {
+      this.slidingDepth = Math.max(this.slidingDepth, trackDepthMm, f + t);
+      this.slidingOpenings.push({ x0: d.x0, x1: d.x1, y0: d.y0, y1: d.y1 });
+      if (cut !== null) { const spare = (d.y1 - d.y0 - cut) / 2; d.y0 += spare; d.y1 -= spare; }
+    }
     const b = this.put(p, sliding !== 'NONE' ? 'SLIDING_DOOR' : kind, {
-      u: flipped ? '-Y' : '+Y', v: flipped ? '-X' : '+X', x: [d.x0, d.x1], y: [d.y0, d.y1], f, door: d.index, ...(d.hinge ? { hinge: d.hinge } : {}), flip: !flipped, ...(width ? { width } : {}),
+      u: flipped ? '-Y' : '+Y', v: flipped ? '-X' : '+X', x: [d.x0, d.x1], y: [d.y0, d.y1], f, door: d.index, ...(d.hinge ? { hinge: d.hinge } : {}), flip: !flipped,
+      ...(width ? { width } : {}), ...(cut !== null ? { length: cut } : {}),
     });
+    if (sliding === 'INSET') {
+      if (cut !== null) this.issue('SLIDING_DOOR_CUT', { cut, billed: opening, deduction: deduction as number });
+      else { if (deduction === null) this.issue('SLIDING_DOOR_SIZE', { opening }, b); else this.issue('SLIDING_DOOR_LOW', { opening, deduction }, b); this.lower('PARTIAL'); }
+    }
     const box = boxOf(b);
     const key = `door-${d.index}`;
     if (sliding !== 'NONE') this.motions.push({ key, boardKeys: [b.key], type: 'SLIDE', travel: [d.index % 2 ? -(box.max[0] - box.min[0]) : box.max[0] - box.min[0], 0, 0] });
@@ -247,7 +290,7 @@ class Builder {
           const s = order[Math.min(order.length - 1, nth.bottom++)];
           const [lo] = room(s);
           link(s, this.put(p, 'BOX_BOTTOM', { u: '+X', v: '-Z', x: [s.innerX0, s.innerX1], y: lo + 25, f: 0, drawer: s.index, approximate: true }));
-          this.issue('BOX_SYSTEM_TEMPLATE');
+          this.metalBox(s, p, rows.find((q) => q.nume === 'Spate sertar (tandembox)'));
         } else if (p.nume === 'Spate sertar (tandembox)') {
           const s = order[Math.min(order.length - 1, nth.back++)];
           const [lo] = room(s);
@@ -256,6 +299,40 @@ class Builder {
         }
       }
     }
+  }
+
+  /* fundul si spatele sertarului cu laterale metalice: in oferta au o cota de estimare, care nu intra in niciun sistem */
+  metalBox(s: DrawerSlot, bottom: EngineRow, back: EngineRow | undefined): void {
+    this.lower('PARTIAL');
+    const system = this.options.rules.runners.box;
+    if (system === 'TEMPLATE') { this.issue('BOX_SYSTEM_TEMPLATE'); return; }
+    const x = BOX_SYSTEMS[system], room = Math.floor(s.innerX1 - s.innerX0 + 0.01);
+    this.issue('BOX_SYSTEM_SIZES', {
+      system: x.name, bottomW: room - x.w, bottomL: Math.round(bottom.l2) - x.l, backW: room - x.back,
+      quoteW: Math.round(bottom.l1), quoteL: Math.round(bottom.l2), quoteBackW: Math.round(back?.l1 ?? bottom.l1),
+    });
+    if (x.thick) this.issue('BOX_SYSTEM_BOARDS', { system: x.name, thick: x.thick, heights: x.heights });
+  }
+
+  /* usile glisante dintre fund si capac: ce le sta in cale si pe ce se sprijina sina de jos */
+  checkSliding(): void {
+    const openings = this.slidingOpenings, D = this.D, depth = this.slidingDepth;
+    if (!openings.length) return;
+    const behind = (b: PlacedBoard): boolean => {
+      const box = boxOf(b);
+      return openings.some((o) => box.max[0] + this.W / 2 > o.x0 + 1 && box.min[0] + this.W / 2 < o.x1 - 1 && box.max[1] - this.plinth > o.y0 + 1 && box.min[1] - this.plinth < o.y1 - 1);
+    };
+    const reach = (...kinds: BoardKind[]) => Math.max(0, ...this.boards.filter((b) => kinds.includes(b.kind) && D - b.width < depth && behind(b)).map((b) => b.width));
+    const shelf = reach('SHELF', 'FIXED_SHELF'), divider = reach('DIVIDER'), max = Math.floor(D - depth - TRACK_ROOM_MM);
+    if (shelf) this.issue('SLIDING_SHELF_DEPTH', { shelf, doors: depth, max });
+    if (divider) this.issue('SLIDING_DIVIDER_DEPTH', { divider, doors: depth, less: D - max });
+    for (const b of this.boards.filter((x) => x.kind === 'DRAWER_FRONT' && behind(x))) {
+      const s = this.drawers.find((x) => x.index === b.drawer), box = boxOf(b);
+      this.issue('SLIDING_DRAWERS', { front: Math.round(box.max[0] - box.min[0]), opening: Math.round(s ? s.innerX1 - s.innerX0 : this.W - 2 * this.G) }, b);
+      this.lower('PARTIAL');
+    }
+    const y = Math.min(...openings.map((o) => o.y0));
+    if (!this.boards.some((b) => (b.kind === 'BOTTOM' || b.kind === 'FIXED_SHELF') && Math.abs(boxOf(b).max[1] - this.plinth - y) <= 2)) this.issue('SLIDING_TRACK_SUPPORT', { y: Math.round(y) });
   }
 
   /* laturile vazute, umplerile si plinta: la fel la toate formele cu carcasa */
@@ -297,18 +374,14 @@ class Builder {
   }
 
   finish(): CabinetAssembly {
-    /* usile glisante din interiorul carcasei: politele prea adanci le-ar lovi */
-    if (this.slidingDepth > 0) {
-      const shelf = this.boards.find((x) => x.kind === 'SHELF' && this.D - x.width < this.slidingDepth);
-      if (shelf) this.issue('SLIDING_SHELF_DEPTH', { shelf: shelf.width, doors: Math.round(this.slidingDepth), max: Math.floor(this.D - this.slidingDepth - 2) });
-    }
+    this.checkSliding();
     const byRow = this.r.panouri.map((p, i) => ({ p, placed: this.placedPerRow.get(i) ?? 0 }));
     for (const { p, placed } of byRow) {
       if (validRow(p) && placed !== p.buc) { this.issue('UNKNOWN_PIECE', { name: p.nume }); this.lower('CUT_ONLY'); }
     }
     return {
-      W: this.W, H: this.H, D: this.D, G: this.G, plinth: this.plinth, shape: this.r.forma, suspended: this.r.suspendat,
-      boards: this.boards, drawers: this.drawers, doors: this.doors, rails: this.rails, niche: this.niche, motions: this.motions, issues: this.issues, support: this.support,
+      W: this.W, H: this.H, D: this.D, G: this.G, plinth: this.plinth, mountMm: this.mountMm, shape: this.r.forma, suspended: this.r.suspendat,
+      boards: this.boards, drawers: this.drawers, doors: this.doors, rails: this.rails, niche: this.niche, ...(this.slidingOpenings.length ? { tracks: { depth: this.slidingDepth + TRACK_ROOM_MM, openings: this.slidingOpenings } } : {}), motions: this.motions, issues: this.issues, support: this.support,
     };
   }
 }
@@ -539,9 +612,11 @@ function placeFurniture(b: Builder): void {
       for (const at of p.at) {
         const axes = furnitureAxes(p, at.x, at.z ?? 0, W);
         const t = b.thickness(p), n = cross(axes.u, axes.v);
+        /* frontul sertarului sta pe fata din afara a laterale patului (in rezultat are doar latura, x = 0 sau x = W) */
+        const x = p.nume === 'Front sertar pat' ? (at.x < W / 2 ? -t / 2 : W + t / 2) : at.x;
         const ext: Vec3 = [0, 0, 0];
         ext[axisIndex(axes.u)] = Math.round(p.l1); ext[axisIndex(axes.v)] = Math.round(p.l2); ext[axisIndex(n)] = t;
-        const board = b.put(p, 'FURNITURE', { ...axes, x: at.x - ext[0] / 2, y: at.y - ext[1] / 2 - b.plinth, f: D / 2 - (at.z ?? 0) - ext[2] / 2, ...(p.nume === 'Front sertar pat' ? { drawer: frontK } : {}) });
+        const board = b.put(p, 'FURNITURE', { ...axes, x: x - ext[0] / 2, y: at.y - ext[1] / 2 - b.plinth, f: D / 2 - (at.z ?? 0) - ext[2] / 2, ...(p.nume === 'Front sertar pat' ? { drawer: frontK } : {}) });
         if (p.nume === 'Front sertar pat') {
           b.motions.push({ key: `drawer-${frontK}`, boardKeys: [board.key], type: 'SLIDE', travel: [at.x < W / 2 ? -400 : 400, 0, 0] });
           frontK++;
@@ -559,13 +634,14 @@ function placeFurniture(b: Builder): void {
       const drawer = Math.min(drawerAt.length - 1, Math.floor(i / per));
       const sideRow = r.panouri.find((q) => q.nume === 'Laterală cutie sertar pat');
       const L = Math.round(sideRow?.l1 ?? 500);
-      const xIn = leftBed ? G + 5 : W - G - 5 - L;
+      /* ca la orice cutie din placi: laterale intre fata si spate */
+      const xIn = leftBed ? G + 5 : W - G - 5 - L - 2 * G;
       let board: PlacedBoard;
       if (p.nume === 'Laterală cutie sertar pat') {
-        board = b.put(p, 'FURNITURE', { u: '+X', v: '-Y', x: xIn, y, f: D / 2 - (z + (first ? halfW - G / 2 : -halfW + G / 2)) - G / 2, drawer, approximate: true });
+        board = b.put(p, 'FURNITURE', { u: '+X', v: '-Y', x: xIn + G, y, f: D / 2 - (z + (first ? halfW - G / 2 : -halfW + G / 2)) - G / 2, drawer, approximate: true });
       } else if (p.nume === 'Față/spate cutie sertar pat') {
-        board = b.put(p, 'FURNITURE', { u: '+Z', v: '-Y', x: first ? xIn : xIn + L - G, y, f: D / 2 - z - Math.round(p.l1) / 2, drawer, approximate: true });
-      } else board = b.put(p, 'FURNITURE', { u: '+Z', v: '+X', x: xIn, y: y - b.options.thinPanelMm, f: D / 2 - z - Math.round(p.l1) / 2, drawer, approximate: true });
+        board = b.put(p, 'FURNITURE', { u: '+Z', v: '-Y', x: first ? xIn : xIn + G + L, y, f: D / 2 - z - Math.round(p.l1) / 2, drawer, approximate: true });
+      } else board = b.put(p, 'FURNITURE', { u: '+Z', v: '+X', x: xIn + G, y: y - b.options.thinPanelMm, f: D / 2 - z - Math.round(p.l1) / 2, drawer, approximate: true });
       b.motions.find((m) => m.key === `drawer-${drawer}`)?.boardKeys.push(board.key);
     }
   }
@@ -574,7 +650,7 @@ function placeFurniture(b: Builder): void {
 const FURNITURE_SHAPES = new Set(['pat', 'masa_libera', 'banca', 'taburet', 'oglinda']);
 
 export function assembleCabinet(result: EngineResult, extras: CabinetExtras = {}, options: AssemblyOptions = {}): CabinetAssembly {
-  const b = new Builder(result, { thinPanelMm: positive(options.thinPanelMm, 3), frontSetbackMm: Math.max(0, num(options.frontSetbackMm, 2)) });
+  const b = new Builder(result, { thinPanelMm: positive(options.thinPanelMm, 3), frontSetbackMm: Math.max(0, num(options.frontSetbackMm, 2)), rules: options.rules ?? DEFAULT_PRODUCTION_RULES }, extras);
   const shape = result.forma;
   if (shape === 'colt') placeCorner(b);
   else if (shape === 'clapeta') placeFlap(b);

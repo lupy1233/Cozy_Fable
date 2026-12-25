@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## Productia: corpul in 3D, debitarea si gaurirea; legatura cu Studioul 3D si cu „3D Builds” — 2026-12-25
+- **Obiectiv**: cererea PO: „cea mai buna aplicatie de ofertare care sa imi creeze si corpurile in 3D si sa le pot oferi firmelor si programul de debitare si cel de gaurire”, legata cu Studioul 3D al site-ului. Hotararea: `docs/07` D-OR-38; descrierea completa: `docs/23`.
+- **Pagina „Productie”** (buton in proiectul de ofertare), cinci file: *Corpuri* (fiecare placa la locul ei, cu gauri si feronerie; desfacere, sectiune, usi deschise, cote), *Gaurire* (desenul fiecarei piese si lista gaurilor), *Debitare* (planul de taiere pe placi, cu ordinea taieturilor), *Fisiere*, *Verificari*. Merge pe ciorna sau pe o versiune inghetata.
+- **Fisiere**: programe de gaurire MPR, CIX, XXL, TCN, KDT si DXF; liste de debitare si plan PTX; placa intreaga pentru router (DXF); modelul 3D in STEP, care se deschide si in „3D Builds” din Claude. Doua documente noi din versiunea inghetata: fisele de productie si etichetele cu cod de bare.
+- **Reguli**: fila noua „Productie” in Ofertare → Reguli (imbinari, polite, balamale, glisiere, manere, picioare, fisiere), cu desene care arata ce schimba fiecare cota.
+- **Studioul 3D**: camera desenata (pereti, usi, ferestre, culori, locul pieselor) ajunge in proiectul de ofertare, la importul cererii si prin butonul firmei „Trimite in Ofertare”; clientul vede oferta in camera lui. Imbunatatirile Studioului: `docs/23` §8.
+- **Server**: `POST /quoting/projects/:id/production`, `GET /quoting/projects/:id/versions/:n/production`, `POST /quoting/projects/from-studio`.
+- **Tabele atinse**: `company_pricing_rules` (coloana `production`), `quoting_documents` (doua feluri noi); migrarea `20261225090000_quoting_production`, strict aditiva.
+- **Neschimbat**: pretul ofertei (testele de aur trec la ban), drepturile, documentele existente. Raspunsurile de productie nu au preturi si nici date ale clientului.
+
 ## Catalogul comun in Admin + modelele Claude 5.6 — 2026-12-23
 - **Obiectiv**: cererea PO: „as dori sa adaugam opus 5.6 si sonnet 5.6 in lista si vreau sa imi adaugi in pagina de admin sa fac catalogul comun”.
 - **Pagina `/admin/supplier-catalog`** („Catalog comun”, in meniul de configurare): lista cu cautare, grupa si starea pretului; adaugare si modificare (rolul hotaraste grupa, unitatea si dimensiunile cerute); „Confirma pretul”; rolurile fara niciun articol, cu cele de baza primele; import si export Excel / CSV cu previzualizare (D-OR-10). Un articol nu se sterge, se opreste.

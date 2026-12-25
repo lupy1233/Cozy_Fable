@@ -48,7 +48,7 @@ import {
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { findWallSpot, frontZone } from '@/components/studio/placement-magnet';
-import { studioPersistStorage, studioVersionedStorage, type StudioRecovery } from './studio-persistence';
+import { setStudioLoading, studioPersistStorage, studioVersionedStorage, studioWritesHeld, type StudioRecovery } from './studio-persistence';
 
 // Studio 3D ("modul Sims") — joc SEPARAT de formular: biblioteca de piese
 // create in configuratorul 3D + camere (scene) in care piesele se aseaza
@@ -273,7 +273,7 @@ function fitSceneToRoom(scene: StudioScene, pieces: Record<string, StudioPiece>)
 interface StudioStore {
   house?: StudioHouse;
   persistenceError: boolean;
-  // ce s-a reparat la citirea ciornei locale (nepersistat); copia originala ramane sub alta cheie
+  // ce s-a reparat la citirea ciornei locale; ramane pana la „Am inteles”, iar copia originala sta sub alta cheie
   recovery: StudioRecovery | null;
   dismissRecovery: () => void;
   collisionReason: StudioNotice | null;
@@ -433,6 +433,11 @@ function sceneChangeReason(before: StudioScene, after: StudioScene, oldPieces: R
   }
   return null;
 }
+
+const STUDIO_KEY = 'mm_studio_v3';
+// Raportul reparatiei asteapta sfarsitul citirii: o schimbare de stare inainte de el ar scrie pe disc camera goala
+// de la pornire, peste desenul abia citit (si peste orice pagina care doar incarca magazinul).
+let repaired: StudioRecovery | null = null;
 
 export const useStudioStore = create<StudioStore>()(
   persist(
@@ -1078,14 +1083,21 @@ export const useStudioStore = create<StudioStore>()(
       };
     },
     {
-      name: 'mm_studio_v3',
+      name: STUDIO_KEY,
       // v2: o singura camera → scene multiple (Camera 1 pastreaza tot) + goluri
       version: 3,
       storage: typeof window === 'undefined' ? undefined : studioPersistStorage(() => studioVersionedStorage(localStorage, () => {
         queueMicrotask(() => useStudioStore.setState({ persistenceError: true }));
-      }, (recovery) => {
-        queueMicrotask(() => useStudioStore.setState({ recovery }));
-      })),
+      }, (recovery) => { repaired = recovery; })),
+      onRehydrateStorage: () => {
+        setStudioLoading(true);
+        return () => {
+          setStudioLoading(false);
+          const recovery = repaired;
+          repaired = null;
+          if (recovery) queueMicrotask(() => useStudioStore.setState({ recovery }));
+        };
+      },
       migrate: (persisted, version) => {
         if (version >= 2) return persisted;
         const old = persisted as {
@@ -1112,10 +1124,28 @@ export const useStudioStore = create<StudioStore>()(
         wallsChosen: s.wallsChosen,
         magnet: s.magnet,
         quality: s.quality,
+        recovery: s.recovery,
       }),
     },
   ),
 );
+
+// Studioul deschis in doua file: fila neatinsa preia ce s-a salvat in cealalta, ca urmatoarea ei schimbare sa nu scrie peste.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (ev) => {
+    if (ev.key !== STUDIO_KEY || !ev.newValue || studioWritesHeld()) return;
+    void Promise.resolve(useStudioStore.persist?.rehydrate()).then(() => {
+      const s = useStudioStore.getState();
+      const scene = s.scenes.find((sc) => sc.id === s.activeSceneId) ?? s.scenes[0];
+      useStudioStore.setState({
+        // „Inapoi” din aceasta fila ar sterge ce s-a facut in cealalta
+        history: [], future: [],
+        selectedId: scene.placements.some((p) => p.id === s.selectedId) ? s.selectedId : null,
+        selectedOpeningId: scene.openings.some((o) => o.id === s.selectedOpeningId) ? s.selectedOpeningId : null,
+      });
+    });
+  });
+}
 
 // scena activa — selector partajat de pagina si canvas
 export function useActiveScene(): StudioScene {

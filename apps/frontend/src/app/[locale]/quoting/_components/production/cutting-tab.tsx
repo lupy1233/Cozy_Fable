@@ -99,7 +99,7 @@ export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, 
         <p className="mt-1.5 text-meta text-muted-foreground">
           {t('settingsWhere')}{' '}
           {canEditRules && (
-            <Link href="/quoting/rules" className="text-walnut underline underline-offset-2">
+            <Link href="/quoting/rules?tab=advanced" className="text-walnut underline underline-offset-2">
               {t('settingsLink')}
             </Link>
           )}
@@ -248,7 +248,8 @@ function SheetView({ index, plan, sheet, selectedPart, showCuts, onPart, info, m
       />
       {own && info && <div className="mt-1 border border-walnut/30 px-3 py-2">{info}</div>}
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-meta text-walnut underline-offset-2 hover:underline max-lg:min-h-11" data-testid="cutting-pieces-toggle">
-        {t('pieceList')} ({counted.length})
+        {t('pieceList', { n: sheet.pieces.length })}
+        {counted.length !== sheet.pieces.length && `, ${t('codes', { n: counted.length })}`}
       </button>
       {open && (
         <ul className="mt-1 flex flex-wrap gap-1" data-testid="cutting-pieces">

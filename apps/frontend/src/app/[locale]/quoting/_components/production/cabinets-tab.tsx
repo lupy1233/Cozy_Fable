@@ -58,7 +58,7 @@ export function CabinetsTab(props: CabinetsTabProps) {
         <span className="font-mono">{cabinet.no}</span> {x.cabinetName(cabinet)}
       </h2>
       <span className="whitespace-nowrap font-mono text-meta tabular-nums text-muted-foreground">
-        {x.num(cabinet.W)} × {x.num(cabinet.H)} × {x.num(cabinet.D)} mm{cabinet.quantity > 1 ? ` · ${t('list.quantity', { n: cabinet.quantity })}` : ''}
+        {x.cabinetSize(index, cabinet)} mm{cabinet.quantity > 1 ? ` · ${t('list.quantity', { n: cabinet.quantity })}` : ''}
       </span>
     </div>
   );
@@ -73,11 +73,12 @@ export function CabinetsTab(props: CabinetsTabProps) {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-y-auto" data-testid="production-cabinet-detail">
         <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-surface px-2 py-1">
-          <Button ref={back} type="button" size="sm" variant="ghost" className="px-2" onClick={() => onDetail(false)} aria-label={t('list.back')} data-testid="production-list-back">
+          {/* pe un ecran scund se deruleaza toata pagina: focusul de la intrarea in corp o aduce la capul lui, sub antet */}
+          <Button ref={back} type="button" size="sm" variant="ghost" className="scroll-mt-20 px-2" onClick={() => onDetail(false)} aria-label={t('list.back')} data-testid="production-list-back">
             <ArrowLeft className="h-4 w-4" aria-hidden />
           </Button>
           {heading}
-          <StateIcon state={state} label={t(`state.${state}`)} />
+          <StateIcon state={state} label={`${t(`state.${state}`)}. ${t(`stateHint.${state}`)}`} />
         </div>
         <div className="h-[48dvh] min-h-[300px] shrink-0 border-b border-border">{viewer}</div>
         {choices}
@@ -177,7 +178,7 @@ function CabinetNavigator({ index, current, onChoose }: { index: ProductionIndex
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-ui">{x.cabinetName(c)}</span>
                         <span className="block truncate font-mono text-meta tabular-nums text-muted-foreground">
-                          {x.num(c.W)}×{x.num(c.H)}×{x.num(c.D)}
+                          {x.cabinetSize(index, c, true)}
                           {c.quantity > 1 ? ` · ${t('list.quantity', { n: c.quantity })}` : ''}
                         </span>
                       </span>

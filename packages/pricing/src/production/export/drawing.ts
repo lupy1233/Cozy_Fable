@@ -420,12 +420,12 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     return `<g data-hole="${row.mark}" data-purpose="${h.purpose}"${h.jointId ? ` data-joint="${svgText(h.jointId)}"` : ''}${chosen && !on ? ' opacity="0.3"' : ''}><title>${svgText(tip)}</title>${on ? `<circle cx="${px(x)}" cy="${px(yy)}" r="${px(r + 4)}" fill="none" stroke="${c.accent}" stroke-width="2.4"/>` : ''}${body}</g>`;
   };
   /* locurile incercate pentru litera, de la cel mai bun: in jurul gaurii, sau langa canalul din muchie; apoi inca o data, mai departe */
-  type Spots = (w: number, h: number) => [number, number][];
-  const around = (x: number, yy: number, r: number): Spots => (w, h) => [0, 6].flatMap((k): [number, number][] => {
+  type Spots = (w: number, h: number, far: boolean) => [number, number][];
+  const around = (x: number, yy: number, r: number): Spots => (w, h, far) => (far ? [12] : [0, 6]).flatMap((k): [number, number][] => {
     const d = r + k, e = d * 0.7;
     return [[x + d + 2, yy - h / 2], [x + e + 2, yy - e - h], [x + e + 2, yy + e], [x - d - 2 - w, yy - h / 2], [x - e - 2 - w, yy - e - h], [x - e - 2 - w, yy + e], [x - w / 2, yy - d - h - 1], [x - w / 2, yy + d + 1]];
   });
-  const beside = (x0: number, y0: number, x1: number, y1: number, half: number): Spots => (w, h) => [1.5, 7].flatMap((k) => [0.5, 0.25, 0.8].flatMap((m): [number, number][] => {
+  const beside = (x0: number, y0: number, x1: number, y1: number, half: number): Spots => (w, h, far) => (far ? [13] : [1.5, 7]).flatMap((k) => [0.5, 0.25, 0.8].flatMap((m): [number, number][] => {
     const x = x0 + (x1 - x0) * m, yy = y0 + (y1 - y0) * m, d = half + k;
     /* pe o placa mare canalul e mai scurt decat litera: litera ramane in placa */
     const cx = Math.min(Math.max(x - w / 2, bx + 1), bx + bw - 1 - w), cy = Math.min(Math.max(yy - h / 2, by + 1), by + bh - 1 - h);
@@ -448,16 +448,23 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     busy.push({ x: x - own - 1, y: yy - own - 1, w: 2 * own + 2, h: 2 * own + 2 });
     tags.push({ mark: (markOf.get(holeKey(h)) as HoleRow).mark, spots: around(x, yy, own), faded: chosen && !on });
   }
-  /* litera din tabel langa gaura, unde are loc: intai cate una de fiecare fel, apoi restul */
-  const area: Box = { x: bx + 1, y: by + 1, w: bw - 2, h: bh - 2 }, seen = new Set<string>();
-  const first = tags.filter((t) => !seen.has(t.mark) && seen.add(t.mark)), later = tags.filter((t) => !first.includes(t));
-  for (const t of [...first, ...later]) {
+  /* litera din tabel langa gaura, unde are loc: intai cate una de fiecare fel (la oricare din gaurile lui; pe o placa mica, plina
+     de gauri, si ceva mai departe), apoi restul */
+  const area: Box = { x: bx + 1, y: by + 1, w: bw - 2, h: bh - 2 }, done = new Set<(typeof tags)[number]>();
+  const place = (t: (typeof tags)[number], far: boolean): boolean => {
     const w = textWidth(t.mark, 9), h = 9;
-    const spot = t.spots(w, h).map(([x, yy]): Box => ({ x, y: yy, w, h })).find((b) => b.x >= area.x && b.y >= area.y && b.x + b.w <= area.x + area.w && b.y + b.h <= area.y + area.h && !busy.some((o) => hits(o, b)));
-    if (!spot) continue;
+    const spot = t.spots(w, h, far).map(([x, yy]): Box => ({ x, y: yy, w, h })).find((b) => b.x >= area.x && b.y >= area.y && b.x + b.w <= area.x + area.w && b.y + b.h <= area.y + area.h && !busy.some((o) => hits(o, b)));
+    if (!spot) return false;
     busy.push(spot);
+    done.add(t);
     out.push(`<g data-tag="${t.mark}"${t.faded ? ' opacity="0.3"' : ''}>${textAt(spot.x + w / 2, spot.y + h / 2, t.mark, 9, { fill: c.accent, anchor: 'middle', bold: true })}</g>`);
+    return true;
+  };
+  for (const mark of new Set(tags.map((t) => t.mark))) {
+    const own = tags.filter((t) => t.mark === mark);
+    if (!own.some((t) => place(t, false))) own.some((t) => place(t, true));
   }
+  for (const t of tags) if (!done.has(t)) place(t, false);
   out.push(target(bx, by + bh));
 
   /* sageata fibrei (pe lungimea piesei), intr-un loc liber al placii */

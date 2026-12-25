@@ -209,7 +209,7 @@ export function DrillingTab({ index, stale, part, side, onSide, onPart, highligh
                     <td className={cn(td, 'text-meta leading-snug text-muted-foreground')}>{x.holes(p.ops)}</td>
                     <td className={cn(td, 'text-right font-mono tabular-nums')}>{programs || '—'}</td>
                     <td className={cn(td, 'pr-3')}>
-                      {state ? <StateIcon state={state} label={t(state === 'ERROR' ? 'parts.blocked' : 'parts.warned')} /> : p.ops.length ? <span className="text-sage">{t('drilling.ok')}</span> : '—'}
+                      {state ? <StateIcon state={state} label={t(state === 'ERROR' ? 'parts.blocked' : 'parts.warned')} /> : p.ops.length ? <span className="whitespace-nowrap text-sage">{t('drilling.ok')}</span> : '—'}
                     </td>
                   </tr>
                 );

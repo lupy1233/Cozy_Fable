@@ -7,6 +7,7 @@
 import { DEFAULT_CUT_SETTINGS, optimizeCutting } from '../optimizer';
 import { programsFor, type CncProgram, type ProgramOptions } from '../programs';
 import type { CutMaterialPlan, CutPlacement, CutPlan, CutSheet, ProductionModel, ProductionPart } from '../types';
+import { blockedParts } from '../validate';
 import { programProblems } from './cnc';
 import { drawProgram, DXF_COLOR, DxfDrawing, dxfOptions, type DxfInput, type DxfPlace } from './dxf';
 import { asciiText, num } from './mpr';
@@ -62,7 +63,7 @@ export function routerFiles(model: ProductionModel, plan: CutPlan, options: Rout
   if (!Number.isFinite(cutter) || cutter < 0 || cutter > 50) throw new Error(`diametru de freza imposibil: ${String(options.cutterMm)}`);
   const used = cutter === plan.settings.kerfMm ? plan : optimizeCutting(model.parts, model.materials, { ...DEFAULT_CUT_SETTINGS, ...plan.settings, kerfMm: cutter });
   const parts = new Map(model.parts.map((p) => [p.id, p])), materials = new Map(model.materials.map((m) => [m.id, m]));
-  const wrong = new Set(model.issues.filter((i) => i.severity === 'ERROR' && i.partId).map((i) => i.partId as string));
+  const wrong = blockedParts(model);
   const ready = new Map<string, { part: ProductionPart; program: CncProgram; machining: boolean }>();
   const second = new Set<string>(), sides = new Set<string>(), problems: string[] = [];
   const find = (id: string) => {
@@ -102,7 +103,8 @@ export function routerFiles(model: ProductionModel, plan: CutPlan, options: Rout
 
   const list = (ids: Iterable<string>): string => { const all = [...ids]; return all.length > 12 ? `${all.slice(0, 12).join(', ')} și încă ${all.length - 12}` : all.join(', '); };
   const warnings = [...problems];
-  if (wrong.size) warnings.push(`Doar conturul, fără găuri (piese cu erori): ${list(wrong)}.`);
+  const bare = model.parts.filter((p) => p.ops.length && wrong.has(p.id) && ready.has(p.id)).map((p) => p.id);
+  if (bare.length) warnings.push(`Doar conturul, fără găuri (piese cu erori): ${list(bare)}.`);
   if (used.materials.some((m) => m.unplaced.length)) warnings.push(`Nu încap pe placă: ${list(new Set(used.materials.flatMap((m) => m.unplaced.map((u) => u.partId))))}.`);
   if (sides.size) warnings.push(`Găurile din muchii nu sunt în aceste fișiere (${sides.size} ${sides.size === 1 ? 'reper' : 'repere'}): se fac după tăiere, cu programul piesei sau cu șablonul.`);
   if (second.size) warnings.push(`Mai au găuri și pe fața a doua: ${list(second)}. Se fac după întoarcere, cu programul „_2” al piesei.`);

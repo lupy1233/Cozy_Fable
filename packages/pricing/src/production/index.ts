@@ -4,10 +4,11 @@ export * from './geometry';
 export * from './rules';
 export * from './programs';
 export { assembleCabinet, type AssemblyOptions } from './assembly';
-export { arrangeStandard, type Arrangement } from './arrangement';
+export { ARRANGEMENT_VERSION, arrangeStandard, type Arrangement } from './arrangement';
 export { cabinetExtras } from './engine-result';
 export { buildCabinet, buildProduction, hingeRule, opsSignature, productionFingerprint, productionResult, type CabinetBuild } from './model';
 export { DEFAULT_CUT_SETTINGS, optimizeCutting, optimizeMaterial } from './optimizer';
+export { blockedParts } from './validate';
 export { cutSheetSvg, type CutDrawingOptions } from './export/cut-drawing';
 export { productionLabelsHtml, productionSheetsHtml, type ProductionDocumentInfo } from './export/documents';
 /* fisierele pentru masini, liste, 3D si desene; numele sunt scrise unul cate unul, fisierele au ajutoare cu nume comune */
@@ -17,7 +18,7 @@ export { DEFAULT_CUTTER_MM, routerFiles, type RouterFile, type RouterOptions, ty
 export { safeFileName, zipFiles, type ZipFile, type ZipOptions } from './export/zip';
 export { stepForCabinet, stepForPart, stepForProject, stepNotes, type StepNote, type StepOptions } from './export/step';
 export {
-  HOLE_FACE_LABELS, HOLE_PURPOSE_LABELS, holeCoordinates, holeTable, mirrorPairOf, partDrawingSvg, type DrawingOptions, type HoleRow, type HoleTableFace,
+  edgeWords, faceUpLabel, HOLE_FACE_LABELS, HOLE_PURPOSE_LABELS, holeCoordinates, holeTable, mirrorPairOf, partDrawingSvg, type DrawingOptions, type HoleRow, type HoleTableFace,
 } from './export/drawing';
 export { DRAWING_TEXTS, type DrawingLocale } from './export/drawing-texts';
 export { cabinetFrontSvg, cabinetIsometricSvg, type FrontViewOptions, type IsometricOptions } from './export/isometric';

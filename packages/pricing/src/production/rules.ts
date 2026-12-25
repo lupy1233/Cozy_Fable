@@ -57,6 +57,12 @@ export interface ProductionRules {
     plate: (typeof HINGE_PLATES)[number];
     plateSetbackMm: number; plateDiameterMm: number; plateDepthMm: number;
   };
+  /* usile glisante care stau intre fund si capac */
+  sliding: {
+    /* cu cat e usa mai scunda decat golul (sinele de sus si de jos), din fisa sistemului; null = nescris: usile nu au fisiere */
+    heightDeductionMm: number | null;
+    trackDepthMm: number;        // cat ocupa sinele din adancime: politele si despartitoarele stau in spatele lor
+  };
   runners: { ball: (typeof BALL_RUNNERS)[number]; box: (typeof BOX_RUNNERS)[number]; diameterMm: number; depthMm: number };
   handles: {
     holes: (typeof HANDLE_MODES)[number];
@@ -88,6 +94,7 @@ export const DEFAULT_PRODUCTION_RULES: ProductionRules = {
     screwPattern: 'NONE', screwDiameterMm: 2.5, screwDepthMm: 10,
     plate: 'EURO32', plateSetbackMm: 37, plateDiameterMm: 5, plateDepthMm: 13,
   },
+  sliding: { heightDeductionMm: null, trackDepthMm: 82.5 },
   runners: { ball: 'TEMPLATE', box: 'TEMPLATE', diameterMm: 5, depthMm: 13 },
   handles: { holes: 'NONE', spacingMm: 128, diameterMm: 5, doorEdgeMm: 40, doorEndMm: 50, drawer: 'CENTRE', drawerTopMm: 60 },
   rails: { holes: 'NONE', diameterMm: 5, depthMm: 12 },
@@ -105,6 +112,7 @@ export const PRODUCTION_RULE_LIMITS: Record<string, [number, number]> = {
   'shelves.extraPositions': [0, 10], 'shelves.diameterMm': [3, 8], 'shelves.depthMm': [6, 16], 'shelves.frontMm': [20, 150], 'shelves.supportOffsetMm': [0, 10],
   'hinges.cupDiameterMm': [26, 40], 'hinges.cupDepthMm': [8, 16], 'hinges.cupEdgeMm': [3, 9], 'hinges.endMm': [50, 250],
   'hinges.screwDiameterMm': [1.5, 10], 'hinges.screwDepthMm': [5, 14], 'hinges.plateSetbackMm': [20, 70], 'hinges.plateDiameterMm': [2, 10], 'hinges.plateDepthMm': [6, 16],
+  'sliding.heightDeductionMm': [10, 200], 'sliding.trackDepthMm': [30, 150],
   'runners.diameterMm': [2, 8], 'runners.depthMm': [6, 16],
   'handles.spacingMm': [16, 1200], 'handles.diameterMm': [3, 8], 'handles.doorEdgeMm': [15, 200], 'handles.doorEndMm': [15, 600], 'handles.drawerTopMm': [15, 200],
   'rails.diameterMm': [3, 8], 'rails.depthMm': [6, 16],
@@ -115,7 +123,7 @@ const CHOICES: Record<string, readonly string[]> = {
   'runners.ball': BALL_RUNNERS, 'runners.box': BOX_RUNNERS, 'handles.holes': HANDLE_MODES, 'handles.drawer': DRAWER_HANDLE_POSITIONS,
   'rails.holes': RAIL_HOLES, 'legs.holes': LEG_HOLES, 'files.flipAxis': FLIP_AXES, 'files.programSize': PROGRAM_SIZES,
 };
-const NULLABLE = new Set(['joinery.camDepthMm', 'hinges.cupDepthMm']);
+const NULLABLE = new Set(['joinery.camDepthMm', 'hinges.cupDepthMm', 'sliding.heightDeductionMm']);
 
 export type ProductionRulesInput = { [G in keyof ProductionRules]?: Partial<ProductionRules[G]> };
 
@@ -139,10 +147,10 @@ export function resolveProductionRules(input?: ProductionRulesInput | null): Pro
   return out as unknown as ProductionRules;
 }
 
-/* adancimea locasului de excentric dupa grosimea placii (Hafele Minifix 15) */
+/* adancimea locasului de excentric dupa grosimea placii (Hafele Minifix 15); de la 22 mm: jumatatea placii, unde sta boltul, + 5 */
 export function camDepthFor(rules: ProductionRules, thickness: number): number {
   if (rules.joinery.camDepthMm !== null) return rules.joinery.camDepthMm;
-  if (thickness >= 22) return 16.5;
+  if (thickness >= 22) return thickness / 2 + 5;
   if (thickness >= 19) return 14;
   if (thickness >= 17.5) return 13.5;
   if (thickness >= 16) return 12.5;

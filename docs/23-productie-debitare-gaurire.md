@@ -37,7 +37,9 @@ ciorna / versiunea inghetata ──► motorul v2 (pretul) ──► panouri[]  
 - Codul sta in `packages/pricing/src/production` (fara dependinte, determinist, merge si in browser). Acelasi pachet
   calculeaza pe server, in workerul motorului, si in teste.
 - Desenul din oferta (`v2/layout.ts`) ia inaltimile din acelasi `arrangement.ts`: ce aproba clientul e corpul care se gaureste.
-- **Amprenta** (8 semne, ex. `F12E1857`) e aceeasi pe fise, etichete, desene si fisiere. Doua amprente diferite = fisiere din
+- **Amprenta** (8 semne, ex. `F12E1857`) e aceeasi in pagina, pe fise, pe etichete, in numele dosarului cu programe si in
+  `CITESTE.txt` (in fisierul unei masini nu are un loc sigur). O schimba tot ce schimba o placa: o gaura mutata cu 0,01 mm,
+  fibra, formatul placii, panza, marginea, latura de intoarcere, cota programelor. Doua amprente diferite = hartii si fisiere din
   calcule diferite; nu se amesteca.
 
 ### 2.1 Rute
@@ -52,12 +54,20 @@ ciorna / versiunea inghetata ──► motorul v2 (pretul) ──► panouri[]  
 Raspunsul nu are preturi si nici datele clientului, deci il primesc si angajatii care nu vad costurile. Fisierele pentru masini
 se fac in browser, din acelasi raspuns.
 
+**Preturile nu asteapta dupa productie.** Calculele de productie lasa mereu un worker liber (daca serverul are cel putin doi).
+Fisele si etichetele se fac pe rand, unul odata, in Chrome-ul lor; o firma are cel mult doua in lucru si la rand, randul are
+cel mult opt, iar cine asteapta peste doua minute primeste „serverul e ocupat”, cu reincercare.
+
 ### 2.2 Baza de date
 
 - Coloana noua `company_pricing_rules.production JSONB NOT NULL DEFAULT '{}'`: doar abaterile de la valorile implicite.
 - La inghetarea unei versiuni, regulile de productie intra in fotografia ei, langa materiale: toate, si cele implicite, ca
   gaurile unei versiuni sa nu se schimbe nici cand schimbam noi o valoare implicita. Versiunile vechi, fara ele, folosesc
   regulile de acum ale firmei, iar pagina o spune.
+- Tot in fotografie sta `arrangement`: numarul regulilor dupa care stau usile, sertarele si balamalele (`ARRANGEMENT_VERSION`,
+  azi 2). O versiune fara el e trimisa inainte de aceste reguli: `versionDraft` ii pune corpurilor, doar la citire, semnul
+  `asezareVeche`, deci clientul vede exact imaginea primita atunci, iar gaurirea o urmeaza cat se poate (sertarul jos,
+  balamalele pe sarite). Cine schimba aceste reguli creste numarul si pastreaza regulile vechi.
 - `quoting_documents`: doua feluri noi de document.
 
 ## 3. Corpul si coordonatele
@@ -73,10 +83,13 @@ Reguli de asezare la corpul fara zone: la corpurile joase (pana la 1200 mm) sert
 Balamalele se pun pe partea unde exista o placa verticala. Firma poate schimba amandoua pe corp
 (`cabinet.production.drawersAt`, `cabinet.production.hinges`).
 
+Inaltimea la care sta corpul hotaraste capatul cu manerul si fata ascunsa a excentricului: cea din desen sau din schita, cand
+exista; altfel 1400 mm la corpurile de perete, 2200 la corpul de peste dulap, 350 la masca de lavoar suspendata, 0 pe podea.
+
 | Sustinere | Ce inseamna |
 |---|---|
 | complet | toate imbinarile au gauri |
-| partial | o parte se face pe loc, iar avertizarile spun care (ex. coltul in L) |
+| partial | o parte se face pe loc sau dupa fisa unui sistem, iar avertizarile spun care (coltul in L, usile glisante dintre fund si capac, sertarele cu laterale metalice) |
 | doar debitare | doar placile (fronturi singure, piese fara corp) |
 
 ## 4. Regulile de gaurire si sursele lor
@@ -87,42 +100,53 @@ Fisele: catalogul tehnic Häfele UK (`files.hafele.co.uk/CatalogFiles/www/<cod>.
 
 | Regula (implicit, PAL 18 mm) | Cota | Semn | Sursa |
 |---|---|---|---|
-| Excentric: locasul | Ø15 × 13,5 la 18 mm; 12,5 la 16 mm; 14 la 19 mm | V | Häfele 23T7-11, -13, -14 |
+| Excentric: locasul | Ø15 × 13,5 la 18 mm; 12,5 la 16 mm; 14 la 19 mm; de la 22 mm in sus, jumatatea placii + 5 | V / D | Häfele 23T7-11, -13, -14; de la 22 mm = D |
 | Excentric: distanta de la capat | 34 (sau 24, dupa bolt) | V | Häfele 23T7-17, -19 |
 | Boltul in placa pereche | Ø5 × 13 | V / D | Ø V; adancimea din filetul de 11 mm |
 | Boltul in muchie | Ø8, pana la axul excentricului | V / D | Ø V; adancimea D |
 | Confirmat 7 × 50 | trecere Ø7, in muchie Ø5 × 38, primul la 50 mm | V / D | Häfele 23T13-36; 38 = D |
 | Diblu 8 × 30 | Ø8 × 12 in placa, × 20 in muchie | V / D | WoodWeb; suma D |
 | Prima gaura de la fata | 37, apoi pe grila de 32 | V | Häfele 23C3-42, -44; Hettich |
-| Suport de polita | Ø5 × 12, la 37 de fata; inca 2 pozitii in sus si in jos | V / D | Häfele 23T7-174 |
+| Suport de polita | Ø5 × 12, la 37 de fata; inca 2 pozitii in sus si in jos; la usile glisante, in spatele sinelor | V / D | Häfele 23T7-174 |
 | Cupa balamalei | Ø35 × 13 (12,5 la 16 mm), centrul la 22,5 | V | Häfele 23T9-16; Blum |
-| Balamalele de la capetele usii | 100 | V | furnizor de usi UK; Blum cere doar „cat mai departate” |
+| Balamalele de la capetele usii | 100; se muta cu 16–96 mm cand in dreptul placutei sta o polita | V | furnizor de usi UK; Blum cere doar „cat mai departate” |
 | Placuta balamalei | 2 × Ø5 la 32 mm, la 37 de fata | V | Häfele 23T9-16, Blum p. 153, Hettich |
 | Numarul de balamale | regula din oferta (`hingesByHeight`) | – | ca gaurile sa fie cate s-au platit |
-| Glisiere (cand firma le porneste) | tabelul pe lungimi din `hardware.ts` | V | Häfele 23T10-88, -226; Blum p. 248, 334, 560H |
+| Glisiere (cand firma le porneste) | tabelul pe lungimi din `hardware.ts`; Matrix Box P: 53 mm peste fund, 59 la deschiderea prin apasare | V | Häfele 23T10-22, -88, -226; Blum p. 248, 334, 560H |
+| Sertar cu laterale metalice, sistemul ales in reguli (L = golul corpului, N = lungimea glisierei) | fund (L − 75) × (N − 24), spate L − 87 la Matrix Box S si TANDEMBOX; (L − 62) × (N − 3), L − 62 la Matrix Box P; (L − 35) × (N − 10), L − 38 la LEGRABOX. Se spun in avertizare; lista ofertei ramane | V | Häfele 23T10-22, -88; Blum p. 219, 248, 315, 334 |
+| Usi glisante intre fund si capac | sinele ocupa 82,5 mm din adancime; cat iau din inaltime nu scrie in brosura, deci cota lipseste pana o scrie firma (§10.12) | V | Häfele ADOOR EASY |
 | Glisiera simpla cu bile 45 mm | gaura din spate pe grila de 32 | **D** | de masurat pe o glisiera reala, pe fiecare lungime |
 | Maner | Ø5 de trecere; pozitia la 40 de marginea libera | V / M | Ø Hettich; pozitia M |
 | AXILO 78 | 4 × Ø10 × 12 la 20,5 si 84,5 de capat | V / D | Häfele 23T11-45, cotele masurate pe desen |
 
 **Oprite la inceput**, pentru ca o gaura gresita strica placa, iar una lipsa se face cu sablonul: suruburile cupei, glisierele,
-manerele, bara de haine, picioarele, ridicatorul clapetei, cutia sertarului. Fiecare apare ca avertizare „dupa sablon” si, unde
-exista o fisa, se porneste din „Reguli”.
+manerele, bara de haine, picioarele, coltarele de suspendare, ridicatorul clapetei, cutia sertarului. Fiecare apare ca nota „dupa
+sablon”, o singura data pe fel, si, unde exista o fisa, se porneste din „Reguli”.
+
+Panoul de capat al unui corp cu lateralul la vedere se pune la urma, peste capetele confirmatelor: corpul ramane pe confirmat.
 
 **De confirmat pe o piesa reala** inainte de prima comanda: adancimea boltului in muchie (34) si a confirmatului (38), gaura din
 spate a glisierelor cu bile, pozitia picioarelor AXILO.
 
 ## 5. Verificarile
 
-Fiecare corp trece prin `validate.ts`. O **eroare** opreste fisierele si desenul piesei; o avertizare se afiseaza.
+Fiecare corp trece prin `validate.ts`. O **eroare** opreste fisierele, desenul si codul de bare: ale piesei, ale tuturor pieselor
+corpului sau ale proiectului intreg, dupa cum e scrisa. Hotararea se ia intr-un singur loc (`blockedParts`), pentru pagina, fise,
+etichete si fisiere; pe planul de debitare tiparit, langa placa, scrie „Nu tăiați încă” cu codul piesei. O avertizare doar se
+afiseaza.
 
 - Gaurile unei imbinari se intalnesc in spatiu: boltul din latura cu canalul si cu excentricul din fund (0,05 mm).
 - Nicio gaura nu iese din placa, nu strapunge fara voie si nu taie alta gaura, in afara celor care fac aceeasi imbinare.
 - Doua gauri fata in fata lasa material intre ele; la despartitoare, imbinarile celor doua parti se decaleaza.
 - Conectorii gauriti = conectorii din pret. O diferenta e o avertizare, nu schimba pretul.
-- Usile, sertarele si politele nu se suprapun; o usa fara placa verticala la balamale se spune.
+- Doua placi care intra una in alta in spatiu se spun (`BOARDS_OVERLAP`), la fel politele fara loc (sub 60 mm intre ele), polita
+  ajunsa pe placuta unei balamale si usa fara placa verticala la balamale. Cutiile metalice de sertar au loc aproximativ si nu
+  intra in verificare.
+- O piesa iesita de zero milimetri sau mai putin e o eroare cu numele ei; nu dispare din lista.
+- Cel mult 5.000 de piese intr-un calcul (aceeasi limita si acelasi text ca la pret) si 5.000 de etichete intr-un document.
 
 Testul mare trece prin toate tipurile de corp, cu patru seturi de reguli (excentric, confirmat, rand complet de polite, toate
-feroneriile pornite): 1.032 de corpuri pe set, zero erori.
+feroneriile pornite): 1.032 de corpuri pe set. Singura eroare e a usilor glisante fara cota din fisa sistemului; cu cota scrisa, zero.
 
 ## 6. Fisierele
 
@@ -148,10 +172,14 @@ reguli. Etichetele au codul de bare al programului (Code 128).
 ### 6.2 Pentru debitare
 
 - **Planul propriu**: taieturi complete, in cel mult trei faze, cu panza, marginea si resturile de pastrat. Pe 60 de lucrari de
-  proba (11.464 de piese) da 683 de placi, fata de 713 cu metoda veche, si niciodata mai multe.
+  proba (11.464 de piese) da 682 de placi, fata de 713 cu metoda veche, si niciodata mai multe; pe 40 de proiecte facute cu
+  motorul, 1.731 fata de 1.838, la fel. Pe liste inventate, doar cu panouri mari si toate diferite, metoda veche iese uneori mai
+  bine cu 1–2 placi (5 liste din 120). La cel mult 200 de piese dintr-un material cautarea porneste din trei locuri, iar munca se
+  imparte intre materiale: un proiect cu sute de materiale nu tine serverul ocupat.
 - **Placa intreaga pentru router** (`sheet-dxf.ts`): cate un DXF pe placa, cu fiecare piesa la locul ei, gaurile si canalele ei,
   pentru firmele care taie si gauresc la freza (nesting). Planul se reface cu diametrul frezei intre piese. Gaurile din muchii si
-  cele de pe fata a doua nu se pot face la router: fisierul le numara si o spune. O piesa cu eroare are doar conturul.
+  cele de pe fata a doua nu se pot face la router: fisierul le numara si o spune. O piesa cu eroare nu ajunge pe nicio placa, iar una din material fara format de placa (sticla, MDF vopsit) nu are desen:
+  `CITESTE.txt` le numeste pe toate, cu motivul.
 - **Liste** pentru furnizor (Excel), CutList Optimizer, OptiCut, Optimik, Cut Rite (PNX) si planul pentru fierastraul cu comanda
   numerica (PTX). Fiecare spune daca are cota finita sau cota de taiere.
 
@@ -179,9 +207,14 @@ Camera desenata in Studio ajunge in proiect cu peretii, usile, ferestrele, culor
 (`packages/shared/src/studio-to-quoting.ts`, functii pure, folosite de server si de browser). Doua drumuri:
 
 - **din cererea clientului**, la importul in doi pasi: o camera noua primeste camera clientului; una asezata deja de firma nu
-  se rescrie; anularea importului scoate si camera;
+  se rescrie. „Actualizeaza din cerere” pastreaza locul sertarelor ales de firma, iar partea balamalelor doar daca usile au
+  ramas aceleasi. Piesa mutata de firma in alta camera ramane acolo. Anularea scoate camera adusa de import, dar nu si peretii
+  redesenati de firma sau o camera in care firma mai are un corp;
 - **din Studioul firmei**, prin butonul „Trimite in Ofertare” (`POST /quoting/projects/from-studio`): camera deschisa sau
-  toate camerele cu mobila devin un proiect nou. Butonul il vad doar firmele care pot scrie in Ofertare.
+  toate camerele cu mobila devin un proiect nou. Butonul il vad doar firmele care pot scrie in Ofertare. Numele camerelor
+  devin titlul proiectului, deci datele de contact scrise in ele sunt ascunse (D-OR-37).
+
+O piesa lasata in Studio cu totul in afara camerei intra in proiect fara loc, iar programul ii gaseste unul.
 
 Firma si clientul vad aceeasi camera in 3D, iar pozele facute de server o arata si ele. La firma, fisa camerei are cotele:
 dimensiunile, golurile cu distantele pana la colturi si locul fiecarei piese fata de pereti; imaginea se poate salva.
@@ -191,16 +224,42 @@ piesele nu apar ca schimbate; vederile din fata din PDF raman pe un singur rand,
 
 ### 8.2 Studioul insusi
 
-@@STUDIO@@
+Ce s-a schimbat pentru client, in `components/studio` si `stores/studio-*`:
+
+- **Tragerea pieselor**: piesa ramane sub deget, porneste dupa 6 px, iar Esc sau o atingere intrerupta o pune la loc. O tragere
+  inseamna un singur pas de „inapoi” si o singura salvare (inainte, 81 de salvari la o tragere lunga). Pe telefon, piesa trasa
+  din panou cade unde o lasa degetul, iar doua degete fac doar zoom, chiar daca ating o piesa.
+- **Magnet** la pereti si la piesele vecine, cu linii de ghidaj; se opreste din buton sau tinand Alt. O piesa noua se aseaza
+  singura la un perete liber.
+- **Vederile**: peretii din fata sunt taiati implicit, exista vederi gata facute si „Incadreaza”.
+- **Usile si sertarele se deschid** in camera (dublu clic, dubla atingere, tasta O, buton). Lemnul, materialul si podeaua au model.
+- **Verificari ca sfat**, fara sa opreasca nimic: sub 70 cm in fata usilor camerei, sub 60 cm de trecere (masurata si in fata
+  fiecarui corp cu usi sau sertare; locul de picioare dintre canapea si masuta nu e trecere), usi si sertare care se lovesc,
+  ferestre si prize acoperite. Aceleasi doua piese se spun o singura data.
+- **Desenul nu se pierde**: o ciorna care nu mai incape in limite se deschide reparata, iar originalul ramane in browser
+  (`mm_studio_v3_copie`, trecut in politica de cookie-uri); anuntul sta pana il inchide omul. Nimic nu se scrie pe disc inainte
+  sa se termine citirea, deci o pagina care doar incarca Studioul (camera 3D a cererii, deconectarea) nu poate sterge desenul.
+  Cu Studioul deschis in doua file, fila neatinsa preia ce s-a salvat in cealalta. Intr-un browser cu datele de site blocate
+  Studioul merge si spune ca nu poate salva.
+- **Mai usor pentru placa video**: dormitorul de proba are 16 desenari pe cadru in loc de 86, livingul 20 in loc de 74.
+
+Forma datelor salvate e aceeasi (versiunea 3). Podeaua poate avea si un model („culoare:model”); o pagina ramasa deschisa
+pe versiunea veche a site-ului il arata ca stejar simplu, fara sa-l strice.
 
 ## 9. Limite cunoscute
 
 - Coltul in L, fronturile pliante si piesele fara corp (pat, masa, banca) au doar o parte din gauri sau niciuna.
 - Foile pliante de la colt se taie mai inguste decat in pret (distanta pana la corp + grosimea foii, 20 mm la PAL de 18): la
   latimile din oferta s-ar suprapune la colt. Pretul ramane la fel, iar corpul are o avertizare cu cele patru latimi.
-- Fundul cutiei de sertar din lista are alta cota decat cutia; fisele spun „taiati fundul dupa cutia montata” (§10.4).
+- Fundul cutiei de sertar din lista are alta cota decat cutia; fisele spun „taiati fundul dupa cutia montata” (§10.4). La
+  sertarele cu laterale metalice, fundul si spatele din oferta nu se potrivesc cu niciunul din cele patru sisteme: cu sistemul ales
+  in reguli, avertizarea da cotele din fisa lui.
+- Usile glisante dintre fund si capac nu au desen, program si cod de bare pana cand firma scrie cat iau sinele din inaltime (§10.12).
+  Oferta face fronturile sertarelor din spatele lor cat corpul: fronturile acelea au eroare.
 - Corpul nu are canal pentru spate: spatele e aplicat, cum e si in pret.
 - Planul de debitare nu stie ce resturi are firma pe stoc.
+- In imaginea plata a camerei din oferta (cea din PDF si din e-mail), peste 1.500 de placi ordinea de desen e aproximativa: o placa
+  poate acoperi alta, dar serverul nu sta pe loc. Camera 3D nu are limita aceasta.
 
 ## 10. DECIZIE NECESARA (PO)
 
@@ -209,7 +268,7 @@ piesele nu apar ca schimbate; vederile din fata din PDF raman pe un singur rand,
 | 1 | In ce abonament intra Productia | la fel ca Ofertarea: orice firma cu acces la unealta |
 | 2 | Ce masini si programe au firmele | toate cele din §6.1, marcate experimentale |
 | 3 | Regulile implicite de gaurire (§4) | cele din fisele producatorilor; ce nu e sigur e oprit |
-| 4 | Cutia sertarului: fundul din pret (ex. 544 × 500) nu se potriveste cu cutia (538 × 536), iar glisiera din catalogul de proba e una de sub sertar, care cere alta latime | pretul ramane; fisele avertizeaza |
+| 4 | Cutia sertarului: fundul din pret (ex. 544 × 500) nu se potriveste cu cutia (538 × 536), iar glisiera din catalogul de proba e una de sub sertar, care cere alta latime, alta adancime si laterale de cel mult 16 mm | pretul ramane; fisele avertizeaza, cu cotele cerute |
 | 5 | Planul nou de debitare sa dea si pretul la „placi intregi” | nu: pretul ramane pe metoda veche |
 | 6 | Jocul politelor in latime | 0, ca in pret |
 | 7 | Sertarele la corpurile joase | deasupra usilor; se poate schimba pe corp |
@@ -217,3 +276,4 @@ piesele nu apar ca schimbate; vederile din fata din PDF raman pe un singur rand,
 | 9 | **Greseala in motorul de pret (azi pe live):** foile pliante de la coltul in L sunt socotite cu 20 mm prea late (436 in loc de 416 la bratul de 1000), iar lista de debitare a ofertei le tipareste asa. Repararea sta in `v2/engine.js` si scade putin pretul corpului de colt | motorul ramane neatins pana la „da”; „Productie” taie latimea corecta si avertizeaza |
 | 10 | Citirea schitelor si chatul 3D cu AI pe productie | raman oprite pana la politica de confidentialitate (D-OR-13) |
 | 11 | **Propunere: drumul inapoi, din „3D Builds” in oferta.** O piesa desenata cu Claude (fisier STEP) ar da placile, gaurile, lista de debitare si pretul. Fisierul are doar corpuri solide: rolul placilor, materialul si cantul trebuie alese de firma, iar pretul cere o regula noua | nefacut: azi legatura merge doar din aplicatie spre „3D Builds” |
+| 12 | **Usile glisante: cat iau sinele din inaltime.** Oferta socoteste usa cat tot golul, iar brosura sistemului nu da cota de taiere. In plus, despartitorul din oferta e retras cu 50 mm, iar sinele ocupa 82,5: cu regula „Reducerea la mediana usilor glisante” la cel putin 85 incape, dar pretul se schimba putin | camp gol in Reguli („Usi glisante”); pana il scrie firma, usile acestea nu primesc desen si program, iar planul pentru fierastrau (PTX) nu se da deloc; pretul ramane |

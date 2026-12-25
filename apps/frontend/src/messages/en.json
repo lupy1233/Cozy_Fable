@@ -263,7 +263,8 @@
         "invalid": "Something in the room is not valid. Check the doors, windows and piece sizes, then try again.",
         "busy": "Too many attempts in a row. Wait a minute and try again.",
         "failed": "The project could not be made. Please try again."
-      }
+      },
+      "noClientData": "The room name becomes the project title and appears on documents. Do not write the client's details in it (name, phone, email, address)."
     },
     "workspace": {
       "label": "3D design workspace",
@@ -572,7 +573,8 @@
       "nothing": "nothing was lost from your rooms",
       "kept": "The original is still untouched in this browser.",
       "download": "Download the original",
-      "dismiss": "Got it"
+      "dismiss": "Got it",
+      "sizes": "{count, plural, one {# room, door or window brought within the allowed sizes} other {# rooms, doors or windows brought within the allowed sizes}}"
     },
     "draftErrors": {
       "offline": "You are offline. Your room is saved in this browser; try again when the connection is back.",
@@ -9868,8 +9870,8 @@
       "calculating": "Calculating production…",
       "recalculating": "Recalculating: what you see is from the previous calculation.",
       "stale": "What you see is from the previous calculation. Recalculate before you make files.",
-      "fingerprint": "Fingerprint {code}",
-      "fingerprintHint": "Drawings, labels and files of the same calculation carry the same code. If two sheets have different codes, they come from different calculations: do not mix them.",
+      "fingerprint": "Calculation code {code}",
+      "fingerprintHint": "Drawings, labels and files of the same calculation carry the same code (the printed sheets call it “amprenta calculului”). If two sheets have different codes, they come from different calculations: do not mix them.",
       "counts": {
         "cabinets": "{n, plural, one {# cabinet} other {# cabinets}}",
         "pieces": "{n, plural, one {# piece} other {# pieces}}",
@@ -9904,19 +9906,23 @@
       },
       "empty": {
         "title": "The project has no cabinets",
-        "hint": "Add cabinets to the project, then come back here for drilling, cutting and files."
+        "hint": "Add cabinets to the project, then come back here for drilling, cutting and files.",
+        "boughtTitle": "The project has only bought products",
+        "boughtHint": "Bought products are not cut or drilled, so they have no boards, drawings or machine files."
       },
       "state": {
-        "READY": "Ready",
+        "READY": "No errors",
         "WARN": "With warnings",
         "ERROR": "With errors",
-        "CUT_ONLY": "Cutting only"
+        "CUT_ONLY": "Cutting only",
+        "BOUGHT": "Bought product"
       },
       "stateHint": {
-        "READY": "All the holes are in the program.",
+        "READY": "What is drilled with a template is listed under “Checks”.",
         "WARN": "The program is made, but something has to be checked or done by hand.",
         "ERROR": "Parts with errors do not get a machine file.",
-        "CUT_ONLY": "The cabinet has its boards and edge bands, with no holes in the program."
+        "CUT_ONLY": "The cabinet has its boards and edge bands, with no holes in the program.",
+        "BOUGHT": "It is not cut or drilled."
       },
       "list": {
         "label": "The project's cabinets",
@@ -9966,7 +9972,7 @@
       },
       "purposes": {
         "CAM": "cam",
-        "CAM_BOLT_EDGE": "bolt bore",
+        "CAM_BOLT_EDGE": "bolt hole, in the end of the board",
         "CAM_BOLT_FACE": "cam bolt",
         "CONFIRMAT_FACE": "confirmat, face",
         "CONFIRMAT_EDGE": "confirmat, edge",
@@ -9987,8 +9993,8 @@
       },
       "choices": {
         "title": "Drilling choices",
-        "hint": "They are written in the draft and change only the drilling, not the price.",
-        "hinges": "Hinges of door {n}",
+        "hint": "They are written in the draft and change only the drilling, not the price. Ctrl+Z undoes the last choice.",
+        "hinges": "Hinges, {door}",
         "LEFT": "left",
         "RIGHT": "right",
         "drawers": "Drawers",
@@ -10006,7 +10012,7 @@
         "sides": "Programs",
         "kinds": "Kinds of holes",
         "state": "State",
-        "ok": "Ready",
+        "ok": "No errors",
         "shown": "{shown} of {total, plural, one {# part} other {# parts}}",
         "more": "Show {n} more",
         "none": "No part matches the filters.",
@@ -10045,7 +10051,7 @@
         "repeat": "× {n}",
         "sheetSize": "{l} × {w} mm",
         "sheetLabel": "Board {n} of {material}, {pieces} pieces",
-        "pieceList": "Pieces on the board",
+        "pieceList": "Pieces on the board ({n})",
         "selected": "Part {code}",
         "rotated": "turned on the board",
         "onSheets": "On boards: {list}",
@@ -10057,7 +10063,7 @@
         "kerf": "Blade thickness",
         "margin": "Trimming around the board",
         "minOffcut": "Offcut kept from",
-        "settingsWhere": "You change them on the Rules page.",
+        "settingsWhere": "You change them in Rules, on the “Advanced” tab.",
         "settingsLink": "Open the rules",
         "cuts": "Show the numbered cuts",
         "sizes": "The sizes on the boards are the cutting sizes (without the 2 mm edge band).",
@@ -10065,7 +10071,8 @@
         "noneHint": "There is no plan on boards for this calculation yet. You can download the list of parts from “Files”.",
         "choose": "Pick a piece on the board to see its details.",
         "more": "Show {n} more",
-        "noSheets": "No piece fits the board of this material."
+        "noSheets": "No piece fits the board of this material.",
+        "codes": "{n, plural, one {# code} other {# codes}}"
       },
       "files": {
         "stale": "Files are made only from the current calculation. Wait for it to finish.",
@@ -10075,7 +10082,7 @@
         "stopped": "Stopped. Nothing was downloaded.",
         "saved": "Downloaded: {name}",
         "failed": "The file could not be made: {reason}",
-        "failedGeneric": "a part has sizes the format cannot write",
+        "failedGeneric": "an error occurred. Reload the page and try again",
         "format": "Format",
         "cnc": {
           "title": "Drilling program",
@@ -10118,8 +10125,14 @@
           "claudeTitle": "In Claude 3D Builds",
           "claude1": "Download the file.",
           "claude2": "Open <link></link>.",
-          "claude3": "Attach the file and ask for a 3D Build.",
+          "claude3": "Attach the file, paste the request and send it.",
           "claudeNote": "Nothing is sent automatically.",
+          "askAction": "Copy the request",
+          "ask": "I have attached the 3D model (STEP file) of {n, plural, one {one furniture cabinet} other {a project with # furniture cabinets}}: {list}. Sizes are in millimetres: width × height × depth. Every board is a separate part, with its own holes. Make a 3D Build from it: show me the furniture assembled and taken apart, then the assembly steps, one by one. Tell me what cannot be assembled or where the holes do not match. Do not change any size without asking me.",
+          "askSize": "{no} ({w} × {h} × {d})",
+          "askMore": "{n, plural, one {one more cabinet} other {# more cabinets}}",
+          "asked": "Request copied. Paste it into Claude, next to the file.",
+          "askFailed": "The request could not be copied. Try another browser.",
           "none": "No cabinet has boards placed in 3D, so there is no model to download."
         },
         "print": {
@@ -10180,13 +10193,17 @@
           "cutrite-ptx": "Try the import first, without cutting. The file holds the cutting plan; on the saw screen the board may appear turned compared with the printed plan. The file name has at most 8 characters, as some saws require."
         },
         "router": {
-          "title": "Whole boards for a router (DXF)",
+          "title": "Whole boards for a CNC router (nesting, DXF)",
           "hint": "For companies that cut and drill on a router: one drawing per board, with every part, its holes and grooves in place.",
           "cutter": "Cutter diameter (mm)",
           "note": "The plan is made again with the cutter diameter between the parts, so it differs from the one in “Cutting”. Edge holes are made separately.",
           "left": "{n, plural, one {# part with errors is} other {# parts with errors are}} left out.",
           "action": "Download the boards"
-        }
+        },
+        "conflict": "The project was changed somewhere else. Reload the project before you make files.",
+        "failedSize": "a part has sizes the format cannot write",
+        "otherSizes": "{n, plural, one {# piece is cut at another size than in the list} other {# pieces are cut at other sizes than in the list}}. See <link>“Checks”</link>.",
+        "language": "The “CITESTE” (read me) file and the lists inside the archives are written in Romanian."
       },
       "checks": {
         "none": "No problem found",
@@ -10243,12 +10260,12 @@
         "NICHE_AT_TOP": "The appliance niche reaches the top panel: the shelf above it touches the top. Check the niche height.",
         "NICHE_AT_BOTTOM": "The appliance niche starts at the bottom panel: there is no room for the shelf under it. Check the niche height.",
         "NICHE_WITH_DRAWERS": "The cabinet has both a fridge niche and drawers: the place of the drawers is approximate.",
-        "SLIDING_SHELF_DEPTH": "The shelves are {shelf} mm deep and reach the sliding doors, which take {doors} mm of the cabinet: cut the shelves to {max} mm at most.",
-        "SHELVES_NO_ROOM": "The {n} shelves have no room next to the drawers: their place is approximate.",
+        "SLIDING_SHELF_DEPTH": "The shelves are {shelf} mm deep and reach the tracks of the sliding doors, which take {doors} mm of the cabinet: cut them to {max} mm at most.",
+        "SHELVES_NO_ROOM": "The shelves ({n}) have no room: only {gap} mm would be left free. Their place is approximate.",
         "DRAWER_BOX_DEEP": "The drawer box is {box} mm deep including its front and back, and the cabinet is {depth} mm: choose a shorter runner.",
         "DRAWER_BOX_TIGHT": "The drawer box ({box} mm) does not fit the {room} mm of height it has: check the drawer height.",
         "DRAWER_BOTTOM_SIZE": "The drawer bottom is {w} × {l} mm in the cutting list, and the box is {boxW} × {boxL} mm outside: cut the bottom to the assembled box.",
-        "BOX_SYSTEM_TEMPLATE": "Drawer with metal sides: the bottom and the back have the sizes from the quote. Check them against the data sheet of the chosen system before cutting.",
+        "BOX_SYSTEM_TEMPLATE": "Drawer with metal sides: the bottom and the back are listed with the sizes from the quote, not those of a system. Do not cut them like this: choose the system in Rules, “Production” tab, and take the sizes from its data sheet.",
         "CORNER_TEMPLATE": "L-shaped corner cabinet: the two-piece shelves and the folding fronts are adjusted on assembly, and their holes are not in the program.",
         "CORNER_INVALID": "Corner cabinet with an arm shorter than its depth: check the widths.",
         "FURNITURE_CUT_ONLY": "Item without a carcass (bed, table, bench, stool, mirror): it has its cutting list and the place of its boards, with no drilling program.",
@@ -10265,7 +10282,7 @@
         "SHELF_PIN_NO_ROOM": "Not all the pin holes of a shelf fit: check its height.",
         "RUNNER_TEMPLATE": "The runners are fitted with the manufacturer’s template: their holes are not in the program (you can turn them on in the production rules).",
         "RUNNER_LENGTH": "We do not have the runner dimensions for a length of {length} mm: use its template for the holes.",
-        "RUNNER_BOX_WIDTH": "The chosen runner needs a drawer box {need} mm wide outside, and the one in the quote is {box} mm: correct the box before cutting.",
+        "RUNNER_BOX_WIDTH": "The chosen runner needs a drawer box {need} mm wide outside (with {t} mm sides), and the one in the quote is {box} mm: correct the box before cutting.",
         "RUNNER_NO_ROOM": "The runner holes of drawer {drawer} do not fit on every side: check its height.",
         "LIFT_TEMPLATE": "The flap lift is fitted with the manufacturer’s template: its holes are not in the program.",
         "RAIL_TEMPLATE": "The clothes rail supports are fixed with wood screws: their holes are not in the program.",
@@ -10280,7 +10297,40 @@
         "SHELF_UNSUPPORTED": "A shelf does not have four pins at its height: check it on assembly.",
         "CONNECTORS_DIFFER": "The quote has {billed} connectors and the program has {drilled}: the difference is made by hand.",
         "HINGES_DIFFER": "The quote has {billed} hinges and the program has {drilled}: check the doors.",
-        "CORNER_DOORS_CUT": "The folding corner doors are cut {first} and {second} mm wide, not {billedFirst} and {billedSecond} as in the quote: otherwise they overlap at the corner. Check the widths against your hinge before cutting."
+        "CORNER_DOORS_CUT": "The folding corner doors are cut {first} and {second} mm wide, not {billedFirst} and {billedSecond} as in the quote: otherwise they overlap at the corner. Check the widths against your hinge before cutting.",
+        "SLIDING_DOOR_SIZE": "The sliding door is {opening} mm, as tall as the whole opening: there is no room for the tracks. Take the height deduction from the data sheet of your system and write it in Rules, “Production” tab; until then the door gets no files.",
+        "SLIDING_DOOR_CUT": "The sliding doors are cut {cut} mm tall, not {billed} as in the quote: {deduction} mm were taken off for the tracks. Check the door width in the data sheet of the system too, before cutting.",
+        "SLIDING_DIVIDER_DEPTH": "The dividers are {divider} mm deep and reach the tracks of the sliding doors, which take {doors} mm of the cabinet. Do not shorten them by hand, their holes are for this size: set “Sliding door overlap reduction” in Rules, “Advanced” tab, to at least {less} mm.",
+        "SLIDING_DRAWERS": "Drawer behind the sliding doors: the {front} mm front does not fit the {opening} mm opening and goes through the doors. Change the cabinet (drawers below the doors, or fronts between the sides); until then the front gets no files.",
+        "SLIDING_TRACK_SUPPORT": "There is no board under the sliding doors to carry the bottom track: add a fixed board {y} mm from the cabinet bottom.",
+        "BOX_SYSTEM_SIZES": "{system} drawer: cut the bottom to {bottomW} × {bottomL} mm and the back to {backW} mm wide, not {quoteW} × {quoteL} and {quoteBackW} as in the quote. The bottom thickness and the back height are in the data sheet of the system.",
+        "BOX_SYSTEM_BOARDS": "{system} drawer: the bottom is made of {thick} mm board, and the back has one of the heights of the system: {heights} mm.",
+        "RUNNER_BOX_DEPTH": "The chosen runner needs a drawer box {need} mm deep including its front and back, and the one in the quote is {box} mm: cut the box sides to {side} mm.",
+        "RUNNER_BOX_SIDES": "The chosen runner takes drawer sides of at most {max} mm, and those in the quote are {t} mm: make the box from another board.",
+        "HANDLE_NO_ROOM": "The handle in the rules has no room on a front: its holes are not in the program. Choose another handle or another place for it.",
+        "HANDLE_BOX_FRONT": "Drill the handle holes through the front of the drawer box too, after fitting the drawer front: the program has only those in the front.",
+        "HINGE_SCREW_TEMPLATE": "The program has only the cups of the hinges: drill the holes for their screws with a template (or choose them in the production rules).",
+        "LEG_TEMPLATE": "The legs are fixed with wood screws: their holes are not in the program.",
+        "HANGER_TEMPLATE": "The wall hangers are fitted with the manufacturer’s template: their holes are not in the program.",
+        "PUSH_TEMPLATE": "The push-to-open fittings use the manufacturer’s template: their holes are not in the program.",
+        "BOARDS_OVERLAP": "The boards “{a}” and “{b}” overlap in the cabinet: check the cabinet sizes before cutting.",
+        "PART_NO_SIZE": "The part “{name}” comes out at {size} mm: it cannot be cut and it is missing from the plan. Check the cabinet sizes and how many fronts it has.",
+        "SLIDING_DOOR_LOW": "The sliding door opening is {opening} mm: after taking off {deduction} mm for the tracks there is no door left. Choose another way of opening or a taller cabinet; until then the door gets no files.",
+        "SHELF_ON_HINGE": "A shelf behind door {door} ends up on a hinge plate, and the door is too small for another place of the hinge: on assembly move the shelf to other holes, or use fewer shelves."
+      },
+      "door": {
+        "top": "upper",
+        "bottom": "lower",
+        "left": "left",
+        "right": "right",
+        "middle": "middle",
+        "nth": "number {n} from the left",
+        "at": "door {code} ({place})",
+        "only": "door {code}",
+        "noCode": "door ({place})",
+        "number": "door {n}",
+        "shortAt": "{code} ({place})",
+        "shortOnly": "{code}"
       }
     },
     "ai": {
@@ -11178,15 +11228,20 @@
       "failed": "It did not work: {reason}",
       "kinds": {
         "offer_pdf": "Quote PDF (for the client)",
-        "cut_list_csv": "Cut list (CSV)",
-        "cutting_plan_pdf": "Cutting plan (PDF)",
-        "labels_pdf": "Labels (PDF)",
+        "cut_list_csv": "Cut list of the quote (CSV, codes R1, R2…)",
+        "cutting_plan_pdf": "Cutting plan of the quote (estimate)",
+        "labels_pdf": "Labels of the quote (codes R1, R2…)",
         "supplier_needs_csv": "Supplier needs (CSV, quantities and codes)",
         "supplier_needs_priced_csv": "Supplier needs with purchase prices (CSV)",
         "production_sheets_pdf": "Production sheets: cutting and drilling (PDF)",
         "production_labels_pdf": "Part labels with barcode (PDF)"
       },
-      "toComplete": "{n, plural, one {One product has} other {# products have}} a price to complete ({names}). You can freeze the version, but the client offer PDF is only made after you fill in the price and freeze a new version."
+      "toComplete": "{n, plural, one {One product has} other {# products have}} a price to complete ({names}). You can freeze the version, but the client offer PDF is only made after you fill in the price and freeze a new version.",
+      "groups": {
+        "production": "Production",
+        "productionHint": "Take these to the saw and the drilling machine: the sheets, the labels and the files from “Production” carry the same codes (C1-01).",
+        "offer": "Quote and purchasing"
+      }
     },
     "nav": {
       "label": "Quoting pages",
@@ -11392,7 +11447,8 @@
           "runners": "Drawer runners",
           "handles": "Handles",
           "railsLegs": "Hanging rail and legs",
-          "files": "Machine files"
+          "files": "Machine files",
+          "sliding": "Sliding doors"
         },
         "recap": {
           "front": "the first {value} mm from the front",
@@ -11401,13 +11457,15 @@
           "plate": "plate {value} mm from the front",
           "noPlate": "no plate holes",
           "noRailsLegs": "Fixed with wood screws, no holes",
-          "railsLegs": "Rail: {rails} · Legs: {legs}"
+          "railsLegs": "Rail: {rails} · Legs: {legs}",
+          "slidingBlank": "Without the size from the data sheet, doors between the bottom and the top get no files",
+          "sliding": "Door {value} mm shorter than the opening · tracks take {depth} mm"
         },
         "notes": {
           "otherJoinery": "Your quotes usually have: {joinery}. The price counts the fittings in the quote, but the holes are made for the ones chosen here. To keep them the same, also change “Joinery” in the “Advanced” tab.",
           "frontMoved": "Below 18 mm there is no room for the connector next to the edge: the program puts it at {value} mm.",
           "pullOutOnly": "For now it only matters for full pull-out fronts (basket, bottle rack).",
-          "fallbackOnly": "Only matters where a confirmat screw has no room, for example on a cabinet with a visible side."
+          "fallbackOnly": "Only matters where a confirmat screw has no room, for example on a cabinet with a visible back."
         },
         "fields": {
           "joinery": {
@@ -11817,6 +11875,16 @@
                 }
               }
             }
+          },
+          "sliding": {
+            "heightDeductionMm": {
+              "label": "How much shorter the door is than the opening",
+              "hint": "From the data sheet of your system: the height taken by the tracks and their gaps. While this is empty, doors between the bottom and the top get no files."
+            },
+            "trackDepthMm": {
+              "label": "Cabinet depth taken by the tracks",
+              "hint": "Shelves and dividers behind the doors have to be shallower by this much; if they are not, you get a warning with the right size."
+            }
           }
         },
         "draw": {
@@ -11865,10 +11933,17 @@
             "railsLegs": "Drawing: the hanging rail support on the side and the leg plate under the bottom.",
             "filesShort": "Drawing: the board turned over its short side, like a page in a book.",
             "filesLong": "Drawing: the board turned over its long side, the bottom edge goes to the top.",
-            "confirmat": "Drawing: the first confirmat screw {front} mm from the front edge, the last one {back} mm from the back edge."
+            "confirmat": "Drawing: the first confirmat screw {front} mm from the front edge, the last one {back} mm from the back edge.",
+            "sliding": "Drawing: the sliding doors sit between the bottom and the top. The door is shorter than the opening by {deduction}; the tracks take {depth} mm of the depth."
           },
-          "handleNoRoom": "does not fit on this door"
-        }
+          "handleNoRoom": "does not fit on this door",
+          "top": "top",
+          "opening": "opening",
+          "slidingDoor": "opening − {value}",
+          "slidingUnknown": "the amount in the data sheet of the system",
+          "slidingCaption": "The cabinet cut along its depth, seen from the side: tracks at the top and the bottom, the doors between them. The height is not to scale; sizes in mm."
+        },
+        "blank": "not filled in"
       },
       "title": "Pricing rules",
       "subtitle": "Mark-ups, labour, installation, document texts and drilling. Changes show at the next calculation of your projects.",
@@ -11981,9 +12056,9 @@
           "boxSystemLengths": "Drawer system lengths (mm)",
           "stalePriceDays": "A price is old after",
           "defaultSheetLengthMm": "Default board length",
-          "nestingMarginMm": "Cutting margin",
-          "kerfMm": "Saw kerf",
-          "minOffcutMm": "Minimum offcut kept",
+          "nestingMarginMm": "Trimming around the board",
+          "kerfMm": "Blade thickness",
+          "minOffcutMm": "Offcut kept from",
           "baseHoursFallback": "Base hours for an unknown type",
           "baseHours": "Base hours per cabinet type",
           "hourIncrements": "Extra hours per element",

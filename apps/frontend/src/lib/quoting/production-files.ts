@@ -1,5 +1,5 @@
 import { production } from '@marketplace/pricing';
-import { holeCounts, nameTellsPlace, type Cabinet, type Issue, type Part, type Program, type ProductionIndex } from './production-model';
+import { holeCounts, nameTellsPlace, shownName, type Cabinet, type Issue, type Part, type Program, type ProductionIndex } from './production-model';
 
 // docs/23 — fisierele pentru masini, facute in browser din raspunsul de productie. Generatoarele sunt in
 // @marketplace/pricing (production/export); aici se aleg piesele care au voie, se aduna in arhiva si se lucreaza pe
@@ -16,6 +16,9 @@ export interface FileRun {
 const SLICE_MS = 14;
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 export const isStopped = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
+// refuzurile generatoarelor pentru o cota pe care formatul nu o poate scrie; orice alta eroare e a aplicatiei si se raporteaza
+const SIZE_ERROR = /^(cut-files: numar nevalid|cota invalida in programul de masina|desen: coordonata nevalida|STEP: dimensiuni gresite|ptx: (piesa \d+ iese|o piesa iese|taieturile dau))/;
+export const isSizeError = (e: unknown): boolean => e instanceof Error && SIZE_ERROR.test(e.message);
 
 async function inSlices<T>(items: readonly T[], run: FileRun, work: (item: T) => void): Promise<void> {
   let started = performance.now();
@@ -81,7 +84,8 @@ const reasonsOf = (l: LeftOut): string[] => [...new Set([...l.issues.map((i) => 
 const POSITIONS: Partial<Record<production.BoardPosition, string>> = { LEFT: 'stânga', RIGHT: 'dreapta', FRONT: 'față', BACK: 'spate', ARM_1: 'brațul 1', ARM_2: 'brațul 2' };
 const partTitle = (p: Part): string => {
   const position = p.position ? POSITIONS[p.position] : undefined;
-  return position && !nameTellsPlace(p.name, position) ? `${p.name}, ${position}` : p.name;
+  const name = shownName(p.name);
+  return position && !nameTellsPlace(name, position) ? `${name}, ${position}` : name;
 };
 
 interface ProgramRow { part: Part; program: Program; file: string; warnings: string[] }
@@ -93,14 +97,14 @@ const edgeCell = (part: Part, g: Program, edge: 'LEFT' | 'BOTTOM' | 'TOP'): stri
 };
 const faceCell = (part: Part, g: Program): string => `${g.faceUp} (${production.faceUpLabel(part, g.faceUp)})`;
 
-function programsCsv(rows: ProgramRow[], left: LeftOut[]): string {
+function programsCsv(index: ProductionIndex, rows: ProgramRow[], left: LeftOut[]): string {
   const header = [
     'Program', 'Piesă', 'Denumire', 'Corp', 'Bucăți', 'Partea', 'Fața de sus', 'X pe masă (mm)', 'Y pe masă (mm)', 'Grosime (mm)', 'Material',
     'Găuri de sus', 'Găuri din muchii', 'Canale', 'Muchia din stânga', 'Muchia de jos', 'Muchia de sus', 'Observații',
   ];
   const done = rows.map(({ part, program: g, file, warnings }) => [
     file, part.id, partTitle(part), part.cabinetNo, part.quantity, `${g.side} din ${g.sides}`, faceCell(part, g), g.lx, g.ly, g.lz, part.materialName,
-    g.drills.length, g.sideDrills.length, g.grooves.length, edgeCell(part, g, 'LEFT'), edgeCell(part, g, 'BOTTOM'), edgeCell(part, g, 'TOP'), warnings.map(decimals).join(' '),
+    g.drills.length, g.sideDrills.length, g.grooves.length, edgeCell(part, g, 'LEFT'), edgeCell(part, g, 'BOTTOM'), edgeCell(part, g, 'TOP'), [...warnings.map(decimals), ...(index.otherSizes.get(part.id) ?? [])].join(' '),
   ]);
   const skipped = left.map((l) => {
     const n = holeCounts(l.part);
@@ -109,7 +113,11 @@ function programsCsv(rows: ProgramRow[], left: LeftOut[]): string {
   return BOM + [header, ...done, ...skipped].map((r) => r.map(cell).join(';')).join(EOL) + EOL;
 }
 
-const SAME_MARK = ['Desenele, etichetele și fișierele din același calcul au aceeași amprentă. Dacă diferă, sunt din calcule diferite: nu le amestecați.'];
+// pe foile tiparite codul se numeste „amprenta calculului”
+const markLines = (index: ProductionIndex): string[] => [
+  `Codul calculului (amprenta): ${index.dto.fingerprint}`,
+  'Desenele, etichetele și fișierele din același calcul au același cod. Dacă diferă, sunt din calcule diferite: nu le amestecați.',
+];
 const calculatedFrom = (index: ProductionIndex): string => `Calculat din: ${index.dto.versionNo === null ? 'ciorna proiectului (se poate schimba)' : `versiunea ${index.dto.versionNo}`}`;
 const leftLines = (left: LeftOut[]): string[] => left.map((l) => `- ${l.part.id} ${partTitle(l.part)} (${l.part.quantity} buc.): ${reasonsOf(l).join(' ')}`);
 
@@ -117,6 +125,19 @@ const diameters = (holes: { d: number }[]): string => [...new Set(holes.map((h) 
 // dosarul poarta proiectul si amprenta: codurile pieselor (si codurile de bare) incep de la C1-01 in fiecare proiect
 const programsFolder = (index: ProductionIndex, format: CncFormat): string => `${format.id}_${baseName(index)}`;
 const routerFolder = (index: ProductionIndex): string => `ROUTER-DXF_${baseName(index)}`;
+
+// ce spune motorul despre gaurile pe care nu le pune in program: sabloanele si cele facute la montaj
+const BY_HAND = new Set(['HINGE_GLASS', 'HANDLE_BOX_FRONT', 'DRAWER_BOX_JOINT']);
+const isByHand = (i: Issue): boolean => i.severity === 'INFO' && (i.code.endsWith('_TEMPLATE') || BY_HAND.has(i.code));
+/** acelasi text o singura data, cu locurile lui (piesa sau corpul) */
+function groupedLines(title: string, issues: readonly Issue[], placeOf: (i: Issue) => string | undefined): string[] {
+  if (!issues.length) return [];
+  const texts = new Map<string, Set<string>>();
+  for (const i of issues) texts.set(i.message, (texts.get(i.message) ?? new Set()).add(placeOf(i) ?? ''));
+  return ['', title, ...[...texts].map(([text, places]) => { const at = [...places].filter(Boolean).join(', '); return `- ${at ? `${at}: ` : ''}${decimals(text)}`; })];
+}
+const byHandLines = (index: ProductionIndex): string[] => groupedLines('GĂURI CARE NU SUNT ÎN PROGRAM', index.dto.model.issues.filter(isByHand), (i) => i.cabinetNo);
+const projectWarnings = (index: ProductionIndex): string[] => groupedLines('AVERTIZĂRILE PROIECTULUI', index.dto.model.issues.filter((i) => i.severity === 'WARN'), (i) => i.partId ?? i.cabinetNo);
 
 function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], left: LeftOut[], pieces: number, machine: MachineChoices): string {
   const { dto } = index;
@@ -128,8 +149,7 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
   const lines = [
     `PROGRAME DE GĂURIRE — ${dto.projectNumber}`,
     '',
-    `Amprentă: ${dto.fingerprint}`,
-    ...SAME_MARK,
+    ...markLines(index),
     calculatedFrom(index),
     `Format: ${format.label}`,
     ...machineLines(format.id, machine),
@@ -168,6 +188,7 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
   lines.push(left.length ? `PIESE CU GĂURI, FĂRĂ PROGRAM (${left.length})` : 'PIESE CU GĂURI, FĂRĂ PROGRAM: niciuna');
   lines.push(...leftLines(left));
   if (plain.length) lines.push(`Fără nicio gaură în calcul, deci fără program (${plain.length}): ${plain.map((p) => p.id).join(', ')}. Dacă au nevoie de găuri, se fac pe loc.`);
+  lines.push(...byHandLines(index));
   /* aceeasi observatie la mai multe programe se scrie o singura data */
   const notes = new Map<string, string[]>();
   for (const r of rows) for (const w of r.warnings) notes.set(w, [...(notes.get(w) ?? []), r.program.name]);
@@ -175,13 +196,7 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
     lines.push('', 'DE VERIFICAT');
     for (const [text, names] of notes) lines.push(`- ${decimals(text)} (${names.length > 12 ? `${names.slice(0, 12).join(', ')} și încă ${names.length - 12}` : names.join(', ')})`);
   }
-  const project = dto.model.issues.filter((i) => i.severity === 'WARN');
-  if (project.length) {
-    lines.push('', 'AVERTIZĂRILE PROIECTULUI');
-    const texts = new Map<string, Set<string>>();
-    for (const i of project) texts.set(i.message, (texts.get(i.message) ?? new Set()).add(i.partId ?? i.cabinetNo ?? ''));
-    for (const [text, places] of texts) lines.push(`- ${[...places].filter(Boolean).join(', ')}: ${decimals(text)}`);
-  }
+  lines.push(...projectWarnings(index));
   return BOM + lines.join(EOL) + EOL;
 }
 
@@ -271,7 +286,7 @@ export async function programBundle(index: ProductionIndex, formatId: CncFormatI
   });
   files.unshift(
     { path: 'CITESTE.txt', content: readMe(index, format, rows, left, pieces, machine) },
-    { path: 'lista-programe.csv', content: programsCsv(rows, left) },
+    { path: 'lista-programe.csv', content: programsCsv(index, rows, left) },
   );
   return {
     name: `${baseName(index)}_gaurire-${format.id}.zip`,
@@ -291,10 +306,18 @@ export interface RouterBundle extends MadeFile {
   warnings: string[];
 }
 
+/** piesele din desene care au conturul din lista, dar se taie la alta cota */
+function otherSizeLines(index: ProductionIndex, parts: readonly Part[]): string[] {
+  const own = parts.filter((p) => index.otherSizes.has(p.id));
+  if (!own.length) return [];
+  return ['', `PIESE CARE SE TAIE LA ALTĂ COTĂ DECÂT ÎN DESEN (${own.length}): scoateți-le din program sau schimbați-le conturul înainte de tăiere.`,
+    ...own.map((p) => `- ${p.id} ${partTitle(p)} (${p.quantity} buc.): ${(index.otherSizes.get(p.id) ?? []).join('. ')}`)];
+}
+
 /** cate un DXF pe placa intreaga, cu piesele la locul lor. Planul se reface cu diametrul frezei intre piese, FARA piesele cu
     erori: generatorul le-ar scrie conturul, iar o piesa cu eroare nu are voie in niciun fisier de masina */
 export async function routerBundle(index: ProductionIndex, cutterMm: number, run: FileRun & { date: Date }): Promise<RouterBundle> {
-  const { model, plan, rules, projectNumber, fingerprint } = index.dto;
+  const { model, plan, rules, projectNumber } = index.dto;
   const flipAxis = rules.files.flipAxis;
   const fromSheet = new Set(model.materials.filter((m) => m.sheet).map((m) => m.id));
   const left: LeftOut[] = [];
@@ -330,10 +353,9 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
   const list = BOM + [['Fișier', 'Material', 'Placa', 'De tăiat la fel (buc.)', 'Piese pe placă', 'Lungime (mm)', 'Lățime (mm)', 'Piesele'], ...rows].map((r) => r.map(cell).join(';')).join(EOL) + EOL;
   const sheets = result.files.reduce((s, f) => s + f.repeat, 0);
   const about = [
-    `PLĂCI ÎNTREGI PENTRU ROUTER (DXF) — ${projectNumber}`,
+    `PLĂCI ÎNTREGI PENTRU FREZA CNC (NESTING, DXF) — ${projectNumber}`,
     '',
-    `Amprentă: ${fingerprint}`,
-    ...SAME_MARK,
+    ...markLines(index),
     calculatedFrom(index),
     `Între piese: ${comma(cutterMm)} mm. Planul e refăcut pentru freza aceasta: nu este cel din fila „Debitare”.`,
     '',
@@ -357,6 +379,8 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
       ? ['', `PIESE CARE NU SUNT ÎN DESENE (${noSheet.length}): materialul lor nu are format de placă în catalog (de exemplu sticlă sau MDF vopsit). Se comandă sau se taie separat.`,
         ...noSheet.map((p) => `- ${p.id} ${partTitle(p)} (${p.quantity} buc.), ${p.materialName}`)]
       : []),
+    ...otherSizeLines(index, parts),
+    ...projectWarnings(index),
   ];
   const warnings = noSheet.length ? [`${noSheet.length === 1 ? 'O piesă nu este' : `${noSheet.length} piese nu sunt`} în desene: materialul nu are format de placă în catalog. CITESTE.txt le numește.`, ...result.warnings] : result.warnings;
   const files: production.ZipFile[] = [

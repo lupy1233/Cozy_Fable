@@ -54,13 +54,26 @@ export interface CabinetExtras {
     hinges?: ('LEFT' | 'RIGHT' | null)[];
     drawersAt?: 'TOP' | 'BOTTOM';
   } | null;
+  /* de la podea la zeroul corpului: cota din planificator sau din import, altfel cea obisnuita a tipului */
+  mountMm?: number;
+  /* corpul unei versiuni inghetate inainte de docs/23: se deseneaza ca in imaginile trimise atunci (sertarele jos, balamalele
+     pe sarite) si se gaureste cat mai aproape de ele. Semnul il pune serverul la citire (versionDraft), nu ciorna */
+  legacyArrangement?: boolean;
 }
+/* inaltimile de montaj obisnuite, cand proiectul nu le spune; de ele tin doar partea manerului si fata ascunsa a excentricului.
+   Corpul pus pe dulap sta la inaltimea dulapului, masca de lavoar suspendata mult sub corpurile de perete */
+export const WALL_CABINET_MOUNT_MM = 1400;
+const USUAL_MOUNT_MM: Record<string, number> = { dor_supra: 2200, bai_masca_suspendata: 350 };
 
 /* ce ia desenul si productia din corpul ciornei (oferta, vizualizarea 3D, gaurirea): un singur loc, ca toate sa arate acelasi corp */
 export function cabinetExtras(cabinet: unknown): CabinetExtras {
-  const c = (cabinet && typeof cabinet === 'object' ? cabinet : {}) as { bara?: unknown; production?: unknown };
+  const c = (cabinet && typeof cabinet === 'object' ? cabinet : {}) as {
+    bara?: unknown; production?: unknown; asezareVeche?: unknown; tip?: unknown; amplasare?: { y?: unknown }[]; sursa?: { pozitie?: { inaltimeMontajMm?: unknown } | null } | null;
+  };
   const p = c.production as CabinetExtras['production'];
-  return { bara: !!c.bara, ...(p && typeof p === 'object' ? { production: p } : {}) };
+  const mount = [Array.isArray(c.amplasare) ? c.amplasare[0]?.y : undefined, c.sursa?.pozitie?.inaltimeMontajMm, USUAL_MOUNT_MM[String(c.tip)]]
+    .find((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+  return { bara: !!c.bara, ...(p && typeof p === 'object' ? { production: p } : {}), ...(mount !== undefined ? { mountMm: mount } : {}), ...(c.asezareVeche === true ? { legacyArrangement: true } : {}) };
 }
 
 export const num = (v: unknown, fallback: number): number => {

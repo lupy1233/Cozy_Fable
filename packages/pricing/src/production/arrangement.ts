@@ -12,8 +12,12 @@ import { positive, validRow, type CabinetExtras, type EngineResult, type EngineR
 export const FRONT_GAP_MM = 4;
 /* sub inaltimea asta un corp e „jos”: sertarul sta deasupra usilor (aceeasi limita ca muchia de sus vizibila din motor) */
 export const LOW_CABINET_MM = 1200;
+/* numarul regulilor de aici; se scrie in fotografia versiunii la inghetare. O schimbare care muta usi, sertare sau balamale
+   cere numar nou si pastreaza regulile vechi pentru versiunile lor (1 = desenul de dinainte de docs/23, `legacyArrangement`) */
+export const ARRANGEMENT_VERSION = 2;
 const RAIL_DROP_MM = 60;
 const HANGING_TOP_SHELF_MM = 300, HANGING_LOW_SHELF_STEP_MM = 320;
+const MIN_SHELF_ROOM_MM = 60;          // sub atat spatiu liber o polita nu mai are loc (nici de pus, nici de folosit)
 
 /* formele care nu trec prin asezarea standard (au regulile lor in assembly.ts / layout.ts) */
 const OWN_SHAPES = new Set(['colt', 'clapeta', 'masa', 'panou', 'front', 'pat', 'masa_libera', 'banca', 'taburet', 'oglinda', 'produs']);
@@ -85,6 +89,16 @@ function spreadShelves(intervals: [number, number][], n: number, G: number): num
   return out.sort((x, y) => x - y);
 }
 
+/* cel mai mic spatiu liber dintre polite, sau dintre o polita si marginea intervalului ei; negativ = se calca */
+function tightestRoom(intervals: [number, number][], centres: number[], G: number): number {
+  let out = Infinity;
+  for (const [a, b] of intervals) {
+    const own = centres.filter((c) => c > a && c < b);
+    if (own.length) out = Math.min(out, own[0] - G / 2 - a, b - own[own.length - 1] - G / 2, ...own.slice(1).map((c, i) => c - own[i] - G));
+  }
+  return out;
+}
+
 export function arrangeStandard(r: EngineResult, extras: CabinetExtras = {}): Arrangement {
   const { W, H } = r;
   const G = positive(r.grosime, 18);
@@ -138,7 +152,7 @@ export function arrangeStandard(r: EngineResult, extras: CabinetExtras = {}): Ar
       if (nrFixed > 1) intervals.push([y1 + G, H - G]);
     }
   } else {
-    const onTop = U > 0 && S > 0 && !r.suspendat && (extras.production?.drawersAt ? extras.production.drawersAt === 'TOP' : H <= LOW_CABINET_MM);
+    const onTop = U > 0 && S > 0 && !r.suspendat && (extras.production?.drawersAt ? extras.production.drawersAt === 'TOP' : H <= LOW_CABINET_MM && !extras.legacyArrangement);
     if (onTop) {
       lowerY0 = 0;
       drawersY0 = doorZone;
@@ -158,7 +172,7 @@ export function arrangeStandard(r: EngineResult, extras: CabinetExtras = {}): Ar
   const lowerCount = stacked ? U - upperCount : 0;
   for (const p of doorRows) {
     for (let i = 0; i < p.buc; i++, k++) {
-      const hinge: HingeSide | null = sliding !== 'NONE' ? null : (extras.production?.hinges?.[k] ?? (stacked ? 'LEFT' : defaultHinge(k, U, nc)));
+      const hinge: HingeSide | null = sliding !== 'NONE' ? null : (extras.production?.hinges?.[k] ?? (extras.legacyArrangement ? (k % 2 === 0 ? 'LEFT' : 'RIGHT') : stacked ? 'LEFT' : defaultHinge(k, U, nc)));
       if (stacked) {
         const slot = hDoor + FRONT_GAP_MM;
         const y = k < upperCount ? upperY0 : lowerY0 + (lowerCount - 1 - (k - upperCount)) * slot;
@@ -214,10 +228,11 @@ export function arrangeStandard(r: EngineResult, extras: CabinetExtras = {}): Ar
     shelfCentres = spreadShelves(intervals, nShelves, G);
     if (extras.bara && tallest) for (const c of columns) rails.push({ x0: c.x0, x1: c.x1, y: tallest[1] - RAIL_DROP_MM });
   }
-  if (shelfCentres.length < nShelves) {
-    issues.push({ code: 'SHELVES_NO_ROOM', params: { n: nShelves } });
-    shelfCentres = spreadShelves([[G, H - G]], nShelves, G);
-  }
+  const room = shelfCentres.length < nShelves ? 0 : tightestRoom(intervals, shelfCentres, G);
+  if (room < MIN_SHELF_ROOM_MM) issues.push({ code: 'SHELVES_NO_ROOM', params: { n: nShelves, gap: Math.max(0, Math.floor(room)) } });
+  if (shelfCentres.length < nShelves) shelfCentres = spreadShelves([[G, H - G]], nShelves, G);
+  /* corp mai scund decat o polita cu loc: tot primesc un loc, ca desenul si fisierele sa nu primeasca o cota fara valoare */
+  if (shelfCentres.length < nShelves) shelfCentres = Array.from({ length: nShelves }, (_, k) => (H * (k + 1)) / (nShelves + 1));
 
   return { columns, doors, drawers, niche, fixedShelves, shelfCentres, dividerY0, rails, sliding, stackedDoors: stacked, issues };
 }

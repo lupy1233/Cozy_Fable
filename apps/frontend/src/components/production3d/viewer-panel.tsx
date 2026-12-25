@@ -195,7 +195,7 @@ function CabinetPanel({ viewer, visuals, selectedPartId, onSelectPart, highlight
   );
 
   return (
-    <div ref={root} data-testid="production3d" data-compact={compact || undefined}
+    <div ref={root} data-testid="production3d" data-compact={compact || undefined} data-full={full === 'no' ? undefined : full}
       className={cn('flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface', full === 'page' && 'fixed inset-0 z-[70] h-dvh', full === 'native' && 'h-screen')}>
       {/* bara de sus */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-2 py-1.5" role="toolbar" aria-label={t('tools')}>

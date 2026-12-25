@@ -10,6 +10,8 @@ import type { EngineWorkerError } from '@marketplace/pricing/dist/compute/engine
    - o cheie (firma) are cel mult `perKeyMax` lucrari in coada + in lucru (peste → EngineBusyError);
    - un worker liber ia lucrarea firmei cu cele mai putine lucrari in lucru (la egalitate, cea mai veche): o firma cu
      multe calcule grele nu tine pe loc o alta firma care asteapta (aceasta porneste la primul worker eliberat);
+   - docs/23: calculele de productie (modelul gaurit, fisele) sunt cele mai lungi, deci cel mult `workers - 1` ruleaza odata:
+     un worker ramane mereu pentru preturi (cu un singur worker, regula nu se aplica);
    - timpul maxim se numara de la intrarea in coada: o lucrare care a asteptat prea mult nu mai porneste
      (EngineBusyError); una care ruleaza peste timp e oprita (worker.terminate) si workerul se reporneste. Daca a
      rulat cel putin jumatate din timp, calculul insusi e prea greu (EngineTimeoutError 'TIME'); altfel a asteptat
@@ -69,6 +71,8 @@ interface Slot {
 }
 type WorkerReply = { id: number; ok: true; value: unknown } | { id: number; ok: false; error: EngineWorkerError };
 
+const LONG_JOBS: ReadonlySet<DraftJob['kind']> = new Set<DraftJob['kind']>(['production', 'productionDocument']);
+
 export const DEFAULT_ENGINE_WORKER_PATH = require.resolve('@marketplace/pricing/dist/compute/engine-worker.js');
 
 export class EnginePool {
@@ -98,7 +102,8 @@ export class EnginePool {
     const key = options.key;
     if (key !== undefined && (this.perKey.get(key) ?? 0) >= this.opts.perKeyMax) return Promise.reject(new EngineBusyError('KEY_LIMIT'));
     const idle = this.slots.some((s) => !s.task);
-    if (!idle && this.queue.length >= this.opts.queueMax) return Promise.reject(new EngineBusyError('QUEUE_FULL'));
+    // un calcul de productie poate astepta si cu un worker liber (locul preturilor), deci pentru el randul plin e plin oricum
+    if ((!idle || LONG_JOBS.has(job.kind)) && this.queue.length >= this.opts.queueMax) return Promise.reject(new EngineBusyError('QUEUE_FULL'));
     const limitMs = Math.min(this.opts.timeoutMs, options.timeoutMs ?? Infinity);
     return new Promise<T>((resolve, reject) => {
       const task: Task = { id: this.nextId++, job, key, limitMs, resolve: resolve as (v: unknown) => void, reject, timer: null, slot: null, startedAt: 0, done: false };
@@ -131,20 +136,28 @@ export class EnginePool {
     for (const slot of this.slots) {
       // un loc al carui worker nu poate porni termina lucrarea (WORKER_LOST) si incearca urmatoarea, fara asteptare
       while (!this.closed && this.queue.length && !slot.task) {
-        const task = this.queue.splice(this.nextIndex(), 1)[0];
-        this.start(slot, task);
+        const next = this.nextIndex();
+        if (next < 0) return;
+        this.start(slot, this.queue.splice(next, 1)[0]);
       }
       if (this.closed || !this.queue.length) return;
     }
   }
 
-  /** echitate intre firme: lucrarea cheii cu cele mai putine lucrari in lucru; la egalitate, cea mai veche */
+  /** echitate intre firme: lucrarea cheii cu cele mai putine lucrari in lucru; la egalitate, cea mai veche.
+      -1 = in coada sunt doar calcule de productie, iar locurile lor sunt ocupate */
   private nextIndex(): number {
     const running = new Map<string | undefined, number>();
-    for (const s of this.slots) if (s.task) running.set(s.task.key, (running.get(s.task.key) ?? 0) + 1);
-    let best = 0;
+    let long = 0;
+    for (const s of this.slots) if (s.task) {
+      running.set(s.task.key, (running.get(s.task.key) ?? 0) + 1);
+      if (LONG_JOBS.has(s.task.job.kind)) long++;
+    }
+    const longFull = long >= Math.max(1, this.slots.length - 1);
+    let best = -1;
     let bestRunning = Infinity;
     for (let i = 0; i < this.queue.length; i++) {
+      if (longFull && LONG_JOBS.has(this.queue[i].job.kind)) continue;
       const n = running.get(this.queue[i].key) ?? 0;
       if (n < bestRunning) {
         best = i;

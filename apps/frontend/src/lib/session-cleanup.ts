@@ -92,7 +92,8 @@ export async function clearUserLocalData(qc: QueryClient): Promise<void> {
   // din contul anterior dispare. Storage-ul Studio e async: set-ul inainte de
   // hidratare ar fi suprascris de hidratare.
   const { useStudioStore } = await import('@/stores/studio-store');
-  if (!useStudioStore.persist.hasHydrated()) await useStudioStore.persist.rehydrate();
+  // fara localStorage (date de site blocate) magazinul traieste doar in memorie: `persist` lipseste
+  if (useStudioStore.persist && !useStudioStore.persist.hasHydrated()) await useStudioStore.persist.rehydrate();
   useStudioStore.getState().setAccountDraft(null);
 }
 

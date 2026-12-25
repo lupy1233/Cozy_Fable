@@ -8,6 +8,17 @@ export interface StudioRecovery {
   report: StudioRepairReport;
 }
 
+const RECOVERY_COUNTS = ['pieces', 'placements', 'openings', 'scenes', 'sizes', 'names'] as const;
+
+// anuntul reparatiei ramane pe disc pana il inchide omul; citit inapoi doar daca are forma lui
+export function readStudioRecovery(value: unknown): StudioRecovery | null {
+  const report = (value as StudioRecovery | null | undefined)?.report as Partial<StudioRepairReport> | undefined;
+  if (!report || typeof report !== 'object') return null;
+  const count = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0);
+  const counts = Object.fromEntries(RECOVERY_COUNTS.map((key) => [key, count(report[key])])) as Record<(typeof RECOVERY_COUNTS)[number], number>;
+  return { report: { ...counts, house: report.house === true } };
+}
+
 // Cheie noua: taburile vechi continua sa scrie doar copia lor v1/v2.
 // Copia istorica ramane disponibila pentru recuperare si rollback.
 export function studioVersionedStorage(storage: StateStorage, onError: () => void, onRecovery?: (recovery: StudioRecovery) => void): StateStorage {
@@ -49,6 +60,9 @@ export function studioVersionedStorage(storage: StateStorage, onError: () => voi
         }
         return JSON.stringify({ version: 3, state: {
           ...state, ...data,
+          // un plan de casa care n-a mai putut fi reparat nu ramane nici in memorie
+          house: data.house,
+          recovery: readStudioRecovery(state.recovery),
           // „pereti intregi” era implicit si se salva la oricine; ramane doar pentru cine l-a ales
           cutawayWalls: state.wallsChosen === true ? state.cutawayWalls === true : true,
           wallsChosen: state.wallsChosen === true,
@@ -76,6 +90,9 @@ function flushStudioWrites(): void {
   pending = null;
   write?.();
 }
+
+// un gest e in curs in fila asta
+export const studioWritesHeld = (): boolean => holds > 0;
 
 export function holdStudioWrites(): () => void {
   holds++;
@@ -115,6 +132,10 @@ function sameState(a: Record<string, unknown> | null, b: Record<string, unknown>
   return Object.keys(b).every((key) => a[key] === b[key] || (key === 'house' && JSON.stringify(a[key]) === JSON.stringify(b[key])));
 }
 
+// Pana cand ciorna de pe disc ajunge in memorie nu se scrie nimic: starea de pornire e o camera goala.
+let loading = false;
+export function setStudioLoading(value: boolean): void { loading = value; }
+
 export function studioPersistStorage<S>(getStorage: () => StateStorage): PersistStorage<S> | undefined {
   let storage: StateStorage;
   try { storage = getStorage(); } catch { return undefined; }
@@ -122,11 +143,15 @@ export function studioPersistStorage<S>(getStorage: () => StateStorage): Persist
   return {
     getItem: async (name) => {
       const raw = await storage.getItem(name);
-      return raw ? JSON.parse(raw) as StorageValue<S> : null;
+      if (!raw) return null;
+      const value = JSON.parse(raw) as StorageValue<S>;
+      // ce tocmai s-a citit nu se scrie inapoi neschimbat (cealalta fila ar primi ecoul propriei salvari)
+      last = value.state as Record<string, unknown>;
+      return value;
     },
     setItem: (name, value) => {
       const state = value.state as Record<string, unknown>;
-      if (sameState(last, state)) return;
+      if (loading || sameState(last, state)) return;
       last = state;
       const write = () => storage.setItem(name, JSON.stringify(value));
       if (holds > 0) { pending = write; return; }

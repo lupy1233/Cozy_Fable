@@ -28,6 +28,9 @@ import { SendPanel } from './send-panel';
 //  - Fisierele vin prin adresa presemnata, ceruta la clic.
 
 const PRICED = new Set<string>(QUOTING_PRICED_DOCUMENT_KINDS);
+// docs/23: doua seturi de hartii cu coduri diferite. Cel de productie (C1-01, acelasi cod cu fisierele pentru masini) sta primul
+// si spune ca el merge la fierastrau; planul si etichetele din oferta (R1, R2…) raman pentru estimare
+const PRODUCTION = new Set<QuotingDocumentKind>(['production_sheets_pdf', 'production_labels_pdf']);
 
 // OR-P: toComplete = produsele fara pret din calculul de acum (avertizarea de la inghetare)
 type DocumentsProps = { projectId: string; readOnly: boolean; viewCosts: boolean; draftSaved: boolean; toComplete?: string[] };
@@ -160,19 +163,29 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved, toC
         )}
 
         {selected !== null && (
-          <section className="flex flex-col gap-1.5" data-testid="documents-kinds">
-            {kinds.map((k) => (
-              <div key={k} className="flex items-center justify-between gap-3 border-b border-border/50 py-1 last:border-0">
-                <span className="flex items-center gap-1.5 text-ui">
-                  {PRICED.has(k) && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />}
-                  {t(`kinds.${k}`)}
-                </span>
-                <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => onGenerate(k)} disabled={generate.isPending} data-testid={`documents-generate-${k}`}>
-                  {pending === k ? '…' : t('generate')}
-                </Button>
-              </div>
+          <div className="flex flex-col gap-4" data-testid="documents-kinds">
+            {(['production', 'offer'] as const).map((group) => (
+              <section key={group} className="flex flex-col gap-1.5" aria-label={t(`groups.${group}`)} data-testid={`documents-group-${group}`}>
+                <div>
+                  <h3 className="text-ui font-semibold">{t(`groups.${group}`)}</h3>
+                  {group === 'production' && <p className="text-meta text-muted-foreground">{t('groups.productionHint')}</p>}
+                </div>
+                {kinds
+                  .filter((k) => PRODUCTION.has(k) === (group === 'production'))
+                  .map((k) => (
+                    <div key={k} className="flex items-center justify-between gap-3 border-b border-border/50 py-1 last:border-0">
+                      <span className="flex items-center gap-1.5 text-ui">
+                        {PRICED.has(k) && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />}
+                        {t(`kinds.${k}`)}
+                      </span>
+                      <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => onGenerate(k)} disabled={generate.isPending} data-testid={`documents-generate-${k}`}>
+                        {pending === k ? '…' : t('generate')}
+                      </Button>
+                    </div>
+                  ))}
+              </section>
             ))}
-          </section>
+          </div>
         )}
 
         <section className="flex flex-col gap-1.5" data-testid="documents-list">

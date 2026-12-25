@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
-import { FilesDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, type DrawingProps } from './production-rules-drawings';
+import { FilesDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, SlidingDrawing, type DrawingProps } from './production-rules-drawings';
 import { ChoiceRule, NumberRule, RulesProvider, type RulesContext } from './production-rules-fields';
 import {
   applyPreset, autoValue, changedOnly, changedPaths, CHOICES, DEFAULTS, fullRules, groupOf, isUsed, PRESET_KEYS, presetOf, readRule, SECTIONS, writeRule,
@@ -20,7 +20,7 @@ import { numberText } from './settings-fields';
 // Productie — fila „Producție” a regulilor firmei (docs/23): unde vin gaurile in placi. Se salveaza doar ce difera de
 // implicitele motorului ({} = totul implicit), prin acelasi formular ca restul regulilor. Preturile nu se schimba.
 const DRAWINGS: Record<string, ComponentType<DrawingProps>> = {
-  joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, files: FilesDrawing,
+  joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, sliding: SlidingDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, files: FilesDrawing,
 };
 const MIN_FRONT_MM = 18;     // sub cota asta motorul nu pune conectorul langa muchie, ci cu 32 mm mai in spate
 
@@ -372,7 +372,7 @@ function ExampleSection({ rules, joinery }: { rules: Rules; joinery: QuoteJoiner
 // randul de sub titlu: ce e ales in grupa, fara sa o deschizi
 function recapOf(section: SectionPlan, rules: Rules, t: ReturnType<typeof useTranslations>, fmt: (v: number) => string): string {
   const option = (path: RulePath) => t(`fields.${path}.options.${readRule(rules, path)}.label`);
-  const { joinery: j, hinges, runners, handles, rails, legs } = rules;
+  const { joinery: j, hinges, sliding, runners, handles, rails, legs } = rules;
   switch (section.key) {
     case 'joinery':
       return [option('joinery.system'), ...(j.system === 'CONFIRMAT' ? [t('recap.end', { value: fmt(j.confirmatEndMm) })] : [option('joinery.grid'), t('recap.front', { value: fmt(j.frontMm) })])].join(' · ');
@@ -380,6 +380,8 @@ function recapOf(section: SectionPlan, rules: Rules, t: ReturnType<typeof useTra
       return option('shelves.holes');
     case 'hinges':
       return [t('recap.cup', { d: fmt(hinges.cupDiameterMm), edge: fmt(hinges.cupEdgeMm) }), hinges.plate === 'NONE' ? t('recap.noPlate') : t('recap.plate', { value: fmt(hinges.plateSetbackMm) })].join(' · ');
+    case 'sliding':
+      return sliding.heightDeductionMm === null ? t('recap.slidingBlank') : t('recap.sliding', { value: fmt(sliding.heightDeductionMm), depth: fmt(sliding.trackDepthMm) });
     case 'runners':
       return runners.ball === runners.box ? option('runners.ball') : [option('runners.ball'), option('runners.box')].join(' · ');
     case 'handles':

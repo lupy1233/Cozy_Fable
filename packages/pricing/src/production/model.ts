@@ -1,6 +1,6 @@
 /* Productie: modelul intregului proiect, din aceeasi ciorna si acelasi catalog ca pretul. Placile = randurile platite; fiecare
    piesa stie reperul ei (R…) din lista de debitare. Fara preturi: rezultatul se poate da oricui are voie sa vada proiectul. */
-import { listaRepere } from '../v2/cut-list';
+import { listaRepere, verificaNumarPiese } from '../v2/cut-list';
 import { calculeazaCorp, optiuniPeCamera } from '../v2/engine';
 import { resolveLegacyCatalog } from '../v2/catalog-v1';
 import { assembleCabinet } from './assembly';
@@ -23,7 +23,7 @@ interface CutRow {
 }
 interface CutGroup { id: string; nume: string; cod: string; furnizor: string; fel: string; grosime: number; fibra: boolean; placa: { latime: number; inaltime: number } | null }
 
-/* ce face doua placi sa fie aceeasi piesa: acelasi rand, aceleasi muchii, aceleasi prelucrari */
+/* ce face doua placi sa fie aceeasi piesa: acelasi rand, aceleasi muchii, aceleasi prelucrari (la zecimea de mm) */
 const opKey = (o: MachiningOp): string => (o.kind === 'HOLE'
   ? `H${o.face}|${clean(o.p, 1)}|${clean(o.q, 1)}|${o.d}|${clean(o.depth, 1)}|${o.through ? 1 : 0}|${o.purpose}`
   : `G${o.face}|${clean(o.u0, 1)}|${clean(o.v0, 1)}|${clean(o.u1, 1)}|${clean(o.v1, 1)}|${o.width}|${o.depth}`);
@@ -41,7 +41,7 @@ export function hingeRule(catalog: unknown, options: Record<string, unknown>): H
 
 /* un corp: placile la locul lor, gaurile, feroneria asezata, verificarea */
 export function buildCabinet(result: EngineResult, extras: CabinetExtras, rules: ProductionRules, thinPanelMm: number, context: HardwareContext): CabinetBuild {
-  const assembly = assembleCabinet(result, extras, { thinPanelMm });
+  const assembly = assembleCabinet(result, extras, { thinPanelMm, rules });
   const joints = applyJoinery(assembly, rules, result);
   const fittings = applyHardware(assembly, rules, result, context);
   const hardware = [...joints.hardware, ...fittings.hardware];
@@ -49,11 +49,19 @@ export function buildCabinet(result: EngineResult, extras: CabinetExtras, rules:
   return { assembly, hardware, issues };
 }
 
+const sizeless = (p: ProductionPart): boolean => !(p.length > 0 && p.width > 0 && p.cutLength > 0 && p.cutWidth > 0);
+const noSize = (name: string, part: string, l: number, w: number): ProductionIssue => {
+  const size = `${clean(l, 1)} × ${clean(w, 1)}`;
+  return { code: 'PART_NO_SIZE', severity: 'ERROR', params: { part, name, size }, message: `Piesa ${part ? `${part} ` : ''}„${name}” iese de ${size.replace(/\./g, ',')} mm: nu se poate tăia și lipsește din plan. Verificați cotele corpului și câte fronturi are.` };
+};
+
 export function buildProduction(offer: AnyRec, catalog: AnyRec, options: AnyRec, rulesInput?: ProductionRulesInput | null): ProductionModel {
   const rules = resolveProductionRules(rulesInput);
   const context: HardwareContext = { hingesFor: hingeRule(catalog, options) };
   const optionsFor = (optiuniPeCamera as (o: unknown, x: unknown) => (c: unknown) => AnyRec)(offer, options);
   const cut = (listaRepere as unknown as (o: unknown, c: unknown, x: unknown) => { repere: CutRow[]; peMaterial: Record<string, CutGroup> })(offer, catalog, options);
+  /* inainte de calcul: peste limita, pretul refuza proiectul la fel */
+  (verificaNumarPiese as (x: unknown) => void)(cut.peMaterial);
   const pfl = ((catalog.pfl as AnyRec[] | undefined) ?? []).find((x) => x.activ !== false) ?? ((catalog.pfl as AnyRec[] | undefined) ?? [])[0];
   const thinPanelMm = positive(pfl?.grosime, 3);
   const rooms = new Map(((offer.camere as AnyRec[] | undefined) ?? []).map((c) => [String(c.id), String(c.nume ?? '')]));
@@ -110,6 +118,9 @@ export function buildProduction(offer: AnyRec, catalog: AnyRec, options: AnyRec,
       boards.forEach((x, frame) => whereIs.set(x.key, { partId, frame }));
     }
     parts.push(...own);
+    /* o placa fara nicio cota (corp prea mic pentru cate fronturi are) nu dispare pe tacute din lista si din planul de taiere */
+    result.panouri.filter((p) => p.buc > 0 && !validRow(p)).forEach((p) => issues.push({ ...noSize(p.nume, '', p.l1, p.l2), cabinetId: id, cabinetNo: no }));
+    own.filter(sizeless).forEach((p) => issues.push({ ...noSize(p.name, p.id, p.cutLength, p.cutWidth), cabinetId: id, cabinetNo: no, partId: p.id }));
     cabinets.push({
       id, no, name: String(corp.nume ?? ''), type: String(corp.tip ?? ''), shape: a.shape,
       roomId: corp.cameraId ? String(corp.cameraId) : null, roomName: rooms.get(String(corp.cameraId)) ?? '',
@@ -118,8 +129,13 @@ export function buildProduction(offer: AnyRec, catalog: AnyRec, options: AnyRec,
       motions: a.motions.map(({ boardKeys, ...m }) => ({ ...m, instances: boardKeys.map((k) => whereIs.get(k)).filter((x): x is { partId: string; frame: number } => !!x) })),
       doors: a.doors, drawers: a.drawers, support: a.support,
     });
+    /* doua exemplare ale aceleiasi piese cu aceeasi problema: un singur rand */
+    const told = new Set<string>();
     for (const i of built.issues) {
       const partId = i.partId ?? (i.boardKey ? whereIs.get(i.boardKey)?.partId : undefined);
+      const key = JSON.stringify([i.code, partId ?? '', i.params ?? {}]);
+      if (told.has(key)) continue;
+      told.add(key);
       issues.push({ ...i, cabinetId: id, cabinetNo: no, ...(partId ? { partId } : {}) });
     }
   });
@@ -134,25 +150,35 @@ export function buildProduction(offer: AnyRec, catalog: AnyRec, options: AnyRec,
       length: r.l, width: r.w, cutLength: r.lBrut, cutWidth: r.wBrut, grain: r.fibra, edges: { L1: edge('l1'), L2: edge('l2'), W1: edge('w1'), W2: edge('w2') },
       perCabinet: r.buc, quantity: r.buc, boardKeys: [], frames: [], ops: [],
     });
+    const p = parts[parts.length - 1];
+    if (sizeless(p)) issues.push({ ...noSize(p.name, p.id, p.cutLength, p.cutWidth), partId: p.id });
   });
   return { version: 1, cabinets, parts, materials, issues };
 }
 
-/* amprenta modelului (FNV-1a pe doua jumatati, 8 cifre hexa): doar ce ajunge la masini — piese, cote, gauri */
-export function productionFingerprint(model: ProductionModel): string {
-  const text = JSON.stringify([model.parts.map((p) => [p.id, p.name, p.materialId, p.cutLength, p.cutWidth, p.length, p.width, p.thickness, p.quantity, p.edges, opsSignature(p.ops)]), model.cabinets.map((c) => [c.no, c.W, c.H, c.D, c.quantity])]);
+/* amprenta calculului (FNV-1a pe 32 de biti, 8 cifre hexa): tot ce schimba o placa taiata sau gaurita — piesele, gaurile la
+   sutimea de mm, materialul cu fibra si placa lui, cum se intoarce placa, cotele programelor, panza si marginea. Hartia si
+   fisierele cu aceeasi amprenta vin sigur din acelasi calcul */
+export function productionFingerprint(model: ProductionModel, rules: ProductionRules, cut: CutSettings): string {
+  const op = (o: MachiningOp): string => JSON.stringify(o.kind === 'HOLE'
+    ? [o.face, clean(o.p, 2), clean(o.q, 2), o.d, clean(o.depth, 2), !!o.through, o.purpose]
+    : [o.face, clean(o.u0, 2), clean(o.v0, 2), clean(o.u1, 2), clean(o.v1, 2), o.width, o.depth, o.purpose]);
+  const text = JSON.stringify([
+    model.parts.map((p) => [p.id, p.name, p.materialId, p.cutLength, p.cutWidth, p.length, p.width, p.thickness, p.quantity, p.grain, p.edges, p.ops.map(op).sort()]),
+    model.cabinets.map((c) => [c.no, c.W, c.H, c.D, c.quantity]), model.materials.map((m) => [m.id, m.code, m.thickness, m.grain, m.sheet]), rules.files, cut,
+  ]);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16).padStart(8, '0').toUpperCase();
 }
 /* tot ce arata pagina de productie, dintr-un singur calcul */
 export function productionResult(offer: AnyRec, catalog: AnyRec, options: AnyRec, rulesInput?: ProductionRulesInput | null, settings?: Partial<CutSettings>): ProductionResult {
-  const model = buildProduction(offer, catalog, options, rulesInput);
+  const model = buildProduction(offer, catalog, options, rulesInput), rules = resolveProductionRules(rulesInput);
   const resolved = (options.resolved ?? resolveLegacyCatalog(catalog as never)) as { rules?: { kerfMm?: number; nestingMarginMm?: number; minOffcutMm?: number } };
   const cut: CutSettings = {
     kerfMm: num(settings?.kerfMm ?? resolved.rules?.kerfMm, DEFAULT_CUT_SETTINGS.kerfMm),
     marginMm: num(settings?.marginMm ?? resolved.rules?.nestingMarginMm, DEFAULT_CUT_SETTINGS.marginMm),
     minOffcutMm: num(settings?.minOffcutMm ?? resolved.rules?.minOffcutMm, DEFAULT_CUT_SETTINGS.minOffcutMm),
   };
-  return { model, plan: optimizeCutting(model.parts, model.materials, cut), rules: resolveProductionRules(rulesInput), fingerprint: productionFingerprint(model) };
+  return { model, plan: optimizeCutting(model.parts, model.materials, cut), rules, fingerprint: productionFingerprint(model, rules, cut) };
 }

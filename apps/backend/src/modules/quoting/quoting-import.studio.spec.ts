@@ -5,7 +5,7 @@ import {
 } from '@marketplace/shared';
 import { withIdempotentOperation } from '../../common/idempotency/idempotent-operation';
 import { GOLDEN_TODAY, goldenCatalog } from '../../test/quoting-fixtures';
-import { QuotingImportService } from './quoting-import.service';
+import { QuotingImportService, productionOnUpdate } from './quoting-import.service';
 import { QuotingProjectsService } from './quoting-projects.service';
 import { sceneOf } from './scene/quoting-scene.model';
 
@@ -217,13 +217,77 @@ describe('importul din cerere aduce camera clientului', () => {
     expect(roomOf(h.draft())).toMatchObject(PLAN);
   });
 
-  it('corpul firmei fara loc, ramas singur dupa anulare: camera ramane, fara planul clientului', async () => {
+  it('corpul firmei, ramas singur dupa anulare: camera ramane cu peretii ei (si cu cei redesenati de firma)', async () => {
     const h = harness(bedroom().rooms, bedroom().scenes);
     const { batchId } = await h.run();
     h.edit((d) => { d.corpuri.push({ id: 'al-firmei', tip: 'corp_baza', cameraId: 'cerere-sc1', latime: 600, inaltime: 700, adancime: 500 } as never); });
+    const walls = roomOf(h.draft()).pereti.map((w: AnyRec) => ({ ...w, heightMm: 2700 }));
+    h.edit((d) => { d.camere[0] = { ...d.camere[0], pereti: walls } as never; });
     await h.undo(batchId!);
-    expect(h.draft().camere).toEqual([{ id: 'cerere-sc1', tip: 'dormitor', nume: 'Dormitor' }]);
+    expect(h.draft().camere).toEqual([{ id: 'cerere-sc1', tip: 'dormitor', nume: 'Dormitor', ...PLAN, pereti: walls }]);
     expect(h.draft().corpuri.map((c) => c.id)).toEqual(['al-firmei']);
+  });
+
+  it('piesa mutata de firma in camera ei ramane acolo dupa actualizare, fara cotele din camera clientului; camera clientului nu se intoarce goala', async () => {
+    const { rooms, scenes } = bedroom();
+    const h = harness(rooms.slice(0, 1), scenes);
+    await h.run();
+    h.edit((d) => {
+      d.camere = [{ id: 'a-firmei', tip: 'dormitor', nume: 'A noastră' }];
+      for (const c of d.corpuri) { c.cameraId = 'a-firmei'; delete c.amplasare; }
+    });
+    rooms[0].answers.config3d = config('WARDROBE', { widthM: 1.8, heightM: 2.4, depthM: 0.6 });
+    expect(await h.run()).toMatchObject({ added: 0, updated: 1 });
+    expect(h.draft().camere).toEqual([{ id: 'a-firmei', tip: 'dormitor', nume: 'A noastră' }]);
+    expect((h.draft().corpuri as AnyRec[]).map((c) => [c.cameraId, c.latime, 'amplasare' in c])).toEqual([['a-firmei', 1800, false]]);
+  });
+
+  it('anularea nu sterge peretii redesenati de firma dupa import si nici camera in care firma mai are un corp', async () => {
+    const own = [{ id: '~', x0: 0, z0: 0, x1: 5000, z1: 0, heightMm: 2600 }];
+    const old = { id: 'cerere-sc1', tip: 'dormitor', nume: 'Dormitor' };
+    const updated = async () => {
+      const { rooms, scenes } = bedroom();
+      const h = harness(rooms.slice(0, 1), scenes);
+      await h.run();
+      h.edit((d) => { d.camere[0] = { ...old }; for (const c of d.corpuri) delete c.amplasare; });
+      rooms[0].answers.config3d = config('WARDROBE', { widthM: 1.8, heightM: 2.4, depthM: 0.6 });
+      const { batchId } = await h.run();
+      expect(roomOf(h.draft())).toMatchObject(PLAN);
+      return { h, undo: () => h.undo(batchId!) };
+    };
+    // peretii schimbati dupa import raman ai firmei
+    const redrawn = await updated();
+    redrawn.h.edit((d) => { d.camere[0] = { ...d.camere[0], pereti: own } as never; });
+    await redrawn.undo();
+    expect(roomOf(redrawn.h.draft()).pereti).toEqual(own);
+    // un corp al firmei in aceeasi camera tine peretii, chiar fara loc
+    const shared = await updated();
+    shared.h.edit((d) => { d.corpuri.push({ id: 'al-firmei', tip: 'corp_baza', cameraId: 'cerere-sc1', latime: 600, inaltime: 700, adancime: 500 } as never); });
+    await shared.undo();
+    expect(roomOf(shared.h.draft())).toMatchObject(PLAN);
+    // altfel camera revine cum era inainte de actualizare
+    const plain = await updated();
+    expect(await plain.undo()).toMatchObject({ removed: 1, restored: 1 });
+    expect(plain.h.draft().camere).toEqual([old]);
+  });
+
+  it('„Actualizează din cerere” pastreaza alegerile de gaurire: balamalele doar la aceleasi usi, sertarele mereu', async () => {
+    const { rooms, scenes } = bedroom();
+    const h = harness(rooms.slice(0, 1), scenes);
+    await h.run();
+    const production = { hinges: ['RIGHT' as const], drawersAt: 'BOTTOM' as const };
+    h.edit((d) => { d.corpuri[0].production = production; });
+    // alta inaltime, aceleasi usi: totul ramane
+    rooms[0].answers.config3d = { ...WARDROBE, heightM: 2.3 };
+    await h.run();
+    expect(h.draft().corpuri[0]).toMatchObject({ inaltime: 2200, production });
+    // pe reguli: alt numar de usi sau alt compartiment cu usa → alegerea balamalelor nu mai are la ce sa se refere
+    const doors = (...columns: [string, number?][][]) => ({ usi: 0, zones: { columns: columns.map((cells) => ({ cells: cells.map(([type, doorLeaves]) => ({ type, doorLeaves })) })) } });
+    expect(productionOnUpdate({ usi: 2, production }, { usi: 2 })).toEqual({ production });
+    expect(productionOnUpdate({ usi: 2, production }, { usi: 3 })).toEqual({ production: { drawersAt: 'BOTTOM' } });
+    expect(productionOnUpdate({ ...doors([['DOOR', 2], ['OPEN']]), production }, doors([['DOOR', 2], ['DRAWERS']]))).toEqual({ production });
+    expect(productionOnUpdate({ ...doors([['DOOR', 2], ['OPEN']]), production: { hinges: ['LEFT'] } }, doors([['OPEN'], ['DOOR', 2]]))).toEqual({});
+    expect([productionOnUpdate({ usi: 1 }, { usi: 1 }), productionOnUpdate({ usi: 1, production: null }, { usi: 1 })]).toEqual([{}, {}]);
   });
 
   it('cererea veche fara scena si scena cu legaturi fara asezare: piesele intra fara loc, ca inainte', async () => {
@@ -271,6 +335,35 @@ describe('POST /quoting/projects/from-studio', () => {
       ['st1-3-corp', 'studio-1', 1, false, [{ x: 3600, y: 0, z: 200, rot: 0 }]],
       ['st2-1-corp', 'studio-2', 1, false, [{ x: 1500, y: 0, z: 3100, rot: 180 }]],
     ]);
+  });
+
+  it('datele de contact din numele camerei nu ajung in titlu si pe documente (D-OR-37)', async () => {
+    const x = h();
+    const draft = studio();
+    draft.scenes = [{ ...draft.scenes[0], name: 'Dormitor 0722 123 456 😀' }];
+    await x.service.createFromStudio(CTX, USER, draft);
+    const [p] = x.state.projects;
+    expect(p.title).not.toMatch(/0722|123 456/);
+    expect(p.title).toMatch(/^Dormitor .*😀$/);
+    expect(x.draft().camere[0]).toMatchObject({ nume: p.title });
+  });
+
+  it('un caracter pe care baza nu il poate tine (NUL, jumatate de emoji) iese din nume; textul care doar seamana ramane', async () => {
+    const x = h();
+    const draft = studio();
+    draft.scenes = [{ ...draft.scenes[0], name: 'Dor\u0000mitor \ud83d mare \\ud83d \\\\u0000' }];
+    draft.pieces.d = { ...draft.pieces.d, name: 'Dulap\udc00' };
+    await x.service.createFromStudio(CTX, USER, draft);
+    expect(x.state.projects[0].title).toBe('Dormitor  mare \\ud83d \\\\u0000');
+    expect(JSON.stringify(x.state.projects[0])).not.toMatch(/(?<!\\)(\\\\)*\\u(0000|d[89a-f])/i);
+  });
+
+  it('piesa lasata departe de camera intra fara loc, nu la zeci de metri', async () => {
+    const x = h();
+    const draft = studio();
+    draft.scenes = [{ ...draft.scenes[0], placements: [{ id: 'p1', pieceId: 'd', x: -1.1, z: -1.4, rotation: 0 }, { id: 'p2', pieceId: 'n', x: 15, z: 0, rotation: 0 }] }];
+    expect(await x.service.createFromStudio(CTX, USER, draft)).toMatchObject({ cabinets: 2, skipped: 0 });
+    expect(x.draft().corpuri.map((c) => 'amplasare' in c)).toEqual([true, false]);
   });
 
   it('date gresite, prea mari sau fara mobila: 400 cu codul potrivit, fara proiect', async () => {

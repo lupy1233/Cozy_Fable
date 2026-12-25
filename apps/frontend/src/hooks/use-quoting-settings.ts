@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import type { QuotingRuleSectionKey } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { QUOTING_KEYS } from './use-quoting';
+import { PRODUCTION_KEYS } from './use-quoting-production';
 import type {
   CatalogImportBatch,
   CatalogOverviewDto,
@@ -32,6 +33,10 @@ export function afterCatalogChange(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: ['quoting', 'catalog'] });
   void qc.invalidateQueries({ queryKey: ['quoting', 'catalog-supplier'] });
   void qc.invalidateQueries({ queryKey: ['quoting', 'engine'] });
+  // docs/23: productia (gaurile, fisierele) facuta cu regulile de dinainte nu mai are voie pe ecran la redeschidere; cea
+  // deschisa acum se recalculeaza
+  qc.removeQueries({ queryKey: PRODUCTION_KEYS.all, type: 'inactive' });
+  void qc.invalidateQueries({ queryKey: PRODUCTION_KEYS.all });
   // OR-4 2d: starea asistentului de pornire e dedusa din catalog si din reguli
   void qc.invalidateQueries({ queryKey: ['quoting', 'onboarding'] });
 }

@@ -46,6 +46,17 @@ const OPENING_LOOK = { frame: '#f6f1e8', leaf: '#8a6544', glass: '#cfe0e6', sock
 
 type Cuboid = Pick<SceneRoom['panels'][number], 'x' | 'y' | 'z' | 'w' | 'h' | 'd'>;
 
+/* Ordinea exacta compara fiecare pereche de cutii, iar desenul se face in bucla de evenimente a serverului: peste atatea piese
+   intr-o camera (peste 100 de corpuri) ramane ordinea dupa adancime, de cateva zeci de milisecunde oricat de mare e camera */
+export const MAX_EXACT_ORDER_PANELS = 1500;
+
+/** marginile unei liste oricat de lungi (Math.min(...lista) cade la zeci de mii de numere) */
+function span(values: Iterable<number>): [number, number] {
+  let lo = Infinity, hi = -Infinity;
+  for (const v of values) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  return [lo, hi];
+}
+
 /** Ordinea de desen, din spate in fata (indecsi). Doua cutii paralele cu axele au mereu un plan care le desparte: cea aflata
  *  dincolo de el (privind pe directia `v`) se deseneaza prima. Adancimea mijlocului singura greseste la corpurile late: usa
  *  unei coloane are mijlocul mai departe decat politele coloanei vecine si ajungea sub ele. */
@@ -56,6 +67,7 @@ export function drawOrder(panels: readonly Cuboid[], v: V3): number[] {
     const reach = (a: V3) => Math.abs(a[0]) * half[0] + Math.abs(a[1]) * half[1] + Math.abs(a[2]) * half[2];
     return { c, half, depth: dot(c, v), sx: dot(c, R), sy: dot(c, U), rx: reach(R), ry: reach(U) };
   });
+  if (items.length > MAX_EXACT_ORDER_PANELS) return [...items.keys()].sort((a, b) => items[b].depth - items[a].depth);
   const after: number[][] = items.map(() => []);
   const waits = items.map(() => 0);
   for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
@@ -170,8 +182,7 @@ export function axonometricSvg(room: SceneRoom, visuals: SceneVisuals, opts: Axo
   // incadrarea
   const all = polys.slice(isClientRoom(room) ? 0 : background).flatMap((q) => q.pts);
   const frame = all.length ? all : polys.flatMap((q) => q.pts);
-  const xs = frame.map((q) => q[0]), ys = frame.map((q) => q[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const [x0, x1] = span(frame.map((q) => q[0])), [y0, y1] = span(frame.map((q) => q[1]));
   const spanX = Math.max(1, x1 - x0), spanY = Math.max(1, y1 - y0);
   const margin = 0.06 * Math.max(spanX, spanY);
   const vbX = x0 - margin, vbY = y0 - margin, vbW = spanX + 2 * margin, vbH = spanY + 2 * margin;
@@ -186,12 +197,15 @@ export function axonometricSvg(room: SceneRoom, visuals: SceneVisuals, opts: Axo
   if (opts.labels !== false) {
     const font = Math.max(vbW, vbH) * 0.018;
     const seen = new Set<string>();
+    const byItem = new Map<number, SceneRoom['panels']>();
+    for (const p of room.panels) { const own = byItem.get(p.item); if (own) own.push(p); else byItem.set(p.item, [p]); }
     room.items.forEach((it, idx) => {
-      const ps = room.panels.filter((p) => p.item === idx);
+      const ps = byItem.get(idx) ?? [];
       if (!ps.length) return;
       const cx = ps.reduce((s, p) => s + p.x, 0) / ps.length;
-      const cy = Math.max(...ps.map((p) => p.y + p.h / 2)) - Math.min(400, (Math.max(...ps.map((p) => p.y + p.h / 2)) - Math.min(...ps.map((p) => p.y - p.h / 2))) / 2);
-      const cz = Math.max(...ps.map((p) => p.z + p.d / 2));
+      const top = span(ps.map((p) => p.y + p.h / 2))[1], low = span(ps.map((p) => p.y - p.h / 2))[0];
+      const cy = top - Math.min(400, (top - low) / 2);
+      const cz = span(ps.map((p) => p.z + p.d / 2))[1];
       const key = `${it.nr}:${it.copy}`;
       if (seen.has(key)) return;
       seen.add(key);

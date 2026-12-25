@@ -225,6 +225,7 @@ export const productionRulesSchema = z
       })
       .partial()
       .strict(),
+    sliding: z.object({ heightDeductionMm: between(10, 200).nullable(), trackDepthMm: between(30, 150) }).partial().strict(),
     runners: z
       .object({
         ball: z.enum(['TEMPLATE', 'BALL_45', 'MATRIX_UM_A30', 'TANDEM_560H']),

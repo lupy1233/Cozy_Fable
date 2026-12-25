@@ -9,7 +9,7 @@ type AnyRec = Record<string, unknown>;
 
 // campurile corpului pe care le citeste aplicarea; orice altceva (palId, palFrontId, blatId, frontMaterials, cameraId,
 // zoneMaterials, roleOverrides, produsId — produsul ales e articolul catalogului de azi —, campuri scrise prin API) ramane pe dinafara
-const CABINET_KEYS = ['id', 'tip', 'nume', 'latime', 'inaltime', 'adancime', 'latime2', 'cantitate', 'usi', 'sertare', 'polite', 'bara', 'inaltimeUsi', 'optiuni', 'fronts', 'zones', 'piesa', 'montaj', 'oreMontaj'] as const;
+const CABINET_KEYS = ['id', 'tip', 'nume', 'latime', 'inaltime', 'adancime', 'latime2', 'cantitate', 'usi', 'sertare', 'polite', 'bara', 'inaltimeUsi', 'optiuni', 'fronts', 'zones', 'piesa', 'montaj', 'oreMontaj', 'production'] as const;
 // optiunile camerei pe care le citeste aplicarea (ROOM_BOOL_OPTIONS + ROOM_MEMBER_LISTS din series-templates.ts)
 export const TEMPLATE_ROOM_BOOL_OPTIONS = ['cornisa', 'bandouLed', 'blatPlacaIntreaga'] as const;
 export const TEMPLATE_ROOM_MEMBER_LISTS = ['cornisaMembri', 'ledMembri'] as const;
@@ -22,6 +22,8 @@ export function cleanTemplateCabinet(raw: AnyRec): AnyRec {
   if ('optiuni' in out && !isObj(out.optiuni)) delete out.optiuni;
   // OR-P: optiunile piesei fara corp si montajul produsului raman (aplicarea le verifica pe forma tipului)
   if ('piesa' in out && !isObj(out.piesa)) delete out.piesa;
+  // docs/23: partea balamalelor si sertarele sus / jos tin de forma corpului
+  if ('production' in out && !isObj(out.production)) delete out.production;
   if (Array.isArray(out.fronts)) {
     // fronturile pe bucati (inaltimile sertarelor) raman; materialul lor nu (e al proiectului)
     out.fronts = out.fronts.filter(isObj).map(({ materialId: _m, ...rest }) => rest);

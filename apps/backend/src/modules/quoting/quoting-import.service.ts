@@ -67,6 +67,23 @@ const LOOSE_ROOM_NAME = 'Piese din cerere';
 // ce pastreaza „Actualizeaza din cerere” din corpul existent: alegerile firmei (decor, materiale, produsul, montajul)
 const KEEP_ON_UPDATE = ['palId', 'palFrontId', 'blatId', 'produsId', 'montaj', 'oreMontaj', 'nume'] as const;
 
+/* usile corpului, pe compartimente: cat timp raman aceleasi, si partea balamalelor aleasa de firma ramane */
+const doorsOf = (c: AnyRec): string => {
+  const columns = ((c.zones as AnyRec | null | undefined)?.columns ?? []) as { cells?: AnyRec[] }[];
+  return JSON.stringify([c.usi ?? 0, columns.map((col) => (col.cells ?? []).map((z) => (z.type === 'DOOR' ? (z.doorLeaves ?? 1) : 0)))]);
+};
+/** alegerile de productie ale firmei (docs/23) dupa actualizarea piesei: sertarele sus / jos raman; balamalele, doar la aceleasi usi */
+export function productionOnUpdate(old: AnyRec, next: AnyRec): AnyRec {
+  const p = old.production as AnyRec | null | undefined;
+  if (!p || typeof p !== 'object') return {};
+  const { hinges, ...rest } = p;
+  const kept = { ...rest, ...(hinges !== undefined && doorsOf(old) === doorsOf(next) ? { hinges } : {}) };
+  return Object.keys(kept).length ? { production: kept } : {};
+}
+
+/* un text pe care PostgreSQL nu il poate tine (caracterul NUL, jumatatea unui emoji taiat la mijloc), scris in JSON */
+const UNSTORABLE = /(?<!\\)((?:\\\\)*)\\u(?:0000|d[89a-f][0-9a-f]{2})/gi;
+
 // amprenta propunerii nu depinde de firma (doar de raspunsuri): implicitele de aici nu schimba nimic
 const PROPOSAL_FP_FIRM: ImportFirmDefaults = { plinthHeightMm: 0, plinthHeightKitchenMm: null, frontDefaultGroup: null, carcassDefaultGroup: null };
 
@@ -151,7 +168,11 @@ function withoutClientRoom(room: DraftRoom): DraftRoom {
 }
 
 // starea de dinainte a unei piese actualizate; `previous` = starea de dinaintea ei (stiva, cel mult PREVIOUS_DEPTH niveluri)
-type PreviousState = { batchId: string; fingerprint: string; requestVersion: number | null; cabinetIds: string[]; cabinets: DraftCabinet[]; importedAt?: string; previous?: PreviousState | null };
+// `camera` = camera fara pereti care i-a primit pe ai clientului odata cu actualizarea (la anulare ii pierde)
+type PreviousState = {
+  batchId: string; fingerprint: string; requestVersion: number | null; cabinetIds: string[]; cabinets: DraftCabinet[]; importedAt?: string;
+  camera?: { id: string; pereti: NonNullable<DraftRoom['pereti']> }; previous?: PreviousState | null;
+};
 const PREVIOUS_DEPTH = 5;
 function capPrevious(p: PreviousState | null, depth = PREVIOUS_DEPTH): PreviousState | null {
   if (!p || depth <= 0) return null;
@@ -497,15 +518,18 @@ export class QuotingImportService {
         const skippedIds = it.plan.cabinets.flatMap((spec) => deletedByFirm(spec.parte));
         const specs = it.plan.cabinets.filter((spec) => !deletedByFirm(spec.parte).length);
         // locul in camera: al firmei la o piesa actualizata, altfel cel desenat de client
-        const places = placesOnUpdate(it.plan, byPart) ?? (inClientRoom.has(it.cameraId) ? it.studio!.amplasari : {});
+        const own = placesOnUpdate(it.plan, byPart);
+        const drawn = inClientRoom.has(it.cameraId) ? it.studio!.amplasari : {};
         const fresh = specs.map((spec) => {
-          const next = materializeCabinet(spec, it.plan, it.cameraId, batchId, places[spec.parte]);
           const old = byPart.get(spec.parte);
+          // cotele din camera clientului au rost doar in ea: corpul mutat de firma in alta camera ramane acolo, fara loc
+          const inIt = !old?.cameraId || old.cameraId === it.cameraId;
+          const next = materializeCabinet(spec, it.plan, it.cameraId, batchId, own ? own[spec.parte] : inIt ? drawn[spec.parte] : undefined);
           if (!old) return next;
           // „Actualizeaza din cerere”: acelasi id si aceeasi camera, alegerile firmei raman
           const kept: AnyRec = { id: old.id, ...(old.cameraId ? { cameraId: old.cameraId } : {}) };
           for (const k of KEEP_ON_UPDATE) if ((old as AnyRec)[k] !== undefined) kept[k] = (old as AnyRec)[k];
-          return { ...next, ...kept } as DraftCabinet;
+          return { ...next, ...kept, ...productionOnUpdate(old, next) } as DraftCabinet;
         });
         const freshIds = new Set(fresh.map((c) => c.id));
         // corpurile vechi ale piesei pleaca (si partile care nu mai exista); un id ocupat de alt corp primeste sufix
@@ -523,18 +547,24 @@ export class QuotingImportService {
         else added++;
         touched.push(it);
         // starea de dinainte, pentru anularea lotului (corpurile cu alegerile firmei; nu iese niciodata din server)
+        const wallsFor = it.studio && inClientRoom.has(it.cameraId) && draft.camere.some((r) => r.id === it.cameraId && !r.pereti?.length)
+          ? { camera: { id: it.cameraId, pereti: it.studio.room.pereti } }
+          : {};
         const previous: PreviousState | null = existing.length && row
-          ? capPrevious({ batchId: row.batchId, fingerprint: row.fingerprint, requestVersion: row.requestVersion, cabinetIds: row.cabinetIds, cabinets: existing, importedAt: row.updatedAt.toISOString(), previous: readPrevious(row.previousState) })
+          ? capPrevious({ ...wallsFor, batchId: row.batchId, fingerprint: row.fingerprint, requestVersion: row.requestVersion, cabinetIds: row.cabinetIds, cabinets: existing, importedAt: row.updatedAt.toISOString(), previous: readPrevious(row.previousState) })
           : null;
         writes.push({ key, fingerprint: it.plan.fingerprint, cabinetIds: [...placed.map((c) => c.id), ...skippedIds], written: placed.length, previous });
       }
 
       if (corpuri.length > MAX_DRAFT_CABINETS) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Too many cabinets in the project' });
       // camera ramasa fara nimic din afara importului primeste camera clientului (cele noi o au din roomsFor)
-      const clientRoom = new Map(touched.filter((it) => it.studio && inClientRoom.has(it.cameraId)).map((it) => [it.cameraId, it.studio!.room]));
+      // (doar camerele in care chiar sta un corp: piesa mutata de firma in alta camera nu readuce camera clientului, goala)
+      const lived = new Set(corpuri.map((c) => c.cameraId));
+      const inRooms = touched.filter((it) => lived.has(it.cameraId));
+      const clientRoom = new Map(inRooms.filter((it) => it.studio && inClientRoom.has(it.cameraId)).map((it) => [it.cameraId, it.studio!.room]));
       const camere = [
         ...draft.camere.map((r) => (clientRoom.has(r.id) && !r.pereti?.length ? { ...r, ...clientRoom.get(r.id) } : r)),
-        ...this.roomsFor(touched, draft.camere),
+        ...this.roomsFor(inRooms, draft.camere),
       ];
       if (camere.length > MAX_DRAFT_ROOMS) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Too many rooms in the project' });
       const nextDraft = this.projects.validateDraft({ ...draft, camere, corpuri });
@@ -584,12 +614,16 @@ export class QuotingImportService {
    */
   async createFromStudio(ctx: CompanyContext, userId: string, raw: unknown): Promise<QuotingFromStudioResultDto> {
     // plafonul de marime inaintea parcurgerii zod, ca la ciornele Studio din cont
-    if (Buffer.byteLength(JSON.stringify(raw ?? null), 'utf8') > MAX_STUDIO_DRAFT_BYTES) {
+    const text = JSON.stringify(raw ?? null);
+    if (Buffer.byteLength(text, 'utf8') > MAX_STUDIO_DRAFT_BYTES) {
       throw new BadRequestException({ code: ERROR_CODES.STUDIO_DRAFT_TOO_LARGE, message: 'The studio data exceeds the size limit' });
     }
-    const parsed = quotingFromStudioSchema.safeParse(raw);
+    const clean = text.replace(UNSTORABLE, '$1');
+    const parsed = quotingFromStudioSchema.safeParse(clean === text ? raw : JSON.parse(clean));
     if (!parsed.success) throw new BadRequestException({ code: ERROR_CODES.STUDIO_DRAFT_INVALID, message: 'The studio data failed validation' });
-    const { scenes, pieces } = parsed.data;
+    const { pieces } = parsed.data;
+    // proiectul il vede toata firma si titlul ajunge pe documente: numele camerelor intra mascate, ca la importul din cerere (D-OR-37)
+    const scenes = parsed.data.scenes.map((s) => ({ ...s, name: maskSceneName(s.name) }));
     return runTx(this.prisma, 'write', async (tx) => {
       await lockIdempotentOperation(tx);
       const firm = this.firmDefaults(await this.resolver.resolve(ctx.companyId, 'v2', tx));
@@ -607,7 +641,8 @@ export class QuotingImportService {
         camere.push({ id: cameraId, tip: roomKindForPieces(usable.map((p) => p.plan.roomKind)), nume: scene.name, ...mapped.room } as DraftRoom);
         usable.forEach((p, k) => {
           for (const spec of p.plan.cabinets) {
-            corpuri.push({ ...cabinetFields(spec), id: `st${i + 1}-${k + 1}-${spec.parte}`, cameraId, amplasare: p.amplasari[spec.parte] } as DraftCabinet);
+            const amplasare = p.amplasari[spec.parte];
+            corpuri.push({ ...cabinetFields(spec), id: `st${i + 1}-${k + 1}-${spec.parte}`, cameraId, ...(amplasare?.length ? { amplasare } : {}) } as DraftCabinet);
           }
         });
       });
@@ -647,28 +682,32 @@ export class QuotingImportService {
       const corpuri = draft.corpuri.filter((c) => !isBatch(c));
       // o piesa actualizata de lot revine la corpurile de dinainte (cu alegerile firmei de atunci), nu dispare
       const roomIds = new Set(draft.camere.map((r) => r.id));
-      let restored = 0;
+      const restoredIds = new Set<string>();
+      const givenWalls = new Map<string, NonNullable<PreviousState['camera']>['pereti']>();
       // o piesa stearsa intre timp de firma (lotul nu mai are corpuri ale ei) nu revine
       const stillThere = (r: QuotingImportSource) => removed.some((c) => ((c as AnyRec).sursa as AnyRec).cheie === r.sourceKey);
       for (const r of rows) {
         const prev = readPrevious(r.previousState);
         if (!prev || !stillThere(r)) continue;
+        if (prev.camera) givenWalls.set(prev.camera.id, prev.camera.pereti);
         const taken = new Set(corpuri.map((c) => c.id));
         for (const c of prev.cabinets) {
           if (taken.has(c.id)) continue;
           const { cameraId, ...rest } = c as AnyRec;
           corpuri.push((typeof cameraId === 'string' && roomIds.has(cameraId) ? c : rest) as DraftCabinet);
-          restored++;
+          restoredIds.add(c.id);
         }
       }
       // camerele create de import ramase goale pleaca; camerele firmei raman
       const used = new Set(corpuri.map((c) => c.cameraId));
       // (si camerele propuse de AI, OR-5: id-uri „ai-…”)
-      const placed = new Set(corpuri.filter((c) => placesOf(c)).map((c) => c.cameraId));
+      // ce tine in camera peretii dati de lot: un corp cu loc, sau unul care nu vine din anulare (al firmei)
+      const holds = new Set(corpuri.filter((c) => placesOf(c) || !restoredIds.has(c.id)).map((c) => c.cameraId));
       const camere = draft.camere
         .filter((r) => !((String(r.id).startsWith('cerere-') || String(r.id).startsWith('ai-')) && !used.has(r.id) && removed.some((c) => c.cameraId === r.id)))
-        // camera clientului pleaca odata cu ultimul corp asezat in ea (raman doar corpuri fara loc)
-        .map((r) => ((r.goluri || r.culori) && !placed.has(r.id) && removed.some((c) => c.cameraId === r.id) ? withoutClientRoom(r) : r));
+        // o camera fara pereti care i-a primit pe ai clientului la acest lot revine cum era: doar daca firma nu i-a schimbat
+        // intre timp si in camera stau numai corpurile de dinainte
+        .map((r) => (givenWalls.has(r.id) && !holds.has(r.id) && sameRoomWalls(r.pereti, givenWalls.get(r.id)) ? withoutClientRoom(r) : r));
       const up = await tx.quotingProject.update({
         where: { id: projectId },
         data: { draft: this.projects.validateDraft({ ...draft, camere, corpuri }) as unknown as Prisma.InputJsonValue, draftRevision: { increment: 1 } },
@@ -687,7 +726,7 @@ export class QuotingImportService {
             : { status: 'REMOVED', previousState: Prisma.DbNull },
         });
       }
-      return { projectId, removed: removed.length, restored, draftRevision: up.draftRevision };
+      return { projectId, removed: removed.length, restored: restoredIds.size, draftRevision: up.draftRevision };
     });
   }
 

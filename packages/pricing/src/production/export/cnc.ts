@@ -6,10 +6,11 @@ import type { CncProgram } from '../programs';
 import { cixProgram, cixWarnings, type CixProfile } from './cix';
 import { dxfForProgram, dxfWarnings, type DxfInput } from './dxf';
 import { kdtProgram, kdtWarnings, type KdtProfile } from './kdt';
-import { mprProgram, mprWarnings, num, type CncMeta, type MprProfile } from './mpr';
+import { mprProgram, mprWarnings, num, placementText, type CncMeta, type MprProfile } from './mpr';
 import { tcnProgram, tcnWarnings, type TcnProfile } from './tcn';
 import { xxlProgram, xxlWarnings, type XxlProfile } from './xxl';
 
+export { placementText };
 export type { CixProfile, CncMeta, DxfInput, KdtProfile, MprProfile, TcnProfile, XxlProfile };
 
 /* certainty = cat de sigure sunt regulile formatului, nu ca fisierul a fost incercat pe o masina */
@@ -69,12 +70,12 @@ export function programProblems(program: CncProgram): string[] {
     const dx = Math.abs(g.x1 - g.x0), dy = Math.abs(g.y1 - g.y0);
     if (g.width <= 0 || g.depth <= 0 || g.depth > lz - EPS || Math.hypot(dx, dy) < g.width) add('Un canal are cote imposibile.');
     if (dx > EPS && dy > EPS) add('Un canal nu e paralel cu muchiile plăcii: fișierele presupun că este.');
+    /* axul poate ajunge pana la muchie (canal deschis); latimea canalului sta toata pe placa */
+    const wx = dy > dx ? g.width / 2 : 0, wy = dy > dx ? 0 : g.width / 2;
+    if (Math.min(g.x0, g.x1) - wx < -EPS || Math.min(g.y0, g.y1) - wy < -EPS || Math.max(g.x0, g.x1) + wx > lx + EPS || Math.max(g.y0, g.y1) + wy > ly + EPS) add('Un canal iese din conturul plăcii.');
   }
   return out;
 }
-
-/* cum se aseaza placa pe masa: rand de text in toate formatele care au loc pentru text (CIX si KDT nu au) */
-export const placementText = (p: CncProgram): string => `Fata ${p.faceUp} in sus; la stanga muchia ${p.edges.LEFT}, jos muchia ${p.edges.BOTTOM}`;
 
 /* fisierul unei asezari: randul cu asezarea placii se scrie mereu, inaintea observatiei omului */
 export function cncFile(format: CncFormatId, program: CncProgram, meta: CncMeta, options: CncOptions = {}): CncFile {

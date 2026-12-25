@@ -1,4 +1,4 @@
-import { resolvedFromSnapshot, type PriceSnapshot, type production } from '@marketplace/pricing';
+import { production, resolvedFromSnapshot, type PriceSnapshot } from '@marketplace/pricing';
 import { uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
 import type { CompanyPricingRules, QuotingProjectVersion } from '@prisma/client';
 import { sectionsFromRow } from '../catalog-resolver.service';
@@ -27,6 +27,16 @@ export function snapshotProduction(snapshot: unknown): ProductionRulesInput | nu
   return isObject(section) ? (section as ProductionRulesInput) : null;
 }
 
+/** datele unei versiuni, gata de desenat si de gaurit. Versiunile inghetate inainte de docs/23 (fotografia fara `arrangement`)
+    se deseneaza cum au fost trimise: corpurile lor primesc aici semnul asezarii vechi, doar la citire (versiunea ramane
+    neatinsa). De folosit peste tot unde dintr-o versiune iese un desen, o scena 3D sau un program de gaurire */
+export function versionDraft(version: { data: unknown; priceSnapshot: unknown }): QuotingDraft {
+  const draft = version.data as QuotingDraft;
+  const at = isObject(version.priceSnapshot) ? Number(version.priceSnapshot.arrangement) : NaN;
+  if (at >= production.ARRANGEMENT_VERSION || !Array.isArray(draft?.corpuri)) return draft;
+  return { ...draft, corpuri: draft.corpuri.map((c) => ({ ...c, asezareVeche: true })) };
+}
+
 /** regulile de acum ale firmei; nicio regula schimbata (fara rand, {} sau grupe goale) = valorile implicite */
 export function companyProductionRules(row: CompanyRulesRow): ChosenProductionRules {
   const rules = sectionsFromRow(row).production;
@@ -43,7 +53,7 @@ export async function versionProductionInput(
   const frozen = snapshotProduction(version.priceSnapshot);
   const chosen: ChosenProductionRules = frozen ? { rules: frozen, source: 'VERSION' } : companyProductionRules(await companyRow());
   return {
-    draft: uniqueCabinetIds(version.data as unknown as QuotingDraft),
+    draft: uniqueCabinetIds(versionDraft(version)),
     eng: resolvedFromSnapshot(version.priceSnapshot as unknown as PriceSnapshot),
     // ziua versiunii la Bucuresti, ca la pret si la celelalte documente
     day: bucharestToday(version.createdAt),

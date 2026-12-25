@@ -16,6 +16,11 @@ export const DEFAULT_CUT_SETTINGS: CutSettings = { kerfMm: 4, marginMm: 10, minO
 
 /* pasii de calcul pentru un material: ~0,3 s la limita de sus */
 const WORK_MAX = 1e8, WORK_BASE = 2e7, WORK_PER_PIECE = 5e5;
+/* pasii pentru tot proiectul: la zeci de materiale fiecare cauta mai putin (un proiect obisnuit nu ajunge aici) */
+const WORK_PROJECT = 6e8;
+/* listele mici se incearca din trei porniri, cat timp planul are mai multe placi decat aria pieselor */
+const SMALL_PIECES = 200, SMALL_SEEDS = [2, 3];
+const budgetOf = (pieces: number): number => Math.min(WORK_MAX, WORK_BASE + WORK_PER_PIECE * pieces);
 const MAX_STARTS = 40, MAX_ITEMS = 48, MAX_HEIGHTS = 40, STACK_NODES = 60, STACKS_PER_WIDTH = 6, MAX_ROWS = 14;
 /* prima solutie se face mereu pana la capat; la sute de cote diferite se scurteaza cautarea, nu calitatea (piesele se completeaza usor) */
 const MANY_TYPES = 250, HUGE_TYPES = 800, MAX_HEIGHTS_MANY = 14, MAX_HEIGHTS_HUGE = 7;
@@ -281,8 +286,8 @@ function reindex(sheets: Pattern[], map: number[]): void {
   for (const g of stacks) g.rows = g.rows.map(({ row, n }) => ({ row: { ...row, t: map[row.t] }, n }));
 }
 
-function search(types: PieceType[], L: number, W: number, kerf: number, minOffcut: number, budget: number): Pattern[] {
-  const scratch = scratchFor(L, W), all = new Packer(types, L, W, scratch), F = L * W, rng = mulberry32(1);
+function search(types: PieceType[], L: number, W: number, kerf: number, minOffcut: number, budget: number, seed = 1): Pattern[] {
+  const scratch = scratchFor(L, W), all = new Packer(types, L, W, scratch), F = L * W, rng = mulberry32(seed);
   const demand = Int32Array.from(types, (t) => t.qty);
   const lowerBound = Math.ceil(types.reduce((s, t, i) => s + all.area[i] * t.qty, 0) / F - EPS);
   const factor = new Float64Array(types.length).fill(1);
@@ -331,7 +336,7 @@ function search(types: PieceType[], L: number, W: number, kerf: number, minOffcu
   best.sort((p, q) => q.area - p.area);
   let last = best[best.length - 1], lastOffcut = largestOffcut(last, all, kerf, minOffcut);
   const active = last.use.map(([t]) => t), wanted = Int32Array.from(last.use, ([, n]) => n), total = wanted.reduce((s, x) => s + x, 0);
-  const part = new Packer(active.map((i) => types[i]), L, W, scratch), limit = Math.max(1e7, budget * 0.1);
+  const part = new Packer(active.map((i) => types[i]), L, W, scratch), limit = Math.max(Math.min(1e7, budget), budget * 0.1);
   for (let q = 0; q < 200 && part.work < limit; q++) {
     for (const dir of [0, 1] as const) {
       const v = values(part, 1 + 0.3 * rng(), q ? 0.6 * rng() : 0), rem = Int32Array.from(wanted), strips: Strip[] = [];
@@ -470,8 +475,9 @@ function assign(sheets: PlacedSheet[], types: PieceType[], L: number, W: number,
 
 const whole = (x: number): number => Math.ceil(x - EPS);
 
-/** planul unui material; `null` = materialul nu se debiteaza din placi (MDF vopsit, sticla) sau nu are piese */
-export function optimizeMaterial(parts: ProductionPart[], material: ProductionMaterial, settings: CutSettings = DEFAULT_CUT_SETTINGS): CutMaterialPlan | null {
+/** planul unui material; `null` = materialul nu se debiteaza din placi (MDF vopsit, sticla) sau nu are piese;
+ *  `share` = ce parte din pasii lui primeste (sub 1 doar la proiectele cu foarte multe materiale) */
+export function optimizeMaterial(parts: ProductionPart[], material: ProductionMaterial, settings: CutSettings = DEFAULT_CUT_SETTINGS, share = 1): CutMaterialPlan | null {
   const own = parts.filter((p) => p.materialId === material.id && p.quantity > 0 && p.cutLength > 0 && p.cutWidth > 0);
   if (!material.sheet || !own.length) return null;
   const { length: L, width: W } = material.sheet, { kerfMm, marginMm, minOffcutMm } = settings;
@@ -490,7 +496,15 @@ export function optimizeMaterial(parts: ProductionPart[], material: ProductionMa
   const list = [...types.values()].sort((a, b) => b.l * b.w - a.l * a.w || b.l - a.l || Number(b.grain) - Number(a.grain));
   const pieceCount = list.reduce((s, t) => s + t.qty, 0);
   if (!list.length) return { materialId: material.id, sheets: [], sheetCount: 0, pieceCount: 0, usage: 0, cutLengthM: 0, unplaced };
-  const patterns = search(list, LI, WI, kerf, minOffcutMm, Math.min(WORK_MAX, WORK_BASE + WORK_PER_PIECE * pieceCount));
+  const budget = budgetOf(pieceCount) * share, least = Math.ceil(list.reduce((s, t) => s + t.l * t.w * t.qty, 0) / (LI * WI) - EPS);
+  let patterns = search(list, LI, WI, kerf, minOffcutMm, budget);
+  if (pieceCount <= SMALL_PIECES) {
+    for (const seed of SMALL_SEEDS) {
+      if (patterns.length <= least) break;
+      const other = search(list, LI, WI, kerf, minOffcutMm, budget, seed);
+      if (isBetter(other, patterns, LI * WI)) patterns = other;
+    }
+  }
   const sheets = assign(patterns.map((s) => place(s, kerf, kerfMm, marginMm)), list, L, W, settings);
   const sheetCount = sheets.reduce((s, x) => s + x.repeat, 0);
   return {
@@ -502,5 +516,9 @@ export function optimizeMaterial(parts: ProductionPart[], material: ProductionMa
 }
 
 export function optimizeCutting(parts: ProductionPart[], materials: ProductionMaterial[], settings: CutSettings = DEFAULT_CUT_SETTINGS): CutPlan {
-  return { version: 1, settings, materials: materials.map((m) => optimizeMaterial(parts, m, settings)).filter((m): m is CutMaterialPlan => m !== null) };
+  const pieces = new Map<string, number>();
+  for (const p of parts) if (p.materialId) pieces.set(p.materialId, (pieces.get(p.materialId) ?? 0) + p.quantity);
+  const wish = materials.reduce((s, m) => { const n = m.sheet ? pieces.get(m.id) ?? 0 : 0; return n ? s + budgetOf(n) * (n <= SMALL_PIECES ? 1 + SMALL_SEEDS.length : 1) : s; }, 0);
+  const share = Math.min(1, WORK_PROJECT / Math.max(1, wish));
+  return { version: 1, settings, materials: materials.map((m) => optimizeMaterial(parts, m, settings, share)).filter((m): m is CutMaterialPlan => m !== null) };
 }

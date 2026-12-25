@@ -231,7 +231,7 @@ N X=764 Y=0 Q=1
 
 const TCN_PANEL = crlf(`
 TPA\\ALBATROS\\EDICAD\\02.00:4:r0w0h0
-$=Placa jos, fata 1 din 1
+$=Placa jos, fata 1 din 1; Fata A in sus; la stanga muchia W1, jos muchia L1
 ::SIDE=1;3;4;5;6;
 ::UNm DL=564 DH=520 DS=18
 OFFS{
@@ -1063,7 +1063,11 @@ describe('fisiere de masina — lista formatelor', () => {
     ]);
     /* TPA are un singur rand: asezarea are loc inaintea materialului; acoladele ar strica sectiunile */
     expect(cncFile('TCN', PANEL, full).content.split('\r\n')[1]).toBe('$=Placa jos, fata 1 din 1; Fata A in sus; la stanga muchia W1, jos muchia L1; Atentie la fibra');
-    expect(tcnProgram(PANEL, { ...META, partName: 'a {b} c' }).split('\r\n')[1]).toBe('$=a  b  c, fata 1 din 1');
+    expect(tcnProgram(PANEL, { ...META, partName: 'a {b} c' }).split('\r\n')[1]).toBe('$=a  b  c, fata 1 din 1; Fata A in sus; la stanga muchia W1, jos muchia L1');
+    /* un nume lung se scurteaza el; asezarea ramane intreaga, iar randul nu trece de 100 de semne */
+    const long = tcnProgram(PANEL, { ...META, partName: 'Panou lateral foarte lung pentru dulapul din hol, cu decupaj' }).split('\r\n')[1];
+    expect(long.endsWith(', fata 1 din 1; Fata A in sus; la stanga muchia W1, jos muchia L1')).toBe(true);
+    expect(long.length).toBeLessThanOrEqual(102);
     /* pe a doua fata scrie si cum se intoarce placa */
     const [, second] = programsFor({
       id: 'C1-05', length: 720, width: 540, cutLength: 720, cutWidth: 540, thickness: 18, edges: { L1: '', L2: '', W1: '', W2: '' },

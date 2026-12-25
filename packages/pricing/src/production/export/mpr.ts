@@ -28,6 +28,9 @@ export function asciiText(text: string, max = 80): string {
 }
 export const partTitle = (program: CncProgram, meta: CncMeta, max = 60): string => asciiText(`${program.partId} ${meta.partName}`, max);
 
+/* cum se aseaza placa pe masa: rand de text in toate formatele care au loc pentru text (CIX si KDT nu au) */
+export const placementText = (p: CncProgram): string => `Fata ${p.faceUp} in sus; la stanga muchia ${p.edges.LEFT}, jos muchia ${p.edges.BOTTOM}`;
+
 /* randurile pentru operator, cele care conteaza la masa intai: piesa si fata, cum se intoarce placa, observatia (poate avea mai
    multe randuri), apoi materialul si proiectul */
 export function operatorLines(program: CncProgram, meta: CncMeta): string[] {

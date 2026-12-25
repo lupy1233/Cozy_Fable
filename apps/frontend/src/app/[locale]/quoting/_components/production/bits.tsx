@@ -1,10 +1,10 @@
 'use client';
 
 import { production } from '@marketplace/pricing';
-import { CircleCheck, CircleX, Scissors, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { CircleCheck, CircleX, Package, Scissors, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { nameTellsPlace, type Cabinet, type CabinetState, type Issue, type Part, type Program, type ProductionIndex } from '@/lib/quoting/production-model';
+import { doorPlace, nameTellsPlace, secondWallWidth, shownName, type Cabinet, type CabinetState, type Issue, type Part, type Program, type ProductionIndex } from '@/lib/quoting/production-model';
 import { isKnownType, typeDef } from '@/lib/quoting/workspace-model';
 import { cn } from '@/lib/utils';
 import { useCabinetTypeName } from '../type-names';
@@ -35,6 +35,10 @@ export interface ProductionText {
   /** care din doua: „stânga”, „balamale dreapta”; gol cand piesa nu are parte */
   partSide: (p: Pick<Part, 'name' | 'kind' | 'position' | 'hinge'>) => string;
   cabinetName: (c: Pick<Cabinet, 'name' | 'type'>) => string;
+  /** „600 × 720 × 560”; la corpul de colt, amandoi peretii: „1.000 / 900 × 742 × 560” */
+  cabinetSize: (index: ProductionIndex, c: Cabinet, tight?: boolean) => string;
+  /** „ușa de sus (C20-13)”: usa dupa locul si codul ei, nu dupa un numar pe care omul nu il vede nicaieri */
+  doorName: (c: Cabinet, door: number) => string;
   issue: (i: Issue, index: ProductionIndex) => string;
   edges: (e: production.EdgeBands) => string;
   /** „10× suport poliță, 4× bolț excentric” */
@@ -51,7 +55,12 @@ export function useProductionText(): ProductionText {
     const num = (n: number, digits = 1) => formats[digits].format(n);
     const whole = new Intl.NumberFormat(tag, { style: 'percent', maximumFractionDigits: 0 });
     const local = (v: string | number | undefined) => (typeof v === 'number' ? num(v, 2) : v === undefined ? '…' : locale === 'en' ? v : v.replace(/(\d)\.(\d)/g, '$1,$2'));
-    const partName: ProductionText['partName'] = (p) => (locale === 'en' && !NAMED_BY_ENGINE.has(p.kind) && t.has(`kinds.${p.kind}`) ? t(`kinds.${p.kind}`) : p.name);
+    const partName: ProductionText['partName'] = (p) => (locale === 'en' && !NAMED_BY_ENGINE.has(p.kind) && t.has(`kinds.${p.kind}`) ? t(`kinds.${p.kind}`) : shownName(p.name));
+    const placeOfDoor = (c: Cabinet, door: number) => {
+      const { code, row, column } = doorPlace(c, door);
+      const side = !column ? '' : column.n === 1 ? t('door.left') : column.n === column.of ? t('door.right') : column.of === 3 ? t('door.middle') : t('door.nth', { n: column.n });
+      return { code: code ?? '', place: [row ? t(`door.${row}`) : '', side].filter(Boolean).join(' ') };
+    };
     return {
       locale,
       num,
@@ -64,6 +73,14 @@ export function useProductionText(): ProductionText {
         return place && nameTellsPlace(partName(p), place) ? '' : place;
       },
       cabinetName: (c) => (c.name && !(isKnownType(c.type) && c.name === typeDef(c.type).nume) ? c.name : typeName(c.type)),
+      cabinetSize: (index, c, tight = false) => {
+        const second = secondWallWidth(index, c);
+        return [`${num(c.W)}${second === null ? '' : ` / ${num(second)}`}`, num(c.H), num(c.D)].join(tight ? '×' : ' × ');
+      },
+      doorName: (c, door) => {
+        const { code, place } = placeOfDoor(c, door);
+        return place ? (code ? t('door.at', { place, code }) : t('door.noCode', { place })) : code ? t('door.only', { code }) : t('door.number', { n: door + 1 });
+      },
       // textul avertizarii in limba paginii; parametrii lipsa nu strica fraza, un cod nou primeste textul motorului
       issue: (i, index) => {
         const key = `issues.${i.code}`;
@@ -71,6 +88,12 @@ export function useProductionText(): ProductionText {
         const value = (name: string): string => {
           const v = i.params?.[name];
           if (name === 'free') return t(v === 'TOP' ? 'free.TOP' : 'free.BOTTOM');
+          // „Ușa 1” nu spune nimic pe ecran: usa se numeste dupa locul si codul ei
+          const owner = name === 'door' && i.cabinetId ? index.cabinets.get(i.cabinetId) : undefined;
+          if (owner) {
+            const { code, place } = placeOfDoor(owner, Number(v) - 1);
+            if (code) return place ? t('door.shortAt', { place, code }) : t('door.shortOnly', { code });
+          }
           // numele de piesa vin din motor, in romana: in engleza se spune felul placii
           const kind = locale === 'en' && typeof v === 'string' && PART_NAMES.has(name) ? index.kindOfName(v) : undefined;
           return kind && t.has(`kinds.${kind}`) ? t(`kinds.${kind}`) : local(v);
@@ -99,6 +122,7 @@ const STATE_LOOK: Record<CabinetState, { icon: LucideIcon; color: string }> = {
   WARN: { icon: TriangleAlert, color: 'text-amber' },
   ERROR: { icon: CircleX, color: 'text-crimson' },
   CUT_ONLY: { icon: Scissors, color: 'text-muted-foreground' },
+  BOUGHT: { icon: Package, color: 'text-muted-foreground' },
 };
 export function StateIcon({ state, label, className }: { state: CabinetState; label: string; className?: string }) {
   const { icon: Icon, color } = STATE_LOOK[state];
@@ -238,10 +262,11 @@ export function Chip({ active, onClick, children, testId, className, title }: { 
   );
 }
 
-/* alegerea unei fete din doua (programul 1 / 2) si alte alegeri scurte */
-export function Segmented<T extends string | number>({ label, value, options, onChange, testId, disabled }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; testId?: string; disabled?: boolean }) {
+/* alegerea unei fete din doua (programul 1 / 2) si alte alegeri scurte; `stack` = una sub alta pe telefoanele inguste
+   (etichete lungi) */
+export function Segmented<T extends string | number>({ label, value, options, onChange, testId, disabled, stack = false }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; testId?: string; disabled?: boolean; stack?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex shrink-0 overflow-hidden rounded-md border border-border-2" data-testid={testId}>
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex shrink-0 overflow-hidden rounded-md border border-border-2', stack && 'max-[440px]:w-full max-[440px]:flex-col')} data-testid={testId}>
       {options.map((o, i) => (
         <button
           key={String(o.value)}
@@ -262,6 +287,7 @@ export function Segmented<T extends string | number>({ label, value, options, on
           className={cn(
             'min-h-7 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut disabled:cursor-not-allowed disabled:opacity-60',
             i > 0 && 'border-l border-border-2',
+            i > 0 && stack && 'max-[440px]:border-l-0 max-[440px]:border-t',
             o.value === value ? 'bg-walnut text-white' : 'bg-surface text-foreground hover:bg-walnut-soft',
           )}
         >

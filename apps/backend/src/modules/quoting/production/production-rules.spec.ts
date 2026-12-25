@@ -1,7 +1,7 @@
 import { production } from '@marketplace/pricing';
 import { productionRulesSchema } from '@marketplace/shared';
 import { sectionsFromRow } from '../catalog-resolver.service';
-import { companyProductionRules, snapshotProduction, versionProductionInput } from './production-rules';
+import { companyProductionRules, snapshotProduction, versionDraft, versionProductionInput } from './production-rules';
 
 /* docs/23 — regulile de gaurire sunt scrise in doua locuri: schema cererii (packages/shared, ce se poate salva) si motorul
    (@marketplace/pricing, ce stie sa calculeze). Fara aceasta comparatie, o limita schimbata intr-un singur loc ar fi salvata
@@ -114,7 +114,7 @@ describe('regulile de gaurire: schema cererii = motorul (docs/23)', () => {
 
   it('null („dupa grosimea placii”) exact pe aceleasi campuri; pe celelalte e refuzat, iar motorul ramane pe implicit', () => {
     const nullable = Object.keys(FIELDS).filter((p) => FIELDS[p].nullable);
-    expect(nullable.sort()).toEqual(['hinges.cupDepthMm', 'joinery.camDepthMm']);
+    expect(nullable.sort()).toEqual(['hinges.cupDepthMm', 'joinery.camDepthMm', 'sliding.heightDeductionMm']);
     for (const path of Object.keys(LIMITS)) {
       expect([path, accepted(path, null)]).toEqual([path, nullable.includes(path)]);
       // motorul: null ramane null doar unde are inteles; in rest valoarea implicita, nu o gaura de adancime 0
@@ -166,6 +166,19 @@ describe('de unde vin regulile unui calcul (docs/23)', () => {
       expect([own.source, own.rules]).toEqual(['COMPANY', { joinery: { frontMm: 50 } }]);
       const none = await versionProductionInput(version(snap()), async () => null);
       expect([none.source, none.rules]).toEqual(['DEFAULT', {}]);
+    });
+
+    it('versiunea inghetata inainte de regulile de asezare de acum primeste semnul asezarii vechi, doar la citire', async () => {
+      const corpuri = [{ id: 'a', tip: 'buc_baza' }, { id: 'b', tip: 'dor_dulap' }];
+      const stored = (priceSnapshot: unknown) => ({ ...(version(priceSnapshot) as object), data: { camere: [], corpuri, extra: [], ajustari: {} } }) as never;
+      const marks = async (priceSnapshot: unknown) => (await versionProductionInput(stored(priceSnapshot), async () => null)).draft.corpuri.map((c) => (c as Rec).asezareVeche);
+      for (const old of [snap(), snap({ production: {} }), snap({ arrangement: 1 }), snap({ arrangement: 'x' }), null]) {
+        expect([old, versionDraft(stored(old)).corpuri.map((c) => (c as Rec).asezareVeche)]).toEqual([old, [true, true]]);
+      }
+      expect(await marks(snap())).toEqual([true, true]);
+      expect(await marks(snap({ arrangement: production.ARRANGEMENT_VERSION }))).toEqual([undefined, undefined]);
+      // datele din baza nu se ating
+      expect(corpuri).toEqual([{ id: 'a', tip: 'buc_baza' }, { id: 'b', tip: 'dor_dulap' }]);
     });
 
     it('ziua versiunii e cea de la Bucuresti; datele motorului vin din fotografie', async () => {

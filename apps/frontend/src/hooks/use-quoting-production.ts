@@ -14,7 +14,8 @@ import { ESTIMATE_MAX_WAIT_MS, EstimateWaitError, QUOTING_KEYS, pricingKeyFor, r
 //  - ciorna: POST /quoting/projects/:id/production cu ciorna de pe ecran (in doar citire {}: serverul ia ciorna salvata);
 //  - o versiune inghetata: GET /quoting/projects/:id/versions/:n/production.
 // Calculul intra in bugetul membrului, comun cu /calculate (acelasi contor pe server). Fara citire periodica: se
-// recalculeaza la intrare, la „Recalculează” si dupa o editare facuta din pagina.
+// recalculeaza la intrare, la „Recalculează”, dupa o editare facuta din pagina si cand se schimba regulile sau catalogul
+// firmei (amprenta lor, `catalogStamp` din /quoting/access, e in cheie: un raspuns facut cu alte reguli nu e al cheii de acum).
 
 export type ProductionSource = 'draft' | number;
 
@@ -25,7 +26,9 @@ export interface ProductionAnswer {
 }
 
 export const PRODUCTION_KEYS = {
-  one: (userId: string, projectId: string, source: ProductionSource) => ['quoting', 'production', userId, projectId, source] as const,
+  // toate raspunsurile, ale oricarui proiect: afterCatalogChange (use-quoting-settings.ts) le scoate cand se schimba regulile
+  all: ['quoting', 'production'] as const,
+  one: (userId: string, projectId: string, source: ProductionSource, catalogStamp: string | null) => ['quoting', 'production', userId, projectId, source, catalogStamp ?? ''] as const,
 };
 // dupa o editare din pagina (partea balamalelor) se asteapta putin: apasarile una dupa alta sunt un singur calcul
 export const PRODUCTION_DEBOUNCE_MS = 450;
@@ -74,7 +77,8 @@ async function withinBudget<T>(userId: string, send: () => Promise<T>, signal?: 
 
 export interface QuotingProduction {
   dto: production.ProductionDto | null;
-  // rezultatul e al ciornei de pe ecran (o versiune inghetata e mereu a ei): doar asa se fac fisiere
+  // doar asa se fac fisiere: rezultatul e al ciornei de pe ecran si al regulilor de acum, nu se recalculeaza nimic si
+  // ultimul calcul nu a esuat
   current: boolean;
   busy: boolean;
   error: unknown;
@@ -87,8 +91,10 @@ export function useQuotingProduction(opts: {
   source: ProductionSource;
   draft: QuotingDraft | undefined;
   readOnly: boolean;
+  /** amprenta regulilor si a catalogului firmei (/quoting/access) */
+  catalogStamp: string | null;
 }): QuotingProduction {
-  const { projectId, userId, source, draft, readOnly } = opts;
+  const { projectId, userId, source, draft, readOnly, catalogStamp } = opts;
   const qc = useQueryClient();
   const isDraft = source === 'draft';
   const shownKey = pricingKeyFor(draft, readOnly);
@@ -96,11 +102,12 @@ export function useQuotingProduction(opts: {
   latest.current = { draft, shownKey, readOnly };
 
   const query = useQuery<ProductionAnswer>({
-    queryKey: PRODUCTION_KEYS.one(userId, projectId, source),
+    queryKey: PRODUCTION_KEYS.one(userId, projectId, source, catalogStamp),
     enabled: isDraft ? !!draft : true,
     retry: false,
-    // o versiune inghetata nu se schimba; ciorna se cere din nou la fiecare intrare (regulile de gaurire se pot schimba)
-    staleTime: isDraft ? 0 : Infinity,
+    // o versiune cu regulile inghetate in ea nu se schimba; ciorna, si versiunile vechi calculate cu regulile de azi ale
+    // firmei, se cer din nou la fiecare intrare (altcineva poate schimba regulile inainte sa afle pagina asta)
+    staleTime: (q) => (!isDraft && q.state.data?.dto.rulesSource === 'VERSION' ? Infinity : 0),
     refetchOnMount: isDraft ? 'always' : true,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -132,21 +139,30 @@ export function useQuotingProduction(opts: {
     },
   });
 
-  const { data, error, refetch, isFetching, isPlaceholderData } = query;
+  const { data, error, refetch, fetchStatus, isPlaceholderData } = query;
   useEffect(() => {
     if (error) refreshAccessOnRefusal(qc, error);
   }, [error, qc]);
 
   const own = !!data && !isPlaceholderData;
-  const current = own && (!isDraft || data.draftKey === shownKey);
+  // regulile s-au schimbat si calculul nou a esuat (429): sub cheia noua nu exista nimic, iar inlocuitorul tine doar cat se
+  // asteapta. Ce era pe ecran ramane, marcat ca vechi
+  const kept = useRef<{ source: ProductionSource; dto: production.ProductionDto } | null>(null);
+  if (own) kept.current = { source, dto: data.dto };
+  const dto = data?.dto ?? (error && kept.current?.source === source ? kept.current.dto : null);
+
+  // doua intrebari diferite. Ciorna de pe ecran nu mai e cea calculata: un calcul nou, dupa o pauza scurta (cel vechi, in
+  // zbor, se opreste). Un calcul esuat NU se reia singur, deci eroarea nu intra aici
+  const changed = isDraft && own && data.draftKey !== shownKey;
+  // si se pot face fisiere din ce e pe ecran? `paused` = fara internet, calculul cerut asteapta
+  const busy = fetchStatus !== 'idle';
+  const current = own && !changed && !busy && !error;
   const recalculate = useCallback(() => void refetch(), [refetch]);
-  // ciorna de pe ecran nu mai e cea calculata: un calcul nou, dupa o pauza scurta (cel vechi, in zbor, se opreste)
-  const stale = isDraft && own && !current;
   useEffect(() => {
-    if (!stale) return;
+    if (!changed) return;
     const id = setTimeout(() => void refetch(), PRODUCTION_DEBOUNCE_MS);
     return () => clearTimeout(id);
-  }, [stale, shownKey, refetch]);
+  }, [changed, shownKey, refetch]);
 
-  return { dto: data?.dto ?? null, current, busy: isFetching, error: error ?? null, recalculate };
+  return { dto, current, busy, error: error ?? null, recalculate };
 }

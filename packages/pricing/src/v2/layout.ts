@@ -116,9 +116,9 @@ export function layoutFromResult(r: EngineCabinetResult, extras: CabinetExtras =
   };
 
   /* asezarea pe inaltime a corpului standard: aceeasi ca la gaurire (production/arrangement.ts), deci imaginea aprobata de
-     client si gaurile sunt acelasi corp */
+     client si gaurile sunt acelasi corp. O versiune mai veche decat regulile acelea ramane desenata cum a fost trimisa */
   let asezare: Arrangement | null = null;
-  if (isStandardCabinet(r as unknown as EngineResult)) { try { asezare = arrangeStandard(r as unknown as EngineResult, extras); } catch { asezare = null; } }
+  if (!extras.legacyArrangement && isStandardCabinet(r as unknown as EngineResult)) { try { asezare = arrangeStandard(r as unknown as EngineResult, extras); } catch { asezare = null; } }
 
   /* fronturile: sertarele de jos in sus, usile de sus in jos */
   const fronturi = piese.filter(p => p.mat === 'front' || p.mat === 'sticla');

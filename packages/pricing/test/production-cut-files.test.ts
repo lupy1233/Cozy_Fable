@@ -9,13 +9,14 @@ import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { sampleKitchenL } from '../src/index';
 import {
-  asciiText, canonicalEdges, CUT_FORMATS, cutFile, cutFileName, cutLines, cutListOptimizerCsv, cutRitePnx, optiCutCsv, optimikCsv, ptxForPlan, supplierCsv,
+  asciiText, canonicalEdges, CUT_FORMATS, CUT_SIZE_ISSUES, cutFile, cutFileName, cutLines, cutListOptimizerCsv, cutRitePnx, cutSizeNotes, optiCutCsv, optimikCsv, ptxForPlan, supplierCsv,
   type CutFormatId,
 } from '../src/production/export/cut-files';
 import { assertZipPath, crc32, safeFileName, zipFiles } from '../src/production/export/zip';
 import { buildProduction, productionResult } from '../src/production/model';
 import type { CutMaterialPlan, CutPlacement, CutPlan, CutSheet, EdgeBands, ProductionCabinet, ProductionMaterial, ProductionModel, ProductionPart } from '../src/production/types';
 import { AZI, clona } from './harness.mjs';
+import { corp, project as engineProject } from './production-fixtures';
 
 type AnyRec = Record<string, any>;
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog.snapshot.json'), 'utf8'));
@@ -226,6 +227,66 @@ describe('productie — fisierele de debitare', () => {
     expect(l.length).toBe(3);
     expect(readCsv(cutRitePnx(l), ',').map((r) => r[1])).toEqual(['ALB-18', 'ALB-18-2', 'ALB-18-3']);
     expect(new Set(readCsv(optiCutCsv(l), ';').map((r) => r[0].toLowerCase())).size).toBe(3);
+  });
+
+  it('piesele care se taie la alta cota: scrie la „Observații”, cu numele piesei cand nu e tot randul; restul formatelor raman la fel', () => {
+    const bottom = { name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', length: 553, width: 350, cutLength: 553, cutWidth: 350, quantity: 2 } as const;
+    const parts = [part('C1-04', 'm3', bottom), part('C2-04', 'm3', bottom), part('C2-05', 'm4', { name: 'Ușă', kind: 'DOOR' })];
+    const warned: ProductionModel = { ...project(parts), issues: [
+      { code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'c1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: '…' },
+      { code: 'PART_NO_SIZE', severity: 'ERROR', cabinetId: 'c2', cabinetNo: 'C2', partId: 'C2-05', params: {}, message: '…' },
+      { code: 'HANDLE_TEMPLATE', severity: 'INFO', cabinetId: 'c1', cabinetNo: 'C1', params: {}, message: '…' },
+    ] };
+    const plain = cutLines(project(parts)), noted = cutLines(warned);
+    /* randurile (gruparea, codurile, cotele, bucatile) nu depind de avertizari */
+    expect(noted.map((l) => ({ ...l, notes: [] }))).toEqual(plain);
+    const seen = (rows: ReturnType<typeof cutLines>) => readCsv(supplierCsv(rows).slice(1), ';').slice(1);
+    expect(seen(noted).map((r) => r[16])).toEqual([
+      'C1-04: Se taie după cutia montată, nu la cota din listă: la exterior cutia are 547 × 386 mm',
+      'Nu se taie din placă: se comandă. Nu se poate tăia: verificați cotele corpului',
+    ]);
+    expect(seen(noted).map((r) => r.slice(0, 16))).toEqual(seen(plain).map((r) => r.slice(0, 16)));
+    /* cand tot randul are avertizarea, nu se mai insira piesele */
+    warned.issues.push({ ...warned.issues[0], cabinetId: 'c2', cabinetNo: 'C2' });
+    expect(seen(cutLines(warned))[0][16]).toBe('Se taie după cutia montată, nu la cota din listă: la exterior cutia are 547 × 386 mm');
+    for (const write of [cutListOptimizerCsv, optiCutCsv, optimikCsv, cutRitePnx]) expect(write(cutLines(warned)), write.name).toBe(write(plain));
+  });
+
+  it('motorul adevarat: dulapul cu usi glisante si cutiile de sertar ating exact placile despre care vorbeste avertizarea', () => {
+    const noted = (model: ProductionModel) => {
+      const notes = cutSizeNotes(model);
+      return model.parts.filter((p) => notes.has(p.id)).map((p) => [p.kind, notes.get(p.id)?.join(' | ')]);
+    };
+    const kinds = (rows: unknown[][]) => [...new Set(rows.map((r) => r[0]))].sort();
+    const sliding = engineProject([corp('dor_dulap_glisant')]).model;
+    const told = sliding.issues.map((i) => i.code);
+    expect(told).toEqual(expect.arrayContaining(['SLIDING_DOOR_SIZE', 'SLIDING_SHELF_DEPTH']));
+    const rows = noted(sliding);
+    expect(kinds(rows)).toEqual([...new Set(['SHELF', 'SLIDING_DOOR', ...(told.includes('SLIDING_DIVIDER_DEPTH') ? ['DIVIDER'] : [])])].sort());
+    const max = sliding.issues.find((i) => i.code === 'SLIDING_SHELF_DEPTH')?.params?.max;
+    expect(rows.find((r) => r[0] === 'SHELF')?.[1]).toBe(`Lățimea finită e de cel mult ${max} mm: la cota din listă atinge șinele ușilor glisante`);
+    /* sertarele cu laterale metalice: fundul si spatele, niciodata laterala corpului */
+    const metal = engineProject([corp('buc_sertare')], { runners: { box: 'TANDEMBOX_30' } }).model;
+    expect(kinds(noted(metal))).toEqual(['BOX_BACK', 'BOX_BOTTOM']);
+    expect(noted(metal).map((r) => r[1])).toEqual(expect.arrayContaining(['Se taie la 489 × 476 mm finit, nu la cota din listă (sertar TANDEMBOX)', 'Se taie la 477 mm lungime finită, nu la cota din listă (sertar TANDEMBOX)']));
+    /* cutia din placa: glisiera de sub sertar cere alta latime, alta adancime si laterale mai subtiri */
+    const box = engineProject([corp('dor_comoda')], { runners: { ball: 'TANDEM_560H' } }).model;
+    expect(kinds(noted(box))).toEqual(['BOX_BACK', 'BOX_BOTTOM', 'BOX_FRONT', 'BOX_SIDE']);
+  });
+
+  it('fiecare cod al motorului care vorbeste despre taiere are hotararea lui: scrie in lista sau e lasat afara cu buna stiinta', () => {
+    const dir = path.join(__dirname, '..', 'src', 'production'), codes = new Set<string>(), cutting = new Set<string>();
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.ts'))) for (const line of fs.readFileSync(path.join(dir, file), 'utf8').split('\n')) {
+      const code = (/^\s+([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+): (?:\(|\{ severity)/.exec(line) ?? /\bcode: '([A-Z0-9_]+)'/.exec(line))?.[1];
+      if (!code) continue;
+      codes.add(code);
+      if (/t[aă]i(ați|at|ere|ate)|\btaie|faceți cutia|încape/i.test(line)) cutting.add(code);
+    }
+    expect(codes.size).toBeGreaterThan(40);
+    for (const code of Object.keys(CUT_SIZE_ISSUES)) expect(codes.has(code), `${code} nu mai exista in motor`).toBe(true);
+    /* nu schimba cota din lista: lista are deja cota buna, sau avertizarea e despre gauri, despre loc ori despre corpurile fara program */
+    const known = ['SLIDING_DOOR_CUT', 'CORNER_DOORS_CUT', 'UNKNOWN_PIECE', 'FURNITURE_CUT_ONLY', 'PANEL_CUT_ONLY', 'DRAWER_BOX_JOINT'];
+    expect([...cutting].filter((c) => !Object.hasOwn(CUT_SIZE_ISSUES, c) && !known.includes(c))).toEqual([]);
   });
 
   it('textul pentru utilaje: diacriticele si semnele tipografice devin ASCII', () => {

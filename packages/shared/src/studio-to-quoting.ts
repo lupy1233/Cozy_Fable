@@ -96,7 +96,7 @@ export interface StudioPiecePlan {
   placementId: string;
   /** maparea piesei in corpuri: aceeasi ca la import (planForRoom), cu `roomId` = id-ul asezarii din Studio */
   plan: ImportPiecePlan;
-  /** locurile corpurilor, pe partea piesei (`parte`), cate unul pe bucata */
+  /** locurile corpurilor, pe partea piesei (`parte`), cate unul pe bucata; gol = piesa e in afara camerei */
   amplasari: Record<string, QuotingScenePlacement[]>;
 }
 export interface StudioQuotingScene {
@@ -104,8 +104,17 @@ export interface StudioQuotingScene {
   pieces: StudioPiecePlan[];
 }
 
-/** Locurile tuturor corpurilor unui plan de import, dupa partea piesei. */
+/** Piesa atinge podeaua camerei (o ciorna editata de mana o poate avea la zeci de metri de ea). */
+function touchesRoom(room: Pick<StudioRoom, 'widthM' | 'depthM'>, placement: Pick<StudioPlacement, 'x' | 'z' | 'rotation'>, main: Pick<ImportCabinetSpec, 'latime' | 'adancime'>): boolean {
+  const [w, d] = placement.rotation % 180 ? [main.adancime, main.latime] : [main.latime, main.adancime];
+  return Math.abs(placement.x) < (room.widthM + w / 1000) / 2 && Math.abs(placement.z) < (room.depthM + d / 1000) / 2;
+}
+
+/** Locurile tuturor corpurilor unui plan de import, dupa partea piesei; o piesa cu totul in afara camerei nu primeste loc
+ *  (planificatorul ii gaseste unul). */
 export function studioPlanPlacements(room: Pick<StudioRoom, 'widthM' | 'depthM'>, placement: Pick<StudioPlacement, 'x' | 'z' | 'rotation'>, plan: Pick<ImportPiecePlan, 'cabinets'>): Record<string, QuotingScenePlacement[]> {
+  const [main] = plan.cabinets;
+  if (!main || !touchesRoom(room, placement, main)) return {};
   return Object.fromEntries(plan.cabinets.map((spec) => [spec.parte, studioCabinetPlacements(room, placement, spec)]));
 }
 

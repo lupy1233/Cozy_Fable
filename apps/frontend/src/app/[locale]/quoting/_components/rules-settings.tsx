@@ -59,6 +59,11 @@ export function RulesSettings({ access, canEdit }: SettingsContext) {
   const viewCosts = access.permissions.viewCosts;
   const company = useMyCompany();
   const [tab, setTab] = useState<RulesTab>('simple');
+  // legaturile din „Producție” deschid fila buna: /quoting/rules?tab=advanced
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    if (wanted === 'advanced' || wanted === 'production') setTab(wanted);
+  }, []);
   return (
     <div className="space-y-4" data-testid="rules-page">
       {company.data && <QuotingCostsSetting company={company.data} canManage={access.permissions.manageCatalog} />}

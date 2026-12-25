@@ -100,6 +100,7 @@ function SendToQuotingDialog({ data, onClose }: { data: StudioDraftData; onClose
                 <span className="shrink-0 text-xs text-muted-foreground">{t('toQuoting.pieces', { count: c.pieces })}</span>
               </label>
             ))}
+            <p className="text-xs text-muted-foreground">{t('toQuoting.noClientData')}</p>
           </fieldset>
         )}
         {create.isError && <p role="alert" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive" data-testid="studio-to-quoting-error">{t(`toQuoting.errors.${toQuotingErrorKey(create.error)}`)}</p>}

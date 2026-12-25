@@ -28,6 +28,12 @@ describe('OR-4 2c — curatarea sablonului la salvare', () => {
     expect(cleanTemplateCabinet({ id: 'p', tip: 'mob_pat', piesa: 'gunoi' })).toEqual({ id: 'p', tip: 'mob_pat' });
   });
 
+  it('docs/23: partea balamalelor si locul sertarelor raman pe sablon; orice altceva iese', () => {
+    const production = { hinges: ['RIGHT', null], drawersAt: 'BOTTOM' };
+    expect(cleanTemplateCabinet({ id: 'k', tip: 'buc_baza', production })).toEqual({ id: 'k', tip: 'buc_baza', production });
+    expect(cleanTemplateCabinet({ id: 'k', tip: 'buc_baza', production: 'gunoi' })).toEqual({ id: 'k', tip: 'buc_baza' });
+  });
+
   it('optiunile camerei: doar comutatoarele cunoscute si listele taiate la corpurile sablonului; semnul de origine iese', () => {
     const out = cleanTemplateRoomOptions(
       { cornisa: true, bandouLed: 'da', blatPlacaIntreaga: false, cornisaMembri: ['k1', 'alt', 'k1', 3], ledMembri: ['k2'], origine: { sursa: 'sablon' }, zoneMaterials: {} },

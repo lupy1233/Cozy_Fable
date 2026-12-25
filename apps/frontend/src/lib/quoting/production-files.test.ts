@@ -1,7 +1,7 @@
 import { production } from '@marketplace/pricing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CNC_FORMATS, CUT_FORMATS, cutListFile, machineChoices, machineMissing, programBundle, programPlan, readFileChoices, routerBundle, saveFileChoices, solidCabinets, stepCabinetFile, stepCabinetsZip, stepProjectFile,
+  CNC_FORMATS, CUT_FORMATS, cutListFile, isSizeError, machineChoices, machineMissing, programBundle, programPlan, readFileChoices, routerBundle, saveFileChoices, solidCabinets, stepCabinetFile, stepCabinetsZip, stepProjectFile,
   takesThroughExtra, type MachineChoices,
 } from './production-files';
 import { sampleProduction } from './production-fixture';
@@ -256,6 +256,60 @@ describe('arhiva programelor de gaurire', () => {
     await programBundle(index(), 'MPR', { date: DATE, onProgress: (d, t) => seen.push([d, t]) });
     expect(seen[0]).toEqual([0, 4]);
     expect(seen.at(-1)).toEqual([4, 4]);
+  });
+});
+
+describe('ce spun fisierele despre piesele taiate altfel si despre gaurile facute de mana', () => {
+  /** fundul de sertar care se taie dupa cutia montata + sabloanele a doua corpuri */
+  const warned = () => {
+    const dto = sampleProduction();
+    const like = dto.model.parts.find((p) => p.id === 'C1-02')!;
+    dto.model.parts.push({ ...like, id: 'C1-05', name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', position: undefined, length: 553, width: 350, cutLength: 553, cutWidth: 350, quantity: 2, ops: [] });
+    dto.model.cabinets[0].partIds.push('C1-05');
+    dto.model.issues.push(
+      { code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: 'Fundul cutiei de sertar din lista de tăiere are 553×350 mm.' },
+      { code: 'HANDLE_TEMPLATE', severity: 'INFO', cabinetId: 'cab-C2', cabinetNo: 'C2', message: 'Mânerele nu au găuri în program.' },
+      { code: 'CONNECTORS_DIFFER', severity: 'INFO', cabinetId: 'cab-C2', cabinetNo: 'C2', message: 'Numărul de îmbinări diferă de ofertă.' },
+    );
+    return productionIndex(dto);
+  };
+
+  it('CITESTE de la gaurire: „GĂURI CARE NU SUNT ÎN PROGRAM”, un rand pe nota, cu corpurile; celelalte informari nu intra', async () => {
+    const readMe = (await unzip((await programBundle(warned(), 'MPR', { date: DATE })).blob)).get('CITESTE.txt')!;
+    const section = readMe.split('GĂURI CARE NU SUNT ÎN PROGRAM')[1].split(/\r?\n\r?\n/)[0];
+    expect(section.trim()).toBe('- C1, C2: Mânerele nu au găuri în program.');
+    expect(readMe).not.toContain('Numărul de îmbinări diferă');
+    expect(readMe).toContain('AVERTIZĂRILE PROIECTULUI');
+    // fara nicio nota de felul acesta, sectiunea lipseste
+    const dto = sampleProduction();
+    dto.model.issues = dto.model.issues.filter((i) => i.severity !== 'INFO');
+    expect((await unzip((await programBundle(productionIndex(dto), 'MPR', { date: DATE })).blob)).get('CITESTE.txt')).not.toContain('GĂURI CARE NU SUNT');
+  });
+
+  it('CITESTE de la freza CNC: avertizarile proiectului, ca la gaurire, si piesele taiate la alta cota decat in desen', async () => {
+    const i = warned();
+    // piesa e pe o placa, deci si in desene
+    i.dto.plan.materials[0].sheets[0].pieces.push({ partId: 'C1-05', x: 10, y: 600, l: 553, w: 350, rotated: false });
+    const readMe = (await unzip((await routerBundle(i, 12, { date: DATE })).blob)).get('CITESTE.txt')!;
+    const warnings = readMe.split('AVERTIZĂRILE PROIECTULUI')[1];
+    expect(warnings).toContain('- C1: Fundul cutiei de sertar din lista de tăiere are 553×350 mm.');
+    expect(warnings).toContain('- C1-02: Între două găuri din placa „Laterală” rămân doar 1,5 mm.');
+    expect(readMe).toMatch(/^- C1-05 Fund sertar PFL \(2 buc\.\): Se taie după cutia montată, nu la cota din listă: la exterior cutia are 547 × 386 mm\r?$/m);
+  });
+
+  it('lista programelor si lista furnizorului au acelasi text la piesa', async () => {
+    const dto = sampleProduction();
+    dto.model.parts.find((p) => p.id === 'C1-02')!.kind = 'BOX_SIDE';
+    dto.model.issues.push({ code: 'RUNNER_BOX_SIDES', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { max: 16, t: 18 }, message: '…' });
+    const i = productionIndex(dto);
+    const note = 'Din altă placă: glisiera primește laterale de cel mult 16 mm grosime';
+    expect((await unzip((await programBundle(i, 'MPR', { date: DATE })).blob)).get('lista-programe.csv')!.split('\r\n').find((l) => l.includes('C1-02'))).toContain(note);
+    expect(await textOf(cutListFile(i, 'supplier-csv', 'FINISHED').blob)).toContain(note);
+  });
+
+  it('refuzul formatului pentru o cota se deosebeste de o greseala a aplicatiei', () => {
+    for (const m of ['cut-files: numar nevalid (NaN)', 'cota invalida in programul de masina: NaN', 'desen: coordonata nevalida', 'STEP: dimensiuni gresite']) expect(isSizeError(new Error(m)), m).toBe(true);
+    for (const e of [new TypeError('x is not a function'), new Error('Failed to fetch'), 'text', null]) expect(isSizeError(e), String(e)).toBe(false);
   });
 });
 

@@ -93,8 +93,8 @@ export function PartDetail({
       {issues.length > 0 && (
         <ul className="flex flex-col gap-1 text-meta" data-testid="part-issues">
           {issues.map((i, k) => (
-            <li key={k} className={cn('flex items-start gap-1.5', i.severity === 'ERROR' ? 'text-crimson' : 'text-amber')}>
-              {i.severity === 'ERROR' ? <CircleX className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />}
+            <li key={k} className={cn('flex items-start gap-1.5', i.severity === 'ERROR' ? 'text-crimson' : 'text-foreground')}>
+              {i.severity === 'ERROR' ? <CircleX className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber" aria-hidden />}
               <span>{x.issue(i, index)}</span>
             </li>
           ))}

@@ -66,7 +66,8 @@ describe('productie — fiecare piesa din motor are locul ei', () => {
       checkBoards(c.id, r, a);
       /* abaterile fizice ale cotelor platite se spun in avertizari; restul placilor nu au voie sa intre una in alta */
       const known = new Set(a.issues.map((i) => i.code));
-      const o = overlaps(a).filter((x) => !(known.has('SLIDING_SHELF_DEPTH') && /^Poliță.* × Ușă/.test(x)) && !(known.has('DRAWER_BOX_TIGHT') && /cutie sertar|Fund sertar/.test(x)));
+      const slides = known.has('SLIDING_SHELF_DEPTH') || known.has('SLIDING_DIVIDER_DEPTH') || known.has('SLIDING_DRAWERS');
+      const o = overlaps(a).filter((x) => !(slides && /Ușă/.test(x)) && !(known.has('DRAWER_BOX_TIGHT') && /cutie sertar|Fund sertar/.test(x)));
       if (o.length) bad.set(c.id, o);
       n++;
     }

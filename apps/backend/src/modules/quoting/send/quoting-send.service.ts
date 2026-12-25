@@ -27,6 +27,7 @@ import { touchedFieldKeys, type PreviousOfferFields } from '../../quotes/quotes.
 import { QuotesService, type QuoteWriteHooks } from '../../quotes/quotes.service';
 import { CatalogResolverService, sectionsFromRow } from '../catalog-resolver.service';
 import { QuotingDocumentsService, documentFilename, priceToComplete } from '../documents/quoting-documents.service';
+import { versionDraft } from '../production/production-rules';
 import { QuotingProjectsService } from '../quoting-projects.service';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
 import { SEND_IMAGE_SOURCES, sourceOf } from './quoting-send.images';
@@ -155,7 +156,7 @@ export class QuotingSendService {
       Number.isFinite(rulesVat) ? rulesVat : 0,
       platformVat,
     );
-    const src: DetailSource = { draft: version.data as unknown as DetailSource['draft'], result: version.result as Record<string, unknown>, snapshot: version.priceSnapshot };
+    const src: DetailSource = { draft: versionDraft(version) as unknown as DetailSource['draft'], result: version.result as Record<string, unknown>, snapshot: version.priceSnapshot };
     return { company, platformVat, rulesVat: Number.isFinite(rulesVat) ? rulesVat : 0, validityDays, prices, src, rooms };
   }
 

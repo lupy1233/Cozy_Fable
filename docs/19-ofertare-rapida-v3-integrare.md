@@ -422,7 +422,7 @@ Note:
 | batch_id | uuid | lotul ultimului import al piesei (anularea scoate lotul); index `(project_id, batch_id)` |
 | status | `quoting_import_source_status` | `ADDED` / `REMOVED` (import anulat) |
 | cabinet_ids | text[] | id-urile corpurilor scrise de ultimul import (si ale partilor sterse de firma, ca o actualizare sa nu le readuca) |
-| previous_state | jsonb null | starea piesei inainte de ultima actualizare (corpurile cu alegerile firmei, lotul, amprenta, versiunea, momentul importului), ca stiva de cel mult 5 niveluri; anularea lotului reface nivelul de sus; nu iese niciodata din server |
+| previous_state | jsonb null | starea piesei inainte de ultima actualizare (corpurile cu alegerile firmei, lotul, amprenta, versiunea, momentul importului, peretii dati camerei), ca stiva de cel mult 5 niveluri; anularea lotului reface nivelul de sus; nu iese niciodata din server |
 | created_at, updated_at | timestamptz | |
 
 Corpurile importate poarta in ciorna `sursa` `{cheie, lot, parte, semne?, pozitie?, culoare?}` (schema `importSourceSchema` din shared). Fara date personale: doar id-ul camerei cererii si semnele. Duplicarea unui corp nu copiaza `sursa`; seria si sabloanele nu o au.
@@ -449,7 +449,8 @@ Corpurile importate poarta in ciorna `sursa` `{cheie, lot, parte, semne?, poziti
 - articolele folosite: id, nume, cod, pret efectiv, moneda, unitate, `price_status`;
 - regulile si retetele aplicate;
 - cursul si TVA-ul;
-- regulile de gaurire ale firmei, complete (`production`, `docs/23`).
+- regulile de gaurire ale firmei, complete (`production`, `docs/23`);
+- `arrangement`: cu ce reguli stau usile, sertarele si balamalele in corp (`docs/23` §2.2). Versiunile fara el se deseneaza cum au fost trimise.
 
 Nicio coloana nu se actualizeaza dupa scriere (eventual un trigger `BEFORE UPDATE`, ca la `audit_logs`).
 
@@ -564,7 +565,7 @@ Toate rutele `/quoting/*` au:
 | POST `/quoting/logo`, POST `/quoting/logo/:attachmentId/confirm`, DELETE `/quoting/logo` | logo-ul firmei (OR-4 2d): adresa presemnata pentru incarcare (PNG / JPEG / WebP, cel mult 2 MB, verificat dupa continut la scanare), confirmarea, stergerea | WRITE; `QUOTING_CATALOG_MANAGE`; atasament `QUOTING_LOGO` pe firma; cel mult 3 incarcari in curs (cele mai vechi de o ora nu se mai numara); activ e cel mai nou logo SAFE, iar cele vechi se sterg (randul si fisierul) la urmatoarea incarcare; scanul blocheaza un logo care, re-encodat, trece de 2 MB; `@Audit('QUOTING_LOGO_UPDATED' / 'QUOTING_LOGO_REMOVED')` |
 | POST `/quoting/claims/:claimSlotId/import-preview` | OR-5a pasul 1: piesele 3D ale cererii, fiecare cu corpurile propuse, semnele, starea (`NEW` / `ADDED` / `CHANGED` / `REMOVED_BY_FIRM` / `UNDONE` / `BLOCKED`), amprenta si pretul de vanzare (`salesOfferView` peste o ciorna de proba cu materialele proiectului) | WRITE (ruleaza motorul: dupa expirare se refuza); `QUOTING_USE`; acelasi contor pe membru ca `/calculate`; nu scrie nimic; nicio cheie de cost (D-OR-26) |
 | POST `/quoting/claims/:claimSlotId/import` `{keys, fingerprints}` | OR-5a pasul 2: piesele bifate intra in proiectul preluarii (creat la primul import); o piesa deja adaugata si neschimbata se sare; una schimbata se actualizeaza pe aceleasi id-uri, cu alegerile firmei (`palId`, `palFrontId`, `blatId`, `produsId`, `montaj`, `oreMontaj`, `nume`) pastrate | WRITE; `QUOTING_USE`; `Idempotency-Key` (in tranzactie); `@Audit('QUOTING_REQUEST_IMPORTED')`; blocare pe locul de preluare (doua importuri simultane = un proiect); 409 `QUOTING_IMPORT_SOURCE_CHANGED` cand o amprenta trimisa nu mai e a cererii; 403 `QUOTING_REQUEST_NOT_CLAIMED` fara loc `ACTIVE` / `OFFER_SENT` al firmei sau pe o preluare limitata (`REDACTED` / `TOMBSTONE`); 400 pe piesele `BLOCKED` |
-| POST `/quoting/projects/:id/import/:batchId/undo` | anularea unui import: pleaca doar corpurile care poarta inca lotul (un corp actualizat de un import mai nou ramane) si camerele `cerere-*` ramase goale; o piesa pe care lotul a actualizat-o revine la corpurile de dinainte (`previous_state`), cu alegerile firmei de atunci, iar randul sursei la lotul si amprenta vechi | WRITE; `QUOTING_USE`; `@Audit('QUOTING_IMPORT_UNDONE')`; limita salvarii ciornei |
+| POST `/quoting/projects/:id/import/:batchId/undo` | anularea unui import: pleaca doar corpurile care poarta inca lotul (un corp actualizat de un import mai nou ramane) si camerele `cerere-*` ramase goale; o piesa pe care lotul a actualizat-o revine la corpurile de dinainte (`previous_state`), cu alegerile firmei de atunci, iar randul sursei la lotul si amprenta vechi. Camera care a primit peretii clientului la acel lot revine fara ei doar daca firma nu i-a schimbat si nu mai are alt corp in ea | WRITE; `QUOTING_USE`; `@Audit('QUOTING_IMPORT_UNDONE')`; limita salvarii ciornei |
 | GET `/quoting/projects/:id/request-sources` | starea pieselor importate fata de cererea de azi (`ADDED` / `CHANGED` / `REMOVED_BY_FIRM` / `UNDONE` / `GONE`) si loturile cu corpuri in proiect, in ordinea ultimei scrieri (ultimul = cel anulat din spatiul de lucru); doar stari si id-uri | READ; `QUOTING_USE`; limita citirii proiectului |
 | GET `/quoting/projects/:id/send-options` | ce cale de trimitere e posibila: create / revise / reoffer / extra / niciuna | §7 |
 | POST `/quoting/projects/:id/versions/:versionId/send` | trimite ca oferta | `Idempotency-Key`; §7 |

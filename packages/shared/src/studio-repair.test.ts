@@ -24,7 +24,7 @@ describe('repararea ciornelor de Studio', () => {
     expect(result.data.pieces.p0).toBeDefined();
     expect(result.data.pieces.p1).toBeUndefined();
     expect(result.data.scenes[0].placements).toHaveLength(1);
-    expect(result.report).toEqual({ pieces: 1, placements: 0, openings: 0, scenes: 0, names: 0, house: false });
+    expect(result.report).toEqual({ pieces: 1, placements: 0, openings: 0, scenes: 0, names: 0, sizes: 0, house: false });
     expect(JSON.stringify(raw)).toBe(before);
   });
 
@@ -76,7 +76,13 @@ describe('repararea ciornelor de Studio', () => {
     expect(result.data.activeSceneId).toBe('room');
     expect(result.data.scenes[0].room).toEqual({ widthM: 8, depthM: 3.4, wallHeightM: 2.2, wallColor: 'VAR', floorColor: 'F'.repeat(20) });
     expect(result.data.scenes[0].openings).toEqual([{ id: 'w', wall: 'N', kind: 'WINDOW', offset: 0, w: 2.4 }]);
-    expect(result.report).toMatchObject({ pieces: 2, placements: 2, openings: 1 });
+    // cotele aduse in limite se spun si ele: camera si fereastra (golul scos se numara la goluri)
+    expect(result.report).toMatchObject({ pieces: 2, placements: 2, openings: 1, sizes: 2 });
+  });
+
+  it('o ciorna reparata fara cote schimbate nu anunta cote', () => {
+    const raw = { ...draft(), activeSceneId: 'missing' };
+    expect(repairStudioDraftData(raw)!.report.sizes).toBe(0);
   });
 
   it.each([null, [], {}, { version: 4, pieces: {}, scenes: [] }, { version: 3, pieces: {}, scenes: [] }, { version: 3, pieces: [], scenes: [{}] }])('refuza ce nu e o ciorna cunoscuta (%#)', (raw) => {

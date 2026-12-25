@@ -7,9 +7,9 @@
 
    Fisierul pentru oameni (Excel romanesc): „;”, BOM, zecimale cu virgula, diacritice. Fisierele pentru programe: doar ASCII,
    zecimale cu punct, fara ghilimele (separatorul se scoate din texte). Celulele care ar fi citite ca formule primesc un apostrof. */
-import { clean } from '../geometry';
+import { boxOf, clean } from '../geometry';
 import { trimEndChars } from './zip';
-import type { CutPlacement, CutPlan, CutSheet, EdgeBand, EdgeBands, ProductionModel, ProductionPart } from '../types';
+import type { CutPlacement, CutPlan, CutSheet, EdgeBand, EdgeBands, ProductionCabinet, ProductionModel, ProductionPart } from '../types';
 
 export type SizeBasis = 'FINISHED' | 'CUT';
 
@@ -32,6 +32,96 @@ export interface CutListLine {
   /* asezate cu cantul mai gros pe L1 / W1: o piesa intoarsa e aceeasi la taiere si la cant */
   edges: EdgeBands;
   fromSheet: boolean;          // false = nu se taie din placa (MDF vopsit, sticla): se comanda
+  /* piesele din rand care NU se taie la cota din lista, cu ce trebuie facut (CUT_SIZE_ISSUES) */
+  notes: { text: string; parts: string[] }[];
+}
+
+/* ------------------------------ piesele care se taie la alta cota decat cea din lista ------------------------------
+   Lista are cotele din oferta, aceleasi cu pretul, iar unele nu sunt bune de taiat: fundul cutiei de sertar se ia dupa cutia
+   montata, polita din spatele usilor glisante trebuie mai ingusta. Avertizarile acestea sunt ale corpului, nu ale piesei, deci
+   aici scrie, cod cu cod, ce placi ating si ce se spune la „Observații”. Un cod nou de felul acesta se adauga aici.
+   SLIDING_DOOR_CUT si CORNER_DOORS_CUT lipsesc cu buna stiinta: piesa lor are deja in lista cota de taiat. */
+interface CutWarning {
+  touches: (p: ProductionPart, n: (name: string) => number, c: ProductionCabinet | undefined) => boolean;
+  text: (v: (name: string) => string, p: ProductionPart) => string;
+}
+const BY_THE_BOX = 'Se taie după cutia montată, nu la cota din listă';
+const metalBox = (p: ProductionPart): boolean => (p.kind === 'BOX_BOTTOM' || p.kind === 'BOX_BACK') && p.name.includes('tandembox');
+/* sinele usilor glisante stau in fata carcasei: ating doar placile din spatele usilor */
+function inTracks(p: ProductionPart, depth: number, c: ProductionCabinet | undefined): boolean {
+  if (!c || c.D - p.width >= depth) return false;
+  const openings = c.doors.filter((d) => d.hinge === null);
+  return p.frames.some((frame) => {
+    const b = boxOf({ frame, length: p.length, width: p.width, thickness: p.thickness });
+    return openings.some((o) => b.max[0] + c.W / 2 > o.x0 + 1 && b.min[0] + c.W / 2 < o.x1 - 1 && b.max[1] - c.plinth > o.y0 + 1 && b.min[1] - c.plinth < o.y1 - 1);
+  });
+}
+const same = (a: number, b: number): boolean => Math.abs(a - b) <= 1;
+export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
+  DRAWER_BOTTOM_SIZE: {
+    touches: (p, n) => p.kind === 'BOX_BOTTOM' && same(p.length, n('w')) && same(p.width, n('l')),
+    text: (v) => `${BY_THE_BOX}: la exterior cutia are ${v('boxW')} × ${v('boxL')} mm`,
+  },
+  SLIDING_SHELF_DEPTH: {
+    touches: (p, n, c) => (p.kind === 'SHELF' || p.kind === 'FIXED_SHELF') && inTracks(p, n('doors'), c),
+    text: (v) => `Lățimea finită e de cel mult ${v('max')} mm: la cota din listă atinge șinele ușilor glisante`,
+  },
+  SLIDING_DIVIDER_DEPTH: {
+    touches: (p, n, c) => p.kind === 'DIVIDER' && inTracks(p, n('doors'), c),
+    /* gaurile lui sunt puse pentru cota din lista: nu se ingusteaza de mana, se schimba regula si se recalculeaza */
+    text: (v) => `Nu se taie la cota din listă: atinge șinele ușilor glisante. Puneți întâi „Reducerea la mediana ușilor glisante” din Reguli, fila Avansat, la cel puțin ${v('less')} mm`,
+  },
+  BOX_SYSTEM_TEMPLATE: { touches: metalBox, text: () => 'Nu se taie la cota din listă: alegeți sistemul sertarului și luați cota din fișa lui' },
+  BOX_SYSTEM_SIZES: {
+    touches: (p, n) => metalBox(p) && (p.kind === 'BOX_BOTTOM' ? same(p.length, n('quoteW')) && same(p.width, n('quoteL')) : same(p.length, n('quoteBackW'))),
+    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? `Se taie la ${v('bottomW')} × ${v('bottomL')} mm finit` : `Se taie la ${v('backW')} mm lungime finită`) + `, nu la cota din listă (sertar ${v('system')})`,
+  },
+  BOX_SYSTEM_BOARDS: {
+    touches: metalBox,
+    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? `Din placă de ${v('thick')} mm (sertar ${v('system')})` : `Lățimea finită e una dintre înălțimile sistemului: ${v('heights')} mm`),
+  },
+  RUNNER_BOX_WIDTH: {
+    touches: (p, n) => (p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK' || p.kind === 'BOX_BOTTOM') && !metalBox(p) && same(p.length, n('box')),
+    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? BY_THE_BOX : `Se taie la ${v('need')} mm lungime finită, nu la cota din listă: așa cere glisiera`),
+  },
+  RUNNER_BOX_DEPTH: {
+    touches: (p, n) => (p.kind === 'BOX_SIDE' ? same(p.length + 2 * p.thickness, n('box')) : p.kind === 'BOX_BOTTOM' && !metalBox(p) && same(p.width, n('box'))),
+    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? BY_THE_BOX : `Se taie la ${v('side')} mm lungime finită, nu la cota din listă: așa cere glisiera`),
+  },
+  RUNNER_BOX_SIDES: {
+    touches: (p, n) => p.kind === 'BOX_SIDE' && p.thickness > n('max'),
+    text: (v) => `Din altă placă: glisiera primește laterale de cel mult ${v('max')} mm grosime`,
+  },
+  DRAWER_BOX_DEEP: {
+    touches: (p, n) => p.kind === 'BOX_SIDE' && same(p.length + 2 * p.thickness, n('box')),
+    text: (v) => `Nu se taie la cota din listă: cutia de ${v('box')} mm nu încape în corpul de ${v('depth')} mm; alegeți întâi o glisieră mai scurtă`,
+  },
+  DRAWER_BOX_TIGHT: {
+    touches: (p, n) => (p.kind === 'BOX_SIDE' || p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK') && !metalBox(p) && same(p.width, n('box')),
+    text: (v) => `Verificați întâi sertarul: cutia de ${v('box')} mm înălțime are un loc de ${v('room')} mm`,
+  },
+  /* erorile: motorul stie piesa */
+  SLIDING_DOOR_SIZE: { touches: () => false, text: () => 'Nu se taie la cota din listă: e cât golul, fără locul șinelor' },
+  SLIDING_DOOR_LOW: { touches: () => false, text: () => 'Nu se taie: după ce se scad șinele nu mai rămâne ușă' },
+  SLIDING_DRAWERS: { touches: () => false, text: () => 'Nu se taie la cota din listă: frontul nu intră între ușile glisante' },
+  PART_NO_SIZE: { touches: () => false, text: () => 'Nu se poate tăia: verificați cotele corpului' },
+};
+
+/* piesa → ce scrie la „Observații”; piesele care lipsesc se taie la cota din lista */
+export function cutSizeNotes(model: Pick<ProductionModel, 'cabinets' | 'parts' | 'issues'>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const cabinets = new Map(model.cabinets.map((c) => [c.id, c]));
+  for (const i of model.issues) {
+    if (!Object.hasOwn(CUT_SIZE_ISSUES, i.code)) continue;
+    const { touches, text } = CUT_SIZE_ISSUES[i.code];
+    const v = (name: string): string => String(i.params?.[name] ?? '…').replace(/(\d)\.(\d)/g, '$1,$2'), n = (name: string): number => Number(i.params?.[name] ?? NaN);
+    for (const p of model.parts) {
+      if (i.partId ? p.id !== i.partId : !i.cabinetId || p.cabinetId !== i.cabinetId || !touches(p, n, cabinets.get(p.cabinetId))) continue;
+      const own = out.get(p.id) ?? [], note = text(v, p);
+      if (!own.includes(note)) out.set(p.id, [...own, note]);
+    }
+  }
+  return out;
 }
 
 /* ------------------------------ gruparea ------------------------------ */
@@ -51,6 +141,7 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 export function cutLines(model: ProductionModel): CutListLine[] {
   const rank = new Map(model.materials.map((m, i) => [m.id, i]));
   const sheets = new Map(model.materials.map((m) => [m.id, m.sheet !== null]));
+  const other = cutSizeNotes(model);
   const groups = new Map<string, CutListLine & { first: number }>();
   model.parts.forEach((p, first) => {
     const edges = canonicalEdges(p.edges);
@@ -61,11 +152,15 @@ export function cutLines(model: ProductionModel): CutListLine[] {
         nr: 0, code: '', name: p.name, parts: [], cabinetNos: [],
         materialId: p.materialId, materialName: p.materialName, materialCode: p.materialCode, materialKind: p.materialKind, thickness: p.thickness,
         length: p.length, width: p.width, cutLength: p.cutLength, cutWidth: p.cutWidth, quantity: 0, grain: p.grain, edges,
-        fromSheet: p.materialId !== null && sheets.get(p.materialId) === true, first,
+        fromSheet: p.materialId !== null && sheets.get(p.materialId) === true, notes: [], first,
       };
       groups.set(key, g);
     }
     g.parts.push({ id: p.id, quantity: p.quantity });
+    for (const text of other.get(p.id) ?? []) {
+      const n = g.notes.find((x) => x.text === text);
+      if (n) n.parts.push(p.id); else g.notes.push({ text, parts: [p.id] });
+    }
     if (!g.cabinetNos.includes(p.cabinetNo)) g.cabinetNos.push(p.cabinetNo);
     g.quantity += p.quantity;
   });
@@ -157,6 +252,12 @@ const sizeOf = (l: CutListLine, size: SizeBasis): [number, number] => (size === 
 const pick = (lines: CutListLine[], options: CutFileOptions): CutListLine[] => (options.materialId === undefined ? lines : lines.filter((l) => l.materialId === options.materialId));
 const onlySheets = (lines: CutListLine[]): CutListLine[] => lines.filter((l) => l.fromSheet);
 
+/* observatia e a tuturor pieselor din rand sau doar a unora: atunci le numeste */
+const remarks = (l: CutListLine): string => [
+  ...(l.fromSheet ? [] : ['Nu se taie din placă: se comandă']),
+  ...l.notes.map((n) => (n.parts.length === l.parts.length ? n.text : `${n.parts.join(', ')}: ${n.text}`)),
+].join('. ');
+
 /* lista pentru furnizor (Excel romanesc) */
 export function supplierCsv(lines: CutListLine[], options: CutFileOptions = {}): string {
   const size = options.size ?? 'FINISHED', which = size === 'FINISHED' ? 'finită' : 'de tăiere';
@@ -170,7 +271,7 @@ export function supplierCsv(lines: CutListLine[], options: CutFileOptions = {}):
     return [
       l.nr, l.code, l.name, l.materialName, l.materialCode, l.thickness, length, width, l.quantity, l.grain ? 'DA' : 'NU',
       band(l.edges.L1), band(l.edges.L2), band(l.edges.W1), band(l.edges.W2),
-      l.cabinetNos.join(', '), l.parts.map((p) => (p.quantity > 1 ? `${p.id} (${p.quantity})` : p.id)).join(', '), l.fromSheet ? '' : 'Nu se taie din placă: se comandă',
+      l.cabinetNos.join(', '), l.parts.map((p) => (p.quantity > 1 ? `${p.id} (${p.quantity})` : p.id)).join(', '), remarks(l),
     ];
   });
   return BOM + file([header, ...rows].map((r) => r.map((c) => excelCell(c, ';')).join(';')));

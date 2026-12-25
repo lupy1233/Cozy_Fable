@@ -1,5 +1,5 @@
 import { isFurnitureShape } from '@marketplace/pricing';
-import { FURNITURE_INSTALL_HOURS_MAX, MAX_CABINET_COUNT, MAX_CABINET_FRONTS, cabinetZonesSchema, cutAtCharBoundary, furniturePieceSchema, type QuotingDraft } from '@marketplace/shared';
+import { FURNITURE_INSTALL_HOURS_MAX, MAX_CABINET_COUNT, MAX_CABINET_FRONTS, cabinetProductionSchema, cabinetZonesSchema, cutAtCharBoundary, furniturePieceSchema, type QuotingDraft } from '@marketplace/shared';
 import type { QuotingTemplateDto } from './types';
 import {
   CABINET_TYPE_DEFS,
@@ -194,6 +194,9 @@ function cabinetFromTemplate(raw: Record<string, unknown>, cameraId: string): Dr
     const ore = typeof raw.oreMontaj === 'number' && Number.isFinite(raw.oreMontaj) ? Math.min(FURNITURE_INSTALL_HOURS_MAX, Math.max(0, raw.oreMontaj)) : null;
     if (def.forma === 'produs' && ore !== null) c.oreMontaj = ore;
   }
+  // docs/23: partea balamalelor si sertarele sus / jos tin de forma corpului, deci raman
+  const production = cabinetProductionSchema.safeParse(raw.production);
+  if (production.success && Object.keys(production.data).length) c.production = production.data;
   if (Array.isArray(raw.fronts)) {
     c.fronts = raw.fronts
       .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && !Array.isArray(f))

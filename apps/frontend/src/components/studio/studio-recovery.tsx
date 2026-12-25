@@ -13,7 +13,7 @@ export function StudioRecoveryNotice() {
   const dismiss = useStudioStore((s) => s.dismissRecovery);
   if (!recovery) return null;
   const { report } = recovery;
-  const lines = (['pieces', 'placements', 'openings', 'scenes', 'names'] as const).filter((key) => report[key] > 0).map((key) => t(key, { count: report[key] }));
+  const lines = (['pieces', 'placements', 'openings', 'scenes', 'sizes', 'names'] as const).filter((key) => report[key] > 0).map((key) => t(key, { count: report[key] }));
   if (report.house) lines.push(t('house'));
 
   const download = () => {

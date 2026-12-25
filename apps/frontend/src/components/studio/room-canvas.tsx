@@ -119,7 +119,7 @@ function StudioSceneView({ onDraggingChange, cutaway, checks }: { onDraggingChan
       })}
       <DragGhost pieces={pieces} />
       <DragOverlay room={room} pieces={pieces} />
-      <CheckMarkers checks={checks} />
+      <CheckMarkers checks={checks} room={room} cutaway={cutaway} />
       {draggedOpening && <OpeningDragDimensions opening={draggedOpening} room={room} />}
     </group>
   );

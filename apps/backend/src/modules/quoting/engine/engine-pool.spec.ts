@@ -63,7 +63,7 @@ function canon(v: unknown): string {
 describe('paritate: piscina = calculul in proces', () => {
   // docs/23: fisele si etichetele vin din aceeasi lucrare (calculul productiei, apoi pagina HTML)
   const production = { draft: kitchen() as never, eng: eng() as never, today: TODAY, rules: { joinery: { frontMm: 45 } } };
-  const info = { projectNumber: 'OF-2026-0007', projectTitle: 'Bucătărie de probă', versionNo: 1, day: TODAY, companyName: 'Firmă de probă', logoDataUri: null };
+  const info = { projectNumber: 'OF-2026-0007', versionNo: 1, day: TODAY, companyName: 'Firmă de probă', logoDataUri: null };
   const jobs: DraftJob[] = [
     { kind: 'price', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'geometry', draft: kitchen() as never, eng: eng() as never, today: TODAY },
@@ -209,6 +209,22 @@ describe('limitele piscinei', () => {
     // a0, a1 ruleaza; b trece inaintea lucrarilor a2..a4 care asteptau dinaintea ei
     expect(order.indexOf('b')).toBeLessThan(order.indexOf('a3'));
     expect(order.indexOf('b')).toBeLessThan(order.indexOf('a4'));
+  });
+
+  /* docs/23: calculele de productie sunt cele mai lungi; doua odata ar fi tinut pe loc preturile tuturor firmelor */
+  it('calculele de productie lasa mereu un worker liber pentru preturi', async () => {
+    const p = pool({ workerPath: TEST_WORKER, workers: 2, queueMax: 2 });
+    const order: string[] = [];
+    const mark = (name: string) => (v: unknown) => { order.push(name); return v; };
+    const long = ['a', 'b', 'c'].map((k) => p.run({ kind: 'production', ms: 200 } as never, { key: `firma-${k}` }).then(mark(k)));
+    expect(p.stats()).toMatchObject({ running: 1, queued: 2 });
+    // randul e plin pentru inca o productie, nu si pentru un pret: workerul lui e liber
+    await expect(p.run({ kind: 'production', ms: 1 } as never)).rejects.toMatchObject({ name: 'EngineBusyError', reason: 'QUEUE_FULL' });
+    await p.run({ kind: 'echo', value: 1 } as never).then(mark('pret'));
+    await Promise.all(long);
+    expect(order).toEqual(['pret', 'a', 'b', 'c']);
+    // cu un singur worker, productia ruleaza pe el
+    await expect(pool({ workerPath: TEST_WORKER, workers: 1 }).run({ kind: 'production', ms: 1 } as never)).resolves.toBe('spun');
   });
 
   it('o lucrare mica pornita tarziu si oprita la timp e „ocupat” (se reia), nu „proiect prea mare”', async () => {

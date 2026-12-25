@@ -575,17 +575,20 @@ function OpeningDimSlider({
   );
 }
 
-// pozitia panoului ramane in cadru: minim 4px fata de fiecare margine
+// pozitia panoului ramane in cadru: minim 4px fata de fiecare margine. Jos stau bara de unelte si, deasupra ei, bara
+// vederii: tras sub ea (pe telefon are toata latimea), panoul micsorat nu s-ar mai putea deschide
 function clampPanelPos(
   container: HTMLElement,
   panel: HTMLElement | null,
   p: { x: number; y: number },
 ): { x: number; y: number } {
   if (!panel) return p;
-  return {
-    x: Math.min(Math.max(p.x, 4), Math.max(4, container.clientWidth - panel.offsetWidth - 4)),
-    y: Math.min(Math.max(p.y, 76), Math.max(76, container.clientHeight - panel.offsetHeight - 80)),
-  };
+  const x = Math.min(Math.max(p.x, 4), Math.max(4, container.clientWidth - panel.offsetWidth - 4));
+  const frame = container.getBoundingClientRect();
+  const bar = container.parentElement?.querySelector('[data-testid="studio-view-bar"]')?.getBoundingClientRect();
+  const overBar = !!bar && bar.height > 0 && x + panel.offsetWidth > bar.left - frame.left - 8 && x < bar.right - frame.left + 8;
+  const bottom = overBar ? Math.max(80, frame.bottom - bar.top + 8) : 80;
+  return { x, y: Math.min(Math.max(p.y, 76), Math.max(76, container.clientHeight - panel.offsetHeight - bottom)) };
 }
 
 // Cochilia panourilor plutitoare din fereastra 3D (piesa/gol selectat).
@@ -600,8 +603,11 @@ function FloatingPanel({
   minimized,
   onMinimize,
   stacked = false,
+  barsKey,
 }: {
   canvasRef: React.RefObject<HTMLDivElement | null>;
+  // se schimba cand apare sau dispare bara vederii: atunci pozitia se verifica din nou
+  barsKey: string;
   // ce e selectat; pe telefon tine locul titlului panoului
   title: string;
   children: ReactNode;
@@ -637,7 +643,7 @@ function FloatingPanel({
     ro.observe(container);
     if (ref.current) ro.observe(ref.current);
     return () => ro.disconnect();
-  }, [canvasRef, setPos]);
+  }, [canvasRef, setPos, barsKey]);
 
   const onGripDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -1260,8 +1266,11 @@ export function StudioPage() {
   const nameFirstRoom = useStudioStore((s) => s.nameFirstRoom);
   useEffect(() => {
     const name = () => nameFirstRoom(t('sceneDefaultName', { n: 1 }));
-    if (useStudioStore.persist.hasHydrated()) name();
-    return useStudioStore.persist.onFinishHydration(name);
+    // fara localStorage (date de site blocate) nu exista `persist`: Studioul merge mai departe, dar nu salveaza
+    const saved = useStudioStore.persist as typeof useStudioStore.persist | undefined;
+    if (!saved) useStudioStore.setState({ persistenceError: true });
+    if (!saved || saved.hasHydrated()) name();
+    return saved?.onFinishHydration(name);
   }, [nameFirstRoom, t]);
 
   // turul de invatare cu misiuni: la prima vizita se deschide invitatia;
@@ -1679,7 +1688,7 @@ export function StudioPage() {
             {/* panoul piesei selectate: actiuni + distantele pana la pereti,
                 editabile la cm (feedback PO r5 — dragul nu nimereste fix) */}
             {!toolsHidden && selected && selectedPiece && (
-              <FloatingPanel canvasRef={canvasWrapRef} title={selectedPiece.name} minimized={selectionFolded} onMinimize={toggleSelection} stacked={toolPanel !== null}>
+              <FloatingPanel canvasRef={canvasWrapRef} title={selectedPiece.name} minimized={selectionFolded} onMinimize={toggleSelection} stacked={toolPanel !== null} barsKey={`${toolPanel}${toolsHidden}${tutorial}`}>
               <div className="min-w-0 max-sm:sr-only">
                 <h2 className="heading-card truncate">{selectedPiece.name}</h2>
                 <p className="font-mono text-xs text-muted-foreground">
@@ -1743,7 +1752,7 @@ export function StudioPage() {
 
             {/* panoul golului selectat (usa/fereastra/priza) cu dimensiuni */}
             {!toolsHidden && !selected && selectedOpening && (
-              <FloatingPanel canvasRef={canvasWrapRef} title={t(`openings.${selectedOpening.kind}`)} minimized={selectionFolded} onMinimize={toggleSelection} stacked={toolPanel !== null}>
+              <FloatingPanel canvasRef={canvasWrapRef} title={t(`openings.${selectedOpening.kind}`)} minimized={selectionFolded} onMinimize={toggleSelection} stacked={toolPanel !== null} barsKey={`${toolPanel}${toolsHidden}${tutorial}`}>
                 <OpeningToolbar
                   opening={selectedOpening}
                   room={scene.room}

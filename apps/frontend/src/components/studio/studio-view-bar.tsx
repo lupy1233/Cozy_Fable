@@ -15,7 +15,7 @@ const VIEWS: { view: CameraView; icon: LucideIcon; key: string }[] = [
 ];
 
 const action =
-  'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut sm:h-10 sm:min-w-10';
+  'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut max-[374px]:min-w-10 max-[374px]:px-2 sm:h-10 sm:min-w-10';
 
 // Bara vederii: pozitii gata facute ale camerei de filmat, magnetul si usile. Textul apare cand incape langa panouri.
 export function StudioViewBar({ checkCount, checksOpen, onChecks, className }: { checkCount: number; checksOpen: boolean; onChecks: () => void; className?: string }) {
@@ -38,7 +38,7 @@ export function StudioViewBar({ checkCount, checksOpen, onChecks, className }: {
           <span className="hidden min-[1400px]:inline">{t(view)}</span>
         </button>
       ))}
-      <span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
+      <span aria-hidden className="mx-0.5 h-6 w-px bg-border max-[374px]:hidden" />
       <button type="button" aria-pressed={magnet} aria-label={t('magnet')} title={`${t('magnetHint')} (M)`} onClick={() => setMagnet(!magnet)} className={cn(action, magnet && pressed)}>
         <Magnet aria-hidden className="h-4 w-4 shrink-0" />
         <span className="hidden min-[1400px]:inline">{t('magnet')}</span>

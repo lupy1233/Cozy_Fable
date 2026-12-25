@@ -3,7 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as tipuri from '../src/legacy/tipuri-corpuri.js';
 import { sampleKitchenL } from '../src/index';
-import { clona, corpDin } from './harness.mjs';
+import { productionResult } from '../src/production/model';
+import type { ProductionRulesInput } from '../src/production/rules';
+import type { CutSettings, ProductionResult } from '../src/production/types';
+import { AZI, clona, corpDin } from './harness.mjs';
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog.snapshot.json'), 'utf8'));
 type AnyRec = Record<string, any>;
@@ -22,3 +25,7 @@ export function sampleOffer(): AnyRec {
   ] } });
   return offer;
 }
+/* un proiect mic, facut din corpurile date */
+export const corp = (tip: string, supra: AnyRec = {}): AnyRec => corpDin(tipuri, tip, clona(supra), catalog) as AnyRec;
+export const offerOf = (corpuri: AnyRec[]): AnyRec => ({ camere: [{ id: 'cam', nume: 'Camera', tip: 'dormitor' }], corpuri: corpuri.map((c, i) => ({ ...c, id: `k${i + 1}`, cameraId: 'cam' })), extra: [], ajustari: {} });
+export const project = (corpuri: AnyRec[], rules?: ProductionRulesInput, cut?: Partial<CutSettings>, cat: AnyRec = catalog): ProductionResult => productionResult(offerOf(corpuri), clona(cat) as AnyRec, { azi: AZI }, rules, cut);

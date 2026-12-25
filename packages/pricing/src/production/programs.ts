@@ -136,6 +136,13 @@ export function faceSides(frame: PartFrame): Record<FaceId, WorldSide> {
   const at = (f: FaceId) => SIDE_OF[faceNormal(frame, f)];
   return { A: at('A'), B: at('B'), L1: at('L1'), L2: at('L2'), W1: at('W1'), W2: at('W2') };
 }
-export const programPartEdges = (program: CncProgram, bands: EdgeBands): Record<TableEdge, EdgeBands['L1']> => ({
+/* cum sta piesa pe masa la prima ei asezare (eticheta); fara gauri, sau cu gauri gresite: cu fata A in sus */
+export function firstPlacement(part: ProgramPart, options: ProgramOptions = {}, drilled = true): Pick<CncProgram, 'edges' | 'faceUp'> {
+  const first = drilled ? programsFor(part, options)[0] : undefined;
+  if (first) return first;
+  const cut = options.programSize === 'CUT';
+  return { faceUp: 'A', edges: edgesFor(placementFor(cut ? part.cutWidth > part.cutLength : part.width > part.length, 'A', 'SHORT')) };
+}
+export const programPartEdges = (program: Pick<CncProgram, 'edges'>, bands: EdgeBands): Record<TableEdge, EdgeBands['L1']> => ({
   LEFT: bands[program.edges.LEFT], RIGHT: bands[program.edges.RIGHT], BOTTOM: bands[program.edges.BOTTOM], TOP: bands[program.edges.TOP],
 });

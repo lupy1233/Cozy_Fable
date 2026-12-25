@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useId, useState, type ReactNode }
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { autoValue, CHOICES, DEFAULTS, isChanged, isNullable, isWhole, limitsOf, readRule, type RulePath, type Rules, type RuleValue } from './production-rules-model';
+import { autoValue, CHOICES, DEFAULTS, isBlankable, isChanged, isNullable, isWhole, limitsOf, readRule, type RulePath, type Rules, type RuleValue } from './production-rules-model';
 import { numberText, parseNumberText, useReportInvalid } from './settings-fields';
 
 // Productie — campurile regulilor de gaurire. Fata de campurile celorlalte file: arata valoarea implicita si intoarcerea la
@@ -68,7 +68,8 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
   const id = useId();
   const { rules, disabled, values, write, report } = useRules();
   const value = readRule(rules, path) as number | null;
-  const nullable = isNullable(path);
+  // `blank`: o cota care poate lipsi (camp gol, fara „automat”), pana cand e luata din fisa sistemului
+  const blank = isBlankable(path), nullable = isNullable(path) && !blank;
   const auto = nullable && value === null;
   const [min, max] = limitsOf(path);
   const whole = isWhole(path);
@@ -90,6 +91,11 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
 
   const commit = (raw: string) => {
     setText(raw);
+    if (blank && raw.trim() === '') {
+      setBad(false);
+      write(path, null);
+      return;
+    }
     const n = parse(raw);
     const ok = n !== null && n >= min && n <= max && (!whole || Number.isInteger(n));
     setBad(!ok);
@@ -97,12 +103,12 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
   };
   const reset = () => {
     const back = readRule(DEFAULTS, path) as number | null;
-    setText(numberText(back ?? autoValue(rules, path), locale));
+    setText(blank ? '' : numberText(back ?? autoValue(rules, path), locale));
     setBad(false);
     write(path, back);
   };
   const changed = isChanged(rules, path);
-  const byDefault = nullable ? t('auto') : numberText(readRule(DEFAULTS, path) as number, locale);
+  const byDefault = blank ? t('blank') : nullable ? t('auto') : numberText(readRule(DEFAULTS, path) as number, locale);
   const key = `fields.${path}`;
   const hint = note ?? (t.has(`${key}.hint`) ? t(`${key}.hint`, values) : null);
   return (
@@ -142,7 +148,7 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
               {t(whole ? 'betweenWhole' : 'between', { min: numberText(min, locale), max: numberText(max, locale) })}
             </span>
           ) : (
-            !changed && t('default', { value: byDefault })
+            !changed && (blank ? byDefault : t('default', { value: byDefault }))
           )}
           {(changed || bad) && !disabled && <ResetButton path={path} onReset={reset} label={t('backToDefault', { value: byDefault })} />}
         </span>

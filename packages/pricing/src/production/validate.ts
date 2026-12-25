@@ -5,7 +5,7 @@ import { num, type EngineResult } from './engine-result';
 import { axisIndex, axisSign, boxOf, holeInWorld, opposite } from './geometry';
 import { cylinderOf, wallBetween } from './machining';
 import type { ProductionRules } from './rules';
-import type { CabinetAssembly, HardwareItem, HoleOp, HolePurpose, IssueSeverity, PlacedBoard, ProductionIssue, Vec3 } from './types';
+import type { CabinetAssembly, HardwareItem, HoleOp, HolePurpose, IssueSeverity, PlacedBoard, ProductionIssue, ProductionModel, Vec3 } from './types';
 
 const MEET_MM = 1.3;              // rostul admis intre doua placi lipite
 const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, string | number>) => string }> = {
@@ -17,12 +17,21 @@ const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, 
   HINGE_BROKEN: { severity: 'ERROR', text: (p) => `Locașul și plăcuța unei balamale nu sunt la aceeași înălțime (ușa ${p.door}) — piesele nu au program până nu se corectează.` },
   SHELF_UNSUPPORTED: { severity: 'WARN', text: () => 'O poliță nu are patru suporți la înălțimea ei — verificați-o la montaj.' },
   CONNECTORS_DIFFER: { severity: 'INFO', text: (p) => `În ofertă sunt ${p.billed} conectori, iar programul are ${p.drilled} — diferența se face pe loc.` },
+  BOARDS_OVERLAP: { severity: 'WARN', text: (p) => `Plăcile „${p.a}” și „${p.b}” se suprapun în corp: verificați cotele corpului înainte de a face piesele.` },
   HINGES_DIFFER: { severity: 'WARN', text: (p) => `În ofertă sunt ${p.billed} balamale, iar programul are ${p.drilled} — verificați ușile.` },
 };
 const NAMES: Partial<Record<HolePurpose, string>> = {
   CAM: 'excentric', CAM_BOLT_EDGE: 'canal bolț', CAM_BOLT_FACE: 'bolț', CONFIRMAT_FACE: 'confirmat', CONFIRMAT_EDGE: 'confirmat', DOWEL_FACE: 'diblu', DOWEL_EDGE: 'diblu',
   SHELF_PIN: 'suport poliță', HINGE_CUP: 'balama', HINGE_SCREW: 'șurub balama', HINGE_PLATE: 'plăcuță balama', RUNNER: 'glisieră', HANDLE: 'mâner', RAIL: 'bară', LEG: 'picior',
 };
+
+/** piesele fara desen, fara program si fara cod de bare. Eroarea unei piese o opreste pe ea; eroarea unui corp (fara piesa) ii
+ *  opreste toate piesele; eroarea fara corp opreste tot proiectul. Singurul loc unde se hotaraste asta: fise, etichete, fisiere, ecran */
+export function blockedParts(model: Pick<ProductionModel, 'parts' | 'issues'>): Set<string> {
+  const errors = model.issues.filter((i) => i.severity === 'ERROR'), whole = errors.some((i) => !i.partId && !i.cabinetId);
+  const parts = new Set(errors.map((i) => i.partId)), cabinets = new Set(errors.filter((i) => !i.partId).map((i) => i.cabinetId));
+  return new Set(model.parts.filter((p) => whole || parts.has(p.id) || cabinets.has(p.cabinetId)).map((p) => p.id));
+}
 
 interface Hole { board: PlacedBoard; op: HoleOp; mouth: Vec3; dir: ReturnType<typeof holeInWorld>['dir']; bottom: Vec3 }
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -34,6 +43,7 @@ export function validateCabinet(a: CabinetAssembly, rules: ProductionRules, r: E
     issues.push({ code, severity: TEXTS[code].severity, ...(board ? { boardKey: board.key } : {}), ...(Object.keys(params).length ? { params } : {}), message: TEXTS[code].text(params) });
   };
   if (a.support === 'CUT_ONLY') return issues;
+  overlaps(a, (x, y) => report('BOARDS_OVERLAP', { a: x.name, b: y.name }, x));
 
   const holes: Hole[] = [];
   for (const board of a.boards) {
@@ -123,6 +133,21 @@ export function validateCabinet(a: CabinetAssembly, rules: ProductionRules, r: E
   const glass = a.boards.some((b) => (b.kind === 'DOOR' || b.kind === 'FLAP') && b.mat === 'sticla');
   if (hinges && a.shape !== 'colt' && !glass && a.doors.some((d) => d.hinge) && hinges !== placed) report('HINGES_DIFFER', { billed: hinges, drilled: placed });
   return issues;
+}
+
+/* doua placi nu pot sta in acelasi loc. Usile glisante, politele prea dese si cutia de sertar prea inalta au avertizarea lor,
+   cu cota de schimbat (assembly.ts, arrangement.ts), deci perechile lor nu se mai spun o data */
+const OVERLAP_MM = 0.6;
+function overlaps(a: CabinetAssembly, report: (x: PlacedBoard, y: PlacedBoard) => void): void {
+  const told = (code: string) => a.issues.some((i) => i.code === code), shelves = told('SHELVES_NO_ROOM'), boxes = told('DRAWER_BOX_TIGHT'), niche = told('NICHE_AT_TOP') || told('NICHE_AT_BOTTOM');
+  const skip = (b: PlacedBoard) => b.approximate || b.kind === 'SLIDING_DOOR' || b.kind === 'BACK_PANEL' || b.kind === 'BACK_BOARD'
+    || (shelves && b.kind === 'SHELF') || (boxes && b.kind.startsWith('BOX_')) || (niche && b.kind === 'FIXED_SHELF');
+  const list = a.boards.filter((b) => !skip(b)).map((b) => ({ b, box: boxOf(b) }));
+  list.forEach((x, i) => {
+    for (const y of list.slice(i + 1)) {
+      if (([0, 1, 2] as const).every((k) => Math.min(x.box.max[k], y.box.max[k]) - Math.max(x.box.min[k], y.box.min[k]) > OVERLAP_MM)) report(x.b, y.b);
+    }
+  });
 }
 
 /* axul locasului trece prin axul canalului (canalul intra in locas la mijlocul placii) */

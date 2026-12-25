@@ -7,10 +7,10 @@ import { code128, productionLabelsHtml, productionSheetsHtml, type ProductionDoc
 import { productionResult } from '../src/production/model';
 import type { ProductionResult } from '../src/production/types';
 import { AZI, clona } from './harness.mjs';
-import { sampleOffer } from './production-fixtures';
+import { corp, project, sampleOffer } from './production-fixtures';
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog.snapshot.json'), 'utf8'));
-const INFO: ProductionDocumentInfo = { projectNumber: 'OF-0001', projectTitle: 'Casă <script>alert(1)</script> & "grădină"', versionNo: 2, day: '2026-12-25', companyName: 'Firma <b>de probă</b>' };
+const INFO: ProductionDocumentInfo = { projectNumber: 'OF-0001 <script>alert(1)</script> & "grădină"', versionNo: 2, day: '2026-12-25', companyName: 'Firma <b>de probă</b>' };
 /* unicode-range-ul fontului incorporat (apps/backend, document-font.ts): in afara lui PDF-ul ar lua un font de pe server */
 const inFont = (c: number) => c <= 0xff || (c >= 0x100 && c <= 0x2ff) || (c >= 0x1e00 && c <= 0x1eff) || (c >= 0x2000 && c <= 0x206f) || [0x20ac, 0x2122, 0x2191, 0x2193, 0x2212, 0x2215].includes(c);
 let result: ProductionResult, sheets: string, labels: string;
@@ -28,7 +28,7 @@ describe('productie — documentele tiparite', () => {
       expect(html).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
       for (const tag of ['div', 'section', 'table', 'svg', 'text', 'g', 'tr', 'td']) expect((html.match(new RegExp(`<${tag}[ >]`, 'g')) ?? []).length, tag).toBe((html.match(new RegExp(`</${tag}>`, 'g')) ?? []).length);
     }
-    expect(sheets).toContain('Casă &lt;script&gt;');
+    expect(sheets).toContain('OF-0001 &lt;script&gt;');
   });
 
   it('desenele la fel apar o data, cu toate codurile; fiecare piesa cu gauri trimite la desenul ei', () => {
@@ -40,15 +40,21 @@ describe('productie — documentele tiparite', () => {
     /* doua placi cu aceleasi cote si gauri au acelasi desen, si cand sunt in acelasi corp (numerele imbinarilor lor difera) */
     const no = new Map([...sheets.matchAll(/<div class="tag"><b>(D\d+)<\/b><span>([^<]*)<\/span>/g)].flatMap((m) => m[2].split(', ').map((code) => [code, m[1]] as const)));
     const looks = new Map<string, { id: string; cabinetId: string }>();
-    let sameCabinet = 0;
     for (const p of drilled) {
       const look = JSON.stringify([p.name, p.materialName, p.thickness, p.length, p.width, p.cutLength, p.cutWidth, p.edges, p.hinge, p.position, p.ops], (k, v) => (k === 'jointId' ? undefined : v));
       const first = looks.get(look);
       if (!first) { looks.set(look, p); continue; }
       expect(no.get(p.id), `${p.id} ca ${first.id}`).toBe(no.get(first.id));
-      if (first.cabinetId === p.cabinetId) sameCabinet += 1;
     }
-    expect(sameCabinet).toBeGreaterThan(0);
+    /* doua usi la fel, una peste alta: doua piese in lista (celule diferite), un singur desen, cu amandoua codurile si cu totalul lor */
+    const cell = { type: 'DOOR', fill: 'SHELVES', count: 1, heightMm: 900 };
+    const two = project([corp('corp_baza', { latime: 500, inaltime: 1854, adancime: 400, usi: 0, sertare: 0, polite: 0, zones: { columns: [{ cells: [cell, cell] }] } })]);
+    const doors = two.model.parts.filter((p) => p.kind === 'DOOR'), html = productionSheetsHtml(two, INFO);
+    expect(doors.length).toBe(2);
+    const own = [...html.matchAll(/<div class="draw">.*?<\/svg>/gs)].map((m) => m[0]).filter((d) => d.includes(`<span>${doors[0].id}, ${doors[1].id}</span>`));
+    expect(own).toHaveLength(1);
+    expect(own[0]).toContain('2 piese</span>');
+    expect(own[0].replace(/<[^>]+>/g, ' ')).toMatch(/·\s*2\s+buc/);
   });
 
   it('cate o eticheta pe bucata, cu programul in codul de bare; piesele cu erori nu au desen si cod', () => {

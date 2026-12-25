@@ -12,7 +12,7 @@ import {
   applyPreset, autoValue, changedOnly, changedPaths, CHOICES, DEFAULTS, fullRules, isNullable, isUsed, isWhole, limitsOf, presetOf, PRESET_KEYS, readRule, RULE_PATHS, sameRules, SECTIONS, writeRule,
   type QuoteJoinery, type RulePath, type Rules, type RulesInput,
 } from './production-rules-model';
-import { FilesDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing } from './production-rules-drawings';
+import { FilesDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, SlidingDrawing } from './production-rules-drawings';
 import { distinct, holesOf, sampleCabinet, sampleModel } from './production-rules-sample';
 
 // Productie — fila „Producție” a regulilor firmei: se salveaza doar ce difera de implicit, variantele se recunosc, limitele
@@ -148,10 +148,12 @@ describe('regulile de productie — desenele arata ce face motorul', () => {
       }
     }
   });
-  it('la „Confirmat”, langa un lateral la vedere, motorul pune excentric: cotele lui raman la vedere, cu lamurirea lor', () => {
+  it('la „Confirmat”, la un corp cu spatele la vedere, motorul pune excentric: cotele lui raman la vedere, cu lamurirea lor', () => {
     const confirmat = fullRules({ joinery: { system: 'CONFIRMAT' } });
-    const cam = (r: Rules) => sampleModel('base', r, 'confirmat', { lateralaVazutaSt: true }).parts.flatMap((p) => p.ops).filter((o) => o.kind === 'HOLE' && o.purpose === 'CAM').map((o) => o.kind === 'HOLE' && o.p);
-    expect(sampleModel('base', confirmat, 'confirmat', { lateralaVazutaSt: true }).issues.map((i) => i.code)).toContain('CONFIRMAT_BLOCKED');
+    // lateralul la vedere nu mai schimba imbinarea: panoul lui se pune la urma, peste capetele suruburilor
+    expect(sampleModel('base', confirmat, 'confirmat', { lateralaVazutaSt: true }).issues.map((i) => i.code)).not.toContain('CONFIRMAT_BLOCKED');
+    const cam = (r: Rules) => sampleModel('base', r, 'confirmat', { spateVazut: true }).parts.flatMap((p) => p.ops).flatMap((o) => (o.kind === 'HOLE' && o.purpose === 'CAM' ? [`${o.p} ${o.q}`] : []));
+    expect(sampleModel('base', confirmat, 'confirmat', { spateVazut: true }).issues.map((i) => i.code)).toContain('CONFIRMAT_BLOCKED');
     expect(cam(confirmat).length).toBeGreaterThan(0);
     expect(cam(writeRule(confirmat, 'joinery.camDistanceMm', 24))).not.toEqual(cam(confirmat));
     show({ stored: { joinery: { system: 'CONFIRMAT' } } });
@@ -160,9 +162,9 @@ describe('regulile de productie — desenele arata ce face motorul', () => {
     expect(screen.queryByTestId('rule-joinery.frontMm')).toBeNull();
   });
   it('un camp ascuns nu schimba nicio gaura din corpurile de proba (deci are dreptul sa fie ascuns)', () => {
-    // toate piesele, si la corpurile cu lateralul la vedere: acolo confirmatul nu are loc si motorul pune excentric
+    // toate piesele, si la corpurile cu spatele la vedere: acolo confirmatul nu are loc si motorul pune excentric
     const print = (r: Rules) =>
-      JSON.stringify((['base', 'ballDrawers', 'metalDrawers', 'wardrobe'] as const).flatMap((k) => [{}, { lateralaVazutaSt: true }].map((o) => sampleModel(k, r, 'demontabil', o).parts.map((p) => p.ops))));
+      JSON.stringify((['base', 'ballDrawers', 'metalDrawers', 'wardrobe'] as const).flatMap((k) => [{}, { lateralaVazutaSt: true }, { spateVazut: true }].map((o) => sampleModel(k, r, 'demontabil', o).parts.map((p) => p.ops))));
     const variants: RulesInput[] = [
       { joinery: { system: 'ECCENTRIC' } }, { joinery: { system: 'CONFIRMAT' } }, { joinery: { grid: 'SYMMETRIC', dowels: 'NONE' } }, { shelves: { holes: 'NONE' } }, { shelves: { holes: 'EXACT' } }, { hinges: { plate: 'NONE' } }, { handles: { holes: 'KNOB' } },
     ];
@@ -178,7 +180,7 @@ describe('regulile de productie — desenele arata ce face motorul', () => {
 });
 
 /* ------------------------------ desenele la capetele limitelor ------------------------------ */
-const DRAWINGS = { joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, files: FilesDrawing };
+const DRAWINGS = { joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, sliding: SlidingDrawing, files: FilesDrawing };
 // ce iese din desen, ce are marime negativa si ce etichete se calca (latimea textului e aproximata, ca in desen)
 function faults(svg: SVGSVGElement): string[] {
   const [, , W, H] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
@@ -350,6 +352,34 @@ describe('ProductionRules', () => {
     expect(depth).toBeEnabled();
     await userEvent.click(auto);
     expect(onChange).toHaveBeenLastCalledWith({});
+  });
+
+  it('usile glisante: cota din fisa sistemului e goala pana o scrie firma; scrisa se salveaza, stearsa dispare', async () => {
+    const onChange = vi.fn(), onInvalid = vi.fn();
+    show({ onChange, onInvalid });
+    const group = screen.getByTestId('production-group-sliding'), input = screen.getByTestId('rule-sliding.heightDeductionMm');
+    expect(input).toHaveValue('');
+    expect(input).toBeEnabled();
+    expect(within(group).getByText(T.recap.slidingBlank)).toBeInTheDocument();
+    // nu are „automat”: programul nu poate ghici cota
+    expect(within(group).queryByRole('switch', { hidden: true })).toBeNull();
+    await retype('rule-sliding.heightDeductionMm', '45');
+    expect(onChange).toHaveBeenLastCalledWith({ sliding: { heightDeductionMm: 45 } });
+    expect(within(group).queryByText(T.recap.slidingBlank)).toBeNull();
+    await userEvent.clear(input);
+    expect(onChange).toHaveBeenLastCalledWith({});
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveAttribute('aria-invalid');
+    expect(onInvalid).toHaveBeenLastCalledWith([]);
+    await retype('rule-sliding.heightDeductionMm', '5');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(within(group).getByRole('alert', { hidden: true })).toHaveTextContent('între 10 și 200 mm');
+    // resetarea curata si textul gresit
+    await userEvent.type(input, '0');
+    expect(onChange).toHaveBeenLastCalledWith({ sliding: { heightDeductionMm: 50 } });
+    await userEvent.click(screen.getByTestId('rule-reset-sliding.heightDeductionMm'));
+    expect(onChange).toHaveBeenLastCalledWith({});
+    expect(input).toHaveValue('');
   });
 
   it('„toate la implicit” cere confirmare si goleste sectiunea', async () => {

@@ -6,6 +6,7 @@ import { NoStoreInterceptor } from '../../common/http/no-store.interceptor';
 import type { AccessTokenPayload } from '../auth/auth.constants';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { versionDraft } from '../quoting/production/production-rules';
 import { clientSceneDto, sceneOf, snapshotVisuals } from '../quoting/scene/quoting-scene.model';
 
 /* OR-7a (D-OR-9, partea a doua) — vizualizarea 3D a ofertei primite de client.
@@ -30,7 +31,7 @@ export class QuoteSceneService {
       throw new NotFoundException({ code: ERROR_CODES.NOT_FOUND, message: 'Scene not found' });
     }
     const pv = v.quotingSend.projectVersion;
-    return clientSceneDto(sceneOf(pv.data, pv.result), snapshotVisuals(pv.priceSnapshot));
+    return clientSceneDto(sceneOf(versionDraft(pv), pv.result), snapshotVisuals(pv.priceSnapshot));
   }
 }
 

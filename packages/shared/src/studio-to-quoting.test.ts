@@ -149,6 +149,19 @@ describe('locul corpurilor', () => {
       ['corp', 250, -700, 700], ['lavoar', 250 + 510, -700, 0], ['lavoar', 250 + 510, 0, 700],
     ]);
   });
+  it('piesa care nu atinge camera nu primeste loc (planificatorul ii gaseste unul); cea care doar trece prin perete il pastreaza', () => {
+    const at = (x: number, z: number, rotation: StudioRotation = 0) =>
+      studioSceneToQuoting(scene({ placements: [{ id: 'p', pieceId: 'k', x, z, rotation }] }), { k: piece('k', 'NIGHTSTAND') }, FIRM).pieces[0];
+    const { plan, amplasari } = at(1, 0);
+    const [{ latime, adancime }] = plan.cabinets;
+    expect(amplasari.corp).toHaveLength(1);
+    // camera de 4200 × 3400: marginea piesei exact pe perete = nu o mai atinge; cu un milimetru mai aproape, da
+    const edge = 2.1 + latime / 2000, deep = 1.7 + adancime / 2000;
+    expect([at(edge, 0).amplasari, at(-40, 0).amplasari, at(0, deep).amplasari]).toEqual([{}, {}, {}]);
+    expect(at(edge - 0.001, 0).amplasari.corp).toHaveLength(1);
+    // rotita un sfert, latimea ei e pe adancimea camerei
+    expect([at(0, 1.7 + latime / 2000 - 0.001, 90).amplasari.corp?.length, at(0, 1.7 + latime / 2000, 90).amplasari.corp]).toEqual([1, undefined]);
+  });
   it('o noptiera asezata = o singura bucata; piesa fara corp in biblioteca e sarita', () => {
     const r = studioSceneToQuoting(scene({ placements: [{ id: 'n1', pieceId: 'n', x: -1, z: 0, rotation: 0 }, { id: 'n2', pieceId: 'n', x: 1, z: 0, rotation: 0 }, { id: 'x', pieceId: 'lipsa', x: 0, z: 0, rotation: 0 }] }), { n: piece('n', 'NIGHTSTAND') }, FIRM);
     expect(r.pieces.map((p) => [p.placementId, p.plan.roomId, p.plan.cabinets.map((c) => c.cantitate), p.amplasari.corp.map((a) => a.x)])).toEqual([['n1', 'n1', [1], [1100]], ['n2', 'n2', [1], [3100]]]);
