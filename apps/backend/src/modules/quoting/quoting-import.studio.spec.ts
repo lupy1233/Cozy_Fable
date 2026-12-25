@@ -388,6 +388,64 @@ describe('clientul schimba camera dupa import', () => {
     expect(places(h.draft())).toEqual({ ...CLIENT_PLACES, 'r-dulap/corp': [{ x: 2600, y: 0, z: 300, rot: 0 }] });
   });
 
+  it('firma si-a pus un corp langa peretele nou: anularea readuce piesele clientului, dar nu peretii vechi peste corpul ei', async () => {
+    const { h, clientEdits } = setup();
+    await h.run();
+    clientEdits();
+    const up = await h.run();
+    h.edit((d) => {
+      const { sursa: _s, ...own } = clone(d.corpuri[0]) as AnyRec;
+      void _s;
+      d.corpuri.push({ ...own, id: 'al-firmei', amplasare: [{ x: 5650, y: 0, z: 3000, rot: 0 }] } as never);
+    });
+    await h.undo(up.batchId!);
+    expect(roomOf(h.draft())).toMatchObject(NEW_PLAN);
+    expect((h.draft().corpuri as AnyRec[]).find((c) => c.id === 'al-firmei')!.amplasare).toEqual([{ x: 5650, y: 0, z: 3000, rot: 0 }]);
+    const { corpuri, ...rest } = h.draft();
+    expect(places({ ...rest, corpuri: corpuri.filter((c) => c.id !== 'al-firmei') } as QuotingDraft)).toEqual(CLIENT_PLACES);
+  });
+
+  it('corpurile schimbate de firma raman cum le-a facut ea cand clientul schimba doar culoarea, sau doar muta piesa', async () => {
+    const { h, clientEdits } = setup();
+    await h.run();
+    const cabinet = () => (h.draft().corpuri as AnyRec[]).find((c) => c.id === 'imp-r-dulap-corp')!;
+    // firma: alte cote, alte optiuni si semnele „de verificat” scoase
+    h.edit((d) => {
+      const c = (d.corpuri as AnyRec[]).find((x) => x.id === 'imp-r-dulap-corp')!;
+      Object.assign(c, { latime: 1985, inaltime: 2350, optiuni: { ...(c.optiuni as AnyRec), cornisa: true, lateralaVazutaSt: true } });
+      const { semne: _s, ...sursa } = c.sursa as AnyRec;
+      void _s;
+      c.sursa = sursa;
+    });
+    const mine = cabinet();
+    const { lot: first, ...from } = mine.sursa as AnyRec;
+    const same = { room: { ...ROOM, wallColor: 'TERACOTA' }, openings: OPENINGS, placements: bedroom().scenes[0].data.scene.placements };
+    clientEdits(same);
+    const colour = await h.run();
+    expect(colour).toMatchObject({ added: 0, updated: 3 });
+    expect(roomOf(h.draft())).toMatchObject({ culori: studioRoomPlan(same.room, OPENINGS).culori });
+    expect(cabinet()).toEqual({ ...mine, sursa: { ...from, lot: colour.batchId } });
+    // clientul muta doar dulapul: vine locul, restul ramane al firmei
+    clientEdits({ ...same, placements: [at('a', 0.5, -1.4, 0), ...same.placements.slice(1)] });
+    const moved = await h.run();
+    expect(moved).toMatchObject({ added: 0, updated: 1 });
+    expect(cabinet()).toEqual({ ...mine, amplasare: [{ x: 2600, y: 0, z: 300, rot: 0 }], sursa: { ...from, lot: moved.batchId } });
+    // anularea ultimului lot readuce doar locul
+    await h.undo(moved.batchId!);
+    expect(cabinet()).toEqual({ ...mine, sursa: { ...from, lot: colour.batchId } });
+    expect(first).not.toBe(colour.batchId);
+  });
+
+  it('mai multe bucati: corpul pastreaza numarul firmei si locurile puse de ea', async () => {
+    const { h, clientEdits } = setup(1);
+    await h.run();
+    const two = [{ x: 1000, y: 0, z: 300, rot: 0 }, { x: 3100, y: 0, z: 300, rot: 0 }];
+    h.edit((d) => { Object.assign((d.corpuri as AnyRec[])[0], { cantitate: 2, amplasare: two }); });
+    clientEdits({ room: { ...ROOM, wallColor: 'TERACOTA' }, openings: OPENINGS, placements: [at('a', 0.5, -1.4, 0)] });
+    expect(await h.run()).toMatchObject({ added: 0, updated: 1 });
+    expect((h.draft().corpuri as AnyRec[])[0]).toMatchObject({ cantitate: 2, amplasare: two });
+  });
+
   it('piesa cu alta adancime pe care clientul nu a mutat-o ramane cu spatele pe linia ei; mutata apoi de client, il urmeaza', async () => {
     const { h, live, clientEdits } = setup(1);
     await h.run();

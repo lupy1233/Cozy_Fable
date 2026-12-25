@@ -176,6 +176,16 @@ describe('productie — picioarele', () => {
       expect(codes(r).has('LEG_NO_ROOM')).toBe(false);
     }
   });
+  it('plinta de 22 mm: talpa piciorului incepe dupa ea, si la corpurile putin adanci', () => {
+    const cat = clona(catalog) as AnyRec;
+    cat.pal.push({ ...cat.pal[0], id: 'pal_22', grosime: 22 });
+    const r = project([150, 160, 180, 200, 300].map((adancime) => corp('bir_etajera', { latime: 800, inaltime: 1900, adancime, palFrontId: 'pal_22', optiuni: { soclu: 'plinta' } })), { legs: { holes: 'AXILO_PRESS' } }, undefined, cat);
+    expect(new Set(parts(r, 'PLINTH').map((p) => p.thickness))).toEqual(new Set([22]));
+    for (const c of r.model.cabinets) {
+      expect(check(r, c, `${c.D}`), `${c.D}`).toBe(4);
+      for (const h of c.hardware.filter((x) => x.kind === 'LEG')) expect(c.D / 2 - h.position[2], `${c.D}`).toBeGreaterThanOrEqual(50 + 11 + 39.5);
+    }
+  });
   it('corpul putin adanc pastreaza numarul de picioare vandut, cu pozitii potrivite adancimii', () => {
     for (const legs of both) for (const soclu of ['plinta', 'picioare']) {
       const r = project([800, 1200].flatMap((latime) => Array.from({ length: 15 }, (_, i) => corp('bir_etajera', { latime, inaltime: 1900, adancime: 180 + 10 * i, optiuni: { soclu } }))), { legs: { holes: legs } });
@@ -218,6 +228,12 @@ describe('productie — confirmatul, cantul, politele pe randuri', () => {
     /* capacul inalt nu se vede de sus: acolo confirmatul ramane confirmat */
     const tall = project([corp('dor_dulap', { latime: 1200, inaltime: 2200, usi: 2 })], { joinery: { system: 'CONFIRMAT' } });
     expect(parts(tall, 'TOP').flatMap((p) => holes(p, 'CONFIRMAT_FACE')).length).toBeGreaterThan(0);
+    /* fundul unui corp agatat se vede de dedesubt; al unuia care sta pe picioare nu */
+    const zones = { columns: [{ width: null, cells: [{ type: 'OPEN' }] }, { width: null, cells: [{ type: 'OPEN' }] }] };
+    const [hung, floor] = ['corp_suspendat', 'corp_baza'].map((t) => project([corp(t, { latime: 1200, zones })], { joinery: { system: 'CONFIRMAT' } }));
+    expect(issue(hung, 'CONFIRMAT_BLOCKED').map((i) => i.params)).toContainEqual({ a: 'Despărțitor vertical (median)', b: 'Fund (jos)' });
+    expect(parts(hung, 'BOTTOM').flatMap((p) => holes(p, 'CONFIRMAT_FACE'))).toEqual([]);
+    expect(parts(floor, 'BOTTOM').flatMap((p) => holes(p, 'CONFIRMAT_FACE')).length).toBeGreaterThan(0);
   });
   it('cantul e cel din lista ofertei: sticla si MDF-ul nu au cant', () => {
     const glass = project([corp('liv_vitrina', { optiuni: { deschidere: 'glisante', sticla: true } })], { sliding: { heightDeductionMm: 82 } }), doors = parts(glass, 'SLIDING_DOOR');

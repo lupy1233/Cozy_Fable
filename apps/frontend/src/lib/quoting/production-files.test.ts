@@ -260,14 +260,14 @@ describe('arhiva programelor de gaurire', () => {
 });
 
 describe('ce spun fisierele despre piesele taiate altfel si despre gaurile facute de mana', () => {
-  /** fundul de sertar care se taie dupa cutia montata + sabloanele a doua corpuri */
+  /** fronturile cutiei pe care glisiera le cere mai scurte + sabloanele a doua corpuri */
   const warned = () => {
     const dto = sampleProduction();
     const like = dto.model.parts.find((p) => p.id === 'C1-02')!;
-    dto.model.parts.push({ ...like, id: 'C1-05', name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', position: undefined, length: 553, width: 350, cutLength: 553, cutWidth: 350, quantity: 2, ops: [] });
+    dto.model.parts.push({ ...like, id: 'C1-05', name: 'Față/spate cutie sertar', kind: 'BOX_FRONT', position: undefined, length: 553, width: 350, cutLength: 553, cutWidth: 350, quantity: 2, ops: [] });
     dto.model.cabinets[0].partIds.push('C1-05');
     dto.model.issues.push(
-      { code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: 'Fundul cutiei de sertar din lista de tăiere are 553×350 mm.' },
+      { code: 'RUNNER_BOX_WIDTH', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { box: 553, need: 547 }, message: 'Glisiera cere o cutie de 547 mm lățime.' },
       { code: 'HANDLE_TEMPLATE', severity: 'INFO', cabinetId: 'cab-C2', cabinetNo: 'C2', message: 'Mânerele nu au găuri în program.' },
       { code: 'CONNECTORS_DIFFER', severity: 'INFO', cabinetId: 'cab-C2', cabinetNo: 'C2', message: 'Numărul de îmbinări diferă de ofertă.' },
     );
@@ -292,9 +292,9 @@ describe('ce spun fisierele despre piesele taiate altfel si despre gaurile facut
     i.dto.plan.materials[0].sheets[0].pieces.push({ partId: 'C1-05', x: 10, y: 600, l: 553, w: 350, rotated: false });
     const readMe = (await unzip((await routerBundle(i, 12, { date: DATE })).blob)).get('CITESTE.txt')!;
     const warnings = readMe.split('AVERTIZĂRILE PROIECTULUI')[1];
-    expect(warnings).toContain('- C1: Fundul cutiei de sertar din lista de tăiere are 553×350 mm.');
+    expect(warnings).toContain('- C1: Glisiera cere o cutie de 547 mm lățime.');
     expect(warnings).toContain('- C1-02: Între două găuri din placa „Laterală” rămân doar 1,5 mm.');
-    expect(readMe).toMatch(/^- C1-05 Fund sertar PFL \(2 buc\.\): Se taie după cutia montată, nu la cota din listă: la exterior cutia are 547 × 386 mm\r?$/m);
+    expect(readMe).toMatch(/^- C1-05 Față\/spate cutie sertar \(2 buc\.\): Se taie la 547 mm lungime finită, nu la cota din listă: așa cere glisiera\r?$/m);
   });
 
   it('lista programelor si lista furnizorului au acelasi text la piesa', async () => {

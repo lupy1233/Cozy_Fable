@@ -1431,10 +1431,15 @@ export function StudioPage() {
       if (d?.active) {
         document.body.style.cursor = '';
         setGhost(null);
-        // payload-ul e consumat (sau curatat) de canvas la acelasi pointerup
       }
     };
-    const onUp = (ev: PointerEvent) => { if (ev.pointerId === dragStartRef.current?.pointerId) stop(); };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== dragStartRef.current?.pointerId) return;
+      // vederea 3D asculta inaintea paginii si a asezat deja ce era in mana; cand nu e inca pornita, sau alt deget tine o piesa din
+      // camera, nimic nu ramane in mana (altfel camera n-ar mai asculta de niciun deget)
+      if (useStudioStore.getState().dropPayload) useStudioStore.getState().setDropPayload(null);
+      stop();
+    };
     // gest intrerupt (apel, derulare, Esc): nimic nu ramane „in mana”, nici daca vederea 3D nu e pornita
     const onCancel = (ev: Event) => {
       if ('pointerId' in ev && ev.pointerId !== dragStartRef.current?.pointerId) return;

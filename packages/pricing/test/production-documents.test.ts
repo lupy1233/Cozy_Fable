@@ -84,15 +84,15 @@ describe('productie — documentele tiparite', () => {
   });
 
   it('planul de debitare spune pe placa piesei ca nu se taie la cota din lista; aceeasi observatie se scrie o data', () => {
-    const r = project([corp('dor_comoda'), corp('dor_comoda'), corp('buc_baza')]), html = productionSheetsHtml(r, INFO);
-    const lines = cutLines(r.model).flatMap((l) => l.notes), bottoms = r.model.parts.filter((p) => p.kind === 'BOX_BOTTOM').map((p) => p.id);
+    const r = project([corp('dor_comoda'), corp('dor_comoda'), corp('buc_baza')], { runners: { ball: 'TANDEM_560H' } }), html = productionSheetsHtml(r, INFO);
+    const lines = cutLines(r.model).flatMap((l) => l.notes), bottoms = r.model.parts.filter((p) => ['BOX_SIDE', 'BOX_FRONT', 'BOX_BACK'].includes(p.kind)).map((p) => p.id);
     expect(bottoms.length).toBeGreaterThanOrEqual(2);
     expect(new Set(lines.flatMap((n) => n.parts))).toEqual(new Set(bottoms));
     const pages = html.split('<section class="page">').filter((s) => s.includes('class="pieces"'));
     let seen = 0;
     for (const page of pages) {
       const here = bottoms.filter((id) => page.includes(`<span class="code">${id} !</span>`));
-      /* nicio piesa buna nu e insemnata, niciun fund de sertar nu scapa neinsemnat */
+      /* nicio piesa buna nu e insemnata, nicio placa a cutiei nu scapa neinsemnata */
       expect(page.split(' !</span>').length - 1).toBe(here.length);
       for (const id of bottoms) expect(page.includes(`<span class="code">${id}</span>`), id).toBe(false);
       expect(page.includes('! = citiți întâi observația')).toBe(here.length > 0);
@@ -110,7 +110,7 @@ describe('productie — documentele tiparite', () => {
     expect(plain).not.toMatch(/ !<\/span>|class="issue/);
   });
   it('multe observatii diferite pe o placa: primele opt se scriu, restul trimit la lista de debitare; piesa cu eroare ramane la „Nu tăiați încă”', () => {
-    const r = project(Array.from({ length: 24 }, (_, i) => corp('dor_noptiera', { latime: 400 + i * 7, sertare: 2, usi: 0 }))), html = productionSheetsHtml(r, INFO);
+    const r = project(Array.from({ length: 24 }, (_, i) => corp('dor_noptiera', { latime: 400 + i * 7, sertare: 2, usi: 0 })), { runners: { ball: 'TANDEM_560H' } }), html = productionSheetsHtml(r, INFO);
     const pages = html.split('<section class="page">').filter((s) => s.includes('class="pieces"'));
     for (const page of pages) expect(page.split('<div class="issue').length - 1).toBeLessThanOrEqual(9);
     expect(pages.some((p) => /<div class="issue WARN"><b>[^<]+:<\/b> (are|au) alte observații; citiți-le în „Listă de debitare” din fila Fișiere, coloana „Observații”\./.test(p))).toBe(true);

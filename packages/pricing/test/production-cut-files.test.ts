@@ -230,10 +230,10 @@ describe('productie — fisierele de debitare', () => {
   });
 
   it('piesele care se taie la alta cota: scrie la „Observații”, cu numele piesei cand nu e tot randul; restul formatelor raman la fel', () => {
-    const bottom = { name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', length: 553, width: 350, cutLength: 553, cutWidth: 350, quantity: 2 } as const;
-    const parts = [part('C1-04', 'm3', bottom), part('C2-04', 'm3', bottom), part('C2-05', 'm4', { name: 'Ușă', kind: 'DOOR' })];
+    const front = { name: 'Față/spate cutie sertar', kind: 'BOX_FRONT', length: 553, width: 150, cutLength: 553, cutWidth: 150, quantity: 2 } as const;
+    const parts = [part('C1-04', 'm1', front), part('C2-04', 'm1', front), part('C2-05', 'm4', { name: 'Ușă', kind: 'DOOR' })];
     const warned: ProductionModel = { ...project(parts), issues: [
-      { code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'c1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: '…' },
+      { code: 'RUNNER_BOX_WIDTH', severity: 'WARN', cabinetId: 'c1', cabinetNo: 'C1', params: { box: 553, need: 547 }, message: '…' },
       { code: 'PART_NO_SIZE', severity: 'ERROR', cabinetId: 'c2', cabinetNo: 'C2', partId: 'C2-05', params: {}, message: '…' },
       { code: 'HANDLE_TEMPLATE', severity: 'INFO', cabinetId: 'c1', cabinetNo: 'C1', params: {}, message: '…' },
     ] };
@@ -242,13 +242,18 @@ describe('productie — fisierele de debitare', () => {
     expect(noted.map((l) => ({ ...l, notes: [] }))).toEqual(plain);
     const seen = (rows: ReturnType<typeof cutLines>) => readCsv(supplierCsv(rows).slice(1), ';').slice(1);
     expect(seen(noted).map((r) => r[16])).toEqual([
-      'C1-04: Se taie după cutia montată, nu la cota din listă: la exterior cutia are 547 × 386 mm',
+      'C1-04: Se taie la 547 mm lungime finită, nu la cota din listă: așa cere glisiera',
       'Nu se taie din placă: se comandă. Nu se poate tăia: verificați cotele corpului',
     ]);
     expect(seen(noted).map((r) => r.slice(0, 16))).toEqual(seen(plain).map((r) => r.slice(0, 16)));
     /* cand tot randul are avertizarea, nu se mai insira piesele */
     warned.issues.push({ ...warned.issues[0], cabinetId: 'c2', cabinetNo: 'C2' });
-    expect(seen(cutLines(warned))[0][16]).toBe('Se taie după cutia montată, nu la cota din listă: la exterior cutia are 547 × 386 mm');
+    expect(seen(cutLines(warned))[0][16]).toBe('Se taie la 547 mm lungime finită, nu la cota din listă: așa cere glisiera');
+    /* piesa ceruta mai mare decat locul ei din plan: se spune, altfel s-ar taia prea mica */
+    const larger: ProductionModel = { ...project(parts), issues: [{ code: 'RUNNER_BOX_WIDTH', severity: 'WARN', cabinetId: 'c1', cabinetNo: 'C1', params: { box: 553, need: 559 }, message: '…' }] };
+    expect(cutSizeNotes(larger).get('C1-04')).toEqual(['Se taie la 559 mm lungime finită, nu la cota din listă: așa cere glisiera. E mai mare decât în plan: îi trebuie alt loc pe placă']);
+    /* alta coloana, cu 1 mm mai lata: nu e piesa ei */
+    expect(cutSizeNotes({ ...larger, issues: [{ ...larger.issues[0], params: { box: 552, need: 559 } }] }).size).toBe(0);
     for (const write of [cutListOptimizerCsv, optiCutCsv, optimikCsv, cutRitePnx]) expect(write(cutLines(warned)), write.name).toBe(write(plain));
   });
 
@@ -271,7 +276,11 @@ describe('productie — fisierele de debitare', () => {
     expect(noted(metal).map((r) => r[1])).toEqual(expect.arrayContaining(['Se taie la 489 × 476 mm finit, nu la cota din listă (sertar TANDEMBOX)', 'Se taie la 477 mm lungime finită, nu la cota din listă (sertar TANDEMBOX)']));
     /* cutia din placa: glisiera de sub sertar cere alta latime, alta adancime si laterale mai subtiri */
     const box = engineProject([corp('dor_comoda')], { runners: { ball: 'TANDEM_560H' } }).model;
-    expect(kinds(noted(box))).toEqual(['BOX_BACK', 'BOX_BOTTOM', 'BOX_FRONT', 'BOX_SIDE']);
+    expect(kinds(noted(box))).toEqual(['BOX_BACK', 'BOX_FRONT', 'BOX_SIDE']);
+    /* fundul are deja in lista cota cutiei cerute de glisiera */
+    const wide = box.issues.find((i) => i.code === 'RUNNER_BOX_WIDTH')!.params!, deep = box.issues.find((i) => i.code === 'RUNNER_BOX_DEPTH')!.params!;
+    const bottom = box.parts.find((p) => p.kind === 'BOX_BOTTOM')!;
+    expect([bottom.length, bottom.width]).toEqual([wide.need, Number(deep.side) + 2 * box.parts.find((p) => p.kind === 'BOX_FRONT')!.thickness]);
   });
 
   it('fiecare cod al motorului care vorbeste despre taiere are hotararea lui: scrie in lista sau e lasat afara cu buna stiinta', () => {
@@ -285,7 +294,7 @@ describe('productie — fisierele de debitare', () => {
     expect(codes.size).toBeGreaterThan(40);
     for (const code of Object.keys(CUT_SIZE_ISSUES)) expect(codes.has(code), `${code} nu mai exista in motor`).toBe(true);
     /* nu schimba cota din lista: lista are deja cota buna, sau avertizarea e despre gauri, despre loc ori despre corpurile fara program */
-    const known = ['SLIDING_DOOR_CUT', 'CORNER_DOORS_CUT', 'CORNER_PLINTH_CUT', 'UNKNOWN_PIECE', 'FURNITURE_CUT_ONLY', 'PANEL_CUT_ONLY', 'DRAWER_BOX_JOINT'];
+    const known = ['SLIDING_DOOR_CUT', 'CORNER_DOORS_CUT', 'CORNER_PLINTH_CUT', 'DRAWER_BOTTOM_SIZE', 'UNKNOWN_PIECE', 'FURNITURE_CUT_ONLY', 'PANEL_CUT_ONLY', 'DRAWER_BOX_JOINT'];
     expect([...cutting].filter((c) => !Object.hasOwn(CUT_SIZE_ISSUES, c) && !known.includes(c))).toEqual([]);
   });
 

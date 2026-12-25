@@ -20,7 +20,13 @@ function check(label: string, offer: AnyRec) {
     const mine = model.parts.filter((p) => p.reperId === r.id);
     expect(mine.reduce((s, p) => s + p.quantity, 0), `${label} ${r.id} ${r.reper}`).toBe(r.buc);
     for (const p of mine) {
-      /* singurele abateri, cu avertizare pe corp: la colt foile se taie mai inguste decat in oferta, iar plinta mai lunga */
+      /* fundul cutiei de sertar se taie cat cutia la exterior; cota e cea spusa pe corp */
+      if (p.kind === 'BOX_BOTTOM' && p.name === 'Fund sertar PFL' && (p.length !== r.l || p.width !== r.w)) {
+        expect(model.issues.some((i) => i.code === 'DRAWER_BOTTOM_SIZE' && i.cabinetId === p.cabinetId && i.severity === 'WARN' && i.params?.boxW === p.length && i.params?.boxL === p.width && i.params?.w === r.l && i.params?.l === r.w), `${label} ${p.id}`).toBe(true);
+        expect([p.cutLength, p.cutWidth, p.materialId], `${label} ${p.id}`).toEqual([p.length, p.width, r.materialId]);
+        continue;
+      }
+      /* celelalte abateri, tot cu avertizare pe corp: la colt foile se taie mai inguste decat in oferta, iar plinta mai lunga */
       const corner = p.name.startsWith('Front pliant'), less = corner ? 2 + p.thickness : 0;
       const plinth = p.name.startsWith('Plintă braț'), more = plinth ? p.length - r.l : 0;
       expect([p.length, p.width, p.cutLength, p.cutWidth, p.materialId], `${label} ${r.id}`).toEqual([r.l + more, r.w - less, r.lBrut + more, r.wBrut - less, r.materialId]);

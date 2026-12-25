@@ -49,7 +49,7 @@ const LEG_PINS_MM = [20.5, 84.5];
 const LEG_PLATE_MM = 79;                  // talpa suportului: mijloacele gaurilor a doua picioare stau la minim atat, pe latime sau pe adancime
 const LEG_EDGE_MM = 41;                   // mijlocul gaurilor fata de muchia fundului: ±32 pana la axul gaurii, 5 raza, 4 perete
 const PLINTH_BACK_MM = 50;
-const PLINTH_REAR_MM = PLINTH_BACK_MM + 9;   // spatele plintei: talpa piciorului incepe dupa el
+const PLINTH_REAR_MM = PLINTH_BACK_MM + 9;   // spatele plintei de 18 mm
 
 const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, string | number>) => string }> = {
   HINGE_NO_PANEL: { severity: 'WARN', text: (p) => `Ușa ${p.door} nu are o placă verticală în dreptul balamalelor — plăcuțele nu sunt în program; mutați balamalele pe cealaltă parte sau împărțiți corpul pe zone, cu un despărțitor în dreptul ușii.` },
@@ -338,7 +338,7 @@ function shelfRows(m: Machining, rules: ProductionRules, y: number, x0: number, 
 export interface UndermountBox { need: number; box: number; t: number; needDeep: number; deep: number; side: number; maxSide: number; sideMm: number; fits: boolean }
 /* cutia pe care o cere glisiera de sub sertar, langa cea din oferta; null = glisiera nu cere nimic de la cutie. `fits` = cutia din
    lista e chiar cea ceruta, deci imbinarile ei se pot gauri */
-export function undermountBox(boards: readonly PlacedBoard[], d: DrawerSlot, rules: ProductionRules): UndermountBox | null {
+export function undermountBox(boards: readonly PlacedBoard[], d: DrawerSlot, rules: Pick<ProductionRules, 'runners'>): UndermountBox | null {
   const wanted = d.system === 'BOX_SYSTEM' ? undefined : UNDERMOUNT[rules.runners.ball], of = (kind: PlacedBoard['kind']) => boards.find((b) => b.kind === kind && b.drawer === d.index);
   const side = of('BOX_SIDE'), front = of('BOX_FRONT');
   if (!wanted || !side || !front) return null;
@@ -468,7 +468,9 @@ function legs(m: Machining, rules: ProductionRules, sold: number, plinth: boolea
     if (bottom.position && axisIndex(bottom.frame.u) !== 0) continue;
     const left = box.min[0], right = box.max[0], face = faceByNormal(bottom.frame, '-Y');
     /* randul din fata in spatele plintei, cel din spate la 60 mm de spate; la corpurile putin adanci se departeaza cat le lasa fundul */
-    const min = plinth ? Math.ceil(PLINTH_REAR_MM + LEG_PLATE_MM / 2) : LEG_EDGE_MM, max = m.a.D - LEG_EDGE_MM;
+    /* talpa piciorului incepe dupa plinta, oricat de groasa e */
+    const plinthRear = PLINTH_BACK_MM + Math.max(18, ...m.a.boards.filter((b) => b.kind === 'PLINTH').map((b) => b.thickness)) / 2;
+    const min = plinth ? Math.ceil(plinthRear + LEG_PLATE_MM / 2) : LEG_EDGE_MM, max = m.a.D - LEG_EDGE_MM;
     let front = PLINTH_REAR_MM + 48, rear = m.a.D - 60;
     if (rear - front < LEG_PLATE_MM) rear = Math.min(max, front + LEG_PLATE_MM);
     if (rear - front < LEG_PLATE_MM) front = Math.max(min, rear - LEG_PLATE_MM);

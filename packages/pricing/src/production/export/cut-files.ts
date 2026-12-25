@@ -37,15 +37,16 @@ export interface CutListLine {
 }
 
 /* ------------------------------ piesele care se taie la alta cota decat cea din lista ------------------------------
-   Lista are cotele din oferta, aceleasi cu pretul, iar unele nu sunt bune de taiat: fundul cutiei de sertar se ia dupa cutia
-   montata, polita din spatele usilor glisante trebuie mai ingusta. Avertizarile acestea sunt ale corpului, nu ale piesei, deci
-   aici scrie, cod cu cod, ce placi ating si ce se spune la „Observații”. Un cod nou de felul acesta se adauga aici.
-   SLIDING_DOOR_CUT, CORNER_DOORS_CUT si CORNER_PLINTH_CUT lipsesc cu buna stiinta: piesa lor are deja in lista cota de taiat. */
+   Lista are cotele din oferta, aceleasi cu pretul, iar unele nu sunt bune de taiat: polita din spatele usilor glisante trebuie mai
+   ingusta, cutia de sertar tine de glisiera aleasa. Avertizarile acestea sunt ale corpului, nu ale piesei, deci aici scrie, cod cu
+   cod, ce placi ating si ce se spune la „Observații”. Un cod nou de felul acesta se adauga aici. SLIDING_DOOR_CUT, CORNER_DOORS_CUT,
+   CORNER_PLINTH_CUT si DRAWER_BOTTOM_SIZE lipsesc cu buna stiinta: piesa lor are deja in lista si in plan cota de taiat. */
 interface CutWarning {
   touches: (p: ProductionPart, n: (name: string) => number, c: ProductionCabinet | undefined) => boolean;
-  text: (v: (name: string) => string, p: ProductionPart) => string;
+  text: (v: (name: string) => string, p: ProductionPart, n: (name: string) => number) => string;
 }
-const BY_THE_BOX = 'Se taie după cutia montată, nu la cota din listă';
+/* planul are piesa la cota din lista: una mai mare nu se poate taia din locul ei */
+const bigger = (yes: boolean): string => (yes ? '. E mai mare decât în plan: îi trebuie alt loc pe placă' : '');
 const metalBox = (p: ProductionPart): boolean => (p.kind === 'BOX_BOTTOM' || p.kind === 'BOX_BACK') && p.name.includes('tandembox');
 /* sinele usilor glisante stau in fata carcasei: ating doar placile din spatele usilor */
 function inTracks(p: ProductionPart, depth: number, c: ProductionCabinet | undefined): boolean {
@@ -58,10 +59,6 @@ function inTracks(p: ProductionPart, depth: number, c: ProductionCabinet | undef
 }
 const same = (a: number, b: number): boolean => Math.abs(a - b) <= 1;
 export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
-  DRAWER_BOTTOM_SIZE: {
-    touches: (p, n) => p.kind === 'BOX_BOTTOM' && same(p.length, n('w')) && same(p.width, n('l')),
-    text: (v) => `${BY_THE_BOX}: la exterior cutia are ${v('boxW')} × ${v('boxL')} mm`,
-  },
   SLIDING_SHELF_DEPTH: {
     touches: (p, n, c) => p.kind === 'SHELF' && inTracks(p, n('doors'), c),
     text: (v) => `Lățimea finită e de cel mult ${v('max')} mm: la cota din listă atinge șinele ușilor glisante`,
@@ -75,19 +72,21 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
   BOX_SYSTEM_SIZES: {
     /* exact cota randului din oferta: doua coloane pot fi mai late una decat alta si cu 1 mm */
     touches: (p, n) => metalBox(p) && (p.kind === 'BOX_BOTTOM' ? p.length === n('quoteW') && p.width === n('quoteL') : p.length === n('quoteBackW')),
-    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? `Se taie la ${v('bottomW')} × ${v('bottomL')} mm finit` : `Se taie la ${v('backW')} mm lungime finită`) + `, nu la cota din listă (sertar ${v('system')})`,
+    text: (v, p, n) => (p.kind === 'BOX_BOTTOM' ? `Se taie la ${v('bottomW')} × ${v('bottomL')} mm finit` : `Se taie la ${v('backW')} mm lungime finită`) + `, nu la cota din listă (sertar ${v('system')})`
+      + bigger(p.kind === 'BOX_BOTTOM' ? n('bottomW') > p.length || n('bottomL') > p.width : n('backW') > p.length),
   },
   BOX_SYSTEM_BOARDS: {
     touches: metalBox,
     text: (v, p) => (p.kind === 'BOX_BOTTOM' ? `Din placă de ${v('thick')} mm (sertar ${v('system')})` : `Lățimea finită e una dintre înălțimile sistemului: ${v('heights')} mm`),
   },
   RUNNER_BOX_WIDTH: {
-    touches: (p, n) => (p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK' || p.kind === 'BOX_BOTTOM') && !metalBox(p) && same(p.length, n('box')),
-    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? BY_THE_BOX : `Se taie la ${v('need')} mm lungime finită, nu la cota din listă: așa cere glisiera`),
+    /* exact: doua coloane pot fi mai late una decat alta si cu 1 mm */
+    touches: (p, n) => (p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK') && !metalBox(p) && p.length === n('box'),
+    text: (v, p, n) => `Se taie la ${v('need')} mm lungime finită, nu la cota din listă: așa cere glisiera${bigger(n('need') > p.length)}`,
   },
   RUNNER_BOX_DEPTH: {
-    touches: (p, n) => (p.kind === 'BOX_SIDE' ? same(p.length + 2 * p.thickness, n('box')) : p.kind === 'BOX_BOTTOM' && !metalBox(p) && same(p.width, n('box'))),
-    text: (v, p) => (p.kind === 'BOX_BOTTOM' ? BY_THE_BOX : `Se taie la ${v('side')} mm lungime finită, nu la cota din listă: așa cere glisiera`),
+    touches: (p, n) => p.kind === 'BOX_SIDE' && same(p.length + 2 * p.thickness, n('box')),
+    text: (v, p, n) => `Se taie la ${v('side')} mm lungime finită, nu la cota din listă: așa cere glisiera${bigger(n('side') > p.length)}`,
   },
   RUNNER_BOX_SIDES: {
     touches: (p, n) => p.kind === 'BOX_SIDE' && p.thickness > n('max'),
@@ -118,7 +117,7 @@ export function cutSizeNotes(model: Pick<ProductionModel, 'cabinets' | 'parts' |
     const v = (name: string): string => String(i.params?.[name] ?? '…').replace(/(\d)\.(\d)/g, '$1,$2'), n = (name: string): number => Number(i.params?.[name] ?? NaN);
     for (const p of model.parts) {
       if (i.partId ? p.id !== i.partId : !i.cabinetId || p.cabinetId !== i.cabinetId || !touches(p, n, cabinets.get(p.cabinetId))) continue;
-      const own = out.get(p.id) ?? [], note = text(v, p);
+      const own = out.get(p.id) ?? [], note = text(v, p, n);
       if (!own.includes(note)) out.set(p.id, [...own, note]);
     }
   }

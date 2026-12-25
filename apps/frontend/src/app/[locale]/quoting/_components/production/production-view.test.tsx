@@ -97,11 +97,11 @@ const DOWNLOADS = ['files-cnc-download', 'files-cut-download', 'files-router-dow
 const allOff = () => DOWNLOADS.forEach((id) => expect(screen.getByTestId(id), id).toBeDisabled());
 const allOn = () => DOWNLOADS.forEach((id) => expect(screen.getByTestId(id), id).toBeEnabled());
 const T = ro.Quoting.production;
-/** cu doua funduri de sertar care se taie dupa cutie, nu la cota din lista */
+/** cu doua fronturi de cutie pe care glisiera le cere mai scurte decat in lista */
 function withOtherSizes() {
   const dto = sampleProduction();
-  dto.model.parts.push({ ...dto.model.parts[2], id: 'C1-05', name: 'Fund sertar PFL', kind: 'BOX_BOTTOM', length: 553, width: 350, quantity: 2, ops: [] });
-  dto.model.issues.push({ code: 'DRAWER_BOTTOM_SIZE', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { w: 553, l: 350, boxW: 547, boxL: 386 }, message: 'Fundul cutiei…' });
+  dto.model.parts.push({ ...dto.model.parts[2], id: 'C1-05', name: 'Față/spate cutie sertar', kind: 'BOX_FRONT', length: 553, width: 350, quantity: 2, ops: [] });
+  dto.model.issues.push({ code: 'RUNNER_BOX_WIDTH', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { box: 553, need: 547, t: 16 }, message: 'Glisiera cere…' });
   return dto;
 }
 const props = () => viewer.last as CabinetViewerProps;
@@ -307,7 +307,7 @@ describe('pagina Producție', () => {
       expect(drawn(id).lastElementChild?.tagName, id).toBe('text');
     }
     fireEvent.click(drawn('C1-05'));
-    expect(screen.getByTestId('cutting-piece-why').textContent).toContain('taie fundul după cutia montată');
+    expect(screen.getByTestId('cutting-piece-why').textContent).toContain('corectează cutia înainte de tăiere');
     fireEvent.click(drawn('C2-02'));
     expect(screen.getByTestId('cutting-piece-why').textContent).toContain('iese din placa');
     fireEvent.click(drawn('C1-01'));
@@ -328,7 +328,7 @@ describe('pagina Producție', () => {
     await openTab('Cutting');
     expect(screen.getByTestId('cutting-marked').textContent).toBe('6 hatched pieces have errors or are cut at another size. See “Checks”.');
     fireEvent.click(drawn('C1-05'));
-    expect(screen.getByTestId('cutting-piece-why').textContent).toContain('cut the bottom to the assembled box');
+    expect(screen.getByTestId('cutting-piece-why').textContent).toContain('correct the box before cutting');
   });
 
   it('debitare: si piesele care nu se taie din placa, dar au eroare sau alta cota, o spun in lista lor', async () => {

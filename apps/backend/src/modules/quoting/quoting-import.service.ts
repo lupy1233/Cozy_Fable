@@ -586,7 +586,16 @@ export class QuotingImportService {
         const untouched = clients && standsWherePut(existing, had, placesOf);
         const moved = untouched && isDrawn && !!had?.pose && !!pose && !samePose(had.pose, pose);
         const own = moved ? drawn : placesOnUpdate(it.plan, byPart);
-        const fresh = specs.map((spec) => {
+        // piesa ramasa aceeasi in cerere (clientul a schimbat doar camera sau locul ei): corpurile firmei raman cum sunt, cu cotele,
+        // compartimentele, bucatile si optiunile lor; actualizarea le aduce cel mult locul
+        const samePiece = !!prior && row!.fingerprint === it.plan.fingerprint;
+        const keep = (old: DraftCabinet): DraftCabinet => {
+          const sursa = (old as AnyRec).sursa as AnyRec;
+          const parte = String(sursa.parte);
+          const neverPlaced = !placesOf(old) && !had?.places?.[parte] && (!old.cameraId || old.cameraId === it.cameraId);
+          return { ...old, ...((moved || neverPlaced) && drawn[parte]?.length ? { amplasare: drawn[parte] } : {}), sursa: { ...sursa, lot: batchId } } as DraftCabinet;
+        };
+        const fresh = samePiece ? existing.map(keep) : specs.map((spec) => {
           const old = byPart.get(spec.parte);
           // cotele din camera clientului au rost doar in ea: corpul mutat de firma in alta camera ramane acolo, fara loc
           const inIt = !old?.cameraId || old.cameraId === it.cameraId;
@@ -792,7 +801,9 @@ export class QuotingImportService {
       const others = all.filter((r) => r.batchId !== batchId && cabinetsOfSource({ ...draft, corpuri }, r.sourceKey).length).flatMap((r) => readGiven(r.previousState) ?? []);
       const asBefore = (room: DraftRoom): DraftRoom => {
         const g = given.find((x) => x.id === room.id && x.before);
-        return g && sameRoomPlan(room, g.plan) && !others.some((o) => o.id === room.id && sameRoomPlan(o.plan, g.plan)) ? withPlan(room, g.before!) : room;
+        // corpul pus de firma dupa peretii noi ar ramane in afara celor vechi
+        const firms = corpuri.some((c) => c.cameraId === room.id && !(c as AnyRec).sursa && placesOf(c));
+        return g && !firms && sameRoomPlan(room, g.plan) && !others.some((o) => o.id === room.id && sameRoomPlan(o.plan, g.plan)) ? withPlan(room, g.before!) : room;
       };
       // ce tine in camera peretii dati de lot: un corp cu loc, sau unul care nu vine din anulare (al firmei)
       const holds = new Set(corpuri.filter((c) => placesOf(c) || !restoredIds.has(c.id)).map((c) => c.cameraId));

@@ -105,6 +105,9 @@ perete”). Aceiasi pasi apar in doua locuri:
 - fisele de productie: o pagina de corp, cu cate un desen pe pas. Peste 60 de corpuri (`STEP_PAGES_MAX`) paginile acestea nu se mai
   tiparesc, ca documentul sa ramana sub limita de timp; montajul se vede atunci doar pe ecran.
 
+Biroul are alta ordine: intai traversa intre picioare, apoi blatul. Altfel piciorul al doilea ar trebui sa intre deodata pe
+bolturile blatului si pe ale traversei. La corpurile cu despartitor, pasul carcasei spune sa se prinda intai despartitorul.
+
 Ce nu e in program (sine, sabloane, imbinari facute pe loc) e spus la pasul lui, nu desenat. Mobilierul fara imbinari in program
 (15 din cele 53 de tipuri: fronturi singure, paturi, mese) are un singur pas, care spune asta.
 
@@ -140,7 +143,8 @@ manerele, bara de haine, picioarele, coltarele de suspendare, ridicatorul clapet
 sablon”, o singura data pe fel, si, unde exista o fisa, se porneste din „Reguli”.
 
 Panoul de capat al unui corp cu lateralul la vedere se pune la urma, peste capetele confirmatelor: corpul ramane pe confirmat. Unde
-capul confirmatului s-ar vedea de sus (blatul de birou, capacul unui corp jos fara blat), imbinarea aceea are excentric.
+capul confirmatului s-ar vedea (blatul de birou, capacul unui corp jos fara blat, fundul unui corp agatat), imbinarea aceea are
+excentric.
 
 **Picioarele** sunt cate s-au platit. In corpurile inguste sau putin adanci se decaleaza, ca talpile sa nu se atinga (cel putin 79 mm
 intre mijloace); ce nu mai are loc se spune, cu numarul lor. **Bara de haine** are ambele capete la aceeasi inaltime si adancime; pe un
@@ -240,6 +244,8 @@ locuri a dat fiecarei piese (`quoting_import_sources.previous_state`, cheia `giv
 - **firma nu a atins camera** (aceiasi pereti, aceleasi goluri si culori): piesele ei apar „S-a schimbat in cerere”, chiar daca
   s-a schimbat doar camera, iar actualizarea aduce peretii, golurile si culorile noi. Piesele ramase unde le-a pus importul merg
   la locul nou desenat de client; cele mutate de firma raman unde le-a pus ea. La fel daca clientul a mutat doar mobila;
+- **piesa a ramas la fel in cerere**, s-a schimbat doar camera (peretii, culorile, locul): corpurile firmei raman exact cum le-a facut
+  ea (cote, optiuni, bucati, compartimente, ce a verificat); vine doar locul;
 - **firma a schimbat si ea camera**: camera si locurile raman ale firmei. Lista de la import, raspunsul importului si starea
   surselor ii dau numele (`roomChanged`), iar dialogul spune: „Clientul a schimbat camera „X”. Camera ta ramane cum ai aranjat-o.”;
 - importurile vechi, fara aceasta insemnare, se poarta ca inainte: camera nu se schimba si nu se spune nimic, pentru ca nu se
@@ -247,7 +253,8 @@ locuri a dat fiecarei piese (`quoting_import_sources.previous_state`, cheia `giv
 
 **Anularea** unui import scoate corpurile lui si camera, daca a facut-o acel import, a ramas goala si are inca numele, optiunile
 si peretii scrisi de el; altfel camera ramane, goala. Dupa o actualizare care a adus camera noua a clientului, anularea o readuce
-pe cea veche. O camera in care firma mai are un corp ramane cu peretii ei.
+pe cea veche. O camera in care firma mai are un corp ramane cu peretii ei. Actualizarile se anuleaza de la ultima spre prima, cum le
+arata pagina; prin API, in alta ordine, pot ramane peretii noi cu locurile vechi.
 
 O piesa lasata in Studio cu totul in afara camerei intra in proiect fara loc, iar programul ii gaseste unul.
 
@@ -291,8 +298,11 @@ pe versiunea veche a site-ului il arata ca stejar simplu, fara sa-l strice.
   latimile din oferta s-ar suprapune la colt. Pretul ramane la fel, iar corpul are o avertizare cu cele patru latimi.
 - Plinta coltului in L: in oferta fiecare bucata merge pana la coltul carcasei, dar montate stau cu 50 mm in spate si ar ramane un gol.
   „Productie” le taie cat sa se intalneasca (la corpul implicit 381 si 399 mm, nu 340 si 340) si avertizeaza cu cotele; pretul ramane.
-- Fundul cutiei de sertar din lista are alta cota decat cutia; fisele spun „taiati fundul dupa cutia montata” (§10.4). Daca glisiera
-  aleasa cere alta cutie decat cea din oferta, gaurile de imbinare ale cutiei nu intra in program: ar cadea alaturi. La
+- Fundul cutiei de sertar are in oferta alta cota decat cutia (§10.4). „Productie” il taie cat cutia la exterior (538 × 536, nu
+  544 × 500) si o spune pe corp; pretul ramane. Fundul care intra in canal se ajusteaza dupa cutia montata.
+- Daca glisiera aleasa cere alta cutie decat cea din oferta, gaurile de imbinare ale cutiei nu intra in program: ar cadea alaturi.
+  Placile ei raman in lista si in plan la cota din oferta, cu cota buna la „Observatii”; daca aceea e mai mare, scrie si ca piesa nu
+  are loc in desenul placii. La
   sertarele cu laterale metalice, fundul si spatele din oferta nu se potrivesc cu niciunul din cele patru sisteme: cu sistemul ales
   in reguli, avertizarea da cotele din fisa lui.
 - Usile glisante dintre fund si capac nu au desen, program si cod de bare pana cand firma scrie cat iau sinele din inaltime (§10.12).
@@ -309,7 +319,7 @@ pe versiunea veche a site-ului il arata ca stejar simplu, fara sa-l strice.
 | 1 | In ce abonament intra Productia | la fel ca Ofertarea: orice firma cu acces la unealta |
 | 2 | Ce masini si programe au firmele | toate cele din §6.1, marcate experimentale |
 | 3 | Regulile implicite de gaurire (§4) | cele din fisele producatorilor; ce nu e sigur e oprit |
-| 4 | Cutia sertarului: fundul din pret (ex. 544 × 500) nu se potriveste cu cutia (538 × 536), iar glisiera din catalogul de proba e una de sub sertar, care cere alta latime, alta adancime si laterale de cel mult 16 mm | pretul ramane; fisele avertizeaza, cu cotele cerute |
+| 4 | Cutia sertarului: fundul din pret (ex. 544 × 500) nu se potriveste cu cutia (538 × 536), iar glisiera din catalogul de proba e una de sub sertar, care cere alta latime, alta adancime si laterale de cel mult 16 mm | pretul ramane; fundul se taie cat cutia, iar pentru glisiera fisele avertizeaza, cu cotele cerute |
 | 5 | Planul nou de debitare sa dea si pretul la „placi intregi” | nu: pretul ramane pe metoda veche |
 | 6 | Jocul politelor in latime | 0, ca in pret |
 | 7 | Sertarele la corpurile joase | deasupra usilor; se poate schimba pe corp |

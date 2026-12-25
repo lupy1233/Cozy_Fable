@@ -7,6 +7,7 @@ import {
 } from './arrangement';
 import { num, partName, positive, validRow, WALL_CABINET_MOUNT_MM, type CabinetExtras, type EngineResult, type EngineRow } from './engine-result';
 import { axisIndex, boxOf, cross, frameFromBox, type Box3 } from './geometry';
+import { undermountBox } from './hardware';
 import { DEFAULT_PRODUCTION_RULES, type ProductionRules } from './rules';
 import type {
   AxisDir, BoardKind, BoardPosition, CabinetAssembly, DoorSlot, DrawerSlot, EdgeBand, EdgeBands, FrontMotion, HingeSide, IssueSeverity,
@@ -57,7 +58,7 @@ const T = {
   SHELVES_NO_ROOM: (p: Record<string, unknown>) => `${p.n === 1 ? 'Polița nu are' : `Cele ${p.n} polițe nu au`} loc: ar rămâne doar ${p.gap} mm liberi — locul lor este orientativ.`,
   DRAWER_BOX_DEEP: (p: Record<string, unknown>) => `Cutia sertarului are ${p.box} mm adâncime cu tot cu față și spate, iar corpul are ${p.depth} mm — alegeți o glisieră mai scurtă.`,
   DRAWER_BOX_TIGHT: (p: Record<string, unknown>) => `Cutia sertarului (${p.box} mm) nu încape pe înălțime în locul de ${p.room} mm — verificați înălțimea sertarului.`,
-  DRAWER_BOTTOM_SIZE: (p: Record<string, unknown>) => `Fundul cutiei de sertar din lista de tăiere are ${p.w}×${p.l} mm, iar cutia are ${p.boxW}×${p.boxL} mm la exterior — tăiați fundul după cutia montată.`,
+  DRAWER_BOTTOM_SIZE: (p: Record<string, unknown>) => `Fundul cutiei de sertar se taie la ${p.boxW}×${p.boxL} mm, cât cutia la exterior, nu la ${p.w}×${p.l} ca în ofertă — dacă la voi intră în canal, ajustați-l după cutia montată.`,
   BOX_SYSTEM_TEMPLATE: () => 'Sertar cu laterale metalice: fundul și spatele au în listă cotele din ofertă, nu cele ale unui sistem. Nu le tăiați așa: alegeți sistemul în Reguli, fila Producție, și luați cotele din fișa lui.',
   BOX_SYSTEM_SIZES: (p: Record<string, unknown>) => `Sertar ${p.system}: tăiați fundul la ${p.bottomW} × ${p.bottomL} mm și spatele la ${p.backW} mm lățime, nu la ${p.quoteW} × ${p.quoteL} și ${p.quoteBackW} ca în ofertă. Grosimea fundului și înălțimea spatelui sunt în fișa sistemului.`,
   BOX_SYSTEM_BOARDS: (p: Record<string, unknown>) => `Sertar ${p.system}: fundul e din placă de ${p.thick} mm, iar spatele are una dintre înălțimile sistemului: ${p.heights} mm.`,
@@ -293,10 +294,15 @@ class Builder {
           link(s, b);
         } else if (p.nume === 'Fund sertar PFL') {
           const s = order[Math.min(order.length - 1, nth.bottom++)];
-          const b = this.put(p, 'BOX_BOTTOM', { u: '+X', v: '-Z', x: [s.innerX0, s.innerX1], y: yBox(s, hBox) - this.options.thinPanelMm, f: G - setback, drawer: s.index });
-          link(s, b);
-          const boxW = Math.round(s.innerX1 - s.innerX0 - 2 * BALL_SLIDE_SIDE_MM), boxL = runnerL + 2 * G;
-          if (Math.abs(b.length - boxW) > 1 || Math.abs(b.width - boxL) > 1) this.issue('DRAWER_BOTTOM_SIZE', { w: b.length, l: b.width, boxW, boxL });
+          /* cota din oferta nu e a niciunei cutii: placa se taie cat cutia la exterior (cea ceruta de glisiera, cand e alta), ca sa
+             aiba loc in planul de debitare; fundul care intra in canal se ajusteaza din ea */
+          const own = undermountBox(this.boards, s, this.options.rules), asked = own && !own.fits ? own : null;
+          const w = Math.round(p.l1), l = Math.round(p.l2), boxW = asked?.need ?? Math.round(s.innerX1 - s.innerX0 - 2 * BALL_SLIDE_SIDE_MM), boxL = asked?.needDeep ?? runnerL + 2 * G;
+          const other = Math.abs(w - boxW) > 1 || Math.abs(l - boxL) > 1;
+          link(s, this.put(p, 'BOX_BOTTOM', {
+            u: '+X', v: '-Z', x: [s.innerX0, s.innerX1], y: yBox(s, hBox) - this.options.thinPanelMm, f: other ? -setback : G - setback, drawer: s.index, ...(other ? { length: boxW, width: boxL } : {}),
+          }));
+          if (other) this.issue('DRAWER_BOTTOM_SIZE', { w, l, boxW, boxL });
         } else if (p.nume === 'Fund sertar (tandembox)') {
           const k = nth.bottom++, s = order[Math.min(order.length - 1, k)];
           const [lo] = room(s);

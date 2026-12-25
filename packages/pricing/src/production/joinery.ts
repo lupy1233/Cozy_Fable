@@ -88,9 +88,11 @@ export function connectorPositions(c: Pick<Contact, 'axis' | 'from' | 'to'>, cou
 /* capacul se vede de sus cand nu are blat si e jos: corpurile joase (aceeasi regula ca la cantul laturii, in motor) si cele
    agatate sub ochi */
 const topShows = (a: CabinetAssembly, r: Pick<EngineResult, 'optiuni'>): boolean => !r.optiuni.subBlat && (a.mountMm > 0 ? a.mountMm + a.H < EYE_LEVEL_MM : a.H <= 1200);
-/* capul confirmatului ar iesi pe fata de sus a blatului de birou sau a unui capac care se vede */
-const headShows = (c: Contact, a: CabinetAssembly, r: Pick<EngineResult, 'optiuni'>): boolean => (c.q.kind === 'TABLE_TOP' || (c.q.kind === 'TOP' && topShows(a, r)))
-  && faceNormal(c.q.frame, c.face === 'A' ? 'B' : 'A') === '+Y';
+/* capul confirmatului ar iesi pe o fata care se vede: sus la blatul de birou si la un capac jos, dedesubt la corpul agatat */
+function headShows(c: Contact, a: CabinetAssembly, r: Pick<EngineResult, 'optiuni'>): boolean {
+  const out = faceNormal(c.q.frame, c.face === 'A' ? 'B' : 'A');
+  return (out === '+Y' && (c.q.kind === 'TABLE_TOP' || (c.q.kind === 'TOP' && topShows(a, r)))) || (out === '-Y' && c.q.kind === 'BOTTOM' && a.suspended);
+}
 
 /* fata pe care sta locasul excentricului: cea care nu se vede cand corpul e montat */
 const INSIDE_KINDS = new Set<BoardKind>(['SIDE', 'TABLE_LEG', 'TABLE_RAIL', 'DIVIDER']);
@@ -105,7 +107,7 @@ export function camFaceOf(p: PlacedBoard, a: CabinetAssembly, r: Pick<EngineResu
 
 const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, string | number>) => string }> = {
   JOINT_NO_ROOM: { severity: 'WARN', text: (p) => `Un conector dintre „${p.a}” și „${p.b}” nu are loc fără să atingă altă gaură — faceți-l pe loc.` },
-  CONFIRMAT_BLOCKED: { severity: 'INFO', text: (p) => `Confirmatul dintre „${p.a}” și „${p.b}” nu se poate pune (margine prea îngustă, altă placă de cealaltă parte sau capul lui s-ar vedea de sus) — îmbinarea are excentric în program.` },
+  CONFIRMAT_BLOCKED: { severity: 'INFO', text: (p) => `Confirmatul dintre „${p.a}” și „${p.b}” nu se poate pune (margine prea îngustă, altă placă de cealaltă parte sau capul lui s-ar vedea) — îmbinarea are excentric în program.` },
   THIN_BOARD_JOINT: { severity: 'WARN', text: (p) => `Placa „${p.a}” are ${p.t} mm — prea subțire pentru conectori; îmbinarea rămâne de făcut pe loc.` },
   DRAWER_BOX_JOINT_SIZE: { severity: 'WARN', text: () => 'Glisiera aleasă cere altă cutie de sertar decât cea din ofertă, iar găurile de îmbinare ar fi puse pentru cea din ofertă — nu sunt în program. Faceți piesele cutiei la cotele de la „Observații” din listă și dați găurile la montaj.' },
   DRAWER_BOX_JOINT: { severity: 'INFO', text: () => 'Cutiile de sertar au doar plăcile tăiate: felul îmbinării lor se alege din regulile de producție.' },

@@ -45,8 +45,17 @@ function checkBoards(id: string, r: EngineResult, a: CabinetAssembly): void {
        bucatile sa se intalneasca la 50 mm in spatele fetei */
     const less = p.nume.startsWith('Front bifold') ? 2 + b.thickness : 0;
     const more = p.nume.startsWith('Plintă braț') ? 50 + (p.nume.includes('braț 1') ? -1 : 1) * (b.thickness / 2) : 0;
-    expect(Math.abs(b.length - Math.round(p.l1) - more), `${id} ${b.name}`).toBeLessThanOrEqual(0.5);
-    expect(b.width, `${id} ${b.name}`).toBe(Math.round(p.l2) - less);
+    if (p.nume === 'Fund sertar PFL') {
+      /* cat cutia la exterior, nu cota din oferta; cand difera, scrie si pe corp */
+      const sides = a.boards.filter((x) => x.kind === 'BOX_SIDE' && x.drawer === b.drawer).map((x) => boxOf(x)), front = a.boards.find((x) => x.kind === 'BOX_FRONT' && x.drawer === b.drawer)!;
+      expect(sides.length, id).toBe(2);
+      expect(Math.abs(b.length - (Math.max(...sides.map((s) => s.max[0])) - Math.min(...sides.map((s) => s.min[0])))), `${id} ${b.name}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(b.width - (sides[0].max[2] - sides[0].min[2] + 2 * front.thickness)), `${id} ${b.name}`).toBeLessThanOrEqual(1);
+      if (Math.abs(b.length - p.l1) > 1 || Math.abs(b.width - p.l2) > 1) expect(a.issues.some((i) => i.code === 'DRAWER_BOTTOM_SIZE' && i.params?.boxW === b.length && i.params?.boxL === b.width), `${id} ${b.name}`).toBe(true);
+    } else {
+      expect(Math.abs(b.length - Math.round(p.l1) - more), `${id} ${b.name}`).toBeLessThanOrEqual(0.5);
+      expect(b.width, `${id} ${b.name}`).toBe(Math.round(p.l2) - less);
+    }
     const box = boxOf(b);
     for (const v of [...box.min, ...box.max]) expect(Number.isFinite(v), `${id} ${b.name}`).toBe(true);
     const dims = [0, 1, 2].map((k) => box.max[k] - box.min[k]).sort((x, y) => x - y);

@@ -7,8 +7,8 @@ import { HARDWARE_KINDS, type BoardKind, type HardwareItem, type HardwareKind, t
 
 export const ASSEMBLY_STEP_KINDS = [
   'PREPARE',         // pe masa: bolturi, placute de balama, glisiere, suporti de polita
-  'FRAME',           // prima laterala + fund + capac / traverse + despartitoare
-  'CLOSE',           // a doua laterala
+  'FRAME',           // prima laterala + fund + capac / traverse + despartitoare; la birou, picioarele cu traversa dintre ele
+  'CLOSE',           // a doua laterala; la birou, blatul
   'BACK', 'FEET', 'INSIDE',
   'DRAWERS',         // cutiile
   'DRAWER_FRONTS', 'DOORS', 'FINISH',
@@ -24,7 +24,7 @@ export const ASSEMBLY_TITLES = [
 export type AssemblyTitle = (typeof ASSEMBLY_TITLES)[number];
 
 export const ASSEMBLY_NOTES = [
-  'MIRRORED_SIDES', 'TOP_FACE_DOWN', 'DOWELS_DRY', 'DOWELS_GLUE', 'JOINTS_BY_HAND', 'TIGHTEN_CAMS', 'CHECK_DIAGONALS', 'HANG_ON_WALL', 'FIX_TO_WALL',
+  'MIRRORED_SIDES', 'DIVIDER_FIRST', 'TOP_FACE_DOWN', 'DOWELS_DRY', 'DOWELS_GLUE', 'JOINTS_BY_HAND', 'TIGHTEN_CAMS', 'CHECK_DIAGONALS', 'HANG_ON_WALL', 'FIX_TO_WALL',
   'SHELVES_BY_HAND', 'BOX_JOINT_BY_HAND', 'BOX_SYSTEM_SHEET', 'EVEN_GAPS', 'SLIDING_TRACKS', 'CORNER_DOORS', 'HINGE_NO_PLATE', 'LIFT_TEMPLATE', 'ADJUST_HINGES', 'END_PANELS_LAST',
   'TEMPLATE', 'NO_JOINTS',
 ] as const;
@@ -70,10 +70,16 @@ export function assemblySteps(model: ProductionModel, cabinetId: string): Assemb
   })));
   if (!boards.length) return [];
 
-  /* laterala din stanga sta pe masa si primeste restul; celelalte inchid corpul */
-  const uprights = boards.filter((b) => b.step === 'FRAME' && UPRIGHT.has(b.part.kind)), middle = (b: Placed) => (b.box.min[0] + b.box.max[0]) / 2;
-  const left = Math.min(...uprights.map(middle));
-  for (const b of uprights) if (middle(b) > left + 1) b.step = 'CLOSE';
+  /* biroul: bolturile traversei ies din picioare, ale blatului in jos. Un picior nu poate intra deodata pe amandoua, deci intai
+     cadrul (picioarele si traversa), apoi blatul */
+  const desk = boards.some((b) => b.part.kind === 'TABLE_TOP') && boards.some((b) => b.part.kind === 'TABLE_RAIL');
+  if (desk) { for (const b of boards) if (b.part.kind === 'TABLE_TOP' && b.step === 'FRAME') b.step = 'CLOSE'; }
+  else {
+    /* laterala din stanga sta pe masa si primeste restul; celelalte inchid corpul */
+    const uprights = boards.filter((b) => b.step === 'FRAME' && UPRIGHT.has(b.part.kind)), middle = (b: Placed) => (b.box.min[0] + b.box.max[0]) / 2;
+    const left = Math.min(...uprights.map(middle));
+    for (const b of uprights) if (middle(b) > left + 1) b.step = 'CLOSE';
+  }
 
   /* unde se inchide o imbinare: la a doua dintre placile ei */
   const byKey = new Map(boards.map((b) => [b.key, b])), items = cabinet.hardware, joined = new Set<Placed>();
@@ -111,7 +117,9 @@ export function assemblySteps(model: ProductionModel, cabinetId: string): Assemb
   if (cutOnly) note('LOOSE', 'NO_JOINTS');
   else {
     if (count('SIDE') > 1) note(last('PREPARE', 'FRAME'), 'MIRRORED_SIDES');
-    if (count('TABLE_TOP')) note('FRAME', 'TOP_FACE_DOWN');
+    /* despartitorul intra pe bolturile fundului si ale capacului; dupa ce acestea stau pe laterala, nu mai are cum */
+    if (count('DIVIDER')) note('FRAME', 'DIVIDER_FIRST');
+    if (count('TABLE_TOP')) note(desk ? 'CLOSE' : 'FRAME', 'TOP_FACE_DOWN');
     if (has('FRAME', 'DOWEL') || has('CLOSE', 'DOWEL')) note(has('FRAME', 'DOWEL') ? 'FRAME' : 'CLOSE', has('FRAME', 'CAM') || has('CLOSE', 'CAM') ? 'DOWELS_DRY' : 'DOWELS_GLUE');
     /* placa din carcasa fara niciun conector, sau un conector care nu a avut loc */
     const missing = new Set(model.issues.filter((i) => i.cabinetId === cabinet.id && (i.code === 'JOINT_NO_ROOM' || i.code === 'THIN_BOARD_JOINT')).map((i) => i.partId));
@@ -130,6 +138,8 @@ export function assemblySteps(model: ProductionModel, cabinetId: string): Assemb
     const boxed = new Set(items.filter((h) => h.kind === 'CONFIRMAT' || h.kind === 'DOWEL').map((h) => h.drawer));
     const bare = cabinet.drawers.some((d) => d.system !== 'BOX_SYSTEM' && !boxed.has(d.index)) || boards.some((b) => b.step === 'DRAWERS' && missing.has(b.partId));
     if (count('BOX_SIDE') && bare) note('DRAWERS', has('DRAWERS', 'CONFIRMAT', 'DOWEL') ? 'JOINTS_BY_HAND' : 'BOX_JOINT_BY_HAND');
+    /* cutia tinuta doar de dibluri: fara adeziv s-ar desface */
+    if (has('DRAWERS', 'DOWEL')) note('DRAWERS', 'DOWELS_GLUE');
     note('DRAWER_FRONTS', 'EVEN_GAPS');
     if (count('SLIDING_DOOR')) note('DOORS', 'SLIDING_TRACKS');
     if (cabinet.shape === 'colt') note('DOORS', 'CORNER_DOORS');
@@ -144,8 +154,8 @@ export function assemblySteps(model: ProductionModel, cabinetId: string): Assemb
   for (const s of steps.values()) {
     s.hardware = HARDWARE_KINDS.map((kind) => ({ kind, count: s.hardwareItems.filter((i) => items[i].kind === kind).length })).filter((x) => x.count > 0);
     const own = new Set(boards.filter((b) => b.step === s.kind).map((b) => b.part.kind));
-    if (s.kind === 'FRAME' && own.has('TABLE_LEG')) s.title = 'FRAME_DESK';
-    else if (s.kind === 'CLOSE' && own.has('TABLE_LEG')) s.title = 'CLOSE_DESK';
+    if (s.kind === 'FRAME' && desk) s.title = 'FRAME_DESK';
+    else if (s.kind === 'CLOSE' && desk) s.title = 'CLOSE_DESK';
     else if (s.kind === 'FEET' && !(own.size && s.hardware.length)) s.title = own.size ? 'FEET_PLINTH' : 'FEET_LEGS';
     else if (s.kind === 'INSIDE' && s.hardware.length) s.title = own.size ? 'INSIDE_BOTH' : 'INSIDE_RAIL';
     else if (s.kind === 'DOORS' && own.size === 1 && own.has('FLAP')) s.title = 'DOORS_FLAP';

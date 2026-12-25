@@ -92,13 +92,13 @@ describe('montajul pas cu pas', () => {
     /* glisierele se pun pe laterale inainte de montaj: doua la fiecare sertar */
     expect(counts(of(s, 'PREPARE')).RUNNER).toBe(2 * r.model.cabinets[0].drawers.length);
     const drilled = stepsOf(project([corp('dor_comoda')], ALL_HOLES));
-    expect(of(drilled, 'DRAWERS').notes).toEqual([]);
+    expect(of(drilled, 'DRAWERS').notes).toEqual(['DOWELS_GLUE']);
     expect(counts(of(drilled, 'DRAWERS')).DOWEL).toBeGreaterThan(0);
     /* o singura cutie ramasa fara gauri (glisiera cere alta cutie): se spune si atunci */
     const some = project([corp('dor_comoda')], ALL_HOLES), c = some.model.cabinets[0];
     expect(c.drawers.length).toBeGreaterThan(1);
     c.hardware = c.hardware.filter((h) => h.drawer !== c.drawers[0].index || (h.kind !== 'DOWEL' && h.kind !== 'CONFIRMAT'));
-    expect(of(stepsOf(some), 'DRAWERS').notes).toEqual(['JOINTS_BY_HAND']);
+    expect(of(stepsOf(some), 'DRAWERS').notes).toEqual(['JOINTS_BY_HAND', 'DOWELS_GLUE']);
     /* laterale metalice: cutia e cea a sistemului, din fisa lui */
     expect(of(stepsOf(project([corp('buc_sertare', { optiuni: { tipSertar: 'tandembox' } })])), 'DRAWERS').notes).toEqual(['BOX_SYSTEM_SHEET']);
   });
@@ -134,8 +134,17 @@ describe('montajul pas cu pas', () => {
     const bed = project([corp('mob_pat')]), loose = stepsOf(bed);
     expect(kinds(loose)).toEqual(['LOOSE']);
     expect(loose[0].notes).toEqual(['NO_JOINTS']);
-    const desk = stepsOf(project([corp('bir_birou')]));
-    expect(of(desk, 'FRAME').notes).toContain('TOP_FACE_DOWN');
+    /* biroul: intai cadrul din picioare si traversa, apoi blatul; altfel piciorul al doilea ar trebui sa intre deodata pe
+       bolturile blatului si pe ale traversei */
+    const table = project([corp('bir_birou')]), desk = stepsOf(table);
+    expect(boardsIn(table, of(desk, 'FRAME'))).toEqual(['TABLE_LEG', 'TABLE_LEG', 'TABLE_RAIL']);
+    expect(boardsIn(table, of(desk, 'CLOSE'))).toEqual(['TABLE_TOP']);
+    expect(of(desk, 'CLOSE').notes).toContain('TOP_FACE_DOWN');
+    expect(of(desk, 'FRAME').notes).not.toContain('TOP_FACE_DOWN');
+    /* despartitorul: intai intre placile orizontale */
+    const split = stepsOf(project([corp('corp_baza', { latime: 1200, zones: { columns: [{ width: null, cells: [{ type: 'OPEN' }] }, { width: null, cells: [{ type: 'OPEN' }] }] } })]));
+    expect(of(split, 'FRAME').notes).toContain('DIVIDER_FIRST');
+    expect(of(stepsOf(project([corp('buc_baza')])), 'FRAME').notes).not.toContain('DIVIDER_FIRST');
     /* produsul cumparat gata nu are placi, deci nici pasi; corpul necunoscut la fel */
     const bought = Object.keys(CABINET_TYPES).find((t) => /^prod_/.test(t))!;
     expect(stepsOf(project([corp(bought)]))).toEqual([]);

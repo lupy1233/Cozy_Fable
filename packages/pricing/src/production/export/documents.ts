@@ -109,13 +109,14 @@ const SHEETS_CSS = `
 /* ------------------------------ montajul pas cu pas ------------------------------ */
 /* aceiasi pasi ca in pagina (steps.ts), cu textele hartiei: aici se vorbeste cu „dumneavoastra” */
 const STEP_TITLES: Record<AssemblyTitle, string> = {
-  PREPARE: 'Pregătiți plăcile pe masă', FRAME: 'Începeți carcasa pe laterala din stânga', FRAME_DESK: 'Prindeți piciorul din stânga de blat', CLOSE: 'Închideți carcasa cu laterala din dreapta',
-  CLOSE_DESK: 'Prindeți piciorul din dreapta', BACK: 'Puneți spatele', FEET: 'Puneți picioarele și plinta', FEET_LEGS: 'Puneți picioarele', FEET_PLINTH: 'Puneți plinta',
+  PREPARE: 'Pregătiți plăcile pe masă', FRAME: 'Începeți carcasa pe laterala din stânga', FRAME_DESK: 'Prindeți traversa între picioare', CLOSE: 'Închideți carcasa cu laterala din dreapta',
+  CLOSE_DESK: 'Prindeți blatul de picioare', BACK: 'Puneți spatele', FEET: 'Puneți picioarele și plinta', FEET_LEGS: 'Puneți picioarele', FEET_PLINTH: 'Puneți plinta',
   INSIDE: 'Puneți polițele', INSIDE_RAIL: 'Puneți bara de haine', INSIDE_BOTH: 'Puneți polițele și bara de haine', DRAWERS: 'Montați cutiile sertarelor', DRAWER_FRONTS: 'Prindeți fronturile sertarelor',
   DOORS: 'Puneți ușile', DOORS_FLAP: 'Puneți clapeta', FINISH: 'Puneți restul pieselor', FINISH_HANDLES: 'Puneți mânerele', LOOSE: 'Piesele, la locul lor',
 };
 const STEP_NOTES: Record<AssemblyNote, string> = {
-  MIRRORED_SIDES: 'Laterala din stânga și cea din dreapta sunt în oglindă: nu le încurcați.', TOP_FACE_DOWN: 'Lucrați cu blatul întors, cu fața în jos.',
+  MIRRORED_SIDES: 'Laterala din stânga și cea din dreapta sunt în oglindă: nu le încurcați.', DIVIDER_FIRST: 'Prindeți întâi despărțitorul de plăcile de sus și de jos, abia apoi laterala.',
+  TOP_FACE_DOWN: 'Lucrați cu blatul întors, cu fața în jos.',
   DOWELS_DRY: 'Diblurile se pun fără adeziv, ca să se poată desface corpul.', DOWELS_GLUE: 'Puneți adeziv la dibluri: îmbinarea nu se mai desface.',
   JOINTS_BY_HAND: 'O parte din îmbinări nu sunt în program: se fac pe loc.', TIGHTEN_CAMS: 'Strângeți excentricele abia acum, când toate plăcile stau la locul lor.',
   CHECK_DIAGONALS: 'Măsurați diagonalele înainte să fixați spatele: trebuie să fie egale.', HANG_ON_WALL: 'Agățați corpul pe perete înainte să puneți polițele și ușile.',
