@@ -139,12 +139,28 @@ describe('alegerile dupa masina', () => {
     }
     // aceeasi gaura, masurata de la muchia din spate: Y = latimea placii − y
     const holes = (text: string) => [...text.matchAll(/XBO X=(\S+) Y=(\S+) Z=(\S+) .*F=1/g)].map((m) => m.slice(1, 4).map(Number));
-    const width = Number(/ DY=(\S+)/.exec(front.get('XXL/C1-02.xxl')!)![1]);
-    const [a, b] = [holes(front.get('XXL/C1-02.xxl')!), holes(rear.get('XXL/C1-02.xxl')!)];
+    const width = Number(/ DY=(\S+)/.exec(front.get('XXL_OF-0007_AB12CD34/C1-02.xxl')!)![1]);
+    const [a, b] = [holes(front.get('XXL_OF-0007_AB12CD34/C1-02.xxl')!), holes(rear.get('XXL_OF-0007_AB12CD34/C1-02.xxl')!)];
     expect(a.length).toBeGreaterThan(0);
     expect(b).toEqual(a.map(([x, y, z]) => [x, width - y, -z]));
     expect(rear.get('CITESTE.txt')).toContain('Mașina aleasă: originea în spate, adâncimea negativă.');
     expect(front.get('CITESTE.txt')).toContain('Mașina aleasă: originea în față, adâncimea pozitivă.');
+    // aceeasi asezare a placii; doar coltul de unde masoara fisierul se schimba
+    const placed = (files: Map<string, string>) => files.get('lista-programe.csv')!.split('\r\n').map((l) => l.split(';').slice(0, -1).join(';'));
+    expect(placed(front)).toEqual(placed(rear));
+  });
+
+  it('CITESTE spune din ce colt masoara fisierul fiecarui format si ce muchie sta la opritoare', async () => {
+    const readMe = async (id: (typeof CNC_FORMATS)[number]['id'], machine: MachineChoices = MACHINE) => (await unzip((await programBundle(index(), id, { date: DATE, machine })).blob)).get('CITESTE.txt')!;
+    const [low, high] = ['colțul din stânga jos al plăcii (spre operator)', 'colțul din stânga sus al plăcii (spre spatele mesei)'];
+    for (const { id } of CNC_FORMATS) {
+      const text = await readMe(id);
+      expect([text.includes(low), text.includes(high)], id).toEqual(id === 'CIX' ? [false, true] : [true, false]);
+      expect(text, id).toContain('Dacă opritoarele sunt în spatele mesei, aceea este „Muchia de sus”.');
+      expect(text.includes('AlignmentFace'), id).toBe(id === 'KDT');
+    }
+    const rear = await readMe('XXL', { xxlOrigin: 'REAR', xxlDepth: 'POSITIVE' });
+    expect([rear.includes(low), rear.includes(high)]).toEqual([false, true]);
   });
 
   it('cat trece burghiul sub placa: doar la gaurile de trecere si doar in formatele care o primesc', async () => {
@@ -154,9 +170,11 @@ describe('alegerile dupa masina', () => {
     for (const { id, ext } of CNC_FORMATS) {
       const made = async (throughExtra?: number) => unzip((await programBundle(productionIndex(dto), id, { date: DATE, machine: { ...MACHINE, throughExtra } })).blob);
       const [plain, deep] = [await made(), await made(1.5)];
-      expect(deep.get(`${id}/C1-02.${ext}`) !== plain.get(`${id}/C1-02.${ext}`), id).toBe(takesThroughExtra(id));
+      const folder = `${id}_OF-0007_AB12CD34`;
+      expect(plain.get(`${folder}/C1-02.${ext}`), id).toBeTruthy();
+      expect(deep.get(`${folder}/C1-02.${ext}`) !== plain.get(`${folder}/C1-02.${ext}`), id).toBe(takesThroughExtra(id));
       // gaurile infundate raman la adancimea lor
-      expect(deep.get(`${id}/C1-04.${ext}`), id).toBe(plain.get(`${id}/C1-04.${ext}`));
+      expect(deep.get(`${folder}/C1-04.${ext}`), id).toBe(plain.get(`${folder}/C1-04.${ext}`));
       expect(deep.get('CITESTE.txt')!.includes('coboară 1,5 mm sub placă'), id).toBe(takesThroughExtra(id));
     }
   });
@@ -169,7 +187,8 @@ describe('arhiva programelor de gaurire', () => {
       const files = await unzip(bundle.blob);
       const names = [...files.keys()];
       // C1-01 are gauri pe ambele fete (doua programe); C2-02 si C3-01 au erori; C1-03 nu are gauri
-      expect(names, format.id).toEqual(['CITESTE.txt', 'lista-programe.csv', `${format.id}/C1-01.${format.ext}`, `${format.id}/C1-01_2.${format.ext}`, `${format.id}/C1-02.${format.ext}`, `${format.id}/C1-04.${format.ext}`, `${format.id}/C2-01.${format.ext}`]);
+      // dosarul are proiectul si amprenta: codurile incep de la C1-01 in fiecare proiect
+      expect(names, format.id).toEqual(['CITESTE.txt', 'lista-programe.csv', ...['C1-01', 'C1-01_2', 'C1-02', 'C1-04', 'C2-01'].map((n) => `${format.id}_OF-0007_AB12CD34/${n}.${format.ext}`)]);
       expect(bundle.left.map((l) => l.part.id)).toEqual(['C2-02', 'C3-01']);
       expect(bundle.programs).toBe(5);
       for (const n of names.slice(2)) expect(files.get(n)!.length, n).toBeGreaterThan(50);
@@ -177,7 +196,9 @@ describe('arhiva programelor de gaurire', () => {
       expect(readMe).toContain('OF-0007');
       expect(readMe).toContain('AB12CD34');
       expect(readMe).toContain('panou de test');
-      expect(readMe).toContain('PIESE FĂRĂ PROGRAM (2)');
+      expect(readMe).toContain('PIESE CU GĂURI, FĂRĂ PROGRAM (2)');
+      expect(readMe).toMatch(/Fără nicio gaură în calcul, deci fără program \(\d+\): .*C1-03/);
+      expect(readMe).toMatch(/Burghie necesare: de sus Ø[^;]+; din muchie [^.]+\./);
       expect(readMe).toMatch(/C2-02 .*iese din placa/);
       expect(readMe).toMatch(/C3-01 .*regulă de așezare/);
       // titlul proiectului poate avea numele clientului: nu ajunge in fisiere (D-OR-37)
@@ -193,7 +214,10 @@ describe('arhiva programelor de gaurire', () => {
     const lines = csv.slice(1).trimEnd().split('\r\n');
     expect(lines).toHaveLength(1 + 5 + 2);
     expect(new Set(lines.map((l) => l.split(';').length)).size).toBe(1);
-    expect(lines[1]).toMatch(/^C1-01\.mpr;C1-01;Laterală, stânga;C1;1;1 din 2;/);
+    expect(lines[1]).toMatch(/^C1-01\.mpr;C1-01;Laterală, stânga;C1;1;1 din 2;[AB] \(fața (interioară|exterioară)\);/);
+    // muchiile au codul din fisier si cuvantul de pe desen
+    const at = lines[0].split(';').indexOf('Muchia de jos');
+    expect(lines[1].split(';').slice(at - 1, at + 2)).toEqual([expect.stringMatching(/^W[12] \(/), expect.stringMatching(/^L[12] \(/), expect.stringMatching(/^L[12] \(/)]);
     const left = lines.filter((l) => l.startsWith('FĂRĂ PROGRAM'));
     expect(left.map((l) => l.split(';')[1])).toEqual(['C2-02', 'C3-01']);
     expect(left[1].split(';')[2]).toBe("'=Panou");
@@ -242,7 +266,7 @@ describe('placile intregi pentru router', () => {
     const names = [...files.keys()];
     expect(names.slice(0, 2)).toEqual(['CITESTE.txt', 'lista-placi.csv']);
     expect(names.length).toBeGreaterThan(2);
-    expect(names.slice(2).every((n) => /^ROUTER-DXF\/.*\.dxf$/.test(n))).toBe(true);
+    expect(names.slice(2).every((n) => /^ROUTER-DXF_OF-0007_AB12CD34\/.*\.dxf$/.test(n))).toBe(true);
     expect(bundle.left.map((l) => l.part.id)).toEqual(['C2-02', 'C3-01']);
     const drawings = names.slice(2).map((n) => files.get(n)!).join('');
     for (const id of ['C1-01', 'C1-02', 'C1-03', 'C1-04', 'C2-01']) expect(drawings, id).toContain(id);
@@ -260,6 +284,25 @@ describe('placile intregi pentru router', () => {
     expect(readMe).not.toContain('Doar conturul');
     for (const [n, text] of files) expect(text, n).not.toContain('Proiect de probă');
     expect(bundle.name).toBe('OF-0007_AB12CD34_router-DXF.zip');
+  });
+
+  it('piesele din materiale fara format de placa nu sunt in desene: CITESTE si pagina o spun', async () => {
+    const dto = sampleProduction();
+    const material = dto.model.materials.find((m) => m.id === dto.model.parts.find((p) => p.id === 'C2-01')!.materialId)!;
+    const own = dto.model.parts.filter((p) => p.materialId === material.id).map((p) => p.id);
+    material.sheet = null;
+    dto.plan.materials = dto.plan.materials.filter((m) => m.materialId !== material.id);
+    // o piesa ramane pe placa, ca sa existe un plan
+    const kept = dto.model.parts.find((p) => p.id === 'C1-02')!;
+    dto.model.materials.push({ ...material, id: 'm-alta', name: 'Alt PAL', sheet: { length: 2800, width: 2070 } });
+    kept.materialId = 'm-alta';
+    const bundle = await routerBundle(productionIndex(dto), 12, { date: DATE });
+    const readMe = (await unzip(bundle.blob)).get('CITESTE.txt')!;
+    const missing = own.filter((id) => id !== 'C1-02');
+    expect(readMe).toMatch(/PIESE CARE NU SUNT ÎN DESENE \(\d+\)/);
+    for (const id of missing) expect(readMe, id).toMatch(new RegExp(`^- ${id} `, 'm'));
+    expect(bundle.warnings[0]).toContain('format de placă');
+    expect((await routerBundle(index(), 12, { date: DATE })).warnings.join(' ')).not.toContain('format de placă');
   });
 
   it('acelasi diametru ca panza: planul tot fara piesele cu erori se face (generatorul ar refuza altfel)', async () => {

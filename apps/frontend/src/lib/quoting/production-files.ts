@@ -86,18 +86,25 @@ const partTitle = (p: Part): string => {
 
 interface ProgramRow { part: Part; program: Program; file: string; warnings: string[] }
 
+// codul din fisier si cuvantul de pe desen: „L2 (dreapta)”, „B (fața exterioară)”
+const edgeCell = (part: Part, g: Program, edge: 'LEFT' | 'BOTTOM' | 'TOP'): string => {
+  const word = production.edgeWords(part, g)[edge];
+  return word ? `${g.edges[edge]} (${word.toLocaleLowerCase('ro')})` : g.edges[edge];
+};
+const faceCell = (part: Part, g: Program): string => `${g.faceUp} (${production.faceUpLabel(part, g.faceUp)})`;
+
 function programsCsv(rows: ProgramRow[], left: LeftOut[]): string {
   const header = [
     'Program', 'Piesă', 'Denumire', 'Corp', 'Bucăți', 'Partea', 'Fața de sus', 'X pe masă (mm)', 'Y pe masă (mm)', 'Grosime (mm)', 'Material',
-    'Găuri de sus', 'Găuri din muchii', 'Canale', 'Muchia din stânga', 'Muchia de jos', 'Observații',
+    'Găuri de sus', 'Găuri din muchii', 'Canale', 'Muchia din stânga', 'Muchia de jos', 'Muchia de sus', 'Observații',
   ];
   const done = rows.map(({ part, program: g, file, warnings }) => [
-    file, part.id, partTitle(part), part.cabinetNo, part.quantity, `${g.side} din ${g.sides}`, g.faceUp, g.lx, g.ly, g.lz, part.materialName,
-    g.drills.length, g.sideDrills.length, g.grooves.length, g.edges.LEFT, g.edges.BOTTOM, warnings.map(decimals).join(' '),
+    file, part.id, partTitle(part), part.cabinetNo, part.quantity, `${g.side} din ${g.sides}`, faceCell(part, g), g.lx, g.ly, g.lz, part.materialName,
+    g.drills.length, g.sideDrills.length, g.grooves.length, edgeCell(part, g, 'LEFT'), edgeCell(part, g, 'BOTTOM'), edgeCell(part, g, 'TOP'), warnings.map(decimals).join(' '),
   ]);
   const skipped = left.map((l) => {
     const n = holeCounts(l.part);
-    return ['FĂRĂ PROGRAM', l.part.id, partTitle(l.part), l.part.cabinetNo, l.part.quantity, '', '', l.part.length, l.part.width, l.part.thickness, l.part.materialName, n.face, n.edge, n.grooves, '', '', reasonsOf(l).join(' ')];
+    return ['FĂRĂ PROGRAM', l.part.id, partTitle(l.part), l.part.cabinetNo, l.part.quantity, '', '', l.part.length, l.part.width, l.part.thickness, l.part.materialName, n.face, n.edge, n.grooves, '', '', '', reasonsOf(l).join(' ')];
   });
   return BOM + [header, ...done, ...skipped].map((r) => r.map(cell).join(';')).join(EOL) + EOL;
 }
@@ -106,10 +113,18 @@ const SAME_MARK = ['Desenele, etichetele și fișierele din același calcul au a
 const calculatedFrom = (index: ProductionIndex): string => `Calculat din: ${index.dto.versionNo === null ? 'ciorna proiectului (se poate schimba)' : `versiunea ${index.dto.versionNo}`}`;
 const leftLines = (left: LeftOut[]): string[] => left.map((l) => `- ${l.part.id} ${partTitle(l.part)} (${l.part.quantity} buc.): ${reasonsOf(l).join(' ')}`);
 
+const diameters = (holes: { d: number }[]): string => [...new Set(holes.map((h) => h.d))].sort((a, b) => a - b).map((d) => `Ø${comma(d)}`).join(', ') || 'niciunul';
+// dosarul poarta proiectul si amprenta: codurile pieselor (si codurile de bare) incep de la C1-01 in fiecare proiect
+const programsFolder = (index: ProductionIndex, format: CncFormat): string => `${format.id}_${baseName(index)}`;
+const routerFolder = (index: ProductionIndex): string => `ROUTER-DXF_${baseName(index)}`;
+
 function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], left: LeftOut[], pieces: number, machine: MachineChoices): string {
   const { dto } = index;
   const files = dto.rules.files;
   const two = rows.some((r) => r.program.sides === 2);
+  // Biesse si masinile SCM cu originea in spate masoara Y de la muchia dinspre spatele mesei
+  const fromRear = format.id === 'CIX' || (format.id === 'XXL' && machine.xxlOrigin === 'REAR');
+  const plain = dto.model.parts.filter((p) => !p.ops.length);
   const lines = [
     `PROGRAME DE GĂURIRE — ${dto.projectNumber}`,
     '',
@@ -125,14 +140,22 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
     '3. Fișierele sunt scrise după documentația formatului; nu au fost încercate pe utilajul dumneavoastră.',
     '',
     'CE ESTE ÎN ARHIVĂ',
-    `- dosarul „${format.id}”: ${rows.length} programe pentru ${pieces} bucăți, câte un fișier pentru fiecare așezare a plăcii pe masă;`,
+    `- dosarul „${programsFolder(index, format)}”: ${rows.length} programe pentru ${pieces} bucăți, câte un fișier pentru fiecare așezare a plăcii pe masă;`,
     '- lista-programe.csv: ce piesă, câte bucăți și cum se așază placa (se deschide în Excel);',
     '- acest fișier.',
+    'Țineți programele fiecărui proiect în dosarul lui: codurile încep de la C1-01 în fiecare proiect, iar codul de bare de pe etichetă are doar codul piesei.',
+    `Burghie necesare: de sus ${diameters(rows.flatMap((r) => r.program.drills))}; din muchie ${diameters(rows.flatMap((r) => r.program.sideDrills))}. Dacă mașina nu are unul dintre ele, nu porniți programele care îl folosesc.`,
     '',
     'CUM STĂ PLACA',
     'Numele fișierului este codul piesei de pe etichetă și de pe fișă (C1-05 = corpul 1, piesa 5).',
-    'Originea este în colțul din stânga jos, X spre dreapta, Y în sus. Coloanele „Muchia din stânga” și „Muchia de jos” spun ce muchie a piesei stă la opritoare:',
-    'L1 și L2 sunt muchiile lungi, W1 și W2 cele scurte.',
+    'Puneți placa cu fața din coloana „Fața de sus” în sus și priviți-o de sus: „Muchia din stânga” este în stânga, „Muchia de jos” este spre operator, „Muchia de sus” este spre spatele mesei.',
+    'La opritoare stă muchia dinspre ele. Dacă opritoarele sunt în spatele mesei, aceea este „Muchia de sus”.',
+    fromRear
+      ? 'În fișier, originea este în colțul din stânga sus al plăcii (spre spatele mesei), X spre dreapta, Y spre operator.'
+      : 'În fișier, originea este în colțul din stânga jos al plăcii (spre operator), X spre dreapta, Y spre spatele mesei.',
+    ...(format.id === 'KDT' ? ['Muchia de aliniere scrisă în fișier (AlignmentFace) este cea de sus.'] : []),
+    'Fața A este cea dinspre interiorul corpului (la fronturi, spatele; la polițe, fața de dedesubt). Fața B este cea opusă ei.',
+    'L1 este muchia din față (la uși, cea cu balamale), L2 este cea opusă ei, iar W1 și W2 sunt capetele. La piesele mai late decât lungi, L1 și L2 sunt muchiile scurte.',
     files.programSize === 'CUT'
       ? 'Găurirea se face ÎNAINTE de cant: dimensiunile din programe sunt cele de tăiere.'
       : 'Găurirea se face DUPĂ cant: dimensiunile din programe sunt cele finite.',
@@ -142,8 +165,9 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
     'Nu folosiți oglindirea din programul mașinii: stânga și dreapta au fișiere diferite.',
     '',
   ];
-  lines.push(left.length ? `PIESE FĂRĂ PROGRAM (${left.length})` : 'PIESE FĂRĂ PROGRAM: niciuna');
+  lines.push(left.length ? `PIESE CU GĂURI, FĂRĂ PROGRAM (${left.length})` : 'PIESE CU GĂURI, FĂRĂ PROGRAM: niciuna');
   lines.push(...leftLines(left));
+  if (plain.length) lines.push(`Fără nicio gaură în calcul, deci fără program (${plain.length}): ${plain.map((p) => p.id).join(', ')}. Dacă au nevoie de găuri, se fac pe loc.`);
   /* aceeasi observatie la mai multe programe se scrie o singura data */
   const notes = new Map<string, string[]>();
   for (const r of rows) for (const w of r.warnings) notes.set(w, [...(notes.get(w) ?? []), r.program.name]);
@@ -173,7 +197,8 @@ export const CUT_FORMATS: readonly CutFormat[] = production.CUT_FORMATS;
 
 // numarul proiectului si amprenta; niciodata titlul (poate avea numele clientului, D-OR-37)
 const baseName = (index: ProductionIndex): string => `${production.safeFileName(index.dto.projectNumber, 'proiect')}_${index.dto.fingerprint}`;
-const zipBlob = (files: production.ZipFile[], date: Date): Blob => new Blob([production.zipFiles(files, { date }) as BlobPart], { type: 'application/zip' });
+// ora din arhiva e cea a locului, iar generatorul scrie campurile UTC: altfel fisierele par facute cu doua ore mai devreme
+const zipBlob = (files: production.ZipFile[], date: Date): Blob => new Blob([production.zipFiles(files, { date: new Date(date.getTime() - date.getTimezoneOffset() * 60_000) }) as BlobPart], { type: 'application/zip' });
 
 /* ------------------------------ ce se alege dupa masina ------------------------------ */
 export interface MachineChoices {
@@ -216,7 +241,7 @@ export interface ProgramBundle extends MadeFile {
   warnings: number;
 }
 
-/** arhiva programelor de gaurire: <FORMAT>/<piesa>.<ext>, lista-programe.csv, CITESTE.txt */
+/** arhiva programelor de gaurire: <FORMAT>_<proiect>_<amprenta>/<piesa>.<ext>, lista-programe.csv, CITESTE.txt */
 export async function programBundle(index: ProductionIndex, formatId: CncFormatId, run: FileRun & { date: Date; machine?: MachineChoices }): Promise<ProgramBundle> {
   const format = CNC_FORMATS.find((f) => f.id === formatId);
   if (!format) throw new Error(`format: ${formatId}`);
@@ -234,7 +259,7 @@ export async function programBundle(index: ProductionIndex, formatId: CncFormatI
       for (const program of programs) {
         const f = production.cncFile(formatId, program, { partName: partTitle(part), material: part.materialName, quantity: part.quantity, project: `${index.dto.projectNumber} ${index.dto.fingerprint}` }, options);
         made.push({ part, program, file: f.name, warnings: f.warnings });
-        files.push({ path: `${format.id}/${f.name}`, content: f.content });
+        files.push({ path: `${programsFolder(index, format)}/${f.name}`, content: f.content });
       }
     } catch (e) {
       files.splice(files.length - made.length, made.length);
@@ -274,8 +299,13 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
   const fromSheet = new Set(model.materials.filter((m) => m.sheet).map((m) => m.id));
   const left: LeftOut[] = [];
   const parts: Part[] = [];
+  // sticla, MDF vopsit: materialul nu are format de placa, deci piesa nu are cum sa fie pe un desen
+  const noSheet: Part[] = [];
   for (const part of model.parts) {
-    if (!part.materialId || !fromSheet.has(part.materialId)) continue;
+    if (!part.materialId || !fromSheet.has(part.materialId)) {
+      noSheet.push(part);
+      continue;
+    }
     const issues = index.blockers(part.id);
     // pe router placa se gaureste inainte de cant: programul e la cota de taiere
     const problems = issues.length ? [] : production.programsFor(part, { flipAxis, programSize: 'CUT' }).flatMap((p) => production.programProblems(p));
@@ -313,7 +343,7 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
     '3. Fișierele sunt scrise după documentația formatului; nu au fost încercate pe utilajul dumneavoastră.',
     '',
     'CE ESTE ÎN ARHIVĂ',
-    `- dosarul „ROUTER-DXF”: ${result.files.length} desene pentru ${sheets} plăci („x2” în nume = se taie de două ori la fel);`,
+    `- dosarul „${routerFolder(index)}”: ${result.files.length} desene pentru ${sheets} plăci („x2” în nume = se taie de două ori la fel);`,
     '- lista-placi.csv: ce piese sunt pe fiecare placă;',
     '- acest fișier.',
     'Colțul din stânga jos al plăcii este originea (0, 0), iar lungimea plăcii, direcția fibrei, este pe X. Contururile sunt la cota de tăiere.',
@@ -321,15 +351,20 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
     'DE ȘTIUT',
     ...result.warnings.map((w) => `- ${decimals(w)}`),
     '',
-    left.length ? `PIESE LĂSATE PE DINAFARĂ, FIINDCĂ AU ERORI (${left.length})` : 'PIESE LĂSATE PE DINAFARĂ: niciuna',
+    left.length ? `PIESE LĂSATE PE DINAFARĂ, FIINDCĂ AU ERORI (${left.length})` : 'PIESE CU ERORI: niciuna',
     ...leftLines(left),
+    ...(noSheet.length
+      ? ['', `PIESE CARE NU SUNT ÎN DESENE (${noSheet.length}): materialul lor nu are format de placă în catalog (de exemplu sticlă sau MDF vopsit). Se comandă sau se taie separat.`,
+        ...noSheet.map((p) => `- ${p.id} ${partTitle(p)} (${p.quantity} buc.), ${p.materialName}`)]
+      : []),
   ];
+  const warnings = noSheet.length ? [`${noSheet.length === 1 ? 'O piesă nu este' : `${noSheet.length} piese nu sunt`} în desene: materialul nu are format de placă în catalog. CITESTE.txt le numește.`, ...result.warnings] : result.warnings;
   const files: production.ZipFile[] = [
     { path: 'CITESTE.txt', content: BOM + about.join(EOL) + EOL },
     { path: 'lista-placi.csv', content: list },
-    ...result.files.map((f) => ({ path: `ROUTER-DXF/${f.name}`, content: f.content })),
+    ...result.files.map((f) => ({ path: `${routerFolder(index)}/${f.name}`, content: f.content })),
   ];
-  return { name: `${baseName(index)}_router-DXF.zip`, blob: zipBlob(files, run.date), sheets, left, warnings: result.warnings };
+  return { name: `${baseName(index)}_router-DXF.zip`, blob: zipBlob(files, run.date), sheets, left, warnings };
 }
 
 /** lista de debitare; formatele cu plan (PTX) au nevoie de placi in planul de debitare */

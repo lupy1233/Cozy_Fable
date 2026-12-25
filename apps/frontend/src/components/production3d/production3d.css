@@ -1,0 +1,10 @@
+/* Productie — fundalul scenei si etichetele din 3D (numerele pieselor, cotele). Etichetele se creeaza direct in DOM, dupa cadru. */
+.production3d-stage { background: radial-gradient(115% 95% at 50% 34%, #ebe4d9 0%, #ddd3c4 55%, #c6b9a6 100%); }
+.production3d-labels > span {
+  position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; line-height: 16px; font-weight: 600;
+  font-variant-numeric: tabular-nums; transition: opacity 120ms; will-change: transform;
+}
+.production3d-labels > .cv-part { min-width: 20px; padding: 1px 5px; border-radius: 999px; text-align: center; color: #fff; background: hsl(var(--walnut-deep)); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgb(0 0 0 / 0.3); }
+.production3d-labels > .cv-dim { padding: 0 5px; border-radius: 4px; color: #3a2f26; background: rgb(255 255 255 / 0.92); box-shadow: 0 0 0 1px rgb(74 59 47 / 0.25); }
+.production3d-labels > .cv-dim-inner { color: #2360c4; box-shadow: 0 0 0 1px rgb(35 96 196 / 0.3); }
+@media (prefers-reduced-motion: reduce) { .production3d-labels > span { transition: none; } }
