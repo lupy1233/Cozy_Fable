@@ -37,6 +37,18 @@ describe('productie — documentele tiparite', () => {
     expect(drawings).toBeLessThan(drilled.length * 2);
     const listed = [...sheets.matchAll(/<div class="tag"><b>D\d+<\/b><span>([^<]*)<\/span>/g)].flatMap((m) => m[1].split(', '));
     for (const p of drilled) expect(listed.some((n) => n === p.id || n === `${p.id}_2`), p.id).toBe(true);
+    /* doua placi cu aceleasi cote si gauri au acelasi desen, si cand sunt in acelasi corp (numerele imbinarilor lor difera) */
+    const no = new Map([...sheets.matchAll(/<div class="tag"><b>(D\d+)<\/b><span>([^<]*)<\/span>/g)].flatMap((m) => m[2].split(', ').map((code) => [code, m[1]] as const)));
+    const looks = new Map<string, { id: string; cabinetId: string }>();
+    let sameCabinet = 0;
+    for (const p of drilled) {
+      const look = JSON.stringify([p.name, p.materialName, p.thickness, p.length, p.width, p.cutLength, p.cutWidth, p.edges, p.hinge, p.position, p.ops], (k, v) => (k === 'jointId' ? undefined : v));
+      const first = looks.get(look);
+      if (!first) { looks.set(look, p); continue; }
+      expect(no.get(p.id), `${p.id} ca ${first.id}`).toBe(no.get(first.id));
+      if (first.cabinetId === p.cabinetId) sameCabinet += 1;
+    }
+    expect(sameCabinet).toBeGreaterThan(0);
   });
 
   it('cate o eticheta pe bucata, cu programul in codul de bare; piesele cu erori nu au desen si cod', () => {

@@ -108,8 +108,8 @@ function drawingsOf(parts: ProductionPart[], rules: ProductionRules, skip: Reado
     if (!part.ops.length || skip.has(part.id)) continue;
     for (const program of programsFor(part, rules.files)) {
       const wide = program.drills.length + program.sideDrills.length > WIDE_HOLES;
-      /* desenul fara cod si fara numar de bucati = cum arata placa */
-      const look = draw({ ...part, id: '#', quantity: 1 }, program, wide);
+      /* desenul fara cod, fara numar de bucati si fara numerele imbinarilor (nu se vad pe hartie) = cum arata placa */
+      const look = draw({ ...part, id: '#', quantity: 1 }, program, wide).replace(/ data-joint="[^"]*"/g, '');
       let d = byLook.get(look);
       if (!d) byLook.set(look, (d = { no: `D${byLook.size + 1}`, svg: '', wide, names: [], pieces: 0, part, program }));
       d.names.push(program.name);
@@ -162,7 +162,7 @@ function summaryHtml(result: ProductionResult, info: ProductionDocumentInfo): st
   };
   const lost = plan.materials.flatMap((m) => m.unplaced.map((u) => `${u.partId} (${u.count} buc.)`));
   return `<header class="top"><div><h1>Fișe de producție</h1><div class="b">${esc(info.projectNumber)} · ${esc(info.projectTitle)}</div><div class="soft">${versionText(info)} din ${day(info.day)} · amprenta calculului <b>${esc(result.fingerprint)}</b></div></div><div class="company">${logo(info)}${esc(info.companyName)}</div></header>
-<div class="note"><b>Înainte de prima piesă:</b> faceți proba pe un panou de test. Verificați cotele, fața de sus și sensul în care se întoarce placa, abia apoi tăiați și găuriți toată comanda. Amprenta de mai sus e aceeași pe etichete și în fișierele pentru mașini; dacă diferă, fișierele vin din alt calcul.</div>
+<div class="note"><b>Înainte de prima piesă:</b> faceți proba pe un panou de test. Verificați cotele, fața de sus și sensul în care se întoarce placa, abia apoi tăiați și găuriți tot proiectul. Amprenta de mai sus e aceeași pe etichete și în fișierele pentru mașini; dacă diferă, fișierele vin din alt calcul.</div>
 <div class="tiles"><div><b>${thousands(cabinets)}</b>corpuri</div><div><b>${thousands(pieces)}</b>piese</div><div><b>${thousands(sheets)}</b>plăci întregi</div><div><b>${thousands(cut)}</b>metri de tăietură</div><div><b>${thousands(holes)}</b>găuri</div></div>
 <h3>Materiale</h3><table><thead><tr><th>Material</th><th>Placa (mm)</th><th class="n">Piese</th><th class="n">m²</th><th class="n">Plăci</th><th class="n">Folosit</th><th class="n">Tăietură (m)</th></tr></thead><tbody>${model.materials.map(material).join('')}</tbody></table>
 ${lost.length ? `<div class="issue ERROR" style="margin-top:2mm"><b>Nu încap pe placă:</b> ${esc(list(lost))}.</div>` : ''}
