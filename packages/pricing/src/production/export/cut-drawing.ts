@@ -62,7 +62,7 @@ export function cutSheetSvg(model: ProductionModel, plan: CutMaterialPlan, sheet
     const part = parts.get(p.partId), on = p.partId === highlightPartId, cut = `${mm(p.l)} × ${mm(p.w)}`;
     const name = part ? options.partNames?.(part.id, part.name) ?? part.name : '';
     const title = `${p.partId} ${name} · ${cut} mm${p.rotated ? ` · ${t.turned}` : ''}`;
-    out.push(`<g data-part="${esc(p.partId)}"><title>${esc(title)}</title>${box(p.x, p.y, p.l, p.w, on ? c.mark : c.piece, on ? c.mark : c.pieceLine, on ? 2 : 1)}${inside(p.x, p.y, p.l, p.w, [p.partId, cut], on ? c.markText : c.text, on ? c.markText : c.soft)}</g>`);
+    out.push(`<g data-part="${esc(p.partId)}"><title>${esc(title)}</title>${box(p.x, p.y, p.l, p.w, on ? c.mark : c.piece, on ? c.markText : c.pieceLine, on ? 2 : 1)}${inside(p.x, p.y, p.l, p.w, [p.partId, cut], on ? c.markText : c.text, on ? c.markText : c.soft)}</g>`);
   }
   if (showCuts) {
     let k = 0;

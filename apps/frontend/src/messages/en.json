@@ -238,6 +238,33 @@
     "cookieSettings": "Cookie settings"
   },
   "Studio": {
+    "toQuoting": {
+      "open": "Send to Quoting",
+      "openHint": "Make a quoting project from the room you drew",
+      "title": "Send to Quoting",
+      "description": "This makes a new quoting project, with every piece at its size and in its place, and with the walls, doors and windows you drew. The room in the Studio stays as it is.",
+      "what": "What to send",
+      "currentRoom": "The room “{name}”",
+      "allRooms": "{count, plural, one {The only room with furniture} other {All # rooms with furniture}}",
+      "pieces": "{count, plural, one {one piece} other {# pieces}}",
+      "empty": "No room has furniture yet. Place at least one piece, then send the room to Quoting.",
+      "cancel": "Cancel",
+      "create": "Make the project",
+      "creating": "Making the project…",
+      "created": "Project {number} is ready.",
+      "skipped": "{count, plural, one {One piece could not be added to the project. Add it by hand.} other {# pieces could not be added to the project. Add them by hand.}}",
+      "errors": {
+        "offline": "You are offline. Your room is saved in this browser; try again when the connection is back.",
+        "session": "You have been signed out. Sign in again; your room stays saved in this browser.",
+        "noAccess": "Your company no longer has access to Quoting. Check your subscription.",
+        "tooLarge": "The chosen rooms hold too much data (over 300 KB). Send them one at a time.",
+        "tooMany": "The project would have too many cabinets. Send the rooms one at a time.",
+        "nothing": "None of the pieces in this room can be quoted. Check their sizes.",
+        "invalid": "Something in the room is not valid. Check the doors, windows and piece sizes, then try again.",
+        "busy": "Too many attempts in a row. Wait a minute and try again.",
+        "failed": "The project could not be made. Please try again."
+      }
+    },
     "workspace": {
       "label": "3D design workspace",
       "activeRoom": "Active room",
@@ -262,7 +289,11 @@
       "collisionNoSpace": "There is no free space for this piece in the room.",
       "collisionHouseRooms": "Rooms cannot overlap. Move the room or reduce its size to fit.",
       "minimizeShort": "Close",
-      "capacity": "{rooms}/{maxRooms} rooms · {pieces}/{maxPieces} pieces"
+      "capacity": "{rooms}/{maxRooms} rooms · {pieces}/{maxPieces} pieces",
+      "collisionPieceLimit": "The library already holds {max} pieces, the most a project can have. Delete one you no longer use, then save again.",
+      "collisionPlacementLimit": "This room already holds {max} pieces. Remove one or use another room.",
+      "collisionOpeningLimit": "This room already has {max} doors, windows and sockets. Remove one to add another.",
+      "collisionSceneLimit": "A project can have at most {max} rooms."
     },
     "title": "3D Studio",
     "subtitle": "Build your furniture pieces, arrange them in a 3D room and, when you like the result, send them straight into a request.",
@@ -296,15 +327,15 @@
       "steps": {
         "createPiece": {
           "title": "Your first piece",
-          "body": "Press “New piece” in the left panel, pick a body type and shape it with the sliders. When you save, the piece lands right in the room."
+          "body": "Press “New piece” in the left panel, pick a type and set its dimensions. When you save, the piece places itself against a free wall."
         },
         "orbit": {
           "title": "Take a walk around it",
-          "body": "Hold the mouse down on an empty part of the room and move it to turn the view around; scroll to zoom in and out."
+          "body": "Press on an empty part of the room and move the mouse or your finger to turn the view; use the wheel to move closer or further away. The “Corner”, “Front” and “From above” buttons set the view in one press."
         },
         "movePiece": {
           "title": "Put it in its place",
-          "body": "Grab the piece and drag it across the floor. For precision: arrow keys move it 1 cm (Shift = 5), and in the floating panel you can type the exact distance to each wall."
+          "body": "Grab the piece anywhere and drag it: near a wall it turns its back to it by itself. For precision, the arrow keys move it 1 cm (Shift = 5), and in its panel you can type the exact distance to each wall."
         },
         "rotatePiece": {
           "title": "Face it the right way",
@@ -312,7 +343,7 @@
         },
         "addOpening": {
           "title": "Cut a door or a window",
-          "body": "In the bar under the room, click a door, window or socket to put it on a wall — or drag it straight onto the wall you want."
+          "body": "In the “Room” panel, press a door, window or socket to put it on a wall, or drag it straight onto the wall you want."
         },
         "adjustOpening": {
           "title": "Fit it to the wall",
@@ -320,11 +351,11 @@
         },
         "styleRoom": {
           "title": "Make the room yours",
-          "body": "Same bottom bar: set the room's width and depth to the centimetre and pick the wall and floor colours."
+          "body": "Also in the “Room” panel: set the width, depth or height to the centimetre and pick the wall colour and the floor."
         },
         "addScene": {
           "title": "One more room",
-          "body": "A project can hold several rooms. Press “New room” above the scene — then hop between them from the tabs, each with its own pieces."
+          "body": "A project can hold several rooms. Press “New room” in the “Room” panel, then switch between them from the list at the top, each with its own pieces."
         },
         "undo": {
           "title": "No regrets",
@@ -335,7 +366,7 @@
       "finaleTitle": "Done — you're at home now!",
       "finaleBody": "You've covered everything that matters. A few things worth knowing before you go:",
       "finaleTip1": "“My drafts” saves your studio to your account — pick it up again any time.",
-      "finaleTip2": "F = fullscreen, and the floating panel moves by its grip, wherever you like it.",
+      "finaleTip2": "F = fullscreen, C = the whole room in view, and pressing a piece twice opens its doors.",
       "finaleTip3": "“Add to request” sends the whole room into the form — companies see exactly what you built.",
       "finaleReplay": "Replay the tour anytime from the “?” button above the room.",
       "finaleCta": "Let's build!"
@@ -375,7 +406,7 @@
     "duplicateScene": "Duplicate room",
     "sceneCopyName": "{name} (copy)",
     "resizeBlocked": "It doesn't fit there — it hits a neighbour or the ceiling.",
-    "dragToPlace": "Drag me into the room or press +",
+    "dragToPlace": "Drag the piece into the room or press “Place in room”",
     "gapLeft": "Left",
     "gapRight": "Right",
     "gapBack": "Back",
@@ -473,7 +504,99 @@
     "cycleWallShort": "Next wall (R)",
     "renameShort": "Rename",
     "gapsLabel": "Distance to walls (cm)",
-    "gapsWallLabel": "Distance to the wall ends (cm)"
+    "gapsWallLabel": "Distance to the wall ends (cm)",
+    "view": {
+      "label": "Room view",
+      "corner": "Corner",
+      "front": "Front",
+      "top": "From above",
+      "fit": "Fit room",
+      "cornerHint": "View from a corner; press again for the next corner",
+      "frontHint": "Straight-on view; press again for the next wall",
+      "topHint": "View from above, like a floor plan",
+      "fitHint": "Brings the whole room into view",
+      "magnet": "Magnet",
+      "magnetHint": "Pieces turn their back to the wall by themselves and stick to their neighbours. Hold Alt to switch it off for a moment.",
+      "doorsOpen": "Open doors",
+      "doorsClose": "Close doors",
+      "doorsHint": "Opens the doors and drawers in the room. For a single piece, press it twice."
+    },
+    "quality": {
+      "label": "Picture",
+      "auto": "Automatic",
+      "quality": "Detailed",
+      "fast": "Fast",
+      "hint": "On “Automatic” the picture simplifies itself if the device cannot keep up."
+    },
+    "wallColours": {
+      "VAR": "Lime white",
+      "CREM": "Cream",
+      "SALVIE": "Sage green",
+      "TERACOTA": "Terracotta",
+      "ALBASTRU": "Blue",
+      "GRI": "Grey"
+    },
+    "floorColours": {
+      "STEJAR": "Oak",
+      "NUC": "Walnut",
+      "FAG": "Beech",
+      "TRAVERTIN": "Travertine",
+      "BETON": "Concrete"
+    },
+    "floorPattern": "Floor pattern",
+    "floorPatterns": {
+      "PARCHET": "Planks",
+      "SPIC": "Herringbone",
+      "GRESIE": "Tiles",
+      "NETED": "Plain"
+    },
+    "wallHeight": "Height",
+    "wallTooLow": "“{name}” reaches {height} cm, so the wall cannot be lower.",
+    "wallTooLowOpening": "{name}: its top is at {height} cm, so the wall cannot be lower.",
+    "dragHandle": "Drag “{name}” into the room",
+    "editorUnsavedTitle": "Close without saving?",
+    "editorUnsavedBody": "The changes to “{name}” will be lost.",
+    "editorKeep": "Keep editing",
+    "editorDiscard": "Close without saving",
+    "clearedRoom": "You removed {count, plural, one {# piece} other {# pieces}} from the room.",
+    "clearedChanged": "The room has changed since then. Use “Undo” in the top bar, step by step.",
+    "recovery": {
+      "title": "We opened a repaired copy of your project",
+      "body": "The project saved in this browser went over the Studio limits and could not be read. We kept everything that fits:",
+      "pieces": "{count, plural, one {# piece removed from the library} other {# pieces removed from the library}}",
+      "placements": "{count, plural, one {# piece removed from a room} other {# pieces removed from rooms}}",
+      "openings": "{count, plural, one {# door, window or socket removed} other {# doors, windows or sockets removed}}",
+      "scenes": "{count, plural, one {# room removed} other {# rooms removed}}",
+      "names": "{count, plural, one {# name that was too long, shortened} other {# names that were too long, shortened}}",
+      "house": "the links between some rooms, undone",
+      "nothing": "nothing was lost from your rooms",
+      "kept": "The original is still untouched in this browser.",
+      "download": "Download the original",
+      "dismiss": "Got it"
+    },
+    "draftErrors": {
+      "offline": "You are offline. Your room is saved in this browser; try again when the connection is back.",
+      "session": "You have been signed out. Sign in again; your room stays saved in this browser.",
+      "tooLarge": "The project is too large for your account (over 300 KB). Delete the library pieces you do not use and try again.",
+      "invalid": "Something in the project cannot be saved to your account. Check the house plan: rooms cannot overlap and shared doors must face each other.",
+      "missing": "This draft is no longer in your account. Save the project as a new draft.",
+      "busy": "Too many attempts in a row. Wait a minute and try again."
+    },
+    "checks": {
+      "label": "Checks",
+      "title": "Room checks",
+      "none": "All good: doors, windows and passages are clear.",
+      "hint": "These are tips, not rules. You can send the room as it is.",
+      "count": "{count, plural, =0 {Checks: nothing to note} one {Checks: # note} other {Checks: # notes}}",
+      "doorBlocked": "“{name}” stands in front of the door. Keep at least 70 cm clear.",
+      "windowCovered": "“{name}” covers part of the window.",
+      "outletCovered": "“{name}” hides a socket.",
+      "leafBlocked": "“{name}”: a door hits “{other}” and cannot open fully.",
+      "leafBlockedWall": "“{name}”: a door hits the wall and cannot open fully.",
+      "drawerBlocked": "“{name}”: a drawer hits “{other}” and cannot slide out fully.",
+      "drawerBlockedWall": "“{name}”: a drawer hits the wall and cannot slide out fully.",
+      "narrowPassage": "Only {cm} cm to pass through. Under 60 cm is hard to walk."
+    }
   },
   "Partners": {
     "title": "Our partner companies",
@@ -9466,6 +9589,10 @@
         "metaAds": {
           "purpose": "Meta’s cookies on the facebook.com domain (for example fr), used for showing and measuring ads.",
           "duration": "90 days"
+        },
+        "productionFiles": {
+          "purpose": "The file formats and machine settings a company chose for its production files, in quoting.",
+          "duration": "Until you delete it from the browser"
         }
       },
       "settingsButton": "Cookie settings",
@@ -9727,7 +9854,435 @@
     "invalid": "This date doesn't exist (for example, 31 February). Choose another day."
   },
   "Quoting": {
-    "production": {},
+    "production": {
+      "open": "Production",
+      "openHint": "The exact cabinets in 3D, drilling, cutting and the files for your machines",
+      "title": "Production",
+      "exit": "Back to the project",
+      "exitHint": "Close production (Esc)",
+      "source": "What it is calculated from",
+      "sourceDraft": "The current draft",
+      "sourceVersion": "Version {n} · {date}",
+      "recalculate": "Recalculate",
+      "recalculateHint": "Calculate again with the current draft, catalogue and rules",
+      "calculating": "Calculating production…",
+      "recalculating": "Recalculating: what you see is from the previous calculation.",
+      "stale": "What you see is from the previous calculation. Recalculate before you make files.",
+      "fingerprint": "Fingerprint {code}",
+      "fingerprintHint": "Drawings, labels and files of the same calculation carry the same code. If two sheets have different codes, they come from different calculations: do not mix them.",
+      "counts": {
+        "cabinets": "{n, plural, one {# cabinet} other {# cabinets}}",
+        "pieces": "{n, plural, one {# piece} other {# pieces}}",
+        "holes": "{n, plural, one {# hole} other {# holes}}",
+        "boards": "{n, plural, one {# board} other {# boards}}",
+        "noBoards": "boards: —"
+      },
+      "badge": {
+        "errors": "{n, plural, one {# error} other {# errors}}",
+        "warnings": "{n, plural, one {# warning} other {# warnings}}",
+        "ok": "No problems",
+        "hint": "Open the list of checks"
+      },
+      "testPanel": "Try it on a test panel first.",
+      "rulesSource": {
+        "VERSION": "The drilling rules frozen in the version",
+        "COMPANY": "Your company's drilling rules",
+        "DEFAULT": "The default drilling rules"
+      },
+      "tabs": {
+        "label": "Production",
+        "cabinets": "Cabinets",
+        "drilling": "Drilling",
+        "cutting": "Cutting",
+        "files": "Files",
+        "checks": "Checks"
+      },
+      "error": {
+        "title": "Production could not be calculated",
+        "wait": "Too many calculations in one minute. You can try again in {s} s.",
+        "waitOver": "Too many calculations in one minute. Try again now."
+      },
+      "empty": {
+        "title": "The project has no cabinets",
+        "hint": "Add cabinets to the project, then come back here for drilling, cutting and files."
+      },
+      "state": {
+        "READY": "Ready",
+        "WARN": "With warnings",
+        "ERROR": "With errors",
+        "CUT_ONLY": "Cutting only"
+      },
+      "stateHint": {
+        "READY": "All the holes are in the program.",
+        "WARN": "The program is made, but something has to be checked or done by hand.",
+        "ERROR": "Parts with errors do not get a machine file.",
+        "CUT_ONLY": "The cabinet has its boards and edge bands, with no holes in the program."
+      },
+      "list": {
+        "label": "The project's cabinets",
+        "search": "Find a cabinet",
+        "onlyProblems": "Only with problems",
+        "noRoom": "No room",
+        "none": "No cabinet matches.",
+        "clear": "Show all the cabinets",
+        "quantity": "× {n}",
+        "back": "Back to the cabinets"
+      },
+      "parts": {
+        "label": "Parts of cabinet {no}",
+        "code": "Code",
+        "name": "Part",
+        "pieces": "Pcs",
+        "size": "Finished / cut (mm)",
+        "finished": "finished",
+        "cut": "cut",
+        "edges": "Edges",
+        "holes": "Holes",
+        "material": "Material",
+        "noEdges": "no edge band",
+        "edge": "{edge} {mm} mm",
+        "edgesHint": "L1 and L2 are the long edges, W1 and W2 the short ones.",
+        "blocked": "No machine file: the part has errors",
+        "warned": "The part has warnings",
+        "choose": "Choose a part from the table or in 3D to see its drawing."
+      },
+      "position": {
+        "LEFT": "left",
+        "RIGHT": "right",
+        "FRONT": "front",
+        "BACK": "back",
+        "ARM_1": "arm 1",
+        "ARM_2": "arm 2"
+      },
+      "drawing": {
+        "program": "The program",
+        "side": "Side {n}",
+        "flipSHORT": "Turn the board left to right for side 2.",
+        "flipLONG": "Turn the board over its long edge for side 2.",
+        "noProgram": "The part is cut and edged; it has no holes.",
+        "open": "See it large",
+        "show3d": "Show in 3D",
+        "missing": "The drawing is not available."
+      },
+      "purposes": {
+        "CAM": "cam",
+        "CAM_BOLT_EDGE": "bolt bore",
+        "CAM_BOLT_FACE": "cam bolt",
+        "CONFIRMAT_FACE": "confirmat, face",
+        "CONFIRMAT_EDGE": "confirmat, edge",
+        "DOWEL_FACE": "dowel, face",
+        "DOWEL_EDGE": "dowel, edge",
+        "SHELF_PIN": "shelf pin",
+        "HINGE_CUP": "hinge cup",
+        "HINGE_SCREW": "hinge screw",
+        "HINGE_PLATE": "hinge plate",
+        "RUNNER": "runner",
+        "HANDLE": "handle",
+        "RAIL": "hanging rail",
+        "LEG": "leg",
+        "LIFT": "lift",
+        "HANGER": "wall fixing",
+        "OTHER": "other hole",
+        "GROOVE": "groove"
+      },
+      "choices": {
+        "title": "Drilling choices",
+        "hint": "They are written in the draft and change only the drilling, not the price.",
+        "hinges": "Hinges of door {n}",
+        "LEFT": "left",
+        "RIGHT": "right",
+        "drawers": "Drawers",
+        "TOP": "above the doors",
+        "BOTTOM": "below the doors",
+        "frozen": "Frozen versions do not change. Choose “The current draft” to move the hinges."
+      },
+      "drilling": {
+        "label": "Parts with holes",
+        "cabinet": "Cabinet",
+        "allCabinets": "All cabinets",
+        "allMaterials": "All materials",
+        "onlyHoles": "Only with holes",
+        "onlyProblems": "Only with problems",
+        "sides": "Programs",
+        "kinds": "Kinds of holes",
+        "state": "State",
+        "ok": "Ready",
+        "shown": "{shown} of {total, plural, one {# part} other {# parts}}",
+        "more": "Show {n} more",
+        "none": "No part matches the filters.",
+        "clear": "Clear the filters",
+        "back": "Back to the parts",
+        "choose": "Choose a part to see its drawing and holes.",
+        "holesTitle": "The holes in the program",
+        "table": {
+          "d": "Ø",
+          "depth": "Depth",
+          "purpose": "For",
+          "through": "through",
+          "mark": "Mark",
+          "count": "Qty",
+          "at": "Position (mm)",
+          "show": "Holes {mark}, {purpose}: show on the drawing"
+        },
+        "origin": "X and Y are measured from the bottom left corner, Z from the lower face of the board.",
+        "faces": {
+          "SUS": "from above",
+          "STANGA": "left edge",
+          "DREAPTA": "right edge",
+          "MUCHIE_JOS": "bottom edge",
+          "MUCHIE_SUS": "top edge"
+        }
+      },
+      "cutting": {
+        "materials": "Materials",
+        "boards": "{n, plural, one {# board} other {# boards}}",
+        "usage": "{pct} used",
+        "usageHint": "The area of the pieces out of the area of the boards",
+        "cutLength": "{m} m of cuts",
+        "pieces": "{n, plural, one {# piece} other {# pieces}}",
+        "offcuts": "{n, plural, one {# offcut kept} other {# offcuts kept}}",
+        "sheet": "Board {n}",
+        "repeat": "× {n}",
+        "sheetSize": "{l} × {w} mm",
+        "sheetLabel": "Board {n} of {material}, {pieces} pieces",
+        "pieceList": "Pieces on the board",
+        "selected": "Part {code}",
+        "rotated": "turned on the board",
+        "onSheets": "On boards: {list}",
+        "unplaced": "They do not fit a board",
+        "unplacedHint": "The parts below are larger than the board of their material: split them or choose another board.",
+        "notFromSheet": "Not cut from a board",
+        "notFromSheetHint": "Materials that arrive already cut (painted MDF, glass): ask for them at the finished sizes.",
+        "settings": "Settings used",
+        "kerf": "Blade thickness",
+        "margin": "Trimming around the board",
+        "minOffcut": "Offcut kept from",
+        "settingsWhere": "You change them on the Rules page.",
+        "settingsLink": "Open the rules",
+        "cuts": "Show the numbered cuts",
+        "sizes": "The sizes on the boards are the cutting sizes (without the 2 mm edge band).",
+        "none": "The cutting plan is not ready",
+        "noneHint": "There is no plan on boards for this calculation yet. You can download the list of parts from “Files”.",
+        "choose": "Pick a piece on the board to see its details.",
+        "more": "Show {n} more",
+        "noSheets": "No piece fits the board of this material."
+      },
+      "files": {
+        "stale": "Files are made only from the current calculation. Wait for it to finish.",
+        "progress": "{done} of {total}",
+        "preparing": "Preparing the files…",
+        "stop": "Stop",
+        "stopped": "Stopped. Nothing was downloaded.",
+        "saved": "Downloaded: {name}",
+        "failed": "The file could not be made: {reason}",
+        "failedGeneric": "a part has sizes the format cannot write",
+        "format": "Format",
+        "cnc": {
+          "title": "Drilling program",
+          "hint": "One file for each placing of the board on the table, all in one ZIP archive, with the list of programs and a “CITESTE” (read me) file.",
+          "action": "Download the programs",
+          "machine": "For: {machine}",
+          "ready": "{programs, plural, one {# program} other {# programs}} for {pieces, plural, one {# piece} other {# pieces}}",
+          "none": "No part has holes in the program.",
+          "left": "{n, plural, one {# part stays} other {# parts stay}} without a file",
+          "leftHint": "Parts with errors never get a machine file.",
+          "warnings": "{n, plural, one {# note to read} other {# notes to read}} in the “CITESTE” file of the archive.",
+          "origin": "Machine origin",
+          "originFRONT": "At the front (Record, Ergon)",
+          "originREAR": "At the back (Author, Pratix, Tech)",
+          "depth": "Depth sign",
+          "depthPOSITIVE": "Positive",
+          "depthNEGATIVE": "Negative (Record, Ergon and Pratix without OSAI)",
+          "choose": "Choose…",
+          "chooseMachine": "Choose the origin and the depth sign from the machine manual: with the wrong origin, the board comes out mirrored.",
+          "through": "How far the drill goes below the board (mm)"
+        },
+        "cut": {
+          "title": "Cutting list",
+          "hint": "All the parts, grouped by material, for your supplier or for a cutting optimiser.",
+          "action": "Download the list",
+          "sizeLabel": "Sizes written in the file",
+          "FINISHED": "Finished, edge band included",
+          "CUT": "Cutting size, without the 2 mm edge band",
+          "needsPlan": "This format needs the cutting plan, which is not ready.",
+          "planBlocked": "{n, plural, one {# part in the plan has errors} other {# parts in the plan have errors}}: the file for the saw is not made until they are fixed.",
+          "withErrors": "{n, plural, one {# part has errors and is} other {# parts have errors and are}} in the list. See “Checks” before you cut."
+        },
+        "step": {
+          "title": "3D model (STEP)",
+          "hint": "The exact cabinet, with boards and holes. It opens in any CAD program and in Claude 3D Builds.",
+          "action": "Download the model",
+          "what": "What to download",
+          "project": "The whole project",
+          "projectZip": "The whole project, one file per cabinet (ZIP)",
+          "claudeTitle": "In Claude 3D Builds",
+          "claude1": "Download the file.",
+          "claude2": "Open <link></link>.",
+          "claude3": "Attach the file and ask for a 3D Build.",
+          "claudeNote": "Nothing is sent automatically.",
+          "none": "No cabinet has boards placed in 3D, so there is no model to download."
+        },
+        "print": {
+          "title": "To print",
+          "hint": "The part sheets with drilling drawings and the cutting plan; the labels with barcodes.",
+          "sheets": "Production sheets (PDF)",
+          "labels": "Part labels (PDF)",
+          "draft": "The sheets to print are made from a frozen version, so that they do not change after you start production.",
+          "freeze": "Freeze the version",
+          "freezing": "Freezing…",
+          "frozen": "Version {n} was frozen. Production is now shown from it.",
+          "useVersion": "Use version {n}",
+          "making": "Making the PDF…",
+          "made": "The document is ready. You also find it in “Documents”.",
+          "withErrors": "{n, plural, one {# part has errors} other {# parts have errors}}: read the checks before production."
+        },
+        "moreLeft": "{n} more",
+        "lessLeft": "Fewer",
+        "experimentalNote": "Written from the format documentation, not yet tried on a machine.",
+        "cncLabels": {
+          "MPR": "HOMAG / Weeke woodWOP (.mpr)",
+          "CIX": "Biesse bSolid (.cix)",
+          "XXL": "SCM / Morbidelli Xilog Plus (.xxl)",
+          "TCN": "TPA: Felder, Format-4, Vitap, Busellato (.tcn)",
+          "KDT": "KDT, six-side drilling (.xml)",
+          "DXF": "DXF by layers (.dxf)"
+        },
+        "cncMachines": {
+          "MPR": "HOMAG and Weeke centres; many Chinese six-side drilling machines import it too",
+          "CIX": "Biesse centres with bSolid",
+          "XXL": "SCM and Morbidelli centres with Xilog Plus",
+          "TCN": "machines with TpaCAD or Edicad",
+          "KDT": "KDT and compatible machines",
+          "DXF": "any CAM program (routers, VCarve, Aspire, Alphacam)"
+        },
+        "cncNotes": {
+          "MPR": "Open one program in woodWOP and compare the board size, the drilled edges and the height of the edge holes before the first board; if a different board appears, the file was changed on the way.",
+          "CIX": "Check in bSolid that the holes in the four edges line up with the ones on the face and that the groove tool is yours, before the first board.",
+          "XXL": "Check the program in Xilog Plus before the first board.",
+          "TCN": "Check the face numbers and the depth sign in TpaCAD before the first board: the machine builder can change them.",
+          "KDT": "Check on a test board how deep the through holes go and where the height of edge holes is measured from when they are not at mid-thickness.",
+          "DXF": "Link each layer to its tool once in your CAM program and compare a test board with the part sheet; edge holes have their own layers."
+        },
+        "cutLabels": {
+          "supplier-csv": "List for the supplier (Excel)",
+          "cutlist-optimizer": "CutList Optimizer (CSV)",
+          "opticut": "OptiCut (CSV)",
+          "optimik": "Optimik 4 (CSV)",
+          "cutrite-pnx": "Cut Rite, parts list (PNX)",
+          "cutrite-ptx": "CNC beam saw (PTX, optimised plan)"
+        },
+        "cutNotes": {
+          "supplier-csv": "The length follows the grain; “front” and “back” are the long edges. Ask the supplier which sizes they want: if you both subtract the edge band, the part comes out too small.",
+          "cutlist-optimizer": "The columns are matched by name. The names come from a file exported by the program, not from its documentation.",
+          "opticut": "Separator “;”, no title row. In Import > Format choose, one after the other: Material, Quantity, Reference, Height, Width, Grain, with mm as the unit. Check the grain direction on parts that are wider than they are long (code 2).",
+          "optimik": "It has both the finished size (Length, Width) and the cutting size (CutLength, CutWidth). The first row holds the field codes from the manual: in the import template skip one row and choose “;” as the separator and the point for decimals.",
+          "cutrite-pnx": "The material code must exist in the Cut Rite board library. If the grain is not read correctly, choose the codes Y / N instead of 1 / 0.",
+          "cutrite-ptx": "Try the import first, without cutting. The file holds the cutting plan; on the saw screen the board may appear turned compared with the printed plan. The file name has at most 8 characters, as some saws require."
+        },
+        "router": {
+          "title": "Whole boards for a router (DXF)",
+          "hint": "For companies that cut and drill on a router: one drawing per board, with every part, its holes and grooves in place.",
+          "cutter": "Cutter diameter (mm)",
+          "note": "The plan is made again with the cutter diameter between the parts, so it differs from the one in “Cutting”. Edge holes are made separately.",
+          "left": "{n, plural, one {# part with errors is} other {# parts with errors are}} left out.",
+          "action": "Download the boards"
+        }
+      },
+      "checks": {
+        "none": "No problem found",
+        "noneHint": "Matching holes meet, nothing leaves the board and their number is the one in the quote.",
+        "ERROR": "Errors: the parts do not get a machine file",
+        "WARN": "Warnings: check them before cutting",
+        "INFO": "Good to know",
+        "showPlace": "Show {place}",
+        "more": "{n} more",
+        "less": "Fewer",
+        "project": "the whole project"
+      },
+      "hingeSide": {
+        "LEFT": "hinges left",
+        "RIGHT": "hinges right"
+      },
+      "free": {
+        "TOP": "top",
+        "BOTTOM": "bottom"
+      },
+      "kinds": {
+        "SIDE": "Side panel",
+        "BOTTOM": "Bottom panel",
+        "TOP": "Top panel",
+        "RAIL": "Rail",
+        "SHELF": "Shelf",
+        "FIXED_SHELF": "Fixed shelf",
+        "DIVIDER": "Divider",
+        "BACK_PANEL": "Thin back panel",
+        "BACK_BOARD": "Back board",
+        "DOOR": "Door",
+        "SLIDING_DOOR": "Sliding door",
+        "FLAP": "Flap",
+        "DRAWER_FRONT": "Drawer front",
+        "PULLOUT_FRONT": "Pull-out front",
+        "APPLIANCE_FRONT": "Appliance front",
+        "BOX_SIDE": "Drawer box side",
+        "BOX_FRONT": "Drawer box front",
+        "BOX_BACK": "Drawer box back",
+        "BOX_BOTTOM": "Drawer bottom",
+        "END_PANEL": "End panel",
+        "FILLER": "Filler",
+        "PLINTH": "Plinth",
+        "TABLE_TOP": "Table top",
+        "TABLE_LEG": "Table leg",
+        "TABLE_RAIL": "Table rail",
+        "COAT_PANEL": "Coat panel",
+        "FURNITURE": "Furniture part",
+        "CORNICE": "Cornice"
+      },
+      "issues": {
+        "UNKNOWN_PIECE": "The part “{name}” has no placement rule: the cabinet has only its cutting list, with no holes.",
+        "SHORT_DIVIDER": "The vertical divider is short (next to the full-width drawers) and its {free} end is free: add a rail or a fixed shelf, or split the cabinet into zones.",
+        "NICHE_AT_TOP": "The appliance niche reaches the top panel: the shelf above it touches the top. Check the niche height.",
+        "NICHE_AT_BOTTOM": "The appliance niche starts at the bottom panel: there is no room for the shelf under it. Check the niche height.",
+        "NICHE_WITH_DRAWERS": "The cabinet has both a fridge niche and drawers: the place of the drawers is approximate.",
+        "SLIDING_SHELF_DEPTH": "The shelves are {shelf} mm deep and reach the sliding doors, which take {doors} mm of the cabinet: cut the shelves to {max} mm at most.",
+        "SHELVES_NO_ROOM": "The {n} shelves have no room next to the drawers: their place is approximate.",
+        "DRAWER_BOX_DEEP": "The drawer box is {box} mm deep including its front and back, and the cabinet is {depth} mm: choose a shorter runner.",
+        "DRAWER_BOX_TIGHT": "The drawer box ({box} mm) does not fit the {room} mm of height it has: check the drawer height.",
+        "DRAWER_BOTTOM_SIZE": "The drawer bottom is {w} × {l} mm in the cutting list, and the box is {boxW} × {boxL} mm outside: cut the bottom to the assembled box.",
+        "BOX_SYSTEM_TEMPLATE": "Drawer with metal sides: the bottom and the back have the sizes from the quote. Check them against the data sheet of the chosen system before cutting.",
+        "CORNER_TEMPLATE": "L-shaped corner cabinet: the two-piece shelves and the folding fronts are adjusted on assembly, and their holes are not in the program.",
+        "CORNER_INVALID": "Corner cabinet with an arm shorter than its depth: check the widths.",
+        "FURNITURE_CUT_ONLY": "Item without a carcass (bed, table, bench, stool, mirror): it has its cutting list and the place of its boards, with no drilling program.",
+        "PANEL_CUT_ONLY": "Stand-alone panel or front: cutting and edge band only. Fix it with the appliance template or on site.",
+        "JOINT_NO_ROOM": "A connector between “{a}” and “{b}” has no room without touching another hole: drill it by hand.",
+        "CONFIRMAT_BLOCKED": "The confirmat screw between “{a}” and “{b}” has no room (margin too narrow or another board on the other side): the joint uses a cam in the program.",
+        "THIN_BOARD_JOINT": "The board “{a}” is {t} mm, too thin for connectors: the joint has to be made by hand.",
+        "DRAWER_BOX_JOINT": "The drawer boxes have only their cut boards: their joint is chosen in the production rules.",
+        "HINGE_NO_PANEL": "Door {door} has no vertical board where its hinges are, so the plates are not in the program: move the hinges to the other side or split the cabinet into zones, with a divider at the door.",
+        "HINGE_NO_ROOM": "A hinge of door {door} has no room (a fixed shelf or another hole is in its way): place it on assembly.",
+        "HINGE_OVERLAY": "Door {door} covers {overlay} mm of the board it sits on: choose the hinge and the plate for this overlay.",
+        "HINGE_GLASS": "Glass doors have no hinge cups in the program: they are fixed through their frame or with a glass hinge.",
+        "HINGE_THIN_DOOR": "The {t} mm front is too thin for the hinge cup: check the hinge.",
+        "SHELF_PIN_NO_ROOM": "Not all the pin holes of a shelf fit: check its height.",
+        "RUNNER_TEMPLATE": "The runners are fitted with the manufacturer’s template: their holes are not in the program (you can turn them on in the production rules).",
+        "RUNNER_LENGTH": "We do not have the runner dimensions for a length of {length} mm: use its template for the holes.",
+        "RUNNER_BOX_WIDTH": "The chosen runner needs a drawer box {need} mm wide outside, and the one in the quote is {box} mm: correct the box before cutting.",
+        "RUNNER_NO_ROOM": "The runner holes of drawer {drawer} do not fit on every side: check its height.",
+        "LIFT_TEMPLATE": "The flap lift is fitted with the manufacturer’s template: its holes are not in the program.",
+        "RAIL_TEMPLATE": "The clothes rail supports are fixed with wood screws: their holes are not in the program.",
+        "HANDLE_TEMPLATE": "The handles have no holes in the program: the distance between the holes is chosen in the production rules.",
+        "LEG_NO_ROOM": "The holes of a leg have no room next to the joints of the bottom: fix the leg with wood screws.",
+        "HOLE_OUTSIDE": "A Ø{d} mm hole goes outside the board “{board}”: the part has no program until this is fixed.",
+        "HOLE_TOO_DEEP": "A Ø{d} × {depth} mm hole goes through the board “{board}”: check the depths in the production rules.",
+        "HOLES_COLLIDE": "Two holes touch in the board “{board}” ({a} and {b}): the part has no program until this is fixed.",
+        "HOLES_CLOSE": "Only {wall} mm are left between two holes in the board “{board}”: check the part.",
+        "JOINT_BROKEN": "The holes of a joint between “{a}” and “{b}” do not meet: the parts have no program until this is fixed.",
+        "HINGE_BROKEN": "The cup and the plate of a hinge are not at the same height (door {door}): the parts have no program until this is fixed.",
+        "SHELF_UNSUPPORTED": "A shelf does not have four pins at its height: check it on assembly.",
+        "CONNECTORS_DIFFER": "The quote has {billed} connectors and the program has {drilled}: the difference is made by hand.",
+        "HINGES_DIFFER": "The quote has {billed} hinges and the program has {drilled}: check the doors.",
+        "CORNER_DOORS_CUT": "The folding corner doors are cut {first} and {second} mm wide, not {billedFirst} and {billedSecond} as in the quote: otherwise they overlap at the corner. Check the widths against your hinge before cutting."
+      }
+    },
     "ai": {
       "notConfigured": "The AI reader is not switched on on the platform yet.",
       "notInPlan": "Reading sketches with AI is not included in the company plan.",
@@ -10627,7 +11182,9 @@
         "cutting_plan_pdf": "Cutting plan (PDF)",
         "labels_pdf": "Labels (PDF)",
         "supplier_needs_csv": "Supplier needs (CSV, quantities and codes)",
-        "supplier_needs_priced_csv": "Supplier needs with purchase prices (CSV)"
+        "supplier_needs_priced_csv": "Supplier needs with purchase prices (CSV)",
+        "production_sheets_pdf": "Production sheets: cutting and drilling (PDF)",
+        "production_labels_pdf": "Part labels with barcode (PDF)"
       },
       "toComplete": "{n, plural, one {One product has} other {# products have}} a price to complete ({names}). You can freeze the version, but the client offer PDF is only made after you fill in the price and freeze a new version."
     },
@@ -10772,13 +11329,555 @@
       }
     },
     "rulesPage": {
+      "production": {
+        "example": {
+          "title": "See it on a 600 mm cabinet",
+          "recap": "The left side with all its holes, by the rules above",
+          "choose": "Example cabinet",
+          "kinds": {
+            "base": "with door and shelf",
+            "ballDrawers": "with drawers made of boards",
+            "metalDrawers": "with metal-sided drawers"
+          },
+          "note": "Example cabinet of 600 × 742 × 560 mm, made of 18 mm board. The same drawing goes on the printed sheet of the part (there in Romanian), and it changes with the rules.",
+          "missing": "The drawing is not available for the chosen values.",
+          "side": "Side",
+          "board": "White chipboard"
+        },
+        "intro": "Here you choose where the holes go in the boards; prices do not change. After any change, try it on a test panel first.",
+        "fix": "Correct in the “Production” tab: {fields}.",
+        "auto": "automatic",
+        "autoFor": "{field}: automatic",
+        "default": "default {value}",
+        "backToDefault": "back to default ({value})",
+        "between": "between {min} and {max} mm",
+        "betweenWhole": "whole number, between {min} and {max}",
+        "changed": "{n, plural, one {# change} other {# changes}}",
+        "toFix": "to correct",
+        "more": "Diameters and depths ({n})",
+        "resetAll": "All back to default",
+        "resetTitle": "Set all production rules back to default?",
+        "resetBody": "{n, plural, =0 {No value has been changed; fields with errors are restored.} one {One value goes back.} other {# values go back.}} Nothing is saved until you press “Save rules”.",
+        "resetConfirm": "Set the default values",
+        "resetCancel": "Cancel",
+        "quoteJoinery": {
+          "confirmat": "confirmat screws",
+          "demontabil": "knock-down fittings (cams)"
+        },
+        "presets": {
+          "title": "How you join the boards",
+          "own": "Custom",
+          "ownText": "The values below do not match any ready-made choice.",
+          "AS_QUOTED": {
+            "title": "As in the quote",
+            "text": "Default. Each cabinet with the joinery in its quote; for you, usually: {joinery}."
+          },
+          "ECCENTRIC": {
+            "title": "Cams and dowels",
+            "text": "On the 32 mm grid, the first one 37 mm from the front. A dowel at the ends of the rails."
+          },
+          "CONFIRMAT": {
+            "title": "Confirmat screws",
+            "text": "Screws through the side, 50 mm from the edges. The heads show from outside."
+          },
+          "SYMMETRIC": {
+            "title": "Cams, symmetrical (front = back)",
+            "text": "The first and the last one 37 mm from their edge, without the 32 mm grid."
+          }
+        },
+        "groups": {
+          "joinery": "Joining the boards",
+          "shelves": "Shelves",
+          "hinges": "Hinges",
+          "runners": "Drawer runners",
+          "handles": "Handles",
+          "railsLegs": "Hanging rail and legs",
+          "files": "Machine files"
+        },
+        "recap": {
+          "front": "the first {value} mm from the front",
+          "end": "{value} mm from the edges",
+          "cup": "Cup Ø{d}, {edge} mm from the door edge",
+          "plate": "plate {value} mm from the front",
+          "noPlate": "no plate holes",
+          "noRailsLegs": "Fixed with wood screws, no holes",
+          "railsLegs": "Rail: {rails} · Legs: {legs}"
+        },
+        "notes": {
+          "otherJoinery": "Your quotes usually have: {joinery}. The price counts the fittings in the quote, but the holes are made for the ones chosen here. To keep them the same, also change “Joinery” in the “Advanced” tab.",
+          "frontMoved": "Below 18 mm there is no room for the connector next to the edge: the program puts it at {value} mm.",
+          "pullOutOnly": "For now it only matters for full pull-out fronts (basket, bottle rack).",
+          "fallbackOnly": "Only matters where a confirmat screw has no room, for example on a cabinet with a visible side."
+        },
+        "fields": {
+          "joinery": {
+            "system": {
+              "label": "Type of joint",
+              "options": {
+                "AUTO": {
+                  "label": "As in the quote",
+                  "text": "Each cabinet with its own joinery. The company default is “Joinery” in the “Advanced” tab: {joinery}."
+                },
+                "ECCENTRIC": {
+                  "label": "Cams",
+                  "text": "On all cabinets, whatever the quote says."
+                },
+                "CONFIRMAT": {
+                  "label": "Confirmat screws",
+                  "text": "On all cabinets. Where a screw has no room, the program uses a cam and tells you."
+                }
+              }
+            },
+            "grid": {
+              "label": "How the cams are spread over the depth",
+              "options": {
+                "SNAP32": {
+                  "label": "On the 32 mm grid",
+                  "text": "The first one at the distance below, the next ones at a multiple of 32 mm from it. Also suits machines with a 32 mm drill head."
+                },
+                "SYMMETRIC": {
+                  "label": "Same at front and back",
+                  "text": "The first and the last one at the same distance from their edge; no longer on the grid."
+                }
+              }
+            },
+            "frontMm": {
+              "label": "First cam, from the front edge",
+              "hint": "If another hole is in the way, the program moves it by steps of 32 mm."
+            },
+            "rearMm": {
+              "label": "Free space at the back edge",
+              "hint": "The last cam stays on the grid, at least this far from the edge (never below 18 mm)."
+            },
+            "confirmatEndMm": {
+              "label": "First and last confirmat screw, from the edges"
+            },
+            "camDistanceMm": {
+              "label": "Cam, from the end of the board",
+              "hint": "To the centre of the cam hole: 34 or 24, depending on the bolt you use."
+            },
+            "camFace": {
+              "label": "Which face the cams are on",
+              "options": {
+                "HIDDEN": {
+                  "label": "The hidden one",
+                  "text": "Under the bottom and on top of a covered top panel: not visible when you open the door. On wall units the bottom is seen from below, so there they go inside."
+                },
+                "INSIDE": {
+                  "label": "The inside one",
+                  "text": "Easy to tighten even with the cabinet against the wall, but visible when you open the door."
+                }
+              }
+            },
+            "dowels": {
+              "label": "Dowels",
+              "options": {
+                "NONE": {
+                  "label": "No dowels",
+                  "text": "The board is held by the connectors alone."
+                },
+                "RAILS": {
+                  "label": "On rails only",
+                  "text": "A rail has a single connector at each end; the dowel next to it stops it from turning."
+                },
+                "ALL": {
+                  "label": "Next to every connector",
+                  "text": "Usually 32 mm from it. The boards line up by themselves, but there are more holes."
+                }
+              }
+            },
+            "boxJoint": {
+              "label": "Drawer box",
+              "options": {
+                "NONE": {
+                  "label": "No holes",
+                  "text": "The box boards are only cut; you join them the way you usually do."
+                },
+                "CONFIRMAT": {
+                  "label": "Confirmat screws",
+                  "text": "Two per corner, through the front and back of the box."
+                },
+                "DOWEL": {
+                  "label": "Dowels",
+                  "text": "Two per corner, for glued boxes."
+                }
+              }
+            },
+            "camDiameterMm": {
+              "label": "Cam: hole diameter"
+            },
+            "camDepthMm": {
+              "label": "Cam: hole depth",
+              "hint": "Automatic = by board thickness: {camAuto} mm in an 18 mm board."
+            },
+            "boltEdgeDiameterMm": {
+              "label": "Bolt: diameter of the hole in the board end"
+            },
+            "boltFaceDiameterMm": {
+              "label": "Bolt: diameter of the hole in the side"
+            },
+            "boltFaceDepthMm": {
+              "label": "Bolt: depth of the hole in the side",
+              "hint": "The program always leaves at least 3 mm of board behind the hole."
+            },
+            "confirmatFaceDiameterMm": {
+              "label": "Confirmat: diameter of the hole through the side"
+            },
+            "confirmatEdgeDiameterMm": {
+              "label": "Confirmat: diameter of the hole in the board end"
+            },
+            "confirmatEdgeDepthMm": {
+              "label": "Confirmat: depth in the board end",
+              "hint": "In an 18 mm board the program never goes below 34: the screw is 50 mm long."
+            },
+            "dowelDiameterMm": {
+              "label": "Dowel: hole diameter"
+            },
+            "dowelFaceDepthMm": {
+              "label": "Dowel: depth in the board face"
+            },
+            "dowelEdgeDepthMm": {
+              "label": "Dowel: depth in the board end",
+              "hint": "Together they make {dowelRoom} mm: the dowel must be shorter."
+            }
+          },
+          "shelves": {
+            "holes": {
+              "label": "Holes for the shelf supports",
+              "options": {
+                "AROUND": {
+                  "label": "Around the shelf",
+                  "text": "The height in the project and a few positions above and below: the shelf can be moved a little."
+                },
+                "ROWS": {
+                  "label": "Rows over the full height",
+                  "text": "Every 32 mm in the whole compartment: the shelf can go anywhere, but the holes show."
+                },
+                "EXACT": {
+                  "label": "Only at the project height",
+                  "text": "Four holes per shelf; the shelf can no longer be moved."
+                },
+                "NONE": {
+                  "label": "No holes",
+                  "text": "The program has no support holes; you drill them with your own template."
+                }
+              }
+            },
+            "extraPositions": {
+              "label": "Extra positions, above and below",
+              "hint": "{positions, plural, one {A single height.} other {# heights in all, every 32 mm.}}"
+            },
+            "frontMm": {
+              "label": "Front row, from the edge of the side",
+              "hint": "The shelf is set back 30 mm: the row moves by steps of 32 mm until it is under the shelf, here at {shelfRow} mm."
+            },
+            "supportOffsetMm": {
+              "label": "Shelf, above the centre of the hole",
+              "hint": "For a plain 5 mm pin: 2.5. For a support with a plate, see its data sheet."
+            },
+            "diameterMm": {
+              "label": "Hole diameter"
+            },
+            "depthMm": {
+              "label": "Hole depth",
+              "hint": "The program always leaves at least 3 mm of board behind the hole."
+            }
+          },
+          "hinges": {
+            "cupEdgeMm": {
+              "label": "Hinge cup, from the door edge (distance K)",
+              "hint": "The centre of the cup is {cupCentre} mm from the edge."
+            },
+            "endMm": {
+              "label": "First and last hinge, from the door ends",
+              "hint": "On short doors, at most a quarter of the height. The number of hinges per door is set in the “Advanced” tab."
+            },
+            "screwPattern": {
+              "label": "Holes for the hinge screws",
+              "options": {
+                "NONE": {
+                  "label": "No holes",
+                  "text": "The program only drills the cup; you fit the screws on the spot."
+                },
+                "P48_6": {
+                  "label": "48 × 6 mm",
+                  "text": "Two holes 48 mm apart, 6 mm further in than the centre of the cup: check the hinge data sheet before the first batch."
+                },
+                "P45_95": {
+                  "label": "45 × 9.5 mm",
+                  "text": "Two holes 45 mm apart, 9.5 mm further in: check the hinge data sheet before the first batch."
+                },
+                "P52_55": {
+                  "label": "52 × 5.5 mm",
+                  "text": "Two holes 52 mm apart, 5.5 mm further in: check the hinge data sheet before the first batch."
+                }
+              }
+            },
+            "plate": {
+              "label": "Holes for the mounting plate on the side",
+              "options": {
+                "EURO32": {
+                  "label": "Two holes, 32 mm apart",
+                  "text": "On the hinge axis, for plates fixed with euro screws."
+                },
+                "NONE": {
+                  "label": "No holes",
+                  "text": "The program has no plate holes; you drill them with your own template."
+                }
+              }
+            },
+            "plateSetbackMm": {
+              "label": "Mounting plate, from the front edge of the side"
+            },
+            "cupDiameterMm": {
+              "label": "Cup: diameter"
+            },
+            "cupDepthMm": {
+              "label": "Cup: depth",
+              "hint": "Automatic = by door thickness: {cupAuto} mm in an 18 mm door, 12.5 in a 16 mm one."
+            },
+            "screwDiameterMm": {
+              "label": "Hinge screws: diameter"
+            },
+            "screwDepthMm": {
+              "label": "Hinge screws: depth"
+            },
+            "plateDiameterMm": {
+              "label": "Mounting plate: hole diameter"
+            },
+            "plateDepthMm": {
+              "label": "Mounting plate: hole depth",
+              "hint": "The program always leaves at least 3 mm of board behind the hole."
+            }
+          },
+          "runners": {
+            "ball": {
+              "label": "Drawers with a box made of boards",
+              "options": {
+                "TEMPLATE": {
+                  "label": "With a template",
+                  "text": "The program has no runner holes; you drill them with the manufacturer's template."
+                },
+                "BALL_45": {
+                  "label": "Ball-bearing runners, 45 mm",
+                  "text": "Holes for 45 mm ball-bearing runners, at mid-height of the box. Models differ: try one of each length before the first batch."
+                },
+                "MATRIX_UM_A30": {
+                  "label": "Häfele Matrix Runner UM A, 30 kg",
+                  "text": "Holes for Matrix Runner UM A: check your data sheet before the first batch. It needs a wider box than the one in the quote; you get a warning with the right width."
+                },
+                "TANDEM_560H": {
+                  "label": "Blum TANDEM 560H",
+                  "text": "Holes for TANDEM 560H: check your data sheet before the first batch. It needs a wider box than the one in the quote; you get a warning with the right width."
+                }
+              }
+            },
+            "box": {
+              "label": "Drawers with metal sides",
+              "options": {
+                "TEMPLATE": {
+                  "label": "With a template",
+                  "text": "The program has no runner holes; you drill them with the manufacturer's template."
+                },
+                "MATRIX_BOX_S35": {
+                  "label": "Häfele Matrix Box S, 35 kg",
+                  "text": "Holes for Matrix Box S: check your data sheet before the first batch."
+                },
+                "MATRIX_BOX_P35": {
+                  "label": "Häfele Matrix Box P, 35 kg",
+                  "text": "Holes for Matrix Box P: check your data sheet before the first batch."
+                },
+                "TANDEMBOX_30": {
+                  "label": "Blum TANDEMBOX antaro, 30 kg",
+                  "text": "Holes for TANDEMBOX antaro: check your data sheet before the first batch."
+                },
+                "LEGRABOX_40": {
+                  "label": "Blum LEGRABOX, 40 kg",
+                  "text": "Holes for LEGRABOX: check your data sheet before the first batch."
+                }
+              }
+            },
+            "diameterMm": {
+              "label": "Runner holes: diameter"
+            },
+            "depthMm": {
+              "label": "Runner holes: depth",
+              "hint": "The program always leaves at least 3 mm of board behind the hole."
+            }
+          },
+          "handles": {
+            "holes": {
+              "label": "Handle holes",
+              "options": {
+                "NONE": {
+                  "label": "No holes",
+                  "text": "Handles are fitted on the spot, with your own template."
+                },
+                "BAR": {
+                  "label": "Handle with two screws",
+                  "text": "Two through holes in every front that has a handle in the quote."
+                },
+                "KNOB": {
+                  "label": "Knob",
+                  "text": "A single through hole in every front that has a handle in the quote."
+                }
+              }
+            },
+            "spacingMm": {
+              "label": "Distance between the handle holes",
+              "hint": "Centre to centre, as printed on your handle."
+            },
+            "doorEdgeMm": {
+              "label": "On doors: from the free edge to the handle axis"
+            },
+            "doorEndMm": {
+              "label": "On doors: from the end to the first hole",
+              "hint": "At the top on base units, at the bottom on wall units. On tall doors the handle is 1050 mm above the floor."
+            },
+            "drawer": {
+              "label": "On drawer fronts",
+              "options": {
+                "CENTRE": {
+                  "label": "In the middle",
+                  "text": "In the middle of each front, in height and width."
+                },
+                "TOP": {
+                  "label": "Below the top edge",
+                  "text": "At the same distance from the top on all fronts, the value below."
+                }
+              }
+            },
+            "drawerTopMm": {
+              "label": "On drawers: from the top edge"
+            },
+            "diameterMm": {
+              "label": "Diameter of the through hole"
+            }
+          },
+          "rails": {
+            "holes": {
+              "label": "Hanging rail supports",
+              "options": {
+                "NONE": {
+                  "label": "No holes",
+                  "text": "The supports are fixed with wood screws, on the spot."
+                },
+                "PINS32": {
+                  "label": "Two holes, 32 mm apart",
+                  "text": "One below the other, at mid-depth, for supports with pins."
+                }
+              }
+            },
+            "diameterMm": {
+              "label": "Rail supports: hole diameter"
+            },
+            "depthMm": {
+              "label": "Rail supports: hole depth"
+            }
+          },
+          "legs": {
+            "holes": {
+              "label": "Adjustable legs",
+              "options": {
+                "NONE": {
+                  "label": "No holes",
+                  "text": "The leg plate is fixed with wood screws, on the spot."
+                },
+                "AXILO_PRESS": {
+                  "label": "Häfele AXILO 78, with pins",
+                  "text": "Four Ø10 holes under the bottom, 64 mm apart: check your data sheet before the first batch."
+                }
+              }
+            }
+          },
+          "files": {
+            "flipAxis": {
+              "label": "How you turn the board to drill the second face",
+              "options": {
+                "SHORT": {
+                  "label": "Over the short side",
+                  "text": "Like a page in a book: the left end goes to the right. If you turn it another way, the holes come out mirrored."
+                },
+                "LONG": {
+                  "label": "Over the long side",
+                  "text": "The bottom edge goes to the top, the ends stay in place. If you turn it another way, the holes come out mirrored."
+                }
+              }
+            },
+            "programSize": {
+              "label": "When you drill the board",
+              "options": {
+                "FINISHED": {
+                  "label": "After edge banding",
+                  "text": "The sizes in the program are those of the finished board, with the edge band on."
+                },
+                "CUT": {
+                  "label": "Before edge banding",
+                  "text": "The sizes are those of the cut board: the program takes off the 2 mm band from the edges that have it. The 0.4 mm band does not change the sizes."
+                }
+              }
+            }
+          }
+        },
+        "draw": {
+          "front": "front",
+          "back": "back",
+          "side": "side",
+          "sideInside": "the side, from inside",
+          "rails": "rails",
+          "bottom": "bottom",
+          "bottomBoard": "bottom",
+          "shelf": "shelf",
+          "door": "door",
+          "doorBack": "back of the door",
+          "baseDoor": "base unit door",
+          "drawerFront": "drawer front",
+          "railSupport": "rail, on the side",
+          "legUnder": "the bottom, from below",
+          "face1": "face 1",
+          "face2": "face 2",
+          "edgeBand": "2 mm edge band",
+          "finishedSize": "finished size",
+          "cutSize": "cut size",
+          "atLeast": "min. {value}",
+          "noHoles": "no holes in the program",
+          "byTemplate": "with a template, no holes in the program",
+          "runnerHoles": "{list} mm from the front (length {length})",
+          "screwsOnly": "with wood screws",
+          "size": "Ø{d} × {depth}",
+          "caption": "Calculated example: 600 × 742 × 560 mm cabinet, 18 mm board. Sizes in mm.",
+          "hingeCaption": "The hinge seen from above and the back of the door, 18 mm board. Sizes in mm.",
+          "handlesCaption": "Calculated example: 600 mm cabinet. Through holes Ø{d}, sizes in mm.",
+          "handlesNone": "No holes in the program: the handle is only drawn as a guide.",
+          "railsCaption": "Calculated example: wardrobe with a rail and a base unit. Sizes in mm.",
+          "filesCaption": "The mark in the corner shows where the same corner ends up after you turn the board.",
+          "section": {
+            "cam": "The cam, in section",
+            "confirmat": "The confirmat screw, in section",
+            "dowel": "The dowel, in section"
+          },
+          "alt": {
+            "joinery": "Drawing: the first connector {front} mm from the front edge, the last one {back} mm from the back edge; the cam {cam} mm from the end of the board.",
+            "shelves": "Drawing: the side with a shelf, front row at {front} mm, {rows, plural, =0 {no holes} one {one height} other {# heights}}.",
+            "hinges": "Drawing: cup Ø{cup}, {edge} mm from the door edge, centre at {centre} mm; plate {plate} mm from the front; hinge {end} mm from the door end.",
+            "runners": "Drawing: the runner holes on the side, for a box made of boards and for metal sides.",
+            "handles": "Drawing: the handle {edge} mm from the free edge and {end} mm from the door end, holes {spacing} mm apart.",
+            "railsLegs": "Drawing: the hanging rail support on the side and the leg plate under the bottom.",
+            "filesShort": "Drawing: the board turned over its short side, like a page in a book.",
+            "filesLong": "Drawing: the board turned over its long side, the bottom edge goes to the top.",
+            "confirmat": "Drawing: the first confirmat screw {front} mm from the front edge, the last one {back} mm from the back edge."
+          },
+          "handleNoRoom": "does not fit on this door"
+        }
+      },
       "title": "Pricing rules",
-      "subtitle": "Mark-ups, labour, installation and document texts. Changes show at the next calculation of your projects.",
+      "subtitle": "Mark-ups, labour, installation, document texts and drilling. Changes show at the next calculation of your projects.",
       "noCosts": "Pricing rules are hidden for your account: the company hides costs from employees.",
       "tabs": {
         "label": "Rule sections",
         "simple": "Prices and percentages",
-        "advanced": "Advanced"
+        "advanced": "Advanced",
+        "production": "Production"
       },
       "invalid": "Some values are not valid ({paths}).",
       "saved": "The rules have been saved. Open projects are recalculated.",
@@ -11133,8 +12232,109 @@
       "action": "Start the assistant"
     }
   },
-  "Production3d": {},
+  "Production3d": {
+    "tools": "3D view tools",
+    "loading": "Preparing the cabinet in 3D…",
+    "noWebgl": "The cabinet cannot be shown in 3D here",
+    "noWebglHint": "The browser or the graphics card does not start 3D graphics. Below is a drawing of the cabinet; the lists, part drawings and files work as usual.",
+    "failed": "The cabinet could not be drawn in 3D.",
+    "failedHint": "The rest of the page works as usual. If it happens again, reload the page.",
+    "retry": "Try again",
+    "missing": "The cabinet is no longer in the project.",
+    "empty": "This cabinet has no boards to show.",
+    "canvas": "Cabinet {no} in 3D, {w} × {h} × {d} mm. Drag to rotate it; press a board for its details.",
+    "size": "{length} × {width} × {thickness} mm",
+    "percent": "{value}%",
+    "mode": {
+      "label": "Colours",
+      "MATERIAL": "Material",
+      "MACHINING": "Machining",
+      "PARTS": "Parts"
+    },
+    "views": {
+      "label": "View",
+      "front": "Front",
+      "corner": "Corner",
+      "back": "Back",
+      "inside": "Inside"
+    },
+    "reframe": "Reframe",
+    "reframeHint": "Reframe the cabinet (R key)",
+    "openAll": "Open all",
+    "closeAll": "Close all",
+    "openHint": "Press a door or a drawer twice to open only that one",
+    "explode": "Exploded view",
+    "section": {
+      "toggle": "Section",
+      "axis": "Direction of the cut",
+      "X": "Width",
+      "Z": "Depth",
+      "position": "Position of the cut",
+      "close": "Close the section"
+    },
+    "dimensions": "Dimensions",
+    "numbers": "Numbers",
+    "isolate": "Isolate",
+    "isolateHint": "Choose a part first",
+    "save": "Save the image",
+    "saveFailed": "The image could not be saved. Try again.",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Leave full screen",
+    "more": "More",
+    "legend": {
+      "title": "Machining and fittings",
+      "all": "Show all",
+      "hide": "Hide",
+      "show": "Show",
+      "bores": "{count, plural, one {one hole} other {# holes}}",
+      "pieces": "{count, plural, one {one piece} other {# pieces}}",
+      "indicative": "indicative place",
+      "indicativeNote": "Paler fittings are shown in an indicative place: their holes are not in the program, use the template.",
+      "groups": {
+        "CAM": "Cam and bolt",
+        "CONFIRMAT": "Confirmat screw",
+        "DOWEL": "Dowel",
+        "SHELF_PIN": "Shelf support",
+        "HINGE": "Hinge",
+        "RUNNER": "Drawer runner",
+        "HANDLE": "Handle",
+        "RAIL": "Hanging rail",
+        "LEG": "Adjustable leg",
+        "LIFT": "Flap lift",
+        "HANGER": "Wall hanger",
+        "GROOVE": "Groove",
+        "OTHER": "Other holes"
+      }
+    },
+    "drawing": "Drawing of cabinet {no}, with the parts slightly apart"
+  },
   "Scene3d": {
+    "clientRoom": {
+      "save": "Save the picture",
+      "facts": "The room in numbers",
+      "size": "{width} × {depth} m, walls {height} m high",
+      "area": "{area} m² of floor",
+      "openings": "Doors, windows and sockets",
+      "openingsHint": "Distances are to the corners of the wall, seen from inside the room.",
+      "noOpenings": "The client has not placed any doors, windows or sockets.",
+      "walls": {
+        "N": "Back wall",
+        "E": "Right wall",
+        "S": "Front wall",
+        "W": "Left wall"
+      },
+      "openingSize": "{width} × {height} cm",
+      "sill": "{height} cm above the floor",
+      "ends": "{left} cm from the left, {right} cm from the right",
+      "pieces": "Pieces in the room",
+      "piecesHint": "Width × height × depth. Press a piece to see its distances to the walls in the picture.",
+      "pieceSize": "{width} × {height} × {depth} cm",
+      "mounted": "mounted {height} cm above the floor",
+      "gaps": "To the walls: back {back}, right {right}, front {front}, left {left} cm",
+      "show": "Show the distances in the picture",
+      "openPiece": "See how the piece is configured",
+      "openPieceNamed": "See how piece {nr} is configured"
+    },
     "openFirm": "3D",
     "openFirmHint": "See the project in 3D, on the room walls",
     "openClient": "View the offer in 3D",

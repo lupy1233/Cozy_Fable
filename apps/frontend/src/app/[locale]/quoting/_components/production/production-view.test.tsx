@@ -1,0 +1,421 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { NextIntlClientProvider } from 'next-intl';
+import { useState, type ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { QuotingDraft } from '@marketplace/shared';
+import { ApiError } from '@/lib/api';
+import { sampleProduction } from '@/lib/quoting/production-fixture';
+import type { CabinetViewerProps } from '@/components/production3d/cabinet-viewer';
+import en from '../../../../../messages/en.json';
+import ro from '../../../../../messages/ro.json';
+
+// docs/23: pagina Productie. Raspunsurile serverului si vizualizatorul 3D sunt inlocuite; testul ii vede proprietatile si
+// ii cheama `onSelectPart`, ca o apasare pe o placa.
+const viewer = vi.hoisted(() => ({ last: null as unknown }));
+vi.mock('@/components/production3d/cabinet-viewer', () => ({
+  CabinetViewer: (props: CabinetViewerProps) => {
+    viewer.last = props;
+    return <div data-testid="cabinet-viewer" data-cabinet={props.cabinetId} data-part={props.selectedPartId ?? ''} />;
+  },
+}));
+vi.mock('@/i18n/routing', () => ({ Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a> }));
+const calls: { path: string; method: string; body: unknown }[] = [];
+let handler: (path: string, method: string, body: unknown) => unknown;
+vi.mock('@/lib/api', async (orig) => {
+  const real = await orig<typeof import('@/lib/api')>();
+  return {
+    ...real,
+    api: vi.fn(async (path: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ path, method, body });
+      const r = await handler(path, method, body);
+      if (r instanceof Error) throw r;
+      return r;
+    }),
+  };
+});
+const saved = vi.hoisted(() => ({ files: [] as { name: string; blob: Blob }[] }));
+vi.mock('@/lib/download', () => ({ saveBlob: (blob: Blob, name: string) => saved.files.push({ name, blob }) }));
+const toasts = vi.hoisted(() => ({ list: [] as string[] }));
+vi.mock('@/components/ui/toaster', () => {
+  const add = (m: string) => toasts.list.push(m);
+  return { toast: { error: add, success: add, info: add, warning: add } };
+});
+
+import { ProductionView } from './production-view';
+
+// unele teste asteapta pauza dintre doua calcule ale aceluiasi membru
+vi.setConfig({ testTimeout: 20_000 });
+
+const P = 'p1';
+// doua calcule ale aceluiasi membru au intre ele cel putin MIN_GAP_MS (3 s): al doilea vine mai tarziu
+const SECOND = { timeout: 5000 };
+const version = (n: number) => ({ id: `v${n}`, versionNo: n, createdAt: '2026-12-10T10:00:00Z', totals: { products: 0, net: 0, vat: 0, final: 0 } });
+const startDraft = (): QuotingDraft =>
+  ({ v: 1, camere: [], corpuri: ['cab-C1', 'cab-C2', 'cab-C3'].map((id) => ({ id, tip: 'jos_usi', L: 600, H: 720, A: 560, buc: 1, optiuni: {} })) }) as unknown as QuotingDraft;
+let current: QuotingDraft;
+
+// alt membru la fiecare test: bugetul de calcule pe minut e al membrului si tine de modul, nu de pagina
+let userId = 'u0';
+let users = 0;
+function Harness({ readOnly = false, draftSaved = true, onExit = () => {} }: { readOnly?: boolean; draftSaved?: boolean; onExit?: () => void }) {
+  const [draft, setDraft] = useState(startDraft);
+  current = draft;
+  return (
+    <ProductionView projectId={P} userId={userId} projectNumber="OF-0007" projectTitle="Proiect de probă" draft={draft} readOnly={readOnly} draftSaved={draftSaved} catalog={[]} canEditRules edit={(fn) => setDraft((d) => fn(d))} onExit={onExit} />
+  );
+}
+function show(props: Parameters<typeof Harness>[0] = {}, locale: 'ro' | 'en' = 'ro') {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  userId = `u${(users += 1)}`;
+  qc.setQueryData(['auth', 'me'], { id: userId });
+  return render(
+    <QueryClientProvider client={qc}>
+      <NextIntlClientProvider locale={locale} messages={locale === 'ro' ? ro : en} timeZone="Europe/Bucharest">
+        <Harness {...props} />
+      </NextIntlClientProvider>
+    </QueryClientProvider>,
+  );
+}
+const T = ro.Quoting.production;
+const props = () => viewer.last as CabinetViewerProps;
+const openTab = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
+const partButton = (id: string) => within(screen.getByTestId('production-parts')).getByRole('button', { name: id });
+const drafts = () => calls.filter((c) => c.path === `/quoting/projects/${P}/production`);
+
+beforeEach(() => {
+  calls.length = 0;
+  saved.files.length = 0;
+  toasts.list.length = 0;
+  window.localStorage.clear();
+  handler = (path, method) => {
+    if (path === `/quoting/projects/${P}/versions` && method === 'GET') return [version(2), version(1)];
+    if (path === `/quoting/projects/${P}/versions`) return version(3);
+    if (path === `/quoting/projects/${P}/production`) return sampleProduction();
+    const v = /versions\/(\d+)\/production$/.exec(path);
+    if (v) return sampleProduction({ source: 'VERSION', versionNo: Number(v[1]), rulesSource: 'VERSION', fingerprint: `0000000${v[1]}` });
+    if (path.endsWith('/documents')) return { id: 'd1', url: 'https://storage.example.test/x' };
+    return {};
+  };
+});
+
+describe('pagina Producție', () => {
+  it('arata proiectul, numerele, amprenta si randul despre panoul de test; focusul e pe iesire', async () => {
+    const onExit = vi.fn();
+    show({ onExit });
+    expect(screen.getByTestId('production-exit')).toHaveFocus();
+    expect((await screen.findByTestId('production-totals')).textContent).toContain('4 corpuri · 7 piese · 8 găuri · 4 plăci');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('OF-0007Proiect de probă');
+    expect(screen.getByTestId('production-fingerprint').textContent).toBe('Amprentă AB12CD34');
+    expect(screen.getByTestId('production-fingerprint')).toHaveAttribute('title', T.fingerprintHint);
+    expect(screen.getByTestId('production-test-panel').textContent).toBe('Fă întâi o probă pe un panou de test.');
+    // ciorna de pe ecran pleaca in cerere
+    expect(drafts()).toEqual([{ path: `/quoting/projects/${P}/production`, method: 'POST', body: { draft: startDraft() } }]);
+    await userEvent.click(screen.getByTestId('production-exit'));
+    expect(onExit).toHaveBeenCalled();
+  });
+
+  it('sursa: versiunile inghetate se citesc cu GET, au amprenta lor si nu au alegeri de gaurire', async () => {
+    show();
+    expect(await screen.findByTestId('production-choices')).toBeInTheDocument();
+    const source = screen.getByTestId('production-source');
+    await waitFor(() => expect(within(source).getAllByRole('option').map((o) => o.textContent)).toEqual(['Ciorna de acum', 'Versiunea 2 · 10 dec. 2026', 'Versiunea 1 · 10 dec. 2026']));
+    await userEvent.selectOptions(source, '2');
+    // pana vine raspunsul, ce era pe ecran ramane, marcat ca vechi
+    expect(screen.getByTestId('production-view')).toHaveAttribute('data-stale', 'true');
+    await waitFor(() => expect(screen.getByTestId('production-fingerprint').textContent).toBe('Amprentă 00000002'), SECOND);
+    expect(calls.at(-1)).toMatchObject({ path: `/quoting/projects/${P}/versions/2/production`, method: 'GET' });
+    expect(screen.queryByTestId('production-choices')).toBeNull();
+    expect(screen.getByTestId('production-choices-frozen')).toBeInTheDocument();
+  });
+
+  it('3D ↔ tabel ↔ desen: aceeasi piesa peste tot; alt corp goleste alegerea', async () => {
+    show();
+    await screen.findByTestId('production-totals');
+    expect(props()).toMatchObject({ cabinetId: 'cab-C1', selectedPartId: null });
+    // din tabel
+    await userEvent.click(partButton('C1-04'));
+    expect(props().selectedPartId).toBe('C1-04');
+    expect(screen.getByTestId('part-drawing').querySelector('svg')).toHaveAttribute('data-part', 'C1-04');
+    // din 3D
+    act(() => props().onSelectPart('C1-01'));
+    expect(partButton('C1-01')).toHaveAttribute('aria-current', 'true');
+    expect(partButton('C1-04')).not.toHaveAttribute('aria-current');
+    expect(screen.getByTestId('part-drawing').querySelector('svg')).toHaveAttribute('data-part', 'C1-01');
+    // fata a doua a piesei gaurite pe ambele parti
+    await userEvent.click(within(screen.getByTestId('part-program')).getByRole('radio', { name: 'Fața 2' }));
+    expect(screen.getByTestId('part-drawing').querySelector('svg')).toHaveAttribute('data-side', '2');
+    // o gaura de pe desen se aprinde in 3D
+    const holeOnDrawing = screen.getByTestId('part-drawing').querySelector('[data-hole]') as Element;
+    fireEvent.click(holeOnDrawing);
+    expect(props().highlight).toMatchObject({ partId: 'C1-01' });
+    act(() => props().onSelectPart(null));
+    expect(screen.queryByTestId('part-drawing')).toBeNull();
+    await userEvent.click(screen.getAllByTestId('production-cabinet')[1]);
+    expect(props()).toMatchObject({ cabinetId: 'cab-C2', selectedPartId: null });
+  });
+
+  it('lista corpurilor: cautare, doar cu probleme, starea spusa si in cuvinte', async () => {
+    show();
+    await screen.findByTestId('production-totals');
+    const rows = () => screen.queryAllByTestId('production-cabinet').map((r) => r.getAttribute('data-cabinet'));
+    expect(rows()).toEqual(['C1', 'C2', 'C3']);
+    expect(screen.getAllByTestId('production-cabinet')[1].textContent).toContain(T.state.ERROR);
+    await userEvent.type(screen.getByTestId('production-search'), 'suspendat');
+    expect(rows()).toEqual(['C2']);
+    await userEvent.clear(screen.getByTestId('production-search'));
+    await userEvent.type(screen.getByTestId('production-search'), 'zzz');
+    expect(rows()).toEqual([]);
+    await userEvent.click(within(screen.getByTestId('production-no-match')).getByRole('button'));
+    expect(rows()).toEqual(['C1', 'C2', 'C3']);
+    // Esc: intai goleste cautarea (si il consuma, ca sa nu inchida pagina), abia pe campul gol trece mai departe
+    await userEvent.type(screen.getByTestId('production-search'), 'suspendat');
+    expect(fireEvent.keyDown(screen.getByTestId('production-search'), { key: 'Escape' })).toBe(false);
+    expect(screen.getByTestId('production-search')).toHaveValue('');
+    expect(rows()).toEqual(['C1', 'C2', 'C3']);
+    expect(fireEvent.keyDown(screen.getByTestId('production-search'), { key: 'Escape' })).toBe(true);
+  });
+
+  it('alegerea balamalei se scrie pe corpul ciornei si porneste un calcul nou', async () => {
+    show();
+    const group = await screen.findByTestId('choice-hinge-1');
+    expect(within(group).getByRole('radio', { name: 'stânga' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(within(group).getByRole('radio', { name: 'dreapta' }));
+    expect((current.corpuri[0] as { production?: unknown }).production).toEqual({ hinges: ['RIGHT'] });
+    // pana vine calculul: ce a ales omul, iar fisierele sunt oprite
+    expect(within(screen.getByTestId('choice-hinge-1')).getByRole('radio', { name: 'dreapta' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('production-view')).toHaveAttribute('data-stale', 'true');
+    await waitFor(() => expect(drafts()).toHaveLength(2), SECOND);
+    expect((drafts()[1].body as { draft: QuotingDraft }).draft.corpuri[0]).toMatchObject({ production: { hinges: ['RIGHT'] } });
+    await waitFor(() => expect(screen.getByTestId('production-view')).not.toHaveAttribute('data-stale'), SECOND);
+  });
+
+  it('găurire: filtre, tabelul gaurilor, „Arată în 3D” duce la corpul piesei', async () => {
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Găurire');
+    const ids = () => screen.getAllByTestId('drilling-row').map((r) => r.getAttribute('data-part'));
+    expect(ids()).toEqual(['C1-01', 'C1-02', 'C1-04', 'C2-01', 'C2-02', 'C3-01']);
+    // nicio piesa aleasa: se vede prima din lista, si dupa filtrare
+    const seen = () => within(screen.getByTestId('drilling-detail')).getByTestId('part-detail').getAttribute('data-part');
+    expect(seen()).toBe('C1-01');
+    expect(screen.getByRole('button', { name: 'C1-01' })).toHaveAttribute('aria-current', 'true');
+    // alegerea din fila Corpuri nu se schimba singura
+    expect(props().selectedPartId ?? null).toBeNull();
+    await userEvent.selectOptions(screen.getByTestId('drilling-cabinet'), 'cab-C2');
+    expect(seen()).toBe('C2-01');
+    // o gaura apasata pe ea o si alege
+    await userEvent.click(screen.getByTestId('hole-row-A'));
+    expect(props()).toMatchObject({ selectedPartId: 'C2-01', highlight: { partId: 'C2-01', purpose: 'CAM_BOLT_FACE' } });
+    await userEvent.click(screen.getByTestId('hole-row-A'));
+    await userEvent.selectOptions(screen.getByTestId('drilling-cabinet'), '');
+    await userEvent.click(screen.getByTestId('drilling-only-problems'));
+    expect(ids()).toEqual(['C1-02', 'C2-02', 'C3-01']);
+    await userEvent.click(screen.getByTestId('drilling-only-problems'));
+    await userEvent.selectOptions(screen.getByTestId('drilling-material'), 'm-stejar');
+    expect(ids()).toEqual(['C1-04']);
+    await userEvent.selectOptions(screen.getByTestId('drilling-material'), '');
+    await userEvent.selectOptions(screen.getByTestId('drilling-cabinet'), 'cab-C2');
+    await userEvent.click(screen.getByRole('button', { name: 'C2-01' }));
+    const table = screen.getByTestId('hole-table');
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(table.textContent).toContain(T.purposes.CAM_BOLT_FACE);
+    await userEvent.click(screen.getByTestId('hole-row-A'));
+    expect(props().highlight).toEqual({ partId: 'C2-01', purpose: 'CAM_BOLT_FACE' });
+    await userEvent.click(within(screen.getByTestId('drilling-detail')).getByTestId('part-show3d'));
+    expect(screen.getByRole('tab', { name: 'Corpuri' })).toHaveAttribute('aria-selected', 'true');
+    expect(props()).toMatchObject({ cabinetId: 'cab-C2', selectedPartId: 'C2-01' });
+    // filtrele raman la intoarcere
+    await openTab('Găurire');
+    expect(ids()).toEqual(['C2-01', 'C2-02']);
+  });
+
+  it('debitare: placile la fel o data („× 3”), piesa apasata, piesele care nu incap, setarile si legatura spre reguli', async () => {
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Debitare');
+    expect(screen.getByTestId('cutting-stats').textContent).toBe('3 plăci · folosit 21\u00a0% · 12,4 m de tăiat · 3 resturi păstrate');
+    const sheet = screen.getByTestId('cutting-sheet');
+    expect(sheet.textContent).toContain('× 3');
+    expect(screen.getByTestId('cutting-unplaced').textContent).toContain('C3-01');
+    fireEvent.click(sheet.querySelector('g[data-part="C1-02"]') as Element);
+    expect(screen.getByTestId('cutting-piece-info')).toHaveAttribute('data-part', 'C1-02');
+    expect(screen.getByTestId('cutting-piece-info').textContent).toContain('Pe plăcile: 1');
+    expect(screen.getByTestId('cutting-settings').textContent).toContain('4 mm');
+    expect(within(screen.getByTestId('cutting-settings')).getByRole('link')).toHaveAttribute('href', '/quoting/rules');
+    // si fara mouse: lista pieselor de pe placa
+    await userEvent.click(screen.getByTestId('cutting-pieces-toggle'));
+    await userEvent.click(within(screen.getByTestId('cutting-pieces')).getByRole('button', { name: 'C2-01' }));
+    await userEvent.click(screen.getByTestId('cutting-show3d'));
+    expect(props()).toMatchObject({ cabinetId: 'cab-C2', selectedPartId: 'C2-01' });
+  });
+
+  it('fișiere: piesele cu erori sunt numite si lasate afara; arhiva se descarca; formatul ramane ales', async () => {
+    const { unmount } = show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-cnc-ready').textContent).toBe('5 programe pentru 4 bucăți');
+    const left = screen.getByTestId('files-cnc-left');
+    expect(left.textContent).toContain('2 piese rămân fără fișier');
+    expect(within(left).getAllByRole('button').map((b) => b.textContent)).toEqual(['C2-02', 'C3-01']);
+    await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), 'KDT');
+    await userEvent.click(screen.getByTestId('files-cnc-download'));
+    await waitFor(() => expect(saved.files.map((f) => f.name)).toEqual(['OF-0007_AB12CD34_gaurire-KDT.zip']));
+    expect(toasts.list.at(-1)).toContain('OF-0007_AB12CD34_gaurire-KDT.zip');
+    // lista de debitare are toate piesele: se spune ca unele au erori; planul pentru fierastrau nu se face
+    expect(screen.getByTestId('files-cut-errors')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'cutrite-ptx');
+    expect(screen.getByTestId('files-cut-download')).toBeDisabled();
+    expect(screen.getByTestId('files-cut-blocked')).toBeInTheDocument();
+    // placile pentru router: numarul pieselor lasate afara si, dupa descarcare, observatiile
+    expect(screen.getByTestId('files-router-left').textContent).toBe('2 piese cu erori rămân pe dinafară.');
+    await userEvent.click(screen.getByTestId('files-router-download'));
+    await waitFor(() => expect(saved.files.map((f) => f.name)).toContain('OF-0007_AB12CD34_router-DXF.zip'));
+    expect((await screen.findByTestId('files-router-warnings')).textContent).toContain('Între piese sunt 12 mm');
+    // legatura spre Claude: fila noua, fara referinta; nimic nu se trimite
+    const link = within(screen.getByTestId('files-step')).getByRole('link', { name: 'claude.ai' });
+    expect(link).toHaveAttribute('href', 'https://claude.ai');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('target', '_blank');
+    await userEvent.click(within(left).getByRole('button', { name: 'C2-02' }));
+    expect(props()).toMatchObject({ cabinetId: 'cab-C2', selectedPartId: 'C2-02' });
+    unmount();
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-cnc-format')).toHaveValue('KDT');
+  });
+
+  it('SCM: fara origine si semnul adancimii alese de om, programele nu se pot descarca; alegerile raman data viitoare', async () => {
+    const { unmount } = show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    expect(screen.queryByTestId('files-cnc-through')).toBeNull();
+    await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), 'XXL');
+    expect(screen.getByTestId('files-xxl-origin')).toHaveValue('');
+    expect(screen.getByTestId('files-xxl-depth')).toHaveValue('');
+    expect(screen.getByTestId('files-cnc-through')).toBeInTheDocument();
+    expect(screen.getByTestId('files-cnc-choose').textContent).toBe(T.files.cnc.chooseMachine);
+    expect(screen.getByTestId('files-cnc-download')).toBeDisabled();
+    await userEvent.selectOptions(screen.getByTestId('files-xxl-origin'), 'REAR');
+    expect(screen.getByTestId('files-cnc-download')).toBeDisabled();
+    await userEvent.selectOptions(screen.getByTestId('files-xxl-depth'), 'NEGATIVE');
+    expect(screen.queryByTestId('files-cnc-choose')).toBeNull();
+    await userEvent.click(screen.getByTestId('files-cnc-download'));
+    await waitFor(() => expect(saved.files.map((x) => x.name)).toEqual(['OF-0007_AB12CD34_gaurire-XXL.zip']));
+    expect(await screen.findByTestId('files-cnc-warnings')).toBeInTheDocument();
+    // alta alegere: ce s-a spus despre arhiva dinainte nu mai e valabil
+    await userEvent.selectOptions(screen.getByTestId('files-xxl-origin'), 'FRONT');
+    expect(screen.queryByTestId('files-cnc-warnings')).toBeNull();
+    unmount();
+    show();
+    await screen.findByTestId('production-totals', undefined, SECOND);
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-cnc-format')).toHaveValue('XXL');
+    expect(screen.getByTestId('files-xxl-origin')).toHaveValue('FRONT');
+    expect(screen.getByTestId('files-xxl-depth')).toHaveValue('NEGATIVE');
+  });
+
+  it('cat ciorna e schimbata si calculul nu a venit, niciun fisier nu se poate face', async () => {
+    let release: (v: unknown) => void = () => {};
+    show();
+    const group = await screen.findByTestId('choice-hinge-1');
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? new Promise((r) => (release = r)) : base(path, method, body));
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-cnc-download')).toBeEnabled();
+    await openTab('Corpuri');
+    await userEvent.click(within(group).getByRole('radio', { name: 'dreapta' }));
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-stale')).toBeInTheDocument();
+    for (const id of ['files-cnc-download', 'files-cut-download', 'files-router-download', 'files-step-download']) expect(screen.getByTestId(id), id).toBeDisabled();
+    await waitFor(() => expect(drafts()).toHaveLength(2), SECOND);
+    await act(async () => release(sampleProduction({ fingerprint: 'FFFF0000' })));
+    await waitFor(() => expect(screen.getByTestId('files-cnc-download')).toBeEnabled());
+    expect(screen.getByTestId('production-fingerprint').textContent).toContain('FFFF0000');
+  });
+
+  it('de tipărit: din ciorna cere inghetarea (existenta) si trece pe versiunea noua; de acolo se fac PDF-urile', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-print-draft').textContent).toBe(T.files.print.draft);
+    await userEvent.click(screen.getByTestId('files-print-freeze'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'GET' && c.path.endsWith('/versions/3/production'))).toBe(true), SECOND);
+    await userEvent.click(await screen.findByTestId('files-print-sheets'));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/versions/3/documents'))).toMatchObject({ method: 'POST', body: { kind: 'production_sheets_pdf' } }));
+    await waitFor(() => expect(screen.getByTestId('files-print-labels')).toBeEnabled());
+    await userEvent.click(screen.getByTestId('files-print-labels'));
+    await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/documents')).at(-1)?.body).toEqual({ kind: 'production_labels_pdf' }));
+  });
+
+  it('doar citire: cere ciorna salvata (fara corp in cerere), nu are alegeri si nu ingheata; fisierele raman', async () => {
+    show({ readOnly: true });
+    await screen.findByTestId('production-totals');
+    expect(drafts()[0].body).toEqual({});
+    expect(screen.queryByTestId('production-choices')).toBeNull();
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-print-freeze')).toBeDisabled();
+    expect(screen.getByTestId('files-print')).toHaveTextContent(ro.Quoting.documents.freezeReadOnly);
+    expect(screen.getByTestId('files-cnc-download')).toBeEnabled();
+  });
+
+  it('verificările: insigna le deschide; erorile intai, in limba paginii; locul duce la piesa', async () => {
+    show();
+    const health = await screen.findByTestId('production-health');
+    expect(health.textContent).toBe('2 erori · 1 avertizare');
+    await userEvent.click(health);
+    expect(screen.getByRole('tab', { name: 'Verificări' })).toHaveAttribute('aria-selected', 'true');
+    const rows = screen.getAllByTestId('check-row');
+    expect(rows.map((r) => r.getAttribute('data-code'))).toEqual(['HOLE_OUTSIDE', 'UNKNOWN_PIECE', 'HOLES_CLOSE', 'HANDLE_TEMPLATE']);
+    expect(rows[2].textContent).toContain('rămân doar 1,5 mm');
+    await userEvent.click(within(rows[0]).getByTestId('check-show'));
+    expect(props()).toMatchObject({ cabinetId: 'cab-C2', selectedPartId: 'C2-02' });
+    expect(screen.getByTestId('part-issues').textContent).toContain('iese din placa');
+  });
+
+  it('eroarea serverului: pe cod, cu „Recalculează”; un rezultat vechi ramane pe ecran, fara fisiere', async () => {
+    const good = handler;
+    handler = (path, method, body) => (path.endsWith('/production') ? new ApiError('QUOTING_ENGINE_BUSY', 503, 'busy') : good(path, method, body));
+    show();
+    const box = await screen.findByTestId('production-error');
+    expect(box.textContent).toContain(T.error.title);
+    expect(box.textContent).toContain(ro.Quoting.apiErrors.QUOTING_ENGINE_BUSY);
+    expect(box.textContent).not.toContain('busy');
+    handler = good;
+    await userEvent.click(screen.getByTestId('production-retry'));
+    expect(await screen.findByTestId('production-totals', {}, SECOND)).toBeInTheDocument();
+  });
+
+  it('proiect fara corpuri: se spune ce lipseste, fara file goale', async () => {
+    handler = (path) => (path.endsWith('/production') ? { ...sampleProduction(), model: { version: 1, cabinets: [], parts: [], materials: [], issues: [] } } : []);
+    show();
+    expect(await screen.findByTestId('production-empty')).toHaveTextContent(T.empty.title);
+    expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  it('nicio suma de bani in nicio fila; engleza e intreaga (fara chei si fara texte romanesti ale paginii)', async () => {
+    const problems: unknown[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...a) => void problems.push(a[0]));
+    show({}, 'en');
+    await screen.findByTestId('production-totals');
+    for (const name of ['Cabinets', 'Drilling', 'Cutting', 'Files', 'Checks']) {
+      await openTab(name);
+      if (name === 'Drilling') await userEvent.click(screen.getByRole('button', { name: 'C1-01' }));
+      const page = screen.getByTestId('production-view');
+      expect(page.textContent, name).not.toMatch(/\blei\b|€|\bRON\b/);
+      // si textele din desene (fisa piesei, placa din planul de debitare)
+      expect(page.textContent, name).not.toMatch(/Quoting\.|Laterală|Corpul|Găuri|Piesă|Recalculează|Amprentă|SPATE|FAȚĂ|Cotă|fibr|cant\b|Rest de/);
+      if (name === 'Drilling') expect(within(screen.getByTestId('drilling-detail')).getByTestId('part-drawing').textContent).toContain('Side panel');
+      if (name === 'Cutting') expect(screen.getByTestId('cutting-stats').textContent).toContain('21% used');
+    }
+    expect(screen.getByTestId('production-fingerprint').textContent).toBe('Fingerprint AB12CD34');
+    expect(screen.getAllByTestId('check-row')[0].textContent).toContain('A Ø5 mm hole goes outside the board “Side panel”');
+    expect(problems).toEqual([]);
+  });
+});

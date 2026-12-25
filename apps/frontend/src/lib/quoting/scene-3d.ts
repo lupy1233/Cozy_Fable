@@ -1,5 +1,5 @@
 import {
-  CABINET_TYPES, buildScene, readPlacements, readPozitie, readWalls, sceneVisuals, sceneView,
+  CABINET_TYPES, buildScene, readPlacements, readPozitie, readSceneRoom, sceneVisuals, sceneView,
   type SceneCabinetInput, type SceneRoomInput, type SceneRow, type SceneView, type SceneVisuals,
 } from '@marketplace/pricing';
 import type { QuotingCatalogItem, WorkspaceCabinetView } from './types';
@@ -24,7 +24,7 @@ export function workspaceSceneInput(
   cabinets: readonly WorkspaceCabinetView[],
 ): { rooms: SceneRoomInput[]; cabinets: SceneCabinetInput[] } {
   const rooms: SceneRoomInput[] = (Array.isArray(draft.camere) ? draft.camere : []).map(rec).filter((c) => typeof c.id === 'string')
-    .map((c) => ({ id: c.id as string, name: str(c.nume).trim() || 'Cameră', pereti: readWalls(c.pereti) }));
+    .map((c) => readSceneRoom(c, str(c.nume).trim() || 'Cameră'));
   const byId = new Map((Array.isArray(draft.corpuri) ? draft.corpuri : []).map(rec).map((c) => [str(c.id), c] as const));
   const input: SceneCabinetInput[] = [];
   for (const v of cabinets) {

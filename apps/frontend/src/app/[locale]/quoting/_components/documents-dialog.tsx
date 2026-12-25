@@ -38,7 +38,7 @@ export function DocumentsButton(props: DocumentsProps) {
     <>
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)} aria-label={t('open')} title={t('openHint')} data-testid="documents-open">
         <FileText className="h-4 w-4" aria-hidden />
-        <span className="hidden min-[1440px]:inline">{t('open')}</span>
+        <span className="hidden min-[1680px]:inline">{t('open')}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden" data-testid="documents-dialog">

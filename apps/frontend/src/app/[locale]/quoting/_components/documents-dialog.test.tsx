@@ -66,11 +66,11 @@ describe('DocumentsPanel (OR-4 2b)', () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
   });
 
-  it('cine vede costurile: toate cele 6 feluri; generarea trimite felul pe versiunea aleasa (implicit cea mai noua)', async () => {
+  it('cine vede costurile: toate cele 8 feluri; generarea trimite felul pe versiunea aleasa (implicit cea mai noua)', async () => {
     await setup();
     await screen.findAllByTestId('documents-version');
     expect(screen.getByText(kinds.supplier_needs_priced_csv)).toBeInTheDocument();
-    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(6);
+    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(8);
     await userEvent.click(screen.getByTestId('documents-generate-cut_list_csv'));
     await waitFor(() => expect(calls.some((c) => c.path === `/quoting/projects/${P}/versions/2/documents` && c.init?.method === 'POST')).toBe(true));
     const post = calls.find((c) => c.path.endsWith('/versions/2/documents'))!;
@@ -85,7 +85,7 @@ describe('DocumentsPanel (OR-4 2b)', () => {
     await screen.findAllByTestId('documents-version');
     expect(screen.queryByText(kinds.supplier_needs_priced_csv)).not.toBeInTheDocument();
     expect(screen.queryByTestId('documents-generate-supplier_needs_priced_csv')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(5);
+    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(7);
   });
 
   it('inghetarea: doar cu ciorna salvata; trimite Idempotency-Key', async () => {

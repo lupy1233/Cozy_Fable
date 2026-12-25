@@ -1,0 +1,404 @@
+import { production } from '@marketplace/pricing';
+import { holeCounts, nameTellsPlace, type Cabinet, type Issue, type Part, type Program, type ProductionIndex } from './production-model';
+
+// docs/23 — fisierele pentru masini, facute in browser din raspunsul de productie. Generatoarele sunt in
+// @marketplace/pricing (production/export); aici se aleg piesele care au voie, se aduna in arhiva si se lucreaza pe
+// bucati, ca pagina sa nu inghete.
+// Regula fara exceptie: o piesa cu o eroare, sau un program care nu trece ultima verificare, NU primeste fisier; ramane in
+// lista, cu motivul (fisierul CITESTE.txt si lista-programe.csv).
+
+/* ------------------------------ lucrul pe bucati ------------------------------ */
+export interface FileRun {
+  onProgress?: (done: number, total: number) => void;
+  signal?: AbortSignal;
+}
+// cat lucreaza fara sa lase pagina sa raspunda
+const SLICE_MS = 14;
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+export const isStopped = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
+
+async function inSlices<T>(items: readonly T[], run: FileRun, work: (item: T) => void): Promise<void> {
+  let started = performance.now();
+  run.onProgress?.(0, items.length);
+  await pause();
+  for (let i = 0; i < items.length; i++) {
+    if (run.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    work(items[i]);
+    if (performance.now() - started < SLICE_MS) continue;
+    run.onProgress?.(i + 1, items.length);
+    await pause();
+    started = performance.now();
+  }
+  if (run.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  run.onProgress?.(items.length, items.length);
+}
+
+/* ------------------------------ ce primeste program si ce nu ------------------------------ */
+export interface LeftOut {
+  part: Part;
+  issues: Issue[];
+  /** motivele ultimei verificari a programului (texte din motor) */
+  problems: string[];
+}
+export interface ProgramPlan {
+  ready: { part: Part; programs: Program[] }[];
+  left: LeftOut[];
+  programs: number;
+  pieces: number;
+}
+
+/** piesele cu gauri: cele care pot primi fisier si cele oprite de o eroare */
+export function programPlan(index: ProductionIndex): ProgramPlan {
+  const plan: ProgramPlan = { ready: [], left: [], programs: 0, pieces: 0 };
+  for (const part of index.dto.model.parts) {
+    const issues = index.blockers(part.id);
+    const programs = index.programsOf(part.id);
+    if (!programs.length && !(issues.length && part.ops.length)) continue;
+    const problems = issues.length ? [] : programs.flatMap((p) => production.programProblems(p));
+    if (issues.length || problems.length) {
+      plan.left.push({ part, issues, problems });
+      continue;
+    }
+    plan.ready.push({ part, programs });
+    plan.programs += programs.length;
+    plan.pieces += part.quantity;
+  }
+  return plan;
+}
+
+/* ------------------------------ textele fisierelor ------------------------------ */
+const EOL = '\r\n';
+const BOM = '\ufeff';
+const comma = (n: number): string => String(Math.round(n * 100) / 100).replace('.', ',');
+const decimals = (s: string): string => s.replace(/(\d)\.(\d)/g, '$1,$2');
+// celula citita ca formula primeste un apostrof (numele vin de la oameni)
+const cell = (v: string | number): string => {
+  const s = typeof v === 'number' ? comma(v) : /^[=+\-@\t\r\n]/.test(v) ? `'${v}` : v;
+  return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+const reasonsOf = (l: LeftOut): string[] => [...new Set([...l.issues.map((i) => i.message), ...l.problems])].map(decimals);
+const POSITIONS: Partial<Record<production.BoardPosition, string>> = { LEFT: 'stânga', RIGHT: 'dreapta', FRONT: 'față', BACK: 'spate', ARM_1: 'brațul 1', ARM_2: 'brațul 2' };
+const partTitle = (p: Part): string => {
+  const position = p.position ? POSITIONS[p.position] : undefined;
+  return position && !nameTellsPlace(p.name, position) ? `${p.name}, ${position}` : p.name;
+};
+
+interface ProgramRow { part: Part; program: Program; file: string; warnings: string[] }
+
+function programsCsv(rows: ProgramRow[], left: LeftOut[]): string {
+  const header = [
+    'Program', 'Piesă', 'Denumire', 'Corp', 'Bucăți', 'Partea', 'Fața de sus', 'X pe masă (mm)', 'Y pe masă (mm)', 'Grosime (mm)', 'Material',
+    'Găuri de sus', 'Găuri din muchii', 'Canale', 'Muchia din stânga', 'Muchia de jos', 'Observații',
+  ];
+  const done = rows.map(({ part, program: g, file, warnings }) => [
+    file, part.id, partTitle(part), part.cabinetNo, part.quantity, `${g.side} din ${g.sides}`, g.faceUp, g.lx, g.ly, g.lz, part.materialName,
+    g.drills.length, g.sideDrills.length, g.grooves.length, g.edges.LEFT, g.edges.BOTTOM, warnings.map(decimals).join(' '),
+  ]);
+  const skipped = left.map((l) => {
+    const n = holeCounts(l.part);
+    return ['FĂRĂ PROGRAM', l.part.id, partTitle(l.part), l.part.cabinetNo, l.part.quantity, '', '', l.part.length, l.part.width, l.part.thickness, l.part.materialName, n.face, n.edge, n.grooves, '', '', reasonsOf(l).join(' ')];
+  });
+  return BOM + [header, ...done, ...skipped].map((r) => r.map(cell).join(';')).join(EOL) + EOL;
+}
+
+const SAME_MARK = ['Desenele, etichetele și fișierele din același calcul au aceeași amprentă. Dacă diferă, sunt din calcule diferite: nu le amestecați.'];
+const calculatedFrom = (index: ProductionIndex): string => `Calculat din: ${index.dto.versionNo === null ? 'ciorna proiectului (se poate schimba)' : `versiunea ${index.dto.versionNo}`}`;
+const leftLines = (left: LeftOut[]): string[] => left.map((l) => `- ${l.part.id} ${partTitle(l.part)} (${l.part.quantity} buc.): ${reasonsOf(l).join(' ')}`);
+
+function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], left: LeftOut[], pieces: number, machine: MachineChoices): string {
+  const { dto } = index;
+  const files = dto.rules.files;
+  const two = rows.some((r) => r.program.sides === 2);
+  const lines = [
+    `PROGRAME DE GĂURIRE — ${dto.projectNumber}`,
+    '',
+    `Amprentă: ${dto.fingerprint}`,
+    ...SAME_MARK,
+    calculatedFrom(index),
+    `Format: ${format.label}`,
+    ...machineLines(format.id, machine),
+    '',
+    'ÎNAINTE DE PRIMA PLACĂ',
+    '1. Faceți întâi o probă pe un panou de test și comparați-o cu fișa piesei.',
+    `2. ${decimals(format.notes)}`,
+    '3. Fișierele sunt scrise după documentația formatului; nu au fost încercate pe utilajul dumneavoastră.',
+    '',
+    'CE ESTE ÎN ARHIVĂ',
+    `- dosarul „${format.id}”: ${rows.length} programe pentru ${pieces} bucăți, câte un fișier pentru fiecare așezare a plăcii pe masă;`,
+    '- lista-programe.csv: ce piesă, câte bucăți și cum se așază placa (se deschide în Excel);',
+    '- acest fișier.',
+    '',
+    'CUM STĂ PLACA',
+    'Numele fișierului este codul piesei de pe etichetă și de pe fișă (C1-05 = corpul 1, piesa 5).',
+    'Originea este în colțul din stânga jos, X spre dreapta, Y în sus. Coloanele „Muchia din stânga” și „Muchia de jos” spun ce muchie a piesei stă la opritoare:',
+    'L1 și L2 sunt muchiile lungi, W1 și W2 cele scurte.',
+    files.programSize === 'CUT'
+      ? 'Găurirea se face ÎNAINTE de cant: dimensiunile din programe sunt cele de tăiere.'
+      : 'Găurirea se face DUPĂ cant: dimensiunile din programe sunt cele finite.',
+    ...(two
+      ? [`Piesele cu „_2” în nume se găuresc pe ambele fețe: după partea 1 placa se întoarce peste latura ${files.flipAxis === 'LONG' ? 'lungă' : 'scurtă (stânga ajunge în dreapta)'}.`]
+      : []),
+    'Nu folosiți oglindirea din programul mașinii: stânga și dreapta au fișiere diferite.',
+    '',
+  ];
+  lines.push(left.length ? `PIESE FĂRĂ PROGRAM (${left.length})` : 'PIESE FĂRĂ PROGRAM: niciuna');
+  lines.push(...leftLines(left));
+  /* aceeasi observatie la mai multe programe se scrie o singura data */
+  const notes = new Map<string, string[]>();
+  for (const r of rows) for (const w of r.warnings) notes.set(w, [...(notes.get(w) ?? []), r.program.name]);
+  if (notes.size) {
+    lines.push('', 'DE VERIFICAT');
+    for (const [text, names] of notes) lines.push(`- ${decimals(text)} (${names.length > 12 ? `${names.slice(0, 12).join(', ')} și încă ${names.length - 12}` : names.join(', ')})`);
+  }
+  const project = dto.model.issues.filter((i) => i.severity === 'WARN');
+  if (project.length) {
+    lines.push('', 'AVERTIZĂRILE PROIECTULUI');
+    const texts = new Map<string, Set<string>>();
+    for (const i of project) texts.set(i.message, (texts.get(i.message) ?? new Set()).add(i.partId ?? i.cabinetNo ?? ''));
+    for (const [text, places] of texts) lines.push(`- ${[...places].filter(Boolean).join(', ')}: ${decimals(text)}`);
+  }
+  return BOM + lines.join(EOL) + EOL;
+}
+
+/* ------------------------------ fisierele ------------------------------ */
+export interface MadeFile { name: string; blob: Blob }
+export type CncFormat = (typeof production.CNC_FORMATS)[number];
+export type CncFormatId = production.CncFormatId;
+export type CutFormat = production.CutFormat;
+export type CutFormatId = production.CutFormatId;
+export type SizeBasis = production.SizeBasis;
+export const CNC_FORMATS: readonly CncFormat[] = production.CNC_FORMATS;
+export const CUT_FORMATS: readonly CutFormat[] = production.CUT_FORMATS;
+
+// numarul proiectului si amprenta; niciodata titlul (poate avea numele clientului, D-OR-37)
+const baseName = (index: ProductionIndex): string => `${production.safeFileName(index.dto.projectNumber, 'proiect')}_${index.dto.fingerprint}`;
+const zipBlob = (files: production.ZipFile[], date: Date): Blob => new Blob([production.zipFiles(files, { date }) as BlobPart], { type: 'application/zip' });
+
+/* ------------------------------ ce se alege dupa masina ------------------------------ */
+export interface MachineChoices {
+  xxlOrigin?: 'FRONT' | 'REAR';
+  xxlDepth?: 'POSITIVE' | 'NEGATIVE';
+  /** cat trece burghiul sub placa, la gaurile de trecere (mm) */
+  throughExtra?: number;
+}
+export const THROUGH_LIMITS = { min: 0, max: 5 } as const;
+/** la MPR si DXF adancimea gaurilor de trecere o pune programul masinii */
+export const takesThroughExtra = (id: CncFormatId): boolean => id === 'CIX' || id === 'XXL' || id === 'TCN' || id === 'KDT';
+/** alegerile din stocare, curatate: o valoare necunoscuta e ca si lipsa */
+export const machineChoices = (c: FileChoices): MachineChoices => ({
+  ...(c.xxlOrigin === 'FRONT' || c.xxlOrigin === 'REAR' ? { xxlOrigin: c.xxlOrigin } : {}),
+  ...(c.xxlDepth === 'POSITIVE' || c.xxlDepth === 'NEGATIVE' ? { xxlDepth: c.xxlDepth } : {}),
+  ...(typeof c.throughExtra === 'number' && c.throughExtra > THROUGH_LIMITS.min && c.throughExtra <= THROUGH_LIMITS.max ? { throughExtra: c.throughExtra } : {}),
+});
+/** SCM: originea si semnul adancimii nu se presupun niciodata; cu originea gresita, placa iese oglindita */
+export const machineMissing = (id: CncFormatId, m: MachineChoices): boolean => id === 'XXL' && (!m.xxlOrigin || !m.xxlDepth);
+
+function cncOptions(id: CncFormatId, m: MachineChoices): production.CncOptions {
+  if (machineMissing(id, m)) throw new Error('xxl: originea si semnul adancimii nu sunt alese');
+  const extra = { throughExtraMm: m.throughExtra ?? 0 };
+  switch (id) {
+    case 'CIX': return { cix: extra };
+    case 'XXL': return { xxl: { ...extra, origin: m.xxlOrigin, zSign: m.xxlDepth === 'NEGATIVE' ? -1 : 1 } };
+    case 'TCN': return { tcn: extra };
+    case 'KDT': return { kdt: extra };
+    default: return {};
+  }
+}
+const machineLines = (id: CncFormatId, m: MachineChoices): string[] => [
+  ...(id === 'XXL' ? [`Mașina aleasă: originea în ${m.xxlOrigin === 'REAR' ? 'spate' : 'față'}, adâncimea ${m.xxlDepth === 'NEGATIVE' ? 'negativă' : 'pozitivă'}. Pe o mașină cu altă origine, placa iese oglindită.`] : []),
+  ...(takesThroughExtra(id) && m.throughExtra ? [`Găurile de trecere coboară ${comma(m.throughExtra)} mm sub placă.`] : []),
+];
+
+export interface ProgramBundle extends MadeFile {
+  programs: number;
+  left: LeftOut[];
+  warnings: number;
+}
+
+/** arhiva programelor de gaurire: <FORMAT>/<piesa>.<ext>, lista-programe.csv, CITESTE.txt */
+export async function programBundle(index: ProductionIndex, formatId: CncFormatId, run: FileRun & { date: Date; machine?: MachineChoices }): Promise<ProgramBundle> {
+  const format = CNC_FORMATS.find((f) => f.id === formatId);
+  if (!format) throw new Error(`format: ${formatId}`);
+  const machine = run.machine ?? {};
+  const options = cncOptions(formatId, machine);
+  const plan = programPlan(index);
+  const left = [...plan.left];
+  const files: production.ZipFile[] = [];
+  const rows: ProgramRow[] = [];
+  let pieces = 0;
+  await inSlices(plan.ready, run, ({ part, programs }) => {
+    /* toate fetele piesei sau niciuna: o singura fata gaurita e tot o placa stricata */
+    const made: ProgramRow[] = [];
+    try {
+      for (const program of programs) {
+        const f = production.cncFile(formatId, program, { partName: partTitle(part), material: part.materialName, quantity: part.quantity, project: `${index.dto.projectNumber} ${index.dto.fingerprint}` }, options);
+        made.push({ part, program, file: f.name, warnings: f.warnings });
+        files.push({ path: `${format.id}/${f.name}`, content: f.content });
+      }
+    } catch (e) {
+      files.splice(files.length - made.length, made.length);
+      left.push({ part, issues: [], problems: [e instanceof Error ? e.message : String(e)] });
+      return;
+    }
+    rows.push(...made);
+    pieces += part.quantity;
+  });
+  files.unshift(
+    { path: 'CITESTE.txt', content: readMe(index, format, rows, left, pieces, machine) },
+    { path: 'lista-programe.csv', content: programsCsv(rows, left) },
+  );
+  return {
+    name: `${baseName(index)}_gaurire-${format.id}.zip`,
+    blob: zipBlob(files, run.date),
+    programs: rows.length,
+    left,
+    warnings: new Set(rows.flatMap((r) => r.warnings)).size,
+  };
+}
+
+/* ------------------------------ placi intregi pentru router ------------------------------ */
+export const DEFAULT_CUTTER_MM = production.DEFAULT_CUTTER_MM;
+export const CUTTER_LIMITS = { min: 3, max: 25 } as const;
+export interface RouterBundle extends MadeFile {
+  sheets: number;
+  left: LeftOut[];
+  warnings: string[];
+}
+
+/** cate un DXF pe placa intreaga, cu piesele la locul lor. Planul se reface cu diametrul frezei intre piese, FARA piesele cu
+    erori: generatorul le-ar scrie conturul, iar o piesa cu eroare nu are voie in niciun fisier de masina */
+export async function routerBundle(index: ProductionIndex, cutterMm: number, run: FileRun & { date: Date }): Promise<RouterBundle> {
+  const { model, plan, rules, projectNumber, fingerprint } = index.dto;
+  const flipAxis = rules.files.flipAxis;
+  const fromSheet = new Set(model.materials.filter((m) => m.sheet).map((m) => m.id));
+  const left: LeftOut[] = [];
+  const parts: Part[] = [];
+  for (const part of model.parts) {
+    if (!part.materialId || !fromSheet.has(part.materialId)) continue;
+    const issues = index.blockers(part.id);
+    // pe router placa se gaureste inainte de cant: programul e la cota de taiere
+    const problems = issues.length ? [] : production.programsFor(part, { flipAxis, programSize: 'CUT' }).flatMap((p) => production.programProblems(p));
+    if (issues.length || problems.length) left.push({ part, issues, problems });
+    else parts.push(part);
+  }
+  const settings = { ...plan.settings, kerfMm: cutterMm };
+  const materials: production.CutMaterialPlan[] = [];
+  await inSlices(model.materials.filter((m) => m.sheet), run, (m) => {
+    const own = production.optimizeMaterial(parts, m, settings);
+    if (own) materials.push(own);
+  });
+  // erorile sunt deja scoase, deci modelul trimis nu le mai are
+  const result = production.routerFiles({ ...model, parts, issues: [] }, { version: 1, settings, materials }, { cutterMm, flipAxis });
+  const names = new Map(model.materials.map((m) => [m.id, m.name]));
+  const rows = result.files.map((f) => {
+    const sheet = result.plan.materials.find((m) => m.materialId === f.materialId)?.sheets.find((s) => s.index === f.sheet);
+    const pieces = new Map<string, number>();
+    for (const p of sheet?.pieces ?? []) pieces.set(p.partId, (pieces.get(p.partId) ?? 0) + 1);
+    return [f.name, names.get(f.materialId) ?? '', f.sheet, f.repeat, f.pieces, sheet?.length ?? '', sheet?.width ?? '', [...pieces].map(([id, n]) => (n > 1 ? `${id} (${n})` : id)).join(', ')];
+  });
+  const list = BOM + [['Fișier', 'Material', 'Placa', 'De tăiat la fel (buc.)', 'Piese pe placă', 'Lungime (mm)', 'Lățime (mm)', 'Piesele'], ...rows].map((r) => r.map(cell).join(';')).join(EOL) + EOL;
+  const sheets = result.files.reduce((s, f) => s + f.repeat, 0);
+  const about = [
+    `PLĂCI ÎNTREGI PENTRU ROUTER (DXF) — ${projectNumber}`,
+    '',
+    `Amprentă: ${fingerprint}`,
+    ...SAME_MARK,
+    calculatedFrom(index),
+    `Între piese: ${comma(cutterMm)} mm. Planul e refăcut pentru freza aceasta: nu este cel din fila „Debitare”.`,
+    '',
+    'ÎNAINTE DE PRIMA PLACĂ',
+    '1. Faceți întâi o probă pe un panou de test și comparați-o cu fișa piesei.',
+    '2. Legați o dată fiecare strat din desen de scula lui, în programul CAM.',
+    '3. Fișierele sunt scrise după documentația formatului; nu au fost încercate pe utilajul dumneavoastră.',
+    '',
+    'CE ESTE ÎN ARHIVĂ',
+    `- dosarul „ROUTER-DXF”: ${result.files.length} desene pentru ${sheets} plăci („x2” în nume = se taie de două ori la fel);`,
+    '- lista-placi.csv: ce piese sunt pe fiecare placă;',
+    '- acest fișier.',
+    'Colțul din stânga jos al plăcii este originea (0, 0), iar lungimea plăcii, direcția fibrei, este pe X. Contururile sunt la cota de tăiere.',
+    '',
+    'DE ȘTIUT',
+    ...result.warnings.map((w) => `- ${decimals(w)}`),
+    '',
+    left.length ? `PIESE LĂSATE PE DINAFARĂ, FIINDCĂ AU ERORI (${left.length})` : 'PIESE LĂSATE PE DINAFARĂ: niciuna',
+    ...leftLines(left),
+  ];
+  const files: production.ZipFile[] = [
+    { path: 'CITESTE.txt', content: BOM + about.join(EOL) + EOL },
+    { path: 'lista-placi.csv', content: list },
+    ...result.files.map((f) => ({ path: `ROUTER-DXF/${f.name}`, content: f.content })),
+  ];
+  return { name: `${baseName(index)}_router-DXF.zip`, blob: zipBlob(files, run.date), sheets, left, warnings: result.warnings };
+}
+
+/** lista de debitare; formatele cu plan (PTX) au nevoie de placi in planul de debitare */
+export function cutListFile(index: ProductionIndex, formatId: CutFormatId, size: SizeBasis): MadeFile {
+  const { model, plan, projectNumber, fingerprint } = index.dto;
+  if (formatId === 'cutrite-ptx') {
+    // fierastraiele refuza numele mai lungi de 8 semne: ramane coada numarului, iar amprenta e in titlul din fisier
+    const name = production.cutFileName(formatId, { base: projectNumber, short: true });
+    const text = production.cutFile(formatId, model, { size, plan, title: `${projectNumber} ${fingerprint}`, jobName: name.replace(/\.\w+$/, '') });
+    return { name, blob: new Blob([text], { type: 'text/plain;charset=utf-8' }) };
+  }
+  const content = production.cutFile(formatId, model, { size, plan, title: projectNumber, jobName: projectNumber });
+  return {
+    name: `${production.safeFileName(projectNumber, 'proiect')}_${fingerprint}_${production.cutFileName(formatId, { size })}`,
+    blob: new Blob([content], { type: 'text/plain;charset=utf-8' }),
+  };
+}
+export const hasCutPlan = (index: ProductionIndex): boolean => index.dto.plan.materials.some((m) => m.sheets.length > 0);
+
+/** corpurile cu cel putin o placa asezata: un STEP fara solide nu se deschide nicaieri */
+export function solidCabinets(index: ProductionIndex): Cabinet[] {
+  const solid = new Set(index.dto.model.parts.filter((p) => p.frames.length > 0).map((p) => p.cabinetId));
+  return index.dto.model.cabinets.filter((c) => solid.has(c.id));
+}
+
+/** modelul 3D al unui corp */
+export function stepCabinetFile(index: ProductionIndex, cabinetId: string, colors: Record<string, string>): MadeFile {
+  const c = index.cabinets.get(cabinetId);
+  if (!c) throw new Error(`corp: ${cabinetId}`);
+  const text = production.stepForCabinet(index.dto.model, cabinetId, { colors });
+  return { name: `${baseName(index)}_${c.no}.step`, blob: new Blob([text], { type: 'application/step' }) };
+}
+
+/** tot proiectul intr-un singur ansamblu; se face dintr-o bucata, deci pagina asteapta (o clipa la proiecte obisnuite) */
+export async function stepProjectFile(index: ProductionIndex, colors: Record<string, string>, run: FileRun): Promise<MadeFile> {
+  run.onProgress?.(0, 1);
+  // doua pauze: starea „se pregatesc” ajunge pe ecran inainte de calcul
+  await pause();
+  await pause();
+  if (run.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+  const text = production.stepForProject(index.dto.model, { title: index.dto.projectNumber, colors });
+  run.onProgress?.(1, 1);
+  return { name: `${baseName(index)}_proiect.step`, blob: new Blob([text], { type: 'application/step' }) };
+}
+
+/** cate un fisier STEP pe corp, intr-o arhiva */
+export async function stepCabinetsZip(index: ProductionIndex, colors: Record<string, string>, run: FileRun & { date: Date }): Promise<MadeFile> {
+  const files: production.ZipFile[] = [];
+  await inSlices(solidCabinets(index), run, (c) => {
+    files.push({ path: `${c.no}_${production.safeFileName(c.name, 'corp', 40)}.step`, content: production.stepForCabinet(index.dto.model, c.id, { colors }) });
+  });
+  return { name: `${baseName(index)}_corpuri-STEP.zip`, blob: zipBlob(files, run.date) };
+}
+
+/* ------------------------------ formatul ales ramane data viitoare ------------------------------ */
+const STORE = 'mm_production_files';
+export interface FileChoices { cnc?: string; cut?: string; size?: string; cutter?: number; xxlOrigin?: string; xxlDepth?: string; throughExtra?: number }
+export function readFileChoices(): FileChoices {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(STORE) ?? '{}') as unknown;
+    return v && typeof v === 'object' ? (v as FileChoices) : {};
+  } catch {
+    return {};
+  }
+}
+export function saveFileChoices(change: FileChoices): void {
+  try {
+    window.localStorage.setItem(STORE, JSON.stringify({ ...readFileChoices(), ...change }));
+  } catch {
+    // stocare oprita sau plina: alegerea ramane doar pana la inchiderea paginii
+  }
+}

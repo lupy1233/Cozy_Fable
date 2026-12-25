@@ -76,7 +76,7 @@ const EN: DrawingTexts = {
   between: { TOP: 'upper face', BOTTOM: 'lower face', LEFT: 'left face', RIGHT: 'right face', FRONT: 'face towards the room', BACK: 'face towards the wall' },
   frontBack: 'back of the front panel', frontFace: 'visible face of the front panel', inside: 'inner face', outside: 'outer face',
   up: (face) => `${face} up`,
-  finished: (size) => `Finished size ${size} mm`, toCut: (size) => `Cut to ${size} mm`, pieces: (n) => `${n} pcs`,
+  finished: (size) => `Finished size ${size} mm`, toCut: (size) => `Cut to ${size} mm`, pieces: (n) => `${n} ${n === 1 ? 'pc' : 'pcs'}`,
   over: { LONG: 'long side (the bottom edge ends up on top)', SHORT: 'short side (left ends up on the right)' },
   sideOne: (over) => `Side 1 of 2. Drilled on both faces: after side 1, turn the panel over its ${over}.`,
   sideTwo: (over) => `Side 2 of 2. The panel is turned over its ${over}. Through holes and edge holes are done on side 1.`,

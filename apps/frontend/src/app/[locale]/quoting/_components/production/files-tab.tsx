@@ -1,0 +1,480 @@
+'use client';
+
+import type { SceneVisuals } from '@marketplace/pricing';
+import type { QuotingDocumentKind } from '@marketplace/shared';
+import { Download, FileDown, Printer, Snowflake } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toaster';
+import { openPendingTab, useFreezeVersion, useGenerateDocument, useProjectVersions } from '@/hooks/use-quoting-documents';
+import type { ProductionSource } from '@/hooks/use-quoting-production';
+import { saveBlob } from '@/lib/download';
+import {
+  CNC_FORMATS,
+  CUTTER_LIMITS,
+  CUT_FORMATS,
+  DEFAULT_CUTTER_MM,
+  THROUGH_LIMITS,
+  cutListFile,
+  hasCutPlan,
+  isStopped,
+  machineChoices,
+  machineMissing,
+  programBundle,
+  programPlan,
+  readFileChoices,
+  routerBundle,
+  saveFileChoices,
+  solidCabinets,
+  stepCabinetFile,
+  stepCabinetsZip,
+  stepProjectFile,
+  takesThroughExtra,
+  type FileChoices,
+  type FileRun,
+  type MadeFile,
+  type SizeBasis,
+} from '@/lib/quoting/production-files';
+import type { ProductionIndex } from '@/lib/quoting/production-model';
+import { cn } from '@/lib/utils';
+import { useQuotingErrorText } from '../error-text';
+import { NumField, SelectField } from '../fields';
+import { Segmented, useProductionText } from './bits';
+
+// docs/23 — fila „Fișiere”: programele de gaurire (ZIP), lista de debitare, modelul 3D si foile de tiparit. Fisierele se fac
+// aici, in browser, doar din calculul de acum; nimic nu pleaca singur nicaieri. PDF-urile vin din fluxul de documente, dintr-o
+// versiune inghetata. O piesa cu eroare nu primeste fisier pentru masina: apare in lista celor ramase, cu motivul.
+
+type JobKind = 'cnc' | 'cut' | 'router' | 'step';
+interface Job { kind: JobKind; done: number; total: number }
+const STEP_PROJECT = 'project';
+const STEP_ZIP = 'zip';
+// atatea piese lasate pe dinafara se vad din prima
+const LEFT_SHOWN = 8;
+
+export interface FilesTabProps {
+  index: ProductionIndex;
+  /** rezultatul e al ciornei de pe ecran (sau al unei versiuni): doar atunci se fac fisiere */
+  current: boolean;
+  projectId: string;
+  source: ProductionSource;
+  onSource: (source: ProductionSource) => void;
+  readOnly: boolean;
+  draftSaved: boolean;
+  visuals: SceneVisuals;
+  cabinetId: string;
+  onShow: (cabinetId: string | undefined, partId: string | undefined) => void;
+}
+
+export function FilesTab({ index, current, projectId, source, onSource, readOnly, draftSaved, visuals, cabinetId, onShow }: FilesTabProps) {
+  const t = useTranslations('Quoting.production.files');
+  const x = useProductionText();
+  const locale = useLocale();
+  const [choices, setChoices] = useState(() => readFileChoices());
+  // ce a spus ultima generare, sub butonul ei; un calcul nou sau o alta alegere o sterge
+  const [said, setSaid] = useState<{ index: ProductionIndex; cnc?: number; router?: string[] } | null>(null);
+  const choose = (change: FileChoices) => {
+    setChoices((c) => ({ ...c, ...change }));
+    saveFileChoices(change);
+    setSaid(null);
+  };
+  const notes = said?.index === index ? said : null;
+  const [stepWhat, setStepWhat] = useState<string | null>(null);
+  const [allLeft, setAllLeft] = useState(false);
+  const [job, setJob] = useState<Job | null>(null);
+  const stop = useRef<AbortController | null>(null);
+  // iesirea din pagina sau alt calcul opreste generarea: fisierul ar fi al altui rezultat
+  useEffect(() => () => stop.current?.abort(), [index]);
+
+  const cnc = CNC_FORMATS.find((f) => f.id === choices.cnc) ?? CNC_FORMATS[0];
+  const machine = machineChoices(choices);
+  const chooseMachine = machineMissing(cnc.id, machine);
+  const cut = CUT_FORMATS.find((f) => f.id === choices.cut) ?? CUT_FORMATS[0];
+  const size: SizeBasis = cut.sizes.find((s) => s === choices.size) ?? cut.size;
+  const plan = useMemo(() => programPlan(index), [index]);
+  const cutter = typeof choices.cutter === 'number' && choices.cutter >= CUTTER_LIMITS.min && choices.cutter <= CUTTER_LIMITS.max ? choices.cutter : DEFAULT_CUTTER_MM;
+  const colors = useMemo(() => Object.fromEntries(Object.entries(visuals).flatMap(([id, v]) => (v?.color ? [[id, v.color] as const] : []))), [visuals]);
+  const solid = useMemo(() => solidCabinets(index), [index]);
+  const isSolid = (id: string) => solid.some((c) => c.id === id);
+  const what = stepWhat !== null && (stepWhat === STEP_PROJECT || stepWhat === STEP_ZIP || isSolid(stepWhat)) ? stepWhat : isSolid(cabinetId) ? cabinetId : STEP_PROJECT;
+  // planul pentru fierastrau e fisier de masina: cu o piesa cu eroare in el, nu se face
+  const blockedInPlan = useMemo(() => index.dto.model.parts.filter((p) => index.blockers(p.id).length > 0), [index]);
+  const cutBlocked = !cut.needsPlan ? null : !hasCutPlan(index) ? t('cut.needsPlan') : blockedInPlan.length ? t('cut.planBlocked', { n: blockedInPlan.length }) : null;
+
+  const run = async (kind: JobKind, make: (r: FileRun) => MadeFile | Promise<MadeFile>) => {
+    if (job || !current) return;
+    const control = new AbortController();
+    stop.current = control;
+    setJob({ kind, done: 0, total: 0 });
+    try {
+      const file = await make({ signal: control.signal, onProgress: (done, total) => setJob({ kind, done, total }) });
+      if (control.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      saveBlob(file.blob, file.name);
+      toast.success(t('saved', { name: file.name }));
+    } catch (e) {
+      if (isStopped(e)) toast.info(t('stopped'));
+      else toast.error(t('failed', { reason: t('failedGeneric') }));
+    } finally {
+      if (stop.current === control) stop.current = null;
+      setJob(null);
+    }
+  };
+  const busy = job !== null;
+  const progress = (kind: JobKind) =>
+    job?.kind === kind && (
+      <div className="flex min-w-0 flex-1 items-center gap-2" role="status" data-testid={`files-progress-${kind}`}>
+        <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+          <span className="block h-full bg-walnut transition-[width]" style={{ width: `${job.total ? Math.round((job.done / job.total) * 100) : 5}%` }} />
+        </span>
+        <span className="whitespace-nowrap font-mono text-meta tabular-nums text-muted-foreground">{job.total > 1 ? t('progress', { done: job.done, total: job.total }) : t('preparing')}</span>
+        <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => stop.current?.abort()} data-testid={`files-stop-${kind}`}>
+          {t('stop')}
+        </Button>
+      </div>
+    );
+  const note = (kind: 'cncNotes' | 'cutNotes', id: string, own: string) => (t.has(`${kind}.${id}`) ? t(`${kind}.${id}`) : own);
+  const label = (kind: 'cncLabels' | 'cncMachines' | 'cutLabels', id: string, own: string) => (t.has(`${kind}.${id}`) ? t(`${kind}.${id}`) : own);
+
+  return (
+    <div className="h-full overflow-y-auto" data-testid="production-files">
+      {!current && (
+        <p className="border-b border-amber/25 bg-amber-soft px-4 py-2 text-ui text-amber" role="status" data-testid="files-stale">
+          {t('stale')}
+        </p>
+      )}
+      <div className="grid gap-px bg-border lg:grid-cols-2">
+        {/* a) programele de gaurire */}
+        <Group title={t('cnc.title')} hint={t('cnc.hint')} testId="files-cnc">
+          <Labelled label={t('format')}>
+            <SelectField value={cnc.id} onChange={(v) => choose({ cnc: v })} ariaLabel={t('format')} testId="files-cnc-format">
+              {CNC_FORMATS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {label('cncLabels', f.id, f.label)}
+                </option>
+              ))}
+            </SelectField>
+          </Labelled>
+          {/* SCM: alegerea ramane goala pana o face omul, dupa manualul masinii */}
+          {cnc.id === 'XXL' && (
+            <div className="grid max-w-md gap-2 sm:grid-cols-2">
+              <Labelled label={t('cnc.origin')}>
+                <SelectField value={machine.xxlOrigin ?? ''} onChange={(v) => choose({ xxlOrigin: v || undefined })} ariaLabel={t('cnc.origin')} testId="files-xxl-origin">
+                  <option value="">{t('cnc.choose')}</option>
+                  <option value="FRONT">{t('cnc.originFRONT')}</option>
+                  <option value="REAR">{t('cnc.originREAR')}</option>
+                </SelectField>
+              </Labelled>
+              <Labelled label={t('cnc.depth')}>
+                <SelectField value={machine.xxlDepth ?? ''} onChange={(v) => choose({ xxlDepth: v || undefined })} ariaLabel={t('cnc.depth')} testId="files-xxl-depth">
+                  <option value="">{t('cnc.choose')}</option>
+                  <option value="POSITIVE">{t('cnc.depthPOSITIVE')}</option>
+                  <option value="NEGATIVE">{t('cnc.depthNEGATIVE')}</option>
+                </SelectField>
+              </Labelled>
+            </div>
+          )}
+          {takesThroughExtra(cnc.id) && (
+            <Labelled label={t('cnc.through')}>
+              <NumField value={machine.throughExtra ?? 0} onCommit={(v) => choose({ throughExtra: v })} min={THROUGH_LIMITS.min} max={THROUGH_LIMITS.max} step={0.5} ariaLabel={t('cnc.through')} testId="files-cnc-through" wrapperClassName="w-28" />
+            </Labelled>
+          )}
+          <Note>
+            {t('cnc.machine', { machine: label('cncMachines', cnc.id, cnc.machine) })}. {t('experimentalNote')} {note('cncNotes', cnc.id, cnc.notes)}
+          </Note>
+          <p className="text-ui" data-testid="files-cnc-ready">{plan.programs ? t('cnc.ready', { programs: plan.programs, pieces: plan.pieces }) : t('cnc.none')}</p>
+          {!!notes?.cnc && <p className="text-ui text-amber" data-testid="files-cnc-warnings">{t('cnc.warnings', { n: notes.cnc })}</p>}
+          {plan.left.length > 0 && (
+            <div className="text-ui" data-testid="files-cnc-left">
+              <p className="font-medium text-crimson">{t('cnc.left', { n: plan.left.length })}</p>
+              <p className="text-meta text-muted-foreground">{t('cnc.leftHint')}</p>
+              <ul className="mt-1 flex flex-col gap-0.5 text-meta">
+                {(allLeft ? plan.left : plan.left.slice(0, LEFT_SHOWN)).map((l) => (
+                  <li key={l.part.id} className="flex gap-2">
+                    <button type="button" className="shrink-0 rounded font-mono font-semibold text-walnut underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut" onClick={() => onShow(l.part.cabinetId, l.part.id)}>
+                      {l.part.id}
+                    </button>
+                    <span className="min-w-0">{[...l.issues.map((i) => x.issue(i, index)), ...l.problems].join(' ')}</span>
+                  </li>
+                ))}
+              </ul>
+              {plan.left.length > LEFT_SHOWN && (
+                <button type="button" onClick={() => setAllLeft((v) => !v)} aria-expanded={allLeft} className="mt-1 text-meta text-walnut underline-offset-2 hover:underline">
+                  {allLeft ? t('lessLeft') : t('moreLeft', { n: plan.left.length - LEFT_SHOWN })}
+                </button>
+              )}
+            </div>
+          )}
+          {chooseMachine && <p className="text-ui text-amber" data-testid="files-cnc-choose">{t('cnc.chooseMachine')}</p>}
+          <Actions>
+            {progress('cnc') || (
+              <Button
+                type="button"
+                size="sm"
+                disabled={!current || busy || !plan.programs || chooseMachine}
+                onClick={() =>
+                  void run('cnc', async (r) => {
+                    const made = await programBundle(index, cnc.id, { ...r, date: new Date(), machine });
+                    setSaid((s) => ({ ...(s?.index === index ? s : {}), index, cnc: made.warnings }));
+                    return made;
+                  })
+                }
+                data-testid="files-cnc-download"
+              >
+                <Download className="h-4 w-4" aria-hidden />
+                {t('cnc.action')}
+              </Button>
+            )}
+          </Actions>
+        </Group>
+
+        {/* b) lista de debitare */}
+        <Group title={t('cut.title')} hint={t('cut.hint')} testId="files-cut">
+          <Labelled label={t('format')}>
+            <SelectField value={cut.id} onChange={(v) => choose({ cut: v })} ariaLabel={t('format')} testId="files-cut-format">
+              {CUT_FORMATS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {label('cutLabels', f.id, f.label)}
+                </option>
+              ))}
+            </SelectField>
+          </Labelled>
+          <div className="flex flex-wrap items-center gap-2 text-ui">
+            <span className="text-meta text-muted-foreground">{t('cut.sizeLabel')}</span>
+            {cut.sizes.length > 1 ? (
+              <Segmented label={t('cut.sizeLabel')} value={size} options={cut.sizes.map((s) => ({ value: s, label: t(`cut.${s}`) }))} onChange={(v) => choose({ size: v })} testId="files-cut-size" />
+            ) : (
+              <span data-testid="files-cut-size">{t(`cut.${size}`)}</span>
+            )}
+          </div>
+          <Note>
+            {cut.experimental ? `${t('experimentalNote')} ` : ''}
+            {note('cutNotes', cut.id, cut.notes)}
+          </Note>
+          {cutBlocked && (
+            <p className="text-ui text-amber" data-testid="files-cut-blocked">
+              {cutBlocked}
+            </p>
+          )}
+          {!cut.needsPlan && blockedInPlan.length > 0 && (
+            <p className="text-ui text-amber" data-testid="files-cut-errors">
+              {t('cut.withErrors', { n: blockedInPlan.length })}
+            </p>
+          )}
+          <Actions>
+            {progress('cut') || (
+              <Button type="button" size="sm" disabled={!current || busy || !!cutBlocked} onClick={() => void run('cut', () => cutListFile(index, cut.id, size))} data-testid="files-cut-download">
+                <Download className="h-4 w-4" aria-hidden />
+                {t('cut.action')}
+              </Button>
+            )}
+          </Actions>
+        </Group>
+
+        {/* c) placa intreaga pentru router */}
+        <Group title={t('router.title')} hint={t('router.hint')} testId="files-router">
+          <Labelled label={t('router.cutter')}>
+            <NumField value={cutter} onCommit={(v) => choose({ cutter: v })} min={CUTTER_LIMITS.min} max={CUTTER_LIMITS.max} step={0.5} ariaLabel={t('router.cutter')} testId="files-router-cutter" wrapperClassName="w-28" />
+          </Labelled>
+          <Note>
+            {t('experimentalNote')} {t('router.note')}
+          </Note>
+          {blockedInPlan.length > 0 && <p className="text-ui text-crimson" data-testid="files-router-left">{t('router.left', { n: blockedInPlan.length })}</p>}
+          {/* observatiile vin din motor, in romana; in engleza se spune unde se citesc */}
+          {!!notes?.router?.length && locale !== 'ro' && <p className="text-ui text-amber" data-testid="files-router-warnings">{t('cnc.warnings', { n: notes.router.length })}</p>}
+          {!!notes?.router?.length && locale === 'ro' && (
+            <ul className="ml-4 list-disc text-meta leading-snug text-muted-foreground" data-testid="files-router-warnings">
+              {notes.router.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          )}
+          <Actions>
+            {progress('router') || (
+              <Button
+                type="button"
+                size="sm"
+                disabled={!current || busy || !hasCutPlan(index)}
+                onClick={() =>
+                  void run('router', async (r) => {
+                    const made = await routerBundle(index, cutter, { ...r, date: new Date() });
+                    setSaid((s) => ({ ...(s?.index === index ? s : {}), index, router: made.warnings }));
+                    return made;
+                  })
+                }
+                data-testid="files-router-download"
+              >
+                <Download className="h-4 w-4" aria-hidden />
+                {t('router.action')}
+              </Button>
+            )}
+          </Actions>
+        </Group>
+
+        {/* d) modelul 3D */}
+        <Group title={t('step.title')} hint={t('step.hint')} testId="files-step">
+          <Labelled label={t('step.what')}>
+            <SelectField value={what} onChange={setStepWhat} ariaLabel={t('step.what')} testId="files-step-what">
+              <option value={STEP_PROJECT}>{t('step.project')}</option>
+              <option value={STEP_ZIP}>{t('step.projectZip')}</option>
+              {solid.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.no} {x.cabinetName(c)}
+                </option>
+              ))}
+            </SelectField>
+          </Labelled>
+          <div className="text-ui">
+            <p className="font-medium">{t('step.claudeTitle')}</p>
+            <ol className="ml-4 list-decimal text-meta leading-relaxed text-muted-foreground">
+              <li>{t('step.claude1')}</li>
+              <li>
+                {t.rich('step.claude2', {
+                  link: () => (
+                    <a href="https://claude.ai" target="_blank" rel="noopener noreferrer" className="text-walnut underline underline-offset-2">
+                      claude.ai
+                    </a>
+                  ),
+                })}
+              </li>
+              <li>{t('step.claude3')}</li>
+            </ol>
+            <p className="mt-0.5 text-meta text-muted-foreground">{t('step.claudeNote')}</p>
+          </div>
+          {!solid.length && <p className="text-ui text-amber">{t('step.none')}</p>}
+          <Actions>
+            {progress('step') || (
+              <Button
+                type="button"
+                size="sm"
+                disabled={!current || busy || !solid.length}
+                onClick={() =>
+                  void run('step', (r) => (what === STEP_PROJECT ? stepProjectFile(index, colors, r) : what === STEP_ZIP ? stepCabinetsZip(index, colors, { ...r, date: new Date() }) : stepCabinetFile(index, what, colors)))
+                }
+                data-testid="files-step-download"
+              >
+                <FileDown className="h-4 w-4" aria-hidden />
+                {t('step.action')}
+              </Button>
+            )}
+          </Actions>
+        </Group>
+
+        <PrintGroup projectId={projectId} source={source} onSource={onSource} readOnly={readOnly} draftSaved={draftSaved} blocked={blockedInPlan.length} />
+      </div>
+      <div className="border-t border-border" aria-hidden />
+    </div>
+  );
+}
+
+/* ------------------------------ foile de tiparit ------------------------------ */
+const PRINT_KINDS = ['production_sheets_pdf', 'production_labels_pdf'] as const satisfies readonly QuotingDocumentKind[];
+
+function PrintGroup({ projectId, source, onSource, readOnly, draftSaved, blocked }: { projectId: string; source: ProductionSource; onSource: (s: ProductionSource) => void; readOnly: boolean; draftSaved: boolean; blocked: number }) {
+  const t = useTranslations('Quoting.production.files');
+  const tDocs = useTranslations('Quoting.documents');
+  const errText = useQuotingErrorText();
+  const versions = useProjectVersions(projectId, true);
+  const freeze = useFreezeVersion(projectId);
+  const generate = useGenerateDocument(projectId);
+  const latest = versions.data?.[0]?.versionNo ?? null;
+  const fail = (e: unknown) => toast.error(tDocs('failed', { reason: errText(e) }));
+  const make = (kind: (typeof PRINT_KINDS)[number]) => {
+    if (source === 'draft') return;
+    // fila se deschide din apasare; altfel browserul o blocheaza ca fereastra nedorita
+    const tab = openPendingTab();
+    generate.mutate(
+      { versionNo: source, kind },
+      {
+        onSuccess: (d) => {
+          tab.go(d.url);
+          toast.success(t('print.made'));
+        },
+        onError: (e) => {
+          tab.cancel();
+          fail(e);
+        },
+      },
+    );
+  };
+  const freezeBlocked = readOnly ? tDocs('freezeReadOnly') : !draftSaved ? tDocs('freezeUnsaved') : null;
+  const making = generate.isPending ? generate.variables?.kind : null;
+  return (
+    <Group title={t('print.title')} hint={t('print.hint')} testId="files-print" wide>
+      {source === 'draft' ? (
+        <>
+          <p className="text-ui" data-testid="files-print-draft">{t('print.draft')}</p>
+          {freezeBlocked && <p className="text-meta text-muted-foreground">{freezeBlocked}</p>}
+          <Actions>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!!freezeBlocked || freeze.isPending}
+              title={freezeBlocked ?? undefined}
+              onClick={() =>
+                freeze.mutate(undefined, {
+                  onSuccess: (v) => {
+                    onSource(v.versionNo);
+                    toast.success(t('print.frozen', { n: v.versionNo }));
+                  },
+                  onError: fail,
+                })
+              }
+              data-testid="files-print-freeze"
+            >
+              <Snowflake className="h-4 w-4" aria-hidden />
+              {freeze.isPending ? t('print.freezing') : t('print.freeze')}
+            </Button>
+            {latest !== null && (
+              <Button type="button" size="sm" variant="outline" onClick={() => onSource(latest)} data-testid="files-print-use-version">
+                {t('print.useVersion', { n: latest })}
+              </Button>
+            )}
+          </Actions>
+        </>
+      ) : (
+        <>
+          {blocked > 0 && <p className="text-ui text-amber">{t('print.withErrors', { n: blocked })}</p>}
+          <Actions>
+            <Button type="button" size="sm" disabled={generate.isPending} onClick={() => make('production_sheets_pdf')} data-testid="files-print-sheets">
+              <Printer className="h-4 w-4" aria-hidden />
+              {making === 'production_sheets_pdf' ? t('print.making') : t('print.sheets')}
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={generate.isPending} onClick={() => make('production_labels_pdf')} data-testid="files-print-labels">
+              <Printer className="h-4 w-4" aria-hidden />
+              {making === 'production_labels_pdf' ? t('print.making') : t('print.labels')}
+            </Button>
+          </Actions>
+        </>
+      )}
+    </Group>
+  );
+}
+
+/* ------------------------------ bucatile grupurilor ------------------------------ */
+function Group({ title, hint, testId, wide = false, children }: { title: string; hint: string; testId: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <section className={cn('flex min-w-0 flex-col gap-2.5 bg-surface px-4 py-4 lg:px-6', wide && 'lg:col-span-2')} aria-label={title} data-testid={testId}>
+      <div>
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <p className="text-ui text-muted-foreground">{hint}</p>
+      </div>
+      {children}
+    </section>
+  );
+}
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex max-w-md flex-col gap-0.5">
+      <span className="text-meta text-muted-foreground" aria-hidden>{label}</span>
+      {children}
+    </div>
+  );
+}
+function Note({ children }: { children: ReactNode }) {
+  return <p className="max-w-prose text-meta leading-snug text-muted-foreground">{children}</p>;
+}
+// butonul sta jos: grupurile de pe acelasi rand il au la aceeasi inaltime
+function Actions({ children }: { children: ReactNode }) {
+  return <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">{children}</div>;
+}

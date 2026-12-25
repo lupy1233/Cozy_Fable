@@ -173,8 +173,25 @@ deschide: corpul intreg, o piesa sau tot proiectul, cu gaurile taiate in placi.
 
 ## 8. Studioul 3D
 
-Scris de echipa Studioului; vezi CHANGELOG. Pe scurt: camera desenata in Studio (pereti, usi, ferestre, culori si locul fiecarei
-piese) ajunge in proiectul de ofertare, fie din cererea clientului, fie prin butonul firmei „Trimite in Ofertare”.
+### 8.1 Camera din Studio in proiectul de ofertare
+
+Camera desenata in Studio ajunge in proiect cu peretii, usile, ferestrele, culorile si locul fiecarei piese, in milimetri
+(`packages/shared/src/studio-to-quoting.ts`, functii pure, folosite de server si de browser). Doua drumuri:
+
+- **din cererea clientului**, la importul in doi pasi: o camera noua primeste camera clientului; una asezata deja de firma nu
+  se rescrie; anularea importului scoate si camera;
+- **din Studioul firmei**, prin butonul „Trimite in Ofertare” (`POST /quoting/projects/from-studio`): camera deschisa sau
+  toate camerele cu mobila devin un proiect nou. Butonul il vad doar firmele care pot scrie in Ofertare.
+
+Firma si clientul vad aceeasi camera in 3D, iar pozele facute de server o arata si ele. La firma, fisa camerei are cotele:
+dimensiunile, golurile cu distantele pana la colturi si locul fiecarei piese fata de pereti; imaginea se poate salva.
+
+Ce nu face: finisajele din Studio nu devin materialele firmei (firma le alege); daca clientul muta doar mobila dupa import,
+piesele nu apar ca schimbate; vederile din fata din PDF raman pe un singur rand, nu perete cu perete.
+
+### 8.2 Studioul insusi
+
+@@STUDIO@@
 
 ## 9. Limite cunoscute
 

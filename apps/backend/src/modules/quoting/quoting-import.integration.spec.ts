@@ -534,6 +534,9 @@ const TABLE = defaultPieceConfig('TABLE');
 
     it('„Trimite în Ofertare”: proiect nou din Studio; aceeasi cheie = acelasi proiect; fara costuri in raspuns', async () => {
       const f = await firm(true, false);
+      // firma de proba are deja proiectele aduse din aplicatia veche
+      const projects = () => prisma.quotingProject.count({ where: { companyId: f.companyId } });
+      const before = await projects();
       const body = { version: 3, pieces, scenes: [scene], activeSceneId: 'dorm' };
       const key = randomUUID();
       const send = (who: string, data: unknown, k = randomUUID()) => http('POST', '/projects/from-studio', who, data, { 'idempotency-key': k });
@@ -543,7 +546,7 @@ const TABLE = defaultPieceConfig('TABLE');
       const b = await send(f.users.OWNER, body, key);
       expect(b.json).toEqual(a.json);
       const { id } = a.json as QuotingFromStudioResultDto;
-      expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(1);
+      expect(await projects()).toBe(before + 1);
       const project = await prisma.quotingProject.findUniqueOrThrow({ where: { id } });
       expect([project.requestId, project.claimSlotId, project.recipeSet, project.createdByUserId]).toEqual([null, null, 'v2', f.users.OWNER]);
       const d = await draftOf(id);
@@ -557,14 +560,15 @@ const TABLE = defaultPieceConfig('TABLE');
       expect([bad.status, code(bad)]).toEqual([400, 'STUDIO_DRAFT_INVALID']);
       const empty = await send(f.users.OWNER, { ...body, pieces: {}, scenes: [{ ...scene, placements: [] }] });
       expect([empty.status, code(empty)]).toEqual([400, 'VALIDATION_ERROR']);
-      expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(1);
+      expect(await projects()).toBe(before + 1);
     });
 
     it('„Trimite în Ofertare” pentru firma fara unealta: 403, nimic scris', async () => {
       const f = await firm(false);
+      const before = await prisma.quotingProject.count({ where: { companyId: f.companyId } });
       const r = await http('POST', '/projects/from-studio', f.users.OWNER, { version: 3, pieces, scenes: [scene], activeSceneId: 'dorm' }, { 'idempotency-key': randomUUID() });
       expect(r.status).toBe(403);
-      expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(0);
+      expect(await prisma.quotingProject.count({ where: { companyId: f.companyId } })).toBe(before);
     });
   });
 });

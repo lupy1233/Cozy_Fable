@@ -52,8 +52,9 @@ export function AdjustmentsButton({
       <PopoverTrigger asChild>
         <Button type="button" size="sm" variant="outline" aria-label={t('open')} title={t('open')} data-testid="adjustments-open">
           <SlidersHorizontal className="h-4 w-4" />
-          {/* sub 1440 px doar iconita: bara de sus ramane pe un rand si la 1366 px (panoul pastreaza inaltimea) */}
-          <span className="hidden min-[1440px]:inline">{t('open')}</span>
+          {/* sub 1680 px doar iconita: bara de sus ramane pe un rand si la 1366 px (panoul pastreaza inaltimea), iar de la
+              1440 px titlul proiectului are loc langa cele sapte butoane */}
+          <span className="hidden min-[1680px]:inline">{t('open')}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3 p-3" data-testid="adjustments">

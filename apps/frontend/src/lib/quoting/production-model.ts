@@ -1,0 +1,214 @@
+import { production } from '@marketplace/pricing';
+
+// docs/23 — ce arata pagina Productie, scos o singura data din raspunsul serverului: piesele pe corp, starea fiecarui corp,
+// piesele fara fisier pentru masina si programele de gaurire. Functii pure (fara React), testate separat.
+
+export type Part = production.ProductionPart;
+export type Cabinet = production.ProductionCabinet;
+export type Issue = production.ProductionIssue;
+export type Program = production.CncProgram;
+export type CabinetState = 'READY' | 'WARN' | 'ERROR' | 'CUT_ONLY';
+
+export interface HoleCounts {
+  total: number;
+  face: number;
+  edge: number;
+  grooves: number;
+}
+
+export interface ProductionTotals {
+  cabinets: number;
+  pieces: number;
+  holes: number;
+  // null = planul de debitare nu e facut (nu se arata „0 placi”)
+  boards: number | null;
+  errors: number;
+  warnings: number;
+}
+
+export interface ProductionIndex {
+  dto: production.ProductionDto;
+  cabinets: Map<string, Cabinet>;
+  parts: Map<string, Part>;
+  partsOf: (cabinetId: string) => Part[];
+  issuesOf: (cabinetId: string) => Issue[];
+  issuesOfPart: (partId: string) => Issue[];
+  stateOf: (cabinetId: string) => CabinetState;
+  /** erorile care opresc fisierele de masina ale piesei (gol = are voie) */
+  blockers: (partId: string) => Issue[];
+  /** programele piesei, cu regulile firmei: aceleasi in desen, in tabel si in fisiere */
+  programsOf: (partId: string) => Program[];
+  /** felul placii cu numele dat (parametrii avertizarilor au nume, nu coduri) */
+  kindOfName: (name: string) => production.BoardKind | undefined;
+  totals: ProductionTotals;
+}
+
+export function holeCounts(part: Pick<Part, 'ops'>): HoleCounts {
+  let face = 0;
+  let edge = 0;
+  let grooves = 0;
+  for (const o of part.ops) {
+    if (o.kind === 'GROOVE') grooves += 1;
+    else if (o.face === 'A' || o.face === 'B') face += 1;
+    else edge += 1;
+  }
+  return { total: face + edge, face, edge, grooves };
+}
+
+const EMPTY_PARTS: Part[] = [];
+const EMPTY_ISSUES: Issue[] = [];
+const push = <K, V>(map: Map<K, V[]>, key: K, value: V) => {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+};
+
+export function productionIndex(dto: production.ProductionDto): ProductionIndex {
+  const { model, plan } = dto;
+  const cabinets = new Map(model.cabinets.map((c) => [c.id, c]));
+  const parts = new Map(model.parts.map((p) => [p.id, p]));
+  const byCabinet = new Map<string, Part[]>();
+  for (const p of model.parts) push(byCabinet, p.cabinetId, p);
+  const issuesByCabinet = new Map<string, Issue[]>();
+  const issuesByPart = new Map<string, Issue[]>();
+  // o eroare fara piesa opreste tot corpul; una fara corp opreste tot proiectul (nu stim ce atinge)
+  const cabinetErrors = new Map<string, Issue[]>();
+  const projectErrors: Issue[] = [];
+  for (const i of model.issues) {
+    if (i.cabinetId) push(issuesByCabinet, i.cabinetId, i);
+    if (i.partId) push(issuesByPart, i.partId, i);
+    if (i.severity !== 'ERROR' || i.partId) continue;
+    if (i.cabinetId) push(cabinetErrors, i.cabinetId, i);
+    else projectErrors.push(i);
+  }
+  const programs = new Map<string, Program[]>();
+  const programsOf = (partId: string): Program[] => {
+    const known = programs.get(partId);
+    if (known) return known;
+    const part = parts.get(partId);
+    const list = part ? production.programsFor(part, dto.rules.files) : [];
+    programs.set(partId, list);
+    return list;
+  };
+  const blockers = (partId: string): Issue[] => {
+    const part = parts.get(partId);
+    if (!part) return EMPTY_ISSUES;
+    const own = (issuesByPart.get(partId) ?? EMPTY_ISSUES).filter((i) => i.severity === 'ERROR');
+    const cabinet = cabinetErrors.get(part.cabinetId) ?? EMPTY_ISSUES;
+    return own.length || cabinet.length || projectErrors.length ? [...own, ...cabinet, ...projectErrors] : EMPTY_ISSUES;
+  };
+  const stateOf = (cabinetId: string): CabinetState => {
+    const list = issuesByCabinet.get(cabinetId) ?? EMPTY_ISSUES;
+    if (list.some((i) => i.severity === 'ERROR')) return 'ERROR';
+    const c = cabinets.get(cabinetId);
+    if (c?.support === 'CUT_ONLY') return 'CUT_ONLY';
+    if (c?.support === 'PARTIAL' || list.some((i) => i.severity === 'WARN')) return 'WARN';
+    return 'READY';
+  };
+  const kinds = new Map(model.parts.map((p) => [p.name, p.kind]));
+  const boards = plan.materials.reduce((s, m) => s + m.sheetCount, 0);
+  return {
+    dto,
+    cabinets,
+    parts,
+    partsOf: (id) => byCabinet.get(id) ?? EMPTY_PARTS,
+    issuesOf: (id) => issuesByCabinet.get(id) ?? EMPTY_ISSUES,
+    issuesOfPart: (id) => issuesByPart.get(id) ?? EMPTY_ISSUES,
+    stateOf,
+    blockers,
+    programsOf,
+    kindOfName: (name) => kinds.get(name),
+    totals: {
+      cabinets: model.cabinets.reduce((s, c) => s + c.quantity, 0),
+      pieces: model.parts.reduce((s, p) => s + p.quantity, 0),
+      holes: model.parts.reduce((s, p) => s + holeCounts(p).total * p.quantity, 0),
+      boards: plan.materials.length ? boards : null,
+      errors: model.issues.filter((i) => i.severity === 'ERROR').length,
+      warnings: model.issues.filter((i) => i.severity === 'WARN').length,
+    },
+  };
+}
+
+/* ------------------------------ lista corpurilor ------------------------------ */
+export const plainText = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** numele spune deja care din doua e piesa („Traversă sus față”, „Fund (jos) — piesa 2”): partea nu se mai repeta dupa el */
+export const nameTellsPlace = (name: string, place: string): boolean => plainText(name).includes(plainText(place)) || / \d+$/.test(name);
+
+export interface RoomGroup {
+  key: string;
+  name: string;
+  cabinets: Cabinet[];
+}
+
+/** corpurile pe camere, in ordinea proiectului; cautarea se face in numar, nume si camera, fara diacritice */
+export function cabinetRooms(index: ProductionIndex, search: string, onlyProblems: boolean, nameOf: (c: Cabinet) => string = (c) => c.name): RoomGroup[] {
+  const wanted = plainText(search.trim());
+  const groups: RoomGroup[] = [];
+  for (const c of index.dto.model.cabinets) {
+    const state = index.stateOf(c.id);
+    if (onlyProblems && state !== 'ERROR' && state !== 'WARN') continue;
+    if (wanted && !plainText(`${c.no} ${nameOf(c)} ${c.roomName}`).includes(wanted)) continue;
+    const key = c.roomId ?? '';
+    let g = groups.find((x) => x.key === key);
+    if (!g) {
+      g = { key, name: c.roomName, cabinets: [] };
+      groups.push(g);
+    }
+    g.cabinets.push(c);
+  }
+  return groups;
+}
+
+/* ------------------------------ verificarile ------------------------------ */
+const SEVERITIES: production.IssueSeverity[] = ['ERROR', 'WARN', 'INFO'];
+
+export interface IssueGroup {
+  severity: production.IssueSeverity;
+  code: string;
+  /** acelasi mesaj la mai multe corpuri = un singur rand, cu toate locurile lui */
+  rows: { message: string; issue: Issue; places: { cabinetId?: string; cabinetNo?: string; partId?: string }[] }[];
+  count: number;
+}
+
+export function issueGroups(issues: readonly Issue[]): IssueGroup[] {
+  const groups = new Map<string, IssueGroup>();
+  for (const i of issues) {
+    const key = `${i.severity}:${i.code}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { severity: i.severity, code: i.code, rows: [], count: 0 };
+      groups.set(key, g);
+    }
+    g.count += 1;
+    let row = g.rows.find((r) => r.message === i.message);
+    if (!row) {
+      row = { message: i.message, issue: i, places: [] };
+      g.rows.push(row);
+    }
+    if (!row.places.some((p) => p.cabinetId === i.cabinetId && p.partId === i.partId)) row.places.push({ cabinetId: i.cabinetId, cabinetNo: i.cabinetNo, partId: i.partId });
+  }
+  return [...groups.values()].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));
+}
+
+/* ------------------------------ alegerile de gaurire ale unui corp ------------------------------ */
+export interface CabinetChoices {
+  /** usile cu balamale pe o latura: numarul usii = locul ei din lista trimisa motorului */
+  hinges: { door: number; side: 'LEFT' | 'RIGHT' }[];
+  drawersAt: 'TOP' | 'BOTTOM' | null;
+}
+
+/** ce se poate alege la corpul asta; null = nimic (fara usi batante si fara usi + sertare unele peste altele).
+    La corpul cu zone si la cel cu nisa, locul sertarelor vine din zone / din nisa, deci nu se alege aici */
+export function cabinetChoices(c: Cabinet, draft: { zones?: unknown; optiuni?: Record<string, unknown> }): CabinetChoices | null {
+  if ((c.shape !== 'standard' && c.shape !== 'jolly') || c.support === 'CUT_ONLY') return null;
+  const hinges = c.doors.flatMap((d) => (d.hinge === 'LEFT' || d.hinge === 'RIGHT' ? [{ door: d.index, side: d.hinge }] : []));
+  let drawersAt: CabinetChoices['drawersAt'] = null;
+  const fixedPlace = !!draft.zones || Number(draft.optiuni?.nisa) > 0;
+  if (!c.suspended && !fixedPlace && c.shape === 'standard' && c.doors.length && c.drawers.length) {
+    const door = Math.min(...c.doors.map((d) => d.y0));
+    const drawer = Math.min(...c.drawers.map((d) => d.y0));
+    drawersAt = drawer > door ? 'TOP' : 'BOTTOM';
+  }
+  return hinges.length || drawersAt ? { hinges, drawersAt } : null;
+}
