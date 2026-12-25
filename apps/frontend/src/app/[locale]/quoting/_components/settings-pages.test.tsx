@@ -220,6 +220,93 @@ describe('RulesSettings (OR-4 2c)', () => {
     expect(screen.queryByTestId('rules-savebar')).toBeNull();
   });
 
+  // Productie (docs/23): fila regulilor de gaurire; sectiunea ei tine doar ce difera de implicit
+  const productionTab = () => screen.getByRole('tab', { name: ro.Quoting.rulesPage.tabs.production });
+  const production = ro.Quoting.rulesPage.production;
+
+  it('Productie: la deschidere nu e nimic de salvat; o cota schimbata trimite doar sectiunea „production”, doar cu cheia ei', async () => {
+    rulesHandler();
+    renderWith(<RulesSettings access={access()} canEdit />);
+    await screen.findByTestId('rules-vat');
+    await userEvent.click(productionTab());
+    expect(screen.getByTestId('production-rules')).toBeVisible();
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    const front = screen.getByTestId('rule-joinery.frontMm');
+    await userEvent.clear(front);
+    await userEvent.type(front, '40');
+    // scrisa la loc, nu mai e nimic de trimis
+    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    await userEvent.clear(front);
+    await userEvent.type(front, '40');
+    await userEvent.click(screen.getByTestId('rules-save'));
+    await waitFor(() => expect(bodyOf('/quoting/rules', 'PUT')).toEqual({ production: { joinery: { frontMm: 40 } } }));
+    await screen.findByText(ro.Quoting.rulesPage.saved);
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    expect(screen.getByTestId('rule-joinery.frontMm')).toHaveValue('40');
+    // imediat dupa salvare, implicitul e din nou o schimbare fata de ce e pe server
+    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
+    await userEvent.click(screen.getByTestId('rules-save'));
+    await waitFor(() => expect(bodyOf('/quoting/rules', 'PUT')).toEqual({ production: {} }));
+  }, 20_000);
+
+  it('Productie: valoarea salvata intoarsa la implicit trimite sectiunea goala; „Renunta” o aduce inapoi pe cea salvata', async () => {
+    const sections = newFirmSections();
+    sections.production = { joinery: { frontMm: 40 } };
+    rulesHandler(sections);
+    renderWith(<RulesSettings access={access()} canEdit />);
+    await screen.findByTestId('rules-vat');
+    await userEvent.click(productionTab());
+    expect(screen.getByTestId('rule-joinery.frontMm')).toHaveValue('40');
+    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
+    await userEvent.click(screen.getByTestId('rules-discard'));
+    expect(screen.getByTestId('rule-joinery.frontMm')).toHaveValue('40');
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
+    await userEvent.click(screen.getByTestId('rules-save'));
+    await waitFor(() => expect(bodyOf('/quoting/rules', 'PUT')).toEqual({ production: {} }));
+  }, 20_000);
+
+  it('Productie: o cota in afara limitelor opreste salvarea si o spune pe nume, si de pe alta fila', async () => {
+    rulesHandler();
+    renderWith(<RulesSettings access={access()} canEdit />);
+    await screen.findByTestId('rules-vat');
+    await userEvent.click(productionTab());
+    const cam = screen.getByTestId('rule-joinery.camDistanceMm');
+    await userEvent.clear(cam);
+    await userEvent.type(cam, '340');
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    await userEvent.click(screen.getByRole('tab', { name: ro.Quoting.rulesPage.tabs.simple }));
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    expect(screen.getByTestId('rules-invalid')).toHaveTextContent(production.fix.replace('{fields}', production.fields.joinery.camDistanceMm.label));
+  }, 20_000);
+
+  it('Productie: „ca in oferta” spune imbinarea aleasa in „Avansat”, inca nesalvata', async () => {
+    const sections = newFirmSections();
+    sections.advanced = { ...sections.advanced, joinery: 'confirmat' };
+    rulesHandler(sections);
+    renderWith(<RulesSettings access={access()} canEdit />);
+    await screen.findByTestId('rules-vat');
+    const card = () => screen.getByTestId('production-preset-AS_QUOTED').closest('label')!;
+    expect(card()).toHaveTextContent(production.quoteJoinery.confirmat);
+    await userEvent.selectOptions(screen.getByLabelText(ro.Quoting.rulesPage.f.adv.joinery), 'demontabil');
+    expect(card()).toHaveTextContent(production.quoteJoinery.demontabil);
+  }, 20_000);
+
+  it('Productie: doar citire — valorile se vad, nimic nu se schimba', async () => {
+    const sections = newFirmSections();
+    sections.production = { handles: { holes: 'BAR', spacingMm: 160 } };
+    rulesHandler(sections);
+    renderWith(<RulesSettings access={access({ manageCatalog: false })} canEdit={false} />);
+    await screen.findByTestId('rules-vat');
+    await userEvent.click(productionTab());
+    expect(screen.getByTestId('rule-handles.spacingMm')).toBeDisabled();
+    expect(screen.getByTestId('rule-handles.spacingMm')).toHaveValue('160');
+    expect(screen.getByTestId('production-preset-CONFIRMAT')).toBeDisabled();
+    expect(screen.queryByTestId('production-reset-all')).toBeNull();
+    expect(screen.queryByTestId('rules-savebar')).toBeNull();
+  });
+
   it('angajatul fara costuri (D-OR-26 oprita): nicio cerere de reguli, doar nota', async () => {
     rulesHandler();
     renderWith(<RulesSettings access={access({ viewCosts: false, manageCatalog: false })} canEdit={false} />);
