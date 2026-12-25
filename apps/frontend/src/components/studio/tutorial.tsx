@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { useStudioStore } from '@/stores/studio-store';
 import { cn } from '@/lib/utils';
 import { PiecePreview } from './previews';
+import { useStudioDrag } from './studio-drag';
 
 // Turul de invatare al Studioului (feedback PO): la prima vizita, o invitatie;
 // apoi un jurnal de misiuni andocat in panoul "Piesele mele" — noua misiuni
@@ -159,6 +160,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       return (
         a.widthM !== b.widthM ||
         a.depthM !== b.depthM ||
+        a.wallHeightM !== b.wallHeightM ||
         a.wallColor !== b.wallColor ||
         a.floorColor !== b.floorColor
       );
@@ -316,9 +318,9 @@ export function StudioTutorial({
     };
     const onMove = (e: PointerEvent) => {
       if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 30) return;
-      // daca gestul a miscat o piesa/un gol (scena s-a schimbat), e drag de
-      // mutare, nu rotire de camera — gestul acesta nu mai conteaza
-      if (sceneOf(useStudioStore.getState()) !== start.scene) {
+      // daca gestul tine o piesa/un gol (scena se schimba abia la eliberare), e
+      // drag de mutare, nu rotire de camera — gestul acesta nu mai conteaza
+      if (useStudioDrag.getState().held || sceneOf(useStudioStore.getState()) !== start.scene) {
         start = null;
         return;
       }

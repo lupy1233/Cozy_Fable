@@ -371,9 +371,9 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
 export function cutListFile(index: ProductionIndex, formatId: CutFormatId, size: SizeBasis): MadeFile {
   const { model, plan, projectNumber, fingerprint } = index.dto;
   if (formatId === 'cutrite-ptx') {
-    // fierastraiele refuza numele mai lungi de 8 semne: ramane coada numarului, iar amprenta e in titlul din fisier
+    // fierastraiele refuza numele mai lungi de 8 semne: ramane coada numarului; titlul are cel mult 25, deci amprenta sta prima
     const name = production.cutFileName(formatId, { base: projectNumber, short: true });
-    const text = production.cutFile(formatId, model, { size, plan, title: `${projectNumber} ${fingerprint}`, jobName: name.replace(/\.\w+$/, '') });
+    const text = production.cutFile(formatId, model, { size, plan, title: `${fingerprint} ${projectNumber}`, jobName: name.replace(/\.\w+$/, '') });
     return { name, blob: new Blob([text], { type: 'text/plain;charset=utf-8' }) };
   }
   const content = production.cutFile(formatId, model, { size, plan, title: projectNumber, jobName: projectNumber });

@@ -26,6 +26,8 @@ import {
   OPENING_DIM_LIMITS,
   openingSize,
   OPENING_SPECS,
+  STUDIO_MAX_OPENINGS_PER_SCENE,
+  STUDIO_MAX_PIECES,
   STUDIO_MAX_SCENES,
   STUDIO_MAX_PLACEMENTS_PER_SCENE,
   STUDIO_OPENING_KINDS,
@@ -44,8 +46,9 @@ import {
   type StudioWall,
 } from '@marketplace/shared';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import { studioVersionedStorage } from './studio-persistence';
+import { persist } from 'zustand/middleware';
+import { findWallSpot, frontZone } from '@/components/studio/placement-magnet';
+import { studioPersistStorage, studioVersionedStorage, type StudioRecovery } from './studio-persistence';
 
 // Studio 3D ("modul Sims") — joc SEPARAT de formular: biblioteca de piese
 // create in configuratorul 3D + camere (scene) in care piesele se aseaza
@@ -77,6 +80,25 @@ export type {
   StudioWall,
 };
 
+// de ce a fost refuzata o actiune: coliziunile din shared + limitele salvarii (peste ele ciorna nu s-ar mai putea citi)
+export type StudioNotice = StudioCollisionReason | 'HOUSE_ROOMS' | 'PIECE_LIMIT' | 'PLACEMENT_LIMIT' | 'OPENING_LIMIT' | 'OPENING_SPACE' | 'SCENE_LIMIT';
+export type StudioQuality = 'auto' | 'quality' | 'fast';
+export const STUDIO_NAME_MAX = 60;
+// numele camerei cu care porneste Studioul inainte sa se stie limba (pagina il traduce, vezi nameFirstRoom)
+export const FIRST_ROOM_NAME = 'Camera 1';
+
+// Numele mai lungi decat schema (duplicari repetate) se scurteaza, fara sa taie un emoji in doua.
+export function clipStudioName(name: string, max = STUDIO_NAME_MAX): string {
+  const trimmed = name.trim();
+  if (trimmed.length <= max) return trimmed;
+  let out = '';
+  for (const letter of trimmed) {
+    if (out.length + letter.length > max) break;
+    out += letter;
+  }
+  return out.trim();
+}
+
 // pasul de asezare pe podea: 1cm (cerinta PO — miscare fina, nu pe dale)
 export const STUDIO_SNAP = 0.01;
 // distanta minima intre goluri si pana la colturile peretelui
@@ -88,7 +110,8 @@ const DEFAULT_ROOM: StudioRoom = {
   depthM: 3.4,
   wallHeightM: 2.6,
   wallColor: 'VAR',
-  floorColor: 'STEJAR',
+  // camerele noi pornesc cu parchet; ciornele vechi isi pastreaza culoarea plata
+  floorColor: 'STEJAR:PARCHET',
 };
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -250,10 +273,22 @@ function fitSceneToRoom(scene: StudioScene, pieces: Record<string, StudioPiece>)
 interface StudioStore {
   house?: StudioHouse;
   persistenceError: boolean;
-  collisionReason: StudioCollisionReason | 'HOUSE_ROOMS' | null;
+  // ce s-a reparat la citirea ciornei locale (nepersistat); copia originala ramane sub alta cheie
+  recovery: StudioRecovery | null;
+  dismissRecovery: () => void;
+  collisionReason: StudioNotice | null;
+  // peretii dintre camera de filmat si interior sunt taiati; implicit da, pana alege omul altceva
   cutawayWalls: boolean;
+  wallsChosen: boolean;
   setCutawayWalls: (value: boolean) => void;
+  // preferinte de lucru (persistate, in afara ciornei)
+  magnet: boolean;
+  setMagnet: (value: boolean) => void;
+  quality: StudioQuality;
+  setQuality: (value: StudioQuality) => void;
   clearCollision: () => void;
+  // un refuz constatat in afara store-ului (ex. golul lasat peste un perete plin)
+  notify: (reason: StudioNotice) => void;
   enableHouse: () => void;
   moveHouseRoom: (id: string, transform: Partial<HouseTransform>, snap?: boolean) => boolean;
   connectRooms: (a: string, b: string, wall: StudioWall) => boolean;
@@ -296,6 +331,8 @@ interface StudioStore {
   deletePiece: (id: string) => void;
 
   addScene: (name: string) => void;
+  // prima camera primeste numele in limba paginii (fara intrare de undo)
+  nameFirstRoom: (name: string) => void;
   renameScene: (id: string, name: string) => void;
   deleteScene: (id: string) => void;
   // copia completa a unei camere (piese asezate + goluri), ca punct de pornire
@@ -304,8 +341,10 @@ interface StudioStore {
 
   placePiece: (pieceId: string) => boolean;
   // asezare EXACT unde a fost lasata piesa la drag & drop (clamp + snap)
-  placePieceAt: (pieceId: string, x: number, z: number) => boolean;
+  placePieceAt: (pieceId: string, x: number, z: number, rotation?: StudioRotation) => boolean;
   movePlacement: (id: string, x: number, z: number) => boolean;
+  // sfarsitul unei trageri: pozitia (si rotatia) la care a ajuns previzualizarea, intr-un singur pas de undo
+  commitPlacement: (id: string, spot: { x: number; z: number; rotation: StudioRotation }) => boolean;
   rotatePlacement: (id: string) => boolean;
   duplicatePlacement: (id: string) => boolean;
   removePlacement: (id: string) => void;
@@ -398,14 +437,22 @@ function sceneChangeReason(before: StudioScene, after: StudioScene, oldPieces: R
 export const useStudioStore = create<StudioStore>()(
   persist(
     (set, get) => {
-      const initial = newScene('Camera 1');
+      const initial = newScene(FIRST_ROOM_NAME);
       return {
         house: undefined,
         persistenceError: false,
+        recovery: null,
+        dismissRecovery: () => set({ recovery: null }),
         collisionReason: null,
-        cutawayWalls: false,
-        setCutawayWalls: (value) => set({ cutawayWalls: value === true }),
+        cutawayWalls: true,
+        wallsChosen: false,
+        setCutawayWalls: (value) => set({ cutawayWalls: value === true, wallsChosen: true }),
+        magnet: true,
+        setMagnet: (value) => set({ magnet: value }),
+        quality: 'auto',
+        setQuality: (value) => set({ quality: value }),
         clearCollision: () => set({ collisionReason: null }),
+        notify: (reason) => set({ collisionReason: reason }),
         enableHouse: () => set((s) => s.house ? s : ({ house: defaultStudioHouse(s.scenes), ...remember(s) })),
         moveHouseRoom: (id, patch, snap = true) => {
           let accepted = false;
@@ -452,13 +499,14 @@ export const useStudioStore = create<StudioStore>()(
         savePiece: ({ id, name, kind, config }) => {
           const piece: StudioPiece = {
             id: id ?? newId('p'),
-            name: name.trim() || 'Piesa mea',
+            name: clipStudioName(name) || kind,
             kind,
             config: normalizePieceConfig(kind, config),
             updatedAt: Date.now(),
           };
           let accepted = false;
           set((s) => {
+            if (!s.pieces[piece.id] && Object.keys(s.pieces).length >= STUDIO_MAX_PIECES) return { collisionReason: 'PIECE_LIMIT' };
             const pieces = { ...s.pieces, [piece.id]: piece };
             // piesa editata poate fi mai mare — asezarile ei din TOATE camerele
             // raman in interiorul camerei lor
@@ -497,8 +545,8 @@ export const useStudioStore = create<StudioStore>()(
 
         addScene: (name) =>
           set((s) => {
-            if (s.scenes.length >= STUDIO_MAX_SCENES) return s;
-            const scene = newScene(name);
+            if (s.scenes.length >= STUDIO_MAX_SCENES) return { collisionReason: 'SCENE_LIMIT' };
+            const scene = newScene(clipStudioName(name) || FIRST_ROOM_NAME);
             return {
               scenes: [...s.scenes, scene],
               activeSceneId: scene.id,
@@ -508,10 +556,17 @@ export const useStudioStore = create<StudioStore>()(
             };
           }),
 
+        nameFirstRoom: (name) =>
+          set((s) => {
+            const only = s.scenes.length === 1 ? s.scenes[0] : null;
+            if (!only || only.name !== FIRST_ROOM_NAME || only.name === name || only.placements.length || only.openings.length || Object.keys(s.pieces).length || s.history.length) return s;
+            return { scenes: [{ ...only, name: clipStudioName(name) || only.name }] };
+          }),
+
         renameScene: (id, name) =>
           set((s) => ({
             scenes: s.scenes.map((scene) =>
-              scene.id === id ? { ...scene, name: name.trim() || scene.name } : scene,
+              scene.id === id ? { ...scene, name: clipStudioName(name) || scene.name } : scene,
             ),
             ...remember(s),
           })),
@@ -531,13 +586,13 @@ export const useStudioStore = create<StudioStore>()(
 
         duplicateScene: (id, name) =>
           set((s) => {
-            if (s.scenes.length >= STUDIO_MAX_SCENES) return s;
+            if (s.scenes.length >= STUDIO_MAX_SCENES) return { collisionReason: 'SCENE_LIMIT' };
             const source = s.scenes.find((scene) => scene.id === id);
             if (!source) return s;
             // copie adanca cu id-uri noi — cele doua camere raman independente
             const copy: StudioScene = {
               id: newId('sc'),
-              name: name.trim() || source.name,
+              name: clipStudioName(name) || source.name,
               room: { ...source.room },
               placements: source.placements.map((p) => ({ ...p, id: newId('pl') })),
               openings: source.openings.map((o) => ({ ...o, id: newId('op') })),
@@ -564,15 +619,19 @@ export const useStudioStore = create<StudioStore>()(
             const piece = s.pieces[pieceId];
             const active = s.scenes.find((sc) => sc.id === s.activeSceneId);
             if (!piece || !active) return s;
-            if (active.placements.length >= STUDIO_MAX_PLACEMENTS_PER_SCENE) return { collisionReason: 'NO_SPACE' };
-            const spot = findStudioFreePosition(active.room, piece.config, 0, studioSceneFootprints(active.placements, s.pieces));
+            if (active.placements.length >= STUDIO_MAX_PLACEMENTS_PER_SCENE) return { collisionReason: 'PLACEMENT_LIMIT' };
+            const obstacles = studioSceneFootprints(active.placements, s.pieces);
+            // mobila se aseaza singura cu spatele la un perete liber; ce nu incape la perete cauta loc in camera
+            const spot = findWallSpot({ room: active.room, kind: piece.kind, config: piece.config, obstacles, openings: active.openings,
+              keepFree: active.placements.flatMap((p) => s.pieces[p.pieceId] ? [frontZone(s.pieces[p.pieceId].config, p)] : []) })
+              ?? withRotation(findStudioFreePosition(active.room, piece.config, 0, obstacles));
             if (!spot) return { collisionReason: studioRoomPosition(active.room, piece.config, 0, { x: 0, z: 0 }) ? 'NO_SPACE' : 'ROOM_BOUNDS' };
             const placement: StudioPlacement = {
               id: newId('pl'),
               pieceId,
               x: spot.x,
               z: spot.z,
-              rotation: 0,
+              rotation: spot.rotation,
             };
             accepted = true;
             return {
@@ -589,23 +648,24 @@ export const useStudioStore = create<StudioStore>()(
           return accepted;
         },
 
-        placePieceAt: (pieceId, x, z) => {
+        placePieceAt: (pieceId, x, z, rotation = 0) => {
           let accepted = false;
           set((s) => {
             const piece = s.pieces[pieceId];
             const active = s.scenes.find((sc) => sc.id === s.activeSceneId);
             if (!piece || !active) return s;
-            if (active.placements.length >= STUDIO_MAX_PLACEMENTS_PER_SCENE) return { collisionReason: 'NO_SPACE' };
-            const spot = studioRoomPosition(active.room, piece.config, 0, { x: snapToGrid(x), z: snapToGrid(z) });
+            if (active.placements.length >= STUDIO_MAX_PLACEMENTS_PER_SCENE) return { collisionReason: 'PLACEMENT_LIMIT' };
+            // la mm: muchia lipita de un vecin sau de perete nu cade mereu pe grila de 1 cm
+            const spot = studioRoomPosition(active.room, piece.config, rotation, { x: round3(x), z: round3(z) });
             if (!spot) return { collisionReason: 'ROOM_BOUNDS' };
-            const reason = studioPlacementReason(active.room, piece.config, { ...spot, rotation: 0 }, studioSceneFootprints(active.placements, s.pieces));
+            const reason = studioPlacementReason(active.room, piece.config, { ...spot, rotation }, studioSceneFootprints(active.placements, s.pieces));
             if (reason) return { collisionReason: reason };
             const placement: StudioPlacement = {
               id: newId('pl'),
               pieceId,
               x: spot.x,
               z: spot.z,
-              rotation: 0,
+              rotation,
             };
             accepted = true;
             return {
@@ -640,6 +700,23 @@ export const useStudioStore = create<StudioStore>()(
           return accepted;
         },
 
+        commitPlacement: (id, spot) => {
+          let accepted = false;
+          set((s) => {
+            const scene = s.scenes.find((sc) => sc.id === s.activeSceneId);
+            const placement = scene?.placements.find((p) => p.id === id);
+            const piece = placement && s.pieces[placement.pieceId];
+            if (!scene || !placement || !piece) return s;
+            if (placement.x === spot.x && placement.z === spot.z && placement.rotation === spot.rotation) return s;
+            const next = { ...scene, placements: scene.placements.map((p) => p.id === id ? { ...p, x: spot.x, z: spot.z, rotation: spot.rotation } : p) };
+            const reason = sceneChangeReason(scene, next, s.pieces, s.pieces);
+            if (reason) return { collisionReason: reason };
+            accepted = true;
+            return { collisionReason: null, scenes: patchActive(s, () => next), ...remember(s) };
+          });
+          return accepted;
+        },
+
         rotatePlacement: (id) => {
           let accepted = false;
           set((s) => {
@@ -666,7 +743,7 @@ export const useStudioStore = create<StudioStore>()(
             const placement = active?.placements.find((p) => p.id === id);
             const piece = placement && s.pieces[placement.pieceId];
             if (!active || !placement || !piece) return s;
-            if (active.placements.length >= STUDIO_MAX_PLACEMENTS_PER_SCENE) return { collisionReason: 'NO_SPACE' };
+            if (active.placements.length >= STUDIO_MAX_PLACEMENTS_PER_SCENE) return { collisionReason: 'PLACEMENT_LIMIT' };
             const spot = findStudioFreePosition(active.room, piece.config, placement.rotation, studioSceneFootprints(active.placements, s.pieces), placement);
             if (!spot) return { collisionReason: studioRoomPosition(active.room, piece.config, placement.rotation, placement) ? 'NO_SPACE' : 'ROOM_BOUNDS' };
             const copy: StudioPlacement = {
@@ -712,6 +789,7 @@ export const useStudioStore = create<StudioStore>()(
           set((s) => {
             const active = s.scenes.find((sc) => sc.id === s.activeSceneId);
             if (!active) return s;
+            if (active.openings.length >= STUDIO_MAX_OPENINGS_PER_SCENE) return { collisionReason: 'OPENING_LIMIT' };
             const spot = findOpeningSpot(active.room, active.openings, { kind });
             if (!spot) return s;
             added = true;
@@ -734,6 +812,7 @@ export const useStudioStore = create<StudioStore>()(
           set((s) => {
             const active = s.scenes.find((sc) => sc.id === s.activeSceneId);
             if (!active) return s;
+            if (active.openings.length >= STUDIO_MAX_OPENINGS_PER_SCENE) return { collisionReason: 'OPENING_LIMIT' };
             const probe: StudioOpening = { id: newId('op'), kind, wall, offset: snapToGrid(offset) };
             const size = openingSize(probe);
             let spot: { wall: StudioWall; offset: number } | null = null;
@@ -902,10 +981,17 @@ export const useStudioStore = create<StudioStore>()(
             if (reason) return { collisionReason: reason };
             accepted = true;
             if (!resized && room.wallColor === scene.room.wallColor && room.floorColor === scene.room.floorColor) return { collisionReason: null };
-            return { collisionReason: null, ...rememberGesture(s),
-              house: s.house && (room.widthM !== scene.room.widthM || room.depthM !== scene.room.depthM) ? { ...s.house, connections: s.house.connections.filter((c) => c.sceneA !== s.activeSceneId && c.sceneB !== s.activeSceneId) } : s.house,
-              scenes: patchActive(s, () => next),
-            };
+            const scenes = patchActive(s, () => next);
+            let house = s.house;
+            if (house && (room.widthM !== scene.room.widthM || room.depthM !== scene.room.depthM)) {
+              house = { ...house, connections: house.connections.filter((c) => c.sceneA !== s.activeSceneId && c.sceneB !== s.activeSceneId) };
+            } else if (house && resized) {
+              // peretele mai jos poate scurta o usa comuna: legatura cu usi inegale nu ar mai fi valida
+              const synced = syncHouseRooms(house, scenes);
+              const connections = house.connections.filter((c) => houseConnectionValid(c, synced, scenes));
+              if (connections.length !== house.connections.length) house = { ...house, connections };
+            }
+            return { collisionReason: null, ...rememberGesture(s), house, scenes };
           });
           return accepted;
         },
@@ -973,7 +1059,7 @@ export const useStudioStore = create<StudioStore>()(
               };
             }
             const rawScenes =
-              snapshot.scenes.length > 0 ? snapshot.scenes : [newScene('Camera 1')];
+              snapshot.scenes.length > 0 ? snapshot.scenes : [newScene(FIRST_ROOM_NAME)];
             const scenes = rawScenes.map((scene) => fitSceneToRoom(scene, pieces));
             const activeSceneId = scenes.some((sc) => sc.id === snapshot.activeSceneId)
               ? snapshot.activeSceneId
@@ -995,8 +1081,10 @@ export const useStudioStore = create<StudioStore>()(
       name: 'mm_studio_v3',
       // v2: o singura camera → scene multiple (Camera 1 pastreaza tot) + goluri
       version: 3,
-      storage: createJSONStorage(() => studioVersionedStorage(localStorage, () => {
+      storage: typeof window === 'undefined' ? undefined : studioPersistStorage(() => studioVersionedStorage(localStorage, () => {
         queueMicrotask(() => useStudioStore.setState({ persistenceError: true }));
+      }, (recovery) => {
+        queueMicrotask(() => useStudioStore.setState({ recovery }));
       })),
       migrate: (persisted, version) => {
         if (version >= 2) return persisted;
@@ -1006,7 +1094,7 @@ export const useStudioStore = create<StudioStore>()(
           room?: StudioRoom;
         };
         const scene: StudioScene = {
-          ...newScene('Camera 1'),
+          ...newScene(FIRST_ROOM_NAME),
           room: { ...DEFAULT_ROOM, ...(old.room ?? {}) },
           placements: old.placements ?? [],
         };
@@ -1021,6 +1109,9 @@ export const useStudioStore = create<StudioStore>()(
         panelPos: s.panelPos,
         tutorialSeen: s.tutorialSeen,
         cutawayWalls: s.cutawayWalls,
+        wallsChosen: s.wallsChosen,
+        magnet: s.magnet,
+        quality: s.quality,
       }),
     },
   ),
@@ -1030,6 +1121,8 @@ export const useStudioStore = create<StudioStore>()(
 export function useActiveScene(): StudioScene {
   return useStudioStore((s) => s.scenes.find((sc) => sc.id === s.activeSceneId) ?? s.scenes[0]);
 }
+
+const withRotation = (spot: { x: number; z: number } | null) => (spot ? { ...spot, rotation: 0 as StudioRotation } : null);
 
 function clampDim(v: number, limit: { min: number; max: number }): number {
   // precizie de 1cm (cerinta PO: si 3.45m, nu doar din 10 in 10 cm)

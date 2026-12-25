@@ -9941,7 +9941,7 @@
         "material": "Material",
         "noEdges": "no edge band",
         "edge": "{edge} {mm} mm",
-        "edgesHint": "L1 and L2 are the long edges, W1 and W2 the short ones.",
+        "edgesHint": "L1 is the front edge (on doors, the hinge edge), L2 the opposite one; W1 and W2 are the ends.",
         "blocked": "No machine file: the part has errors",
         "warned": "The part has warnings",
         "choose": "Choose a part from the table or in 3D to see its drawing."

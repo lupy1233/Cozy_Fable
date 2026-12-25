@@ -6,7 +6,7 @@ import { OrbitControls } from '@react-three/drei';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { BoxGeometry, EdgesGeometry, Raycaster, Vector2, Vector3, type Camera, type Group } from 'three';
 import { ShowroomEnvironment } from '@/components/configurator/piece3d/showroom-environment';
-import { Bridges, CameraRig, RoomMeshes, RoomShell, presetPosition, roomFrame, type Scene3dStats, type ScenePreset, type SceneQuality, type SceneSnapshotFn } from './scene-canvas';
+import { Bridges, CameraRig, RoomMeshes, RoomShell, SceneLights, presetPosition, roomFrame, type Scene3dStats, type ScenePreset, type SceneQuality, type SceneSnapshotFn } from './scene-canvas';
 
 /* OR-7b (docs/20 §OR-7b) — camera 3D a planificatorului. Aceleasi loturi de geometrie si aceeasi randare la cerere ca OR-7a;
    in plus alegerea unui corp (clic) si tragerea lui pe perete:
@@ -231,8 +231,7 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
   };
 
   if (!room) return null;
-  const { center, size } = roomFrame(room);
-  const s = size * 0.75 + 1;
+  const { size } = roomFrame(room);
   const selected = picks.find((p) => p.key === selectedKey) ?? null;
   const origin = drag ? drag.pick.placement : null;
   return (
@@ -247,24 +246,7 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
         data-testid="planner-canvas"
       >
         <color attach="background" args={['#f7f3ec']} />
-        <ambientLight intensity={0.32} />
-        <hemisphereLight args={['#fffaf4', '#b9af9e', 0.5]} />
-        <directionalLight
-          position={[center[0] - s * 0.6, s * 1.6, center[2] + s * 1.2]}
-          intensity={1.6}
-          castShadow={fine}
-          shadow-mapSize={[2048, 2048]}
-          shadow-bias={-0.0003}
-          shadow-normalBias={0.02}
-          shadow-camera-left={-s}
-          shadow-camera-right={s}
-          shadow-camera-top={s}
-          shadow-camera-bottom={-s}
-          shadow-camera-far={s * 6}
-        >
-          <object3D attach="target" position={center} />
-        </directionalLight>
-        <directionalLight position={[center[0] + s, s, center[2] - s * 0.4]} intensity={0.5} />
+        <SceneLights room={room} fine={fine} />
         <ShowroomEnvironment intensity={0.45} overview={!fine}>
           <RoomShell room={room} />
           {staticRoom && <RoomMeshes room={staticRoom} materials={view.materials} byCategory={byCategory} />}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ImportPreviewDto, QuotingImportResultDto, QuotingRequestSourcesDto } from '@marketplace/shared';
+import type { ImportPreviewDto, QuotingFromStudioResultDto, QuotingImportResultDto, QuotingRequestSourcesDto, StudioDraftData } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { useIdempotentApi } from './use-idempotent-api';
 import { QUOTING_KEYS } from './use-quoting';
@@ -44,6 +44,16 @@ export function useImportPieces(claimSlotId: string) {
       run<QuotingImportResultDto>(`/quoting/claims/${claimSlotId}/import`, { method: 'POST', body: JSON.stringify(input) }),
     // lista din pasul 1 nu se atinge aici (dialogul inca o observa): dupa import ea e oprita, iar la inchidere dispare (gcTime 0)
     onSuccess: (r) => refreshAfterImport(qc, r.projectId),
+  });
+}
+
+// „Trimite în Ofertare” din Studio 3D: camerele alese devin un proiect nou (idempotent: a doua apasare nu face alt proiect)
+export function useCreateFromStudio() {
+  const qc = useQueryClient();
+  const run = useIdempotentApi();
+  return useMutation({
+    mutationFn: (data: StudioDraftData) => run<QuotingFromStudioResultDto>('/quoting/projects/from-studio', { method: 'POST', body: JSON.stringify(data) }),
+    onSuccess: () => refreshAfterImport(qc, null),
   });
 }
 

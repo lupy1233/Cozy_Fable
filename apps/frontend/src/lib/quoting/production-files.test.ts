@@ -328,11 +328,11 @@ describe('lista de debitare si STEP', () => {
   });
 
   it('planul pentru fierastrau: nume si cod de cel mult 8 semne, cu coada numarului; amprenta e in titlu', async () => {
-    for (const [number, name] of [['OF-0007', 'OF0007'], ['OF-2026-0001', '20260001']]) {
+    for (const [number, name] of [['OF-0007', 'OF0007'], ['OF-2026-0001', '20260001'], ['MOBILAPROBA-2026-0001', '20260001']]) {
       const file = cutListFile(productionIndex(sampleProduction({ projectNumber: number })), 'cutrite-ptx', 'CUT');
       expect(file.name).toBe(`${name}.ptx`);
       const lines = (await textOf(file.blob)).split(/\r?\n/);
-      expect(lines.find((l) => l.startsWith('HEADER'))).toContain(`${number} AB12CD34`);
+      expect(lines.find((l) => l.startsWith('HEADER'))).toContain(`AB12CD34 ${number}`.slice(0, 25));
       expect(lines.find((l) => l.startsWith('JOBS'))!.split(',')).toContain(name);
     }
   });

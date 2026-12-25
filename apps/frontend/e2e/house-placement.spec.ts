@@ -179,6 +179,9 @@ test('wall display preference survives both reloads and room or whole-house view
   const roomCanvas = page.locator('canvas').first();
   const mode = (canvas: Locator) => canvas.locator('xpath=ancestor::*[@data-wall-mode][1]');
   const toggle = page.getByRole('button', { name: en.Studio.workspace.wallMode, exact: true });
+  // 2026-12-25: peretii taiati sunt implicit, si pentru ciornele salvate inainte
+  await expect(mode(roomCanvas)).toHaveAttribute('data-wall-mode', 'cutaway');
+  await toggle.click();
   await expect(mode(roomCanvas)).toHaveAttribute('data-wall-mode', 'full');
   await toggle.click();
   await expect(mode(roomCanvas)).toHaveAttribute('data-wall-mode', 'cutaway');

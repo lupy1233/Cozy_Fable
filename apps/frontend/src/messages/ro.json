@@ -9941,7 +9941,7 @@
         "material": "Material",
         "noEdges": "fără cant",
         "edge": "{edge} {mm} mm",
-        "edgesHint": "L1 și L2 sunt muchiile lungi, W1 și W2 cele scurte.",
+        "edgesHint": "L1 e muchia din față (la uși, cea cu balamale), L2 cea opusă; W1 și W2 sunt capetele.",
         "blocked": "Fără fișier pentru mașină: piesa are erori",
         "warned": "Piesa are avertizări",
         "choose": "Alege o piesă din tabel sau din 3D ca să-i vezi desenul."

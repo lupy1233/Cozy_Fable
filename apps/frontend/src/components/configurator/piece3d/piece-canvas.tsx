@@ -291,7 +291,7 @@ function ZoneHotspot({
 
 const FRONT_ROLES = new Set(['DRAWER_FRONT', 'DOOR_FRONT', 'TILT_FRONT', 'SLIDING_FRONT']);
 
-function PieceScene({ kind, config, activeZone, openZones, onZoneClick, onFrontSettled, furnitureOpen, onFurnitureToggle }: PieceCanvasProps & {
+export function PieceScene({ kind, config, activeZone, openZones, onZoneClick, onFrontSettled, furnitureOpen, onFurnitureToggle }: PieceCanvasProps & {
   furnitureOpen: ReadonlySet<string>; onFurnitureToggle: (key: string) => void;
 }) {
   const { statics, frontZones, motionGroups } = useMemo(() => {

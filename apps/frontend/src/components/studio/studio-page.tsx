@@ -4,8 +4,12 @@ import { useDialogFocus } from '@/hooks/use-dialog-focus';
 
 import {
   defaultPieceConfig,
+  normalizePieceConfig,
+  pieceElevation,
   PIECE3D_KINDS,
+  STUDIO_MAX_OPENINGS_PER_SCENE,
   STUDIO_MAX_PIECES,
+  STUDIO_MAX_PLACEMENTS_PER_SCENE,
   type Piece3dKind,
   type PieceConfig3d,
 } from '@marketplace/shared';
@@ -38,7 +42,7 @@ import {
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useRouter } from '@/i18n/routing';
 import { Button } from '@/components/ui/button';
@@ -56,6 +60,8 @@ import {
 } from '@/hooks/use-studio-drafts';
 import { Configurator3dStep } from '@/components/configurator/piece3d/dynamic';
 import { useConfiguratorStore } from '@/stores/configurator-store';
+import { stableKey } from '@/stores/snapshot3d';
+import { holdStudioWritesUntilPointerUp } from '@/stores/studio-persistence';
 import {
   OPENING_DIM_LIMITS,
   openingSize,
@@ -67,14 +73,24 @@ import {
   useStudioStore,
   wallLength,
   type StudioDropPayload,
+  type StudioNotice,
   type StudioOpening,
   type StudioOpeningKind,
   type StudioPiece,
+  type StudioPlacement,
+  type StudioQuality,
   type StudioRoom,
 } from '@/stores/studio-store';
 import { cn } from '@/lib/utils';
-import { FLOOR_COLORS, WALL_COLORS } from './palette';
+import { FLOOR_COLORS, FLOOR_PATTERNS, floorStyleOf, floorValue, WALL_COLORS, type FloorPattern } from './palette';
 import { OpeningPreview, PiecePreview } from './previews';
+import { roomChecks } from './room-checks';
+import { SendToQuotingButton } from './send-to-quoting';
+import { StudioChecksPanel } from './studio-checks';
+import { isDragging, useDraggedSpot, useStudioDrag } from './studio-drag';
+import { StudioRecoveryNotice } from './studio-recovery';
+import { StudioViewBar } from './studio-view-bar';
+import { useStudioView } from './studio-view';
 import { StudioTutorial, tutorialTargetFor, type TutorialPhase } from './tutorial';
 
 // Studio 3D — "modul Sims" al platformei: joc de amenajare SEPARAT de
@@ -116,6 +132,21 @@ interface EditorState {
   name: string;
   config: PieceConfig3d | null;
 }
+
+// amprenta piesei din editor; configuratorul poate rescrie configul la deschidere fara ca omul sa fi schimbat ceva
+const editorKey = (e: EditorState) => (e.kind ? stableKey([e.name.trim(), normalizePieceConfig(e.kind, e.config ?? defaultPieceConfig(e.kind))]) : '');
+
+const NOTICE_TEXT: Record<StudioNotice, { key: string; max?: number }> = {
+  FURNITURE: { key: 'workspace.collisionFurniture' },
+  ROOM_BOUNDS: { key: 'workspace.collisionRoomBounds' },
+  NO_SPACE: { key: 'workspace.collisionNoSpace' },
+  HOUSE_ROOMS: { key: 'workspace.collisionHouseRooms' },
+  PIECE_LIMIT: { key: 'workspace.collisionPieceLimit', max: STUDIO_MAX_PIECES },
+  PLACEMENT_LIMIT: { key: 'workspace.collisionPlacementLimit', max: STUDIO_MAX_PLACEMENTS_PER_SCENE },
+  OPENING_LIMIT: { key: 'workspace.collisionOpeningLimit', max: STUDIO_MAX_OPENINGS_PER_SCENE },
+  OPENING_SPACE: { key: 'noSpaceForOpening' },
+  SCENE_LIMIT: { key: 'workspace.collisionSceneLimit', max: STUDIO_MAX_SCENES },
+};
 
 function PieceEditorDialog({
   editor,
@@ -163,7 +194,7 @@ function PieceEditorDialog({
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut max-sm:h-11 max-sm:w-11"
           >
             <X className="h-4 w-4" />
           </button>
@@ -236,22 +267,22 @@ function PieceEditorDialog({
 
 // butoanele cu text din panoul selectiei (piesa sau gol selectat)
 const selectionAction =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-border-2 bg-surface px-2 py-1.5 text-center text-ui leading-tight text-foreground transition-colors hover:border-muted-2 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md border border-border-2 bg-surface px-2 py-1.5 text-center text-ui leading-tight max-sm:min-h-12 max-sm:flex-col max-sm:gap-0.5 max-sm:px-0.5 max-sm:py-1 max-sm:text-xs text-foreground transition-colors hover:border-muted-2 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut';
 
 // butoanele din bara de sus a studioului: iconita + text (textul apare cand e loc)
 const topBarAction =
-  'inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border-2 bg-surface px-2 text-sm text-foreground transition-colors hover:border-muted-2 hover:bg-secondary disabled:opacity-40 sm:h-10 sm:min-w-10 sm:px-2.5';
+  'inline-flex h-11 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border-2 bg-surface px-2 text-sm text-foreground transition-colors hover:border-muted-2 hover:bg-secondary disabled:opacity-40 sm:h-10 sm:min-w-10 sm:px-2.5';
 
 // butoanele din bara de jos; panoul/vederea deschisa = nuc deschis cu contur nuc
 const dockToggle = (active: boolean) =>
   cn(
-    'h-11 shrink-0 px-2.5 shadow-none sm:px-3.5',
+    'h-11 min-w-11 shrink-0 px-2.5 shadow-none sm:px-3.5',
     active && 'border-walnut bg-walnut-soft text-walnut-deep hover:border-walnut hover:bg-walnut-soft',
   );
 
 // actiunile-text ale unui rand din biblioteca (design 2026-11: fara butoane doar-cu-iconita)
 const rowAction =
-  'inline-flex min-h-8 items-center rounded-sm text-ui font-medium underline-offset-2 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut';
+  'inline-flex min-h-8 items-center rounded-sm text-ui font-medium underline-offset-2 max-sm:min-h-11 transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut';
 
 function LibraryRow({
   piece,
@@ -277,15 +308,17 @@ function LibraryRow({
   return (
     <li
       title={t('dragToPlace')}
-      onPointerDown={onGrab}
+      // cu degetul, randul deruleaza lista; piesa se ridica de pe plansa ei (touch-none)
+      onPointerDown={(e) => { if (e.pointerType !== 'touch' || (e.target as HTMLElement).closest('[data-grab]')) onGrab(e); }}
       className={cn(
         'flex cursor-grab select-none gap-3 rounded-lg border p-2.5 transition-colors',
         selected ? 'border-walnut bg-surface-2' : 'border-border bg-surface hover:border-border-2',
       )}
     >
       {/* plansa piesei: elevatia reala, in finisajul ei */}
-      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-md border border-border bg-surface-2 p-1">
+      <span data-grab title={t('dragHandle', { name: piece.name })} className="relative grid h-16 w-16 shrink-0 touch-none place-items-center rounded-md border border-border bg-surface-2 p-1">
         <PiecePreview kind={piece.kind} config={piece.config} className="h-full w-full" />
+        <GripVertical aria-hidden className="absolute -left-0.5 top-1/2 hidden h-4 w-4 -translate-y-1/2 text-muted-foreground/70 [@media(pointer:coarse)]:block" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="truncate text-sm font-semibold leading-tight">{piece.name}</p>
@@ -364,12 +397,14 @@ function ConfirmDialog({
   title,
   body,
   confirmLabel,
+  cancelLabel,
   onConfirm,
   onClose,
 }: {
   title: string;
   body?: string;
   confirmLabel: string;
+  cancelLabel?: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -378,13 +413,14 @@ function ConfirmDialog({
     <StudioModal label={title} onClose={onClose}>
       <h3 className="font-serif text-lg leading-tight">{title}</h3>
       {body && <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{body}</p>}
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          {t('cancel')}
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" size="sm" className="max-sm:h-11" onClick={onClose}>
+          {cancelLabel ?? t('cancel')}
         </Button>
         <Button
           variant="destructive"
           size="sm"
+          className="max-sm:h-11"
           onClick={() => {
             onConfirm();
             onClose();
@@ -431,10 +467,10 @@ function NameDialog({
         className="mt-3"
       />
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onClose}>
+        <Button variant="ghost" size="sm" className="max-sm:h-11" onClick={onClose}>
           {t('cancel')}
         </Button>
-        <Button variant="walnut" size="sm" disabled={!name.trim()} onClick={submit}>
+        <Button variant="walnut" size="sm" className="max-sm:h-11" disabled={!name.trim()} onClick={submit}>
           {submitLabel}
         </Button>
       </div>
@@ -474,9 +510,33 @@ function GapField({
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
         }}
-        className="h-10 w-full rounded-md border border-border-2 bg-surface px-2.5 font-mono text-ui tabular-nums text-foreground focus-visible:border-foreground focus-visible:outline-none"
+        className="h-10 w-full rounded-md border border-border-2 bg-surface px-2.5 max-sm:h-11 max-sm:px-1.5 font-mono text-ui tabular-nums text-foreground focus-visible:border-foreground focus-visible:outline-none"
       />
     </label>
+  );
+}
+
+// Distantele piesei selectate pana la pereti; in timpul tragerii urmeaza piesa (asculta doar previzualizarea ei).
+function SelectionGaps({ placement, piece, room, onMove }: {
+  placement: StudioPlacement;
+  piece: StudioPiece;
+  room: StudioRoom;
+  onMove: (x: number, z: number) => void;
+}) {
+  const t = useTranslations('Studio');
+  const spot = useDraggedSpot(placement.id) ?? placement;
+  const { hx, hz } = placementHalfExtents(piece.config, spot.rotation);
+  const { widthM: w, depthM: d } = room;
+  return (
+    <div className="border-t border-border pt-3 max-sm:pt-1.5">
+      <fieldset key={`${placement.id}:${spot.x}:${spot.z}:${spot.rotation}`} className="grid min-w-0 grid-cols-2 gap-2.5 max-sm:grid-cols-4 max-sm:gap-1.5">
+        <legend className="label mb-2 max-sm:mb-0.5">{t('gapsLabel')}</legend>
+        <GapField label={t('gapLeft')} valueM={spot.x - hx + w / 2} onCommit={(g) => onMove(-w / 2 + g + hx, spot.z)} />
+        <GapField label={t('gapRight')} valueM={w / 2 - (spot.x + hx)} onCommit={(g) => onMove(w / 2 - g - hx, spot.z)} />
+        <GapField label={t('gapBack')} valueM={spot.z - hz + d / 2} onCommit={(g) => onMove(spot.x, -d / 2 + g + hz)} />
+        <GapField label={t('gapFront')} valueM={d / 2 - (spot.z + hz)} onCommit={(g) => onMove(spot.x, d / 2 - g - hz)} />
+      </fieldset>
+    </div>
   );
 }
 
@@ -506,9 +566,9 @@ function OpeningDimSlider({
         max={cm(max)}
         step={1}
         value={cm(valueM)}
-        onPointerDown={onGestureStart}
+        onPointerDown={() => { holdStudioWritesUntilPointerUp(); onGestureStart?.(); }}
         onChange={(e) => onValueM(Number(e.target.value) / 100)}
-        className="w-24 accent-[hsl(var(--walnut))]"
+        className="w-24 accent-[hsl(var(--walnut))] max-sm:!h-11 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
       />
       <span className="w-12 tabular-nums">{cm(valueM)} cm</span>
     </label>
@@ -532,14 +592,18 @@ function clampPanelPos(
 // Feedback PO: panoul de sus poate acoperi exact ce vrei sa vezi — manerul
 // din stanga il muta oriunde in canvas (dublu-click = inapoi sus-centrat),
 // iar pozitia aleasa se pastreaza intre selectii si peste refresh (store).
+// Pe telefon sta deasupra camerei, ca o banda joasa: spatiul de acolo e liber in vederea incadrata.
 function FloatingPanel({
   canvasRef,
+  title,
   children,
   minimized,
   onMinimize,
   stacked = false,
 }: {
   canvasRef: React.RefObject<HTMLDivElement | null>;
+  // ce e selectat; pe telefon tine locul titlului panoului
+  title: string;
   children: ReactNode;
   minimized: boolean;
   onMinimize: () => void;
@@ -548,6 +612,8 @@ function FloatingPanel({
   const t = useTranslations('Studio');
   const pos = useStudioStore((s) => s.panelPos);
   const setPos = useStudioStore((s) => s.setPanelPos);
+  // pe ecrane mici panoul acopera camera: cat timp tragi ceva, se da la o parte
+  const dragging = useStudioDrag(isDragging);
   const ref = useRef<HTMLDivElement>(null);
   const posRef = useRef(pos);
   posRef.current = pos;
@@ -612,8 +678,11 @@ function FloatingPanel({
       ref={ref}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
       className={cn(
-        'absolute z-10 flex max-h-[calc(100%-168px)] w-[17.5rem] max-w-[calc(100%-24px)] items-stretch rounded-xl border border-border bg-surface/95 py-2.5 pl-1 pr-4 shadow-sheet backdrop-blur',
-        !pos && 'right-3 top-20',
+        'absolute z-10 flex max-h-[calc(100%-168px)] w-[17.5rem] max-w-[calc(100%-24px)] items-stretch rounded-xl border border-border bg-surface/95 py-2.5 pl-1 pr-4 shadow-sheet backdrop-blur max-sm:py-1.5 max-sm:pr-2.5',
+        !pos && 'right-3 top-20 max-sm:right-2 max-sm:top-[4.75rem] max-sm:max-w-[calc(100%-16px)]',
+        !pos && !minimized && 'max-sm:left-2 max-sm:w-auto',
+        !pos && minimized && 'max-sm:w-auto',
+        dragging && 'max-lg:pointer-events-none max-lg:opacity-0',
         stacked && 'max-lg:!left-3 max-lg:!right-3 max-lg:!top-[calc(50%+8px)] max-lg:!w-auto max-lg:max-h-[calc(50%-104px)]',
       )}
     >
@@ -623,13 +692,15 @@ function FloatingPanel({
         aria-label={t('movePanel')}
         onPointerDown={onGripDown}
         onDoubleClick={() => setPos(null)}
-        className={cn('flex cursor-grab touch-none select-none items-center rounded-lg px-0.5 text-muted-foreground/60 transition-colors hover:bg-secondary hover:text-foreground', stacked && 'max-lg:hidden')}
+        className={cn('flex cursor-grab touch-none select-none items-center justify-center rounded-lg px-0.5 max-sm:w-9 text-muted-foreground/60 transition-colors hover:bg-secondary hover:text-foreground', stacked && 'max-lg:hidden')}
       >
         <GripVertical className="h-4 w-4" />
       </button>
-      <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pl-1.5">
-        <button type="button" aria-expanded={!minimized} aria-label={t(minimized ? 'workspace.expandSelection' : 'workspace.minimizeSelection')} onClick={onMinimize} className="label flex min-h-8 shrink-0 items-center justify-between gap-4 text-left">
-          {t('workspace.selection')}{minimized ? <Plus className="h-4 w-4" /> : <Minus className="h-4 w-4" />}
+      <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pl-1.5 max-sm:gap-1.5">
+        <button type="button" aria-expanded={!minimized} aria-label={t(minimized ? 'workspace.expandSelection' : 'workspace.minimizeSelection')} onClick={onMinimize} className="label flex min-h-8 shrink-0 items-center justify-between gap-4 text-left max-sm:min-h-11">
+          <span className="max-sm:hidden">{t('workspace.selection')}</span>
+          <span className="min-w-0 truncate text-sm font-semibold normal-case tracking-normal text-foreground sm:hidden">{title}</span>
+          {minimized ? <Plus aria-hidden className="h-4 w-4 shrink-0" /> : <Minus aria-hidden className="h-4 w-4 shrink-0" />}
         </button>
         {!minimized && children}
       </div>
@@ -673,7 +744,7 @@ function OpeningToolbar({
   };
   return (
     <>
-      <h2 className="heading-card truncate">{t(`openings.${opening.kind}`)}</h2>
+      <h2 className="heading-card truncate max-sm:sr-only">{t(`openings.${opening.kind}`)}</h2>
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
@@ -697,9 +768,9 @@ function OpeningToolbar({
         </button>
       </div>
       {/* distantele pana la capetele peretelui — editabile exact, la cm */}
-      <div className="border-t border-border pt-3">
-        <fieldset key={`${opening.id}:${opening.offset}`} className="grid min-w-0 grid-cols-2 gap-2.5">
-          <legend className="label mb-2">{t('gapsWallLabel')}</legend>
+      <div className="border-t border-border pt-3 max-sm:pt-1.5">
+        <fieldset key={`${opening.id}:${opening.offset}`} className="grid min-w-0 grid-cols-2 gap-2.5 max-sm:gap-1.5">
+          <legend className="label mb-2 max-sm:mb-0.5">{t('gapsWallLabel')}</legend>
           <GapField
             label={t('gapLeft')}
             valueM={gapLeft}
@@ -778,7 +849,7 @@ function RoomDimControl({
   };
   return (
     <div className="flex items-center gap-2">
-      <span className="text-xs font-medium">{label}</span>
+      <span className="w-16 shrink-0 text-xs font-medium">{label}</span>
       <input
         type="range"
         aria-label={label}
@@ -786,9 +857,9 @@ function RoomDimControl({
         max={cm(max)}
         step={1}
         value={cm(valueM)}
-        onPointerDown={onGestureStart}
+        onPointerDown={() => { holdStudioWritesUntilPointerUp(); onGestureStart?.(); }}
         onChange={(e) => onValueM(Number(e.target.value) / 100)}
-        className="w-24 accent-[hsl(var(--walnut))]"
+        className="h-8 min-w-0 flex-1 accent-[hsl(var(--walnut))] max-sm:!h-11"
       />
       <input
         type="number"
@@ -801,10 +872,56 @@ function RoomDimControl({
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
         }}
-        className="h-7 w-16 rounded-md border border-border-2 bg-surface px-1.5 text-right text-xs tabular-nums focus-visible:border-foreground focus-visible:outline-none"
+        className="h-8 w-16 rounded-md max-sm:h-11 border border-border-2 bg-surface px-1.5 text-right text-xs tabular-nums focus-visible:border-foreground focus-visible:outline-none"
       />
       <span className="text-meta text-muted-foreground">cm</span>
     </div>
+  );
+}
+
+// Mesajul spune cauza: fara ea, „mai incearca” trimite omul sa repete ceva ce nu poate reusi.
+export function draftErrorKey(e: unknown): string {
+  if (!(e instanceof ApiError)) return typeof navigator !== 'undefined' && !navigator.onLine ? 'draftErrors.offline' : 'draftError';
+  if (e.code === 'STUDIO_DRAFT_NAME_TAKEN') return 'nameTaken';
+  if (e.code === 'STUDIO_DRAFT_LIMIT_REACHED') return 'draftLimit';
+  if (e.code === 'STUDIO_DRAFT_TOO_LARGE' || e.status === 413) return 'draftErrors.tooLarge';
+  if (e.code === 'STUDIO_DRAFT_INVALID' || e.status === 400 || e.status === 422) return 'draftErrors.invalid';
+  if (e.status === 401) return 'draftErrors.session';
+  if (e.status === 404) return 'draftErrors.missing';
+  if (e.status === 429) return 'draftErrors.busy';
+  return 'draftError';
+}
+
+// Alegere scurta cu text (un singur raspuns), pe randuri care se rup pe ecrane inguste.
+function Choices<T extends string>({ label, hint, options, value, text, onChange }: {
+  label: string;
+  hint?: string;
+  options: readonly T[];
+  value: T;
+  text: (option: T) => string;
+  onChange: (option: T) => void;
+}) {
+  return (
+    <fieldset className="flex min-w-0 flex-col items-start gap-2">
+      <legend className="label mb-2">{label}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={option === value}
+            onClick={() => onChange(option)}
+            className={cn(
+              'inline-flex min-h-9 items-center rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut max-sm:min-h-11',
+              option === value ? 'border-walnut bg-walnut-soft text-walnut-deep' : 'border-border-2 bg-surface text-muted-foreground hover:border-muted-2 hover:text-foreground',
+            )}
+          >
+            {text(option)}
+          </button>
+        ))}
+      </div>
+      {hint && <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+    </fieldset>
   );
 }
 
@@ -840,12 +957,7 @@ function StudioDraftsDialog({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const saveErrorToast = (e: unknown) => {
-    if (e instanceof ApiError && e.code === 'STUDIO_DRAFT_NAME_TAKEN') toast.error(t('nameTaken'));
-    else if (e instanceof ApiError && e.code === 'STUDIO_DRAFT_LIMIT_REACHED')
-      toast.error(t('draftLimit'));
-    else toast.error(t('draftError'));
-  };
+  const errorToast = (e: unknown) => toast.error(t(draftErrorKey(e)));
 
   const onSave = (id?: string) => {
     const trimmed = name.trim();
@@ -857,7 +969,7 @@ function StudioDraftsDialog({
           onLoaded({ id: dto.id, name: dto.name });
           toast.success(t('draftSaved'));
         },
-        onError: saveErrorToast,
+        onError: errorToast,
       },
     );
   };
@@ -865,12 +977,25 @@ function StudioDraftsDialog({
   const onLoad = (id: string) => {
     load.mutate(id, {
       onSuccess: (dto) => {
-        useStudioStore.getState().loadSnapshot(dto.data);
+        const store = useStudioStore.getState();
+        store.loadSnapshot(dto.data);
         onLoaded({ id: dto.id, name: dto.name });
-        toast.success(t('draftLoaded'));
+        const after = useStudioStore.getState().scenes;
+        // ce era in browser a fost inlocuit: un pas inapoi aduce totul la loc, cu tot cu ciorna de dinainte
+        toast.success(t('draftLoaded'), {
+          duration: 9000,
+          action: {
+            label: t('undo'),
+            onClick: () => {
+              if (useStudioStore.getState().scenes !== after) { toast.message(t('clearedChanged')); return; }
+              store.undo();
+              onLoaded(loadedDraft);
+            },
+          },
+        });
         onClose();
       },
-      onError: () => toast.error(t('draftError')),
+      onError: errorToast,
     });
   };
 
@@ -880,7 +1005,7 @@ function StudioDraftsDialog({
         if (loadedDraft?.id === draft.id) onLoaded(null);
         toast.success(t('draftDeleted'));
       },
-      onError: () => toast.error(t('draftError')),
+      onError: errorToast,
     });
   };
 
@@ -904,7 +1029,7 @@ function StudioDraftsDialog({
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut max-sm:h-11 max-sm:w-11"
           >
             <X className="h-4 w-4" />
           </button>
@@ -992,7 +1117,7 @@ function StudioDraftsDialog({
                       title={t('deleteDraft')}
                       aria-label={t('deleteDraft')}
                       onClick={() => setConfirmDraft({ id: draft.id, name: draft.name })}
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive max-sm:h-11 max-sm:w-11"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -1076,6 +1201,28 @@ export function StudioPage() {
   const [toolPanel, setToolPanel] = useState<'library' | 'room' | null>(null);
   const [toolsHidden, setToolsHidden] = useState(false);
   const [selectionMinimized, setSelectionMinimized] = useState(false);
+  // pe ecrane mici panoul ar acoperi din nou camera dupa fiecare mutare: ramane strans pana se alege altceva
+  const [foldedFor, setFoldedFor] = useState<string | null>(null);
+  const foldOnPhone = useCallback((id: string | null) => {
+    if (id && window.matchMedia('(max-width: 1023.98px)').matches) setFoldedFor(id);
+  }, []);
+  useEffect(() => useStudioDrag.subscribe((s) => foldOnPhone(s.openingId ?? s.preview?.placementId ?? null)), [foldOnPhone]);
+  // la fel la deschiderea usilor: altfel panoul ar acoperi tocmai piesa deschisa
+  useEffect(() => useStudioView.subscribe((s, before) => {
+    if (s.allOpen !== before.allOpen || s.flipped !== before.flipped) foldOnPhone(useStudioStore.getState().selectedId);
+  }), [foldOnPhone]);
+  const selectionId = selectedId ?? selectedOpeningId;
+  if (foldedFor !== null && foldedFor !== selectionId) setFoldedFor(null);
+  const selectionFolded = selectionMinimized || foldedFor !== null;
+  const toggleSelection = () => { setFoldedFor(null); setSelectionMinimized(!selectionFolded); };
+  // sfaturi pentru camera curenta; se calculeaza dupa ce s-a terminat schimbarea, fara sa tina interfata
+  const settledScene = useDeferredValue(scene);
+  const settledPieces = useDeferredValue(pieces);
+  const checks = useMemo(() => roomChecks(settledScene, settledPieces), [settledScene, settledPieces]);
+  const [checksOpen, setChecksOpen] = useState(false);
+  const quality = useStudioStore((s) => s.quality);
+  const setQuality = useStudioStore((s) => s.setQuality);
+  const floorStyle = floorStyleOf(scene.room.floorColor);
   const cutawayWalls = useStudioStore((s) => s.cutawayWalls);
   const setCutawayWalls = useStudioStore((s) => s.setCutawayWalls);
   const persistenceError = useStudioStore((s) => s.persistenceError);
@@ -1085,8 +1232,8 @@ export function StudioPage() {
     if (!collisionReason) return;
     if (collisionReason !== collisionToastAt.current.reason || Date.now() - collisionToastAt.current.at > 1600) {
       collisionToastAt.current = { reason: collisionReason, at: Date.now() };
-      const message = collisionReason === 'HOUSE_ROOMS' ? 'collisionHouseRooms' : collisionReason === 'FURNITURE' ? 'collisionFurniture' : collisionReason === 'ROOM_BOUNDS' ? 'collisionRoomBounds' : 'collisionNoSpace';
-      toast.error(t(`workspace.${message}`));
+      const { key, max } = NOTICE_TEXT[collisionReason];
+      toast.error(t(key, max === undefined ? undefined : { max }));
     }
     useStudioStore.getState().clearCollision();
   }, [collisionReason, t]);
@@ -1105,8 +1252,17 @@ export function StudioPage() {
   const [confirmState, setConfirmState] = useState<{
     title: string;
     body?: string;
+    confirmLabel?: string;
+    cancelLabel?: string;
     onConfirm: () => void;
   } | null>(null);
+  // Studioul porneste inainte sa stie limba paginii: prima camera, neatinsa, primeste numele tradus
+  const nameFirstRoom = useStudioStore((s) => s.nameFirstRoom);
+  useEffect(() => {
+    const name = () => nameFirstRoom(t('sceneDefaultName', { n: 1 }));
+    if (useStudioStore.persist.hasHydrated()) name();
+    return useStudioStore.persist.onFinishHydration(name);
+  }, [nameFirstRoom, t]);
 
   // turul de invatare cu misiuni: la prima vizita se deschide invitatia;
   // dupa aceea (parcurs sau refuzat) se reia doar din butonul "?"
@@ -1152,7 +1308,8 @@ export function StudioPage() {
     confirmState ||
     tutorialModalOpen ||
     selectedId ||
-    selectedOpeningId
+    selectedOpeningId ||
+    checksOpen
   );
 
   // Browserul iese SINGUR din fullscreen nativ la Esc (necancelabil). Ca sa
@@ -1211,13 +1368,19 @@ export function StudioPage() {
     y: number;
     label: string;
     payload: StudioDropPayload;
+    // a iesit din panou: pe ecrane mici panoul se da la o parte; cat timp e in el, eliberarea inseamna renuntare
+    out: boolean;
   } | null>(null);
+  // umbra 3D e in camera: cartonasul de langa cursor nu mai e nevoie
+  const ghostInRoom = useStudioDrag((s) => s.preview?.placementId === null);
   const dragStartRef = useRef<{
+    pointerId: number;
     x: number;
     y: number;
     label: string;
     payload: StudioDropPayload;
     active: boolean;
+    out: boolean;
   } | null>(null);
   const suppressOpeningClickRef = useRef(false);
 
@@ -1226,13 +1389,13 @@ export function StudioPage() {
     // butoanele de actiune ale randului raman butoane, nu manere de drag
     if ((e.target as HTMLElement).closest('button') && payload.type === 'piece') return;
     suppressOpeningClickRef.current = false;
-    dragStartRef.current = { x: e.clientX, y: e.clientY, payload, label, active: false };
+    dragStartRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, payload, label, active: false, out: false };
   };
 
   useEffect(() => {
     const onMove = (ev: PointerEvent) => {
       const d = dragStartRef.current;
-      if (!d) return;
+      if (!d || ev.pointerId !== d.pointerId) return;
       if (!d.active) {
         // pragul de 6px desparte click-ul obisnuit de ridicare
         if (Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return;
@@ -1241,9 +1404,11 @@ export function StudioPage() {
         useStudioStore.getState().setDropPayload(d.payload);
         document.body.style.cursor = 'grabbing';
       }
-      setGhost({ x: ev.clientX, y: ev.clientY, label: d.label, payload: d.payload });
+      const panel = document.getElementById('studio-tool-panel')?.getBoundingClientRect();
+      d.out ||= !panel || ev.clientX < panel.left || ev.clientX > panel.right || ev.clientY < panel.top || ev.clientY > panel.bottom;
+      setGhost({ x: ev.clientX, y: ev.clientY, label: d.label, payload: d.payload, out: d.out });
     };
-    const onUp = () => {
+    const stop = () => {
       const d = dragStartRef.current;
       dragStartRef.current = null;
       if (d?.active) {
@@ -1252,11 +1417,18 @@ export function StudioPage() {
         // payload-ul e consumat (sau curatat) de canvas la acelasi pointerup
       }
     };
+    const onUp = (ev: PointerEvent) => { if (ev.pointerId === dragStartRef.current?.pointerId) stop(); };
+    // gest intrerupt (apel, derulare, Esc): nimic nu ramane „in mana”, nici daca vederea 3D nu e pornita
+    const onCancel = () => { if (dragStartRef.current?.active) useStudioStore.getState().setDropPayload(null); stop(); };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('studio-drop-cancel', onCancel);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('studio-drop-cancel', onCancel);
     };
   }, []);
 
@@ -1315,6 +1487,15 @@ export function StudioPage() {
         toggleFullscreen();
         return;
       }
+      // vederea si uneltele camerei: C = incadreaza, 1/2/3 = pozitii, M = magnet, O = usi
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && workspaceView === 'room') {
+        const view = useStudioView.getState();
+        const key = e.key.toLowerCase();
+        const look = ({ c: 'fit', 1: 'corner', 2: 'front', 3: 'top' } as const)[key as 'c' | '1' | '2' | '3'];
+        if (look) { view.look(look); return; }
+        if (key === 'm') { s.setMagnet(!s.magnet); return; }
+        if (key === 'o') { if (s.selectedId) view.togglePiece(s.selectedId); else view.setAllOpen(!view.allOpen); return; }
+      }
       // sagetile = mutare fina la 1cm (Shift = 5cm) — precizia pe care dragul
       // nu o poate garanta (feedback PO r5); rafala = o intrare de undo
       const arrow = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key);
@@ -1351,6 +1532,8 @@ export function StudioPage() {
           const delta = (e.key === 'ArrowLeft' ? -1 : 1) * step * sign;
           moveOpening(o.id, o.offset + delta);
         }
+      } else if (e.key === 'Escape' && checksOpen) {
+        setChecksOpen(false);
       } else if (
         e.key === 'Escape' &&
         fullscreen &&
@@ -1364,17 +1547,42 @@ export function StudioPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editor, fullscreen, draftsOpen, renameOpen, confirmState, tutorialModalOpen, toggleFullscreen, exitFullscreen, rotatePlacement, removePlacement, cycleOpeningWall, removeOpening, setSelected, setSelectedOpening, movePlacement, moveOpening]);
+  }, [editor, fullscreen, draftsOpen, renameOpen, confirmState, tutorialModalOpen, toggleFullscreen, exitFullscreen, rotatePlacement, removePlacement, cycleOpeningWall, removeOpening, setSelected, setSelectedOpening, movePlacement, moveOpening, workspaceView, checksOpen]);
 
-  const openNewPiece = () => setEditor({ kind: null, name: '', config: null });
+  // piesa asa cum era la deschiderea editorului (sau la alegerea tipului)
+  const editorStartRef = useRef('');
+  const startEditor = (next: EditorState) => {
+    editorStartRef.current = editorKey(next);
+    setEditor(next);
+  };
+  const openNewPiece = () => {
+    // biblioteca plina se spune inainte, nu dupa ce omul a construit piesa
+    if (Object.keys(pieces).length >= STUDIO_MAX_PIECES) { useStudioStore.getState().notify('PIECE_LIMIT'); return; }
+    startEditor({ kind: null, name: '', config: null });
+  };
   const openEditPiece = (piece: StudioPiece) =>
-    setEditor({ pieceId: piece.id, kind: piece.kind, name: piece.name, config: piece.config });
+    startEditor({ pieceId: piece.id, kind: piece.kind, name: piece.name, config: piece.config });
+  const changeEditor = (patch: Partial<EditorState>) => {
+    if (!editor) return;
+    if (patch.kind && patch.kind !== editor.kind) startEditor({ ...editor, ...patch });
+    else setEditor((prev) => (prev ? { ...prev, ...patch } : prev));
+  };
+  const closeEditor = () => {
+    if (!editor || editorKey(editor) === editorStartRef.current) { setEditor(null); return; }
+    setConfirmState({
+      title: t('editorUnsavedTitle'),
+      body: t('editorUnsavedBody', { name: editor.name.trim() || t(`kinds.${editor.kind}`) }),
+      confirmLabel: t('editorDiscard'),
+      cancelLabel: t('editorKeep'),
+      onConfirm: () => setEditor(null),
+    });
+  };
 
   const saveEditor = () => {
     if (!editor || editor.kind == null) return;
     const saved = savePiece({
       id: editor.pieceId,
-      name: editor.name,
+      name: editor.name.trim() || t(`kinds.${editor.kind}`),
       kind: editor.kind,
       config: editor.config ?? defaultPieceConfig(editor.kind),
     });
@@ -1391,7 +1599,46 @@ export function StudioPage() {
       onConfirm: () => deletePiece(piece.id),
     });
 
-  const onAddScene = () => addScene(t('sceneDefaultName', { n: scenes.length + 1 }));
+  const onAddScene = () => {
+    const taken = new Set(scenes.map((sc) => sc.name));
+    let n = scenes.length + 1;
+    while (taken.has(t('sceneDefaultName', { n }))) n++;
+    addScene(t('sceneDefaultName', { n }));
+  };
+  // golirea se face pe loc, cu o cale de intoarcere la vedere
+  const onClearRoom = () => {
+    const count = scene.placements.length;
+    clearPlacements();
+    const after = useStudioStore.getState().scenes;
+    toast.success(t('clearedRoom', { count }), {
+      duration: 9000,
+      action: {
+        label: t('undo'),
+        onClick: () => {
+          if (useStudioStore.getState().scenes === after) undo();
+          else toast.message(t('clearedChanged'));
+        },
+      },
+    });
+  };
+  // Peretele nu coboara sub mobila sau sub usi: se opreste la limita si spune care e piesa.
+  const onWallHeight = (value: number) => {
+    let limit = 0, reason = '';
+    for (const p of scene.placements) {
+      const piece = pieces[p.pieceId];
+      const top = piece ? pieceElevation(piece.config) + piece.config.heightM : 0;
+      if (top > limit) { limit = top; reason = t('wallTooLow', { name: piece.name, height: cm(top) }); }
+    }
+    for (const o of scene.openings) {
+      const { h, sill } = openingSize(o), top = sill + h;
+      if (top > limit) { limit = top; reason = t('wallTooLowOpening', { name: t(`openings.${o.kind}`), height: cm(top) }); }
+    }
+    if (value < limit - 1e-6 && Date.now() - blockedAtRef.current > 1600) {
+      blockedAtRef.current = Date.now();
+      toast.error(reason);
+    }
+    setRoom({ wallHeightM: Math.max(value, Math.ceil(limit * 100 - 1e-6) / 100) });
+  };
   const onDuplicateScene = () => duplicateScene(scene.id, t('sceneCopyName', { name: scene.name }));
   const onDeleteScene = () =>
     setConfirmState({
@@ -1424,6 +1671,7 @@ export function StudioPage() {
             {webgl === true ? <RoomCanvas
               className="h-full w-full"
               cutaway={cutawayWalls}
+              checks={toolsHidden ? undefined : checks}
             /> : <div role="status" className="grid h-full w-full place-items-center bg-surface-2 p-6 text-center text-muted-foreground">
               {webgl === false ? t('roomViewer.webglMissing') : <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin" />}
             </div>}
@@ -1431,15 +1679,15 @@ export function StudioPage() {
             {/* panoul piesei selectate: actiuni + distantele pana la pereti,
                 editabile la cm (feedback PO r5 — dragul nu nimereste fix) */}
             {!toolsHidden && selected && selectedPiece && (
-              <FloatingPanel canvasRef={canvasWrapRef} minimized={selectionMinimized} onMinimize={() => setSelectionMinimized((value) => !value)} stacked={toolPanel !== null}>
-              <div className="min-w-0">
+              <FloatingPanel canvasRef={canvasWrapRef} title={selectedPiece.name} minimized={selectionFolded} onMinimize={toggleSelection} stacked={toolPanel !== null}>
+              <div className="min-w-0 max-sm:sr-only">
                 <h2 className="heading-card truncate">{selectedPiece.name}</h2>
                 <p className="font-mono text-xs text-muted-foreground">
                   {t(`kinds.${selectedPiece.kind}`)} · {cm(selectedPiece.config.widthM)}×
                   {cm(selectedPiece.config.heightM)}×{cm(selectedPiece.config.depthM)} cm
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2 max-sm:grid-cols-4 max-sm:gap-1.5">
                 <button
                   type="button"
                   title={t('edit')}
@@ -1458,7 +1706,7 @@ export function StudioPage() {
                   className={cn(selectionAction, tutTarget === 'rotate' && 'tut-pulse')}
                 >
                   <RotateCw aria-hidden className="h-3.5 w-3.5 shrink-0" />
-                  {t('rotate')} (R)
+                  <span>{t('rotate')}<span className="max-sm:hidden"> (R)</span></span>
                 </button>
                 <button
                   type="button"
@@ -1481,51 +1729,21 @@ export function StudioPage() {
                   {t('removeShort')}
                 </button>
               </div>
-              {(() => {
-                const { hx, hz } = placementHalfExtents(selectedPiece.config, selected.rotation);
-                const roomW = scene.room.widthM;
-                const roomD = scene.room.depthM;
-                const moveTo = (x: number, z: number) => {
+              <SelectionGaps
+                placement={selected}
+                piece={selectedPiece}
+                room={scene.room}
+                onMove={(x, z) => {
                   recordHistory();
                   movePlacement(selected.id, x, z);
-                };
-                return (
-                  <div className="border-t border-border pt-3">
-                    <fieldset
-                      key={`${selected.id}:${selected.x}:${selected.z}:${selected.rotation}`}
-                      className="grid min-w-0 grid-cols-2 gap-2.5"
-                    >
-                      <legend className="label mb-2">{t('gapsLabel')}</legend>
-                      <GapField
-                        label={t('gapLeft')}
-                        valueM={selected.x - hx + roomW / 2}
-                        onCommit={(g) => moveTo(-roomW / 2 + g + hx, selected.z)}
-                      />
-                      <GapField
-                        label={t('gapRight')}
-                        valueM={roomW / 2 - (selected.x + hx)}
-                        onCommit={(g) => moveTo(roomW / 2 - g - hx, selected.z)}
-                      />
-                      <GapField
-                        label={t('gapBack')}
-                        valueM={selected.z - hz + roomD / 2}
-                        onCommit={(g) => moveTo(selected.x, -roomD / 2 + g + hz)}
-                      />
-                      <GapField
-                        label={t('gapFront')}
-                        valueM={roomD / 2 - (selected.z + hz)}
-                        onCommit={(g) => moveTo(selected.x, roomD / 2 - g - hz)}
-                      />
-                    </fieldset>
-                  </div>
-                );
-              })()}
+                }}
+              />
               </FloatingPanel>
             )}
 
             {/* panoul golului selectat (usa/fereastra/priza) cu dimensiuni */}
             {!toolsHidden && !selected && selectedOpening && (
-              <FloatingPanel canvasRef={canvasWrapRef} minimized={selectionMinimized} onMinimize={() => setSelectionMinimized((value) => !value)} stacked={toolPanel !== null}>
+              <FloatingPanel canvasRef={canvasWrapRef} title={t(`openings.${selectedOpening.kind}`)} minimized={selectionFolded} onMinimize={toggleSelection} stacked={toolPanel !== null}>
                 <OpeningToolbar
                   opening={selectedOpening}
                   room={scene.room}
@@ -1543,7 +1761,7 @@ export function StudioPage() {
             {/* indiciul de camera goala dispare la PRIMUL lucru asezat —
                 inclusiv usi/ferestre/prize — si cat timp tragi ceva din paleta */}
             {scene.placements.length === 0 && scene.openings.length === 0 && !ghost && (
-              <div className="pointer-events-none absolute inset-x-4 bottom-24 flex justify-center">
+              <div className="pointer-events-none absolute inset-x-4 bottom-36 flex justify-center">
                 <span className="max-w-sm rounded-xl bg-surface/90 px-4 py-2 text-center text-xs text-muted-foreground shadow-sm">
                   {t('emptyRoomHint')}
                 </span>
@@ -1557,13 +1775,13 @@ export function StudioPage() {
         </div>}
 
         <div className={cn('absolute inset-x-2 top-2 z-20 flex min-h-12 items-center gap-2 rounded-xl border border-border-2 bg-surface/95 p-1.5 shadow-sm backdrop-blur-md sm:inset-x-3 sm:top-3 sm:gap-3', toolsHidden && 'hidden')}>
-          <h1 className="hidden shrink-0 px-2 font-serif text-xl md:block">{t('title')}</h1>
+          <h1 className="sr-only font-serif text-xl lg:not-sr-only lg:shrink-0 lg:px-2">{t('title')}</h1>
           <label htmlFor="studio-active-room" className="label hidden shrink-0 xl:block">{t('workspace.activeRoom')}</label>
-          <Select id="studio-active-room" aria-label={t('workspace.activeRoom')} value={scene.id} onChange={(e) => { setActiveScene(e.target.value); }} className="min-w-0 max-w-44 flex-1 text-sm sm:max-w-56">
+          <Select id="studio-active-room" aria-label={t('workspace.activeRoom')} value={scene.id} onChange={(e) => { setActiveScene(e.target.value); }} className="min-w-0 max-w-44 flex-1 text-sm max-sm:h-11 max-sm:pl-2 max-sm:pr-7 sm:max-w-56">
             {scenes.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
           </Select>
           {/* butoanele au si text, nu doar iconita; textul apare de la latimea la care incape pe un rand */}
-          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1 max-sm:[&_button]:h-11 max-sm:[&_button]:min-w-10 sm:gap-1.5">
               <button
                 type="button"
                 title={`${t('undo')} (Ctrl+Z)`}
@@ -1595,7 +1813,8 @@ export function StudioPage() {
                 title={`${t(fullscreen ? 'exitFullscreen' : 'fullscreen')} (F)`}
                 aria-label={t(fullscreen ? 'exitFullscreen' : 'fullscreen')}
                 onClick={toggleFullscreen}
-                className={topBarAction}
+                // pe telefon sta in bara de jos: sus trebuie sa incapa numele camerei
+                className={cn(topBarAction, 'max-sm:hidden')}
               >
                 {fullscreen ? <Minimize2 aria-hidden className="h-4 w-4 shrink-0" /> : <Maximize2 aria-hidden className="h-4 w-4 shrink-0" />}
                 <span className="hidden min-[1400px]:inline">{t(fullscreen ? 'exitFullscreen' : 'fullscreen')}</span>
@@ -1612,7 +1831,7 @@ export function StudioPage() {
               </button>
 
             <span className="mx-1 hidden h-6 w-px bg-border sm:block" aria-hidden="true" />
-          <Button variant="outline" aria-label={t('myDrafts')} title={t('myDrafts')} onClick={() => setDraftsOpen(true)} className="h-9 px-2.5 sm:h-10 sm:px-3">
+          <Button variant="outline" aria-label={t('myDrafts')} title={t('myDrafts')} onClick={() => setDraftsOpen(true)} className="h-11 min-w-10 px-2.5 sm:h-10 sm:px-3">
             <FolderOpen aria-hidden className="h-4 w-4" />
             <span className="hidden lg:inline">{t('myDrafts')}</span>
             {loadedDraft && (
@@ -1621,8 +1840,9 @@ export function StudioPage() {
               </span>
             )}
           </Button>
+          <SendToQuotingButton />
           {/* singura actiune principala a studioului */}
-          <Button variant="walnut" aria-label={t('sendToRequest')} title={t('sendToRequest')} onClick={sendToRequest} className="h-9 px-2.5 sm:h-10 sm:px-4">
+          <Button variant="walnut" aria-label={t('sendToRequest')} title={t('sendToRequest')} onClick={sendToRequest} className="h-11 min-w-11 px-2 sm:h-10 sm:px-4">
             <Send aria-hidden className="h-4 w-4" />
             <span className="hidden md:inline">{t('sendToRequest')}</span>
             {transferCount > 0 && (
@@ -1638,14 +1858,14 @@ export function StudioPage() {
         {workspaceView === 'room' && !toolsHidden && toolPanel && <aside
           id="studio-tool-panel"
           aria-label={t(toolPanel === 'library' ? 'library' : 'workspace.roomTools')}
-          className={cn('absolute bottom-24 left-3 top-20 z-10 flex w-[min(300px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-border bg-surface/95 shadow-sheet backdrop-blur-md', (selectedId || selectedOpeningId) && 'max-lg:bottom-[calc(50%+8px)]')}
+          className={cn('absolute bottom-24 left-3 top-20 z-10 flex w-[min(300px,calc(100%-24px))] flex-col overflow-hidden rounded-xl border border-border bg-surface/95 shadow-sheet backdrop-blur-md', (selectedId || selectedOpeningId) && 'max-lg:bottom-[calc(50%+8px)]', ghost?.out && 'max-lg:pointer-events-none max-lg:opacity-0')}
         >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border py-2 pl-4 pr-2">
             <div className="flex min-w-0 items-baseline gap-2.5">
               <h2 className="heading-card truncate">{t(toolPanel === 'library' ? 'library' : 'workspace.roomTools')}</h2>
               {toolPanel === 'library' && <span className="shrink-0 font-mono text-xs text-muted-foreground">{pieceList.length}/{STUDIO_MAX_PIECES}</span>}
             </div>
-            <Button size="sm" variant="ghost" aria-label={t('workspace.minimizePanel')} title={t('workspace.minimizePanel')} className="shrink-0 px-2" onClick={() => { setToolPanel(null); document.getElementById(`studio-${toolPanel}-toggle`)?.focus(); }}><Minus aria-hidden />{t('workspace.minimizeShort')}</Button>
+            <Button size="sm" variant="ghost" aria-label={t('workspace.minimizePanel')} title={t('workspace.minimizePanel')} className="shrink-0 px-2 max-sm:h-11" onClick={() => { setToolPanel(null); document.getElementById(`studio-${toolPanel}-toggle`)?.focus(); }}><Minus aria-hidden />{t('workspace.minimizeShort')}</Button>
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-3.5">
             {toolPanel === 'library' ? <>
@@ -1690,7 +1910,7 @@ export function StudioPage() {
                       <span
                         key={sc.id}
                         aria-current="true"
-                        className="inline-flex min-h-9 items-center rounded-full border border-foreground bg-foreground px-3.5 text-sm font-medium text-primary-foreground"
+                        className="inline-flex min-h-9 items-center rounded-full border border-foreground bg-foreground px-3.5 max-sm:min-h-11 text-sm font-medium text-primary-foreground"
                       >
                         {sc.name}
                       </span>
@@ -1699,7 +1919,7 @@ export function StudioPage() {
                         key={sc.id}
                         type="button"
                         onClick={() => setActiveScene(sc.id)}
-                        className="inline-flex min-h-9 items-center rounded-full border border-border-2 bg-surface px-3.5 text-sm text-muted-foreground transition-colors hover:border-muted-2 hover:text-foreground"
+                        className="inline-flex min-h-9 items-center rounded-full border border-border-2 bg-surface px-3.5 max-sm:min-h-11 text-sm text-muted-foreground transition-colors hover:border-muted-2 hover:text-foreground"
                       >
                         {sc.name}
                       </button>
@@ -1710,7 +1930,7 @@ export function StudioPage() {
                       type="button"
                       onClick={onAddScene}
                       className={cn(
-                        'inline-flex min-h-9 items-center gap-1 rounded-full border border-dashed border-muted-2 px-3.5 text-sm text-muted-foreground transition-colors hover:border-walnut/60 hover:text-walnut',
+                        'inline-flex min-h-9 items-center gap-1 rounded-full border border-dashed border-muted-2 px-3.5 max-sm:min-h-11 text-sm text-muted-foreground transition-colors hover:border-walnut/60 hover:text-walnut',
                         tutTarget === 'newScene' && 'tut-pulse',
                       )}
                     >
@@ -1754,6 +1974,14 @@ export function StudioPage() {
               onValueM={(v) => setRoom({ depthM: v })}
               onGestureStart={recordHistory}
             />
+            <RoomDimControl
+              label={t('wallHeight')}
+              valueM={scene.room.wallHeightM}
+              min={STUDIO_ROOM_LIMITS.wallHeight.min}
+              max={STUDIO_ROOM_LIMITS.wallHeight.max}
+              onValueM={onWallHeight}
+              onGestureStart={recordHistory}
+            />
             <div className="flex flex-col items-start gap-2">
               <span className="label">{t('openingsLabel')}</span>
               <div
@@ -1779,7 +2007,7 @@ export function StudioPage() {
                       if (dragged && e.detail > 0) return;
                       onAddOpening(kind);
                     }}
-                    className="flex w-[4.75rem] cursor-grab flex-col items-center gap-1 rounded-md border border-border-2 bg-surface px-1 py-1.5 transition-colors hover:border-walnut/50"
+                    className="flex w-[4.75rem] cursor-grab touch-none flex-col items-center gap-1 rounded-md border border-border-2 bg-surface px-1 py-1.5 transition-colors hover:border-walnut/50"
                   >
                     <OpeningPreview kind={kind} className="h-8 w-9" />
                     <span className="text-micro leading-tight text-muted-foreground">{t(`openings.${kind}`)}</span>
@@ -1794,14 +2022,15 @@ export function StudioPage() {
                   <button
                     key={s.id}
                     type="button"
-                    title={s.id}
-                    aria-label={`${t('walls')}: ${s.id}`}
+                    title={t(`wallColours.${s.id}`)}
+                    aria-label={`${t('walls')}: ${t(`wallColours.${s.id}`)}`}
+                    aria-pressed={scene.room.wallColor === s.id}
                     onClick={() => {
                       recordHistory();
                       setRoom({ wallColor: s.id });
                     }}
                     className={cn(
-                      'h-8 w-8 rounded-full border transition-transform',
+                      'h-8 w-8 rounded-full border transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut max-sm:h-11 max-sm:w-11',
                       scene.room.wallColor === s.id
                         ? 'scale-110 border-walnut ring-2 ring-walnut/30'
                         : 'border-border-2 hover:scale-105',
@@ -1818,15 +2047,16 @@ export function StudioPage() {
                   <button
                     key={s.id}
                     type="button"
-                    title={s.id}
-                    aria-label={`${t('floor')}: ${s.id}`}
+                    title={t(`floorColours.${s.id}`)}
+                    aria-label={`${t('floor')}: ${t(`floorColours.${s.id}`)}`}
+                    aria-pressed={floorStyle.swatch === s.id}
                     onClick={() => {
                       recordHistory();
-                      setRoom({ floorColor: s.id });
+                      setRoom({ floorColor: floorValue(s.id, floorStyle.pattern) });
                     }}
                     className={cn(
-                      'h-8 w-8 rounded-full border transition-transform',
-                      scene.room.floorColor === s.id
+                      'h-8 w-8 rounded-full border transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut max-sm:h-11 max-sm:w-11',
+                      floorStyle.swatch === s.id
                         ? 'scale-110 border-walnut ring-2 ring-walnut/30'
                         : 'border-border-2 hover:scale-105',
                     )}
@@ -1835,11 +2065,29 @@ export function StudioPage() {
                 ))}
               </div>
             </div>
+            <Choices<FloorPattern>
+              label={t('floorPattern')}
+              options={FLOOR_PATTERNS}
+              value={floorStyle.pattern}
+              text={(p) => t(`floorPatterns.${p}`)}
+              onChange={(p) => {
+                recordHistory();
+                setRoom({ floorColor: floorValue(floorStyle.swatch, p) });
+              }}
+            />
+            <Choices<StudioQuality>
+              label={t('quality.label')}
+              hint={t('quality.hint')}
+              options={['auto', 'quality', 'fast']}
+              value={quality}
+              text={(q) => t(`quality.${q}`)}
+              onChange={setQuality}
+            />
             <div className="mt-auto flex flex-col items-start gap-1 border-t border-dashed border-border-2 pt-3">
               {scene.placements.length > 0 && (
                 <button
                   type="button"
-                  onClick={clearPlacements}
+                  onClick={onClearRoom}
                   className={cn(rowAction, 'text-muted-foreground hover:text-crimson')}
                 >
                   {t('clearRoom')}
@@ -1858,13 +2106,22 @@ export function StudioPage() {
         <div className={cn('pointer-events-none absolute bottom-24 right-3 z-20 w-[min(300px,calc(100%-24px))]', toolsHidden && 'hidden')}>
           <div className="pointer-events-auto"><StudioTutorial phase={tutorial} onPhase={setTutorial} canvasRef={canvasWrapRef} /></div>
         </div>
-        {persistenceError && <p role="alert" className="absolute inset-x-4 bottom-24 z-20 rounded-lg bg-surface p-3 text-sm text-crimson">{t('house.persistenceError')}</p>}
+        {workspaceView === 'room' && !toolsHidden && !ghost && (
+          // pe ecrane mici, panoul deschis acopera camera: bara vederii ii lasa locul
+          <div className={cn('pointer-events-none absolute inset-x-2 bottom-[5.25rem] z-10 flex flex-col items-center gap-2', (toolPanel || typeof tutorial === 'number') && 'max-lg:hidden')}>
+            {checksOpen && <StudioChecksPanel checks={checks} scene={scene} pieces={pieces} onSelect={(id) => { setSelected(id); foldOnPhone(id); }} onClose={() => setChecksOpen(false)} />}
+            <StudioViewBar checkCount={checks.length} checksOpen={checksOpen} onChecks={() => { setChecksOpen((open) => !open); foldOnPhone(selectionId); }} />
+          </div>
+        )}
+        <StudioRecoveryNotice />
+        {persistenceError && <p role="alert" className="absolute inset-x-4 bottom-36 z-20 rounded-lg bg-surface p-3 text-sm text-crimson">{t('house.persistenceError')}</p>}
 
         <div className="pointer-events-none absolute inset-x-2 bottom-3 z-20 flex justify-center sm:inset-x-3">
           {/* bara de jos: fiecare buton are si text (pe telefon raman cu text doar Mobilier si Camera, ca sa incapa) */}
+          <div className="relative flex max-w-full">
           <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-xl border border-border-2 bg-surface/95 p-1.5 shadow-sheet backdrop-blur-md">
             {!toolsHidden && <>
-              <Button variant="default" onClick={openNewPiece} aria-label={t('newPiece')} title={t('newPiece')} className="h-11 shrink-0 px-3 sm:px-4"><Plus aria-hidden /><span className="hidden sm:inline">{t('newPiece')}</span></Button>
+              <Button variant="default" onClick={openNewPiece} aria-label={t('newPiece')} title={t('newPiece')} className="h-11 min-w-11 shrink-0 px-3 sm:px-4"><Plus aria-hidden /><span className="hidden sm:inline">{t('newPiece')}</span></Button>
               <Button id="studio-library-toggle" variant="outline" aria-expanded={toolPanel === 'library' && workspaceView === 'room'} aria-controls="studio-tool-panel" onClick={() => showToolPanel('library')} className={dockToggle(toolPanel === 'library' && workspaceView === 'room')}><Sofa aria-hidden /><span>{t('workspace.furniture')}</span></Button>
               <Button id="studio-room-toggle" variant="outline" aria-expanded={toolPanel === 'room' && workspaceView === 'room'} aria-controls="studio-tool-panel" onClick={() => showToolPanel('room')} className={dockToggle(toolPanel === 'room' && workspaceView === 'room')}><SlidersHorizontal aria-hidden /><span>{t('workspace.room')}</span></Button>
               <Button variant="outline" aria-pressed={workspaceView === 'house'} onClick={showHouse} title={t('workspace.house')} aria-label={t('workspace.house')} className={dockToggle(workspaceView === 'house')}><House aria-hidden /><span className="hidden sm:inline">{t('workspace.house')}</span></Button>
@@ -1873,11 +2130,20 @@ export function StudioPage() {
             <Button variant="outline" onClick={() => setToolsHidden((hidden) => !hidden)} aria-label={t(toolsHidden ? 'workspace.showTools' : 'workspace.hideTools')} title={t(toolsHidden ? 'workspace.showTools' : 'workspace.hideTools')} className={dockToggle(false)}>
               {toolsHidden ? <Eye aria-hidden /> : <EyeOff aria-hidden />}<span className={cn(!toolsHidden && 'hidden sm:inline')}>{t(toolsHidden ? 'workspace.showTools' : 'workspace.hideTools')}</span>
             </Button>
+            {!toolsHidden && <>
+              <Button variant="outline" aria-label={t(fullscreen ? 'exitFullscreen' : 'fullscreen')} title={t(fullscreen ? 'exitFullscreen' : 'fullscreen')} onClick={toggleFullscreen} className={cn(dockToggle(false), 'sm:hidden')}>
+                {fullscreen ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+              </Button>
+              <span aria-hidden className="w-3 shrink-0 sm:hidden" />
+            </>}
             {!toolsHidden && (
               <span className="hidden shrink-0 px-2 font-mono text-xs text-muted-foreground xl:inline">
                 {t('workspace.capacity', { rooms: scenes.length, maxRooms: STUDIO_MAX_SCENES, pieces: pieceList.length, maxPieces: STUDIO_MAX_PIECES })}
               </span>
             )}
+          </div>
+          {/* pe telefon bara se deruleaza: marginea estompata arata ca mai urmeaza butoane */}
+          {!toolsHidden && <span aria-hidden className="absolute inset-y-px right-px w-9 rounded-r-xl bg-gradient-to-l from-surface to-transparent sm:hidden" />}
           </div>
         </div>
       </section>
@@ -1885,9 +2151,9 @@ export function StudioPage() {
       {editor && (
         <PieceEditorDialog
           editor={editor}
-          onChange={(patch) => setEditor((prev) => (prev ? { ...prev, ...patch } : prev))}
+          onChange={changeEditor}
           onSave={saveEditor}
-          onClose={() => setEditor(null)}
+          onClose={closeEditor}
         />
       )}
 
@@ -1913,7 +2179,8 @@ export function StudioPage() {
         <ConfirmDialog
           title={confirmState.title}
           body={confirmState.body}
-          confirmLabel={t('delete')}
+          confirmLabel={confirmState.confirmLabel ?? t('delete')}
+          cancelLabel={confirmState.cancelLabel}
           onConfirm={confirmState.onConfirm}
           onClose={() => setConfirmState(null)}
         />
@@ -1921,7 +2188,7 @@ export function StudioPage() {
 
       {/* ghost-ul de drag: cartonas-plansa "ridicat" de pe masa, prins cu ac
           de alama (rombul de pe landing) — urmareste cursorul */}
-      {ghost &&
+      {ghost && !ghostInRoom &&
         createPortal(
           <div
             className="pointer-events-none fixed z-[70]"
