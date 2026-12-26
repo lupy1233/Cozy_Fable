@@ -48,6 +48,7 @@ import { UploadsService } from '../../uploads/uploads.service';
 import { CatalogResolverService } from '../catalog-resolver.service';
 import { aiCabinetTypeIds, mapAiResponse, type AiMappedRoom } from '../quoting-ai.mapping';
 import { QuotingImportService } from '../quoting-import.service';
+import type { GivenRoom } from '../quoting-import.room';
 import { QuotingProjectsService } from '../quoting-projects.service';
 import { QuotingEngineService } from '../engine/quoting-engine.service';
 import { bucharestToday, zodOrBadRequest } from '../quoting.helpers';
@@ -541,7 +542,8 @@ export class QuotingAiService {
       const roomIds = new Set(draft.camere.map((r) => r.id));
       const camere = [...draft.camere];
       const corpuri = [...draft.corpuri];
-      const writes: { key: string; fingerprint: string; cabinetIds: string[] }[] = [];
+      const writes: { key: string; fingerprint: string; cabinetIds: string[]; roomId: string }[] = [];
+      const created = new Set<string>();
       const unknownKeys = new Set(input.keys);
       for (const r of rooms) {
         for (const c of r.cabinets) {
@@ -558,8 +560,9 @@ export class QuotingAiService {
           if (!roomIds.has(r.room.id)) {
             camere.push(r.room);
             roomIds.add(r.room.id);
+            created.add(r.room.id);
           }
-          writes.push({ key, fingerprint: importFingerprint(c), cabinetIds: [id] });
+          writes.push({ key, fingerprint: importFingerprint(c), cabinetIds: [id], roomId: r.room.id });
         }
       }
       if (unknownKeys.size) throw proposalInvalid('Some keys are not in the proposal');
@@ -573,7 +576,10 @@ export class QuotingAiService {
         draftRevision = up.draftRevision;
         const rowByKey = new Map(rows.map((r) => [r.sourceKey, r]));
         for (const w of writes) {
-          const data = { requestVersion: null, fingerprint: w.fingerprint, batchId, status: 'ADDED' as const, cabinetIds: w.cabinetIds, previousState: Prisma.DbNull };
+          // ce camera a facut lotul: la anulare pleaca doar daca firma nu a schimbat-o (quoting-import.room.ts)
+          const room = created.has(w.roomId) ? nextDraft.camere.find((r) => r.id === w.roomId) : undefined;
+          const given: GivenRoom = { id: w.roomId, ...(room ? { created: room } : {}) };
+          const data = { requestVersion: null, fingerprint: w.fingerprint, batchId, status: 'ADDED' as const, cabinetIds: w.cabinetIds, previousState: { given } as unknown as Prisma.InputJsonValue };
           if (rowByKey.has(w.key)) await tx.quotingImportSource.update({ where: { id: rowByKey.get(w.key)!.id }, data });
           else await tx.quotingImportSource.create({ data: { projectId: project.id, sourceKey: w.key, ...data } });
         }

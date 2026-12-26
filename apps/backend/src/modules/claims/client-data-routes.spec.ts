@@ -16,6 +16,7 @@ import { QuotesController } from '../quotes/quotes.controller';
 import { QuotingAiController } from '../quoting/ai/quoting-ai.controller';
 import { QuotingDocumentsController } from '../quoting/documents/quoting-documents.controller';
 import { QuotingOnboardingController } from '../quoting/onboarding/quoting-onboarding.controller';
+import { QuotingProductionController } from '../quoting/production/quoting-production.controller';
 import { QuotingImportController } from '../quoting/quoting-import.controller';
 import { QuotingWorkspaceController } from '../quoting/quoting-workspace.controller';
 import { QuotingController } from '../quoting/quoting.controller';
@@ -78,11 +79,16 @@ const ROUTES: Record<string, Record<string, ClientDataClass>> = {
     documentHeader: 'NO_CLIENT_DATA', listDocuments: 'NO_CLIENT_DATA', generateDocument: 'NO_CLIENT_DATA',
     downloadDocument: 'NO_CLIENT_DATA', removeDocument: 'NO_CLIENT_DATA',
   },
+  // docs/23: corpurile, gaurile si placile proiectului firmei (numele camerelor si al corpurilor sunt scrise de firma)
+  QuotingProductionController: { draftProduction: 'NO_CLIENT_DATA', versionProduction: 'NO_CLIENT_DATA' },
   QuotingOnboardingController: {
     onboardingStatus: 'NO_CLIENT_DATA', useCommonCatalog: 'NO_CLIENT_DATA', presignLogo: 'NO_CLIENT_DATA',
     confirmLogo: 'NO_CLIENT_DATA', removeLogo: 'NO_CLIENT_DATA',
   },
-  QuotingImportController: { importPreview: 'GRACE_GATED', importPieces: 'GRACE_GATED', undoImport: 'NO_CLIENT_DATA', requestSources: 'GRACE_GATED' },
+  // createFromStudio: camerele desenate de firma in Studio 3D devin un proiect al ei (nicio cerere de client implicata)
+  QuotingImportController: {
+    importPreview: 'GRACE_GATED', importPieces: 'GRACE_GATED', createFromStudio: 'NO_CLIENT_DATA', undoImport: 'NO_CLIENT_DATA', requestSources: 'GRACE_GATED',
+  },
   QuotingWorkspaceController: { access: 'NO_CLIENT_DATA', engine: 'NO_CLIENT_DATA' },
   QuotingController: Object.fromEntries(
     [
@@ -102,7 +108,7 @@ const ROUTES: Record<string, Record<string, ClientDataClass>> = {
 const CONTROLLERS: { prototype: object; name: string }[] = [
   BillingController, PaymentsController, CompanyChatController, ClaimsController, ClaimLifecycleController,
   CompaniesController, CompanyDeliveryController, CompanyProjectCaseController, MarketplaceController, PenaltiesController,
-  QuotesController, QuotingAiController, QuotingDocumentsController, QuotingOnboardingController, QuotingImportController,
+  QuotesController, QuotingAiController, QuotingDocumentsController, QuotingProductionController, QuotingOnboardingController, QuotingImportController,
   QuotingWorkspaceController, QuotingController, QuotingSendController, CompanyInspirationController, CompanyBrandedFormController,
 ];
 

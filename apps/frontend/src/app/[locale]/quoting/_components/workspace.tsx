@@ -3,7 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { PerMeterComposed } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import { Link } from '@/i18n/routing';
@@ -35,6 +35,7 @@ import { DocumentsButton } from './documents-dialog';
 import { PresentationButton, PresentationView } from './presentation';
 import { Scene3dButton } from './scene3d-button';
 import { PlannerView } from './planner-view';
+import { ProductionButton, ProductionView } from './production/production-view';
 import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { TotalsBar } from './totals-bar';
 import { UndoImportNotice, useImportState } from './import-marks';
@@ -62,6 +63,9 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   // OR-7b: planificatorul 3D in locul listei
   const planner = useQuotingWorkspace((s) => s.planner);
   const setPlanner = useQuotingWorkspace((s) => s.setPlanner);
+  // docs/23: pagina Productie, in locul spatiului de lucru
+  const production = useQuotingWorkspace((s) => s.production);
+  const setProduction = useQuotingWorkspace((s) => s.setProduction);
   // OR-4 2d (livrabilul 2): sub 1024 px (telefon, tableta in picioare) lista ia toata latimea, iar panoul corpului se
   // deschide peste tot ecranul; de la 1024 px ramane asezarea de PC (lista + panoul de 400 px, R8)
   const narrow = useMediaQuery(BELOW_LG);
@@ -72,20 +76,32 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   // server (revizia altcuiva adusa la revenirea in fila, conflictul, anularea importului) goleste istoria: pasii vechi ar
   // suprascrie fara conflict ce a salvat altcineva
   const [history] = useState(() => new EditHistory<QuotingDraft>());
-  const { draft, edit: rawEdit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly, onLoad: () => history.clear() });
+  // docs/23: „Alegeri pentru găurire” (balamalele, sertarele) facute in „Producție” au istoria lor, cat e deschisa pagina
+  const [choices] = useState(() => new EditHistory<QuotingDraft>());
+  const clearHistory = useCallback(() => {
+    history.clear();
+    choices.clear();
+  }, [history, choices]);
+  const { draft, edit: rawEdit, save, heldEdits, reloadFromServer } = useProjectDraft({ projectId, userId, project, readOnly, onLoad: clearHistory });
   // alt proiect: istoria porneste goala
-  useEffect(() => () => history.clear(), [history, projectId]);
+  useEffect(() => clearHistory, [clearHistory, projectId]);
   const plannerRef = useRef(planner);
   plannerRef.current = planner;
+  const productionRef = useRef(production);
+  productionRef.current = production;
   const edit = useCallback(
     (fn: (d: QuotingDraft) => QuotingDraft, group?: string | null) =>
       rawEdit((d) => {
         // perechile scrise din 3D nu mai sunt adevarate dupa o editare din lista a corpurilor camerei (revizia OR-7b)
         const next = dropStalePairs(d, fn(d));
-        if (next !== d && plannerRef.current) history.record(d, group);
+        if (next !== d && productionRef.current) {
+          choices.record(d, group);
+          // pasii planificatorului tin ciorne intregi, fara alegerea asta: anulati mai tarziu, ar sterge-o pe tacute
+          history.clear();
+        } else if (next !== d && plannerRef.current) history.record(d, group);
         return next;
       }),
-    [rawEdit, history],
+    [rawEdit, history, choices],
   );
   const undo = useCallback(() => rawEdit((d) => history.undo(d) ?? d), [rawEdit, history]);
   const redo = useCallback(() => rawEdit((d) => history.redo(d) ?? d), [rawEdit, history]);
@@ -93,18 +109,25 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     if (!planner || save.state === 'conflict') history.clear();
   }, [planner, save.state, history]);
   useEffect(() => {
-    if (!planner || readOnly) return;
+    if (!production || save.state === 'conflict') choices.clear();
+  }, [production, save.state, choices]);
+  // Ctrl+Z: in „Producție” anuleaza doar alegerile facute acolo, nu pasii planificatorului (deschis sau nu pe dedesubt)
+  useEffect(() => {
+    if (!(planner || production) || readOnly) return;
     const onKey = (e: KeyboardEvent) => {
       const k = historyKey(e);
       if (!k || e.defaultPrevented) return;
       if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
+      // o versiune inghetata pe ecran: ciorna nu se schimba pe la spatele omului
+      if (production && useQuotingWorkspace.getState().productionPlace.source !== 'draft') return;
       e.preventDefault();
-      if (k === 'undo') undo();
+      if (production) rawEdit((d) => (k === 'undo' ? choices.undo(d) : choices.redo(d)) ?? d);
+      else if (k === 'undo') undo();
       else redo();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [planner, readOnly, undo, redo]);
+  }, [planner, production, readOnly, undo, redo, rawEdit, choices]);
   // OR-5a: starea pieselor importate din cerere (pe proiectul unei preluari); OR-5: si pe proiectul cu corpuri propuse de AI
   // loturile citirilor AI (pentru textul anuntului de anulare)
   const aiBatches = useMemo(
@@ -145,6 +168,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
       s.setPresenting(false);
       s.setPanelOpen(false);
       s.setPlanner(false);
+      s.setProduction(false);
     },
     [],
   );
@@ -290,6 +314,16 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
       }
       const target = e.target instanceof Element ? e.target : null;
       if (target?.closest('[role="dialog"]')) return;
+      if (s.production) {
+        // corpul in 3D pe tot ecranul: Esc iese doar din ecranul intreg. Cel facut peste pagina asculta pe window, deci
+        // dupa locul acesta: inchiderea se hotaraste la capatul evenimentului, daca nu l-a consumat nimeni
+        if (document.fullscreenElement) return;
+        const closeUnlessUsed = (end: KeyboardEvent) => {
+          if (end === e && !end.defaultPrevented) useQuotingWorkspace.getState().setProduction(false);
+        };
+        window.addEventListener('keydown', closeUnlessUsed, { once: true });
+        return;
+      }
       if (target?.closest('[data-testid="side-panel"]')) {
         e.preventDefault();
         // OR-4 2d: pe telefon panoul pe tot ecranul se inchide (focusul trece pe randul corpului)
@@ -315,6 +349,12 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     if (wasPresenting.current && !presenting) presentButton.current?.focus();
     wasPresenting.current = presenting;
   }, [presenting]);
+  const productionButton = useRef<HTMLButtonElement>(null);
+  const wasProduction = useRef(production);
+  useEffect(() => {
+    if (wasProduction.current && !production) productionButton.current?.focus();
+    wasProduction.current = production;
+  }, [production]);
 
   // exportul e singura actiune ramasa in doar-citire: un esec se spune (pe cod), nu dispare (export-failure-silent)
   const [exporting, setExporting] = useState(false);
@@ -340,8 +380,10 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const pricedActive = active && live.pricedDraft ? (live.pricedDraft.corpuri as DraftCabinet[]).find((c) => c.id === active.id) : undefined;
 
   // notitele (si bannerul doar citire / conflictul) stau in coloana listei: panoul lateral pastreaza toata inaltimea (1366 × 650)
-  const notices = (
-    <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-3 py-1.5 empty:hidden" data-testid="workspace-notices">
+  const noticesBox = 'flex shrink-0 flex-col gap-1.5 border-b border-border px-3 py-1.5 empty:hidden';
+  // starea ciornei (doar citire, conflict, editari tinute): se vede si in pagina Productie, unde nu apar preturi
+  const draftNotices = (
+    <>
       {readOnly && <ReadOnlyBanner access={access} newTab={heldEdits} />}
       {save.state === 'conflict' && (
         <Alert
@@ -369,9 +411,15 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
         </Alert>
       )}
       {heldEdits && <HeldEditsNotice />}
+    </>
+  );
+  const saveNotice = saveReason && <SaveErrorNotice save={save} reason={saveReason} />;
+  const notices = (
+    <div className={noticesBox} data-testid="workspace-notices">
+      {draftNotices}
       {/* OR-5a: ultimul import din cerere se poate anula */}
       <UndoImportNotice projectId={projectId} sources={importState.sources} unsaved={save.unsaved || save.state === 'saving'} readOnly={readOnly} onUndone={reloadFromServer} aiBatches={aiBatches} />
-      {saveReason && <SaveErrorNotice save={save} reason={saveReason} />}
+      {saveNotice}
       {pricingError && <PricingNotice reason={pricingError} retryAt={live.retryAt} onRetry={live.retry} />}
       {live.pricing && (
         <ProjectWarnings warnings={live.pricing.projectWarnings} stale={live.pricing.stalePrices} stalePriceDays={catalog.data?.stalePriceDays} canEditCatalog={access.permissions.manageCatalog} />
@@ -408,6 +456,29 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               onRetry={live.retry}
               onExit={() => setPresenting(false)}
             />
+          ) : production ? (
+            <ProductionView
+              projectId={projectId}
+              userId={userId}
+              projectNumber={project.data.number}
+              projectTitle={project.data.title}
+              draft={draft}
+              readOnly={readOnly}
+              draftSaved={!save.unsaved && save.state !== 'saving'}
+              catalog={catalogItems}
+              catalogStamp={access.catalogStamp ?? null}
+              conflict={save.state === 'conflict'}
+              activeCabinetId={activeId}
+              canEditRules={access.permissions.manageCatalog}
+              edit={edit}
+              notices={
+                <div className={noticesBox} data-testid="workspace-notices">
+                  {draftNotices}
+                  {saveNotice}
+                </div>
+              }
+              onExit={() => setProduction(false)}
+            />
           ) : (
             <>
             {/* bara de sus: un singur rand si la 1366 px (cu discount si montaj), altfel panoul pierde un rand de inaltime;
@@ -421,8 +492,13 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               </Link>
               {/* R8: titlul ia ce ramane dupa totaluri (baza 0, creste pana la lungimea lui, cel mult 22rem), cel putin 5rem; abia
                   cand e la 5rem totalurile isi ascund randurile mai putin importante. Un flex-shrink mare nu ajunge: totalurile ar
-                  pierde o fractiune de pixel si „Produse” ar trece pe randul ascuns */}
-              <h1 className="min-w-[5rem] max-w-max flex-1 overflow-hidden font-serif text-lg" title={project.data.title}>
+                  pierde o fractiune de pixel si „Produse” ar trece pe randul ascuns. De la 1280 px titlul are locul lui, pana la
+                  11rem (dupa numarul de litere: un titlu scurt nu lasa gol); peste, creste ca inainte */}
+              <h1
+                className="min-w-[5rem] max-w-max flex-1 overflow-hidden font-serif text-lg xl:min-w-[var(--title-min)]"
+                style={{ '--title-min': `min(11rem, ${(project.data.title.length * 0.56).toFixed(1)}em)` } as CSSProperties}
+                title={project.data.title}
+              >
                 <span className="block max-w-[22rem] truncate">{project.data.title}</span>
               </h1>
               <span className="shrink-0 font-mono text-meta text-muted-foreground max-lg:hidden">{project.data.number}</span>
@@ -440,7 +516,8 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               <div className="ml-auto flex items-center justify-end max-lg:ml-0 max-lg:min-w-0 max-lg:flex-1 max-lg:justify-start max-sm:basis-full">
                 <TotalsBar totals={totals} workHours={workHours} current={pricingCurrent} />
               </div>
-              <div className="flex shrink-0 items-center gap-3">
+              {/* sapte butoane de 44 px pe telefon: spatiu mic intre ele, ca ultimul sa nu iasa din margine */}
+              <div className="flex shrink-0 items-center gap-3 max-lg:gap-1">
                 <AdjustmentsButton
                   draft={draft}
                   viewCosts={viewCosts}
@@ -452,10 +529,11 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 <AiSketchButton projectId={projectId} readOnly={readOnly} draftSaved={!save.unsaved && save.state !== 'saving'} onImported={reloadFromServer} />
                 <PresentationButton ref={presentButton} onClick={() => setPresenting(true)} />
                 <Scene3dButton active={planner} disabled={!live.pricing?.cabinets} onToggle={() => setPlanner(!planner)} />
+                <ProductionButton ref={productionButton} onClick={() => setProduction(true)} />
                 <DocumentsButton projectId={projectId} readOnly={readOnly} viewCosts={viewCosts} draftSaved={!save.unsaved && save.state !== 'saving'} toComplete={(live.pricing?.toComplete ?? []).map((p) => p.name)} />
                 <Button type="button" size="sm" variant="outline" onClick={() => void exportProject()} disabled={exporting} aria-label={t('export')} title={t('export')} data-testid="export-project">
                   <Download className="h-4 w-4" />
-                  <span className="hidden min-[1440px]:inline">{t('export')}</span>
+                  <span className="hidden min-[1680px]:inline">{t('export')}</span>
                 </Button>
               </div>
             </div>

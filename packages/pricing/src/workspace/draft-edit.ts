@@ -271,6 +271,8 @@ function applyPatch(c: DraftCabinet, patch: CabinetPatch): DraftCabinet {
     if (!rest.palFrontId) delete next.palFrontId;
   }
   if ('palId' in rest && !rest.palId) delete next.palId;
+  // locul din 3D e masurat in camera veche: mutat in alta camera, corpul primeste acolo un loc nou
+  if ('cameraId' in rest && rest.cameraId !== c.cameraId && !('amplasare' in rest)) delete (next as { amplasare?: unknown }).amplasare;
   // OR-P: „Primul produs al rolului” = fara produs ales
   if ('produsId' in rest && !rest.produsId) delete next.produsId;
   // OR-Z: „Fără zone” = cheia scoasa (nu `zones: undefined` in ciorna)

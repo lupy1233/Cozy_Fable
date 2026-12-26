@@ -89,10 +89,12 @@ test('Studio fullscreen option selection retains its canvas and viewport bounds'
   await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
   await page.getByRole('button', { name: 'Room', exact: true }).click();
   const bounds = await canvas.boundingBox();
-  for (const name of ['Floor: FAG', 'Floor: STEJAR', 'Walls: CREM']) {
+  // 2026-12-25: culorile au nume traduse, nu codurile interne
+  const S = en.Studio;
+  for (const name of [`${S.floor}: ${S.floorColours.FAG}`, `${S.floor}: ${S.floorColours.STEJAR}`, `${S.walls}: ${S.wallColours.CREM}`]) {
     await page.getByRole('button', { name, exact: true }).click();
     expect(await original!.evaluate((element) => element.isConnected)).toBe(true);
     expect(await canvas.boundingBox()).toEqual(bounds);
-    await page.screenshot({ path: `../../docs/implementation/screenshots/fullscreen-studio-${info.project.name}-${name.replaceAll(': ', '-').toLowerCase()}.png` });
+    await page.screenshot({ path: `../../docs/implementation/screenshots/fullscreen-studio-${info.project.name}-${name.replace(/[: ]+/g, '-').toLowerCase()}.png` });
   }
 });

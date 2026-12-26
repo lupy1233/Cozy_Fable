@@ -372,6 +372,17 @@ const ok = (resp: unknown): Promise<QuotingAiResult> => Promise.resolve({ json: 
       const draft = project.draft as { camere: Record<string, unknown>[]; corpuri: Record<string, unknown>[] };
       expect(draft.corpuri).toHaveLength(0);
       expect(draft.camere.filter((c) => String(c.id).startsWith('ai-'))).toHaveLength(0);
+
+      // adaugata din nou si redenumita de firma: anularea scoate corpurile, dar camera ramane a firmei
+      const again = (await importAll(proposal, { claimSlotId: req.slotId }, f.users.OWNER)).json as unknown as QuotingImportResultDto;
+      expect(again.added).toBe(5);
+      const row = await prisma.quotingProject.findUniqueOrThrow({ where: { id: projectId } });
+      const mine = row.draft as typeof draft;
+      const renamed = { ...mine, camere: mine.camere.map((c) => (String(c.id).startsWith('ai-') ? { ...c, nume: 'Bucătăria mare' } : c)) };
+      expect((await http('PUT', `/projects/${projectId}`, f.users.OWNER, { draft: renamed }, { 'if-match': `"${row.draftRevision}"` })).status).toBe(200);
+      expect((await http('POST', `/projects/${projectId}/import/${again.batchId}/undo`, f.users.OWNER, {})).status).toBe(201);
+      const left = (await prisma.quotingProject.findUniqueOrThrow({ where: { id: projectId } })).draft as typeof draft;
+      expect([left.corpuri.length, left.camere.filter((c) => String(c.id).startsWith('ai-')).map((c) => c.nume)]).toEqual([0, ['Bucătăria mare']]);
     });
 
     it('D-OR-13: cu comutatorul din Admin pornit pleaca si poza clientului', async () => {

@@ -27,7 +27,7 @@ import {
 import { track } from '@/lib/analytics';
 import { ApiError } from '@/lib/api';
 import { takeDraftContinue } from './draft-continue';
-import { DRAFT_TOKEN_KEY } from '@/lib/session-cleanup';
+import { DRAFT_TOKEN_KEY, safeGet, safeRemove, safeSet } from '@/lib/session-cleanup';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { cn } from '@/lib/utils';
 import { Link, useRouter } from '@/i18n/routing';
@@ -385,7 +385,7 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     setCreatingDraft(true);
     return createDraftAsync({})
       .then((res): string => {
-        localStorage.setItem(DRAFT_TOKEN_KEY, res.draftToken);
+        safeSet(DRAFT_TOKEN_KEY, res.draftToken);
         if (resetProgress) store.getState().reset();
         setTokenInStore(res.draftToken);
         setToken(res.draftToken);
@@ -407,8 +407,7 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
   useEffect(() => {
     if (isEdit || created.current) return;
     created.current = true;
-    const existing =
-      typeof window !== 'undefined' ? localStorage.getItem(DRAFT_TOKEN_KEY) : null;
+    const existing = safeGet(DRAFT_TOKEN_KEY);
     if (existing) {
       setToken(existing);
       setTokenInStore(existing);
@@ -461,7 +460,7 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     if (isEdit || hydrated.current) return;
     if (!(draft.error instanceof ApiError) || draft.error.status !== 404) return;
     hydrated.current = true;
-    localStorage.removeItem(DRAFT_TOKEN_KEY);
+    safeRemove(DRAFT_TOKEN_KEY);
     setToken(null);
     void createAnonymousDraft(false);
     if (!resumeChecked.current) {
@@ -477,8 +476,8 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     setResumePrompt(false);
     // PL-3: ciorna pornita din formularul unei firme ramane a acelei firme si dupa „Incepe una noua”
     const directSlug = draft.data?.directCompany?.slug ?? null;
-    const oldToken = token ?? localStorage.getItem(DRAFT_TOKEN_KEY);
-    localStorage.removeItem(DRAFT_TOKEN_KEY);
+    const oldToken = token ?? safeGet(DRAFT_TOKEN_KEY);
+    safeRemove(DRAFT_TOKEN_KEY);
     // reset-ul readuce wizard-ul pe pasul "Cum pornim?"
     store.getState().reset();
     setToken(null);
@@ -880,12 +879,8 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
                 // repostul/editarea merg pe rutele autentificate :id. Copia din browser
                 // se sterge acum (o reincarcare / un tab inchis nu mai readuce cererea
                 // publicata ca "Continui?"); memoria din pagina, la demontare.
-                try {
-                  localStorage.removeItem(DRAFT_TOKEN_KEY);
-                  localStorage.removeItem(CONFIGURATOR_STORAGE_KEY);
-                } catch {
-                  // storage indisponibil
-                }
+                safeRemove(DRAFT_TOKEN_KEY);
+                safeRemove(CONFIGURATOR_STORAGE_KEY);
                 clearOnLeave.current = true;
               }
               // la editare: editarea salvata se sterge acum si nu mai poate fi reluata;

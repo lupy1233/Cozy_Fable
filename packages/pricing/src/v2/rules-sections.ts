@@ -11,6 +11,7 @@ import { NEW_FIRM_DEFAULTS, newFirmRules, rulesFromLegacySettings } from './cata
 import type { InstallConfig } from './labour';
 import { FURNITURE_TYPE_DEFS } from './furniture-types';
 import type { PricingRules } from './types';
+import type { ProductionRulesInput } from '../production/rules';
 
 export const SIMPLE_RULE_KEYS = ['markup', 'labourRateCurrency', 'roundingStep', 'vatRate', 'installPercentDefault'] as const;
 export const ADVANCED_RULE_KEYS = [
@@ -58,6 +59,8 @@ export interface RuleSections {
   labour: LabourRules;
   installationTransport: InstallationTransportRules;
   document: DocumentRules;
+  /* gaurirea (docs/23): doar ce a schimbat firma fata de DEFAULT_PRODUCTION_RULES; motorul de pret nu o citeste */
+  production: ProductionRulesInput;
 }
 
 /* cursul platformei (exchange-rate / system_settings.eur_ron_rate), inghetat in versiune */
@@ -93,7 +96,8 @@ export function sectionsFromLegacySettings(setari: Record<string, unknown> = {})
       advancePercent: Number.isFinite(avans) ? avans / 100 : null,
       terms: null,
       header: null
-    }
+    },
+    production: {}
   };
 }
 
@@ -110,7 +114,8 @@ export function newFirmSections(): RuleSections {
     advanced: pick(r, ADVANCED_RULE_KEYS),
     labour: pick(r, LABOUR_RULE_KEYS),
     installationTransport: { install: null, transport: 0, transportPerKm: 0 },
-    document: { numberPrefix: DEFAULT_NUMBER_PREFIX, validityDays: null, advancePercent: null, terms: null, header: null }
+    document: { numberPrefix: DEFAULT_NUMBER_PREFIX, validityDays: null, advancePercent: null, terms: null, header: null },
+    production: {}
   };
 }
 

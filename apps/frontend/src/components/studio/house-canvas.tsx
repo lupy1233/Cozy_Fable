@@ -4,11 +4,15 @@ import { HOUSE_WALL_THICKNESS, buildHouseWallPanels, houseRoomBounds, houseWallP
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useEffect, useMemo } from 'react';
-import { OpeningMeshes, PieceMeshes } from './room-canvas';
-import { wallColorOf, floorColorOf } from './palette';
+import { NeutralToneMapping } from 'three';
+import { OpeningMeshes, PieceMeshes, RoomFloor } from './room-canvas';
+import { wallColorOf } from './palette';
 import { ShowroomEnvironment } from '../configurator/piece3d/showroom-environment';
 import { HouseCameraRig } from '../configurator/piece3d/stable-orbit-camera';
 import { cn } from '@/lib/utils';
+
+// inaltimea la care se taie peretii in sectiunea casei
+const CUT_H = 0.85;
 
 function StaticHouseShadows({ house, scenes, pieces, cutaway }: { house: StudioHouse; scenes: StudioScene[]; pieces: Record<string, StudioPiece>; cutaway: boolean }) {
   const gl = useThree((s) => s.gl), invalidate = useThree((s) => s.invalidate);
@@ -28,17 +32,19 @@ export default function HouseCanvas({ house, scenes, pieces, onPiece, cutaway = 
   const size = Math.max(right - left, bottom - top, 4);
   const pairedOpenings = new Set(house.connections.map((connection) => `${connection.sceneB}:${connection.openingB}`));
   return <div className={cn('h-[400px] w-full overflow-hidden rounded-xl border border-border-2 sm:h-[520px]', className)} data-wall-mode={cutaway ? 'cutaway' : 'full'}>
-    <Canvas shadows dpr={[1, 1.5]} frameloop="demand"
-      camera={{ fov: 42, far: 500, near: 0.1 }}>
+    <Canvas shadows="percentage" dpr={[1, 1.5]} frameloop="demand"
+      camera={{ fov: 42, far: 500, near: 0.1 }} gl={{ toneMapping: NeutralToneMapping }}>
       <StaticHouseShadows house={house} scenes={scenes} pieces={pieces} cutaway={cutaway} />
       <color attach="background" args={['#f7f3ec']} />
-      <ambientLight intensity={0.7} /><hemisphereLight args={['#fffaf4', '#b9af9e', 0.5]} />
-      <directionalLight position={[cx + 8, 15, cz + 5]} intensity={1.3} castShadow shadow-mapSize={[1024, 1024]}
+      {/* aceeasi lumina ca in camera (room-canvas), ca trecerea dintre vederi sa nu schimbe culorile */}
+      <ambientLight intensity={0.95} color="#fffdf9" /><hemisphereLight args={['#ffffff', '#e9e1d5', 1.15]} />
+      <directionalLight position={[cx - 8, 9, cz - 7]} intensity={0.8} color="#f3f6ff" />
+      <directionalLight position={[cx + 8, 15, cz + 5]} intensity={1.75} color="#fff7ec" castShadow shadow-mapSize={[1024, 1024]} shadow-radius={3} shadow-bias={-0.0004} shadow-normalBias={0.03}
         shadow-camera-left={-size} shadow-camera-right={size} shadow-camera-top={size} shadow-camera-bottom={-size} />
       <ShowroomEnvironment overview>{scenes.map((scene) => {
         const transform = house.roomTransforms[scene.id]; if (!transform) return null;
         return <group key={scene.id} position={[transform.x, 0, transform.z]} rotation={[0, transform.rotation * Math.PI / 180, 0]}>
-          <mesh position={[0, -0.06, 0]} receiveShadow><boxGeometry args={[scene.room.widthM, 0.12, scene.room.depthM]} /><meshStandardMaterial color={floorColorOf(scene.room.floorColor)} roughness={0.9} /></mesh>
+          <RoomFloor room={scene.room} flush />
           {scene.placements.map((p) => pieces[p.pieceId] ? <group key={p.id} position={[p.x, 0, p.z]} rotation={[0, p.rotation * Math.PI / 180, 0]}
             onClick={onPiece ? (e) => { e.stopPropagation(); if (e.delta < 5) onPiece(pieces[p.pieceId]); } : undefined}>
             <PieceMeshes piece={pieces[p.pieceId]} />
@@ -49,6 +55,8 @@ export default function HouseCanvas({ house, scenes, pieces, onPiece, cutaway = 
         const transform = house.roomTransforms[scene.id];
         if (!transform) return [];
         return scene.openings.filter((opening) => !pairedOpenings.has(`${scene.id}:${opening.id}`)).map((opening) => {
+          // peste peretii taiati ferestrele ar pluti in aer; usile raman intregi, ca sa se vada pe unde se trece
+          if (cutaway && opening.kind !== 'DOOR' && opening.kind !== 'DOOR_DOUBLE') return null;
           const point = houseWallPoint(scene, transform, opening.wall, opening.offset);
           return <group key={`${scene.id}:${opening.id}`} position={[point.x, 0, point.z]} rotation={[0, Math.atan2(-point.nx, -point.nz), 0]} onClick={(event) => event.stopPropagation()}>
             <OpeningMeshes opening={opening} cx={0} selected={false} interactive={false} onPointerDown={() => undefined} />
@@ -56,7 +64,7 @@ export default function HouseCanvas({ house, scenes, pieces, onPiece, cutaway = 
         });
       })}</ShowroomEnvironment>
       {panels.map((p, i) => {
-        const lower = p.y - p.h / 2, upper = cutaway ? Math.min(p.y + p.h / 2, 0.85) : p.y + p.h / 2;
+        const lower = p.y - p.h / 2, upper = cutaway ? Math.min(p.y + p.h / 2, CUT_H) : p.y + p.h / 2;
         if (upper <= lower) return null;
         const scene = scenes.find((s) => s.id === p.sceneId)!;
         return <mesh key={i} position={[p.x, (lower + upper) / 2, p.z]} receiveShadow castShadow onClick={!cutaway ? (event) => event.stopPropagation() : undefined}>

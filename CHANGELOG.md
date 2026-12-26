@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## Productia: corpul in 3D, debitarea si gaurirea; legatura cu Studioul 3D si cu „3D Builds” — 2026-12-25
+- **Obiectiv**: cererea PO: „cea mai buna aplicatie de ofertare care sa imi creeze si corpurile in 3D si sa le pot oferi firmelor si programul de debitare si cel de gaurire”, legata cu Studioul 3D al site-ului. Hotararea: `docs/07` D-OR-38; descrierea completa: `docs/23`.
+- **Pagina „Productie”** (buton in proiectul de ofertare), cinci file: *Corpuri* (fiecare placa la locul ei, cu gauri si feronerie; desfacere, sectiune, usi deschise, cote), *Gaurire* (desenul fiecarei piese si lista gaurilor), *Debitare* (planul de taiere pe placi, cu ordinea taieturilor), *Fisiere*, *Verificari*. Merge pe ciorna sau pe o versiune inghetata.
+- **Montajul pas cu pas** (`production/steps.ts`): in 3D, butonul „Montaj” aduce placile la locul lor in ordinea de lucru, cu piesele, feroneria si ce trebuie stiut la fiecare pas; aceiasi pasi, desenati, au o pagina a lor in fisele de productie (proiecte de cel mult 60 de corpuri).
+- **Fisiere**: programe de gaurire MPR, CIX, XXL, TCN, KDT si DXF; liste de debitare si plan PTX; placa intreaga pentru router (DXF); modelul 3D in STEP, care se deschide si in „3D Builds” din Claude. Doua documente noi din versiunea inghetata: fisele de productie si etichetele cu cod de bare.
+- **Reguli**: fila noua „Productie” in Ofertare → Reguli (imbinari, polite, balamale, glisiere, manere, picioare, fisiere), cu desene care arata ce schimba fiecare cota.
+- **Studioul 3D**: camera desenata (pereti, usi, ferestre, culori, locul pieselor) ajunge in proiectul de ofertare, la importul cererii si prin butonul firmei „Trimite in Ofertare”; clientul vede oferta in camera lui. Imbunatatirile Studioului: `docs/23` §8.
+- **Server**: `POST /quoting/projects/:id/production`, `GET /quoting/projects/:id/versions/:n/production`, `POST /quoting/projects/from-studio`.
+- **Tabele atinse**: `company_pricing_rules` (coloana `production`), `quoting_documents` (doua feluri noi); migrarea `20261225090000_quoting_production`, strict aditiva.
+- **Versiunile inghetate inainte** se deseneaza cu asezarea lor veche (`ARRANGEMENT_VERSION`), in oferta trimisa si in documente: ce a primit clientul nu se schimba.
+- **Studioul, pentru client**: piesele si golurile se trag si cu degetul, doua degete maresc camera; observatii despre usi care se lovesc, treceri inguste si piese la care nu se mai poate ajunge; desenul nu se mai pierde cand trece peste limita, cand sunt doua file deschise sau cand browserul nu lasa salvarea. Formularul de cerere se deschide si in browserele care blocheaza datele site-ului (inainte: pagina de eroare).
+- **Camera schimbata de client dupa import** ajunge in proiect la „Actualizeaza din cerere”, daca firma nu a atins-o; altfel ramane a firmei, iar pagina o spune. Corpurile lucrate de firma raman cum sunt cat timp piesa nu s-a schimbat in cerere.
+- **PDF-urile de productie** au coada lor (`production-pdf-queue.ts`): oferta si celelalte documente nu asteapta dupa ele. Calculele de productie nu ocupa toti lucratorii motorului, iar preturile trec inaintea lor la rand.
+- **Ce se taie la alta cota** decat in oferta: plinta si usile coltului si fundul de sertar au deja cota buna in lista si in plan; politele de langa sinele usilor glisante si cutia pe care glisiera o cere altfel o au scrisa pe piesa, in planul de debitare (pe ecran si pe hartie) si la „Observatii” in lista de debitare.
+- **Neschimbat**: pretul ofertei (testele de aur trec la ban), drepturile, documentele existente. Raspunsurile de productie nu au preturi si nici date ale clientului.
+- **Limite**: niciun fisier nu a fost inca rulat pe o masina reala (de aceea sunt „experimentale” in pagina); restul, in `docs/23` §9. Hotararile care asteapta PO: `docs/23` §10.
+- **Teste**: motorul 571, pachetul comun 1.190, serverul 2.791 unitare si 233 pe PostgreSQL la ofertare (toate cele 475, inaintea ultimelor reparatii), interfata 2.803; in browser, pe placa video, Studioul (e2e, calculator si telefon). Verificare separata, cu alt cititor de fisiere: 86.072 de programe si 1.499.960 de gauri, nicio diferenta fata de desen.
+- **Checklist de acceptare**:
+  - [x] Un proiect cu mai multe corpuri: 3D, gaurire, debitare, toate formatele, STEP, PDF-urile; pe serverul adevarat, calculator si telefon
+  - [x] Camera din Studio ajunge in proiect si de acolo in Productie
+  - [x] O piesa cu eroare nu ajunge intr-un fisier de masina, iar pagina spune ce e de facut
+  - [x] Pretul neschimbat la proiectele de control
+  - [x] RO si EN; angajat fara drept la costuri; firma doar cu citire
+  - [ ] Un panou de test gaurit pe masina unei firme
+  - [ ] Un corp taiat, gaurit si montat dupa fisiere
+  - [ ] Hotararile din `docs/23` §10 (PO)
+
 ## Catalogul comun in Admin + modelele Claude 5.6 — 2026-12-23
 - **Obiectiv**: cererea PO: „as dori sa adaugam opus 5.6 si sonnet 5.6 in lista si vreau sa imi adaugi in pagina de admin sa fac catalogul comun”.
 - **Pagina `/admin/supplier-catalog`** („Catalog comun”, in meniul de configurare): lista cu cautare, grupa si starea pretului; adaugare si modificare (rolul hotaraste grupa, unitatea si dimensiunile cerute); „Confirma pretul”; rolurile fara niciun articol, cu cele de baza primele; import si export Excel / CSV cu previzualizare (D-OR-10). Un articol nu se sterge, se opreste.

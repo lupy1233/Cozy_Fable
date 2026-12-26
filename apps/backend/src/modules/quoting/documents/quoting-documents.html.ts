@@ -54,6 +54,15 @@ ${extraCss}
 </style></head><body>${body}</body></html>`;
 }
 
+/* docs/23: paginile de productie sunt scrise in @marketplace/pricing (workerul motorului), care nu are fontul documentelor;
+   il primesc aici, dupa stilurile lor, ca PDF-ul sa nu ia fonturi de pe server (imaginea de productie nu are ș, ț, ă).
+   Un font cerut explicit pe o clasa (ex. monospace pe coduri) ramane al paginii: `*` cedeaza in fata oricarei clase. */
+export function withDocumentFont(html: string): string {
+  const style = `<style>${DOCUMENT_FONT_CSS}\n* { font-family: "${DOCUMENT_FONT_FAMILY}", sans-serif; }</style>`;
+  const at = html.indexOf('</head>');
+  return at < 0 ? style + html : html.slice(0, at) + style + html.slice(at);
+}
+
 /* ------------------------------------------------------------------ oferta ------------------------------------------------------------------ */
 
 export interface OfferDocumentInput {

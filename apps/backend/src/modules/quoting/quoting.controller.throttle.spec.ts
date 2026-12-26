@@ -4,6 +4,7 @@ import { ThrottlerException, ThrottlerGuard, ThrottlerStorageService } from '@ne
 import { THROTTLER_LIMIT, THROTTLER_TTL } from '@nestjs/throttler/dist/throttler.constants';
 import { ClientIpThrottlerGuard, UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.guard';
 import { QuotingAiController } from './ai/quoting-ai.controller';
+import { QuotingProductionController } from './production/quoting-production.controller';
 import { QuotingWorkspaceController } from './quoting-workspace.controller';
 import { QuotingController } from './quoting.controller';
 import {
@@ -32,6 +33,9 @@ const routes = [
   // OR-5: citirile AI (schita + propunerea din cerere), contor comun
   { name: 'readSketch', cls: QuotingAiController, handler: QuotingAiController.prototype.readSketch, limit: quotingAiReadLimit, perMember: 6 },
   { name: 'proposeFromRequest', cls: QuotingAiController, handler: QuotingAiController.prototype.proposeFromRequest, limit: quotingAiReadLimit, perMember: 6 },
+  // docs/23: productia ruleaza acelasi motor, deci are limita (si contorul) calculului
+  { name: 'draftProduction', cls: QuotingProductionController, handler: QuotingProductionController.prototype.draftProduction, limit: quotingPricingLimit, perMember: 20 },
+  { name: 'versionProduction', cls: QuotingProductionController, handler: QuotingProductionController.prototype.versionProduction, limit: quotingPricingLimit, perMember: 20 },
   // OR-7c: chatul AI pe 3D, contor propriu (10 pe minut)
   { name: 'chat3d', cls: QuotingAiController, handler: QuotingAiController.prototype.chat3d, limit: quotingAiChatLimit, perMember: 10 },
 ] as const;
@@ -103,6 +107,16 @@ describe('Ofertare: limitele pe membru si plafonul pe IP', () => {
     await expect(g.canActivate(ctxFor(estimate, req))).rejects.toBeInstanceOf(ThrottlerException);
     await expect(g.canActivate(ctxFor(calc, req))).rejects.toBeInstanceOf(ThrottlerException);
     await accepted(g, freeze, req, 1);
+  });
+
+  it('docs/23: productia ciornei si a versiunii numara in acelasi contor ca pretul (20 pe minut impreuna)', async () => {
+    const g = await guard(UserThrottlerGuard);
+    const [calc, draft, version] = ['calculate', 'draftProduction', 'versionProduction'].map((n) => routes.find((r) => r.name === n)!);
+    const req = { clientIp: '198.51.100.32', user: { sub: 'membru-productie' } };
+    await accepted(g, calc, req, 10);
+    await accepted(g, draft, req, 6);
+    await accepted(g, version, req, 4);
+    for (const r of [calc, draft, version]) await expect(g.canActivate(ctxFor(r, req))).rejects.toBeInstanceOf(ThrottlerException);
   });
 
   it('OR-5: citirea schitei si propunerea din cerere impart contorul membrului (6 pe minut impreuna)', async () => {

@@ -53,6 +53,18 @@ export class QuotingImportController {
     return this.imports.import(ctx, user.sub, claimSlotId, body);
   }
 
+  // „Trimite în Ofertare” din Studio 3D: camerele desenate de firma devin un proiect nou (corpul = datele Studio, aceeasi schema
+  // si aceleasi limite ca ciornele din cont). Citeste catalogul firmei si mapeaza piesele: acelasi contor ca /calculate.
+  @Post('projects/from-studio')
+  @QuotingAccess('WRITE')
+  @QuotingMemberThrottle(quotingPricingLimit, QUOTING_PRICING_BUCKET)
+  @Audit('QUOTING_PROJECT_CREATED', 'quoting_project')
+  @Idempotent({ transactional: true })
+  @UseInterceptors(IdempotencyInterceptor)
+  createFromStudio(@CurrentCompany() ctx: CompanyContext, @CurrentUser() user: AccessTokenPayload, @Body() body: Record<string, unknown>) {
+    return this.imports.createFromStudio(ctx, user.sub, body);
+  }
+
   // Anularea unui import: pleaca doar corpurile care poarta inca lotul.
   @Post('projects/:id/import/:batchId/undo')
   @QuotingAccess('WRITE')

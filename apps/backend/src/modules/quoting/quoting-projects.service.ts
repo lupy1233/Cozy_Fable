@@ -3,6 +3,7 @@ import {
   DEFAULT_NUMBER_PREFIX,
   ENGINE_VERSION,
   priceSnapshot,
+  production,
   salesOfferView,
   type EngineCatalog,
 } from '@marketplace/pricing';
@@ -31,6 +32,7 @@ type Db = PrismaService | Prisma.TransactionClient;
 type AnyRec = Record<string, unknown>;
 
 export const EMPTY_DRAFT: QuotingDraft = { camere: [], corpuri: [], extra: [], ajustari: {} };
+const INT4_MAX = 2_147_483_647;
 const round2 = (n: unknown) => {
   const x = Number(n);
   return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0;
@@ -158,8 +160,9 @@ export interface PricedDraft {
 // rezultatul doar daca amprenta citita sub blocare e aceeasi (altfel calculul s-ar fi facut pe alte date).
 /** PR-1: calculul sub blocare la inghetare trebuie sa incapa in tranzactia de scriere (20 s) */
 const FREEZE_LOCKED_TIMEOUT_MS = 15_000;
-const freezeKey = (draft: QuotingDraft, eng: Pick<EngineCatalog, 'catalog' | 'resolved' | 'warnings'>, day: string) =>
-  JSON.stringify([draft, eng.catalog, eng.resolved, eng.warnings ?? [], day]);
+// docs/23: si regulile de gaurire intra in amprenta — versiunea le poarta, deci tot ce ingheata e citit in acelasi moment
+const freezeKey = (draft: QuotingDraft, eng: Pick<EngineCatalog, 'catalog' | 'resolved' | 'warnings'>, productionRules: unknown, day: string) =>
+  JSON.stringify([draft, eng.catalog, eng.resolved, eng.warnings ?? [], productionRules, day]);
 const STALE = Symbol('stale');
 
 @Injectable()
@@ -368,11 +371,11 @@ export class QuotingProjectsService {
     return { draft, viewCosts };
   }
 
-  // calculul ciornei stocate (sau a celei trimise, nesalvata) cu catalogul de azi; nu scrie nimic.
+  // ciorna pe care o calculeaza serverul pentru un membru, din corpul { draft? } al cererii: /calculate si productia
+  // (docs/23) au exact aceeasi regula. Fara `draft` = ciorna salvata.
   // D-OR-12: dupa expirare (doar citire) se calculeaza numai ciorna salvata — o ciorna trimisa in cerere ar fi
   // unealta de ofertare folosita fara abonament (editare fara salvare).
-  async calculate(ctx: CompanyContext, id: string, raw?: unknown) {
-    const p = await this.requireProject(ctx, id);
+  calculationDraft(ctx: CompanyContext, p: QuotingProject, raw?: unknown): { draft: QuotingDraft; viewCosts: boolean; usedSavedDraft: boolean } {
     const bodyDraft = raw && typeof raw === 'object' ? (raw as AnyRec).draft : undefined;
     const readOnly = ctx.quotingAccess === 'READ_ONLY';
     // OR-4: ciorna trimisa s-a ignorat (doar citire) → raspunsul o spune, ca interfata sa nu arate pretul ciornei salvate
@@ -383,6 +386,13 @@ export class QuotingProjectsService {
     const pin = !viewCosts || (this.costsOnlyBySetting(ctx) && !!bodyDraft && !readOnly && looksHiddenDraft(bodyDraft, this.storedDraft(p)));
     let draft = bodyDraft && !readOnly ? this.parseDraft(pin ? restoreHiddenForNonViewer(bodyDraft, this.storedDraft(p)) : bodyDraft) : this.storedDraft(p);
     if (pin) draft = pinForNonViewer(draft, this.storedDraft(p));
+    return { draft, viewCosts, usedSavedDraft };
+  }
+
+  // calculul ciornei stocate (sau a celei trimise, nesalvata) cu catalogul de azi; nu scrie nimic.
+  async calculate(ctx: CompanyContext, id: string, raw?: unknown) {
+    const p = await this.requireProject(ctx, id);
+    const { draft, viewCosts, usedSavedDraft } = this.calculationDraft(ctx, p, raw);
     const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2');
     const totals = await this.calc.price(draft, eng, bucharestToday(), ctx.companyId);
     // OR-4: angajatul primeste si detaliile pe corp pentru spatiul de lucru (desen, avertizari, „ce intra”), fara costuri
@@ -448,6 +458,11 @@ export class QuotingProjectsService {
     return { engineVersion: ENGINE_VERSION, today: bucharestToday(), recipeSet: p.recipeSet, catalogStamp, snapshot: priceSnapshot(eng), catalogWarnings: [...(eng.warnings ?? [])] };
   }
 
+  // docs/23: regulile de gaurire de acum ale firmei (sectiunea `production`; {} = toate implicite)
+  private async productionRules(companyId: string, db: Db = this.prisma) {
+    return sectionsFromRow(await this.resolver.rulesRow(companyId, db)).production;
+  }
+
   // inghetarea: versiunea poarta datele, fotografia de pret, rezultatul si totalurile; nu se mai modifica.
   // PR-1: calculul (in piscina de workeri) se face intai in afara tranzactiei — fara randul proiectului blocat si fara o
   // conexiune tinuta cat asteapta piscina; sub blocare se verifica ca ciorna, datele motorului si ziua sunt cele calculate.
@@ -465,8 +480,9 @@ export class QuotingProjectsService {
         }
         const draft0 = this.storedDraft(p0);
         const eng0 = await this.resolver.resolve(ctx.companyId, p0.recipeSet as 'v1' | 'v2');
+        const rules0 = await this.productionRules(ctx.companyId);
         const day = bucharestToday();
-        early = { totals: await this.calc.price(draft0, eng0, day, ctx.companyId), key: freezeKey(draft0, eng0, day) };
+        early = { totals: await this.calc.price(draft0, eng0, day, ctx.companyId), key: freezeKey(draft0, eng0, rules0, day) };
       }
       const out = await runTx(this.prisma, 'write', async (tx) => {
         await lockIdempotentOperation(tx);
@@ -479,16 +495,20 @@ export class QuotingProjectsService {
         }
         const draft = this.storedDraft(p);
         const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2', tx);
+        const drilling = await this.productionRules(ctx.companyId, tx);
         let totals: AnyRec;
         if (early) {
-          if (freezeKey(draft, eng, bucharestToday()) !== early.key) return STALE;
+          if (freezeKey(draft, eng, drilling, bucharestToday()) !== early.key) return STALE;
           totals = early.totals;
         } else {
           totals = await this.calc.price(draft, eng, bucharestToday(), ctx.companyId, { timeoutMs: FREEZE_LOCKED_TIMEOUT_MS });
         }
         // OR-7a: fotografia tine si aspectul materialelor (culoare, luciu, fibra), iar datele tin locurile rezolvate din camera,
         // ca 3D-ul versiunii (firma, client, cadrele trimise) sa nu se schimbe cand se schimba catalogul sau asezarea automata
-        const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng) };
+        // docs/23: si regulile de gaurire din acest moment, TOATE (si cele implicite): fisele si fisierele versiunii raman aceleasi
+        // si daca firma isi schimba regulile, si daca o versiune noua a aplicatiei schimba o valoare implicita (cititorul: snapshotProduction)
+        // `arrangement` = cu ce reguli stau usile, sertarele si balamalele: desenul trimis nu se schimba cand se schimba ele (versionDraft)
+        const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng), production: production.resolveProductionRules(drilling), arrangement: production.ARRANGEMENT_VERSION };
         const frozenData = withFrozenPlacements(draft, totals);
         const last = await tx.quotingProjectVersion.aggregate({ where: { projectId: id }, _max: { versionNo: true } });
         const v = await tx.quotingProjectVersion.create({
@@ -528,11 +548,19 @@ export class QuotingProjectsService {
     return rows.map((v) => this.versionDto(v, viewCosts, false));
   }
 
+  // versiunea unui proiect al firmei; proiectul altei firme si versiunea inexistenta raspund la fel (404)
+  async requireVersion(ctx: CompanyContext, id: string, versionNo: number): Promise<{ project: QuotingProject; version: QuotingProjectVersion }> {
+    const project = await this.requireProject(ctx, id);
+    // un numar care nu incape in coloana (INT4) nu e o versiune: fara verificare, Prisma arunca si raspunsul ar fi 500
+    const version =
+      versionNo >= 1 && versionNo <= INT4_MAX ? await this.prisma.quotingProjectVersion.findUnique({ where: { projectId_versionNo: { projectId: id, versionNo } } }) : null;
+    if (!version) throw new NotFoundException({ code: ERROR_CODES.QUOTING_PROJECT_NOT_FOUND, message: 'Version not found' });
+    return { project, version };
+  }
+
   async getVersion(ctx: CompanyContext, id: string, versionNo: number) {
-    await this.requireProject(ctx, id);
-    const v = await this.prisma.quotingProjectVersion.findUnique({ where: { projectId_versionNo: { projectId: id, versionNo } } });
-    if (!v) throw new NotFoundException({ code: ERROR_CODES.QUOTING_PROJECT_NOT_FOUND, message: 'Version not found' });
-    return this.versionDto(v, this.viewCosts(ctx), true);
+    const { version } = await this.requireVersion(ctx, id, versionNo);
+    return this.versionDto(version, this.viewCosts(ctx), true);
   }
 
   // D-OR-12: proiectul ramane exportabil si dupa expirarea abonamentului (cu aceleasi reguli de vizibilitate)

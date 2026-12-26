@@ -61,14 +61,20 @@ function canon(v: unknown): string {
 }
 
 describe('paritate: piscina = calculul in proces', () => {
+  // docs/23: fisele si etichetele vin din aceeasi lucrare (calculul productiei, apoi pagina HTML)
+  const production = { draft: kitchen() as never, eng: eng() as never, today: TODAY, rules: { joinery: { frontMm: 45 } } };
+  const info = { projectNumber: 'OF-2026-0007', versionNo: 1, day: TODAY, companyName: 'Firmă de probă', logoDataUri: null };
   const jobs: DraftJob[] = [
     { kind: 'price', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'geometry', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'cutList', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'supplyNeeds', draft: kitchen() as never, eng: eng() as never, today: TODAY },
     { kind: 'legacyTotals', draft: { ...sampleKitchenL(), extra: [], ajustari: {} } as never, catalog, today: TODAY },
+    { kind: 'production', ...production },
+    { kind: 'productionDocument', document: 'sheets', ...production, info },
+    { kind: 'productionDocument', document: 'labels', ...production, info },
   ];
-  it.each(jobs.map((j) => [j.kind, j] as const))('%s: rezultat identic (forma si valorile)', async (_kind, job) => {
+  it.each(jobs.map((j) => ['document' in j ? `${j.kind} ${j.document}` : j.kind, j] as const))('%s: rezultat identic (forma si valorile)', async (_kind, job) => {
     const p = pool();
     const viaPool = await p.run(job);
     const local = computeDraft(job);
@@ -203,6 +209,88 @@ describe('limitele piscinei', () => {
     // a0, a1 ruleaza; b trece inaintea lucrarilor a2..a4 care asteptau dinaintea ei
     expect(order.indexOf('b')).toBeLessThan(order.indexOf('a3'));
     expect(order.indexOf('b')).toBeLessThan(order.indexOf('a4'));
+  });
+
+  /* docs/23: calculele de productie sunt cele mai lungi; doua odata ar fi tinut pe loc preturile tuturor firmelor */
+  it('calculele de productie lasa mereu un worker liber pentru preturi', async () => {
+    const p = pool({ workerPath: TEST_WORKER, workers: 2, queueMax: 2 });
+    const order: string[] = [];
+    const mark = (name: string) => (v: unknown) => { order.push(name); return v; };
+    const long = ['a', 'b', 'c'].map((k) => p.run({ kind: 'production', ms: 200 } as never, { key: `firma-${k}` }).then(mark(k)));
+    expect(p.stats()).toMatchObject({ running: 1, queued: 2 });
+    // randul e plin pentru inca o productie, nu si pentru un pret: workerul lui e liber
+    await expect(p.run({ kind: 'production', ms: 1 } as never)).rejects.toMatchObject({ name: 'EngineBusyError', reason: 'QUEUE_FULL' });
+    await p.run({ kind: 'echo', value: 1 } as never).then(mark('pret'));
+    await Promise.all(long);
+    expect(order).toEqual(['pret', 'a', 'b', 'c']);
+    // cu un singur worker, productia ruleaza pe el
+    await expect(pool({ workerPath: TEST_WORKER, workers: 1 }).run({ kind: 'production', ms: 1 } as never)).resolves.toBe('spun');
+  });
+
+  /* revizia din 25.12: cu un singur worker (serverul cu 2 procesoare), un pret astepta dupa toate productiile din coada */
+  describe('preturile si productiile care asteapta', () => {
+    const track = (p: EnginePool) => {
+      const order: string[] = [];
+      const run = (name: string, job: unknown, key?: string) => p.run(job as never, key ? { key } : {}).then(() => { order.push(name); });
+      return { order, run };
+    };
+    // workerul pornit inainte: pornirea lui nu intra in timpii testului
+    const warm = async (o: Partial<EnginePoolOptions>) => {
+      const p = pool({ workerPath: TEST_WORKER, workers: 1, ...o });
+      await Promise.all(Array.from({ length: o.workers ?? 1 }, () => p.run({ kind: 'spin', ms: 20 } as never)));
+      return { p, ...track(p) };
+    };
+
+    it('un singur worker: pretul porneste inaintea productiilor din coada, oricat de vechi in rand', async () => {
+      const { order, run } = await warm({});
+      const long = ['a', 'b', 'c', 'd'].map((k) => run(k, { kind: 'production', ms: 150 }, `firma-${k}`));
+      await Promise.all([...long, run('pret', { kind: 'echo' }, 'firma-e')]);
+      expect(order).toEqual(['a', 'pret', 'b', 'c', 'd']);
+    });
+
+    it('coada plina de productii nu refuza un pret, nici pe al aceleiasi firme; productiile au limitele lor', async () => {
+      const { p, order, run } = await warm({ workers: 2, queueMax: 2, perKeyMax: 2 });
+      const long = [run('p1', { kind: 'production', ms: 400 }, 'a'), run('p2', { kind: 'production', ms: 1 }, 'a'), run('p3', { kind: 'production', ms: 1 }, 'b')];
+      // celalalt worker e ocupat o clipa, iar in coada asteapta doua productii
+      const busy = run('ocupat', { kind: 'spin', ms: 150 }, 'c');
+      expect(p.stats()).toMatchObject({ running: 2, queued: 2 });
+      await expect(p.run({ kind: 'production', ms: 1 } as never, { key: 'a' })).rejects.toMatchObject({ reason: 'KEY_LIMIT' });
+      await expect(p.run({ kind: 'production', ms: 1 } as never, { key: 'c' })).rejects.toMatchObject({ reason: 'QUEUE_FULL' });
+      const prices = [run('pret a', { kind: 'echo' }, 'a'), run('pret b', { kind: 'echo' }, 'b')];
+      await expect(p.run({ kind: 'echo' } as never, { key: 'c' })).rejects.toMatchObject({ reason: 'QUEUE_FULL' });
+      await Promise.all([...long, busy, ...prices]);
+      // firma „a” are deja o lucrare in lucru, deci pretul firmei „b” trece primul
+      expect(order).toEqual(['ocupat', 'pret b', 'pret a', 'p1', 'p2', 'p3']);
+    });
+
+    it('fara loc in coada, o productie tot porneste pe un worker liber', async () => {
+      const { p } = await warm({ queueMax: 0 });
+      await expect(p.run({ kind: 'production', ms: 1 } as never)).resolves.toBe('spun');
+    });
+
+    it('o productie care a asteptat o treime din timp trece in fata, dar un pret asteapta cel mult dupa una', async () => {
+      const { order, run } = await warm({ timeoutMs: 6_000 });
+      const first = run('lung', { kind: 'spin', ms: 2_300 });
+      const rest = [run('p1', { kind: 'production', ms: 30 }), run('p2', { kind: 'production', ms: 30 }), run('pret', { kind: 'echo' }), run('pret 2', { kind: 'echo' })];
+      await Promise.all([first, ...rest]);
+      expect(order).toEqual(['lung', 'p1', 'pret', 'pret 2', 'p2']);
+    });
+
+    it('un sir neintrerupt de preturi nu tine o productie pe loc la nesfarsit', async () => {
+      const { order, run } = await warm({ timeoutMs: 6_000 });
+      let on = true;
+      let prices = 0;
+      const stream = Array.from({ length: 3 }, async () => { while (on) { await run('pret', { kind: 'spin', ms: 40 }); prices++; } });
+      const t = Date.now();
+      await run('productie', { kind: 'production', ms: 30 }).finally(() => { on = false; });
+      const waited = Date.now() - t;
+      await Promise.all(stream);
+      // intai preturile, apoi (dupa 2 s din 6) randul ei
+      expect(waited).toBeGreaterThan(1_500);
+      expect(waited).toBeLessThan(5_000);
+      expect(prices).toBeGreaterThan(5);
+      expect(order).toContain('productie');
+    });
   });
 
   it('o lucrare mica pornita tarziu si oprita la timp e „ocupat” (se reia), nu „proiect prea mare”', async () => {

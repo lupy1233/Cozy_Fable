@@ -66,11 +66,11 @@ describe('DocumentsPanel (OR-4 2b)', () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
   });
 
-  it('cine vede costurile: toate cele 6 feluri; generarea trimite felul pe versiunea aleasa (implicit cea mai noua)', async () => {
+  it('cine vede costurile: toate cele 8 feluri; generarea trimite felul pe versiunea aleasa (implicit cea mai noua)', async () => {
     await setup();
     await screen.findAllByTestId('documents-version');
     expect(screen.getByText(kinds.supplier_needs_priced_csv)).toBeInTheDocument();
-    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(6);
+    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(8);
     await userEvent.click(screen.getByTestId('documents-generate-cut_list_csv'));
     await waitFor(() => expect(calls.some((c) => c.path === `/quoting/projects/${P}/versions/2/documents` && c.init?.method === 'POST')).toBe(true));
     const post = calls.find((c) => c.path.endsWith('/versions/2/documents'))!;
@@ -80,12 +80,23 @@ describe('DocumentsPanel (OR-4 2b)', () => {
     await waitFor(() => expect(calls.some((c) => c.path.endsWith('/versions/1/documents'))).toBe(true));
   });
 
+  it('doua seturi cu coduri diferite: cel de productie sta primul si spune ca el merge la fierastrau; cel din oferta isi spune numele', async () => {
+    await setup();
+    await screen.findAllByTestId('documents-version');
+    const groups = within(screen.getByTestId('documents-kinds')).getAllByRole('region');
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([ro.Quoting.documents.groups.production, ro.Quoting.documents.groups.offer]);
+    expect(within(groups[0]).getAllByRole('button').map((b) => b.getAttribute('data-testid'))).toEqual(['documents-generate-production_sheets_pdf', 'documents-generate-production_labels_pdf']);
+    expect(groups[0]).toHaveTextContent(ro.Quoting.documents.groups.productionHint);
+    expect(groups[1]).toHaveTextContent('Planul de tăiere din ofertă (estimare)');
+    expect(groups[1]).toHaveTextContent('Etichetele din ofertă (coduri R1, R2…)');
+  });
+
   it('D-OR-26: fara costuri, necesarul cu preturi nu apare deloc', async () => {
     await setup({ viewCosts: false });
     await screen.findAllByTestId('documents-version');
     expect(screen.queryByText(kinds.supplier_needs_priced_csv)).not.toBeInTheDocument();
     expect(screen.queryByTestId('documents-generate-supplier_needs_priced_csv')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(5);
+    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(7);
   });
 
   it('inghetarea: doar cu ciorna salvata; trimite Idempotency-Key', async () => {

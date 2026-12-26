@@ -2,7 +2,7 @@
    @marketplace/pricing/dist/compute/engine-worker.js, cu lucrari care tin procesorul ocupat, cad sau umplu memoria. */
 const { parentPort } = require('node:worker_threads');
 parentPort.on('message', ({ id, job }) => {
-  if (job.kind === 'spin') {
+  if (job.kind === 'spin' || job.kind === 'production') {
     const end = Date.now() + (job.ms ?? 1e9);
     while (Date.now() < end) { /* procesor ocupat */ }
     parentPort.postMessage({ id, ok: true, value: 'spun' });

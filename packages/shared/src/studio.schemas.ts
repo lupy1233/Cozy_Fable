@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { studioHouseSchema, houseLayoutErrors, type StudioHouse } from './studio-house';
+import { studioHouseSchema, houseConnectionValid, houseLayoutErrors, syncHouseRooms, type StudioHouse } from './studio-house';
 import {
   PIECE3D_KINDS,
   pieceConfig3dSchema,
@@ -299,6 +299,138 @@ export function readStudioDraftData(raw: unknown, allowIncompleteLayout = false)
     migrated[id] = { ...piece, config: normalizePieceConfig(piece.kind, piece.config) };
   }
   return studioDraftDataSchema.parse({ ...data, version: 3, pieces: migrated });
+}
+
+// --- Repararea unei ciorne care nu mai trece de schema stricta ---------------------------------
+// Ce s-a scos sau s-a schimbat, ca omul sa stie exact ce a pierdut. Apelantul pastreaza copia originala.
+export interface StudioRepairReport {
+  pieces: number;
+  placements: number;
+  openings: number;
+  scenes: number;
+  names: number;
+  // cotele aduse in limite: camerele si golurile (cate una de fiecare camera / gol schimbat)
+  sizes: number;
+  // legaturile dintre camere (sau tot planul casei) nu au mai putut fi pastrate
+  house: boolean;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const NAME_MAX = 60;
+
+function repairedName(value: unknown, fallback: string, report: StudioRepairReport): string {
+  const name = typeof value === 'string' ? value : '';
+  if (name.length > 0 && name.length <= NAME_MAX) return name;
+  report.names++;
+  let out = '';
+  for (const letter of name) {
+    if (out.length + letter.length > NAME_MAX) break;
+    out += letter;
+  }
+  return out.trim() || fallback;
+}
+const clampTo = (v: unknown, range: DimRange, fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(range.max, Math.max(range.min, v)) : fallback;
+const differs = (raw: Record<string, unknown>, fixed: object): boolean => Object.entries(fixed).some(([key, v]) => raw[key] !== v);
+
+// Pastreaza tot ce se poate citi si scoate doar ce depaseste limitele sau e stricat. Functie pura: nu schimba originalul.
+// null = nu e o ciorna de Studio pe care sa o stim citi (alta versiune, alta forma).
+export function repairStudioDraftData(raw: unknown): { data: StudioDraftData; report: StudioRepairReport } | null {
+  if (!isRecord(raw) || (raw.version !== 2 && raw.version !== 3)) return null;
+  if (!isRecord(raw.pieces) || !Array.isArray(raw.scenes) || raw.scenes.length === 0) return null;
+  const report: StudioRepairReport = { pieces: 0, placements: 0, openings: 0, scenes: 0, names: 0, sizes: 0, house: false };
+  const rawScenes = raw.scenes.filter(isRecord);
+
+  const uses = new Map<unknown, number>();
+  for (const scene of rawScenes) for (const p of Array.isArray(scene.placements) ? scene.placements : []) if (isRecord(p)) uses.set(p.pieceId, (uses.get(p.pieceId) ?? 0) + 1);
+  const readable: StudioPiece[] = [];
+  for (const [id, value] of Object.entries(raw.pieces)) {
+    if (!isRecord(value) || !PIECE3D_KINDS.includes(value.kind as Piece3dKind)) { report.pieces++; continue; }
+    const kind = value.kind as Piece3dKind;
+    let config: PieceConfig3d;
+    try { config = normalizePieceConfig(kind, value.config as PieceConfig3d); } catch { report.pieces++; continue; }
+    const parsed = studioPieceSchema.safeParse({
+      id, kind, config, name: repairedName(value.name, kind, report),
+      updatedAt: typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt) ? Math.max(0, Math.trunc(value.updatedAt)) : 0,
+    });
+    if (parsed.success) readable.push(parsed.data); else report.pieces++;
+  }
+  // peste limita raman intai piesele asezate in camere, apoi cele mai noi
+  const kept = [...readable].sort((a, b) => Number((uses.get(b.id) ?? 0) > 0) - Number((uses.get(a.id) ?? 0) > 0) || b.updatedAt - a.updatedAt).slice(0, STUDIO_MAX_PIECES);
+  report.pieces += readable.length - kept.length;
+  const keptIds = new Set(kept.map((p) => p.id));
+  const pieces: Record<string, StudioPiece> = {};
+  for (const piece of readable) if (keptIds.has(piece.id)) pieces[piece.id] = piece;
+
+  const linked = new Set<unknown>();
+  const rawConnections = isRecord(raw.house) && Array.isArray(raw.house.connections) ? raw.house.connections.filter(isRecord) : [];
+  for (const c of rawConnections) linked.add(c.openingA).add(c.openingB);
+
+  const sceneIds = new Set<string>();
+  const scenes: StudioScene[] = [];
+  rawScenes.forEach((scene, index) => {
+    if (scenes.length >= STUDIO_MAX_SCENES) { report.scenes++; return; }
+    let id = typeof scene.id === 'string' && idSchema.safeParse(scene.id).success ? scene.id : `room-${index + 1}`;
+    if (sceneIds.has(id)) id = `room-${index + 1}-${sceneIds.size}`;
+    sceneIds.add(id);
+    const rawRoom = isRecord(scene.room) ? scene.room : {};
+    const size = {
+      widthM: clampTo(rawRoom.widthM, STUDIO_ROOM_LIMITS.width, 4.2),
+      depthM: clampTo(rawRoom.depthM, STUDIO_ROOM_LIMITS.depth, 3.4),
+      wallHeightM: clampTo(rawRoom.wallHeightM, STUDIO_ROOM_LIMITS.wallHeight, 2.6),
+    };
+    if (differs(rawRoom, size)) report.sizes++;
+    const room: StudioRoom = {
+      ...size,
+      wallColor: typeof rawRoom.wallColor === 'string' ? rawRoom.wallColor.slice(0, 20) : 'VAR',
+      floorColor: typeof rawRoom.floorColor === 'string' ? rawRoom.floorColor.slice(0, 20) : 'STEJAR',
+    };
+    const rawPlacements = Array.isArray(scene.placements) ? scene.placements : [];
+    const placements = rawPlacements.flatMap((value) => {
+      const parsed = studioPlacementSchema.safeParse(isRecord(value) ? { id: value.id, pieceId: value.pieceId, x: value.x, z: value.z, rotation: value.rotation } : value);
+      return parsed.success && pieces[parsed.data.pieceId] ? [parsed.data] : [];
+    }).slice(0, STUDIO_MAX_PLACEMENTS_PER_SCENE);
+    report.placements += rawPlacements.length - placements.length;
+    const rawOpenings = Array.isArray(scene.openings) ? scene.openings : [];
+    const readableOpenings = rawOpenings.flatMap((value) => {
+      if (!isRecord(value)) return [];
+      const lim = OPENING_DIM_LIMITS[value.kind as StudioOpeningKind];
+      if (!lim) return [];
+      const dim = (key: 'w' | 'h' | 'sill') => (typeof value[key] === 'number' ? { [key]: clampTo(value[key], lim[key], lim[key].min) } : {});
+      const parsed = studioOpeningSchema.safeParse({ id: value.id, wall: value.wall, kind: value.kind, offset: value.offset, ...dim('w'), ...dim('h'), ...dim('sill') });
+      if (!parsed.success) return [];
+      const size = openingSize(parsed.data);
+      const wall = parsed.data.wall === 'N' || parsed.data.wall === 'S' ? room.widthM : room.depthM;
+      return size.sill + size.h > room.wallHeightM + 1e-6 || size.w > wall + 1e-6 ? [] : [parsed.data];
+    });
+    // peste limita raman intai usile care leaga camerele, apoi primele puse
+    const keep = new Set([...readableOpenings].sort((a, b) => Number(linked.has(b.id)) - Number(linked.has(a.id))).slice(0, STUDIO_MAX_OPENINGS_PER_SCENE));
+    const openings = readableOpenings.filter((o) => keep.has(o));
+    report.openings += rawOpenings.length - openings.length;
+    const asDrawn = new Map(rawOpenings.filter(isRecord).map((o) => [o.id, o]));
+    for (const o of openings) {
+      const was = asDrawn.get(o.id);
+      if (was && (['w', 'h', 'sill'] as const).some((key) => o[key] !== undefined && o[key] !== was[key])) report.sizes++;
+    }
+    scenes.push({ id, name: repairedName(scene.name, `Camera ${index + 1}`, report), room, placements, openings });
+  });
+  if (!scenes.length) return null;
+
+  let house: StudioHouse | undefined;
+  if (raw.house !== undefined) {
+    const parsed = studioHouseSchema.safeParse(raw.house);
+    if (parsed.success) {
+      const synced = syncHouseRooms(parsed.data, scenes);
+      house = { ...synced, connections: synced.connections.filter((c) => houseConnectionValid(c, synced, scenes)) };
+      report.house = house.connections.length !== rawConnections.length;
+    } else report.house = true;
+  }
+  const active = scenes.find((s) => s.id === raw.activeSceneId) ?? scenes[0];
+  try {
+    return { data: readStudioDraftData({ version: 3, pieces, scenes, activeSceneId: active.id, ...(house ? { house } : {}) }, true), report };
+  } catch {
+    return null;
+  }
 }
 
 // DTO-urile endpointurilor /studio/drafts

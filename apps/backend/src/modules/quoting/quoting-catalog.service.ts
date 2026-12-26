@@ -428,6 +428,7 @@ export class QuotingCatalogService {
         labour: json(sections.labour),
         installationTransport: json(sections.installationTransport),
         document: json(sections.document),
+        production: json(sections.production),
         schemaVersion: RULES_SCHEMA_VERSION,
         updatedByUserId: userId,
       };

@@ -4,6 +4,15 @@ import { create } from 'zustand';
 // corpurile selectate (editare in bloc), corpul deschis in panou, gruparea listei, fila panoului si modul de prezentare.
 export type GroupBy = 'zone' | 'front';
 export type PanelTab = 'main' | 'position' | 'advanced' | 'zones';
+export type ProductionTab = 'cabinets' | 'drilling' | 'cutting' | 'files' | 'checks';
+/** docs/23: unde a ramas omul in „Producție”; la intoarcere se deschide tot acolo (alt proiect o ia de la capat) */
+export interface ProductionPlace {
+  source: 'draft' | number;
+  tab: ProductionTab;
+  /** null = niciunul ales aici: se porneste de la corpul deschis in spatiul de lucru */
+  cabinetId: string | null;
+}
+export const PRODUCTION_START: ProductionPlace = { source: 'draft', tab: 'cabinets', cabinetId: null };
 
 interface QuotingWorkspaceState {
   projectId: string | null;
@@ -18,6 +27,9 @@ interface QuotingWorkspaceState {
   panelOpen: boolean;
   // OR-7b: planificatorul 3D in locul listei (panoul corpului ramane in dreapta)
   planner: boolean;
+  // docs/23: vederea „Producție” (corpuri 3D, gaurire, debitare, fisiere), in locul intregului spatiu de lucru
+  production: boolean;
+  productionPlace: ProductionPlace;
   open: (projectId: string) => void;
   setActive: (id: string | null) => void;
   toggle: (id: string) => void;
@@ -29,6 +41,8 @@ interface QuotingWorkspaceState {
   setPresenting: (on: boolean) => void;
   setPanelOpen: (on: boolean) => void;
   setPlanner: (on: boolean) => void;
+  setProduction: (on: boolean) => void;
+  setProductionPlace: (change: Partial<ProductionPlace>) => void;
 }
 
 export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
@@ -40,10 +54,13 @@ export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
   presenting: false,
   panelOpen: false,
   planner: false,
+  production: false,
+  productionPlace: PRODUCTION_START,
   // alt proiect: selectia si corpul deschis nu trec dintr-un proiect in altul
   open: (projectId) =>
-    set((s) => (s.projectId === projectId ? s : { projectId, selected: new Set(), activeId: null, panelTab: 'main', presenting: false, panelOpen: false, planner: false })),
-  setActive: (activeId) => set({ activeId }),
+    set((s) => (s.projectId === projectId ? s : { projectId, selected: new Set(), activeId: null, panelTab: 'main', presenting: false, panelOpen: false, planner: false, production: false, productionPlace: PRODUCTION_START })),
+  // alt corp deschis in spatiul de lucru e alegerea cea mai noua: „Producție” porneste de la el
+  setActive: (activeId) => set((s) => (activeId === s.activeId ? s : { activeId, productionPlace: { ...s.productionPlace, cabinetId: null } })),
   toggle: (id) =>
     set((s) => {
       const next = new Set(s.selected);
@@ -67,4 +84,6 @@ export const useQuotingWorkspace = create<QuotingWorkspaceState>((set) => ({
   setPresenting: (presenting) => set({ presenting }),
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   setPlanner: (planner) => set({ planner }),
+  setProduction: (production) => set({ production }),
+  setProductionPlace: (change) => set((s) => ({ productionPlace: { ...s.productionPlace, ...change } })),
 }));

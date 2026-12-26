@@ -139,6 +139,14 @@ describe('applyTemplate — sablonul de camera', () => {
     expect((x as Record<string, unknown>).extraCamp).toBeUndefined();
   });
 
+  it('docs/23: balamalele si locul sertarelor alese raman in sablon si la aplicare; o alegere stricata iese', () => {
+    const base = { id: 'b', tip: 'buc_baza', latime: 800, inaltime: 720, adancime: 560 };
+    const production = { hinges: ['RIGHT', null], drawersAt: 'BOTTOM' };
+    const draft = applyTemplate(empty, tpl({ cabinets: [{ ...base, production }, { ...base, id: 'c', production: { hinges: ['SUS'] } }, { ...base, id: 'd', production: {} }] })).draft;
+    expect(draft.corpuri.map((c) => c.production)).toEqual([production, undefined, undefined]);
+    expect(quotingDraftSchema.safeParse(draft).success).toBe(true);
+  });
+
   it('runda 1 2a: tipul de camera al sablonului ramane si cand nu e in lista (ca in aplicatia veche); doar lipsa lui se completeaza', () => {
     const pivnita = applyTemplate(empty, tpl({ roomType: 'pivnita' })).draft;
     expect(pivnita.camere[0].tip).toBe('pivnita');

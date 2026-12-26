@@ -27,6 +27,19 @@ export function wallColorOf(id: string): string {
   return WALL_COLORS.find((s) => s.id === id)?.color ?? WALL_COLORS[0].color;
 }
 
+// Podeaua se salveaza ca text scurt: `STEJAR` (culoare plata, ca pana acum) sau `STEJAR:PARCHET`.
+// Ciornele vechi raman valabile, iar cine nu stie modelul citeste culoarea de baza.
+export const FLOOR_PATTERNS = ['PARCHET', 'SPIC', 'GRESIE', 'NETED'] as const;
+export type FloorPattern = (typeof FLOOR_PATTERNS)[number];
+
+export function floorStyleOf(id: string): { swatch: string; color: string; pattern: FloorPattern } {
+  const [name, pattern] = id.split(':');
+  const swatch = FLOOR_COLORS.find((s) => s.id === name) ?? FLOOR_COLORS[0];
+  return { swatch: swatch.id, color: swatch.color, pattern: FLOOR_PATTERNS.find((p) => p === pattern) ?? 'NETED' };
+}
+
+export const floorValue = (swatch: string, pattern: FloorPattern) => (pattern === 'NETED' ? swatch : `${swatch}:${pattern}`);
+
 export function floorColorOf(id: string): string {
-  return FLOOR_COLORS.find((s) => s.id === id)?.color ?? FLOOR_COLORS[0].color;
+  return floorStyleOf(id).color;
 }

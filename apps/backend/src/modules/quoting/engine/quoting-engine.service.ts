@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PricingInputError, type CutListV2, type EngineCatalog, type supplyNeedsV2 } from '@marketplace/pricing';
+import { PricingInputError, type CutListV2, type EngineCatalog, type production, type supplyNeedsV2 } from '@marketplace/pricing';
 import type { DraftJob } from '@marketplace/pricing/dist/compute/draft-compute';
 import { ERROR_CODES, type QuotingDraft } from '@marketplace/shared';
 import { enginePoolOptions, engineConfigSchema } from '../../../config/engine-config';
@@ -91,5 +91,23 @@ export class QuotingEngineService implements OnModuleDestroy {
   /** necesarul pe furnizor, cu placile din nesting */
   supplyNeeds(draft: QuotingDraft, eng: EngineInput, today: string, companyId: string): Promise<SupplyNeeds> {
     return this.run({ kind: 'supplyNeeds', draft, eng: engineData(eng), today }, companyId);
+  }
+
+  /** docs/23: modelul 3D exact al corpurilor, gaurile si planul de debitare; raspunsul nu are niciun pret */
+  production(draft: QuotingDraft, eng: EngineInput, today: string, companyId: string, rules: production.ProductionRulesInput): Promise<production.ProductionResult> {
+    return this.run({ kind: 'production', draft, eng: engineData(eng), today, rules }, companyId);
+  }
+
+  /** docs/23: pagina HTML a unui document de productie (fise / etichete); PDF-ul il face Chrome, in afara piscinei */
+  productionDocument(
+    document: 'sheets' | 'labels',
+    draft: QuotingDraft,
+    eng: EngineInput,
+    today: string,
+    companyId: string,
+    rules: production.ProductionRulesInput,
+    info: production.ProductionDocumentInfo,
+  ): Promise<string> {
+    return this.run({ kind: 'productionDocument', document, draft, eng: engineData(eng), today, rules, info }, companyId);
   }
 }

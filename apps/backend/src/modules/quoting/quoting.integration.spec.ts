@@ -460,10 +460,14 @@ const url = testDatabaseUrl();
     // catalogul / regulile schimbate (aici: o avertizare in plus) intre fiecare citire din afara tranzactiei si cea de sub
     // blocare: inainte, a doua nepotrivire dadea 409 „proiectul a fost schimbat de altcineva” desi ciorna era aceeasi
     let n = 0;
-    const drifting = { resolve: async (companyId: string, set: 'v1' | 'v2', tx?: unknown) => {
-      const eng = await resolver.resolve(companyId, set, tx as never);
-      return tx ? eng : { ...eng, warnings: [...(eng.warnings ?? []), `schimbat ${++n}`] };
-    } };
+    const drifting = {
+      resolve: async (companyId: string, set: 'v1' | 'v2', tx?: unknown) => {
+        const eng = await resolver.resolve(companyId, set, tx as never);
+        return tx ? eng : { ...eng, warnings: [...(eng.warnings ?? []), `schimbat ${++n}`] };
+      },
+      // docs/23: regulile de gaurire care se ingheata in versiune (aici neschimbate)
+      rulesRow: (companyId: string, tx?: unknown) => resolver.rulesRow(companyId, tx as never),
+    };
     const calls: { timeoutMs?: number }[] = [];
     const watching = { price: (...a: Parameters<typeof engine.price>) => { calls.push(a[4] ?? {}); return engine.price(...a); } };
     const svc2 = new QuotingProjectsService(prisma, drifting as never, watching as never);

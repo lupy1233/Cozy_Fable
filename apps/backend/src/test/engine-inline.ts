@@ -1,4 +1,4 @@
-import { priceDraft as computePrice } from '@marketplace/pricing/dist/compute/draft-compute';
+import { computeDraft, priceDraft as computePrice, type DraftJob } from '@marketplace/pricing/dist/compute/draft-compute';
 import type { EngineCatalog } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import { QuotingEngineService, engineHttpError } from '../modules/quoting/engine/quoting-engine.service';
@@ -17,4 +17,17 @@ export function priceDraft(draft: QuotingDraft, eng: Pick<EngineCatalog, 'catalo
 /** serviciul de calcul cu configuratia implicita (pentru testele care construiesc serviciile de mana); `close()` la final */
 export function testEngineService(): QuotingEngineService {
   return new QuotingEngineService({ get: () => undefined } as never);
+}
+
+/** docs/23: serviciul de calcul adevarat (aceleasi lucrari, aceleasi erori HTTP), cu piscina inlocuita de calculul in proces;
+    niciun worker nu porneste, deci nu are nevoie de `close()`. `jobs` tine lucrarile cerute, pentru verificarea intrarii */
+export function inlineEngineService(): { engine: QuotingEngineService; jobs: DraftJob[] } {
+  const engine = testEngineService();
+  const jobs: DraftJob[] = [];
+  const run = async (job: DraftJob): Promise<unknown> => {
+    jobs.push(job);
+    return computeDraft(job);
+  };
+  engine.pool.run = run as typeof engine.pool.run;
+  return { engine, jobs };
 }

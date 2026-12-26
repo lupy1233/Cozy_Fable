@@ -14,6 +14,9 @@ const nextConfig = {
   // monorepo pnpm: traseaza dependentele de la radacina workspace-ului
   // (Next 15: mutat din experimental la nivelul radacina)
   outputFileTracingRoot: path.join(__dirname, '../../'),
+  // proxy-ul spre API taie implicit cererea la 30 s; un PDF de productie mare (sute de corpuri) dureaza mai mult, iar serverul
+  // il termina si il salveaza, dar pagina ar arata o eroare. Serverul are propriile limite (motorul 30 s, tiparirea 2 × 150 s).
+  experimental: { proxyTimeout: 330_000 },
   // Fara asta, Next face 308 de la /socket.io/ la /socket.io INAINTE de rewrites, iar
   // engine.io serveste doar pe calea cu slash → 404. Pe polling s-ar pierde doar un
   // round-trip, dar handshake-ul WebSocket nu urmeaza redirecturi, deci realtime-ul moare.

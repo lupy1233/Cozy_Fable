@@ -4,7 +4,7 @@ import { LABOUR_B_CATEGORY_KEYS, QUOTING_RULE_SECTION_KEYS, quotingRuleSectionsS
 import { newFirmSections } from '@marketplace/pricing';
 import { RotateCcw, Save } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,8 @@ import type { QuotingRecipeDto, RuleSectionsDto } from '@/lib/quoting/types';
 import { cn } from '@/lib/utils';
 import { useQuotingErrorText } from './error-text';
 import { loadErrorFallback } from './notices';
+import { ProductionRules } from './production-rules';
+import { sameRules, type RulesInput } from './production-rules-model';
 import { QuotingCostsSetting } from './quoting-costs-setting';
 import { CheckSetting, FieldRow, fracToPercent, NumberSetting, percentToFrac, SelectSetting, SettingsCard, TextSetting, useInvalidFields, useReportInvalid } from './settings-fields';
 import type { SettingsContext } from './settings-shell';
@@ -28,9 +30,10 @@ import type { SettingsContext } from './settings-shell';
 // pagina firmei). Procentele se pastreaza ca fractii si se arata ca procente (rotunjite la ambele conversii). Se trimit
 // doar sectiunile schimbate, fiecare INTREAGA (serverul inlocuieste sectiunea): nimic din ce nu se vede nu se pierde.
 // O cheie lipsa din sectiunea stocata se arata cu valoarea implicita a unei firme noi (aceeasi baza ca motorul).
+// Productie (docs/23): a treia fila, cu regulile de gaurire (production-rules.tsx); sectiunea ei tine doar ce difera de implicit.
 type Sections = RuleSectionsDto;
 type Rec = Record<string, unknown>;
-type RulesTab = 'simple' | 'advanced';
+type RulesTab = 'simple' | 'advanced' | 'production';
 
 const DEFAULTS = newFirmSections() as unknown as Sections;
 const clone = <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
@@ -56,6 +59,11 @@ export function RulesSettings({ access, canEdit }: SettingsContext) {
   const viewCosts = access.permissions.viewCosts;
   const company = useMyCompany();
   const [tab, setTab] = useState<RulesTab>('simple');
+  // legaturile din „Producție” deschid fila buna: /quoting/rules?tab=advanced
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    if (wanted === 'advanced' || wanted === 'production') setTab(wanted);
+  }, []);
   return (
     <div className="space-y-4" data-testid="rules-page">
       {company.data && <QuotingCostsSetting company={company.data} canManage={access.permissions.manageCatalog} />}
@@ -69,11 +77,13 @@ export function RulesSettings({ access, canEdit }: SettingsContext) {
             tabs={[
               { value: 'simple', label: t('tabs.simple') },
               { value: 'advanced', label: t('tabs.advanced') },
+              { value: 'production', label: t('tabs.production') },
             ]}
             current={tab}
             onChange={(v) => setTab(v as RulesTab)}
             panelId="rules-tab"
             label={t('tabs.label')}
+            scrollable
           />
           <div id="rules-tab" role="tabpanel">
             <RulesForm tab={tab} canEdit={canEdit} />
@@ -94,6 +104,8 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
   const [message, setMessage] = useState<{ tone: 'crimson' | 'sage'; text: string } | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const invalid = useInvalidFields();
+  // campurile gresite din fila „Productie”, pe nume: bara de salvare le spune si de pe alta fila
+  const [productionInvalid, setProductionInvalid] = useState<string[]>([]);
 
   // datele serverului intra in formular doar cand nu e nimic nesalvat
   useEffect(() => {
@@ -110,6 +122,22 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
     setMessage(null);
   };
   const get = (section: QuotingRuleSectionKey, key: string) => (draft ? ruleValue(draft, section, key) : undefined);
+  // sectiunea „productie” se scrie intreaga (cheile intoarse la implicit dispar) si nu ramane „schimbata” cand ajunge iar la
+  // ce e salvat
+  const savedProduction = rules.data?.sections.production;
+  const setProduction = useCallback(
+    (next: RulesInput) => {
+      setDraft((d) => (d ? { ...d, production: next as Rec } : d));
+      setDirty((s) => {
+        const n = new Set(s);
+        if (sameRules(next, savedProduction)) n.delete('production');
+        else n.add('production');
+        return n;
+      });
+      setMessage(null);
+    },
+    [savedProduction],
+  );
 
   const save = () => {
     if (!draft || invalid.count > 0) return;
@@ -152,12 +180,15 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
               {t('defaults')}
             </Alert>
           )}
-          {/* ambele file raman montate (doar ascunse): un camp invalid pe fila ascunsa tine salvarea oprita */}
+          {/* toate filele raman montate (doar ascunse): un camp invalid pe fila ascunsa tine salvarea oprita */}
           <div hidden={tab !== 'simple'}>
             <SimpleTab c={ctx} />
           </div>
           <div hidden={tab !== 'advanced'}>
             <AdvancedTab c={ctx} canEdit={canEdit} />
+          </div>
+          <div hidden={tab !== 'production'}>
+            <ProductionRules value={draft.production} onChange={setProduction} onInvalid={setProductionInvalid} disabled={ctx.disabled} joinery={get('advanced', 'joinery') === 'demontabil' ? 'demontabil' : 'confirmat'} visible={tab === 'production'} />
           </div>
           {canEdit && (
             <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/95 py-3 backdrop-blur" data-testid="rules-savebar">
@@ -166,7 +197,7 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
                   {message.text}
                 </span>
               )}
-              {invalid.count > 0 ? <span className="text-meta text-crimson">{t('fixInvalid')}</span> : dirty.size > 0 && <span className="text-meta text-muted-foreground">{t('unsaved')}</span>}
+              {invalid.count > 0 ? <span className="text-meta text-crimson" data-testid="rules-invalid">{productionInvalid.length ? t('production.fix', { fields: productionInvalid.join('; ') }) : t('fixInvalid')}</span> : dirty.size > 0 && <span className="text-meta text-muted-foreground">{t('unsaved')}</span>}
               <Button type="button" size="sm" variant="outline" disabled={dirty.size === 0 || update.isPending} onClick={discard} data-testid="rules-discard">
                 <RotateCcw /> {t('discard')}
               </Button>

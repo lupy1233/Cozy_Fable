@@ -106,9 +106,16 @@ describe('Wall display preference', () => {
     state().loadSnapshot(snapshot);
     expect(state().cutawayWalls).toBe(true);
   });
-  it.each([undefined, 'true', 1, null])('defaults old or invalid preference %s to full walls', async (value) => {
-    const raw = JSON.stringify({ version: 3, state: { ...state().snapshot(), cutawayWalls: value } });
+  const wallsAfterReading = async (saved: Record<string, unknown>) => {
+    const raw = JSON.stringify({ version: 3, state: { ...state().snapshot(), ...saved } });
     const storage = studioVersionedStorage({ getItem: () => raw, setItem: () => {}, removeItem: () => {} }, () => { throw new Error('Unexpected storage error'); });
-    expect(JSON.parse((await storage.getItem('mm_studio_v3'))!).state.cutawayWalls).toBe(false);
+    return JSON.parse((await storage.getItem('mm_studio_v3'))!).state.cutawayWalls;
+  };
+  // camera se vede de la prima deschidere: in ciornele vechi, „pereti intregi” era doar valoarea implicita, nu o alegere
+  it.each([undefined, 'true', 1, null, false, true])('opens with the front walls cut when nobody chose otherwise (saved %s)', async (value) => {
+    expect(await wallsAfterReading({ cutawayWalls: value })).toBe(true);
+  });
+  it.each([true, false])('keeps an explicit choice (%s)', async (value) => {
+    expect(await wallsAfterReading({ cutawayWalls: value, wallsChosen: true })).toBe(value);
   });
 });

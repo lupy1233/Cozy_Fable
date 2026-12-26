@@ -5,13 +5,15 @@ import { SCENE_CATEGORY_COLORS, type SceneView, type SceneViewMaterial, type Sce
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useEffect, useMemo, useRef } from 'react';
-import { DoubleSide, FrontSide, type Camera, type Vector3 } from 'three';
+import { ACESFilmicToneMapping, DoubleSide, FrontSide, NeutralToneMapping, type Camera, type Vector3 } from 'three';
 
 type OrbitControlsImpl = { target: Vector3; update: () => void };
 import { createShowroomBatches } from '@/components/configurator/piece3d/showroom-batches';
 import { ShowroomMaterial } from '@/components/configurator/piece3d/showroom-panel';
 import { ShowroomEnvironment, useShowroomLighting } from '@/components/configurator/piece3d/showroom-environment';
 import type { FinishSpec } from '@/components/configurator/piece3d/finishes';
+import { bestSide, fitPosition, isClientRoom } from './client-room';
+import { ClientRoomShell } from './client-room-shell';
 
 /* OR-7a (docs/20 §OR-7a) — camera 3D a ofertei (firma si client), din vederea compacta `SceneView`.
    - randare doar la schimbare (frameloop="demand"): rotirea, zoom-ul, schimbarea camerei sau a modului cer un cadru, altfel nimic;
@@ -53,9 +55,15 @@ export function roomFrame(room: SceneViewRoom): { center: [number, number, numbe
   return { center: [((x0 + x1) / 2) * M, ((y0 + y1) / 2) * M, ((z0 + z1) / 2) * M], size: Math.max(x1 - x0, y1 - y0, z1 - z0, 600) * M };
 }
 
-/** pozitia camerei pentru o prezentare (fata = dinspre +Z, coltul = dinspre fata-stanga sus, sus = aproape vertical) */
-export function presetPosition(room: SceneViewRoom, preset: ScenePreset): [number, number, number] {
+/** pozitia camerei pentru o prezentare (fata = dinspre +Z, coltul = dinspre fata-stanga sus, sus = aproape vertical).
+ *  Camera inchisa a clientului: din partea din care se vad cele mai multe fronturi, cu toata camera in cadru. */
+export function presetPosition(room: SceneViewRoom, preset: ScenePreset, aspect = 1.6): [number, number, number] {
   const { center: [cx, cy, cz], size } = roomFrame(room);
+  if (isClientRoom(room)) {
+    const { corner, front } = bestSide(room);
+    const direction: [number, number, number] = preset === 'top' ? [0, 1, 0.002] : preset === 'corner' ? [corner[0] * 0.62, 0.62, corner[1] * 0.78] : [front[0], 0.22, front[1]];
+    return fitPosition(room.bounds, [cx, cy * 0.8, cz], direction, aspect);
+  }
   const dist = size * 1.1 + 0.6;
   if (preset === 'top') return [cx, cy + dist * 1.1, cz + 0.01];
   if (preset === 'corner') return [cx + dist * 0.62, cy + dist * 0.42, cz + dist * 0.78];
@@ -105,6 +113,10 @@ export function RoomMeshes({ room, materials, byCategory }: { room: SceneViewRoo
 
 /** podeaua si peretii (doar fata dinspre camera, ca privirea din spatele unui perete sa nu fie acoperita) */
 export function RoomShell({ room }: { room: SceneViewRoom }) {
+  return isClientRoom(room) ? <ClientRoomShell room={room} /> : <PlainRoomShell room={room} />;
+}
+
+function PlainRoomShell({ room }: { room: SceneViewRoom }) {
   const { center } = roomFrame(room);
   const [x0, , z0] = room.bounds.min;
   const [x1, , z1] = room.bounds.max;
@@ -142,9 +154,16 @@ export function CameraRig({ room, preset, nonce }: { room: SceneViewRoom; preset
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null;
   const invalidate = useThree((s) => s.invalidate);
+  const canvas = useRef({ width: 16, height: 10 });
+  canvas.current = useThree((s) => s.size);
+  const latest = useRef(room);
+  latest.current = room;
+  // camera se reasaza cand se schimba incaperea sau marginile ei, nu la fiecare corp mutat (rotirea omului ramane)
+  const frame = `${room.name}|${room.bounds.min.join()}|${room.bounds.max.join()}`;
   useEffect(() => {
+    const room = latest.current;
     const { center, size } = roomFrame(room);
-    const [px, py, pz] = presetPosition(room, preset);
+    const [px, py, pz] = presetPosition(room, preset, canvas.current.width / Math.max(1, canvas.current.height));
     camera.position.set(px, py, pz);
     camera.near = 0.05;
     camera.far = Math.max(60, size * 12);
@@ -154,7 +173,7 @@ export function CameraRig({ room, preset, nonce }: { room: SceneViewRoom; preset
       controls.update();
     } else camera.lookAt(center[0], center[1], center[2]);
     invalidate();
-  }, [camera, controls, invalidate, room, preset, nonce]);
+  }, [camera, controls, invalidate, frame, preset, nonce]);
   return null;
 }
 
@@ -231,38 +250,21 @@ export function Bridges({ onSnapshot, onStats }: { onSnapshot?: (fn: SceneSnapsh
   return null;
 }
 
-export interface SceneCanvasProps {
-  view: SceneView;
-  roomIndex: number;
-  preset: ScenePreset;
-  /** creste la fiecare apasare pe o prezentare (aceeasi prezentare de doua ori recadreaza) */
-  presetNonce: number;
-  quality: SceneQuality;
-  byCategory: boolean;
-  onSnapshot?: (fn: SceneSnapshotFn) => void;
-  onStats?: (s: Scene3dStats) => void;
-}
-
-export default function SceneCanvas({ view, roomIndex, preset, presetNonce, quality, byCategory, onSnapshot, onStats }: SceneCanvasProps) {
-  const room = view.rooms[roomIndex] ?? view.rooms[0];
-  const fine = quality === 'quality';
-  if (!room) return null;
+/** Luminile scenei. Camera clientului are luminile si tonurile din Studio 3D, ca peretii si podeaua sa aiba chiar culorile alese de el. */
+export function SceneLights({ room, fine }: { room: SceneViewRoom; fine: boolean }) {
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+  const client = isClientRoom(room);
+  useEffect(() => {
+    gl.toneMapping = client ? NeutralToneMapping : ACESFilmicToneMapping;
+    invalidate();
+  }, [gl, invalidate, client]);
   const { center, size } = roomFrame(room);
   const s = size * 0.75 + 1;
   return (
-    // nivelul schimba antialias-ul si umbrele: canvasul se remonteaza (contextul WebGL nu le poate schimba din mers)
-    <Canvas
-      key={quality}
-      shadows={fine}
-      dpr={fine ? [1, 1.75] : 1}
-      frameloop="demand"
-      camera={{ fov: 35, near: 0.05, far: 80, position: presetPosition(room, preset) }}
-      gl={{ antialias: fine, preserveDrawingBuffer: false }}
-      data-testid="scene3d-canvas"
-    >
-      <color attach="background" args={['#f7f3ec']} />
-      <ambientLight intensity={0.32} />
-      <hemisphereLight args={['#fffaf4', '#b9af9e', 0.5]} />
+    <>
+      <ambientLight intensity={client ? 0.7 : 0.32} />
+      <hemisphereLight args={client ? ['#ffffff', '#e9e1d5', 0.8] : ['#fffaf4', '#b9af9e', 0.5]} />
       <directionalLight
         position={[center[0] - s * 0.6, s * 1.6, center[2] + s * 1.2]}
         intensity={1.6}
@@ -279,6 +281,40 @@ export default function SceneCanvas({ view, roomIndex, preset, presetNonce, qual
         <object3D attach="target" position={center} />
       </directionalLight>
       <directionalLight position={[center[0] + s, s, center[2] - s * 0.4]} intensity={0.5} />
+    </>
+  );
+}
+
+export interface SceneCanvasProps {
+  view: SceneView;
+  roomIndex: number;
+  preset: ScenePreset;
+  /** creste la fiecare apasare pe o prezentare (aceeasi prezentare de doua ori recadreaza) */
+  presetNonce: number;
+  quality: SceneQuality;
+  byCategory: boolean;
+  onSnapshot?: (fn: SceneSnapshotFn) => void;
+  onStats?: (s: Scene3dStats) => void;
+}
+
+export default function SceneCanvas({ view, roomIndex, preset, presetNonce, quality, byCategory, onSnapshot, onStats }: SceneCanvasProps) {
+  const room = view.rooms[roomIndex] ?? view.rooms[0];
+  const fine = quality === 'quality';
+  if (!room) return null;
+  const { size } = roomFrame(room);
+  return (
+    // nivelul schimba antialias-ul si umbrele: canvasul se remonteaza (contextul WebGL nu le poate schimba din mers)
+    <Canvas
+      key={quality}
+      shadows={fine}
+      dpr={fine ? [1, 1.75] : 1}
+      frameloop="demand"
+      camera={{ fov: 35, near: 0.05, far: 80, position: presetPosition(room, preset) }}
+      gl={{ antialias: fine, preserveDrawingBuffer: false }}
+      data-testid="scene3d-canvas"
+    >
+      <color attach="background" args={['#f7f3ec']} />
+      <SceneLights room={room} fine={fine} />
       <ShowroomEnvironment intensity={0.45} overview={!fine}>
         <RoomShell room={room} />
         <RoomMeshes room={room} materials={view.materials} byCategory={byCategory} />

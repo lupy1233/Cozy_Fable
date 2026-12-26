@@ -479,6 +479,8 @@ async function runImport(
         report.catalog.roleDefaults = rows.roleDefaults.length;
 
         const sections: RuleSections = clone(rows.sections);
+        // docs/23: aplicatia veche nu are reguli de gaurire; cele puse de firma in platforma raman si nu sunt o divergenta
+        if (existingRules) sections.production = sectionsFromRow(existingRules).production;
         const header = { slogan: firm.slogan, phone: firm.phone, email: firm.email, address: firm.address };
         if (Object.values(header).some(Boolean)) sections.document = { ...sections.document, header };
         if (firm.terms) sections.document = { ...sections.document, terms: firm.terms };
@@ -660,7 +662,7 @@ async function runImport(
         if (report.rulesChanged) {
           const rulesData = {
             simple: json(sections.simple), advanced: json(sections.advanced), labour: json(sections.labour),
-            installationTransport: json(sections.installationTransport), document: json(sections.document), updatedByUserId: userId,
+            installationTransport: json(sections.installationTransport), document: json(sections.document), production: json(sections.production), updatedByUserId: userId,
           };
           await tx.companyPricingRules.upsert({ where: { companyId }, create: { companyId, ...rulesData }, update: rulesData });
         }

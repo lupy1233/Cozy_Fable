@@ -321,7 +321,7 @@ export interface CatalogImportBatch {
 }
 
 // GET /quoting/rules (doar cine vede costurile)
-export type RuleSectionsDto = Record<'simple' | 'advanced' | 'labour' | 'installationTransport' | 'document', Record<string, unknown>>;
+export type RuleSectionsDto = Record<'simple' | 'advanced' | 'labour' | 'installationTransport' | 'document' | 'production', Record<string, unknown>>;
 export interface QuotingRulesDto {
   sections: RuleSectionsDto;
   schemaVersion: number;

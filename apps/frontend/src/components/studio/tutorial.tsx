@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { useStudioStore } from '@/stores/studio-store';
 import { cn } from '@/lib/utils';
 import { PiecePreview } from './previews';
+import { useStudioDrag } from './studio-drag';
 
 // Turul de invatare al Studioului (feedback PO): la prima vizita, o invitatie;
 // apoi un jurnal de misiuni andocat in panoul "Piesele mele" — noua misiuni
@@ -159,6 +160,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
       return (
         a.widthM !== b.widthM ||
         a.depthM !== b.depthM ||
+        a.wallHeightM !== b.wallHeightM ||
         a.wallColor !== b.wallColor ||
         a.floorColor !== b.floorColor
       );
@@ -316,9 +318,9 @@ export function StudioTutorial({
     };
     const onMove = (e: PointerEvent) => {
       if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 30) return;
-      // daca gestul a miscat o piesa/un gol (scena s-a schimbat), e drag de
-      // mutare, nu rotire de camera — gestul acesta nu mai conteaza
-      if (sceneOf(useStudioStore.getState()) !== start.scene) {
+      // daca gestul tine o piesa/un gol (scena se schimba abia la eliberare), e
+      // drag de mutare, nu rotire de camera — gestul acesta nu mai conteaza
+      if (useStudioDrag.getState().held || sceneOf(useStudioStore.getState()) !== start.scene) {
         start = null;
         return;
       }
@@ -469,6 +471,8 @@ export function StudioTutorial({
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {t(`tutorial.steps.${step.key}.body`)}
+                {/* pe ecrane mici bara vederii lipseste cat tine turul */}
+                {step.key === 'orbit' && <span className="max-lg:hidden"> {t('tutorial.steps.orbit.views')}</span>}
               </p>
               {step.key === 'undo' && !canUndo && (
                 <p className="mt-1.5 rounded-lg bg-amber-soft/60 px-2 py-1.5 text-meta leading-relaxed text-foreground/80">

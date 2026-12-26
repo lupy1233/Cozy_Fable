@@ -1,4 +1,4 @@
-import { ENGINE_VERSION, cutListV2, isFurnitureShape, layoutFromResult, priceOfferV2, resolvedFromSnapshot } from '@marketplace/pricing';
+import { ENGINE_VERSION, cutListV2, isFurnitureShape, layoutFromResult, priceOfferV2, production, resolvedFromSnapshot } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import type {
   CabinetZone,
@@ -133,10 +133,11 @@ export function zoneOfResult(r: AnyRec): CabinetZone {
   return 'base';
 }
 
-// desenul = layoutFromResult pe rezultatul care a dat pretul; inaltimea = carcasa (campul „Inaltime”), soclul separat
-function layoutOf(r: AnyRec): WorkspaceCabinetLayout | null {
+// desenul = layoutFromResult pe rezultatul care a dat pretul, cu alegerile corpului (balamale, sertare sus / jos), deci corpul
+// care se gaureste; inaltimea = carcasa (campul „Inaltime”), soclul separat
+function layoutOf(r: AnyRec, corp: unknown): WorkspaceCabinetLayout | null {
   try {
-    const l = layoutFromResult(r as never);
+    const l = layoutFromResult(r as never, production.cabinetExtras(corp));
     const H = num(r.H) > 0 ? num(r.H) : num(l.height);
     return {
       width: num(l.width),
@@ -203,7 +204,7 @@ export function viewerCabinetView(row: AnyRec): WorkspaceCabinetView | null {
     zone: zoneOfResult(r),
     carcass: material(r.matCorp),
     front: frontMaterialOf(r),
-    layout: layoutOf(r),
+    layout: layoutOf(r, corp),
     warnings: strings(r.avertizari).filter((w) => !isCatalogWideWarning(w)),
     workHours: round2(num(r.ore)),
     contents: {

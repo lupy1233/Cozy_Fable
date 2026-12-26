@@ -2180,6 +2180,8 @@ model CompanyPricingRules {
   labour                Json
   installationTransport Json     @map("installation_transport")
   document              Json
+  // docs/23: regulile de gaurire; {} = valorile implicite din @marketplace/pricing. Nu schimba pretul
+  production            Json     @default("{}")
   schemaVersion         Int      @default(1) @map("schema_version")
   updatedByUserId       String   @map("updated_by_user_id")
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz()

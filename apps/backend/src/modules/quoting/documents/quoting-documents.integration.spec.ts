@@ -199,7 +199,8 @@ const url = testDatabaseUrl();
   it('proprietarul: fiecare fel din versiunea inghetata, prin adresa presemnata; oferta are exact totalul versiunii', async () => {
     const s = await setup();
     const spy = jest.spyOn(pages, 'offerHtml');
-    const kinds = ['cut_list_csv', 'supplier_needs_csv', 'supplier_needs_priced_csv', ...(chrome ? ['offer_pdf', 'cutting_plan_pdf', 'labels_pdf'] : [])];
+    // docs/23: fisele de productie si etichetele pieselor au aceeasi cale (coala din @page-ul lor, fara preturi)
+    const kinds = ['cut_list_csv', 'supplier_needs_csv', 'supplier_needs_priced_csv', ...(chrome ? ['offer_pdf', 'cutting_plan_pdf', 'labels_pdf', 'production_sheets_pdf', 'production_labels_pdf'] : [])];
     for (const kind of kinds) {
       const r = await gen(s, s.f.users.OWNER, kind);
       expect([kind, r.status]).toEqual([kind, 201]);
@@ -385,7 +386,7 @@ const url = testDatabaseUrl();
   it('PDF: fontul incorporat (Inter) acopera ș, ț, ă, î, â; niciun alt font in fisier', async () => {
     if (!chrome) return;
     const s = await setup();
-    for (const kind of ['offer_pdf', 'cutting_plan_pdf', 'labels_pdf']) {
+    for (const kind of ['offer_pdf', 'cutting_plan_pdf', 'labels_pdf', 'production_sheets_pdf', 'production_labels_pdf']) {
       const r = await gen(s, s.f.users.OWNER, kind);
       expect([kind, r.status]).toEqual([kind, 201]);
       const pdf = bytesOf((r.json as { url: string }).url);

@@ -111,7 +111,7 @@ describe('Studio collision-safe mutations', () => {
     expect(state().collisionReason).toBe('ROOM_BOUNDS');
   });
   it('keeps collision feedback transient and restores valid geometry with undo', () => {
-    expect(state().placePiece('p')).toBe(true);
+    expect(state().placePieceAt('p', 0, 0)).toBe(true);
     expect(state().placePieceAt('p', 0, 0)).toBe(false);
     expect(JSON.stringify(state().snapshot())).not.toContain('collisionReason');
     state().clearCollision();

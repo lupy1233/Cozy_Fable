@@ -132,6 +132,29 @@ describe('PdfBrowserHolder (revizie m7)', () => {
     await expect(holder.get()).resolves.toBe(b2);
   });
 
+  it('un browser care nu se mai inchide: cu termen, procesul lui e oprit si urmatoarea cerere porneste altul; fara termen se asteapta, ca inainte', async () => {
+    // pid peste cel mai mare posibil: pe Linux grupul nu exista, deci se opreste procesul insusi
+    const frozen = () => ({ connected: true, close: jest.fn(() => new Promise(() => undefined)), child: { pid: 2 ** 30, kill: jest.fn() }, process() { return this.child; } }) as Any;
+    const b1 = frozen();
+    const b2 = { connected: true, close: jest.fn().mockResolvedValue(undefined), process: jest.fn() } as Any;
+    const holder = new PdfBrowserHolder(jest.fn().mockResolvedValueOnce(b1).mockResolvedValueOnce(b2), 30);
+    await holder.get();
+    await holder.reset();
+    expect(b1.child.kill.mock.calls).toEqual([['SIGKILL']]);
+    await expect(holder.get()).resolves.toBe(b2);
+    // inchiderea la timp nu opreste nimic
+    await holder.close();
+    expect(b2.process).not.toHaveBeenCalled();
+
+    const b3 = frozen();
+    const patient = new PdfBrowserHolder(jest.fn().mockResolvedValue(b3));
+    await patient.get();
+    const done = jest.fn();
+    void patient.reset().then(done);
+    await new Promise((r) => setTimeout(r, 80));
+    expect([done.mock.calls.length, b3.child.kill.mock.calls.length]).toEqual([0, 0]);
+  });
+
   it('pornirea care pica nu ramane in memorie (urmatoarea cerere reincearca)', async () => {
     const b = { connected: true, close: jest.fn() } as Any;
     const launch = jest.fn().mockRejectedValueOnce(new Error('no chrome')).mockResolvedValue(b);

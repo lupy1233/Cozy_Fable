@@ -14,7 +14,7 @@ const REQUEST_TOKEN_PREFIX = 'mm_req_token_';
 export const LOCAL_OWNER_KEY = 'mm_local_owner';
 const CONFIGURATOR_KEY = CONFIGURATOR_STORAGE_KEY;
 
-function safeGet(key: string): string | null {
+export function safeGet(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -22,7 +22,15 @@ function safeGet(key: string): string | null {
   }
 }
 
-function safeRemove(key: string): void {
+export function safeSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // storage indisponibil: valoarea ramane doar in memoria paginii
+  }
+}
+
+export function safeRemove(key: string): void {
   try {
     localStorage.removeItem(key);
   } catch {
@@ -92,7 +100,8 @@ export async function clearUserLocalData(qc: QueryClient): Promise<void> {
   // din contul anterior dispare. Storage-ul Studio e async: set-ul inainte de
   // hidratare ar fi suprascris de hidratare.
   const { useStudioStore } = await import('@/stores/studio-store');
-  if (!useStudioStore.persist.hasHydrated()) await useStudioStore.persist.rehydrate();
+  // fara localStorage (date de site blocate) magazinul traieste doar in memorie: `persist` lipseste
+  if (useStudioStore.persist && !useStudioStore.persist.hasHydrated()) await useStudioStore.persist.rehydrate();
   useStudioStore.getState().setAccountDraft(null);
 }
 

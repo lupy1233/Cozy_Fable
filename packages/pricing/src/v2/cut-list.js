@@ -24,6 +24,13 @@ import { PricingInputError } from "../errors";
 export const MAX_NESTED_PIECES = 5000;
 /* piesele care ar intra la nesting: doar materialele cu dimensiuni de placa (MDF-ul vopsit si sticla nu se aseaza) */
 const piesePeGrupe = peMaterial => Object.values(peMaterial).reduce((n, g) => (g.placa ? n + g.repere.reduce((t, rp) => t + rp.buc, 0) : n), 0);
+/* aceeasi limita si acelasi mesaj la pret si la fisierele de productie */
+export function verificaNumarPiese(peMaterial) {
+  const piese = piesePeGrupe(peMaterial);
+  if (piese > MAX_NESTED_PIECES) {
+    throw new PricingInputError("TOO_MANY_PIECES", `Proiectul are ${piese} de piese de debitat; limita pentru un calcul este ${MAX_NESTED_PIECES}. Împărțiți proiectul sau micșorați cantitățile.`);
+  }
+}
 
 const textMuchii = m => {
   const n04 = ["l1", "l2", "w1", "w2"].filter(k => m[k] === "0.4").length;
@@ -117,6 +124,11 @@ function pregatesteDebitare(oferta, cat, opt = {}) {
   return { repere, peMaterial, avertizari: avertizari.gata(), avertizariDebitare: avertizariDebitare.gata(), reguli };
 }
 
+/* productie (docs/23): aceleasi repere, materiale si cote de taiere ca in lista de debitare, fara nesting */
+export function listaRepere(oferta, cat, opt = {}) {
+  return pregatesteDebitare(oferta, cat, opt);
+}
+
 /* doar numarul de piese de la nesting, fara nesting (migrarea il verifica inainte de motorul vechi) */
 export function numarPieseNesting(oferta, cat, opt = {}) {
   return piesePeGrupe(pregatesteDebitare(oferta, cat, opt).peMaterial);
@@ -124,10 +136,7 @@ export function numarPieseNesting(oferta, cat, opt = {}) {
 
 export function listaDebitare(oferta, cat, opt = {}) {
   const { repere, peMaterial, avertizari, avertizariDebitare, reguli } = pregatesteDebitare(oferta, cat, opt);
-  const piese = piesePeGrupe(peMaterial);
-  if (piese > MAX_NESTED_PIECES) {
-    throw new PricingInputError("TOO_MANY_PIECES", `Proiectul are ${piese} de piese de debitat; limita pentru un calcul este ${MAX_NESTED_PIECES}. Împărțiți proiectul sau micșorați cantitățile.`);
-  }
+  verificaNumarPiese(peMaterial);
   const pierderi = reguli.wasteSheet;
   const kerf = reguli.kerfMm, margine = reguli.nestingMarginMm, restMinim = reguli.minOffcutMm;
   const avNesting = colectorAvertizari(MAX_OFFER_WARNINGS);

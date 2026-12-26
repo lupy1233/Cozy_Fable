@@ -81,6 +81,8 @@ export function sectionsFromRow(row: CompanyPricingRules | null): RuleSections {
     labour: row.labour as RuleSections['labour'],
     installationTransport: row.installationTransport as RuleSections['installationTransport'],
     document: row.document as RuleSections['document'],
+    // docs/23: un rand scris inainte de aceasta coloana are {} = toate regulile de gaurire implicite
+    production: (row.production ?? {}) as RuleSections['production'],
   };
 }
 

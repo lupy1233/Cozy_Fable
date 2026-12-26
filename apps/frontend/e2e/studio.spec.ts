@@ -20,11 +20,12 @@ test('canvas-first workspace keeps its room across tool panels, house views and 
   const roomCanvas = page.locator('canvas').first();
   await expect(roomCanvas).toBeVisible({ timeout: 60_000 });
   const originalCanvas = await roomCanvas.elementHandle();
-  await expect(roomCanvas.locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'full');
-  await page.getByRole('button', { name: 'Wall display', exact: true }).click();
+  // 2026-12-25: peretii taiati sunt implicit; butonul duce la pereti intregi si inapoi
   await expect(roomCanvas.locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'cutaway');
   await page.getByRole('button', { name: 'Wall display', exact: true }).click();
   await expect(roomCanvas.locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'full');
+  await page.getByRole('button', { name: 'Wall display', exact: true }).click();
+  await expect(roomCanvas.locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'cutaway');
   const bounds = await roomCanvas.boundingBox();
   expect(bounds!.width).toBeGreaterThan(page.viewportSize()!.width * .9);
   expect(bounds!.height).toBeGreaterThan(page.viewportSize()!.height * .7);
@@ -34,7 +35,7 @@ test('canvas-first workspace keeps its room across tool panels, house views and 
   await expect(page.getByRole('button', { name: 'Furniture', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', { name: 'Room', exact: true }).click();
   await expect(page.getByRole('complementary', { name: 'Room settings', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Floor: FAG', exact: true }).click();
+  await page.getByRole('button', { name: `${en.Studio.floor}: ${en.Studio.floorColours.FAG}`, exact: true }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mm_studio_v3')!).state.scenes[0].room.floorColor)).toBe('FAG');
   await page.getByRole('button', { name: W.minimizePanel, exact: true }).click();
   await page.getByRole('button', { name: 'Hide tools', exact: true }).click();
@@ -55,7 +56,7 @@ test('canvas-first workspace keeps its room across tool panels, house views and 
   await page.getByRole('button', { name: 'Whole-house 3D', exact: true }).click();
   await expect(page.locator('canvas')).toHaveCount(2, { timeout: 30_000 });
   await expect(page.locator('canvas').nth(1)).toBeVisible();
-  await expect(page.locator('canvas').nth(1).locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'full');
+  await expect(page.locator('canvas').nth(1).locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'cutaway');
   await page.screenshot({ path: `../../docs/implementation/screenshots/house-workspace-${info.project.name}.png`, fullPage: true });
   await page.getByRole('button', { name: W.expandHouseTools, exact: true }).click();
   const width = page.getByLabel('Door width (m)', { exact: true });
