@@ -235,7 +235,7 @@ describe('QuotesService.getClaimContext (E-company-3)', () => {
     expect(c.clientVisibleFrom).not.toBeNull();
   });
 
-  it('(g) AFTER_GRACE in primele 30 min → REVEAL_PENDING + clientVisibleFrom; valoare necunoscuta → ON_CLAIM', async () => {
+  it('(g) AFTER_GRACE in primele 30 min → REVEAL_PENDING + clientVisibleFrom; o valoare necunoscuta urmeaza regula implicita, nu pe cea mai larga', async () => {
     const created = new Date(Date.now() - 10 * 60 * 1000);
     const { service } = build(makeSlot({ createdAt: created, status: 'ACTIVE' }), {
       settings: { claim_contact_reveal_policy: 'AFTER_GRACE' },
@@ -247,7 +247,7 @@ describe('QuotesService.getClaimContext (E-company-3)', () => {
     expect(c.detail.addressText).toBe('');
 
     const unknown = build(makeSlot({ createdAt: created, status: 'ACTIVE' }), { settings: { claim_contact_reveal_policy: 'FOO' } });
-    expect((await unknown.service.getClaimContext(owner, 'u-owner', 'slot-1')).client).not.toBeNull();
+    expect(await unknown.service.getClaimContext(owner, 'u-owner', 'slot-1')).toMatchObject({ client: null, clientHiddenReason: 'REVEAL_PENDING' });
   });
 });
 

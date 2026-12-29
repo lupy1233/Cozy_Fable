@@ -79,7 +79,7 @@ interface ContactAccessSettingsReader {
   getInt(key: string, fallback: number): Promise<number>;
 }
 
-// E-company-3: setarile de acces la contacte; valoare necunoscuta = implicit (W1).
+// E-company-3: setarile de acces la contacte; o valoare necunoscuta = cea implicita (setting-defaults.ts), nu cea mai larga.
 // E-client-9: partajata de fisa de lucru (quotes) si cardul "Cine vede cererea" (requests).
 export async function readClaimContactAccessSettings(
   settings: ContactAccessSettingsReader,
@@ -88,7 +88,8 @@ export async function readClaimContactAccessSettings(
     settings.getString(SETTING_CLAIM_CONTACT_REVEAL_POLICY, SETTING_DEFAULTS.claim_contact_reveal_policy),
     settings.getInt(SETTING_COMPLETED_CLAIM_CONTACT_RETENTION_DAYS, SETTING_DEFAULTS.completed_claim_contact_retention_days),
   ]);
-  const policy: ClaimContactRevealPolicy = policyRaw === 'AFTER_GRACE' ? 'AFTER_GRACE' : 'ON_CLAIM';
+  const known = (value: string): value is ClaimContactRevealPolicy => value === 'ON_CLAIM' || value === 'AFTER_GRACE';
+  const policy: ClaimContactRevealPolicy = known(policyRaw) ? policyRaw : SETTING_DEFAULTS.claim_contact_reveal_policy;
   return [policy, retention >= 0 ? retention : SETTING_DEFAULTS.completed_claim_contact_retention_days];
 }
 

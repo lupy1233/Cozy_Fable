@@ -1362,7 +1362,7 @@ export class QuotesService {
         assignDeadlineAt: slot.assignDeadlineAt?.toISOString() ?? null,
       },
       // E-admin-platform-3: cazurile se deschid doar pe slotul castigator
-      // PL-2: nota clientului mascata cand acest membru nu vede datele clientului
+      // PL-2: textele libere mascate cand acest membru nu vede datele clientului
       projectCase: projectCase
         ? hideText
           ? maskedCase(projectCase)
@@ -1488,7 +1488,8 @@ export class QuotesService {
 
   async getQuoteForCompany(ctx: CompanyContext, quoteId: string): Promise<QuoteDto> {
     await this.loadCompanyQuote(quoteId, ctx.companyId);
-    return maskDeclineNoteForCompany(await this.getQuoteDto(quoteId));
+    // adresa consultatiei se citeste doar din fisa preluarii: acolo se stie ce poate vedea membrul acesta
+    return stripConsultationAddress(maskDeclineNoteForCompany(await this.getQuoteDto(quoteId)));
   }
 
   async getQuoteForClient(userId: string, quoteId: string): Promise<QuoteDto> {
@@ -1518,7 +1519,7 @@ export class QuotesService {
       orderBy: { createdAt: 'desc' },
       include: QUOTE_DTO_INCLUDE,
     });
-    return (await this.toQuoteDtos(quotes)).map(maskDeclineNoteForCompany);
+    return (await this.toQuoteDtos(quotes)).map((q) => stripConsultationAddress(maskDeclineNoteForCompany(q)));
   }
 
   // E-company-2: o lista = 1 query de oferte + 1 de atasamente (inainte N × (include + presign)).

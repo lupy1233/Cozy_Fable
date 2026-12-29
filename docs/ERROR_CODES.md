@@ -37,7 +37,7 @@ Codurile sunt constante in `packages/shared`; frontend mapeaza cod → mesaj loc
 - `REQUEST_EXPIRED` · `REPOST_ALREADY_USED` · `GEOCODING_FAILED`
 
 ## Claim (3.1, 4.8, 4.9)
-- `CLAIM_NOT_ALLOWED` — status nu e in setul preluabil din 3.1 (din 2026-11-13, PO a1-1: IN_MARKETPLACE/CLAIMED_PARTIAL/OFFERS_RECEIVED/NEGOTIATION; doar IN_MARKETPLACE/CLAIMED_PARTIAL cu `claims_open_after_first_offer=false`).
+- `CLAIM_NOT_ALLOWED` — status nu e in setul preluabil din 3.1 (din 2026-11-13, PO a1-1: IN_MARKETPLACE/CLAIMED_PARTIAL/OFFERS_RECEIVED/NEGOTIATION; doar IN_MARKETPLACE/CLAIMED_PARTIAL cu `claims_open_after_first_offer=false`). Si 409 la `POST /client/clarifications/:id/answer`, cand firma care a intrebat nu mai lucreaza la cerere.
 - `REQUEST_NO_LONGER_CLAIMABLE` (409, a1 2026-11-13) — `GET /marketplace/requests/:id`: cererea nu mai poate fi preluata; `details: { reason: SLOTS_FULL | OFFER_ACCEPTED | FIRST_OFFER_RULE | EXPIRED | CLOSED, myClaimSlotId: string | null }` (`myClaimSlotId` = preluarea firmei pe cerere, pentru link spre fisa ei). Trimis doar firmei care acopera cererea pe raza, nu e exclusa si vede cererea publicata; altfel (inexistenta, stearsa, in afara razei, exclusa) ramane 404 `NOT_FOUND`. Firma nu primeste alte date despre cerere.
 - `CLAIM_SLOTS_FULL` — deja 3 claim-uri active.
 - `INSUFFICIENT_CREDITS` · `SUBSCRIPTION_INACTIVE` · `OUT_OF_COVERAGE_AREA`

@@ -152,6 +152,14 @@ export class ClarificationsService {
     // raspuns venit dupa ce jobul vechi rulase no-op lasa slotul ACTIVE fara niciun ceas
     // (ratarea nu se mai aplica niciodata) sau, invers, breach-ul lovea nedrept imediat.
     const slot = clarification.claimSlot;
+    // docs/03 4.2: firma care nu mai lucreaza la cerere nu mai primeste nimic de la client
+    // (pagina lui poate fi deschisa dinainte ca firma sa plece)
+    if (!OPEN_CLAIM_STATUSES.includes(slot.status)) {
+      throw new HttpException(
+        { code: ERROR_CODES.CLAIM_NOT_ALLOWED, message: 'The company no longer works on this request' },
+        409,
+      );
+    }
     const now = new Date();
     const shiftedDeadline =
       slot.status === 'ACTIVE' && slot.slaPausedAt && slot.slaDeadlineAt
@@ -214,15 +222,20 @@ export class ClarificationsService {
     });
   }
 
-  // Clientul vede clarificarile (toate claim-urile) pe cererea lui — pentru a raspunde.
-  // e3: TOATE (si cele cu raspuns — istoricul „Intrebare / Raspunsul tau”), cu firma care a intrebat.
+  // Clientul vede clarificarile pe cererea lui — pentru a raspunde.
+  // e3: si cele cu raspuns, ale tuturor firmelor (istoricul „Intrebare / Raspunsul tau”), cu firma care a intrebat.
+  // Fara raspuns: doar ale firmelor care inca lucreaza la cerere; intrebarea uneia care a plecat nu mai cere nimic.
+  // Aceeasi regula numara si pe „acasă” (RequestsService.dashboardStatsForClient).
   async listForClientRequest(userId: string, requestId: string): Promise<ClientClarificationDto[]> {
     const request = await this.prisma.request.findUnique({ where: { id: requestId } });
     if (!request || request.clientUserId !== userId) {
       throw new ForbiddenException({ code: ERROR_CODES.FORBIDDEN, message: 'Not your request' });
     }
     const rows = await this.prisma.clarificationRequest.findMany({
-      where: { claimSlot: { requestId } },
+      where: {
+        claimSlot: { requestId },
+        OR: [{ status: 'ANSWERED' }, { claimSlot: { status: { in: OPEN_CLAIM_STATUSES } } }],
+      },
       orderBy: { createdAt: 'asc' },
       include: { claimSlot: { select: { company: { select: { name: true } } } } },
     });

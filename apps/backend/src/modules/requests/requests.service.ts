@@ -73,6 +73,7 @@ import { SETTING_DEFAULTS } from '../../common/settings/setting-defaults';
 import {
   ACCEPTABLE_REQUEST_STATUSES,
   OCCUPYING_CLAIM_STATUSES,
+  OPEN_CLAIM_STATUSES,
   SETTING_CLAIMS_OPEN_AFTER_FIRST_OFFER,
   claimableStatuses,
   marketplaceClosedReason as closedReasonFor,
@@ -114,6 +115,11 @@ const POST_CLAIM_STATUSES: RequestStatus[] = ['CLAIMED_PARTIAL', 'CLAIMED_FULL']
 const CLOSED_CLAIM_STATUSES: ClaimSlotStatus[] = Object.values(ClaimSlotStatus).filter(
   (s) => !OCCUPYING_CLAIM_STATUSES.includes(s),
 );
+// Cel putin o firma a preluat cererea si acum nu mai lucreaza niciuna la ea, oricum ar fi plecat (a renuntat, a depasit
+// termenul, i-a fost refuzata oferta). Pleaca spre client si cu lista, si cu „Cine vede cererea”, din aceeasi regula:
+// „acasă”, lista si pagina cererii nu se pot contrazice
+const allCompaniesLeft = (claims: readonly { status: ClaimSlotStatus }[]): boolean =>
+  claims.length > 0 && !claims.some((c) => OCCUPYING_CLAIM_STATUSES.includes(c.status));
 
 // E-admin-platform-44 — lista "De facut acum" a clientului
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -855,6 +861,7 @@ export class RequestsService {
       activeClaims: r.claims.filter((c) => OCCUPYING_CLAIM_STATUSES.includes(c.status)).length,
       quotesCount: r.quotes.filter((q) => q.status !== 'DRAFT').length,
       directCompanyName: r.directCompany?.name ?? null,
+      companiesLeft: allCompaniesLeft(r.claims),
     }));
   }
 
@@ -1037,7 +1044,10 @@ export class RequestsService {
       }).clientVisible)
       .sort((a, b) => a.closedAt.getTime() - b.closedAt.getTime())
       .map(({ closedAt }) => ({ until: closedAt.toISOString() }));
-    return { requestId: id, projectVisibleInMarketplace, contactHolders, marketplaceClosedReason, coverage, pastContactAccess, directCompanyName };
+    return {
+      requestId: id, projectVisibleInMarketplace, contactHolders, marketplaceClosedReason, coverage, pastContactAccess, directCompanyName,
+      companiesLeft: allCompaniesLeft([...slots, ...closedSlots]),
+    };
   }
 
   // a6 — Sumar: exista vreo firma care acopera adresa ciornei? Aceleasi verificari de acces ca
@@ -1162,11 +1172,12 @@ export class RequestsService {
         take: 10,
         select: { id: true, title: true, deliveredAt: true },
       }),
-      // (c) clarificari care asteapta raspunsul clientului
+      // (c) clarificari care asteapta raspunsul clientului: aceeasi regula ca lista de pe paginile cererii
+      // (ClarificationsService.listForClientRequest), deci si dupa ce firma si-a trimis oferta
       this.prisma.clarificationRequest.findMany({
         where: {
           status: 'PENDING',
-          claimSlot: { status: 'ACTIVE', request: { clientUserId: userId, deletedAt: null } },
+          claimSlot: { status: { in: OPEN_CLAIM_STATUSES }, request: { clientUserId: userId, deletedAt: null } },
         },
         orderBy: { createdAt: 'asc' },
         take: 50,

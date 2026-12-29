@@ -335,6 +335,18 @@ describe('revizuire — firma primeste textele cererilor de modificare mascate (
     expect(out.versions[0].changeRequest?.requestedText).not.toContain('0722');
   });
 
+  it('adresa consultatiei nu iese pe rutele ofertei: doar fisa preluarii stie cine o poate vedea', async () => {
+    const invite = { id: 'inv1', quoteId: 'q1', companyId: 'c-win', locationAddress: 'Str. Clientului 1', proposedDatetime: new Date(), alternativeDatetimes: null, status: 'PENDING_CLIENT', clientResponseText: null, expiresAt: new Date(Date.now() + DAY), respondedAt: null, createdAt: new Date() };
+    const ctx = makeService({ snapshot: makeQuoteFull({ consultationInvites: [invite] }) });
+    const firm = await ctx.service.getQuoteForCompany({ companyId: 'c-win', memberRole: 'EMPLOYEE' } as Any, 'q1');
+    expect(firm.consultationInvites.map((i) => i.locationAddress)).toEqual(['']);
+    ctx.prisma.quote.findMany = jest.fn().mockResolvedValue([makeQuoteFull({ consultationInvites: [invite] })]);
+    const mine = await ctx.service.listQuotesForCompany({ companyId: 'c-win', memberRole: 'EMPLOYEE' } as Any);
+    expect(mine.flatMap((q) => q.consultationInvites.map((i) => i.locationAddress))).toEqual(['']);
+    const client = await ctx.service.getQuoteForClient('u-client', 'q1');
+    expect(client.consultationInvites.map((i) => i.locationAddress)).toEqual(['Str. Clientului 1']);
+  });
+
   it('clientul vede textul brut', async () => {
     const change = { id: 'c1', quoteVersionId: 'v1', clientUserId: 'u-client', requestedText: 'sunati 0722 123 456', status: 'PENDING', respondedAt: null, createdAt: new Date() };
     const ctx = makeService({ snapshot: makeQuoteFull({ versions: [{ changeRequests: [change] }] }) });

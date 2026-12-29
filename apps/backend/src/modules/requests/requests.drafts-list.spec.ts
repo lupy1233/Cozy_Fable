@@ -50,6 +50,18 @@ describe('RequestsService.listForClient — firmele socotite (d5)', () => {
     expect(done.activeClaims).toBe(1);
     expect(open.activeClaims).toBe(2);
   });
+
+  // „acasă” si lista: ofertele singure nu spun o firma care a plecat fara sa trimita una (termen depasit, renuntare)
+  it.each<[string, string[], boolean]>([
+    ['IN_MARKETPLACE', [], false],
+    ['CLAIMED_PARTIAL', ['ACTIVE', 'SLA_EXPIRED'], false],
+    ['COMPLETED', ['COMPLETED', 'CANCELLED_REQUEST_ACCEPTED'], false],
+    ['IN_MARKETPLACE', ['SLA_EXPIRED'], true],
+    ['EXPIRED', ['WITHDRAWN_VOLUNTARY', 'OFFER_DECLINED'], true],
+  ])('companiesLeft: %s cu preluarile %j → %s', async (status, claims, expected) => {
+    const { service } = setup({ findMany: [listRow(status, claims)] });
+    expect((await service.listForClient('A'))[0]).toMatchObject({ quotesCount: 0, companiesLeft: expected });
+  });
 });
 
 describe('RequestsService.listDraftsForClient (d5-1)', () => {

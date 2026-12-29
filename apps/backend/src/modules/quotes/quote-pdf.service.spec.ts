@@ -120,6 +120,10 @@ describe('QuotePdfService.generateForCompany — titlul in gratie (PL-2)', () =>
     await service.generateForCompany({ companyId: 'c1' } as Any, 'q1');
     expect(titleOf(buildHtml)).not.toContain('0711 222 333');
     expect(titleOf(buildHtml)).toContain('Bucatarie');
+    /* pe hartie contactul ascuns e „…”, nu semnul de lucru */
+    const html = String(buildHtml.mock.results[0].value);
+    expect(html).toContain('Bucatarie');
+    expect(html).not.toContain('⟦');
   });
 
   it('dupa "Vezi datele acum" sau dupa gratie: titlul intreg', async () => {

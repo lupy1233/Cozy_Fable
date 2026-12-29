@@ -198,6 +198,22 @@ describe('ClarificationsService.answer (F6 — SLA se reprogrameaza)', () => {
     expect(updateData.slaDeadlineAt).toBeUndefined();
     expect(claims.scheduleSlaBreach).not.toHaveBeenCalled();
   });
+
+  // pagina ramasa deschisa dinainte ca firma sa plece: raspunsul nu mai pleaca spre ea (docs/03 4.2)
+  it.each(['WITHDRAWN', 'SLA_EXPIRED', 'OFFER_DECLINED', 'COMPLETED'])(
+    'firma nu mai lucreaza la cerere (%s) → 409 CLAIM_NOT_ALLOWED, nimic scris, niciun eveniment',
+    async (status) => {
+      const { service, tx, claims, outbox } = makeAnswerService({ status });
+      await expect(service.answer('u-client', 'cl1', { answerText: 'A' } as Any)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'CLAIM_NOT_ALLOWED' },
+      });
+      expect(tx.clarificationRequest.update).not.toHaveBeenCalled();
+      expect(tx.claimSlot.update).not.toHaveBeenCalled();
+      expect(outbox.record).not.toHaveBeenCalled();
+      expect(claims.scheduleSlaBreach).not.toHaveBeenCalled();
+    },
+  );
 });
 
 // e3 (etapa 9): intrebarea firmei anunta clientul, prin outbox, in aceeasi tranzactie.
@@ -275,7 +291,11 @@ describe('ClarificationsService.listForClientRequest (e3 — istoric cu firma)',
     };
     const service = new ClarificationsService(prisma, {} as Any, {} as Any, {} as Any, {} as Any, {} as Any);
     const rows = await service.listForClientRequest('u-client', 'req-1');
-    expect(prisma.clarificationRequest.findMany.mock.calls[0][0].where).toEqual({ claimSlot: { requestId: 'req-1' } });
+    // cele cu raspuns raman toate (istoric); fara raspuns, doar ale firmelor care inca lucreaza la cerere
+    expect(prisma.clarificationRequest.findMany.mock.calls[0][0].where).toEqual({
+      claimSlot: { requestId: 'req-1' },
+      OR: [{ status: 'ANSWERED' }, { claimSlot: { status: { in: ['ACTIVE', 'OFFER_SENT'] } } }],
+    });
     expect(rows.map((r) => [r.status, r.companyName])).toEqual([['ANSWERED', 'Firma Unu'], ['PENDING', 'Firma Doi']]);
     expect(rows[0]).not.toHaveProperty('claimSlot');
   });
