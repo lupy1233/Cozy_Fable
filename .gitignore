@@ -28,3 +28,6 @@ apps/backend/cleanup-demo-storage-keys.txt
 *.jar
 age-identity*.txt
 deploy/backup/test/out/
+
+# Blender (tools/render)
+__pycache__/
