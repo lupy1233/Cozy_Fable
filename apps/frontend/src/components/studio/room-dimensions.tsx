@@ -24,6 +24,9 @@ const LABEL: React.CSSProperties = {
   whiteSpace: 'nowrap',
 };
 
+// sub deget cifra trebuie citita dintr-o privire
+const LABEL_BIG: React.CSSProperties = { ...LABEL, padding: '3px 10px', fontSize: '14px', fontWeight: 600, color: '#3d2f22' };
+
 // Linia subtire care arata de ce s-a lipit piesa: muchia sau axa comuna cu vecinul, cu fereastra, cu peretele.
 export function SnapGuides({ guides }: { guides: readonly SnapGuide[] }) {
   return (
@@ -38,14 +41,17 @@ export function SnapGuides({ guides }: { guides: readonly SnapGuide[] }) {
 // Cotele live in timpul mutarii unei piese (stil Sims): linii pe podea de la
 // muchiile piesei pana la pereti, cu distanta in cm pe fiecare — precizia de
 // 1cm devine vizibila, nu doar simtita (feedback PO r2, itemul 1).
+// `nearest` = doar pana la cel mai apropiat perete pe fiecare directie: cat tragi, patru cifre sunt prea multe.
 export function DragDimensions({
   placement,
   piece,
   room,
+  nearest = false,
 }: {
   placement: Pick<StudioPlacement, 'x' | 'z' | 'rotation'>;
   piece: StudioPiece;
   room: StudioRoom;
+  nearest?: boolean;
 }) {
   const { hx, hz } = placementHalfExtents(piece.config, placement.rotation);
   const y = 0.02;
@@ -71,20 +77,28 @@ export function DragDimensions({
       dist: room.depthM / 2 - (placement.z + hz),
     },
   ];
+  const [left, right, back, front] = rails;
+  const shown = nearest ? [left.dist <= right.dist ? left : right, back.dist <= front.dist ? back : front] : rails;
+  // cele doua cifre stau spre pereti, ca sa nu se atinga langa o piesa mica
+  const along = (r: (typeof rails)[number], axis: 0 | 2) => {
+    if (!nearest) return (r.from[axis] + r.to[axis]) / 2;
+    const [wall, own] = r === left || r === back ? [r.from[axis], r.to[axis]] : [r.to[axis], r.from[axis]];
+    return own + (wall - own) * 0.8;
+  };
   return (
     <group>
-      {rails
+      {shown
         .filter((r) => r.dist > 0.015)
         .map((r, i) => (
           <group key={i}>
-            <Line points={[r.from, r.to]} color="#7a5638" lineWidth={1.5} dashed dashSize={0.06} gapSize={0.04} />
+            <Line points={[r.from, r.to]} color="#7a5638" lineWidth={nearest ? 2 : 1.5} dashed dashSize={0.06} gapSize={0.04} />
             <Html
               center
               zIndexRange={[5, 0]}
-              position={[(r.from[0] + r.to[0]) / 2, 0.05, (r.from[2] + r.to[2]) / 2]}
+              position={[along(r, 0), 0.05, along(r, 2)]}
               style={{ pointerEvents: 'none' }}
             >
-              <span style={LABEL}>{cm(r.dist)}</span>
+              <span style={nearest ? LABEL_BIG : LABEL}>{cm(r.dist)}</span>
             </Html>
           </group>
         ))}

@@ -2,6 +2,7 @@ import { production } from '@marketplace/pricing';
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Matrix4, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { M } from './board-geometry';
+import { DRAWER_SIDE_MM } from './drawer-sides';
 import { vec } from './pose';
 import type { ViewerBoard, ViewerHardware } from './viewer-model';
 
@@ -9,9 +10,9 @@ import type { ViewerBoard, ViewerHardware } from './viewer-model';
    polita, balama (cupa pe usa, brat pe latura), glisiera in trei profile, maner, picior, bara. Desenate in mm, in sistemul
    piesei: +Z = directia montajului, +X = reperul ei (vezi hardwareBasis); la sfarsit totul trece in metri. */
 
-export type HardwareShape = 'CAM' | 'CAM_BOLT' | 'CONFIRMAT' | 'DOWEL' | 'SHELF_PIN' | 'HINGE' | 'HINGE_PLATE' | 'HINGE_LINK' | 'RUNNER_OUT' | 'RUNNER_MID' | 'RUNNER_IN' | 'HANDLE' | 'LEG' | 'RAIL' | 'LIFT' | 'HANGER';
+export type HardwareShape = 'CAM' | 'CAM_BOLT' | 'CONFIRMAT' | 'DOWEL' | 'SHELF_PIN' | 'HINGE' | 'HINGE_PLATE' | 'HINGE_LINK' | 'RUNNER_OUT' | 'RUNNER_MID' | 'RUNNER_IN' | 'DRAWER_SIDE' | 'HANDLE' | 'LEG' | 'RAIL' | 'LIFT' | 'HANGER';
 
-const ZINC = '#c3c7ca', STEEL = '#d2d5d8', DARK = '#43474b', BRASS = '#b8924f', BLACK = '#34312f', WOOD = '#c99c60', NICKEL = '#cfd2d4', YELLOW_ZINC = '#cbb987';
+const ZINC = '#c3c7ca', STEEL = '#d2d5d8', DARK = '#43474b', BRASS = '#d1ab6e', BLACK = '#34312f', WOOD = '#c99c60', NICKEL = '#cfd2d4', YELLOW_ZINC = '#cbb987', DRAWER_GREY = '#9a9d9e';
 
 type Part = { geometry: BufferGeometry; color: string; metal: number };
 function join(parts: Part[]): BufferGeometry {
@@ -102,6 +103,13 @@ export function hardwareGeometry(shape: HardwareShape, size = 0, variant = ''): 
       ...[-0.4, 0, 0.4].map((k) => moved(rod(6, -1.8, -1.2, DARK, 0.4, 12), size * k, 0))]);
     case 'RUNNER_MID': return join([block(-size / 2 + 4, size / 2 - 4, -17.5, 17.5, -7.6, -6.2, '#b2b6ba'), block(-size / 2 + 4, size / 2 - 4, 15.8, 17.5, -7.6, -2.4, '#b2b6ba'), block(-size / 2 + 4, size / 2 - 4, -17.5, -15.8, -7.6, -2.4, '#b2b6ba')]);
     case 'RUNNER_IN': return join([block(-size / 2 + 2, size / 2, -11.5, 11.5, -12.7, -11.2, STEEL), block(-size / 2 + 2, size / 2, 10, 11.5, -12.7, -8, STEEL), block(-size / 2 + 2, size / 2, -11.5, -10, -12.7, -8, STEEL), block(size / 2 - 5, size / 2 + 1, -12.5, 12.5, -12.7, -8, BLACK, 0)]);
+    /* laterala metalica a sertarului (sistem cumparat): perete dublu, muchia de sus tesita. Y = inaltimea (varianta), Z = lungimea */
+    case 'DRAWER_SIDE': {
+      const h = Math.max(40, Number(variant) || 100), t = DRAWER_SIDE_MM, L = Math.max(100, size);
+      const top = new CylinderGeometry(t / 2, t / 2, L, 14, 1, false, 0, Math.PI);
+      top.rotateX(Math.PI / 2); top.rotateZ(Math.PI / 2); top.scale(1, 0.55, 1); top.translate(0, h / 2 - t * 0.275, 0);
+      return join([block(-t / 2, t / 2, -h / 2, h / 2 - t * 0.275, -L / 2, L / 2, DRAWER_GREY, 0.12), { geometry: top, color: DRAWER_GREY, metal: 0.12 }]);
+    }
     case 'HANDLE': {
       if (variant === 'KNOB' || !size) {
         const top = new SphereGeometry(14, 28, 14); top.scale(0.6, 1, 1); top.translate(21, 0, 0);

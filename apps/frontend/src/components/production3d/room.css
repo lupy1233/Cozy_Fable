@@ -1,0 +1,16 @@
+/* Productie — locul camerei intregi in 3D. Culorile paginii vin din ea (variabilele consolei); aici sunt doar cele ale scenei. */
+.room3d { position: absolute; inset: 0; overflow: hidden; background: #f3eee4; }
+.room3d-picture { position: absolute; inset: 0; opacity: 0; }
+.room3d[data-shown] > .room3d-picture { opacity: 1; transition: opacity 0.32s ease-out; }
+.room3d-picture canvas { display: block; outline: none; }
+.room3d-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; font-size: 14px; line-height: 20px; color: var(--adm-sub, #6b5d50); }
+.room3d-wait > svg { width: 132px; height: 84px; color: color-mix(in srgb, var(--adm-warning, #8a6a2f) 55%, #f3eee4); animation: room3d-breathe 1.8s ease-in-out infinite; }
+@keyframes room3d-breathe { 50% { opacity: 0.45; } }
+.room3d-message { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 24px; text-align: center; background: #f3eee4; }
+.room3d-message > b { font: 600 18px/26px var(--adm-serif, serif); }
+.room3d-message > p { max-width: 46ch; font-size: 14px; line-height: 20px; color: var(--adm-sub, #6b5d50); }
+.room3d-message > button { min-height: 44px; margin-top: 8px; padding: 0 18px; font-weight: 600; color: var(--adm-deep, #3b2a1e); background: var(--adm-sheet, #fff); border: 1px solid var(--adm-line, #ddd2c2); border-radius: 10px; }
+@media (prefers-reduced-motion: reduce) {
+  .room3d[data-shown] > .room3d-picture { transition: none; }
+  .room3d-wait > svg { animation: none; }
+}

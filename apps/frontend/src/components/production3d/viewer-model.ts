@@ -52,8 +52,7 @@ export interface ViewerModel {
   bounds: production.Box3;
 }
 
-const FRONT_KINDS: ReadonlySet<production.BoardKind> = new Set(['DOOR', 'SLIDING_DOOR', 'FLAP', 'DRAWER_FRONT', 'PULLOUT_FRONT', 'APPLIANCE_FRONT']);
-export const isFront = (kind: production.BoardKind): boolean => FRONT_KINDS.has(kind);
+export { isFront } from './front-kinds';
 const BOX_KINDS: ReadonlySet<production.BoardKind> = new Set(['BOX_SIDE', 'BOX_FRONT', 'BOX_BACK', 'BOX_BOTTOM']);
 export const isDrawerBox = (kind: production.BoardKind): boolean => BOX_KINDS.has(kind);
 

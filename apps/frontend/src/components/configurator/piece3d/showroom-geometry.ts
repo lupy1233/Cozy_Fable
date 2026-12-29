@@ -98,3 +98,11 @@ export function createCushionGeometry(w: number, h: number, d: number, overview 
   result.computeBoundingBox();
   return result;
 }
+
+/** Pe fiecare varf: locul pe fata frontului, 0…1 pe latime si pe inaltime. Din el materialul deseneaza rostul din jurul frontului. */
+export function addFaceCoordinates<G extends BufferGeometry>(geometry: G, w: number, h: number): G {
+  const at = geometry.getAttribute('position'), face = new Float32Array(at.count * 2);
+  for (let i = 0; i < at.count; i++) { face[i * 2] = at.getX(i) / w + 0.5; face[i * 2 + 1] = at.getY(i) / h + 0.5; }
+  geometry.setAttribute('showroomFace', new Float32BufferAttribute(face, 2));
+  return geometry;
+}

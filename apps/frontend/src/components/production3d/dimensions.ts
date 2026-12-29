@@ -18,10 +18,21 @@ export function dimensionsOf(model: ViewerModel): Dimension[] {
   const loose = !carcass.length;
   const x0 = loose ? bounds.min[0] : -W / 2, x1 = loose ? bounds.max[0] : W / 2, y1 = loose ? bounds.max[1] : plinth + H, y0 = loose ? bounds.min[1] : 0;
   const z0 = loose ? bounds.min[2] : -D / 2, z1 = loose ? bounds.max[2] : D / 2, front = bounds.max[2] + 70, side = bounds.max[0] + 70;
+  /* coltul: cate o latime pe fiecare brat, pe muchia lui din spate, deasupra; adancimea la capatul primului brat. Puse in
+     jurul corpului intreg, liniile ar trece prin placi de care nu tin, iar bratul al doilea ar ramane fara cota. Inaltimea sta la capatul
+     bratului al doilea: in stanga ar trece peste usa cand corpul e privit din fata */
+  if (cabinet.shape === 'colt' && !loose) {
+    const top = bounds.max[1] + 40, left = bounds.min[0] - 70, end = Math.max(...carcass.map((b) => b.box.max[2]));
+    out.push({ kind: 'OUTER', value: x1 - x0, from: [x0, top, z0], to: [x1, top, z0], tick: [0, 1, 0] });
+    out.push({ kind: 'OUTER', value: end - z0, from: [bounds.max[0], top, z0], to: [bounds.max[0], top, end], tick: [0, 1, 0] });
+    out.push({ kind: 'OUTER', value: y1, from: [bounds.max[0] + 40, 0, end], to: [bounds.max[0] + 40, y1, end], tick: [1, 0, 0] });
+    out.push({ kind: 'OUTER', value: z1 - z0, from: [left, 0, z0], to: [left, 0, z1], tick: [1, 0, 0] });
+    return out.map(metres);
+  }
   out.push({ kind: 'OUTER', value: x1 - x0, from: [x0, y0, front], to: [x1, y0, front], tick: [0, 0, 1] });
   out.push({ kind: 'OUTER', value: y1 - y0, from: [side, y0, z1], to: [side, y1, z1], tick: [1, 0, 0] });
   if (!loose) out.push({ kind: 'OUTER', value: z1 - z0, from: [side, y0, z0], to: [side, y0, z1], tick: [1, 0, 0] });
-  if (cabinet.shape === 'colt' || loose) return out.map(metres);
+  if (loose) return out.map(metres);
 
   /* golurile: intre placile verticale vecine, iar pe fiecare coloana intre placile orizontale vecine; in planul din fata al politelor */
   const walls = carcass.filter((b) => VERTICAL.has(b.part.kind)).sort((a, b) => a.box.min[0] - b.box.min[0]);

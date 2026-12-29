@@ -3,10 +3,11 @@
 import type { production, SceneVisuals } from '@marketplace/pricing';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { ViewerBoundary } from './viewer-boundary';
 import type { ViewerApi } from './viewer-canvas';
+import { useOwnContext, useWebGl } from './webgl';
 
 // Productie (docs/23): corpul in 3D, cu gaurile reale. Contractul cu pagina Productie; continutul se scrie in acelasi folder.
 export interface CabinetViewerHighlight {
@@ -18,6 +19,8 @@ export interface CabinetViewerHighlight {
 export interface CabinetViewerProps {
   model: production.ProductionModel;
   cabinetId: string;
+  /** regulile cu care s-a facut modelul: din ele vin sfaturile firmei la „Montaj”; lipsa = cele obisnuite */
+  rules?: Pick<production.ProductionRules, 'hand'>;
   /** aspectul materialelor din catalog (workspaceVisuals); lipsa = culori neutre pe fel de material */
   visuals?: SceneVisuals;
   selectedPartId: string | null;
@@ -25,6 +28,10 @@ export interface CabinetViewerProps {
   /** gaura / imbinarea aratata din desen sau din tabel */
   highlight?: CabinetViewerHighlight | null;
   className?: string;
+  /** un numar deschide „Montaj” la pasul acela; cat ramane numar, si urmatorul corp ales se deschide tot asa */
+  startStep?: number | null;
+  /** montajul s-a inchis din butoanele lui; lipsa = focusul se intoarce pe „Montaj” */
+  onStepsClose?: () => void;
   /** poza si masuratorile scenei (pagina de dezvoltare) */
   onApi?: (api: ViewerApi) => void;
 }
@@ -52,27 +59,14 @@ const loadParts = () => ({
 });
 let parts = loadParts();
 
-let webgl: boolean | null = null;
-function hasWebGl(): boolean {
-  if (webgl === null) {
-    try {
-      const canvas = document.createElement('canvas');
-      webgl = Boolean(canvas.getContext('webgl2'));
-    } catch {
-      webgl = false;
-    }
-  }
-  return webgl;
-}
-const never = () => () => {};
-
 export function CabinetViewer({ className, ...props }: CabinetViewerProps) {
-  const supported = useSyncExternalStore<boolean | null>(never, hasWebGl, () => null);
+  const box = useRef<HTMLDivElement>(null);
+  const supported = useWebGl(), free = useOwnContext(box);
   const [{ Panel, Drawing }, setParts] = useState(parts);
   return (
-    <div className={cn('relative h-full min-h-96 overflow-hidden rounded-xl border border-border bg-surface', className)} data-testid="cabinet-viewer">
+    <div ref={box} className={cn('relative h-full min-h-96 overflow-hidden rounded-xl border border-border bg-surface', className)} data-testid="cabinet-viewer">
       <ViewerBoundary resetKey={props.cabinetId} onRetry={() => setParts(parts)}>
-        {supported === null ? <ViewerSkeleton /> : supported ? <Panel {...props} /> : <Drawing model={props.model} cabinetId={props.cabinetId} />}
+        {supported === null || !free ? <ViewerSkeleton /> : supported ? <Panel {...props} /> : <Drawing model={props.model} cabinetId={props.cabinetId} />}
       </ViewerBoundary>
     </div>
   );

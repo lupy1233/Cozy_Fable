@@ -72,6 +72,20 @@ describe('camera clientului in cifre', () => {
     expect(screen.queryByTestId('room-viewer-piece-2')).toBeNull();
   });
 
+  it('imaginea are nume pentru cititorul de ecran', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
+    show([dto(scene)]);
+    expect(screen.getByRole('img', { name: 'Dormitor în 3D, 2 piese. Numele și dimensiunile sunt scrise lângă imagine.' })).toBeInTheDocument();
+  });
+
+  it('un browser doar cu WebGL vechi: mesajul si camera in cifre, nu o imagine goala', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((kind: string) => (kind === 'webgl' ? {} : null)) as never);
+    show([dto(scene)]);
+    expect(screen.getByText(ro.Studio.roomViewer.webglMissing)).toBeInTheDocument();
+    expect(screen.queryByTestId('room-viewer-corner')).toBeNull();
+    expect(screen.getByTestId('room-viewer-facts')).toBeInTheDocument();
+  });
+
   it('fara 3D, cererea cu casa intreaga arata tot camera in cifre, nu un dialog gol', () => {
     const one = dto(scene);
     show([{ ...one, data: { ...one.data, house: defaultStudioHouse([scene]) } } as never]);

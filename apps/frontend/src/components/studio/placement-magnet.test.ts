@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { studioFootprint, studioPlacementReason, type StudioOpening, type StudioRoom, type StudioRotation, type StudioWall } from '@marketplace/shared';
-import { BACK_TO_WALL, findWallSpot, magnetTarget, resolveDrag, wallBehind, type MagnetInput } from './placement-magnet';
+import { BACK_TO_WALL, besideSpot, findWallSpot, magnetTarget, resolveDrag, wallBehind, type MagnetInput } from './placement-magnet';
 
 const room: StudioRoom = { widthM: 5, depthM: 4, wallHeightM: 2.6, wallColor: 'VAR', floorColor: 'STEJAR' };
 const wardrobe = { widthM: 1.6, depthM: 0.6, heightM: 2.2 };
@@ -9,6 +9,35 @@ const input = (patch: Partial<MagnetInput>): MagnetInput => ({
   room, kind: 'WARDROBE', config: wardrobe, pointer: { x: 0, z: 0 }, grab: { x: 0, z: 0 }, rotation: 0, wall: null, obstacles: [], openings: [], enabled: true, ...patch,
 });
 const solid = (config: typeof wardrobe, x: number, z: number, rotation: StudioRotation = 0) => studioFootprint(config, { x, z, rotation });
+
+describe('locul copiei: langa original, pe acelasi perete', () => {
+  const chest = { widthM: 1.2, depthM: 0.45, heightM: 0.8 };
+  const door = (wall: StudioWall, offset: number): StudioOpening => ({ id: 'usa', kind: 'DOOR', wall, offset });
+  const at = (from: { x: number; z: number; rotation: StudioRotation }, openings: StudioOpening[] = [], others: ReturnType<typeof solid>[] = []) =>
+    besideSpot({ room, openings }, chest, from, [solid(chest, from.x, from.z, from.rotation), ...others]);
+
+  it.each([
+    ['N', { x: 0, z: -1.775, rotation: 0 }, { x: 1.2, z: -1.775 }],
+    ['S', { x: 0, z: 1.775, rotation: 180 }, { x: -1.2, z: 1.775 }],
+    ['W', { x: -2.275, z: 0, rotation: 90 }, { x: -2.275, z: -1.2 }],
+    ['E', { x: 2.275, z: 0, rotation: 270 }, { x: 2.275, z: 1.2 }],
+  ] as [StudioWall, { x: number; z: number; rotation: StudioRotation }, { x: number; z: number }][])('la peretele %s, in dreapta celui care ii priveste fata, intoarsa la fel', (_wall, from, expected) => {
+    const spot = at(from)!;
+    expect(spot.rotation).toBe(from.rotation);
+    expect(spot.x).toBeCloseTo(expected.x, 9);
+    expect(spot.z).toBeCloseTo(expected.z, 9);
+  });
+
+  it('daca la dreapta e ocupat, se termina camera sau e o usa, trece la stanga; daca nu incape nicaieri, null', () => {
+    const from = { x: 0, z: -1.775, rotation: 0 } as const, left = { x: -1.2, z: -1.775, rotation: 0 };
+    expect(at(from, [], [solid(chest, 1.5, -1.775)])).toMatchObject(left);
+    expect(at({ ...from, x: 1.9 })).toMatchObject({ z: -1.775, rotation: 0 });
+    expect(at({ ...from, x: 1.9 })!.x).toBeCloseTo(0.7, 9);
+    expect(at(from, [door('N', 1.4)])).toMatchObject(left);
+    expect(at(from, [door('N', 1.4), { ...door('N', -1.4), id: 'alta' }])).toBeNull();
+    expect(at(from, [], [solid(chest, 1.5, -1.775), solid(chest, -1.5, -1.775)])).toBeNull();
+  });
+});
 
 describe('magnetul la perete', () => {
   it.each([

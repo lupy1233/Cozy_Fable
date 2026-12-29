@@ -4,8 +4,8 @@ import type { Panel3d } from '@marketplace/shared';
 import { useEffect, useMemo } from 'react';
 import { BufferGeometry, CylinderGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { ROD_COLOR, type FinishSpec } from './finishes';
-import { createCushionGeometry, createEllipticGeometry, createCylinderGeometry, createPedestalGeometry, createPipingGeometry } from './showroom-geometry';
+import type { FinishSpec } from './finishes';
+import { addFaceCoordinates, createCushionGeometry, createEllipticGeometry, createCylinderGeometry, createPedestalGeometry, createPipingGeometry } from './showroom-geometry';
 import { ShowroomMaterial } from './showroom-panel';
 import { useShowroomLighting } from './showroom-environment';
 import { createBedClothGeometry, createBedPillowGeometry, createHeadboardPadGeometry } from './bed-geometry';
@@ -98,6 +98,7 @@ export function createShowroomBatches(panels: readonly Panel3d[], overview = fal
         }
         geometry.setAttribute('showroomPosition', local);
       }
+      if (descriptor.front) addFaceCoordinates(geometry, panel.w, panel.h);
       if (panel.role === 'ROD') geometry.rotateZ(Math.PI / 2);
       geometry.translate(panel.x, panel.y, panel.z);
       geometry.clearGroups();
@@ -125,7 +126,7 @@ export function ShowroomBatches({ panels, spec }: { panels: readonly Panel3d[]; 
   return <>{batches.map((batch) => <mesh key={batch.key} castShadow={batch.material !== 'BACKDROP'} receiveShadow={batch.material === 'SHOWROOM'}>
     <primitive object={batch.geometry} attach="geometry" />
     {batch.material === 'ROD'
-      ? <meshStandardMaterial color={ROD_COLOR} roughness={0.35} metalness={0.7} />
+      ? <ShowroomMaterial spec={spec} surface="BRASS" />
       : batch.material === 'BACKDROP'
         ? <meshStandardMaterial color="#302a24" roughness={1} />
         : <ShowroomMaterial spec={spec} front={batch.front} surface={batch.surface} grainAxis={batch.grainAxis} batched />}

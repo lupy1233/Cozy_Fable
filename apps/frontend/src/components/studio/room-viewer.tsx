@@ -1,6 +1,6 @@
 'use client';
 
-import { CONTACT_MASK_TOKEN, readRequestStudioSceneData, type RequestStudioSceneDto, type StudioPiece, type StudioPlacement, type StudioRoom } from '@marketplace/shared';
+import { readRequestStudioSceneData, type RequestStudioSceneDto, type StudioPiece, type StudioPlacement, type StudioRoom, type StudioScene } from '@marketplace/shared';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import { Camera, Eye, SlidersHorizontal, X } from 'lucide-react';
@@ -14,13 +14,18 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { PieceViewer3dDialog } from '@/components/configurator/piece3d/dynamic';
+import { probeWebGl } from '@/components/production3d/webgl';
 import { clientRoomFacts, type OpeningFact, type PieceFact } from '@/components/quoting3d/client-room-facts';
+import { plainContactText } from '@/lib/contact-mask';
 import { saveBlob } from '@/lib/download';
 import { cn } from '@/lib/utils';
 import { wallColorOf } from './palette';
 import { ShowroomEnvironment } from '../configurator/piece3d/showroom-environment';
+import { STUDIO } from '../configurator/piece3d/showroom-gloss';
+import { RoomRig, STUDIO_LAMP, useContentKey } from '../configurator/piece3d/showroom-rig';
 import { PieceMeshes, RoomFloor, Walls } from './room-canvas';
 import { DragDimensions } from './room-dimensions';
+import { sunDirection } from './room-specs';
 import { fitRoom, viewAngles, type CameraRequest, type CameraView } from './studio-camera';
 const HouseCanvas = dynamic(() => import('./house-canvas'), { ssr: false });
 
@@ -29,15 +34,6 @@ const HouseCanvas = dynamic(() => import('./house-canvas'), { ssr: false });
 // construit-o clientul in Studio — orbita libera, ZERO editare. Click pe o
 // piesa deschide viewerul de configuratie existent (U4), cu dimensiunile ei.
 // Langa imagine: camera in cifre (marime, goluri, cat e de la fiecare piesa pana la pereti), aceleasi numere ca pe imagine.
-
-function hasWebGl(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 // Piesa din camera, clicabila: click scurt → configuratia ei (viewerul U4).
 function ViewerPiece({
@@ -77,6 +73,14 @@ function ViewerPiece({
   );
 }
 
+// Lumina din Studio, dinspre ferestrele camerei. Mobila sta pe loc: umbrele se deseneaza o data, nu la fiecare rotire.
+function ViewerLights({ scene, pieces }: { scene: StudioScene; pieces: Readonly<Record<string, StudioPiece>> }) {
+  const { widthM, depthM, wallHeightM } = scene.room;
+  const sun = useMemo(() => sunDirection(scene.openings), [scene.openings]);
+  const content = useContentKey(scene, pieces);
+  return <RoomRig width={widthM} depth={depthM} height={wallHeightM} sun={sun} from={STUDIO_LAMP} shadowSize={1024} softness={3} cacheKey={content} floorKey={content} />;
+}
+
 const VIEWS: Exclude<CameraView, 'fit'>[] = ['corner', 'front', 'top'];
 const FOV = 36;
 
@@ -96,7 +100,7 @@ function ViewerRig({ room, sceneId, request }: { room: StudioRoom; sceneId: stri
     const from = camera.position.clone().sub(controls.target), aspect = size.width / size.height;
     // aceeasi vedere apasata din nou trece la coltul / peretele urmator, ca in Studio
     const angles = first ? viewAngles(view, view === 'corner' ? 0.7 : 0, 0, aspect) : viewAngles(view, Math.atan2(from.x, from.z), Math.acos(from.y / (from.length() || 1)), aspect);
-    const pose = fitRoom({ widthM: room.widthM, depthM: room.depthM, heightM: room.wallHeightM, fov: FOV, aspect, cutaway: true, freeY: 0.9, ...angles });
+    const pose = fitRoom({ widthM: room.widthM, depthM: room.depthM, heightM: room.wallHeightM, fov: FOV, aspect, cutaway: true, freeY: 0.94, ...angles });
     const flat = pose.distance * Math.sin(pose.polar);
     controls.minDistance = 0.8;
     controls.maxDistance = Math.max(24, pose.distance * 3);
@@ -188,7 +192,7 @@ function ValidatedRoomViewer({
 }) {
   const t = useTranslations('Studio');
   const dialogRef = useDialogFocus(onClose);
-  const [webgl] = useState(() => hasWebGl());
+  const [webgl] = useState(() => probeWebGl());
   const [index, setIndex] = useState(0);
   const [openPiece, setOpenPiece] = useState<StudioPiece | null>(null);
   const [wholeHouse, setWholeHouse] = useState(() => scenes.some((s) => s.data.house));
@@ -245,7 +249,7 @@ function ValidatedRoomViewer({
   const size = ts('size', { width: metres(scene.room.widthM), depth: metres(scene.room.depthM), height: metres(scene.room.wallHeightM) });
   const activePlacement = scene.placements.find((p) => p.id === active);
   const save = () => {
-    const name = entry.name.replaceAll(CONTACT_MASK_TOKEN, '…');
+    const name = plainContactText(entry.name);
     const file = name.normalize('NFD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase() || `camera-${index + 1}`;
     snapshot.current?.(`${name} · ${size}`)?.toBlob((blob) => { if (blob) saveBlob(blob, `${file}-3d.png`); }, 'image/png');
   };
@@ -281,7 +285,7 @@ function ValidatedRoomViewer({
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut lg:h-9 lg:w-9"
           >
             <X className="h-4 w-4" />
           </button>
@@ -325,10 +329,10 @@ function ValidatedRoomViewer({
                 {ts('save')}
               </button>
             </div>
-            <div ref={picture} className="relative h-[320px] w-full shrink-0 overflow-hidden rounded-xl border border-border-2 sm:h-[460px] lg:h-auto lg:min-h-[min(56vh,560px)] lg:flex-1">
+            <div ref={picture} role="img" aria-label={ts('picture', { room: plainContactText(entry.name), count: facts.pieces.length })} className="relative h-[320px] w-full shrink-0 overflow-hidden rounded-xl border border-border-2 sm:h-[460px] lg:h-auto lg:min-h-[min(56vh,560px)] lg:flex-1">
               <Canvas
                 style={{ position: 'absolute', inset: 0 }}
-                shadows
+                shadows="percentage"
                 dpr={[1, 1.75]}
                 frameloop="demand"
                 camera={{ fov: FOV, near: 0.05, far: 200 }}
@@ -336,24 +340,10 @@ function ValidatedRoomViewer({
                 data-testid="room-viewer-canvas"
               >
                 <color attach="background" args={['#f7f3ec']} />
-                {/* luminile Studioului (room-canvas.tsx): firma vede culorile pe care le-a vazut clientul */}
-                <ambientLight intensity={0.95} color="#fffdf9" />
-                <hemisphereLight args={['#ffffff', '#e9e1d5', 1.15]} />
-                <directionalLight
-                  position={[6.2, 10.5, 5.4]}
-                  intensity={1.75}
-                  color="#fff7ec"
-                  castShadow
-                  shadow-mapSize={[1024, 1024]}
-                  shadow-bias={-0.0003}
-                  shadow-camera-left={-7}
-                  shadow-camera-right={7}
-                  shadow-camera-top={8}
-                  shadow-camera-bottom={-7}
-                />
-                <directionalLight position={[-6, 5, -5]} intensity={0.8} color="#f3f6ff" />
+                {/* lumina Studioului (room-canvas.tsx): firma vede culorile pe care le-a vazut clientul */}
+                <ViewerLights scene={scene} pieces={pieces} />
                 <RoomFloor room={scene.room} />
-                <ShowroomEnvironment overview intensity={0.35}><Walls
+                <ShowroomEnvironment overview exposure={STUDIO.exposure}><Walls
                   room={scene.room}
                   openings={scene.openings}
                   color={wallColorOf(scene.room.wallColor)}

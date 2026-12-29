@@ -4,18 +4,22 @@ import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
-  Box3, BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, NeutralToneMapping, PCFShadowMap, Plane, PMREMGenerator, Raycaster, Vector2, Vector3,
+  Box3, BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, NeutralToneMapping, PCFShadowMap, Plane, Raycaster, Vector2, Vector3,
   type DirectionalLight, type PerspectiveCamera,
 } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ShowroomContactShadow } from '@/components/configurator/piece3d/showroom-contact-shadow';
+import { ShowroomEnvironment } from '@/components/configurator/piece3d/showroom-environment';
+import { ShowroomFloorLight } from '@/components/configurator/piece3d/showroom-floor-light';
+import { DRAWING, GROUND_COLOR, LAMP_COLOR, SKY_COLOR, STAGE } from '@/components/configurator/piece3d/showroom-gloss';
 import type { StepView } from './assembly-view';
 import { M } from './board-geometry';
 import { CabinetScene, type HighlightRequest, type SceneLook } from './cabinet-scene';
-import { fitView, FOV, framePreset, type CameraPose, type ViewPreset } from './camera';
+import { blendPose, fitView, FOV, framePreset, type CameraPose, type ViewPreset } from './camera';
+import { ContextWatch } from './context-watch';
 import { dimensionSegments, dimensionsOf } from './dimensions';
 import { DoorMotion } from './door-motion';
 import { labelsFor, placeLabels, type LabelBox, type PlacedLabel } from './labels';
+import { isPale } from './materials';
 import { pickBoard } from './picking';
 import type { ViewerModel } from './viewer-model';
 
@@ -68,23 +72,11 @@ const DOUBLE_MS = 340;
 const DISPOSE_MS = 400;
 /* harta mica, cu un pixel intre probe: umbra moale, fara dungi */
 const SHADOW_PX = 160;
+/* umbra lunga, moale, care pleaca de la lampa: metri in lateral la un metru de inaltime */
+const LEAN: readonly [number, number] = [0.42, -0.34];
 
-/* reflexiile de studio, generate local (fara fisiere descarcate) */
-function StudioEnvironment({ intensity }: { intensity: number }) {
-  const gl = useThree((s) => s.gl), scene = useThree((s) => s.scene), invalidate = useThree((s) => s.invalidate);
-  useEffect(() => {
-    const generator = new PMREMGenerator(gl), room = new RoomEnvironment(), target = generator.fromScene(room, 0.03);
-    scene.environment = target.texture;
-    room.dispose();
-    generator.dispose();
-    invalidate();
-    return () => { scene.environment = null; target.dispose(); };
-  }, [gl, scene, invalidate]);
-  useEffect(() => { scene.environmentIntensity = intensity; invalidate(); }, [scene, intensity, invalidate]);
-  return null;
-}
-
-/* luminile, asezate dupa marimea corpului: cea principala face umbra, doua lampi apropiate dau trecerea lina de pe fetele mari */
+/* luminile, asezate dupa marimea corpului: lampa mare din fata stanga face umbra, doua lampi apropiate dau trecerea lina de pe
+   fetele mari; restul vine din studioul foto reflectat (ShowroomEnvironment) */
 function StudioLights({ box, xray }: { box: Box3; xray: boolean }) {
   const key = useRef<DirectionalLight>(null);
   const invalidate = useThree((s) => s.invalidate), gl = useThree((s) => s.gl);
@@ -92,7 +84,7 @@ function StudioLights({ box, xray }: { box: Box3; xray: boolean }) {
   useLayoutEffect(() => {
     const l = key.current;
     if (!l) return;
-    l.position.set(cx - r * 0.95, cy + r * 1.9, cz + r * 2.2);
+    l.position.set(cx - r * 1.5, cy + r * 2.1, cz + r * 1.7);
     l.target.position.set(cx, cy, cz);
     l.target.updateMatrixWorld();
     const c = l.shadow.camera;
@@ -105,11 +97,10 @@ function StudioLights({ box, xray }: { box: Box3; xray: boolean }) {
   const lamp = (x: number, y: number, z: number, light: number) => ({ position: [cx + x * r, cy + y * r, cz + z * r] as const, intensity: light * (x * x + y * y + z * z) * r * r });
   return (
     <>
-      <hemisphereLight args={['#ffffff', '#dcd2c4', xray ? 1.5 : 0.62]} />
-      <directionalLight ref={key} intensity={xray ? 0.9 : 1.05} color="#fffcf7" castShadow={!xray} shadow-mapSize={[1024, 1024]} shadow-bias={-0.0006} shadow-normalBias={0.012} shadow-radius={5} />
-      {!xray && <pointLight {...lamp(-1.5, 1.1, 1.9, 1.15)} color="#fffbf4" />}
-      {!xray && <pointLight {...lamp(2.3, 0.9, 0.7, 1.05)} color="#fafaff" />}
-      {!xray && <pointLight {...lamp(-1.3, 1.1, -2.1, 1.7)} color="#fffbf4" />}
+      <hemisphereLight args={[SKY_COLOR, GROUND_COLOR, xray ? 1.5 : 0.62]} />
+      <directionalLight ref={key} intensity={xray ? 0.9 : 1.5} color={LAMP_COLOR} castShadow={!xray} shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.01} shadow-radius={9} />
+      {!xray && <pointLight {...lamp(2.2, 1, 0.9, 1.15)} color="#ffffff" />}
+      {!xray && <pointLight {...lamp(-1.4, 0.9, 1.9, 0.9)} color="#fffaf2" />}
     </>
   );
 }
@@ -129,7 +120,7 @@ function CameraRig({ scene, viewer, view, explode, open, views, reducedMotion }:
   const controls = useThree((s) => s.controls) as unknown as Controls | null;
   const size = useThree((s) => s.size), invalidate = useThree((s) => s.invalidate);
   const framed = useRef<{ cabinet: string; nonce: number; explode: number; open: string; aspect: number; corners: Vector3[] } | null>(null);
-  const move = useRef<{ from: [Vector3, Vector3]; to: [Vector3, Vector3]; start: number; ms: number } | null>(null);
+  const move = useRef<{ from: CameraPose; to: CameraPose; start: number; ms: number } | null>(null);
   const touched = useRef(false);
   /* la montaj incadrarea e una singura, pentru toti pasii: camera sta pe loc cat se pun placile */
   const aspect = size.width / Math.max(size.height, 1), id = viewer.cabinet.id, openKey = open.join(), spread = views ? -1 : explode;
@@ -162,7 +153,7 @@ function CameraRig({ scene, viewer, view, explode, open, views, reducedMotion }:
       camera.near = 0.02;
       camera.far = Math.max(camera.far, far * 8 + 12);
       camera.updateProjectionMatrix();
-      if (animate && !reducedMotion) move.current = { from: [camera.position.clone(), controls.target.clone()], to: [pose.position, pose.target], start: performance.now(), ms: 560 };
+      if (animate && !reducedMotion) move.current = { from: { position: camera.position.clone(), target: controls.target.clone() }, to: pose, start: performance.now(), ms: 560 };
       else {
         move.current = null;
         camera.position.copy(pose.position);
@@ -176,7 +167,7 @@ function CameraRig({ scene, viewer, view, explode, open, views, reducedMotion }:
       go(framePreset(view.preset === 'inside' ? scene.carcassCorners : corners, view.preset, aspect, scene.openSide), !!was && was.cabinet === id);
       return;
     }
-    const target = move.current?.to[1] ?? controls.target, direction = (move.current?.to[0] ?? camera.position).clone().sub(target);
+    const target = move.current?.to.target ?? controls.target, direction = (move.current?.to.position ?? camera.position).clone().sub(target);
     if (direction.lengthSq() < 1e-8) return;
     if (was.explode !== spread) {
       /* corpul creste la desfacere: camera se departeaza in aceeasi proportie, deci incadrarea aleasa de om ramane */
@@ -192,12 +183,9 @@ function CameraRig({ scene, viewer, view, explode, open, views, reducedMotion }:
     const m = move.current;
     if (!m || !controls) return;
     const x = Math.min(1, (performance.now() - m.start) / m.ms), t = x * x * (3 - 2 * x);
-    /* pe arc, nu prin corp: directia si distanta se amesteca separat */
-    const target = m.from[1].clone().lerp(m.to[1], t), a = m.from[0].clone().sub(m.from[1]), b = m.to[0].clone().sub(m.to[1]);
-    const la = a.length(), lb = b.length(), ya = Math.atan2(a.x, a.z), yb = Math.atan2(b.x, b.z), pa = Math.asin(a.y / la), pb = Math.asin(b.y / lb);
-    const yaw = ya + Math.atan2(Math.sin(yb - ya), Math.cos(yb - ya)) * t, pitch = pa + (pb - pa) * t, l = la + (lb - la) * t;
+    const { position, target } = blendPose(m.from, m.to, t);
     controls.target.copy(target);
-    camera.position.set(target.x + Math.sin(yaw) * Math.cos(pitch) * l, target.y + Math.sin(pitch) * l, target.z + Math.cos(yaw) * Math.cos(pitch) * l);
+    camera.position.copy(position);
     controls.update();
     if (x >= 1) move.current = null;
     invalidate();
@@ -446,17 +434,6 @@ function drawLabels(c: CanvasRenderingContext2D, labels: readonly PlacedLabel[],
   }
 }
 
-function ContextWatch({ onContext }: Pick<ViewerCanvasProps, 'onContext'>) {
-  const gl = useThree((s) => s.gl);
-  useEffect(() => {
-    const el = gl.domElement, lost = () => onContext?.(false), back = () => onContext?.(true);
-    el.addEventListener('webglcontextlost', lost);
-    el.addEventListener('webglcontextrestored', back);
-    return () => { el.removeEventListener('webglcontextlost', lost); el.removeEventListener('webglcontextrestored', back); };
-  }, [gl, onContext]);
-  return null;
-}
-
 export default function ViewerCanvas(props: ViewerCanvasProps) {
   const { viewer, look, explode, open, highlight, section, steps = null, view, showNumbers, showDimensions, reducedMotion, labels, formatMm, onSelect, onToggleMotion, onHover, onReady, onContext } = props;
   const scene = useMemo(() => new CabinetScene(viewer), [viewer]);
@@ -469,6 +446,8 @@ export default function ViewerCanvas(props: ViewerCanvasProps) {
   }, [viewer]);
   const step = steps ? steps.views[steps.index] : null, spread = !!step || explode > 0.02 || open.some((x) => x > 0), box = spread ? wide : closed, xray = look.mode === 'MACHINING';
   const ground = Math.max(...wide.getSize(new Vector3()).toArray()) * 1.9;
+  const pale = useMemo(() => look.mode === 'MATERIAL' && isPale(viewer.parts, look.visuals), [viewer, look.mode, look.visuals]);
+  const middle = useMemo<[number, number]>(() => [(closed.min.x + closed.max.x) / 2, (closed.min.z + closed.max.z) / 2], [closed]);
   const shared = { scene, viewer };
   return (
     <Canvas
@@ -476,16 +455,20 @@ export default function ViewerCanvas(props: ViewerCanvasProps) {
       dpr={[1, 2]}
       frameloop="demand"
       camera={{ fov: FOV, near: 0.02, far: 40, position: [1.6, 1.4, 2.6] }}
-      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: false, toneMapping: NeutralToneMapping, toneMappingExposure: 0.88 }}
+      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: false, toneMapping: NeutralToneMapping }}
       style={{ touchAction: 'none' }}
       data-testid="production3d-canvas"
+      data-stage={pale ? 'pale' : undefined}
     >
-      <StudioEnvironment intensity={xray ? 0.7 : 0.42} />
+      <ShowroomEnvironment intensity={(xray ? DRAWING : STAGE).reflections} exposure={(xray ? DRAWING : STAGE).exposure} />
+      <ShowroomFloorLight size={ground * 1.7} center={middle} />
       <StudioLights box={box} xray={xray} />
       <Cabinet {...shared} look={look} explode={explode} open={open} highlight={highlight} section={section} step={step} reducedMotion={reducedMotion} />
       <DimensionLines viewer={viewer} visible={showDimensions && explode < 0.02} />
       <ShowroomContactShadow dirtyKey={`${viewer.cabinet.id}|${explode}|${open.join()}|${look.mode}|${look.isolate}|${look.selectedPartId}|${section ? `${section.axis}${section.at}` : ''}|${steps ? steps.index : ''}`} animationKey={`${open.join()}|${steps ? steps.index : ''}`} animationWindowMs={OPEN_MS + 200}
-        scale={ground} far={0.9} y={-0.002} opacity={section ? 0.3 : xray ? 0.3 : 0.62} blur={256 / SHADOW_PX} resolution={SHADOW_PX} color="#43382c" />
+        scale={ground} clip={() => scene.section} far={0.9} y={-0.002} opacity={section ? 0.3 : xray ? 0.3 : 0.55} blur={256 / SHADOW_PX} resolution={SHADOW_PX} color="#3a2a1c" />
+      {!xray && !section && <ShowroomContactShadow dirtyKey={`${viewer.cabinet.id}|${explode}|${open.join()}|${look.isolate}|${look.selectedPartId}|${steps ? steps.index : ''}`} animationKey={`${open.join()}|${steps ? steps.index : ''}`} animationWindowMs={OPEN_MS + 200}
+        scale={ground * 1.7} center={middle} far={2.6} y={-0.0035} opacity={0.5} blur={9} resolution={128} color="#6a5038" lean={LEAN} />}
       <Orbit reducedMotion={reducedMotion} />
       <CameraRig {...shared} view={view} explode={explode} open={open} views={steps?.views ?? null} reducedMotion={reducedMotion} />
       <Pointer {...shared} look={look} onSelect={onSelect} onToggleMotion={onToggleMotion} onHover={onHover} />

@@ -1,32 +1,41 @@
 'use client';
 
 import { useThree } from '@react-three/fiber';
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { PMREMGenerator, type Texture } from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { NeutralToneMapping, type Texture } from 'three';
+import { PIECE, ROOM } from './showroom-gloss';
+import { lightStudio } from './showroom-studio';
 
-// Reflexii de studio generate local: fara HDR extern, request-uri sau animatie continua.
-// Fiecare canvas isi elibereaza textura si resursele GPU la inchidere.
+// Studioul foto comun tuturor ecranelor 3D: reflexii si lumina de fond generate local (fara HDR extern sau request-uri),
+// fibra lemnului si acelasi ton de imagine. Fiecare canvas are resursele lui si le elibereaza la inchidere.
 const LightingContext = createContext<{ map: Texture | null; intensity: number; overview: boolean }>({ map: null, intensity: 0, overview: false });
 export const useShowroomLighting = () => useContext(LightingContext);
 
-export function ShowroomEnvironment({ intensity = 0.55, overview = false, children }: { intensity?: number; overview?: boolean; children?: ReactNode }) {
-  const { gl, invalidate } = useThree();
+// Fara `intensity` si `exposure` = valorile unei camere luminate de RoomRig. Cine da doar `intensity` are lampile lui (configuratorul).
+export function ShowroomEnvironment({ intensity: own, exposure = own === undefined ? ROOM.exposure : PIECE.exposure, overview = false, children }: { intensity?: number; exposure?: number; overview?: boolean; children?: ReactNode }) {
+  const { gl, scene, invalidate } = useThree(), intensity = own ?? ROOM.reflections;
   const [map, setMap] = useState<Texture | null>(null);
+  // placa video poate pierde contextul (telefonul in fundal, Quick Look): imaginile desenate se refac la intoarcere
+  const [life, setLife] = useState(0);
   useEffect(() => {
-    if (overview) { setMap(null); return; }
-    const generator = new PMREMGenerator(gl);
-    const room = new RoomEnvironment();
-    const target = generator.fromScene(room, 0.04);
-    setMap(target.texture);
-    room.dispose();
-    generator.dispose();
+    const el = gl.domElement, again = () => setLife((n) => n + 1);
+    el.addEventListener('webglcontextrestored', again);
+    return () => el.removeEventListener('webglcontextrestored', again);
+  }, [gl]);
+  // inaintea primului cadru: mobila nu apare o clipa fara lumina
+  useLayoutEffect(() => {
+    const studio = lightStudio(gl);
+    scene.environment = studio.environment;
+    setMap(studio.environment);
     invalidate();
     return () => {
-      target.dispose();
+      if (scene.environment === studio.environment) scene.environment = null;
+      studio.dispose();
     };
-  }, [gl, invalidate, overview]);
+  }, [gl, scene, invalidate, life]);
+  useLayoutEffect(() => { scene.environmentIntensity = intensity; invalidate(); }, [scene, intensity, invalidate]);
+  // expunerea se da numai aici: pusa si in `gl` pe Canvas, ar fi scrisa la loc la fiecare randare a paginii
+  useLayoutEffect(() => { gl.toneMapping = NeutralToneMapping; gl.toneMappingExposure = exposure; invalidate(); }, [gl, exposure, invalidate]);
   const value = useMemo(() => ({ map, intensity, overview }), [map, intensity, overview]);
-  // Numai mobilierul consuma reflexiile; podelele/peretii mari nu platesc costul PBR al hartii.
   return <LightingContext.Provider value={value}>{children}</LightingContext.Provider>;
 }

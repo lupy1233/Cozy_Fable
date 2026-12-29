@@ -8,12 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/toaster';
 import { useSessionRole } from '@/hooks/use-auth';
-import { useQuotingMenuAccess } from '@/hooks/use-quoting';
+import { useQuotingMenuAccess } from '@/hooks/use-quoting-access';
 import { useCreateFromStudio } from '@/hooks/use-quoting-import';
 import { useRouter } from '@/i18n/routing';
 import { ApiError } from '@/lib/api';
 import { useSessionHint } from '@/lib/session-hint-context';
+import { cn } from '@/lib/utils';
 import { useStudioStore } from '@/stores/studio-store';
+import { barAction } from './toolbar-style';
 
 // Studio → Ofertare (docs/23): camera desenata devine un proiect de ofertare nou, cu aceleasi piese la aceleasi locuri.
 // Doar pentru membrul firmei care poate lucra in Ofertare (acces FULL). Vizitatorul si clientul nu vad butonul si nu
@@ -31,10 +33,10 @@ function FirmButton() {
   if (access.data?.mode !== 'FULL') return null;
   return (
     <>
-      <Button variant="outline" aria-label={t('toQuoting.open')} title={t('toQuoting.openHint')} onClick={() => setOpen(true)} className="h-9 px-2.5 sm:h-10 sm:px-3" data-testid="studio-to-quoting">
-        <Calculator aria-hidden className="h-4 w-4" />
+      <button type="button" aria-label={t('toQuoting.open')} title={t('toQuoting.openHint')} onClick={() => setOpen(true)} className={cn(barAction, 'sm:mr-1')} data-testid="studio-to-quoting">
+        <Calculator aria-hidden className="h-4 w-4 shrink-0" />
         <span className="hidden lg:inline">{t('toQuoting.open')}</span>
-      </Button>
+      </button>
       {open && <SendToQuotingDialog data={useStudioStore.getState().snapshot()} onClose={() => setOpen(false)} />}
     </>
   );

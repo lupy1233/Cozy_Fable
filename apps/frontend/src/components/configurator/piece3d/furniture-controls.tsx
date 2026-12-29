@@ -11,11 +11,20 @@ import { formatDimension } from '@/lib/dimension-format';
 import { isInEditSession } from '@/stores/configurator-store';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Select } from '@/components/ui/select';
-import { PieceCanvas, type SnapshotFn } from './piece-canvas';
+import { cn } from '@/lib/utils';
 import { config3dChipItems } from './config-chips';
+import { EditorFooter } from './cabinet-panels';
 import { CatalogControls } from './catalog-controls';
+import { BackTo3d } from './back-to-3d';
 import { PieceDimensionControl } from './dimension-control';
+import { ColorField, SelectField, SmallNote, ToggleField } from './editor-controls';
+import { isNarrow, useEditorLayout, useSteady, useStickyTop } from './editor-layout';
+import { EditorPlaceholder } from './editor-placeholder';
+import { EditorShell } from './editor-shell';
+import { EditorStage, hasWebGl } from './editor-stage';
+import { FinishPicker } from './finish-picker';
+import type { SizeKey } from './size-lines';
+import type { SnapshotFn } from './zone-ref';
 
 // etapa 9 (l1-3): formele afisate (EXTENDABLE ramane valoare salvata, aratata ca dreptunghi + bifa)
 const TABLE_FORMS = ['RECTANGULAR', 'ROUND'] as const;
@@ -23,6 +32,8 @@ const TABLE_FORMS = ['RECTANGULAR', 'ROUND'] as const;
 const BED_CUSTOM = 'CUSTOM';
 // "Altă mărime" porneste de la 120 × 200 (DESIGN §6)
 const BED_CUSTOM_START = { widthM: 1.2, lengthM: 2 } as const;
+// culoarea de la care porneste "Alta culoare" la mobilier
+const CUSTOM_START = '#c9aa80';
 
 interface Props {
   piece: Piece3dKind;
@@ -52,16 +63,21 @@ export function FurnitureControls({ piece, value, onChange, onSnapshot, features
   const parsed = useMemo(() => pieceConfig3dSchema(piece).safeParse(value), [piece, value]);
   const config = parsed.success ? parsed.data : null;
   const snapshot = useRef<SnapshotFn | null>(null);
-  const [webgl] = useState(() => {
-    try { const canvas = document.createElement('canvas'); return !!(canvas.getContext('webgl2') ?? canvas.getContext('webgl')); }
-    catch { return false; }
-  });
+  const onSnapshotReady = useSteady((fn: SnapshotFn) => { snapshot.current = fn; });
+  const [webgl] = useState(() => hasWebGl());
   const [mode, setMode] = useState<'3d' | 'fields'>(webgl ? '3d' : 'fields');
   useEffect(() => { if (value == null) onChange(initialPieceConfig(piece)); }, [piece, value, onChange]);
   const rectDepth = useRef<number | undefined>(undefined);
   const wantExtendable = useRef(false);
   const wantOpenLength = useRef<number | undefined>(undefined);
   const openLengthCleared = useRef(false);
+  // dimensiunea la care se lucreaza: linia ei iese in fata pe model
+  const [activeSize, setActiveSize] = useState<SizeKey | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const sticky = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const { layout } = useEditorLayout(root);
+  const top = useStickyTop(root);
   const [diameterNote, setDiameterNote] = useState<{ type: keyof typeof TABLE_ROUND_DIAMETER; value: number } | null>(null);
   useEffect(() => {
     if (!onSnapshot || !config || mode !== '3d') return;
@@ -92,7 +108,7 @@ export function FurnitureControls({ piece, value, onChange, onSnapshot, features
   if (wantOpenLength.current === undefined && !openLengthCleared.current && config?.table?.openLengthM !== undefined) {
     wantOpenLength.current = config.table.openLengthM;
   }
-  if (!config) return value == null ? null : <p role="alert">{t('config3d.furniture.invalidSavedConfig')}</p>;
+  if (!config) return value == null ? <EditorPlaceholder /> : <p role="alert">{t('config3d.furniture.invalidSavedConfig')}</p>;
   // etapa 9 (l1): curatarea + regulile noi de editare (diametrul mesei rotunde pe tip); trecerea
   // de la rotund la dreptunghi nu mai pune tacit adancimea pe maxim; diametrul corectat are motiv
   const apply = (patch: Partial<PieceConfig3d>, opts?: { extendable?: boolean; openLength?: number | null }) => {
@@ -125,24 +141,22 @@ export function FurnitureControls({ piece, value, onChange, onSnapshot, features
   };
   const seatsShort = tableSeatsShortfall(config);
   const choice = (label: string, current: string, options: readonly string[], labelFor: (v: string) => string, set: (v: string) => void) =>
-    <label className="grid gap-1 text-sm font-medium">{label}<Select className="min-h-11" value={current} onChange={(e) => set(e.target.value)}>
-      {options.map((v) => <option key={v} value={v}>{labelFor(v)}</option>)}
-    </Select></label>;
-  const toggle = (label: string, checked: boolean, set: (v: boolean) => void) =>
-    <label className="flex min-h-11 items-center gap-3 rounded-lg border border-border-2 px-3 text-sm">
-      <input type="checkbox" className="h-5 w-5 accent-walnut" checked={checked} onChange={(e) => set(e.target.checked)} />{label}
-    </label>;
+    <SelectField label={label} value={current} onChange={set} options={options.map((v) => ({ value: v, label: labelFor(v) }))} />;
+  const toggle = (label: string, checked: boolean, set: (v: boolean) => void) => <ToggleField label={label} checked={checked} onChange={set} />;
   const bed = config.bed;
   const table = config.table;
   const bench = config.bench;
-  return <div className="space-y-4">
-    {webgl && <div className="flex gap-2">{(['3d', 'fields'] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m}
-      onClick={() => setMode(m)} className="min-h-11 rounded-full border border-border-2 px-4 text-sm aria-pressed:bg-walnut aria-pressed:text-white">
-      {t(m === '3d' ? 'config3d.mode3d' : 'config3d.modeFields')}</button>)}</div>}
-    <div className={mode === '3d' ? 'grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]' : ''}>
-      {mode === '3d' && <PieceCanvas kind={piece} config={config} onSnapshotReady={(fn) => { snapshot.current = fn; }} className="h-[320px] overflow-hidden rounded-2xl border border-border-2 sm:h-[420px]" />}
-      <div className="space-y-4">
-        <CatalogControls kind={piece} config={config} apply={apply} features={features} />
+  const narrow = isNarrow(layout);
+  // doua coloane de comenzi unde e loc (tableta, rama lata); notele stau pe tot randul
+  const span = mode === '3d' && (layout === 'tablet' || layout === 'large') ? 'col-span-2' : undefined;
+  // ce s-a ales, pe scurt: sub model cand e loc langa el, altfel dupa comenzi
+  const chips = (
+    <ul className={cn('flex flex-wrap gap-1.5', span)}>{config3dChipItems(t, config, piece, locale).map((chip, i) => <li key={i} className="inline-flex items-center gap-1.5 rounded-full bg-surface-2 px-2.5 py-1 text-xs text-ink-2">
+      {chip.swatch && <span aria-hidden className="h-3 w-3 shrink-0 rounded-full border border-border-2" style={{ backgroundColor: chip.swatch }} />}{chip.text}</li>)}</ul>
+  );
+  const controls = (
+    <div className={cn(span ? 'grid grid-cols-2 items-start gap-x-6' : 'flex flex-col', narrow || mode === 'fields' ? 'gap-y-4' : 'gap-y-3', mode === 'fields' && 'max-w-xl')}>
+        <CatalogControls kind={piece} config={config} apply={apply} features={features} onSize={setActiveSize} />
         {bed && <>
           {/* etapa 10 (BED_CUSTOM_SIZE): "Altă mărime" ca a cincea alegere, doar pe pasii care o declara;
               o marime standard sterge customSize */}
@@ -162,7 +176,7 @@ export function FurnitureControls({ piece, value, onChange, onSnapshot, features
           </>}
           {choice(t('flows.PIECE_BED.storage.title'), bed.storage, BED_STORAGES, (v) => t(`flows.PIECE_BED.storage.options.${v}.label`), (v) => apply({ bed: { ...bed, storage: v as typeof bed.storage } }))}
           {toggle(t('flows.PIECE_BED.upholstered.title'), bed.upholstered, (v) => apply({ bed: { ...bed, upholstered: v } }))}
-          <p className="text-xs leading-relaxed text-muted-foreground">{t('config3d.furniture.beddingContext')}</p>
+          <SmallNote className={span}>{t('config3d.furniture.beddingContext')}</SmallNote>
         </>}
         {table && <>
           {choice(t('flows.PIECE_TABLE.tableType.title'), table.type, TABLE_TYPES, (v) => t(`flows.PIECE_TABLE.tableType.options.${v}.label`), (v) => {
@@ -179,20 +193,20 @@ export function FurnitureControls({ piece, value, onChange, onSnapshot, features
             (v) => apply({ table: { ...table, shape: v ? 'EXTENDABLE' : 'RECTANGULAR' } }, { extendable: v }))}
           {table.type === 'DINING' && choice(t('flows.PIECE_TABLE.seats.title'), table.seats ?? 'SIX', TABLE_SEATS, (v) => t(`flows.PIECE_TABLE.seats.options.${v}.label`), (v) => apply({ table: { ...table, seats: v as NonNullable<typeof table.seats> } }))}
           <PieceDimensionControl label={table.shape === 'ROUND' ? t('flows.PIECE_TABLE.dimensions.slots.diameter') : t('config3d.width')} valueM={config.widthM}
-            minM={table.shape === 'ROUND' ? TABLE_ROUND_DIAMETER[table.type].min : TABLE_LENGTH_LIMITS[table.type].min} maxM={table.shape === 'ROUND' ? TABLE_ROUND_DIAMETER[table.type].max : TABLE_LENGTH_LIMITS[table.type].max} onValueM={(widthM) => apply({ widthM })} />
+            minM={table.shape === 'ROUND' ? TABLE_ROUND_DIAMETER[table.type].min : TABLE_LENGTH_LIMITS[table.type].min} maxM={table.shape === 'ROUND' ? TABLE_ROUND_DIAMETER[table.type].max : TABLE_LENGTH_LIMITS[table.type].max} onValueM={(widthM) => apply({ widthM })} onActive={() => setActiveSize('width')} />
           {/* motivul corectarii diametrului (b7) si avertismentul de persoane */}
-          <div role="status" aria-live="polite" data-testid="table-reasons" className="flex flex-col gap-1 text-meta text-muted-foreground">
+          <div role="status" aria-live="polite" data-testid="table-reasons" className={cn('flex flex-col gap-1 text-xs leading-relaxed text-foreground', !diameterNote && !seatsShort && 'sr-only', span)}>
             {diameterNote && <p>{t('config3d.furniture.diameterClamped', {
               min: formatDecimal(TABLE_ROUND_DIAMETER[diameterNote.type].min * 100, locale, 0),
               max: formatDecimal(TABLE_ROUND_DIAMETER[diameterNote.type].max * 100, locale, 0),
               value: formatDecimal(Math.round(diameterNote.value * 1000) / 10, locale, 1),
             })}</p>}
-            {seatsShort && <p className="text-amber-800 dark:text-amber-300" data-testid="table-seats-warning">{t('config3d.furniture.seatsTooSmall', {
+            {seatsShort && <p className="rounded-lg bg-amber-soft px-3 py-2 text-ink-2" data-testid="table-seats-warning">{t('config3d.furniture.seatsTooSmall', {
               seats: t(`flows.PIECE_TABLE.seats.options.${seatsShort.seats}.label`),
               cm: formatDecimal(seatsShort.minM * 100, locale, 0),
             })}</p>}
           </div>
-          {table.shape !== 'ROUND' && <PieceDimensionControl label={t('config3d.depth')} valueM={config.depthM} minM={0.4} maxM={1.2} onValueM={(depthM) => apply({ depthM })} />}
+          {table.shape !== 'ROUND' && <PieceDimensionControl label={t('config3d.depth')} valueM={config.depthM} minM={0.4} maxM={1.2} onValueM={(depthM) => apply({ depthM })} onActive={() => setActiveSize('depth')} />}
           {/* etapa 10 (TABLE_OPEN_LENGTH): doar la masa extensibila; intervalul urmeaza lungimea inchisa */}
           {has('TABLE_OPEN_LENGTH') && table.shape === 'EXTENDABLE' && (() => {
             const range = tableOpenLengthRange(config.widthM);
@@ -214,31 +228,53 @@ export function FurnitureControls({ piece, value, onChange, onSnapshot, features
               table.customHeightM !== undefined,
               (v) => apply({ table: v ? { ...table, customHeightM: TABLE_HEIGHT[table.type] } : without(table, 'customHeightM') }))}
             {table.customHeightM !== undefined && <PieceDimensionControl label={t('config3d.height')} valueM={table.customHeightM}
-              minM={TABLE_CUSTOM_HEIGHT[table.type].min} maxM={TABLE_CUSTOM_HEIGHT[table.type].max}
+              minM={TABLE_CUSTOM_HEIGHT[table.type].min} maxM={TABLE_CUSTOM_HEIGHT[table.type].max} onActive={() => setActiveSize('height')}
               onValueM={(customHeightM) => apply({ table: { ...table, customHeightM: clampM(customHeightM, TABLE_CUSTOM_HEIGHT[table.type]) } })} />}
           </>}
         </>}
         {bench && <>
           {choice(t('flows.PIECE_BENCH.style.title'), bench.style, BENCH_STYLES, (v) => t(`flows.PIECE_BENCH.style.options.${v}.label`), (v) => apply({ bench: { ...bench, style: v as typeof bench.style } }))}
           {toggle(t('flows.PIECE_BENCH.upholsteredSeat.title'), bench.upholsteredSeat, (v) => apply({ bench: { ...bench, upholsteredSeat: v } }))}
-          <PieceDimensionControl label={t('config3d.width')} valueM={config.widthM} minM={0.6} maxM={2} onValueM={(widthM) => apply({ widthM })} />
+          <PieceDimensionControl label={t('config3d.width')} valueM={config.widthM} minM={0.6} maxM={2} onValueM={(widthM) => apply({ widthM })} onActive={() => setActiveSize('width')} />
           {/* etapa 10 (BENCH_CUSTOM_HEIGHT): lipsa = 45 cm */}
           {has('BENCH_CUSTOM_HEIGHT') && <>
             {toggle(t('config3d.furniture.customHeightToggle', { value: formatDimension(0.45, { unit: 'cm', locale }) }),
               bench.customHeightM !== undefined,
               (v) => apply({ bench: v ? { ...bench, customHeightM: 0.45 } : without(bench, 'customHeightM') }))}
             {bench.customHeightM !== undefined && <PieceDimensionControl label={t('config3d.height')} valueM={bench.customHeightM}
-              minM={BENCH_CUSTOM_HEIGHT.min} maxM={BENCH_CUSTOM_HEIGHT.max}
+              minM={BENCH_CUSTOM_HEIGHT.min} maxM={BENCH_CUSTOM_HEIGHT.max} onActive={() => setActiveSize('height')}
               onValueM={(customHeightM) => apply({ bench: { ...bench, customHeightM: clampM(customHeightM, BENCH_CUSTOM_HEIGHT) } })} />}
           </>}
         </>}
-        {!config.upholstery && choice(t('config3d.furniture.visualFinish'), config.finish, PIECE3D_FINISHES, (v) => t(`config3d.finishes.${v}`), (v) => apply({ finish: v as PieceConfig3d['finish'], ...(v === 'CUSTOM' && !config.customColor ? { customColor: '#c9aa80' } : {}) }))}
-        {!config.upholstery && config.finish === 'CUSTOM' && <label className="flex min-h-11 items-center justify-between text-sm">{t('config3d.finishes.CUSTOM')}
-          <input type="color" className="h-11 w-16" value={config.customColor ?? '#c9aa80'} onChange={(e) => apply({ customColor: e.target.value })} />
-        </label>}
-        <div className="flex flex-wrap gap-1.5">{config3dChipItems(t, config, piece, locale).map((chip, i) => <span key={i} className="inline-flex items-center gap-1.5 rounded-full border border-border-2 bg-surface-2 px-2.5 py-1 text-xs">
-          {chip.swatch && <span aria-hidden className="h-3 w-3 shrink-0 rounded-full border border-border-2" style={{ backgroundColor: chip.swatch }} />}{chip.text}</span>)}</div>
-      </div>
+        {/* 3D: finisajul ca mostre; campurile clasice: lista + culoarea libera */}
+        {!config.upholstery && (mode === '3d'
+          ? <div className={span}><FinishPicker label={t('config3d.furniture.visualFinish')} finish={config.finish} customColor={config.customColor} defaultColor={CUSTOM_START}
+              onFinish={(finish) => apply({ finish })} onCustomColor={(customColor) => apply({ finish: 'CUSTOM', customColor })} /></div>
+          : <>
+            {choice(t('config3d.furniture.visualFinish'), config.finish, PIECE3D_FINISHES, (v) => t(`config3d.finishes.${v}`), (v) => apply({ finish: v as PieceConfig3d['finish'], ...(v === 'CUSTOM' && !config.customColor ? { customColor: CUSTOM_START } : {}) }))}
+            {config.finish === 'CUSTOM' && <ColorField label={t('config3d.finishes.CUSTOM')} value={config.customColor ?? CUSTOM_START} onChange={(customColor) => apply({ customColor })} />}
+          </>)}
+        {(narrow || mode === 'fields') && chips}
     </div>
-  </div>;
+  );
+  const footer = <EditorFooter piece={piece} config={config} onClassic={mode === '3d' ? () => setMode('fields') : undefined} />;
+  if (mode === 'fields') {
+    return (
+      <div className="flex flex-col gap-4">
+        {webgl ? <BackTo3d onClick={() => setMode('3d')} /> : <p className="text-sm text-muted-foreground">{t('config3d.webglMissing')}</p>}
+        {controls}
+        {footer}
+      </div>
+    );
+  }
+  return (
+    <EditorShell
+      layout={layout} root={root} sticky={sticky} panel={panel} top={top}
+      stage={<EditorStage kind={piece} config={config} layout={layout} tall={isNarrow(layout)} showSizes activeSize={activeSize}
+        onSnapshotReady={onSnapshotReady} />}
+      beside={chips}
+      parts={[{ id: 'all', label: '', content: controls }]}
+      footer={footer}
+    />
+  );
 }

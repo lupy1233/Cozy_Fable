@@ -49,6 +49,20 @@ describe('production3d — cotele', () => {
     expect(heights).toHaveLength(shelves + 1);
     expect(heights.reduce((s, x) => s + x, 0) + shelves * 18).toBeCloseTo(H - 36, 1);
   });
+  it('coltul: latimea fiecarui brat, inaltimea cu picioare si adancimea; nicio linie nu trece prin vreo placa', () => {
+    const corners = all.filter((v) => v.cabinet.shape === 'colt');
+    expect(corners.length).toBeGreaterThan(0);
+    for (const v of corners) {
+      const { W, H, D, plinth } = v.cabinet, list = dimensionsOf(v), arm = Math.max(...v.boards.filter((b) => b.part.kind === 'BOTTOM').map((b) => b.box.max[2])) + D / 2;
+      expect(list.map((d) => Math.round(d.value))).toEqual([W, expect.any(Number), H + plinth, D]);
+      expect(list[1].value).toBeGreaterThanOrEqual(arm);
+      expect(list[1].value).toBeLessThan(arm + 40);
+      for (const d of list) for (let s = 0; s <= 20; s++) {
+        const p = d.from.map((x, i) => (x + (d.to[i] - x) * (s / 20)) / M);
+        expect(v.boards.filter((b) => p.every((x, i) => x > b.box.min[i] + 0.5 && x < b.box.max[i] - 0.5)).map((b) => b.part.id)).toEqual([]);
+      }
+    }
+  });
   it('la orice corp linia desenata are exact lungimea scrisa', () => {
     for (const v of all) {
       const list = dimensionsOf(v);
@@ -116,6 +130,15 @@ describe('production3d — etichetele', () => {
     expect([number(closed, 'DOOR', plane), number(closed, 'SHELF', plane)]).toEqual([false, true]);
     closed.scene.dispose();
     opened.scene.dispose();
+  });
+});
+
+describe('production3d — vederea „Interior”', () => {
+  it('in corpul de colt se priveste din partea deschisa, nu prin laterala bratului al doilea', () => {
+    const v = all.find((x) => x.cabinet.shape === 'colt')!, s = new CabinetScene(v), points = s.cornersAt(0, v.motions.map(() => 1));
+    const { position, target } = framePreset(points, 'inside', 1.4, -1), way = position.clone().sub(target);
+    expect(Math.atan2(-way.x, way.z)).toBeGreaterThan(0.35);
+    s.dispose();
   });
 });
 

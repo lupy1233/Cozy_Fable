@@ -1,5 +1,9 @@
-/* Productie — fundalul scenei si etichetele din 3D (numerele pieselor, cotele). Etichetele se creeaza direct in DOM, dupa cadru. */
-.production3d-stage { background: radial-gradient(115% 95% at 50% 34%, #ebe4d9 0%, #ddd3c4 55%, #c6b9a6 100%); }
+/* Productie — vederea 3D a unui corp: barele, fundalul scenei si etichetele din 3D (numerele pieselor, cotele), create direct in
+   DOM, dupa cadru. Culorile sunt cele ale temei, aceleasi cu --adm-* din consola. */
+/* studioul foto: peretele cald din spate coboara fara margine in podea. Mobila deschisa la culoare primeste un fundal mai
+   inchis (altfel albul se pierde pe crem); semnul il pune scena, dupa culoarea fronturilor */
+.production3d-stage { background: linear-gradient(180deg, #efe7db 0%, #e6dccd 52%, #d9ccb8 100%); }
+.production3d-stage:has([data-stage='pale']) { background: linear-gradient(180deg, #d3c5b1 0%, #c5b49c 55%, #b19d82 100%); }
 .production3d-labels > span {
   position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 11px; line-height: 16px; font-weight: 600;
   font-variant-numeric: tabular-nums; transition: opacity 120ms; will-change: transform;
@@ -7,4 +11,93 @@
 .production3d-labels > .cv-part { min-width: 20px; padding: 1px 5px; border-radius: 999px; text-align: center; color: #fff; background: hsl(var(--walnut-deep)); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgb(0 0 0 / 0.3); }
 .production3d-labels > .cv-dim { padding: 0 5px; border-radius: 4px; color: #3a2f26; background: rgb(255 255 255 / 0.92); box-shadow: 0 0 0 1px rgb(74 59 47 / 0.25); }
 .production3d-labels > .cv-dim-inner { color: #2360c4; box-shadow: 0 0 0 1px rgb(35 96 196 / 0.3); }
+
+.production3d { container: p3 / inline-size; font-size: 13px; line-height: 18px; color: hsl(var(--foreground)); background: hsl(var(--card)); }
+.p3-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border-bottom: 1px solid hsl(var(--border)); }
+.p3-bar > div { display: flex; gap: 4px; min-width: 0; }
+.p3-bar > .p3-end { margin-left: auto; }
+/* un singur rand: ce nu se foloseste la fiecare corp sta in „Mai mult” */
+.production3d[data-size='medium'] .p3-bar { flex-wrap: nowrap; gap: 8px; min-height: 52px; padding: 4px 10px; }
+.production3d[data-size='compact'] .p3-bar { gap: 6px; padding: 5px 8px; }
+@container p3 (max-width: 1199px) { .p3-tools > .p3-btn:nth-child(n + 2) > span { display: none; } }
+.production3d .p3-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; padding: 0 11px; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 18px; color: hsl(var(--foreground)); white-space: nowrap; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 10px; }
+.production3d .p3-btn:hover:not(:disabled) { border-color: hsl(var(--brass-ink) / 0.6); }
+.production3d .p3-btn:focus-visible { outline: 2px solid hsl(var(--walnut)); outline-offset: 1px; }
+.production3d .p3-btn:is(:disabled, [aria-disabled='true']) { cursor: not-allowed; opacity: 0.45; }
+.production3d .p3-btn.p3-on { color: #fff; background: hsl(var(--walnut)); border-color: hsl(var(--walnut)); }
+.production3d .p3-btn > svg { flex: none; width: 17px; height: 17px; }
+/* alegerea culorilor: un singur grup, ca in restul paginii */
+.p3-seg { padding: 3px; background: hsl(var(--surface-2)); border: 1px solid hsl(var(--border)); border-radius: 12px; }
+.production3d .p3-seg > .p3-btn { color: hsl(var(--muted-foreground)); background: none; border-color: transparent; border-radius: 9px; }
+.production3d:not([data-size='compact']) .p3-seg > .p3-btn { min-height: 32px; }
+.production3d .p3-seg > .p3-btn.p3-on { color: hsl(var(--foreground)); background: hsl(var(--card)); box-shadow: 0 1px 3px hsl(var(--foreground) / 0.18); }
+.production3d[data-size='compact'] .p3-seg { flex: 1; gap: 0; padding: 0; }
+.production3d[data-size='compact'] .p3-seg > .p3-btn { flex: 1 1 auto; min-width: 0; padding: 0 6px; }
+.p3-seg > .p3-btn > span { overflow: hidden; text-overflow: ellipsis; }
+@media (pointer: coarse) { .production3d .p3-btn.p3-btn, .production3d:not([data-size='compact']) .p3-seg > .p3-btn { min-width: 44px; min-height: 44px; } }
+
+/* peste scena: uneltele pornite si legenda */
+.p3-active { position: absolute; top: 10px; left: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; }
+.production3d .p3-pill { min-height: 34px; padding: 0 11px; background: hsl(var(--card) / 0.94); border-radius: 100px; box-shadow: 0 6px 16px -10px hsl(var(--primary) / 0.7); }
+.production3d .p3-pill > b { font-weight: 660; color: hsl(var(--walnut)); }
+.production3d .p3-legend-open { position: absolute; bottom: 10px; left: 10px; z-index: 5; }
+.production3d[data-size='compact'] .p3-pill { min-height: 44px; }
+.p3-legend { position: absolute; bottom: 10px; left: 10px; z-index: 6; width: 262px; max-width: calc(100% - 20px); max-height: calc(100% - 20px); overflow-y: auto; padding: 8px; background: hsl(var(--card) / 0.97); border: 1px solid hsl(var(--border)); border-radius: 14px; box-shadow: 0 18px 40px -24px hsl(var(--primary) / 0.7); }
+.p3-legend > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 0 2px 2px 8px; }
+.p3-legend h3 { font-size: 14px; font-weight: 640; }
+.p3-legend > header button { min-height: 32px; padding: 0 8px; font-size: 13px; font-weight: 600; color: hsl(var(--walnut)); border-radius: 8px; }
+.p3-legend > header button > svg { width: 17px; height: 17px; }
+.p3-legend ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.p3-legend li > button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 3px 8px; text-align: left; border-radius: 9px; }
+.p3-legend :is(li, header) button:hover { background: hsl(var(--surface-2)); }
+.p3-legend button:focus-visible { outline: 2px solid hsl(var(--walnut)); outline-offset: -2px; }
+.p3-legend li b { display: block; font-size: 13px; font-weight: 600; line-height: 17px; }
+.p3-legend li small { display: block; font-size: 12.5px; line-height: 16px; color: hsl(var(--muted-foreground)); }
+.p3-legend li > button[aria-pressed='false'] { opacity: 0.55; }
+.p3-legend li > button[aria-pressed='false'] b { text-decoration: line-through; }
+.p3-legend > p { margin-top: 6px; padding: 6px 8px 0; font-size: 12.5px; line-height: 17px; color: hsl(var(--muted-foreground)); border-top: 1px solid hsl(var(--border)); }
+@media (pointer: coarse) { .p3-legend li > button { min-height: 44px; } .p3-legend > header button { min-width: 44px; min-height: 44px; } }
+.p3-tip { position: absolute; z-index: 10; max-width: 260px; padding: 6px 10px; color: hsl(var(--card)); pointer-events: none; background: hsl(var(--primary) / 0.92); border-radius: 9px; }
+.p3-tip > p:first-child { font-weight: 600; }
+.p3-tip > p:last-child { font-variant-numeric: tabular-nums; opacity: 0.85; }
+
+/* sub scena */
+.p3-foot { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 3px 14px 3px 12px; border-top: 1px solid hsl(var(--border)); }
+.p3-foot > label { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; }
+.p3-foot > label > span:first-child { flex: none; font-weight: 600; }
+.p3-foot > label > .p3-range { min-width: 0; }
+.p3-foot > label > span:last-child { flex: none; width: 44px; font-variant-numeric: tabular-nums; color: hsl(var(--muted-foreground)); text-align: right; }
+
+/* telefon: numele si procentul deasupra liniei, ca linia sa aiba toata latimea */
+.production3d[data-size='compact'] .p3-foot > label { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; }
+.production3d[data-size='compact'] .p3-foot > label > span { font-size: 13px; line-height: 18px; }
+.production3d[data-size='compact'] .p3-foot > label > .p3-range { grid-row: 2; grid-column: 1 / -1; margin: -10px 0 -8px; }
+
+/* montajul: liniuta de sus arata cati pasi sunt si unde s-a ajuns */
+.p3-steps { position: relative; display: flex; align-items: center; gap: 6px 14px; padding: 11px 12px 8px; border-top: 1px solid hsl(var(--border)); }
+.p3-steps[data-compact] { flex-wrap: wrap; gap: 4px 6px; padding: 10px 8px 9px; }
+/* pana la latimea cu toate uneltele la vedere, textul pasului sta sub butoane, pe toata latimea: imaginea ramane mai mare */
+@container p3 (max-width: 959px) {
+  .p3-steps { flex-wrap: wrap; }
+  .p3-steps > .p3-steps-text { order: 9; flex: 1 0 100%; }
+  .p3-steps > .p3-steps-text > div { align-self: start; }
+  .p3-steps > .p3-btn:last-child { margin-left: auto; }
+}
+.p3-steps-walk { display: flex; flex: none; align-items: center; gap: 6px; }
+.p3-steps[data-compact] > .p3-steps-walk { flex: 1; min-width: 0; }
+.p3-steps-count { min-width: 92px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.p3-steps-dots { position: absolute; top: 0; right: 0; left: 0; display: flex; gap: 3px; height: 4px; }
+.p3-steps-dots > i { flex: 1; background: color-mix(in srgb, hsl(var(--brass-ink)) 22%, hsl(var(--border))); }
+.p3-steps-dots > i[data-done] { background: hsl(var(--walnut)); }
+.p3-stack { display: grid; min-width: 0; }
+.p3-stack > div { grid-area: 1 / 1; align-self: center; min-width: 0; }
+.p3-stack > div:not([data-current]) { visibility: hidden; }
+.p3-steps-name { flex: 1; text-align: center; }
+.p3-steps-name span { display: block; }
+.p3-steps-name span:first-child { font-size: 12.5px; line-height: 16px; font-variant-numeric: tabular-nums; color: hsl(var(--muted-foreground)); }
+.p3-steps-name span:last-child { font-size: 14px; font-weight: 640; line-height: 18px; }
+.p3-steps-text { flex: 1; font-size: 14px; line-height: 20px; }
+.p3-steps[data-compact] > .p3-steps-text { padding: 0 4px; }
+.p3-steps-text b { font-weight: 640; }
+.p3-steps-text span { color: hsl(var(--muted-foreground)); }
 @media (prefers-reduced-motion: reduce) { .production3d-labels > span { transition: none; } }

@@ -447,7 +447,7 @@ function ProposalStep({
         )}
         {proposal.assumptions.length > 0 && <ListBlock title={t('proposal.assumptions')} items={proposal.assumptions} />}
         {proposal.clientQuestions.length > 0 && <ListBlock title={t('proposal.questions')} items={proposal.clientQuestions} />}
-        {!draftSaved && <p className="text-sm text-amber">{t('proposal.waitSave')}</p>}
+        {!draftSaved && <p className="text-sm text-brass-ink">{t('proposal.waitSave')}</p>}
       </div>
       <DialogFooter className="flex-wrap items-center">
         {chosen.length > 0 && (

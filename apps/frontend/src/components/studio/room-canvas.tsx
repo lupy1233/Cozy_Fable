@@ -3,20 +3,28 @@
 import { pieceElevation, type StudioPiece, type StudioRoom } from '@marketplace/shared';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { NeutralToneMapping } from 'three';
+import { cn } from '@/lib/utils';
 import { overlappingPlacements, useActiveScene, useStudioStore } from '@/stores/studio-store';
 import { ShowroomEnvironment } from '../configurator/piece3d/showroom-environment';
+import { ROOM, STUDIO } from '../configurator/piece3d/showroom-gloss';
+import { useContentKey } from '../configurator/piece3d/showroom-rig';
+import { ContextRest, fadeOut, stillOf, useContextLife } from './context-rest';
+import { DAYLIGHT, type Daytime } from './daylight';
 import { wallColorOf } from './palette';
+import { PhotoCamera } from './photo-camera';
 import { ClosedPiece } from './piece-mesh';
 import { DragGhost, PlacedPiece } from './placed-piece';
 import type { RoomCheck } from './room-checks';
 import { DragDimensions, OpeningDragDimensions, SnapGuides } from './room-dimensions';
+import { RoomLight } from './room-light';
 import { FloorGrid, RoomFloor, SunPatches, Walls } from './room-shell';
 import { StudioCameraRig } from './studio-camera';
 import { CheckMarkers } from './studio-checks';
 import { useStudioDrag } from './studio-drag';
 import { shadowClock, useStudioView } from './studio-view';
+import type { Bars } from './use-bars';
 import { useRoomDrag } from './use-room-drag';
 
 // Scena camerei din Studio 3D (stil Sims building): podea cu model, pereti care se taie cand ajung intre camera
@@ -46,13 +54,13 @@ function DragOverlay({ room, pieces }: { room: StudioRoom; pieces: Record<string
   return (
     <group>
       <FloorGrid w={room.widthM} d={room.depthM} />
-      <DragDimensions placement={preview} piece={piece} room={room} />
+      <DragDimensions placement={preview} piece={piece} room={room} nearest />
       <SnapGuides guides={preview.guides} />
     </group>
   );
 }
 
-function StudioSceneView({ onDraggingChange, cutaway, checks }: { onDraggingChange: (v: boolean) => void; cutaway: boolean; checks: readonly RoomCheck[] }) {
+function StudioSceneView({ onDraggingChange, cutaway, checks, daytime }: { onDraggingChange: (v: boolean) => void; cutaway: boolean; checks: readonly RoomCheck[]; daytime: Daytime }) {
   const scene = useActiveScene();
   const pieces = useStudioStore((s) => s.pieces);
   const selectedId = useStudioStore((s) => s.selectedId);
@@ -81,6 +89,8 @@ function StudioSceneView({ onDraggingChange, cutaway, checks }: { onDraggingChan
     opening: (...args: Parameters<typeof onOpeningPointerDown>) => latest.current.onOpeningPointerDown(...args),
   }), []);
   const draggedOpening = draggedOpeningId ? scene.openings.find((o) => o.id === draggedOpeningId) : undefined;
+  const { sun, patch, window: windows } = DAYLIGHT[daytime];
+  const patches = useMemo(() => (sun === null ? null : { elevation: sun, ...patch }), [sun, patch]);
 
   return (
     <group>
@@ -88,6 +98,8 @@ function StudioSceneView({ onDraggingChange, cutaway, checks }: { onDraggingChan
       <RoomFloor
         room={room}
         onClick={(e) => {
+          // degetul a cazut pe podea, dar destul de aproape de o piesa mica: apasarea e a ei
+          if (e.intersections.some((hit) => hit.object.userData.reach)) return;
           e.stopPropagation();
           if (e.delta <= 4) {
             setSelected(null);
@@ -95,9 +107,10 @@ function StudioSceneView({ onDraggingChange, cutaway, checks }: { onDraggingChan
           }
         }}
       />
-      <SunPatches room={room} openings={scene.openings} />
+      {patches && <SunPatches room={room} openings={scene.openings} sun={patches} />}
       <Walls
         cutaway={cutaway}
+        windows={windows}
         room={room}
         openings={scene.openings}
         color={wallColorOf(room.wallColor)}
@@ -127,6 +140,7 @@ function StudioSceneView({ onDraggingChange, cutaway, checks }: { onDraggingChan
 
 // Umbrele se recalculeaza doar cand se schimba ceva in camera; rotirea vederii refoloseste harta de umbre.
 function CachedShadows({ signature }: { signature: string }) {
+  const life = useContextLife();
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const scene = useActiveScene();
@@ -140,7 +154,7 @@ function CachedShadows({ signature }: { signature: string }) {
   useEffect(() => {
     gl.shadowMap.needsUpdate = true;
     invalidate();
-  }, [gl, invalidate, scene, pieces, dragging, signature]);
+  }, [gl, invalidate, scene, pieces, dragging, signature, life]);
   useFrame((_, delta) => {
     // three incarca o geometrie o singura data pe numar de cadru, iar umbrele cadrului trecut au deja numarul acestuia: fara
     // pasul de umbre, o geometrie eliberata intre timp s-ar desena goala. Numarul nou o obliga sa verifice din nou.
@@ -152,15 +166,18 @@ function CachedShadows({ signature }: { signature: string }) {
   return null;
 }
 
+// pana se pregatesc materialele si se descarca restul paginii
+const WARM_MS = 3000;
 // Pe un dispozitiv slab, modul automat trece singur pe randarea rapida: masoara cadrele consecutive din timpul rotirii.
 function FrameWatch({ onSlow }: { onSlow: () => void }) {
   const last = useRef(0);
   const samples = useRef<number[]>([]);
+  const [warm] = useState(() => performance.now() + WARM_MS);
   useFrame(() => {
     const now = performance.now(), delta = now - last.current;
     last.current = now;
-    // pauza dintre gesturi nu e un cadru lent
-    if (delta > 250) return;
+    // pauza dintre gesturi nu e un cadru lent, iar la pornire cadrele sunt lungi pe orice dispozitiv
+    if (delta > 250 || now < warm) return;
     samples.current.push(delta);
     if (samples.current.length < 45) return;
     const sorted = [...samples.current].sort((a, b) => a - b);
@@ -175,38 +192,55 @@ const weakDevice = () => {
   return hardwareConcurrency <= 3 || deviceMemory <= 3;
 };
 
-function RoomLights({ room, detail }: { room: StudioRoom; detail: boolean }) {
-  const { widthM: w, depthM: d, wallHeightM: h } = room;
-  // cadrul umbrei urmeaza camera: aceeasi harta, umbre mai clare intr-o camera mica
-  const r = Math.hypot(w / 2, d / 2, h * 0.6) + 0.3;
-  const size = detail ? 2048 : 1024;
-  return (
-    <>
-      <ambientLight intensity={0.95} color="#fffdf9" />
-      <hemisphereLight args={['#ffffff', '#e9e1d5', 1.15]} />
-      <directionalLight
-        key={`${r.toFixed(2)}:${size}`}
-        position={[6.2, 10.5, 5.4]}
-        intensity={1.75}
-        color="#fff7ec"
-        castShadow
-        shadow-mapSize={[size, size]}
-        shadow-radius={detail ? 5 : 2}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-      >
-        <orthographicCamera attach="shadow-camera" args={[-r, r, r, -r, 2, 26]} />
-      </directionalLight>
-      {/* lumina de umplere din partea opusa: peretii din umbra raman citibili din orice unghi */}
-      <directionalLight position={[-6, 5, -5]} intensity={0.8} color="#f3f6ff" />
-    </>
-  );
+/* cat timp se trage sau se deschide ceva, umbra de sub mobila urmeaza piesa */
+const moving = () => useStudioDrag.getState().preview !== null || shadowClock.left > 0;
+
+// Lumina comuna a camerelor 3D (RoomRig), la ora aleasa: bate dinspre ferestre, in aceeasi directie ca petele de soare de pe podea.
+function RoomLights({ detail, daytime }: { detail: boolean; daytime: Daytime }) {
+  const scene = useActiveScene();
+  const pieces = useStudioStore((s) => s.pieces);
+  // dupa ce vederea a cedat placa video, si umbra de sub mobila se deseneaza din nou
+  const life = useContextLife();
+  const content = useContentKey(scene, pieces, life);
+  return <RoomLight room={scene.room} openings={scene.openings} daytime={daytime} shadowSize={detail ? 2048 : 1024} softness={detail ? 5 : 2} floorKey={detail ? content : undefined} floorLive={moving} />;
+}
+
+const calm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const FADE_MS = 450;
+
+// Ora se schimba lin: cadrul vechi ramane o clipa deasupra celui nou si se stinge.
+function LightFade({ over }: { over: RefObject<HTMLDivElement | null> }) {
+  const get = useThree((s) => s.get);
+  useEffect(() => useStudioView.subscribe((now, before) => {
+    if (now.daytime === before.daytime || calm()) return;
+    const still = stillOf(get());
+    if (!still || !over.current) return;
+    over.current.replaceChildren(still);
+    // cadrul nou are nevoie de o clipa: pana atunci se vede cel vechi intreg
+    fadeOut(still, FADE_MS, 50);
+  }), [get, over]);
+  return null;
 }
 
 const NO_CHECKS: readonly RoomCheck[] = [];
 
-export default function RoomCanvas({ className, cutaway = true, checks = NO_CHECKS }: { className?: string; cutaway?: boolean; checks?: readonly RoomCheck[] }) {
+export default function RoomCanvas({ className, cutaway = true, checks = NO_CHECKS, bars, cover, glide = false, resting = false }: {
+  className?: string; cutaway?: boolean; checks?: readonly RoomCheck[];
+  // cat acopera barele paginii, sus si jos, si cat mai acopera panoul piesei alese
+  bars?: Bars;
+  cover?: number;
+  // prima vizita: camera vine spre tine de putin mai departe
+  glide?: boolean;
+  // vederea e acoperita de alta vedere 3D: elibereaza placa video pana se vede din nou
+  resting?: boolean;
+}) {
   const scene = useActiveScene();
+  const daytime = useStudioView((s) => s.daytime);
+  const light = DAYLIGHT[daytime];
+  const veil = useRef<HTMLDivElement>(null);
+  // alta cheie = vedere noua, de la zero, daca placa video nu se mai intoarce
+  const [start, setStart] = useState(0);
+  const restart = useCallback(() => setStart((n) => n + 1), []);
   // cat timp se trage ceva, orbita camerei sta pe loc (OrbitControls asculta
   // direct pe elementul canvas — stopPropagation din scena nu ajunge la el)
   const [dragging, setDragging] = useState(false);
@@ -216,20 +250,24 @@ export default function RoomCanvas({ className, cutaway = true, checks = NO_CHEC
   const detail = quality === 'quality' || (quality === 'auto' && !slow);
   const { widthM, depthM, wallHeightM } = scene.room;
   return (
-    <div className={className} data-wall-mode={cutaway ? 'cutaway' : 'full'} data-quality={detail ? 'quality' : 'fast'}>
+    <div className={cn('relative', className)} data-wall-mode={cutaway ? 'cutaway' : 'full'} data-quality={detail ? 'quality' : 'fast'} data-daytime={daytime}>
       <Canvas
+        key={start}
         shadows="percentage"
         dpr={detail ? [1, 1.75] : 1}
         frameloop="demand"
         camera={{ fov: 36, near: 0.05, far: 200 }}
         gl={{ antialias: true, toneMapping: NeutralToneMapping }}
       >
-        <color attach="background" args={['#f7f3ec']} />
-        <RoomLights room={scene.room} detail={detail} />
-        <ShowroomEnvironment overview={!detail} intensity={0.35}>
-          <StudioSceneView onDraggingChange={setDragging} cutaway={cutaway} checks={checks} />
+        <color attach="background" args={[light.backdrop]} />
+        <RoomLights detail={detail} daytime={daytime} />
+        <ShowroomEnvironment overview={!detail} intensity={ROOM.reflections * light.reflections} exposure={STUDIO.exposure * light.exposure}>
+          <StudioSceneView onDraggingChange={setDragging} cutaway={cutaway} checks={checks} daytime={daytime} />
         </ShowroomEnvironment>
         <CachedShadows signature={`${detail}`} />
+        <ContextRest resting={resting} veil={veil} onStuck={restart} />
+        <PhotoCamera />
+        <LightFade over={veil} />
         {quality === 'auto' && !slow && <FrameWatch onSlow={() => setSlow(true)} />}
         <OrbitControls
           makeDefault
@@ -239,8 +277,9 @@ export default function RoomCanvas({ className, cutaway = true, checks = NO_CHEC
           minPolarAngle={0}
           maxPolarAngle={Math.PI / 2 - 0.08}
         />
-        <StudioCameraRig widthM={widthM} depthM={depthM} heightM={wallHeightM} sceneId={scene.id} cutaway={cutaway} request={request} />
+        <StudioCameraRig widthM={widthM} depthM={depthM} heightM={wallHeightM} sceneId={scene.id} cutaway={cutaway} request={request} bars={bars} cover={cover} glide={glide} />
       </Canvas>
+      <div ref={veil} aria-hidden className="pointer-events-none absolute inset-0" />
     </div>
   );
 }

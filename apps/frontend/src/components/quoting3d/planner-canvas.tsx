@@ -1,11 +1,16 @@
 'use client';
 
 import type { ScenePlacement, SceneView } from '@marketplace/pricing';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { BoxGeometry, EdgesGeometry, Raycaster, Vector2, Vector3, type Camera, type Group } from 'three';
+import { BoxGeometry, EdgesGeometry, NeutralToneMapping, Vector3, type Camera, type Group } from 'three';
 import { ShowroomEnvironment } from '@/components/configurator/piece3d/showroom-environment';
+import { useContentKey } from '@/components/configurator/piece3d/showroom-rig';
+import { ContextWatch } from '@/components/production3d/context-watch';
+import { settleRoom } from '@/components/production3d/room-offer';
+import { onPlane as rayOnPlane, pickBox, screenRay, type PickBox } from '@/components/production3d/room-pick';
+import { SCENE_FOV } from './room-view';
 import { Bridges, CameraRig, RoomMeshes, RoomShell, SceneLights, presetPosition, roomFrame, type Scene3dStats, type ScenePreset, type SceneQuality, type SceneSnapshotFn } from './scene-canvas';
 
 /* OR-7b (docs/20 §OR-7b) — camera 3D a planificatorului. Aceleasi loturi de geometrie si aceeasi randare la cerere ca OR-7a;
@@ -18,8 +23,10 @@ import { Bridges, CameraRig, RoomMeshes, RoomShell, SceneLights, presetPosition,
 
 const M = 0.001;
 const CLICK_PX = 4;
+/* cat se trage un corp, umbrele il urmeaza la fiecare cadru */
+const following = () => true;
 
-export interface PlannerBox { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number }
+export type PlannerBox = PickBox;
 /** `attached` = indexii pieselor prinse de corp (frontul frigiderului): se trag odata cu el */
 export interface PlannerPick { index: number; key: string; box: PlannerBox; movable: boolean; placement: ScenePlacement; attached?: readonly number[] }
 /** masuratori pentru verificarea in browser (doar in dezvoltare): mutari, timpul de rezolvare, cadre, centrul fiecarui corp pe ecran */
@@ -46,6 +53,8 @@ export interface PlannerCanvasProps {
   onStats?: (s: Scene3dStats) => void;
   onSnapshot?: (fn: SceneSnapshotFn) => void;
   onDragStats?: (s: () => PlannerDragStats) => void;
+  /** contextul grafic: false = luat de browser, true = dat inapoi */
+  onContext?: (alive: boolean) => void;
 }
 
 interface ThreeApi { camera: Camera; dom: HTMLCanvasElement; controls: { enabled: boolean } | null; invalidate: () => void; frame: () => number }
@@ -55,27 +64,13 @@ function ApiBridge({ apiRef }: { apiRef: { current: ThreeApi | null } }) {
   const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
   const invalidate = useThree((s) => s.invalidate);
+  const drawn = useRef(0);
+  useFrame(() => { drawn.current += 1; });
   useEffect(() => {
-    apiRef.current = { camera, dom: gl.domElement, controls, invalidate, frame: () => gl.info.render.frame };
+    apiRef.current = { camera, dom: gl.domElement, controls, invalidate, frame: () => drawn.current };
     return () => { apiRef.current = null; };
   }, [apiRef, camera, gl, controls, invalidate]);
   return null;
-}
-
-/** raza (mm) contra cutiei: distanta de intrare sau null (metoda placilor) */
-export function rayBox(o: [number, number, number], d: [number, number, number], b: PlannerBox): number | null {
-  let t0 = -Infinity, t1 = Infinity;
-  const lo = [b.minX, b.minY, b.minZ], hi = [b.maxX, b.maxY, b.maxZ];
-  for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-12) {
-      if (o[a] < lo[a] || o[a] > hi[a]) return null;
-      continue;
-    }
-    const ta = (lo[a] - o[a]) / d[a], tb = (hi[a] - o[a]) / d[a];
-    t0 = Math.max(t0, Math.min(ta, tb));
-    t1 = Math.min(t1, Math.max(ta, tb));
-  }
-  return t1 >= Math.max(0, t0) ? Math.max(0, t0) : null;
 }
 
 /** conturul unei cutii (mm) in metri, cu centrul ei */
@@ -96,8 +91,15 @@ function Outline({ box, color, origin }: { box: PlannerBox; color: string; origi
 }
 
 export default function PlannerCanvas(props: PlannerCanvasProps) {
-  const { view, roomIndex, preset, presetNonce, quality, byCategory, picks, selectedKey, warnKeys, editable, onSelect, resolve, onCommit, onStats, onSnapshot, onDragStats } = props;
-  const room = view.rooms[roomIndex] ?? view.rooms[0];
+  const { view, roomIndex, preset, presetNonce, quality, byCategory, picks, selectedKey, warnKeys, editable, onSelect, resolve, onCommit, onStats, onSnapshot, onDragStats, onContext } = props;
+  const drawn = view.rooms[roomIndex] ?? view.rooms[0];
+  const settled = useMemo(() => (drawn ? settleRoom(drawn, view.materials) : null), [drawn, view.materials]);
+  const room = settled?.room;
+  /* conturul si apasarea urmeaza corpul asa cum se vede (frontul masinii de vase sta in rand cu vecinii) */
+  const shown = useCallback((p: PlannerPick): PlannerBox => {
+    const m = settled?.moves.get(p.index)?.move, b = p.box;
+    return m ? { minX: b.minX + m[0], maxX: b.maxX + m[0], minY: b.minY + m[1], maxY: b.maxY + m[1], minZ: b.minZ + m[2], maxZ: b.maxZ + m[2] } : b;
+  }, [settled]);
   const fine = quality === 'quality';
   const api = useRef<ThreeApi | null>(null);
   const [drag, setDrag] = useState<{ pick: PlannerPick } | null>(null);
@@ -126,40 +128,26 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
   // locul tras ramane aratat pana vine scena noua (fara o clipa inapoi pe locul vechi); orice scena noua il sterge
   useEffect(() => { setDrag(null); live.current = null; }, [view, roomIndex]);
 
+  const content = useContentKey(room, byCategory, drag);
   const dragSet = useMemo(() => (drag ? new Set([drag.pick.index, ...(drag.pick.attached ?? [])]) : null), [drag]);
-  const staticRoom = useMemo(() => (room && dragSet ? { ...room, panels: room.panels.filter((p) => !dragSet.has(p.i)) } : room), [room, dragSet]);
-  const dragRoom = useMemo(() => (room && dragSet ? { ...room, panels: room.panels.filter((p) => dragSet.has(p.i)) } : null), [room, dragSet]);
+  const only = useCallback((keep: (item: number) => boolean) => (settled ? { ...settled, room: { ...settled.room, panels: settled.room.panels.filter((p) => keep(p.i)) } } : null), [settled]);
+  const staticRoom = useMemo(() => (dragSet ? only((i) => !dragSet.has(i)) : settled), [settled, only, dragSet]);
+  const dragRoom = useMemo(() => (dragSet ? only((i) => dragSet.has(i)) : null), [only, dragSet]);
 
   const ray = useCallback((clientX: number, clientY: number) => {
     const a = api.current;
-    if (!a) return null;
-    const r = a.dom.getBoundingClientRect();
-    if (r.width <= 0 || r.height <= 0) return null;
-    const rc = new Raycaster();
-    rc.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), a.camera);
-    const o: [number, number, number] = [rc.ray.origin.x / M, rc.ray.origin.y / M, rc.ray.origin.z / M];
-    const d: [number, number, number] = [rc.ray.direction.x, rc.ray.direction.y, rc.ray.direction.z];
-    return { o, d };
+    return a ? screenRay(a.camera, a.dom.getBoundingClientRect(), clientX, clientY) : null;
   }, []);
 
   const pickAt = useCallback((clientX: number, clientY: number): PlannerPick | null => {
     const r = ray(clientX, clientY);
-    if (!r) return null;
-    let best: PlannerPick | null = null, bestT = Infinity;
-    for (const p of picks) {
-      const t = rayBox(r.o, r.d, p.box);
-      if (t !== null && t < bestT) { bestT = t; best = p; }
-    }
-    return best;
-  }, [ray, picks]);
+    return r ? pickBox(r, picks, shown)?.item ?? null : null;
+  }, [ray, picks, shown]);
 
   /** punctul (mm) unde raza taie planul orizontal y */
   const onPlane = useCallback((clientX: number, clientY: number, y: number) => {
     const r = ray(clientX, clientY);
-    if (!r || Math.abs(r.d[1]) < 1e-6) return null;
-    const t = (y - r.o[1]) / r.d[1];
-    if (t <= 0) return null;
-    return { x: r.o[0] + r.d[0] * t, z: r.o[2] + r.d[2] * t };
+    return r ? rayOnPlane(r, y) : null;
   }, [ray]);
 
   const applyLive = useCallback((p: ScenePlacement, origin: ScenePlacement) => {
@@ -238,33 +226,34 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
     <div className="h-full w-full" onPointerDownCapture={onPointerDownCapture} style={{ cursor: drag ? 'grabbing' : undefined, touchAction: 'none' }}>
       <Canvas
         key={quality}
-        shadows={fine}
+        shadows={fine ? 'percentage' : false}
         dpr={fine ? [1, 1.75] : 1}
         frameloop="demand"
-        camera={{ fov: 35, near: 0.05, far: 80, position: presetPosition(room, preset) }}
-        gl={{ antialias: fine, preserveDrawingBuffer: false }}
+        camera={{ fov: SCENE_FOV, near: 0.05, far: 80, position: presetPosition(room, preset) }}
+        gl={{ antialias: fine, preserveDrawingBuffer: false, toneMapping: NeutralToneMapping }}
         data-testid="planner-canvas"
       >
         <color attach="background" args={['#f7f3ec']} />
-        <SceneLights room={room} fine={fine} />
-        <ShowroomEnvironment intensity={0.45} overview={!fine}>
+        <SceneLights room={room} fine={fine} content={content} live={drag ? following : undefined} />
+        <ShowroomEnvironment overview={!fine}>
           <RoomShell room={room} />
           {staticRoom && <RoomMeshes room={staticRoom} materials={view.materials} byCategory={byCategory} />}
           {dragRoom && origin && (
             <group ref={group} position={[origin.x * M, 0, origin.z * M]}>
               <group position={[-origin.x * M, 0, -origin.z * M]}>
                 <RoomMeshes room={dragRoom} materials={view.materials} byCategory={byCategory} />
-                <Outline box={drag!.pick.box} color="#8a5a3c" />
+                <Outline box={shown(drag!.pick)} color="#8a5a3c" />
               </group>
             </group>
           )}
         </ShowroomEnvironment>
-        {selected && (!drag || drag.pick.key !== selected.key) && <Outline box={selected.box} color="#8a5a3c" />}
-        {picks.filter((p) => warnKeys.has(p.key) && (!drag || drag.pick.key !== p.key)).map((p) => <Outline key={p.key} box={p.box} color="#c0392b" />)}
+        {selected && (!drag || drag.pick.key !== selected.key) && <Outline box={shown(selected)} color="#8a5a3c" />}
+        {picks.filter((p) => warnKeys.has(p.key) && (!drag || drag.pick.key !== p.key)).map((p) => <Outline key={p.key} box={shown(p)} color="#c0392b" />)}
         <OrbitControls makeDefault enableDamping={false} enablePan={false} minDistance={0.6} maxDistance={size * 5 + 4} maxPolarAngle={Math.PI / 2 - 0.02} />
         <CameraRig room={room} preset={preset} nonce={presetNonce} />
         <Bridges onStats={onStats} onSnapshot={onSnapshot} />
         <ApiBridge apiRef={api} />
+        <ContextWatch onContext={onContext} />
       </Canvas>
     </div>
   );

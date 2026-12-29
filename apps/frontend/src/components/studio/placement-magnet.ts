@@ -299,6 +299,17 @@ export function frontZone(config: SizedConfig, spot: Spot, reach = 0.5): PlanRec
   return { left: x - hx - reach, right: x - hx, back: z - hz, front: z + hz };
 }
 
+/** locul copiei: lipita de original, pe acelasi perete, la dreapta sau la stanga lui, unde nu sta in dreptul unei usi. null = niciunul */
+export function besideSpot({ room, openings }: { room: StudioRoom; openings: readonly StudioOpening[] }, config: SizedConfig, from: Spot, obstacles: readonly StudioFootprint[]): Spot | null {
+  const { hx, hz } = placementHalfExtents(config, from.rotation), turned = from.rotation % 180 !== 0;
+  // dreapta celui care priveste fata piesei
+  const right = from.rotation === 0 || from.rotation === 270 ? 1 : -1;
+  const doors = openings.filter((o) => o.kind === 'DOOR' || o.kind === 'DOOR_DOUBLE').map((o) => doorZone(room, o));
+  return [right, -right]
+    .map((side): Spot => ({ x: from.x + (turned ? 0 : side * 2 * hx), z: from.z + (turned ? side * 2 * hz : 0), rotation: from.rotation }))
+    .find((spot) => !studioPlacementReason(room, config, spot, obstacles) && !doors.some((zone) => rectOverlap(rectOf(studioFootprint(config, spot)), zone) > 1e-4)) ?? null;
+}
+
 export function findWallSpot({ room, kind, config, obstacles, openings, keepFree = [] }: {
   room: StudioRoom;
   kind: Piece3dKind;

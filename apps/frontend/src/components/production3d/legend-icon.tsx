@@ -11,6 +11,7 @@ export function LegendIcon({ group, color }: { group: GroupId; color: string }) 
       case 'SHELF_PIN': return <><circle cx="8" cy="3.4" r="1.8" fill={color} /><circle cx="8" cy="8" r="1.8" fill={color} /><circle cx="8" cy="12.6" r="1.8" fill={color} /></>;
       case 'HINGE': return <><circle cx="5.4" cy="8" r="4" {...line} /><path d="M9.4 8H14M14 5v6" {...line} /></>;
       case 'RUNNER': return <path d="M1.8 6h12.4M1.8 10h12.4M4 8h8" {...line} />;
+      case 'DRAWER_SIDE': return <><path d="M2 12.5V5.2c0-1 .8-1.7 1.7-1.7h8.6c.9 0 1.7.7 1.7 1.7v7.3z" {...line} /><path d="M2 9.5h12" {...line} /></>;
       case 'HANDLE': return <path d="M3 12V7.5A2.5 2.5 0 0 1 5.5 5h5A2.5 2.5 0 0 1 13 7.5V12" {...line} />;
       case 'RAIL': return <><path d="M2 5h12" {...line} strokeWidth={2.4} /><path d="M8 5v2.5l4.5 4H3.5L8 7.5" {...line} /></>;
       case 'LEG': return <path d="M4 2.5h8M8 2.5v8.5M4.5 13.5h7M5.5 11h5" {...line} />;

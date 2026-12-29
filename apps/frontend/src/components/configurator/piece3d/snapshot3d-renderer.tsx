@@ -2,7 +2,9 @@
 
 import type { Piece3dKind, PieceConfig3d } from '@marketplace/shared';
 import { useEffect, useRef } from 'react';
-import { PieceCanvas, type SnapshotFn } from './piece-canvas';
+import { retireCanvas } from '@/components/production3d/webgl';
+import { PieceCanvas } from './piece-canvas';
+import type { SnapshotFn } from './zone-ref';
 
 // d4 pas 2: scena piesei desenata ascuns (in afara ecranului) din configuratie, ca Sumarul sa
 // poata face imaginea cand ea lipseste sau e mai veche decat configuratia (inclusiv dupa
@@ -56,15 +58,9 @@ export default function Snapshot3dRenderer({
   useEffect(() => {
     const node = box.current;
     node?.setAttribute('inert', '');
-    return () => {
-      const canvas = node?.querySelector('canvas');
-      try {
-        const gl = canvas?.getContext('webgl2') ?? canvas?.getContext('webgl');
-        gl?.getExtension('WEBGL_lose_context')?.loseContext();
-      } catch {
-        // contextul e deja pierdut
-      }
-    };
+    // retireCanvas se uita intai daca scena chiar a plecat: in dezvoltare React monteaza totul de
+    // doua ori, iar un context inchis la proba aceea lasa piesa fara imagine
+    return () => node?.querySelectorAll('canvas').forEach(retireCanvas);
   }, []);
 
   return (

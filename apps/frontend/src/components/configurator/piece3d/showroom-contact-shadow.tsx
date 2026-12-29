@@ -3,8 +3,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import {
-  Color, Line, Mesh, MeshBasicMaterial, MeshDepthMaterial, OrthographicCamera,
-  PlaneGeometry, Points, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget, type Object3D,
+  Color, Line, Matrix4, Mesh, MeshBasicMaterial, MeshDepthMaterial, OrthographicCamera,
+  PlaneGeometry, Points, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget, type Object3D, type Plane,
 } from 'three';
 
 // Captura de adancime + blur separabil, inspirate de ContactShadows (Drei).
@@ -20,9 +20,17 @@ interface ShowroomContactShadowProps {
   blur?: number;
   resolution?: number;
   color?: string;
+  /** umbra se apleaca departe de lampa: metri in lateral la un metru de inaltime (x, z) */
+  lean?: readonly [number, number];
+  /** mijlocul zonei de podea (x, z) */
+  center?: readonly [number, number];
+  /** cat timp intoarce true, umbra se redeseneaza la fiecare cadru cerut de scena (o piesa trasa cu mana) */
+  live?: () => boolean;
+  /** planul care taie scena acum (sectiunea): partea taiata nu mai face umbra */
+  clip?: () => Plane | null;
 }
 
-export function createContactShadowResources(scale: number, far: number, y: number, resolution: number, color: string) {
+export function createContactShadowResources(scale: number, far: number, y: number, resolution: number, color: string, lean: readonly [number, number] = [0, 0], center: readonly [number, number] = [0, 0]) {
   const target = new WebGLRenderTarget(resolution, resolution);
   const scratch = new WebGLRenderTarget(resolution, resolution);
   target.texture.generateMipmaps = scratch.texture.generateMipmaps = false;
@@ -32,12 +40,19 @@ export function createContactShadowResources(scale: number, far: number, y: numb
   for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   const floorMaterial = new MeshBasicMaterial({ map: target.texture, transparent: true, depthWrite: false });
   const floor = new Mesh(floorGeometry, floorMaterial);
-  floor.position.y = y;
+  floor.position.set(center[0], y, center[1]);
   const camera = new OrthographicCamera(-scale / 2, scale / 2, scale / 2, -scale / 2, 0, far);
-  camera.position.set(0, y, 0);
+  camera.position.set(center[0], y, center[1]);
   camera.up.set(0, 0, 1);
-  camera.lookAt(0, y + 1, 0);
+  camera.lookAt(center[0], y + 1, center[1]);
   camera.updateMatrixWorld();
+  if (lean[0] || lean[1]) {
+    // Proiectie forfecata: un punct de la inaltimea h se deseneaza acolo unde ii cade umbra (dreapta camerei e -X, susul ei +Z).
+    const e = camera.matrixWorld.elements;
+    const sx = e[0] * lean[0] + e[2] * lean[1], sy = e[4] * lean[0] + e[6] * lean[1];
+    camera.projectionMatrix.multiply(new Matrix4().set(1, 0, -sx, 0, 0, 1, -sy, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  }
   // Suprafata cea mai apropiata de podea determina contactul, indiferent de ordinea mesh-urilor.
   const depth = new MeshDepthMaterial({ depthTest: true, depthWrite: true });
   depth.onBeforeCompile = (shader) => {
@@ -68,10 +83,11 @@ export function createContactShadowResources(scale: number, far: number, y: numb
 
 export function ShowroomContactShadow({
   dirtyKey, animationKey = '', animationWindowMs = 800, scale, far, y = -0.008,
-  opacity = 0.32, blur = 2.5, resolution = 256, color = '#5c5043',
+  opacity = 0.32, blur = 2.5, resolution = 256, color = '#5c5043', lean = [0, 0], center = [0, 0], live, clip,
 }: ShowroomContactShadowProps) {
   const { gl, scene, invalidate } = useThree();
-  const resources = useMemo(() => createContactShadowResources(scale, far, y, resolution, color), [scale, far, y, resolution, color]);
+  const [lx, lz] = lean, [cx, cz] = center;
+  const resources = useMemo(() => createContactShadowResources(scale, far, y, resolution, color, [lx, lz], [cx, cz]), [scale, far, y, resolution, color, lx, lz, cx, cz]);
   const dirty = useRef(true);
   const animateUntil = useRef(0);
   const previousAnimation = useRef(animationKey);
@@ -93,7 +109,7 @@ export function ShowroomContactShadow({
   }, [resources]);
 
   useFrame(() => {
-    const animationActive = performance.now() <= animateUntil.current;
+    const animationActive = performance.now() <= animateUntil.current || !!live?.();
     if (!dirty.current && !animationActive) return;
     const { target, scratch, floor, camera, depth, blurMaterial, quad, quadCamera } = resources;
     const hidden: Object3D[] = [];
@@ -117,6 +133,9 @@ export function ShowroomContactShadow({
         }
       });
       scene.background = null;
+      /* jumatatea taiata nu mai are umbra */
+      const cut = clip?.() ?? null;
+      depth.clippingPlanes = cut && [cut];
       scene.overrideMaterial = depth;
       gl.autoClear = true;
       gl.shadowMap.autoUpdate = false;

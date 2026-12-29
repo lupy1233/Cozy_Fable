@@ -4,6 +4,7 @@ import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Vector2, Vector3, type Group, type Mesh, type MeshStandardMaterial } from 'three';
 import type { StudioOpening, StudioRoom, StudioWall } from '@marketplace/shared';
+import type { WindowLook } from './daylight';
 import { floorTexture, FLOOR_TILE_M } from './floor-texture';
 import { floorStyleOf } from './palette';
 import { OpeningMeshes } from './room-openings';
@@ -91,9 +92,11 @@ export function RoomFloor({ room, flush = false, onClick }: { room: StudioRoom; 
 }
 
 // Soarele care intra pe ferestre: o pata calda pe podea. Mobila o acopera firesc (e chiar pe podea).
-export function SunPatches({ room, openings }: { room: StudioRoom; openings: readonly StudioOpening[] }) {
-  const geometry = useMemo(() => sunPatchGeometry(room, openings), [room, openings]);
-  const uniforms = useMemo(() => ({ tint: { value: new Color('#ffeccd') } }), []);
+// `sun` = alta ora (doar in Studio); lipsa = soarele de zi.
+export function SunPatches({ room, openings, sun }: { room: StudioRoom; openings: readonly StudioOpening[]; sun?: { elevation: number; tint: string; strength: number } }) {
+  const elevation = sun?.elevation, tint = sun?.tint ?? '#ffeccd', strength = sun?.strength ?? 1;
+  const geometry = useMemo(() => sunPatchGeometry(room, openings, elevation), [room, openings, elevation]);
+  const uniforms = useMemo(() => ({ tint: { value: new Color(tint).multiplyScalar(strength) } }), [tint, strength]);
   useEffect(() => () => geometry?.dispose(), [geometry]);
   if (!geometry) return null;
   return (
@@ -151,6 +154,7 @@ export function Walls({
   color,
   handlers,
   cutaway = true,
+  windows,
 }: {
   room: StudioRoom;
   openings: StudioOpening[];
@@ -158,6 +162,8 @@ export function Walls({
   // lipsa = mod viewer (read-only): golurile nu se selecteaza si nu se trag
   handlers?: OpeningHandlers;
   cutaway?: boolean;
+  // cerul din geamuri si lumina de pe perete (doar in Studio); lipsa = geam simplu
+  windows?: WindowLook;
 }) {
   const hs = handlers ?? NOOP_OPENING_HANDLERS;
   const refs = useRef<Partial<Record<StudioWall, Group | null>>>({});
@@ -219,6 +225,7 @@ export function Walls({
                 cx={spec.sign * opening.offset}
                 selected={hs.selectedOpeningId === opening.id}
                 interactive={handlers !== undefined && visibleWalls[spec.wall]}
+                look={windows}
                 onPointerDown={hs.onOpeningPointerDown}
               />
             ))}

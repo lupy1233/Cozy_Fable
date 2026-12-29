@@ -118,7 +118,7 @@ export function wallStubGeometry(spec: WallSpec, openings: readonly StudioOpenin
 // --- Pete de soare pe podea ----------------------------------------------------------------------
 
 interface SunVertex { x: number; z: number; u: number; v: number }
-const SUN_ELEVATION = (37 * Math.PI) / 180;
+const SUN_ELEVATION = 37;
 const SUN_TWIST = (17 * Math.PI) / 180;
 const OUTWARD: Record<StudioWall, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 
@@ -151,10 +151,11 @@ function clip(polygon: SunVertex[], axis: 'x' | 'z', limit: number, keepBelow: b
 }
 
 // Lumina care intra pe ferestre, proiectata pe podea si taiata la marginea camerei. null = nicio fereastra luminata.
-export function sunPatchGeometry(room: StudioRoom, openings: readonly StudioOpening[]): BufferGeometry | null {
+// `elevation` = cat de sus e soarele, in grade (dimineata e mai jos, pata ajunge mai departe).
+export function sunPatchGeometry(room: StudioRoom, openings: readonly StudioOpening[], elevation = SUN_ELEVATION): BufferGeometry | null {
   const sun = sunDirection(openings);
   if (!sun) return null;
-  const hw = room.widthM / 2, hd = room.depthM / 2, reach = 1 / Math.tan(SUN_ELEVATION);
+  const hw = room.widthM / 2, hd = room.depthM / 2, reach = 1 / Math.tan((elevation * Math.PI) / 180);
   const positions: number[] = [], uvs: number[] = [], panes: number[] = [];
   for (const o of openings) {
     if (o.kind !== 'WINDOW' && o.kind !== 'WINDOW_WIDE') continue;

@@ -86,6 +86,32 @@ describe('camera ownership after initial framing', () => {
     expect(camera.position.toArray()).not.toEqual(pose.position);
   });
 
+  it('fits an untouched camera to a resized scene; an orbited one moves only when the piece left the frame', () => {
+    const resize = (width: number, height: number) => {
+      store.current.size = { width, height };
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    };
+    const view = render(<PieceCameraRig width={3} height={1} depth={0.6} />);
+    const before = camera.position.length();
+    resize(353, 600);
+    view.rerender(<PieceCameraRig width={3} height={1} depth={0.6} />);
+    expect(controls.update).toHaveBeenCalledTimes(2);
+    expect(camera.position.length()).toBeGreaterThan(before * 1.5);
+    // miscata de om, cu piesa in cadru: ramane
+    camera.position.multiplyScalar(1.2);
+    camera.lookAt(controls.target);
+    const orbited = camera.position.toArray();
+    resize(353, 560);
+    view.rerender(<PieceCameraRig width={3} height={1} depth={0.6} />);
+    expect(camera.position.toArray()).toEqual(orbited);
+    // piesa a iesit din cadru: se aduce inapoi
+    resize(200, 900);
+    view.rerender(<PieceCameraRig width={3} height={1} depth={0.6} />);
+    expect(controls.update).toHaveBeenCalledTimes(3);
+    expect(controls.target.toArray()).toEqual([0, 0.5, 0]);
+  });
+
   it('waits for usable viewport and orbit controls before framing', () => {
     store.current.controls = null;
     store.current.size = { width: 0, height: 0 };

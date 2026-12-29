@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { stepViews } from './assembly-view';
 import { M } from './board-geometry';
 import { CabinetScene, type SceneLook } from './cabinet-scene';
+import { frontJoints, jointStrips } from './joints';
 import { GROUP_COLORS, legendFor } from './legend';
 import { boresOf, highlighted, matesOf } from './mates';
 import { isOccluded, pickBoard } from './picking';
@@ -127,6 +128,39 @@ describe('production3d — scena', { timeout: 60_000 }, () => {
       s.dispose();
     }
   });
+  it('rostul dintre doua fronturi inchise are fundul inchis la culoare; dispare cand unul se deschide si nu apare in „Prelucrari”', () => {
+    let seen = 0, corners = 0;
+    for (const v of all) {
+      const joints = frontJoints(v.boards), strips = jointStrips(v.boards, joints);
+      for (const { boards: [a, b], at, size } of strips) {
+        seen += 1;
+        /* usa pliata a coltului: doua foi in unghi drept, iar fundul trece in spatele celei de-a doua */
+        const own = v.boards[a].box, other = v.boards[b].box, n = size.indexOf(8), folded = v.boards[a].frame.n[1] !== v.boards[b].frame.n[1], across = [0, 1, 2].find((i) => i !== n && size[i] <= (folded ? 30 : 8.01))!;
+        if (folded) corners += 1;
+        /* exact in golul dintre ele, putin in spatele fetei: nu intra in nicio placa si nu iese in afara */
+        expect(overlap({ min: at.map((x, i) => x - size[i] / 2), max: at.map((x, i) => x + size[i] / 2) }, { min: [...own.min], max: [...own.max] })).toBeLessThan(1e-6);
+        expect(overlap({ min: at.map((x, i) => x - size[i] / 2), max: at.map((x, i) => x + size[i] / 2) }, { min: [...other.min], max: [...other.max] })).toBeLessThan(1e-6);
+        expect(size[across]).toBeGreaterThan(0.2);
+        expect(Math.min(Math.abs(at[n] + 6 - own.max[n]), Math.abs(at[n] - 6 - own.min[n]))).toBeLessThan(1);
+      }
+    }
+    expect(seen).toBeGreaterThan(10);
+    expect(corners).toBeGreaterThan(0);
+    const v = byType('buc_baza'), s = new CabinetScene(v), strip = jointStrips(v.boards).length, mesh = s.root.children.find((c): c is InstancedMesh => c instanceof InstancedMesh && c.count === strip && !c.castShadow)!;
+    const dark = () => { const m = new Matrix4(); return Array.from({ length: strip }, (_, i) => { mesh.getMatrixAt(i, m); return m.determinant() !== 0; }).filter(Boolean).length; };
+    expect(strip).toBe(1);
+    s.setLook(LOOK);
+    expect([mesh.visible, dark()]).toEqual([true, 1]);
+    s.setPose(0, v.motions.map((_, i) => (i === 0 ? 1 : 0)));
+    expect(dark()).toBe(0);
+    s.setPose(0.2, v.motions.map(() => 0));
+    expect(dark()).toBe(0);
+    s.setPose(0, v.motions.map(() => 0));
+    s.setLook({ ...LOOK, mode: 'MACHINING' });
+    expect([mesh.visible, dark()]).toEqual([false, 1]);
+    s.dispose();
+  });
+
   it('raza alege placa din fata; dupa deschiderea usii, ce e in spatele ei; sectiunea ascunde', () => {
     const v = byType('buc_baza'), s = new CabinetScene(v), [x, y] = [0.12, 0.5];
     const ray = () => new Ray(new Vector3(x, y, 3), new Vector3(0, 0, -1));

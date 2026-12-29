@@ -57,4 +57,12 @@ describe('soarele prin ferestre', () => {
     }
     expect(p.count).toBeGreaterThanOrEqual(6);
   });
+  it('dimineata soarele e mai jos si pata ajunge mai departe; fara alt cuvant, e cel de la pranz', () => {
+    const reach = (elevation?: number) => {
+      const p = sunPatchGeometry(room, [window], elevation)!.getAttribute('position');
+      return Math.max(...Array.from({ length: p.count }, (_, i) => p.getZ(i)));
+    };
+    expect(reach()).toBe(reach(37));
+    expect(reach(20)).toBeGreaterThan(reach(37));
+  });
 });

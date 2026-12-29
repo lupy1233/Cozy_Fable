@@ -1,21 +1,25 @@
 import { production, type SceneVisuals } from '@marketplace/pricing';
 import {
-  Box3, BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh,
+  Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh,
   MeshBasicMaterial, TorusGeometry, Vector3, type Plane,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { boardTone, boardWoodOffset } from '@/components/configurator/piece3d/showroom-wood';
 import type { BoardStage, StepView } from './assembly-view';
 import { createBoardGeometry, M, type BoardGeometry } from './board-geometry';
+import { drawerSides } from './drawer-sides';
 import { hardwareBasis, hardwareGeometry, shapesOf, type HardwareShape } from './hardware-geometry';
 import { GROUP_COLORS, groupOfHardware, groupOfPurpose, type GroupId } from './legend';
 import {
-  boardLook, createBoardMaterial, createBoreMaterial, createHardwareMaterial, DoubleSide, FrontSide, partTint, setSurface, type BoardMaterial, type BoreMaterial, type ColorMode, type HardwareMaterial,
+  boardLook, createBoardMaterial, createBoreMaterial, createHardwareMaterial, DoubleSide, FrontSide, partTint, setSurface, twinBoardMaterial, type BoardMaterial, type BoreMaterial, type ColorMode,
+  type HardwareMaterial,
 } from './materials';
+import { frontJoints, jointStrips, type FrontJoint, type JointStrip } from './joints';
 import { boresOf, highlighted, matesOf, type BoreAt, type Mate } from './mates';
 import type { PickTarget } from './picking';
 import { boardMatrix, explodeOffset, explodeScale, explodeStep, frameMatrix, motionMatrix, type ExplodeStep } from './pose';
 import { partShades } from './shade';
-import type { Vec3, ViewerBoard, ViewerHardware, ViewerModel } from './viewer-model';
+import { isFront, type Vec3, type ViewerBoard, type ViewerHardware, type ViewerModel } from './viewer-model';
 
 /* Productie — corpul din scena: o plasa pe placa (cel mult cateva zeci), feroneria in loturi instantiate, liniile de montaj.
    React ii spune doar ce sa arate (setLook) si cum sta (setPose); obiectele three nu trec prin React. */
@@ -30,7 +34,8 @@ export interface SceneLook {
   hidden: ReadonlySet<GroupId>;
 }
 export interface HighlightRequest { partId: string; jointId?: string; purpose?: production.HolePurpose }
-interface PartAssets { geometry: BoardGeometry; bores: BufferGeometry | null; material: BoardMaterial; order: number }
+/** `twins` = materialele celorlalte exemplare ale unui front: aceleasi, dar cu fibra si rosturile lor */
+interface PartAssets { geometry: BoardGeometry; bores: BufferGeometry | null; material: BoardMaterial; twins: BoardMaterial[]; order: number }
 /** `solid` = face umbra (nici estompata, nici sticla) */
 interface BoardNode { board: ViewerBoard; mesh: Mesh; bores: Mesh | null; frame: Matrix4; step: ExplodeStep; solid: boolean }
 interface Batch { shape: HardwareShape; group: GroupId; indicative: boolean; items: { hw: ViewerHardware; base: Matrix4; carrier: number }[]; mesh: InstancedMesh; material: HardwareMaterial }
@@ -38,6 +43,8 @@ interface Batch { shape: HardwareShape; group: GroupId; indicative: boolean; ite
 const ACCENT = '#e2662e';
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const LINK_MAX = 0.075;
+/* rostul dintre fronturi se stinge repede cand unul se deschide sau corpul se desface: nu mai e un gol intunecat */
+const JOINT_OPEN = 12, JOINT_APART = 25;
 const boxCorners = ({ min, max }: Box3): Vector3[] => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new Vector3(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z));
 /* montajul: cat stau departate placile de pe masa, la pasul care le pune doar feroneria */
 const BENCH_SPREAD = 0.4;
@@ -73,6 +80,9 @@ export class CabinetScene {
   private readonly mates: Mate[];
   private readonly lines: LineSegments<BufferGeometry, LineBasicMaterial>;
   private readonly offsets: Vec3[];
+  private readonly joints: FrontJoint[];
+  /** fundul inchis al rosturilor dintre fronturi (doar in imaginea cu materiale) */
+  private readonly strips: { list: JointStrip[]; mesh: InstancedMesh; material: MeshBasicMaterial } | null = null;
   private outlines: LineSegments[] = [];
   private outlined: string | null = null;
   private readonly outlineMaterial = new LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.4, depthTest: false });
@@ -105,13 +115,21 @@ export class CabinetScene {
         bores.boundingSphere = geometry.geometry.boundingSphere;
       }
       const material = createBoardMaterial();
-      material.userData.uniforms.uOffset.value.set((order * 0.377) % 3, (order * 0.813) % 5);
+      material.userData.uniforms.uOffset.value.set(...boardWoodOffset(order));
       const shade = shades.get(part.id), u = material.userData.uniforms;
       if (shade) { u.uShadeA.value.set(...shade.a); u.uShadeB.value.set(...shade.b); u.uDeep.value.set(...shade.deep); u.uInside.value.set(...shade.inside); }
-      this.assets.set(part.id, { geometry, bores, material, order });
+      this.assets.set(part.id, { geometry, bores, material, twins: [], order });
     });
     this.nodes = model.boards.map((board) => {
-      const a = this.assets.get(board.part.id)!, mesh = new Mesh(a.geometry.geometry, a.material);
+      const a = this.assets.get(board.part.id)!;
+      let material = a.material;
+      if (board.instance > 0 && isFront(board.part.kind)) {
+        /* doua usi la fel nu sunt taiate din acelasi loc al placii */
+        material = twinBoardMaterial(a.material);
+        material.userData.uniforms.uOffset.value.set(...boardWoodOffset(a.order, board.instance));
+        a.twins.push(material);
+      }
+      const mesh = new Mesh(a.geometry.geometry, material);
       mesh.matrixAutoUpdate = false;
       mesh.name = board.part.id;
       const bores = a.bores ? new Mesh(a.bores, this.boreMaterial) : null;
@@ -119,6 +137,15 @@ export class CabinetScene {
       this.root.add(mesh);
       return { board, mesh, bores, frame: frameMatrix(board.frame), step: explodeStep(board, model), solid: true };
     });
+    this.joints = frontJoints(model.boards);
+    const list = jointStrips(model.boards, this.joints);
+    if (list.length) {
+      const material = new MeshBasicMaterial(), mesh = new InstancedMesh(new BoxGeometry(M, M, M), material, list.length);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      this.root.add(mesh);
+      this.strips = { list, mesh, material };
+    }
     this.targets = this.nodes.map((n) => ({ board: n.board, inverse: new Matrix4() }));
     this.offsets = this.nodes.map(() => [0, 0, 0]);
     this.boreList = boresOf(model);
@@ -151,13 +178,27 @@ export class CabinetScene {
       }
     }
     for (const { shape, item, list } of groups.values()) this.addBatch(shape, item, list, hardwareGeometry(shape, item.size ?? 0, item.variant));
+    this.buildDrawerSides();
     if (this.links.length) {
       const first = model.hardware.find((h) => h.item.kind === 'HINGE')!;
       this.addBatch('HINGE_LINK', { ...first.item, drilled: true }, this.links.map(() => ({ hw: first, base: new Matrix4(), carrier: -1 })), hardwareGeometry('HINGE_LINK'));
     }
   }
-  private addBatch(shape: HardwareShape, item: production.HardwareItem, items: Batch['items'], geometry: BufferGeometry): void {
-    const group = groupOfHardware(item.kind), material = createHardwareMaterial(group), mesh = new InstancedMesh(geometry, material, items.length);
+  /* lateralele metalice ale sertarelor cumparate: se misca si apar odata cu glisiera lor */
+  private buildDrawerSides(): void {
+    const by = new Map<string, { hw: ViewerHardware; list: Batch['items']; size: [number, number] }>();
+    for (const s of drawerSides(this.model)) {
+      const hw = this.model.hardware.find((h) => h.item.kind === 'RUNNER' && h.item.drawer === s.drawer && Math.sign(h.item.position[0] - s.center[0]) === s.side)
+        ?? this.model.hardware.find((h) => h.item.kind === 'RUNNER' && h.item.drawer === s.drawer);
+      if (!hw) continue;
+      const key = `${s.length}|${s.height}`, g = by.get(key) ?? { hw, list: [], size: [s.length, s.height] };
+      by.set(key, g);
+      g.list.push({ hw, base: new Matrix4().makeTranslation(s.center[0] * M, s.center[1] * M, s.center[2] * M), carrier: s.carrier });
+    }
+    for (const { hw, list, size } of by.values()) this.addBatch('DRAWER_SIDE', { ...hw.item, drilled: false }, list, hardwareGeometry('DRAWER_SIDE', size[0], String(size[1])), 'DRAWER_SIDE');
+  }
+  private addBatch(shape: HardwareShape, item: production.HardwareItem, items: Batch['items'], geometry: BufferGeometry, group: GroupId = groupOfHardware(item.kind)): void {
+    const material = createHardwareMaterial(group), mesh = new InstancedMesh(geometry, material, items.length);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.frustumCulled = false;
     this.root.add(mesh);
@@ -181,6 +222,7 @@ export class CabinetScene {
     this.bounds.copy(pose.bounds);
     this.shadeAll();
     this.castAll();
+    this.poseJoints();
     this.poseHardware(this.legDrop);
     this.poseLines();
   }
@@ -288,6 +330,22 @@ export class CabinetScene {
     for (const a of this.assets.values()) a.material.userData.uniforms.uShade.value = k;
   }
 
+  /* un rost e intunecat cat timp amandoua fronturile sunt la locul lor */
+  private poseJoints(): void {
+    const { nodes, view, open, model } = this, shut = (i: number) => Math.max(0, 1 - (open[model.boards[i].motion] ?? 0) * JOINT_OPEN), here = (i: number) => !view || view.stages[i] === 'PLACED';
+    const closed = Math.max(0, 1 - this.explode * JOINT_APART);
+    for (const { board } of this.joints) (nodes[board].mesh.material as BoardMaterial).userData.uniforms.uGap.value.set(0, 0, 0, 0);
+    for (const { board, edge, next } of this.joints) {
+      const k = here(board) && here(next) ? closed * shut(board) * shut(next) : 0;
+      (nodes[board].mesh.material as BoardMaterial).userData.uniforms.uGap.value.setComponent(edge, k);
+    }
+    this.strips?.list.forEach(({ boards: [a, b], at, size }, i) => {
+      const dark = here(a) && here(b) && closed * shut(a) * shut(b) > 0.5;
+      this.strips!.mesh.setMatrixAt(i, dark ? new Matrix4().makeTranslation(at[0] * M, (at[1] + this.lift) * M, at[2] * M).scale(new Vector3(...size)) : HIDDEN);
+    });
+    if (this.strips) this.strips.mesh.instanceMatrix.needsUpdate = true;
+  }
+
   private carried(carrier: number, base: Matrix4, half = 1): Matrix4 {
     const b = carrier >= 0 ? this.model.boards[carrier] : null, m = b ? this.model.motions[b.motion] : undefined;
     return boardMatrix(base, m ? motionMatrix(m, (this.open[m.index] ?? 0) * half) : null, b ? this.offsets[carrier] : [0, 0, 0], this.lift);
@@ -341,20 +399,24 @@ export class CabinetScene {
       const a = this.assets.get(part.id);
       if (!a) continue;
       const u = a.material.userData.uniforms, l = boardLook(part, look.visuals), selected = part.id === look.selectedPartId, ghost = look.isolate && !!look.selectedPartId && !selected;
-      const clear = xray || ghost || l.glass;
+      const clear = xray || ghost || l.glass, photo = look.mode === 'MATERIAL' && !cut && !ghost;
       a.material.color.set(xray ? '#d9cdb9' : look.mode === 'PARTS' ? partTint(a.order) : l.color);
       a.material.roughness = xray ? 0.8 : look.mode === 'PARTS' ? 0.62 : l.roughness;
       u.uCore.value.set(l.core);
       /* spatele de PFL e alb doar spre interior; dosul lui e fibra bruta */
       u.uRawBack.value = part.mat === 'pfl' && look.mode === 'MATERIAL' ? 1 : 0;
       u.uGrain.value = look.mode === 'MATERIAL' && l.grain ? 1 : 0;
+      u.uTone.value = look.mode === 'MATERIAL' ? boardTone(a.order + 1, l.grain) : 1;
+      /* liniile desenului tehnic: in „Prelucrari”, „Piese”, in sectiune si pe placile estompate */
+      u.uInk.value = photo ? 0 : 1;
+      u.uGlass.value = l.glass && !xray && !ghost ? 1 : 0;
       if (ghost) u.uAlpha.value.set(0.12, 0.34); else if (xray) u.uAlpha.value.set(0.15, 0.85); else if (l.glass) u.uAlpha.value.set(0.3, 0.8); else u.uAlpha.value.set(1, 1);
       u.uLine.value.set(selected ? 1.8 : xray ? 1 : 0.8, xray ? 0.75 : 0.5);
       u.uState.value = selected ? 2 : part.id === look.hoveredPartId ? 1 : 0;
       u.uBores.value = clear && !l.glass ? 0 : 1;
       /* hasura doar pe placile groase: PFL-ul de 3 mm ar parea intrerupt */
       u.uCut.value = cut && !clear ? (part.thickness > 8 ? 2 : 1) : 0;
-      setSurface(a.material, clear, cut || xray ? DoubleSide : FrontSide);
+      for (const m of [a.material, ...a.twins]) { m.roughness = a.material.roughness; setSurface(m, clear, cut || xray ? DoubleSide : FrontSide); }
     }
     for (const n of this.nodes) {
       const ghost = look.isolate && !!look.selectedPartId && n.board.part.id !== look.selectedPartId, glass = boardLook(n.board.part, look.visuals).glass;
@@ -362,6 +424,12 @@ export class CabinetScene {
       n.mesh.receiveShadow = !xray && !ghost && !glass;
       n.mesh.renderOrder = ghost ? 4 : xray || glass ? 3 : 0;
       if (n.bores) n.bores.visible = xray && !ghost;
+    }
+    if (this.strips) {
+      const { mesh, list } = this.strips;
+      mesh.visible = look.mode === 'MATERIAL' && !cut && !(look.isolate && look.selectedPartId);
+      list.forEach(({ boards }, i) => mesh.setColorAt(i, new Color(boardLook(this.model.boards[boards[0]].part, look.visuals).color).multiplyScalar(0.16)));
+      mesh.instanceColor!.needsUpdate = true;
     }
     this.boreMaterial.userData.uniforms.uShown.value = PURPOSES.map((g) => (look.hidden.has(g) ? 0 : 1));
     for (const b of this.batches) {
@@ -371,8 +439,8 @@ export class CabinetScene {
       const now = !xray && !!this.view && b.items.some((it) => this.view!.fresh.has(it.hw.index));
       u.uTint.value.set(now ? ACCENT : GROUP_COLORS[b.group]);
       u.uTintMix.value = xray ? 1 : now ? 0.9 : 0;
-      /* loc orientativ: mai deschis; in „Prelucrari” si transparent */
-      u.uPale.value = b.indicative && !now ? (xray ? 0.22 : 0.42) : 0;
+      /* loc orientativ: mai deschis si transparent, doar in „Prelucrari”, langa legenda care o spune; altfel metalul arata ca metalul */
+      u.uPale.value = b.indicative && !now && xray ? 0.22 : 0;
       u.uCutMetal.value = cut ? 1 : 0;
       setSurface(b.material, xray && b.indicative, cut ? DoubleSide : FrontSide);
       b.material.opacity = xray && b.indicative ? 0.66 : 1;
@@ -438,7 +506,7 @@ export class CabinetScene {
     const changed = !!plane !== !!this.plane;
     this.plane = plane;
     const planes = plane ? [plane] : null;
-    const materials = [...[...this.assets.values()].map((a) => a.material), this.boreMaterial, this.lines.material, this.outlineMaterial, this.pulseMaterial, ...this.batches.map((b) => b.material)];
+    const materials = [...[...this.assets.values()].flatMap((a) => [a.material, ...a.twins]), this.boreMaterial, this.lines.material, this.outlineMaterial, this.pulseMaterial, ...this.batches.map((b) => b.material)];
     for (const m of materials) { m.clippingPlanes = planes; m.clipShadows = true; if (changed) m.needsUpdate = true; }
     if (changed && this.look) this.setLook(this.look);
     else this.castAll();
@@ -450,8 +518,9 @@ export class CabinetScene {
   /* doar resursele placii video: three le reface singur daca scena se mai deseneaza (efectele dublate din dezvoltare) */
   dispose(): void {
     for (const o of [...this.outlines, ...this.pulses, ...this.frames]) o.geometry.dispose();
-    for (const a of this.assets.values()) { a.geometry.geometry.dispose(); a.bores?.dispose(); a.material.dispose(); }
+    for (const a of this.assets.values()) { a.geometry.geometry.dispose(); a.bores?.dispose(); for (const m of [a.material, ...a.twins]) m.dispose(); }
     for (const b of this.batches) { b.mesh.geometry.dispose(); b.material.dispose(); b.mesh.dispose(); }
+    if (this.strips) { const { mesh, material } = this.strips; mesh.geometry.dispose(); material.dispose(); mesh.dispose(); }
     this.lines.geometry.dispose();
     this.lines.material.dispose();
     this.boreMaterial.dispose();

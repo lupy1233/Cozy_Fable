@@ -68,7 +68,7 @@ describe('config3dChipItems', () => {
   });
 
   it('finisajul predefinit are si mostra', () => {
-    const item = config3dChipItems(tRo, defaultPieceConfig('WARDROBE'), 'WARDROBE').find((i) => i.text === 'Finisaj Stejar');
+    const item = config3dChipItems(tRo, defaultPieceConfig('WARDROBE'), 'WARDROBE').find((i) => i.text === 'Culoare: Stejar');
     expect(item?.swatch).toMatch(/^#[0-9a-f]{6}$/);
   });
 
