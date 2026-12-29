@@ -23,6 +23,12 @@ export function isUnauthorizedError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 401;
 }
 
+/** Codul de aratat dupa o apasare: al serverului, iar fara raspuns de la el (internet cazut) eroarea generala; null = nicio eroare. */
+export function errorCodeOf(error: unknown): ErrorCode | null {
+  if (error instanceof ApiError) return error.code;
+  return error ? 'INTERNAL_ERROR' : null;
+}
+
 function rawFetch(path: string, init?: RequestInit): Promise<Response> {
   // headers se compun EXPLICIT: init venea dupa `headers` si il suprascria
   // integral cand apelul avea headere proprii (Idempotency-Key) → corpul pleca

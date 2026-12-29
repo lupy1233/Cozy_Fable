@@ -9,7 +9,8 @@
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "page-messages": "node scripts/page-messages.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",

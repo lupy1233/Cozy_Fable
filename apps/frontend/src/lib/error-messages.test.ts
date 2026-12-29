@@ -22,7 +22,7 @@ function at(tree: Tree, path: string[]): Tree | undefined {
 }
 
 const CODES = new Set<string>(Object.values(ERROR_CODES));
-const NON_CODE_KEYS = new Set(['GENERIC']); // Configurator.apiErrors.GENERIC
+const NON_CODE_KEYS = new Set(['GENERIC']); // textul de rezerva al unor grupuri apiErrors (Configurator, BrandedForm, Requests.direct…)
 
 describe('apiErrorKey', () => {
   it('ApiError → cheia codului + mesajul ca fallback', () => {

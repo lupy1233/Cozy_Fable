@@ -63,7 +63,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
                 fontSize: 14,
               }}
             >
-              Înapoi acasă · Back home
+              Prima pagină · Main page
             </a>
           </div>
         </main>

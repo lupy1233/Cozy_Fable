@@ -16,7 +16,6 @@ import type {
   AttachmentDto,
   PresignUploadResultDto,
 } from '@marketplace/shared';
-import { resolveAttachmentMime } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { waitForSafeUpload } from '@/lib/upload-scan';
 
@@ -163,7 +162,9 @@ export function useUploadPortfolioImage() {
     mutationFn: async ({ file, resumeAttachmentId, onUploaded }: PortfolioImageUploadInput): Promise<string> => {
       let attachmentId = resumeAttachmentId;
       if (!attachmentId) {
-        // acelasi MIME la presign si la PUT (b5: fisierele fara tip iau MIME-ul din extensie)
+        // acelasi MIME la presign si la PUT (b5: fisierele fara tip iau MIME-ul din extensie). Pachetul comun se incarca
+        // abia aici: hook-urile firmei sunt si in meniul contului, deci pe fiecare pagina
+        const { resolveAttachmentMime } = await import('@marketplace/shared');
         const mimeType = resolveAttachmentMime(file.name, file.type) ?? file.type;
         const presign = await api<PresignUploadResultDto>('/companies/me/portfolio/images', {
           method: 'POST',

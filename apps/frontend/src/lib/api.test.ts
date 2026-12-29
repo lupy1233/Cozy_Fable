@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, api, apiBlob, refreshSession } from './api';
+import { ApiError, api, apiBlob, errorCodeOf, refreshSession } from './api';
 import { onSessionLost, resetSessionLostForTests } from './session-lost';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -187,4 +187,11 @@ describe('beforeRetry', () => {
     await expect(api('/y', undefined, { beforeRetry: never })).rejects.toMatchObject({ status: 401 });
     expect(never).not.toHaveBeenCalled();
   });
+});
+
+it('errorCodeOf: codul serverului; fara raspuns (internet cazut) eroarea generala; fara eroare nimic', () => {
+  expect(errorCodeOf(new ApiError('REQUEST_NO_LONGER_CLAIMABLE', 409, ''))).toBe('REQUEST_NO_LONGER_CLAIMABLE');
+  expect(errorCodeOf(new TypeError('Failed to fetch'))).toBe('INTERNAL_ERROR');
+  expect(errorCodeOf(null)).toBeNull();
+  expect(errorCodeOf(undefined)).toBeNull();
 });

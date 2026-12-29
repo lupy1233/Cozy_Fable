@@ -6,6 +6,7 @@ import type {
 } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { waitForSafeUpload } from '@/lib/upload-scan';
+import { uuidV4 } from '@/lib/uuid';
 import { useIdempotentApi } from './use-idempotent-api';
 import { QUOTING_KEYS } from './use-quoting';
 import { IMPORT_KEYS } from './use-quoting-import';
@@ -67,7 +68,7 @@ export function useDeleteSketch(projectId: string) {
 function useAiRead<I>(path: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: I) => api<QuotingAiProposalDto>(path, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(input) }),
+    mutationFn: (input: I) => api<QuotingAiProposalDto>(path, { method: 'POST', headers: { 'Idempotency-Key': uuidV4() }, body: JSON.stringify(input) }),
     onSuccess: (p) => qc.setQueryData(AI_KEYS.usage, p.usage),
     onError: () => void qc.invalidateQueries({ queryKey: AI_KEYS.usage }),
   });
@@ -115,7 +116,7 @@ export function useChat3dMessage(projectId: string) {
     mutationFn: (input: { message: string; draft: QuotingDraft; roomId: string | null }) =>
       api<Chat3dResultDto>(`/quoting/projects/${projectId}/ai/chat3d`, {
         method: 'POST',
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Idempotency-Key': uuidV4() },
         body: JSON.stringify({ message: input.message, draft: input.draft, ...(input.roomId ? { roomId: input.roomId } : {}) }),
       }),
     onSuccess: (r) => qc.setQueryData(CHAT3D_KEYS.usage, r.usage),

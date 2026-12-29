@@ -149,9 +149,9 @@ export default async function RootNotFound() {
               fontWeight: 500,
             }}
           >
-            <span>Înapoi acasă</span>
+            <span>Prima pagină</span>
             <span aria-hidden>·</span>
-            <span lang="en">Back home</span>
+            <span lang="en">Main page</span>
           </a>
           <div
             style={{

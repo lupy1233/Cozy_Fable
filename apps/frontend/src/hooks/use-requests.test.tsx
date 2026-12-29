@@ -2,9 +2,9 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { AttachmentDto, RequestDto } from '@marketplace/shared';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiError } from '@/lib/api';
-import { usePatchDraft, useRemoveAttachmentFor, useUploadAttachmentFor } from './use-requests';
+import { useEditRequestById, usePatchDraft, useRemoveAttachmentFor, useUploadAttachmentFor } from './use-requests';
 
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
@@ -69,6 +69,8 @@ describe('useRemoveAttachmentFor (b5 pas 5)', () => {
 });
 
 describe('useUploadAttachmentFor (b5)', () => {
+  // hook-ul cere pachetul comun abia la incarcarea unui fisier; aici se compileaza dinainte, ca testul sa nu depinda de calculator
+  beforeAll(async () => void (await import('@marketplace/shared')), 60_000);
   beforeEach(() => { apiMock.mockReset(); });
 
   it('a file without a browser type is sent with the MIME from its extension (presign + PUT)', async () => {
@@ -83,5 +85,21 @@ describe('useUploadAttachmentFor (b5)', () => {
     expect(JSON.parse(String(presign?.[1]?.body))).toMatchObject({ filename: 'plan.PDF', mimeType: 'application/pdf' });
     expect(fetchMock).toHaveBeenCalledWith('https://storage.test/u', expect.objectContaining({ headers: { 'Content-Type': 'application/pdf' } }));
     vi.unstubAllGlobals();
+  });
+});
+
+describe('useEditRequestById', () => {
+  beforeEach(() => { apiMock.mockReset(); });
+
+  it('the price range and the area of the old content are asked again, the request just saved is not', async () => {
+    const { client, wrapper } = setup();
+    const keys = [['request', 'r1', 'price-range'], ['request', 'r1', 'visibility'], ['requests', 'mine'], ['requests', 'dashboard-stats']];
+    for (const key of keys) client.setQueryData(key, {});
+    apiMock.mockResolvedValue({ id: 'r1', status: 'IN_MARKETPLACE', attachments: [] } as never);
+    const edit = renderHook(() => useEditRequestById('r1'), { wrapper });
+    await act(async () => { await edit.result.current.mutateAsync({} as never); });
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated, key.join(' ')).toBe(true);
+    expect(client.getQueryData(['request', 'r1'])).toMatchObject({ status: 'IN_MARKETPLACE' });
+    expect(client.getQueryState(['request', 'r1'])?.isInvalidated).toBe(false);
   });
 });

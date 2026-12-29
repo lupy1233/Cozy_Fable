@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { disconnectRealtime } from '@/hooks/use-socket';
 import { clearQuotingMemory } from '@/lib/quoting/saver-registry';
+import { disconnectRealtime } from '@/lib/realtime';
 import { clearEditSessions, CONFIGURATOR_STORAGE_KEY, isAbandonedEditSnapshot } from '@/stores/configurator-keys';
 
 // Curatenia datelor locale ale unui user (SEC2-12, E-client-3): la logout si la

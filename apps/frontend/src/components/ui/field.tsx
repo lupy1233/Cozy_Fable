@@ -6,6 +6,11 @@ import { Label } from './label';
 // Pasul 6 (audit A16, a11y): labelul se leaga PROGRAMATIC de control — daca apelantul nu
 // da htmlFor/id, generam un id stabil (useId) si il punem pe label SI pe primul copil
 // (input/textarea/select). Inainte, label-urile de pe login/register aveau htmlFor gol.
+// Eroarea se leaga la fel: cine asculta pagina aude campul, ca e gresit si de ce. Un control legat de apelant (id / htmlFor)
+// ramane cum l-a facut el: descrierea lui (unitatea, contorul) s-ar pierde. El poate folosi `fieldErrorId`.
+export const fieldErrorId = (controlId: string) => `${controlId}-error`;
+const isControl = (type: unknown) => typeof type !== 'string' || ['input', 'select', 'textarea'].includes(type);
+
 export function Field({
   label,
   htmlFor,
@@ -27,10 +32,15 @@ export function Field({
   let wired = false;
   const content = React.Children.map(children, (child) => {
     if (wired || !React.isValidElement(child)) return child;
-    const existing = (child.props as { id?: string }).id;
+    const own = child.props as { id?: string; 'aria-describedby'?: string };
     wired = true;
-    if (existing || htmlFor) return child; // apelantul si-a legat singur controlul
-    return React.cloneElement(child as React.ReactElement<{ id?: string }>, { id: controlId });
+    if (own.id || htmlFor) return child; // apelantul si-a legat singur controlul
+    return React.cloneElement(child as React.ReactElement<React.AriaAttributes & { id?: string }>, {
+      id: controlId,
+      ...(error && isControl(child.type)
+        ? { 'aria-invalid': true, 'aria-describedby': [own['aria-describedby'], fieldErrorId(controlId)].filter(Boolean).join(' ') }
+        : {}),
+    });
   });
   const labelFor = htmlFor ?? (wired ? controlId : undefined);
   return (
@@ -39,7 +49,7 @@ export function Field({
       {content}
       {hint && !error && <p className="text-xs text-muted-foreground">{hint}</p>}
       {/* data-field-error: reperul dupa care un formular lung isi aduce in fata primul camp gresit */}
-      {error && <p data-field-error="" className="text-xs text-crimson">{error}</p>}
+      {error && <p id={fieldErrorId(controlId)} data-field-error="" className="text-xs text-crimson">{error}</p>}
     </div>
   );
 }

@@ -66,6 +66,16 @@ describe('Studio collision-safe mutations', () => {
     expect(active().placements[1].rotation).toBe(90);
     expect(overlappingPlacements(active().placements, state().pieces).size).toBe(0);
   });
+  it('puts a copy beside the original when the wall has room, not in front of it', () => {
+    setup([piece()], [placement('a', 'p', 0, -1.8)]);
+    expect(state().duplicatePlacement('a')).toBe(true);
+    expect(active().placements[1]).toMatchObject({ z: -1.8, rotation: 0 });
+    expect(active().placements[1].x).toBeCloseTo(0.6, 9);
+    // cu ambele parti ocupate, cauta ca pana acum cel mai apropiat loc liber
+    setup([piece()], [placement('a', 'p', 0, -1.8), placement('b', 'p', 0.6, -1.8), placement('c', 'p', -0.6, -1.8)]);
+    expect(state().duplicatePlacement('a')).toBe(true);
+    expect(overlappingPlacements(active().placements, state().pieces).size).toBe(0);
+  });
   it('returns no space instead of adding an overlapping duplicate', () => {
     setup([piece('full', 4, 4)], [placement('a', 'full', 0)]);
     expect(state().placePiece('full')).toBe(false);

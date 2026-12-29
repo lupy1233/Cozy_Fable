@@ -283,6 +283,17 @@ describe('OR-7b — adaugarea si corpurile neasezate', () => {
 
 describe('OR-7b — pretul se schimba in acelasi pas cu mutarea (bucataria in L, calculul local)', () => {
   const eng: LocalEngine = { catalog: baseCatalog as never, resolved: undefined, warnings: [], today: '2026-07-22', engineVersion: ENGINE_VERSION };
+  it('coltul: vecinul lipit de el inainte de 28 decembrie (la 4 mm de capat) nu apare suprapus si isi pastreaza locul', () => {
+    const draft = sampleKitchenL() as unknown as QuotingDraft;
+    const input = workspaceSceneInput(draft, pricingFromTotals(priceDraftLocal(draft, eng), 'local', ENGINE_VERSION, 'k').cabinets);
+    const st = plannerState({ rooms: buildScene(input.rooms, input.cabinets), cabinets: input.cabinets }, draft, 'bucatarie-l')!;
+    const onB = st.pr.items.filter((i) => i.row === 'base' && !i.corner && wallOfItem(st.pr, i)?.id === 'B');
+    expect(onB.length).toBeGreaterThan(0);
+    const saved = withPlacements(st.pr, new Map(onB.map((i) => [i.key, { ...i.placement, z: i.placement.z - 4 }])));
+    expect([...overlappingKeys(saved)]).toEqual([]);
+    // locul lui e in continuare destul de lat: tras de acolo, se poate pune la loc
+    for (const i of saved.items.filter((x) => onB.some((b) => b.key === x.key))) expect(nudge(saved, i.key, 0)?.placement).toEqual(i.placement);
+  });
   it('mutarea corpului cu sertare departe de vecini: panouri de capat noi → alt total, din aceeasi editare', () => {
     const draft = sampleKitchenL() as unknown as QuotingDraft;
     const views = pricingFromTotals(priceDraftLocal(draft, eng), 'local', ENGINE_VERSION, 'k').cabinets;

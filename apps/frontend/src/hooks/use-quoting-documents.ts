@@ -1,7 +1,7 @@
 'use client';
 
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { QuotingDocumentDto, QuotingDocumentHeaderDto, QuotingDocumentKind, QuotingDocumentListDto } from '@marketplace/shared';
+import type { QuotingDocumentDto, QuotingDocumentHeaderDto, QuotingDocumentKind, QuotingDocumentListDto, QuotingDocumentOptions } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { useIdempotentApi } from './use-idempotent-api';
 import { QUOTING_KEYS, refreshAccessOnRefusal } from './use-quoting';
@@ -103,8 +103,12 @@ export function useFreezeVersion(projectId: string) {
 export function useGenerateDocument(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { versionNo: number; kind: QuotingDocumentKind }) =>
-      api<GeneratedDocument>(`/quoting/projects/${projectId}/versions/${v.versionNo}/documents`, { method: 'POST', body: JSON.stringify({ kind: v.kind }) }),
+    // options = doar alegerile facute de om (ordinea etichetelor, fisele pe statii); fara ele cererea ramane cea de dinainte
+    mutationFn: (v: { versionNo: number; kind: QuotingDocumentKind; options?: QuotingDocumentOptions }) =>
+      api<GeneratedDocument>(`/quoting/projects/${projectId}/versions/${v.versionNo}/documents`, {
+        method: 'POST',
+        body: JSON.stringify({ kind: v.kind, ...(v.options ? { options: v.options } : {}) }),
+      }),
     // si dupa o eroare: un document mare se poate termina pe server dupa ce s-a intrerupt legatura
     onSettled: () => void qc.invalidateQueries({ queryKey: DOCUMENT_KEYS.documents(projectId) }),
     onError: (e) => refreshAccessOnDocRefusal(qc, e),

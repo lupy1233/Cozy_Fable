@@ -91,6 +91,16 @@ describe('SessionLostListener', () => {
     expect(qc.getQueryData(['requests', 'mine'])).toBeUndefined();
   });
 
+  it('ciorna formularului ramane: serverul o da dupa jetonul din browser, iar golita ar sterge mesajul de pe ecran', () => {
+    const qc = setup({ pathname: '/requests/new' });
+    qc.setQueryData(['request', 'draft', 'tok-1'], { token: 'tok-1' });
+    qc.setQueryData(['request', 'r1'], { id: 'r1' });
+    act(() => signalSessionLost({ source: 'api', path: '/requests/drafts/tok-1/publish' }));
+    expect(qc.getQueryData(['request', 'draft', 'tok-1'])).toEqual({ token: 'tok-1' });
+    expect(qc.getQueryData(['request', 'r1'])).toBeUndefined();
+    expect(qc.getQueryData(['requests', 'mine'])).toBeUndefined();
+  });
+
   it('pe /login → fara redirect (fara bucla)', () => {
     setup({ pathname: '/login' });
     act(() => signalSessionLost({ source: 'api', path: '/notifications' }));

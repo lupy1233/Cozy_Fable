@@ -2,16 +2,17 @@ import * as React from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Select — native stilizat (merge direct cu react-hook-form register).
+// Select — native stilizat (merge direct cu react-hook-form register). Marimea si marginea: vezi input.tsx.
 export const Select = React.forwardRef<
   HTMLSelectElement,
   React.SelectHTMLAttributes<HTMLSelectElement>
 >(({ className, children, ...props }, ref) => (
-  <div className="relative">
+  // h-fit: langa un camp mai inalt din acelasi rand, sageata ramane in dreptul campului
+  <div className="relative h-fit">
     <select
       ref={ref}
       className={cn(
-        'flex h-10 w-full appearance-none rounded-md border border-border-2 bg-surface px-3 pr-9 py-2 text-sm transition-colors',
+        'field-text flex h-10 w-full appearance-none rounded-md border border-field bg-surface px-3 pr-9 py-2 transition-colors',
         'focus-visible:outline-none focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-foreground/5',
         'disabled:cursor-not-allowed disabled:opacity-50',
         className,

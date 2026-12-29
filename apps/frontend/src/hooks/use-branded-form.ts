@@ -9,6 +9,7 @@ import type {
   BrandedFormSettingsInput,
   PresignUploadResultDto,
   RequestDto,
+  RequestVisibilityDto,
 } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { waitForSafeUpload } from '@/lib/upload-scan';
@@ -58,8 +59,11 @@ export function useSendToMarketplace(id: string) {
     mutationFn: () => api<RequestDto>(`/requests/${id}/send-to-marketplace`, { method: 'POST' }),
     onSuccess: (data) => {
       qc.setQueryData(['request', id], data);
+      // cardul „Cine vede cererea” nu mai numeste firma nici pana vine raspunsul nou
+      qc.setQueryData<RequestVisibilityDto>(['request', id, 'visibility'], (v) => v && { ...v, directCompanyName: null, projectVisibleInMarketplace: true });
       void qc.invalidateQueries({ queryKey: ['request', id, 'visibility'] });
-      void qc.invalidateQueries({ queryKey: ['requests', 'mine'] });
+      // lista si lucrurile de facut de pe „acasă”
+      void qc.invalidateQueries({ queryKey: ['requests'] });
     },
   });
 }

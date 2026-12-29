@@ -26,15 +26,3 @@ export const INSPIRATION_PINS: InspirationPin[] = [
   { id: 'dressing-walkin-oak', type: 'dressing', img: `${CDN}/64bfda482655df9626749523__MG_2079-min.jpg` },
   { id: 'office-slats', type: 'office', img: `${CDN}/61289ccc114306d534848566_Living%20room-min.jpg` },
 ];
-
-// subsetul afisat pe landing (echilibrat pe tipuri)
-export const LANDING_PIN_IDS = [
-  'kitchen-black-gold',
-  'living-stone-tv',
-  'dressing-walkin-oak',
-  'bedroom-petrol',
-  'kitchen-island-chevron',
-  'living-bookcase-wall',
-  'office-slats',
-  'bedroom-wood-slats',
-] as const;

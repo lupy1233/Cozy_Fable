@@ -47,7 +47,7 @@ import {
 } from '@marketplace/shared';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { findWallSpot, frontZone } from '@/components/studio/placement-magnet';
+import { besideSpot, findWallSpot, frontZone } from '@/components/studio/placement-magnet';
 import { setStudioLoading, setStudioSaved, studioPersistStorage, studioVersionedStorage, studioWritesHeld, type StudioRecovery } from './studio-persistence';
 
 // Studio 3D ("modul Sims") — joc SEPARAT de formular: biblioteca de piese
@@ -785,7 +785,8 @@ export const useStudioStore = create<StudioStore>()(
             const piece = placement && s.pieces[placement.pieceId];
             if (!active || !placement || !piece) return s;
             if (active.placements.length >= STUDIO_MAX_PLACEMENTS_PER_SCENE) return { collisionReason: 'PLACEMENT_LIMIT' };
-            const spot = findStudioFreePosition(active.room, piece.config, placement.rotation, studioSceneFootprints(active.placements, s.pieces), placement);
+            const obstacles = studioSceneFootprints(active.placements, s.pieces);
+            const spot = besideSpot(active, piece.config, placement, obstacles) ?? findStudioFreePosition(active.room, piece.config, placement.rotation, obstacles, placement);
             if (!spot) return { collisionReason: studioRoomPosition(active.room, piece.config, placement.rotation, placement) ? 'NO_SPACE' : 'ROOM_BOUNDS' };
             const copy: StudioPlacement = {
               id: newId('pl'),

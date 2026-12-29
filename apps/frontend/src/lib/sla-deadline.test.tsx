@@ -49,7 +49,7 @@ describe('slaPhase', () => {
 
   it('culori: gri, chihlimbar, apoi rosu', () => {
     expect(slaPhaseClass.RUNNING).toBe('text-muted-foreground');
-    expect(slaPhaseClass.SOON).toBe('text-amber');
+    expect(slaPhaseClass.SOON).toBe('text-brass-ink');
     expect(slaPhaseClass.GRACE).toBe('text-crimson');
     expect(slaPhaseClass.BREACHED).toBe('text-crimson');
   });

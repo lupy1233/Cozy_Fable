@@ -25,7 +25,7 @@ export function slaPhase(deadlineIso: string, breachAtIso: string | null, now: n
 
 export const slaPhaseClass: Record<SlaPhase, string> = {
   RUNNING: 'text-muted-foreground',
-  SOON: 'text-amber',
+  SOON: 'text-brass-ink',
   GRACE: 'text-crimson',
   BREACHED: 'text-crimson',
 };

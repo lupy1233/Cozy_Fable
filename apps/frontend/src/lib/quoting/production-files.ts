@@ -259,8 +259,10 @@ export interface ProgramBundle extends MadeFile {
   warnings: number;
 }
 
-/** arhiva programelor de gaurire: <FORMAT>_<proiect>_<amprenta>/<piesa>.<ext>, lista-programe.csv, CITESTE.txt */
-export async function programBundle(index: ProductionIndex, formatId: CncFormatId, run: FileRun & { date: Date; machine?: MachineChoices }): Promise<ProgramBundle> {
+interface ProgramEntries { files: production.ZipFile[]; programs: number; left: LeftOut[]; warnings: number }
+
+/** <FORMAT>_<proiect>_<amprenta>/<piesa>.<ext>, lista-programe.csv, CITESTE.txt: aceleasi in arhiva lor si in pachet */
+async function programEntries(index: ProductionIndex, formatId: CncFormatId, run: FileRun & { machine?: MachineChoices }): Promise<ProgramEntries> {
   const format = CNC_FORMATS.find((f) => f.id === formatId);
   if (!format) throw new Error(`format: ${formatId}`);
   const machine = run.machine ?? {};
@@ -291,13 +293,13 @@ export async function programBundle(index: ProductionIndex, formatId: CncFormatI
     { path: 'CITESTE.txt', content: readMe(index, format, rows, left, pieces, machine) },
     { path: 'lista-programe.csv', content: programsCsv(index, rows, left) },
   );
-  return {
-    name: `${baseName(index)}_gaurire-${format.id}.zip`,
-    blob: zipBlob(files, run.date),
-    programs: rows.length,
-    left,
-    warnings: new Set(rows.flatMap((r) => r.warnings)).size,
-  };
+  return { files, programs: rows.length, left, warnings: new Set(rows.flatMap((r) => r.warnings)).size };
+}
+
+/** arhiva programelor de gaurire */
+export async function programBundle(index: ProductionIndex, formatId: CncFormatId, run: FileRun & { date: Date; machine?: MachineChoices }): Promise<ProgramBundle> {
+  const { files, ...rest } = await programEntries(index, formatId, run);
+  return { name: `${baseName(index)}_gaurire-${formatId}.zip`, blob: zipBlob(files, run.date), ...rest };
 }
 
 /* ------------------------------ placi intregi pentru router ------------------------------ */
@@ -394,20 +396,23 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
   return { name: `${baseName(index)}_router-DXF.zip`, blob: zipBlob(files, run.date), sheets, left, warnings };
 }
 
+interface MadeText { name: string; text: string }
 /** lista de debitare; formatele cu plan (PTX) au nevoie de placi in planul de debitare */
-export function cutListFile(index: ProductionIndex, formatId: CutFormatId, size: SizeBasis): MadeFile {
+function cutListText(index: ProductionIndex, formatId: CutFormatId, size: SizeBasis): MadeText {
   const { model, plan, projectNumber, fingerprint } = index.dto;
   if (formatId === 'cutrite-ptx') {
     // fierastraiele refuza numele mai lungi de 8 semne: ramane coada numarului; titlul are cel mult 25, deci amprenta sta prima
     const name = production.cutFileName(formatId, { base: projectNumber, short: true });
-    const text = production.cutFile(formatId, model, { size, plan, title: `${fingerprint} ${projectNumber}`, jobName: name.replace(/\.\w+$/, '') });
-    return { name, blob: new Blob([text], { type: 'text/plain;charset=utf-8' }) };
+    return { name, text: production.cutFile(formatId, model, { size, plan, title: `${fingerprint} ${projectNumber}`, jobName: name.replace(/\.\w+$/, '') }) };
   }
-  const content = production.cutFile(formatId, model, { size, plan, title: projectNumber, jobName: projectNumber });
   return {
     name: `${production.safeFileName(projectNumber, 'proiect')}_${fingerprint}_${production.cutFileName(formatId, { size })}`,
-    blob: new Blob([content], { type: 'text/plain;charset=utf-8' }),
+    text: production.cutFile(formatId, model, { size, plan, title: projectNumber, jobName: projectNumber }),
   };
+}
+export function cutListFile(index: ProductionIndex, formatId: CutFormatId, size: SizeBasis): MadeFile {
+  const { name, text } = cutListText(index, formatId, size);
+  return { name, blob: new Blob([text], { type: 'text/plain;charset=utf-8' }) };
 }
 export const hasCutPlan = (index: ProductionIndex): boolean => index.dto.plan.materials.some((m) => m.sheets.length > 0);
 
@@ -432,23 +437,186 @@ export async function stepProjectFile(index: ProductionIndex, colors: Record<str
   await pause();
   await pause();
   if (run.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-  const text = production.stepForProject(index.dto.model, { title: index.dto.projectNumber, colors });
+  const { name, text } = stepProjectText(index, colors);
   run.onProgress?.(1, 1);
-  return { name: `${baseName(index)}_proiect.step`, blob: new Blob([text], { type: 'application/step' }) };
+  return { name, blob: new Blob([text], { type: 'application/step' }) };
 }
+const stepProjectText = (index: ProductionIndex, colors: Record<string, string>): MadeText => ({ name: `${baseName(index)}_proiect.step`, text: production.stepForProject(index.dto.model, { title: index.dto.projectNumber, colors }) });
 
-/** cate un fisier STEP pe corp, intr-o arhiva */
-export async function stepCabinetsZip(index: ProductionIndex, colors: Record<string, string>, run: FileRun & { date: Date }): Promise<MadeFile> {
+async function stepEntries(index: ProductionIndex, colors: Record<string, string>, run: FileRun): Promise<production.ZipFile[]> {
   const files: production.ZipFile[] = [];
   await inSlices(solidCabinets(index), run, (c) => {
     files.push({ path: `${c.no}_${production.safeFileName(c.name, 'corp', 40)}.step`, content: production.stepForCabinet(index.dto.model, c.id, { colors }) });
   });
-  return { name: `${baseName(index)}_corpuri-STEP.zip`, blob: zipBlob(files, run.date) };
+  return files;
+}
+/** cate un fisier STEP pe corp, intr-o arhiva */
+export async function stepCabinetsZip(index: ProductionIndex, colors: Record<string, string>, run: FileRun & { date: Date }): Promise<MadeFile> {
+  return { name: `${baseName(index)}_corpuri-STEP.zip`, blob: zipBlob(await stepEntries(index, colors, run), run.date) };
+}
+
+/* ------------------------------ pachetul de productie ------------------------------ */
+// O singura arhiva cu fisierele de mai sus, neschimbate, in dosare pe statii. PDF-urile le face serverul, dintr-o versiune
+// inghetata: raman separate, iar CITESTE le numeste. Ce nu se poate face (masina nealeasa, planul cu piese oprite) nu opreste
+// restul: lipseste din arhiva si e scris, cu motivul, si in CITESTE si pe pagina.
+export const PACK_PARTS = ['cut', 'drill', 'step'] as const;
+export type PackPart = (typeof PACK_PARTS)[number];
+export type PackSkip = 'OFF' | 'NO_PLAN' | 'ERRORS' | 'NO_MACHINE' | 'NO_HOLES' | 'NO_MODEL';
+export const PACK_FOLDERS: Readonly<Record<PackPart, string>> = { cut: '1-debitare', drill: '2-gaurire', step: '3-modele-3D' };
+export interface PackChoice {
+  parts: readonly PackPart[];
+  cut: CutFormatId;
+  size: SizeBasis;
+  cnc: CncFormatId;
+  machine: MachineChoices;
+  colors: Record<string, string>;
+}
+export const packName = (index: ProductionIndex): string => `${baseName(index)}_pachet-productie.zip`;
+
+/** de ce lipseste o parte din pachet; null = intra */
+export function packSkip(index: ProductionIndex, part: PackPart, choice: Pick<PackChoice, 'parts' | 'cut' | 'cnc' | 'machine'>): PackSkip | null {
+  if (!choice.parts.includes(part)) return 'OFF';
+  if (part === 'cut') {
+    if (!CUT_FORMATS.find((f) => f.id === choice.cut)?.needsPlan) return null;
+    if (!hasCutPlan(index)) return 'NO_PLAN';
+    return index.dto.model.parts.some((p) => index.blockers(p.id).length > 0) ? 'ERRORS' : null;
+  }
+  if (part === 'drill') return !programPlan(index).programs ? 'NO_HOLES' : machineMissing(choice.cnc, choice.machine) ? 'NO_MACHINE' : null;
+  return solidCabinets(index).length ? null : 'NO_MODEL';
+}
+const PACK_TITLES: Readonly<Record<PackPart, string>> = { cut: 'lista de debitare', drill: 'programele de găurire', step: 'modelele 3D' };
+const PACK_WHY: Readonly<Record<PackSkip, string>> = {
+  OFF: 'dosarul nu a fost bifat la descărcare.',
+  NO_PLAN: 'formatul ales are nevoie de planul de debitare, care nu este gata.',
+  ERRORS: 'formatul ales nu se scrie cât timp planul are piese cu erori.',
+  NO_MACHINE: 'originea mașinii și semnul adâncimii nu sunt alese.',
+  NO_HOLES: 'nicio piesă nu are găuri în program.',
+  NO_MODEL: 'niciun corp nu are plăci așezate în 3D.',
+};
+
+/** ordinea lucrului, ca in fila „Flux”; cantul trece dupa gaurire cand programele sunt pentru placi fara cant. Un dosar care nu e
+    in arhiva nu se numeste: lucrul acela se face dupa fise. Fara nicio gaura de facut, gaurirea lipseste */
+function orderOfWork(index: ProductionIndex, inside: readonly PackPart[]): string[] {
+  const cut = inside.includes('cut') ? `dosarul „${PACK_FOLDERS.cut}”` : 'după planul din fișele de producție (lista nu este în arhivă)';
+  const edge = 'Puneți cantul: lista este în fila „Flux”, la „Cantuiește”.';
+  const drill = inside.includes('drill') ? `Găuriți: dosarul „${PACK_FOLDERS.drill}”.` : programPlan(index).programs ? 'Găuriți: după desenele din fișele de producție (programele nu sunt în arhivă).' : '';
+  const steps = [
+    'Citiți verificările din fila „Verificări” și hotărâți ce este de hotărât.',
+    ...(index.dto.versionNo === null ? ['Înghețați versiunea și descărcați pachetul din nou, din ea.'] : []),
+    'Cumpărați materialele: lista se face din fila „Flux”, la „Cumpără materiale”.',
+    `Tăiați: ${cut}. Lipiți eticheta pe fiecare piesă, înainte de cant și de găurire.`,
+    ...(index.dto.rules.files.programSize === 'CUT' ? [drill, edge] : [edge, drill]).filter(Boolean),
+    `Montați: fișele de producție${inside.includes('step') ? ' și modelele 3D' : ''}.`,
+    'Livrați: lista este în fila „Flux”, la „Livrează”.',
+  ];
+  return steps.map((s, i) => `${i + 1}. ${s}`);
+}
+
+export interface PackBundle extends MadeFile {
+  /** ce a intrat si ce nu, cu motivul */
+  inside: PackPart[];
+  skipped: { part: PackPart; why: PackSkip }[];
+  left: LeftOut[];
+}
+
+function packReadMe(index: ProductionIndex, choice: PackChoice, inside: readonly PackPart[], skipped: PackBundle['skipped'], left: readonly LeftOut[]): string {
+  const cut = CUT_FORMATS.find((f) => f.id === choice.cut);
+  const cnc = CNC_FORMATS.find((f) => f.id === choice.cnc);
+  // cota scrisa chiar in fisier: un format fara coloane de cant nu are cote finite, orice s-ar fi ales inainte
+  const size = cut && !cut.sizes.includes(choice.size) ? cut.size : choice.size;
+  const about: Record<PackPart, string> = {
+    cut: `lista de debitare, ${cut?.label ?? choice.cut}, ${size === 'CUT' ? 'cote de tăiere (cantul gros este scăzut)' : 'cote finite (cu cantul inclus)'}.`,
+    drill: `programele de găurire, ${cnc?.label ?? choice.cnc}. Citiți întâi fișierul CITESTE.txt din dosar.`,
+    step: 'modelul 3D al proiectului și câte un model pentru fiecare corp (STEP).',
+  };
+  const stopped = index.dto.model.parts.filter((p) => index.blockers(p.id).length > 0);
+  const missing = left.filter((l) => !stopped.includes(l.part));
+  const otherwise = index.dto.model.parts.filter((p) => index.otherSizes.has(p.id) && !stopped.includes(p));
+  // listele pentru programele de debitare au doar codul randului (P001), deci piesa se numeste si cu el; planul pentru fierastrau
+  // are codurile pieselor
+  const rowOf = new Map(inside.includes('cut') && !cut?.needsPlan ? production.cutLines(index.dto.model).filter((l) => l.fromSheet).flatMap((l) => l.parts.map((p) => [p.id, l.code] as const)) : []);
+  const pieces = (p: Part): string => `(${p.quantity} buc.${rowOf.has(p.id) ? `, rândul ${rowOf.get(p.id)} din listă` : ''})`;
+  const lines = [
+    `PACHETUL DE PRODUCȚIE: ${index.dto.projectNumber}`,
+    '',
+    ...markLines(index),
+    calculatedFrom(index),
+    ...(index.dto.versionNo === null ? ['', 'CIORNĂ, NU PENTRU PRODUCȚIE', 'Versiunea nu este înghețată: proiectul se poate schimba. Înghețați versiunea și descărcați pachetul din nou înainte să tăiați.'] : []),
+    '',
+    'ORDINEA LUCRULUI',
+    ...orderOfWork(index, inside),
+    'Înainte de prima placă faceți o probă pe un panou de test.',
+    '',
+    'CE ESTE ÎN ARHIVĂ',
+    ...inside.map((p) => `- ${PACK_FOLDERS[p]}: ${about[p]}`),
+    'Fișierele sunt aceleași cu cele descărcate separat.',
+    '',
+    'CE NU ESTE ÎN ARHIVĂ',
+    ...skipped.map((s) => `- ${PACK_TITLES[s.part]}: ${PACK_WHY[s.why]}`),
+    '- fișele de producție și etichetele (PDF): se fac dintr-o versiune înghețată, în fila „Fișiere”, la „De tipărit”.',
+    '- „Necesarul pe furnizor” (articolele cu codurile lor): se face din fila „Flux”, la „Cumpără materiale”.',
+  ];
+  if (stopped.length) {
+    lines.push('', `PIESE CU ERORI (${codes(stopped)}): nu le tăiați încă. ${inside.includes('cut') ? 'Sunt în lista de debitare, dar nu au' : 'Nu au'} fișier pentru mașină.`);
+    lines.push(...stopped.map((p) => `- ${p.id} ${partTitle(p)} ${pieces(p)}: ${reasonsOf({ part: p, issues: index.blockers(p.id), problems: [] }).join(' ')}`));
+  }
+  const big = index.tooBig.flatMap((i) => (i.partId && index.parts.get(i.partId)) || []);
+  if (big.length) {
+    lines.push('', `PIESE CARE NU ÎNCAP PE PLACĂ (${codes(big)}): lipsesc din planul de debitare. Împărțiți corpul sau alegeți altă placă.`);
+    lines.push(...big.map((p) => `- ${p.id} ${partTitle(p)} ${pieces(p)}: ${comma(p.cutLength)} × ${comma(p.cutWidth)} mm`));
+  }
+  if (missing.length) lines.push('', `PIESE CU GĂURI, FĂRĂ PROGRAM (${codes(missing)})`, ...leftLines(missing));
+  if (otherwise.length) {
+    lines.push('', `PIESE CARE SE TAIE LA ALTĂ COTĂ DECÂT ÎN LISTĂ (${codes(otherwise)})`);
+    lines.push(...otherwise.map((p) => `- ${p.id} ${partTitle(p)} ${pieces(p)}: ${(index.otherSizes.get(p.id) ?? []).join('. ')}`));
+  }
+  lines.push(...byHandLines(index), ...projectWarnings(index));
+  return BOM + lines.join(EOL) + EOL;
+}
+
+export async function packageBundle(index: ProductionIndex, choice: PackChoice, run: FileRun & { date: Date }): Promise<PackBundle> {
+  const skipped: PackBundle['skipped'] = [];
+  const inside: PackPart[] = [];
+  for (const part of PACK_PARTS) {
+    const why = packSkip(index, part, choice);
+    if (why) skipped.push({ part, why });
+    else inside.push(part);
+  }
+  if (!inside.length) throw new Error('pachet: nimic de pus in arhiva');
+  // un singur mers inainte: piesele cu program, apoi corpurile
+  const programs = inside.includes('drill') ? programPlan(index).ready.length : 0;
+  const cabinets = inside.includes('step') ? solidCabinets(index).length : 0;
+  const total = 1 + programs + cabinets;
+  const from = (done: number): FileRun => ({ signal: run.signal, onProgress: (n) => run.onProgress?.(done + n, total) });
+  const files: production.ZipFile[] = [];
+  const put = (part: PackPart, own: readonly production.ZipFile[]) => files.push(...own.map((f) => ({ path: `${PACK_FOLDERS[part]}/${f.path}`, content: f.content })));
+  let left: LeftOut[] = [];
+  if (inside.includes('cut')) {
+    const { name, text } = cutListText(index, choice.cut, choice.size);
+    put('cut', [{ path: name, content: text }]);
+  }
+  if (inside.includes('drill')) {
+    const made = await programEntries(index, choice.cnc, { ...from(0), machine: choice.machine });
+    left = made.left;
+    put('drill', made.files);
+  }
+  if (inside.includes('step')) {
+    put('step', await stepEntries(index, choice.colors, from(programs)));
+    await pause();
+    if (run.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const { name, text } = stepProjectText(index, choice.colors);
+    put('step', [{ path: name, content: text }]);
+  }
+  files.unshift({ path: 'CITESTE.txt', content: packReadMe(index, choice, inside, skipped, left) });
+  run.onProgress?.(total, total);
+  return { name: packName(index), blob: zipBlob(files, run.date), inside, skipped, left };
 }
 
 /* ------------------------------ formatul ales ramane data viitoare ------------------------------ */
 const STORE = 'mm_production_files';
-export interface FileChoices { cnc?: string; cut?: string; size?: string; cutter?: number; xxlOrigin?: string; xxlDepth?: string; throughExtra?: number }
+export interface FileChoices { cnc?: string; cut?: string; size?: string; cutter?: number; xxlOrigin?: string; xxlDepth?: string; throughExtra?: number; /** ce NU intra in pachet, ales de om */ packWithout?: readonly string[] }
+/** partile alese pentru pachet; o valoare necunoscuta din stocare nu scoate nimic */
+export const packParts = (c: FileChoices): PackPart[] => PACK_PARTS.filter((p) => !(Array.isArray(c.packWithout) && c.packWithout.includes(p)));
 export function readFileChoices(): FileChoices {
   try {
     const v = JSON.parse(window.localStorage.getItem(STORE) ?? '{}') as unknown;

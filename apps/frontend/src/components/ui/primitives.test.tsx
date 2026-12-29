@@ -6,7 +6,6 @@ import { Card, CardSection } from './card';
 import { EmptyState } from './empty-state';
 import { PageHeader } from './page-header';
 import { SkeletonPage } from './skeleton';
-import { StatCard } from './stat-card';
 
 vi.mock('@/i18n/routing', () => ({
   Link: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => (
@@ -47,19 +46,6 @@ describe('primitive de layout', () => {
     wrap(<CardSection title="Credite">corp</CardSection>);
     const region = screen.getByRole('region', { name: 'Credite' });
     expect(region).toBeInTheDocument();
-  });
-
-  it('StatCard cu href randeaza un link cu eticheta si valoarea', () => {
-    wrap(<StatCard label="Preluari" value={12} href="/marketplace/claims" />);
-    const link = screen.getByRole('link');
-    expect(link).toHaveAttribute('href', '/marketplace/claims');
-    expect(within(link).getByText('Preluari')).toBeInTheDocument();
-    expect(within(link).getByText('12')).toBeInTheDocument();
-  });
-
-  it('StatCard tone=warning foloseste cardul chihlimbar', () => {
-    const { container } = wrap(<StatCard label="Dispute" value={3} tone="warning" />);
-    expect((container.firstElementChild as HTMLElement).className).toContain('bg-amber-soft');
   });
 
   it('EmptyState afiseaza titlul, sugestia si actiunea', () => {

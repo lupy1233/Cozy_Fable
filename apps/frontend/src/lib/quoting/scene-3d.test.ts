@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ENGINE_VERSION, buildScene, sampleKitchenL, sceneInputFromPriced, sceneView, sceneVisuals } from '@marketplace/pricing';
+import { ENGINE_VERSION, buildScene, newCabinetFromType, sampleKitchenL, sceneInputFromPriced, sceneView, sceneVisuals } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import baseCatalog from '../../../../../packages/pricing/test/fixtures/catalog.snapshot.json';
 import { pricingFromTotals, priceDraftLocal, type LocalEngine } from './price-local';
@@ -31,6 +31,22 @@ describe('OR-7a — scena 3D din spatiul de lucru', () => {
     expect(fromViews.rooms).toHaveLength(1);
     expect(fromViews.rooms[0].walls.map((w) => w.x1 - w.x0 !== 0 || w.z1 - w.z0 !== 0)).toEqual([true, true]);
     expect(fromViews.rooms[0].panels.length).toBeGreaterThan(50);
+  });
+
+  it('baia si dormitorul, ca pe server: masca si oglinda suspendate stau pe perete si cand lista le are la „jos”; marimile vin cu ele', () => {
+    const unit = (tip: string, over: Record<string, unknown> = {}) => ({ ...newCabinetFromType(tip, tip, 'baie'), nume: tip, ...over });
+    const bath = { camere: [{ id: 'baie', nume: 'Baie', tip: 'baie' }], corpuri: [
+      unit('bai_masca_suspendata'), unit('bai_oglinda'), unit('bai_masca'), unit('bai_coloana'), unit('mob_pat'), unit('panou_capat'),
+      { ...unit('bai_masca_suspendata', { sursa: { pozitie: { perete: 'B', ordine: 0, inaltimeMontajMm: 200 } } }), id: 'la 200' },
+    ] } as unknown as QuotingDraft;
+    const priced = priceDraftLocal(bath, eng), list = pricingFromTotals(priced, 'local', ENGINE_VERSION, 'k').cabinets, input = sceneInputFromPriced(bath, priced as never, cabinetName);
+    expect(list.filter((v) => v.cabinetId === 'bai_masca_suspendata' || v.cabinetId === 'bai_oglinda').map((v) => v.zone)).toEqual(['base', 'base']);
+    const scene = workspaceScene(bath, list, []);
+    expect(scene).toEqual(sceneView(buildScene(input.rooms, input.cabinets), {}));
+    expect(scene.rooms[0].items.filter((it) => it.hung).length).toBe(3);
+    /* usile dulapului cu oglinda se vad ca oglinda, nu ca vitrina */
+    const mirrored = new Set(scene.rooms[0].panels.filter((p) => scene.materials[p.m].mirrorGlass).map((p) => scene.rooms[0].items[p.i].name));
+    expect([...mirrored]).toEqual(['bai_oglinda']);
   });
 
   it('culoarea, luciul si fibra din catalog; restul primeste culoarea neutra a categoriei', () => {

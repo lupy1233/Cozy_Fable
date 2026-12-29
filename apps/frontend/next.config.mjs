@@ -50,6 +50,13 @@ const nextConfig = {
           ...prodOnly,
         ],
       },
+      // imaginile redate din motor poarta amprenta continutului in nume (tools/render/publish-images.mjs); implicit
+      // Next cere reverificarea fisierelor din public/ la fiecare vizita. O zi, nu un an: acelasi antet pleaca si cu
+      // raspunsul 404, deci o imagine lipsa ar ramane stricata in browser cat tine termenul
+      {
+        source: '/renders/:file*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=2592000' }],
+      },
       ...(production
         ? [
             {

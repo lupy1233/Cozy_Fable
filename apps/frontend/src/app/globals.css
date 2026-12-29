@@ -52,6 +52,7 @@
     --walnut-soft: 34 45% 89%;         /* #F0E5D7 */
     --sage: 111 17% 41%;
     --sage-soft: 90 25% 91%;
+    --sage-ink: 111 20% 34%;           /* salvie pentru TEXT: 5.2 pe ivoriu, 5.3 pe sage-soft */
     --amber: 40 71% 40%;
     --amber-soft: 43 64% 89%;
     --brass: 38 57% 45%;               /* alama — detalii premium */
@@ -61,6 +62,18 @@
     --crimson-soft: 10 58% 90%;
     --info: 204 40% 39%;
     --info-soft: 203 35% 90%;
+
+    /* marginea unui camp in care se scrie: 3.1 pe coala (border-2 are 1.6) */
+    --field: 38 14% 55%;
+
+    /* masurile comenzilor pe paginile clientului (telefonul intai): tinta de 44px, scris de 16px
+       in campuri pe telefon (sub 16px iPhone-ul mareste singur pagina cand atingi campul) */
+    --control-lg: 2.75rem;
+    --control-icon: 2.75rem;
+    --touch-min: 2.75rem;              /* min-h-[var(--touch-min)]: butonul mic dintr-un rand, cat un deget sub 1024px */
+    --field-size: 1rem;
+    --field-leading: 1.5rem;
+    --empty-x: 1.5rem;                 /* EmptyState cu chenar: textul nu atinge marginea cardului */
 
     /* text pe fundal nuc (avatar) si panglici de plan — conversie exacta a hex-urilor vechi */
     --on-walnut: 40 65% 95%;
@@ -110,6 +123,7 @@
     --walnut-soft: 30 18% 14%;
     --sage: 105 20% 60%;
     --sage-soft: 105 20% 16%;
+    --sage-ink: 105 20% 60%;
     --amber: 40 64% 56%;
     --amber-soft: 40 30% 16%;
     --brass: 38 58% 58%;
@@ -119,6 +133,32 @@
     --crimson-soft: 8 30% 18%;
     --info: 202 43% 65%;
     --info-soft: 202 30% 18%;
+
+    --field: 36 10% 45%;
+  }
+
+  @media (min-width: 640px) {
+    :root {
+      --field-size: 0.875rem;
+      --field-leading: 1.25rem;
+    }
+  }
+  @media (min-width: 1024px) {
+    :root {
+      --control-icon: 2.25rem;
+      --touch-min: 0px;
+    }
+  }
+  /* Consola firmelor si a adminului („Ivoriu”) si ecranele de cont sunt aprobate asa cum sunt: isi
+     pastreaza masurile si marginile de dinainte, inclusiv in ferestrele randate direct in <body>. */
+  :root:has(.adm-root, .auth-backdrop) {
+    --control-lg: 2.5rem;
+    --control-icon: 2.25rem;
+    --touch-min: 0px;
+    --field-size: 0.875rem;
+    --field-leading: 1.25rem;
+    --field: var(--border-2);
+    --empty-x: 0px;
   }
 }
 
@@ -218,16 +258,18 @@
     font-family: var(--font-sans), system-ui, sans-serif;
     font-size: 14px;
     line-height: 1.5;
-    /* lumina calda de galerie: blooming radial (nuc + salvie) */
-    background-image:
-      radial-gradient(1200px 600px at 78% -8%, hsl(var(--walnut) / 0.09), transparent 60%),
-      radial-gradient(900px 500px at -6% 102%, hsl(var(--sage) / 0.08), transparent 55%);
+    /* lumina calda de galerie, dintr-o singura parte: o a doua pata, de salvie, langa ivoriu parea murdara */
+    background-image: radial-gradient(1200px 600px at 78% -8%, hsl(var(--walnut) / 0.09), transparent 60%);
     background-attachment: fixed;
   }
   /* focus vizibil la tastatura */
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
+  }
+  /* continutul paginii primeste focusul doar din cod (ui/dialog.tsx): fara chenar in jurul lui */
+  main:focus-visible {
+    outline: none;
   }
 }
 
@@ -266,6 +308,7 @@
     line-height: 1.08;
     letter-spacing: 0.01em;
     font-weight: 400;
+    text-wrap: balance;
   }
   /* scala tipografica (docs/design-tokens.md). Nume fara prefix h-/text-:
      tailwind-merge le-ar confunda cu height/culoare si le-ar sterge. */
@@ -275,6 +318,7 @@
     font-size: 20px;
     line-height: 1.25;
     letter-spacing: 0.005em;
+    text-wrap: balance;
   }
   .heading-card {
     font-family: var(--font-serif), Georgia, serif;
@@ -282,6 +326,55 @@
     font-size: 18px;
     line-height: 1.3;
     letter-spacing: 0.005em;
+    text-wrap: balance;
+  }
+  /* titlul unei sectiuni de pagina (peste .heading-section, care e titlul unui card mare) */
+  .section-title {
+    font-family: var(--font-serif), Georgia, serif;
+    font-weight: 400;
+    font-size: 24px;
+    line-height: 1.2;
+    letter-spacing: 0.005em;
+    text-wrap: balance;
+  }
+  @media (min-width: 640px) {
+    .section-title {
+      font-size: 30px;
+    }
+  }
+  /* propozitia de sub titlul paginii (PageHeader) */
+  .page-lead {
+    max-width: 620px;
+    font-size: 15px;
+    line-height: 22px;
+    text-wrap: pretty;
+    color: hsl(var(--muted-foreground));
+  }
+  .adm-root .page-lead {
+    max-width: none;
+    font-size: 14px;
+    line-height: 20px;
+    text-wrap: wrap;
+  }
+  /* a treia treapta de actiune, dupa butonul de nuc si cel cu contur: un link cat un deget (44px) */
+  .quiet-link {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+    color: hsl(var(--walnut));
+    text-underline-offset: 4px;
+  }
+  .quiet-link:hover {
+    color: hsl(var(--walnut-deep));
+    text-decoration-line: underline;
+  }
+  /* marimea scrisului dintr-un camp: 16px pe telefon, 14px de la 640px. E clasa de componenta, nu
+     utilitar: orice text-* dat de apelant castiga pe toate latimile (un `sm:text-sm` ar ramane peste el). */
+  .field-text {
+    font-size: var(--field-size);
+    line-height: var(--field-leading);
   }
   .meta-text {
     font-family: var(--font-sans), system-ui, sans-serif;
@@ -294,6 +387,46 @@
     font-family: var(--font-mono), ui-monospace, monospace;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- Imagini ---- */
+  /* dunga fina peste marginea pozei: o bucatarie alba nu se topeste in pagina */
+  .photo-frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgba(26, 23, 20, 0.06);
+    pointer-events: none;
+  }
+  /* fundalul cald al pozelor decupate din formular (/illustrations, fond alb): lumina pe mijloc,
+     ivoriu spre margini. Poza de deasupra se da cu `mix-blend-multiply`. */
+  .picture-ground {
+    background-color: hsl(var(--surface-2));
+    background-image: radial-gradient(85% 80% at 50% 42%, #fff, hsl(var(--surface-2)) 58%, #ecdfcb);
+  }
+  /* banda de nuc (CtaBand): aceeasi culoare, mai adanca spre coltul de jos; scrisul ivoriu ramane peste 5:1 */
+  .walnut-ground {
+    background-color: hsl(var(--walnut));
+    background-image: linear-gradient(125deg, hsl(var(--walnut)) 38%, hsl(var(--walnut-deep)) 135%);
+  }
+  /* cardul cu poza raspunde la mouse (nu si la deget, unde ar ramane "agatat") */
+  .lift-card {
+    transition:
+      transform 200ms cubic-bezier(0.22, 0.61, 0.36, 1),
+      box-shadow 200ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+  .lift-photo {
+    transition: scale 500ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+  @media (hover: hover) {
+    .lift-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 30px -12px rgba(46, 33, 20, 0.18);
+    }
+    .lift-card:hover .lift-photo {
+      scale: 1.03;
+    }
   }
 
   /* schita care se traseaza singura (pathLength=1), delay per

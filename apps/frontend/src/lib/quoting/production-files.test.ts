@@ -1,9 +1,10 @@
 import { production } from '@marketplace/pricing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CNC_FORMATS, CUT_FORMATS, cutListFile, isSizeError, machineChoices, machineMissing, programBundle, programPlan, readFileChoices, routerBundle, saveFileChoices, solidCabinets, stepCabinetFile, stepCabinetsZip, stepProjectFile,
-  takesThroughExtra, type MachineChoices,
+  CNC_FORMATS, CUT_FORMATS, cutListFile, isSizeError, machineChoices, machineMissing, packageBundle, packName, packParts, packSkip, programBundle, programPlan, readFileChoices, routerBundle, saveFileChoices, solidCabinets, stepCabinetFile,
+  stepCabinetsZip, stepProjectFile, takesThroughExtra, type MachineChoices, type PackChoice,
 } from './production-files';
+import ro from '../../messages/ro.json';
 import { sampleProduction } from './production-fixture';
 import { cabinetChoices, cabinetRooms, holeCounts, issueGroups, nameTellsPlace, productionIndex } from './production-model';
 
@@ -20,6 +21,8 @@ const bytesOf = (blob: Blob): Promise<Uint8Array> =>
     r.readAsArrayBuffer(blob);
   });
 const textOf = async (blob: Blob): Promise<string> => new TextDecoder().decode(await bytesOf(blob));
+// cu semnul de la inceput, daca fisierul il are
+const textWithMark = async (blob: Blob): Promise<string> => new TextDecoder('utf-8', { ignoreBOM: true }).decode(await bytesOf(blob));
 
 /** arhiva citita inapoi din octeti: numele si continutul (metoda STORE sau DEFLATE nu conteaza pentru nume) */
 async function unzip(blob: Blob): Promise<Map<string, string>> {
@@ -384,6 +387,18 @@ describe('lista de debitare si STEP', () => {
     expect(() => cutListFile(productionIndex(dto), 'cutrite-ptx', 'CUT')).toThrow();
   });
 
+  it('cota finita ramasa din alegerea dinainte nu ajunge intr-un format fara coloane de cant: nici in fisier, nici in nume, nici in CITESTE', async () => {
+    const i = index();
+    for (const id of ['opticut', 'cutrite-pnx'] as const) {
+      const [asked, cut] = [cutListFile(i, id, 'FINISHED'), cutListFile(i, id, 'CUT')];
+      expect(asked.name, id).toBe(cut.name);
+      expect(await textOf(asked.blob), id).toBe(await textOf(cut.blob));
+      const pack = await unzip((await packageBundle(i, { parts: ['cut'], cut: id, size: 'FINISHED', cnc: 'KDT', machine: {}, colors: {} }, { date: DATE })).blob);
+      expect(pack.get('CITESTE.txt'), id).toContain('cote de tăiere (cantul gros este scăzut)');
+      expect([...pack.keys()], id).toContain(`1-debitare/${cut.name}`);
+    }
+  });
+
   it('planul pentru fierastrau: nume si cod de cel mult 8 semne, cu coada numarului; amprenta e in titlu', async () => {
     for (const [number, name] of [['OF-0007', 'OF0007'], ['OF-2026-0001', '20260001'], ['MOBILAPROBA-2026-0001', '20260001']]) {
       const file = cutListFile(productionIndex(sampleProduction({ projectNumber: number })), 'cutrite-ptx', 'CUT');
@@ -414,6 +429,198 @@ describe('lista de debitare si STEP', () => {
     const files = await unzip(zip.blob);
     expect([...files.keys()].map((n) => n.split('_')[0])).toEqual(['C1', 'C2', 'C3']);
     for (const text of [await textOf(all.blob), ...files.values()]) expect(text).not.toContain('Proiect de prob');
+  });
+});
+
+describe('pachetul de productie', () => {
+  const choice = (over: Partial<PackChoice> = {}): PackChoice => ({ parts: ['cut', 'drill', 'step'], cut: 'supplier-csv', size: 'FINISHED', cnc: 'KDT', machine: {}, colors: { 'm-alb': '#f4f1ea' }, ...over });
+  const inFolder = (files: Map<string, string>, folder: string) => new Map([...files].filter(([n]) => n.startsWith(`${folder}/`)).map(([n, text]) => [n.slice(folder.length + 1), text] as const));
+
+  it('fiecare fisier din pachet e cel descarcat separat, neschimbat; in plus e doar CITESTE', async () => {
+    const i = index();
+    for (const c of [choice(), choice({ cut: 'cutrite-pnx', size: 'CUT', cnc: 'XXL', machine: { ...MACHINE, throughExtra: 1 } }), choice({ cut: 'optimik', cnc: 'DXF' })]) {
+      const made = await packageBundle(i, c, { date: DATE });
+      const files = await unzip(made.blob);
+      const cut = cutListFile(i, c.cut, c.size);
+      expect(inFolder(files, '1-debitare'), c.cut).toEqual(new Map([[cut.name, await textWithMark(cut.blob)]]));
+      expect(inFolder(files, '2-gaurire'), c.cnc).toEqual(await unzip((await programBundle(i, c.cnc, { date: DATE, machine: c.machine })).blob));
+      const project = await stepProjectFile(i, c.colors, {});
+      expect(inFolder(files, '3-modele-3D')).toEqual(new Map([...(await unzip((await stepCabinetsZip(i, c.colors, { date: DATE })).blob)), [project.name, await textOf(project.blob)]]));
+      expect([...files.keys()].filter((n) => !n.includes('/'))).toEqual(['CITESTE.txt']);
+      expect(made).toMatchObject({ inside: ['cut', 'drill', 'step'], skipped: [], name: 'OF-0007_AB12CD34_pachet-productie.zip' });
+      expect(made.name).toBe(packName(i));
+    }
+  });
+
+  it('ce nu se poate face lipseste, cu motivul, si nu opreste restul; fara nimic ales nu se face arhiva', async () => {
+    const i = index();
+    // planul pentru fierastrau are piese cu erori, iar masina SCM nu e aleasa
+    const wanted = choice({ cut: 'cutrite-ptx', size: 'CUT', cnc: 'XXL', machine: { xxlOrigin: 'REAR' } });
+    const made = await packageBundle(i, wanted, { date: DATE });
+    expect(made.inside).toEqual(['step']);
+    expect(made.skipped).toEqual([{ part: 'cut', why: 'ERRORS' }, { part: 'drill', why: 'NO_MACHINE' }]);
+    const files = await unzip(made.blob);
+    expect([...files.keys()].some((n) => n.startsWith('1-debitare') || n.startsWith('2-gaurire'))).toBe(false);
+    const readMe = files.get('CITESTE.txt')!;
+    expect(readMe).toContain('- lista de debitare: formatul ales nu se scrie cât timp planul are piese cu erori.');
+    expect(readMe).toContain('- programele de găurire: originea mașinii și semnul adâncimii nu sunt alese.');
+    // nici ordinea lucrului, nici randul pieselor cu erori nu trimit la ce lipseste
+    expect(readMe).not.toMatch(/1-debitare|2-gaurire|Sunt în lista de debitare/);
+    expect(readMe).toMatch(/^\d\. Tăiați: după planul din fișele de producție \(lista nu este în arhivă\)\. Lipiți eticheta pe fiecare piesă, înainte de cant și de găurire\.\r?$/m);
+    expect(readMe).toMatch(/^\d\. Găuriți: după desenele din fișele de producție \(programele nu sunt în arhivă\)\.\r?$/m);
+    expect(readMe).toMatch(/^\d\. Montați: fișele de producție și modelele 3D\.\r?$/m);
+    expect(readMe).toContain('nu le tăiați încă. Nu au fișier pentru mașină.');
+    expect(packSkip(i, 'step', choice({ parts: ['cut'] }))).toBe('OFF');
+    const bare = sampleProduction();
+    bare.plan.materials = [];
+    for (const p of bare.model.parts) Object.assign(p, { ops: [], frames: [] });
+    expect(['cut', 'drill', 'step'].map((p) => packSkip(productionIndex(bare), p as 'cut', choice({ cut: 'cutrite-ptx' })))).toEqual(['NO_PLAN', 'NO_HOLES', 'NO_MODEL']);
+    await expect(packageBundle(i, choice({ parts: [] }), { date: DATE })).rejects.toThrow(/nimic/);
+  });
+
+  it('CITESTE: codul, sursa, ordinea lucrului, piesele oprite si cele taiate altfel; niciodata titlul proiectului', async () => {
+    const readMe = async (dto: ReturnType<typeof sampleProduction>) => (await unzip((await packageBundle(productionIndex(dto), choice(), { date: DATE })).blob)).get('CITESTE.txt')!;
+    const dto = sampleProduction({ versionNo: null });
+    dto.model.parts.find((p) => p.id === 'C1-02')!.kind = 'BOX_SIDE';
+    dto.model.issues.push({ code: 'RUNNER_BOX_SIDES', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { max: 16, t: 18 }, message: '…' });
+    const draft = await readMe(dto);
+    expect(draft).toContain('PACHETUL DE PRODUCȚIE: OF-0007');
+    expect(draft).toContain('Codul calculului (amprenta): AB12CD34');
+    expect(draft).toContain('CIORNĂ, NU PENTRU PRODUCȚIE');
+    expect(draft).toContain('PIESE CU ERORI (2 coduri): nu le tăiați încă.');
+    expect(draft).toMatch(/^- C2-02 .*iese din placa/m);
+    expect(draft).toMatch(/^- C1-02 .*glisiera primește laterale de cel mult 16 mm grosime/m);
+    expect(draft).toContain('etichetele (PDF): se fac dintr-o versiune înghețată');
+    expect(draft).not.toContain('Proiect de probă');
+    const frozen = await readMe(sampleProduction({ versionNo: 3 }));
+    expect(frozen).toContain('Calculat din: versiunea 3');
+    expect(frozen).not.toContain('CIORNĂ');
+    expect(frozen).not.toContain('Înghețați versiunea');
+    // cantul inainte de gaurire, sau dupa ea cand programele sunt pentru placi fara cant
+    const order = (text: string) => [text.indexOf('Puneți cantul'), text.indexOf('Găuriți')];
+    const cutFirst = sampleProduction();
+    cutFirst.rules.files.programSize = 'CUT';
+    const [edge, drill] = order(frozen);
+    const [edgeLate, drillFirst] = order(await readMe(cutFirst));
+    expect(edge).toBeGreaterThan(0);
+    expect(edge).toBeLessThan(drill);
+    expect(drillFirst).toBeLessThan(edgeLate);
+  });
+
+  it('CITESTE: ordinea lucrului numeste doar dosarele din arhiva; fara gauri de facut, gaurirea lipseste', async () => {
+    const order = async (dto: ReturnType<typeof sampleProduction>, parts: PackChoice['parts']) => {
+      const readMe = (await unzip((await packageBundle(productionIndex(dto), choice({ parts }), { date: DATE })).blob)).get('CITESTE.txt')!;
+      const rows = readMe.split('ORDINEA LUCRULUI')[1].split('Înainte de prima placă')[0].trim().split(/\r?\n/);
+      // numerotate la rand, fara goluri
+      expect(rows.map((r) => r.split('. ')[0])).toEqual(rows.map((_, i) => String(i + 1)));
+      return rows.map((r) => r.slice(3));
+    };
+    const all = await order(sampleProduction(), ['cut', 'drill', 'step']);
+    expect(all).toContain('Tăiați: dosarul „1-debitare”. Lipiți eticheta pe fiecare piesă, înainte de cant și de găurire.');
+    expect(all).toContain('Găuriți: dosarul „2-gaurire”.');
+    expect(all).toContain('Montați: fișele de producție și modelele 3D.');
+    const cutOnly = await order(sampleProduction(), ['cut']);
+    expect(cutOnly).toHaveLength(all.length);
+    expect(cutOnly).toContain('Găuriți: după desenele din fișele de producție (programele nu sunt în arhivă).');
+    expect(cutOnly).toContain('Montați: fișele de producție.');
+    const bare = sampleProduction();
+    for (const p of bare.model.parts) p.ops = [];
+    const noHoles = await order(bare, ['cut', 'drill', 'step']);
+    expect(noHoles).toHaveLength(all.length - 1);
+    expect(noHoles.join()).not.toContain('Găuriți');
+  });
+
+  it('CITESTE: piesa oprita sau cu alta cota are si randul ei din lista, cel scris in fisier; planul pentru fierastrau are codul piesei', async () => {
+    const dto = sampleProduction();
+    // o usa de sticla, tot cu eroare: se cere gata facuta, deci nu are rand in fisierele de debitare
+    dto.model.materials.push({ ...dto.model.materials[0], id: 'm-sticla', name: 'Sticlă de probă 4', kind: 'sticla', thickness: 4, sheet: null } as never);
+    dto.model.parts.push({ ...dto.model.parts[3], id: 'C2-03', cabinetId: 'cab-C2', cabinetNo: 'C2', name: 'Ușă sticlă', materialId: 'm-sticla', materialName: 'Sticlă de probă 4' });
+    dto.model.parts.find((p) => p.id === 'C1-02')!.kind = 'BOX_SIDE';
+    dto.model.issues.push(
+      { code: 'RUNNER_BOX_SIDES', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { max: 16, t: 18 }, message: '…' },
+      { code: 'HOLE_OUTSIDE', severity: 'ERROR', cabinetId: 'cab-C2', cabinetNo: 'C2', partId: 'C2-03', params: { d: 5, board: 'Ușă' }, message: '…' },
+    );
+    const i = productionIndex(dto);
+    const rows = production.cutLines(dto.model);
+    const row = (id: string) => rows.find((l) => l.parts.some((p) => p.id === id))!.code;
+    for (const f of CUT_FORMATS.filter((x) => !x.needsPlan)) {
+      const files = await unzip((await packageBundle(i, choice({ parts: ['cut'], cut: f.id, size: f.size }), { date: DATE })).blob);
+      const readMe = files.get('CITESTE.txt')!;
+      const list = [...files].find(([n]) => n.startsWith('1-debitare/'))![1];
+      for (const id of ['C2-02', 'C3-01', 'C1-02']) {
+        expect(readMe, `${f.id} ${id}`).toMatch(new RegExp(`^- ${id} .*\\(1 buc\\., rândul ${row(id)} din listă\\): `, 'm'));
+        expect(list, `${f.id} ${id}`).toContain(row(id));
+      }
+      expect(readMe, f.id).toMatch(/^- C2-03 .*\(1 buc\.\): /m);
+    }
+    // fara lista in arhiva nu e niciun rand de cautat
+    const without = (await unzip((await packageBundle(i, choice({ parts: ['step'] }), { date: DATE })).blob)).get('CITESTE.txt')!;
+    expect(without).not.toMatch(/rândul P\d/);
+    const plan = sampleProduction();
+    plan.model.issues = [{ code: 'RUNNER_BOX_SIDES', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', params: { max: 16, t: 18 }, message: '…' }];
+    plan.model.parts.find((p) => p.id === 'C1-02')!.kind = 'BOX_SIDE';
+    const saw = (await unzip((await packageBundle(productionIndex(plan), choice({ parts: ['cut'], cut: 'cutrite-ptx', size: 'CUT' }), { date: DATE })).blob)).get('CITESTE.txt')!;
+    expect(saw).toMatch(/^- C1-02 .*\(1 buc\.\): /m);
+  });
+
+  it('CITESTE numeste piesele care nu incap pe placa: planul nu le are, iar motorul nu scrie nimic despre ele', async () => {
+    const dto = sampleProduction();
+    dto.model.issues = [];
+    const readMe = async () => (await unzip((await packageBundle(productionIndex(dto), choice(), { date: DATE })).blob)).get('CITESTE.txt')!;
+    // „planul de debitare”, ca pe pagina: „Planul de tăiere din ofertă” e alt document
+    expect(await readMe()).toMatch(/PIESE CARE NU ÎNCAP PE PLACĂ \(1 cod\): lipsesc din planul de debitare\. Împărțiți corpul sau alegeți altă placă\.\r?\n- C3-01 [^\n]*: 720 × 560 mm/);
+    for (const m of dto.plan.materials) m.unplaced = [];
+    expect(await readMe()).not.toContain('NU ÎNCAP PE PLACĂ');
+  });
+
+  it('CITESTE trimite la filele si butoanele cu numele lor de pe pagina', async () => {
+    const readMe = (await unzip((await packageBundle(productionIndex(sampleProduction()), choice(), { date: DATE })).blob)).get('CITESTE.txt')!;
+    const T = ro.Quoting.production;
+    for (const name of [T.tabs.flow, T.tabs.checks, T.tabs.files, T.files.print.title, T.flow.station.order, T.flow.station.deliver, T.order.supplier]) expect(readMe, name).toContain(`„${name}”`);
+  });
+
+  it('CITESTE nu incurca lista de debitare din arhiva cu documentul din care se cumpara', async () => {
+    const T = ro.Quoting.production;
+    const readMe = (await unzip((await packageBundle(productionIndex(sampleProduction()), choice(), { date: DATE })).blob)).get('CITESTE.txt')!;
+    // in arhiva, „Listă pentru furnizor (Excel)” e un format al listei de debitare: nu are feronerie, blaturi si plinta
+    expect(readMe).toMatch(new RegExp(`^- 1-debitare: lista de debitare, ${T.files.cutLabels['supplier-csv'].replace(/[()]/g, '\\$&')}, `, 'm'));
+    expect(readMe).not.toMatch(/lista pentru furnizori/i);
+    expect(readMe).toMatch(/^\d\. Cumpărați materialele: lista se face din fila „Flux”, la „Cumpără materiale”\.\r?$/m);
+    const missing = readMe.split('CE NU ESTE ÎN ARHIVĂ')[1];
+    expect(missing).toContain('- „Necesarul pe furnizor” (articolele cu codurile lor): se face din fila „Flux”, la „Cumpără materiale”.');
+    // documentul are acelasi nume pe pagina si la „Documente”
+    expect(ro.Quoting.documents.kinds.supplier_needs_csv.startsWith(T.order.supplier)).toBe(true);
+  });
+
+  it('CITESTE: ce nu s-a bifat spune asta, la fel pentru o lista si pentru programe', async () => {
+    const readMe = (await unzip((await packageBundle(index(), choice({ parts: ['step'] }), { date: DATE })).blob)).get('CITESTE.txt')!;
+    for (const part of ['lista de debitare', 'programele de găurire']) expect(readMe).toMatch(new RegExp(`^- ${part}: dosarul nu a fost bifat la descărcare\\.\\r?$`, 'm'));
+  });
+
+  it('partea de fise tiparita singura se numeste ca bifa ei de pe pagina', () => {
+    const info = { projectNumber: 'OF-0007', versionNo: 1, day: '2026-12-25', companyName: 'Firmă de probă' };
+    for (const x of production.PRODUCTION_SECTIONS) {
+      const html = production.productionSheetsHtml(sampleProduction(), info, [x]);
+      expect(html, x).toContain(`<title>${ro.Quoting.production.files.print.part[x]} OF-0007</title>`);
+    }
+  });
+
+  it('progresul merge o singura data, pana la capat; oprirea nu lasa nimic', async () => {
+    const seen: [number, number][] = [];
+    await packageBundle(index(), choice(), { date: DATE, onProgress: (d, t) => seen.push([d, t]) });
+    const done = seen.map(([d]) => d);
+    expect(done).toEqual([...done].sort((a, b) => a - b));
+    expect(new Set(seen.map(([, t]) => t)).size).toBe(1);
+    expect(seen.at(-1)![0]).toBe(seen.at(-1)![1]);
+    const control = new AbortController();
+    control.abort();
+    await expect(packageBundle(index(), choice({ parts: ['step'] }), { date: DATE, signal: control.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('ce scoate omul din pachet se tine minte la alegerile masinii; o valoare stricata nu scoate nimic', () => {
+    expect(packParts({})).toEqual(['cut', 'drill', 'step']);
+    expect(packParts({ packWithout: ['drill', 'altceva'] })).toEqual(['cut', 'step']);
+    expect(packParts({ packWithout: 'drill' as never })).toEqual(['cut', 'drill', 'step']);
   });
 });
 

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ImportPreviewDto, QuotingFromStudioResultDto, QuotingImportResultDto, QuotingRequestSourcesDto, StudioDraftData } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { useIdempotentApi } from './use-idempotent-api';
-import { QUOTING_KEYS } from './use-quoting';
+import { QUOTING_KEYS } from './use-quoting-access'; // nu din use-quoting: acela aduce motorul de pret si in Studio 3D
 
 // OR-5a (D-OR-19) — piesele clientului in oferta, in doi pasi. Pasul 1 (lista cu pret) se cere doar cat dialogul e deschis:
 // ruleaza motorul si numara in bugetul de calcule al membrului pe server. Raspunsurile nu au costuri (D-OR-26).

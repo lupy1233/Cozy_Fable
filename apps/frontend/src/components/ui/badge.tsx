@@ -10,8 +10,9 @@ const badgeVariants = cva(
       tone: {
         muted: 'bg-secondary text-muted-foreground border border-border-2',
         outline: 'bg-transparent text-muted-foreground border border-border-2',
-        sage: 'bg-sage-soft text-sage',
-        amber: 'bg-amber-soft text-amber',
+        // cuvintele pe salvie / chihlimbar folosesc treapta inchisa (`-ink`): 5.3:1 si 4.6:1
+        sage: 'bg-sage-soft text-sage-ink',
+        amber: 'bg-amber-soft text-brass-ink',
         crimson: 'bg-crimson-soft text-crimson',
         info: 'bg-info-soft text-info',
         walnut: 'bg-walnut-soft text-walnut',

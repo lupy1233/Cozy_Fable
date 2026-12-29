@@ -48,6 +48,9 @@ export interface ProductionIndex {
   cutMark: (partId: string) => CutMark | null;
   /** de ce nu se taie asa: erorile piesei si avertizarile care ii ating cota (gol = se taie cum e desenata) */
   cutIssues: (partId: string) => Issue[];
+  /** piesele care nu incap pe placa materialului lor: lipsesc din planul de debitare, iar motorul nu scrie nimic despre ele. Nu sunt mereu
+      mai mari decat ea: din placa se taie marginea, iar piesa cu fibra nu se intoarce */
+  tooBig: Issue[];
   totals: ProductionTotals;
 }
 
@@ -94,6 +97,16 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
   }
   // cine e oprit hotaraste motorul (aceeasi regula ca pe fise si pe etichete); aici se aduna doar motivele
   const blocked = production.blockedParts(model);
+  // o piesa oprita deja de o eroare nu se mai spune o data. Mesajul e corpul ei, ca piesele aceluiasi corp sa stea pe un singur
+  // rand (issueGroups aduna mesajele la fel); pe ecran ajunge textul din `pageIssues`, niciodata mesajul
+  const tooBig = plan.materials.flatMap((m) =>
+    m.unplaced.flatMap((u): Issue[] => {
+      const p = parts.get(u.partId);
+      return p && !blocked.has(p.id) ? [{ code: 'PART_TOO_BIG', severity: 'WARN', ...(p.cabinetId ? { cabinetId: p.cabinetId } : {}), cabinetNo: p.cabinetNo, partId: p.id, message: p.cabinetId }] : [];
+    }),
+  );
+  // se spune si pe pagina piesei, unde duce apasarea pe codul ei
+  for (const i of tooBig) push(issuesByPart, i.partId!, i);
   const programs = new Map<string, Program[]>();
   const programsOf = (partId: string): Program[] => {
     const known = programs.get(partId);
@@ -116,7 +129,7 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
     if (!byCabinet.has(cabinetId)) return 'BOUGHT';
     const c = cabinets.get(cabinetId);
     if (c?.support === 'CUT_ONLY') return 'CUT_ONLY';
-    if (c?.support === 'PARTIAL' || list.some((i) => i.severity === 'WARN')) return 'WARN';
+    if (c?.support === 'PARTIAL' || list.some((i) => i.severity === 'WARN') || tooBig.some((i) => i.cabinetId === cabinetId)) return 'WARN';
     return 'READY';
   };
   const kinds = new Map(model.parts.map((p) => [p.name, p.kind]));
@@ -130,7 +143,8 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
     if (known) return known;
     const list = !otherSizes.has(part.id)
       ? EMPTY_ISSUES
-      : model.issues.filter((i) => (i.partId ? i.partId === part.id : i.cabinetId === part.cabinetId) && production.cutLines({ ...model, parts: [part], issues: [i] }).some((line) => line.notes.length > 0));
+      : // si o eroare a altei piese din corp poate opri piesa asta (cutia sertarului care nu incape in spatele usilor glisante)
+        model.issues.filter((i) => (i.partId === part.id || (!!i.cabinetId && i.cabinetId === part.cabinetId)) && production.cutLines({ ...model, parts: [part], issues: [i] }).some((line) => line.notes.length > 0));
     sizeIssues.set(part.id, list);
     return list;
   };
@@ -152,15 +166,27 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
       const part = parts.get(id);
       return part ? [...new Set([...blockers(id), ...sizeIssuesOf(part)])] : EMPTY_ISSUES;
     },
+    tooBig,
     totals: {
       cabinets: model.cabinets.reduce((s, c) => s + c.quantity, 0),
       pieces: pieceCount(model.parts),
       holes: model.parts.reduce((s, p) => s + holeCounts(p).total * p.quantity, 0),
       boards: plan.materials.length ? boards : null,
       errors: model.issues.filter((i) => i.severity === 'ERROR').length,
-      warnings: model.issues.filter((i) => i.severity === 'WARN').length,
+      warnings: model.issues.filter((i) => i.severity === 'WARN').length + tooBig.length,
     },
   };
+}
+
+/** numarul placii ca pe etichete si pe hartie, unde se numara si placile taiate la fel: „3”, „4–5”. `sheet.index` ramane doar
+    cheia asezarii (a cata asezare din planul materialului), deci nu se arata omului */
+export function boardNo(m: production.CutMaterialPlan, sheet: production.CutSheet): string {
+  let before = 0;
+  for (const s of m.sheets) {
+    if (s.index === sheet.index) break;
+    before += s.repeat;
+  }
+  return sheet.repeat > 1 ? `${before + 1}–${before + sheet.repeat}` : String(before + 1);
 }
 
 /* ------------------------------ cotele si usile unui corp ------------------------------ */
@@ -230,14 +256,19 @@ export interface RoomGroup {
   cabinets: Cabinet[];
 }
 
-/** corpurile pe camere, in ordinea proiectului; cautarea se face in numar, nume si camera, fara diacritice */
+// „C15-08”, „15-8”, „c15 8”, „C15-08_2”: codul de pe eticheta unei piese; numarul corpului e in fata
+const PART_CODE = /^c?0*(\d+)\s*[-. ]\s*\d+(?:_[12])?$/;
+
+/** corpurile pe camere, in ordinea proiectului; cautarea se face in numar, nume si camera, fara diacritice. Codul unei piese
+    gaseste corpul ei */
 export function cabinetRooms(index: ProductionIndex, search: string, onlyProblems: boolean, nameOf: (c: Cabinet) => string = (c) => c.name): RoomGroup[] {
   const wanted = plainText(search.trim());
+  const owner = PART_CODE.exec(wanted)?.[1];
   const groups: RoomGroup[] = [];
   for (const c of index.dto.model.cabinets) {
     const state = index.stateOf(c.id);
     if (onlyProblems && state !== 'ERROR' && state !== 'WARN') continue;
-    if (wanted && !plainText(`${c.no} ${nameOf(c)} ${c.roomName}`).includes(wanted)) continue;
+    if (owner ? plainText(c.no) !== `c${owner}` : wanted && !plainText(`${c.no} ${nameOf(c)} ${c.roomName}`).includes(wanted)) continue;
     const key = c.roomId ?? '';
     let g = groups.find((x) => x.key === key);
     if (!g) {

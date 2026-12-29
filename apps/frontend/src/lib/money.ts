@@ -1,4 +1,4 @@
-// Sume in UI: mereu 2 zecimale fixe; unitatea vine din Common.money (lei in RO, RON in EN).
+// Sume in UI: mereu 2 zecimale fixe; unitatea vine din Common.money („lei” in ambele limbi).
 export const MONEY_FORMAT = { minimumFractionDigits: 2, maximumFractionDigits: 2 } as const;
 
 // Suma fara unitate (folosita si la copiere in clipboard)

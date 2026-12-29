@@ -1,27 +1,160 @@
-import * as React from 'react';
-import { icons, Package } from 'lucide-react';
+import type { ComponentType } from 'react';
+import {
+  AlignEndHorizontal,
+  AppWindow,
+  Archive,
+  Armchair,
+  ArrowUpFromLine,
+  Bath,
+  BedDouble,
+  BedSingle,
+  Boxes,
+  Briefcase,
+  ChefHat,
+  ChevronsRightLeft,
+  Circle,
+  CircleDot,
+  CircleQuestionMark,
+  Coffee,
+  Columns2,
+  Columns3,
+  CornerDownRight,
+  DoorClosed,
+  DoorOpen,
+  Droplets,
+  Equal,
+  Flame,
+  Footprints,
+  Frame,
+  GalleryVertical,
+  GalleryVerticalEnd,
+  Gem,
+  Grip,
+  GripHorizontal,
+  Hand,
+  Lamp,
+  Layers,
+  Layers2,
+  Library,
+  Lightbulb,
+  Microwave,
+  Minus,
+  Monitor,
+  MoveHorizontal,
+  MoveUp,
+  Package,
+  Paintbrush,
+  PanelTop,
+  Pencil,
+  Plus,
+  RectangleHorizontal,
+  Refrigerator,
+  Rows2,
+  Rows3,
+  Ruler,
+  Scan,
+  Shirt,
+  Sofa,
+  Sparkles,
+  Square,
+  SquareDashed,
+  Sun,
+  Table,
+  Table2,
+  TreePine,
+  Tv,
+  UnfoldHorizontal,
+  Utensils,
+  WashingMachine,
+  WavesHorizontal,
+  Wind,
+  Zap,
+} from 'lucide-react';
+
+// Iconitele pomenite in intrebarile formularului (packages/shared, toate versiunile inghetate) si in ROOM_ICONS, dupa numele
+// din configuratie. Lista e scrisa aici, una cate una: `icons` din lucide ar aduce in browser toata biblioteca (peste
+// 140 kB comprimat pentru vreo 60 de desene). configurator-icons.test.ts pica daca o intrebare noua cere un desen lipsa.
+type Icon = ComponentType<{ className?: string }>;
+const ICONS: Record<string, Icon> = {
+  'align-end-horizontal': AlignEndHorizontal,
+  'app-window': AppWindow,
+  archive: Archive,
+  armchair: Armchair,
+  'arrow-up-from-line': ArrowUpFromLine,
+  bath: Bath,
+  'bed-double': BedDouble,
+  'bed-single': BedSingle,
+  boxes: Boxes,
+  briefcase: Briefcase,
+  'chef-hat': ChefHat,
+  'chevrons-right-left': ChevronsRightLeft,
+  circle: Circle,
+  'circle-dot': CircleDot,
+  'circle-question-mark': CircleQuestionMark,
+  coffee: Coffee,
+  'columns-2': Columns2,
+  'columns-3': Columns3,
+  'corner-down-right': CornerDownRight,
+  'door-closed': DoorClosed,
+  'door-open': DoorOpen,
+  droplets: Droplets,
+  equal: Equal,
+  flame: Flame,
+  footprints: Footprints,
+  frame: Frame,
+  'gallery-vertical': GalleryVertical,
+  'gallery-vertical-end': GalleryVerticalEnd,
+  gem: Gem,
+  grip: Grip,
+  'grip-horizontal': GripHorizontal,
+  hand: Hand,
+  lamp: Lamp,
+  layers: Layers,
+  'layers-2': Layers2,
+  library: Library,
+  lightbulb: Lightbulb,
+  microwave: Microwave,
+  minus: Minus,
+  monitor: Monitor,
+  'move-horizontal': MoveHorizontal,
+  'move-up': MoveUp,
+  package: Package,
+  paintbrush: Paintbrush,
+  'panel-top': PanelTop,
+  pencil: Pencil,
+  plus: Plus,
+  'rectangle-horizontal': RectangleHorizontal,
+  refrigerator: Refrigerator,
+  'rows-2': Rows2,
+  'rows-3': Rows3,
+  ruler: Ruler,
+  scan: Scan,
+  shirt: Shirt,
+  sofa: Sofa,
+  sparkles: Sparkles,
+  square: Square,
+  'square-dashed': SquareDashed,
+  sun: Sun,
+  table: Table,
+  'table-2': Table2,
+  'tree-pine': TreePine,
+  tv: Tv,
+  'unfold-horizontal': UnfoldHorizontal,
+  utensils: Utensils,
+  'washing-machine': WashingMachine,
+  waves: WavesHorizontal,
+  wind: Wind,
+  zap: Zap,
+};
 
 // Rezolva un nume de icon (kebab-case din flow config) intr-un component lucide.
-// Fallback: Package (evita crash daca un icon nu exista in versiunea instalata).
-export function resolveConfiguratorIcon(name: string) {
-  // Numele persistat in flow-urile vechi ramane stabil dupa redenumirea Lucide.
-  const currentName = name === 'waves' ? 'waves-horizontal' : name;
-  const pascal = currentName
-    .split('-')
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join('');
-  return (icons as Record<string, React.ComponentType<{ className?: string }>>)[pascal];
+export function resolveConfiguratorIcon(name: string): Icon | undefined {
+  return Object.hasOwn(ICONS, name) ? ICONS[name] : undefined;
 }
 
-export function ConfiguratorIcon({
-  name,
-  className,
-}: {
-  name?: string;
-  className?: string;
-}) {
+// Fallback: Package (evita crash daca un icon nu e in lista).
+export function ConfiguratorIcon({ name, className }: { name?: string; className?: string }) {
   if (!name) return null;
-  const Cmp = resolveConfiguratorIcon(name);
-  const Resolved = Cmp ?? Package;
+  const Resolved = resolveConfiguratorIcon(name) ?? Package;
   return <Resolved className={className} />;
 }

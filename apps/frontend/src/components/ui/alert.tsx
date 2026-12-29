@@ -7,9 +7,10 @@ const alertVariants = cva('flex gap-3 rounded-md border p-4 text-sm', {
   variants: {
     tone: {
       info: 'bg-info-soft border-info/25 text-info',
-      amber: 'bg-amber-soft border-amber/25 text-amber',
+      // treapta inchisa pentru cuvinte (contrast >= 4.5:1), ca in Badge
+      amber: 'bg-amber-soft border-amber/25 text-brass-ink',
       crimson: 'bg-crimson-soft border-crimson/25 text-crimson',
-      sage: 'bg-sage-soft border-sage/25 text-sage',
+      sage: 'bg-sage-soft border-sage/25 text-sage-ink',
       neutral: 'bg-secondary border-border text-foreground',
     },
   },

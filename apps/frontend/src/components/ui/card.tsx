@@ -6,13 +6,18 @@ import { cn } from '@/lib/utils';
 
 // Card — containerul unic de suprafata. O singura raza de card (rounded-xl);
 // tile-urile din interior raman rounded-lg (vezi docs/design-tokens.md).
-export type CardTone = 'default' | 'muted' | 'dashed' | 'amber' | 'crimson' | 'sage' | 'info';
+// Adancimea are patru trepte (docs/design-tokens.md): well < default (hartie) < raised < plutitor (shadow-lg).
+export type CardTone = 'default' | 'raised' | 'well' | 'muted' | 'dashed' | 'amber' | 'crimson' | 'sage' | 'info';
 export type CardPadding = 'none' | 'sm' | 'md' | 'lg';
 
 export const cardVariants = cva('rounded-xl border', {
   variants: {
     tone: {
       default: 'border-border bg-surface shadow-sm',
+      // cardul principal al paginii (unul) si cardurile cu poza: fara chenar, umbra calda
+      raised: 'border-0 bg-surface shadow',
+      // adancitura intr-un card: note, citate, scena unei poze
+      well: 'rounded-lg border-0 bg-surface-2 shadow-well',
       muted: 'border-border bg-surface-2',
       dashed: 'border-dashed border-border-2 bg-surface',
       amber: 'border-amber/30 bg-amber-soft',
