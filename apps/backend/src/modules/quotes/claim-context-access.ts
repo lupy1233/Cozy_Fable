@@ -48,8 +48,8 @@ export function isClientDataHiddenInGrace(i: ClientDataGraceInput): boolean {
   return isWithinFreeWithdrawalGrace({ createdAt: i.slotCreatedAt, clientDataRevealedAt: i.clientDataRevealedAt }, i.now);
 }
 
-// PL-2: verificarea pentru liste (citeste politica o data). Slotul are nevoie doar de statusuri,
-// ora preluarii si "Vezi datele acum".
+// PL-2: verificarea pentru liste si conversatii (citeste politica o data). Slotul are nevoie doar de
+// statusuri, ora preluarii si "Vezi datele acum".
 export interface ClientDataGraceSlot {
   status: ClaimSlotStatus;
   createdAt: Date;
@@ -62,6 +62,8 @@ export async function clientDataHiddenChecker(
 ): Promise<(slot: ClientDataGraceSlot) => boolean> {
   const [revealPolicy] = await readClaimContactAccessSettings(settings);
   return (slot) =>
+    // docs/03 4.2: preluarea inchisa e doar rezumat, si in API
+    !OCCUPYING_CLAIM_STATUSES.includes(slot.status) ||
     isClientDataHiddenInGrace({
       revealPolicy,
       slotStatus: slot.status,

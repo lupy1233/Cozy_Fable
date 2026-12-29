@@ -14,7 +14,7 @@ import type { CompanyContext } from '../../common/company-context/company-contex
 import { OutboxService } from '../outbox/outbox.service';
 import { diffRequestVersions, type RequestVersionDiff } from '../requests/request-version-diff';
 import { ClaimsService } from './claims.service';
-import { CLARIFICATION_SLA_EXTENSION_WORKING_DAYS, OPEN_CLAIM_STATUSES } from './claims.constants';
+import { CLARIFICATION_SLA_EXTENSION_WORKING_DAYS, OCCUPYING_CLAIM_STATUSES, OPEN_CLAIM_STATUSES } from './claims.constants';
 import { SettingsService } from '../../common/settings/settings.service';
 import { maskFreeText } from '../../common/privacy/contact-masking';
 import { isClientDataHiddenInGrace, readClaimContactAccessSettings } from '../quotes/claim-context-access';
@@ -190,6 +190,8 @@ export class ClarificationsService {
     if (!slot || slot.companyId !== ctx.companyId) {
       throw new NotFoundException({ code: ERROR_CODES.NOT_FOUND, message: 'Claim not found' });
     }
+    // docs/03 4.2: preluarea inchisa e doar rezumat, si in API, deci fara raspunsurile clientului
+    if (!OCCUPYING_CLAIM_STATUSES.includes(slot.status)) return [];
     const [rows, [revealPolicy]] = await Promise.all([
       this.prisma.clarificationRequest.findMany({
         where: { claimSlotId },

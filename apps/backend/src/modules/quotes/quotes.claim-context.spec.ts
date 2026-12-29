@@ -191,6 +191,19 @@ describe('QuotesService.getClaimContext (E-company-3)', () => {
     });
   });
 
+  it('cazul proiectului: contactele din textele libere ascunse dupa inchidere si pentru membrul care nu vede clientul', async () => {
+    const row = { id: 'pc1', requestId: 'r1', claimSlotId: 'slot-1', openedBy: 'CLIENT', reason: 'OTHER', note: 'sunati 0722 123 456', status: 'OPEN', response: null, responseNote: 'scrieti la ana@example.test', respondedAt: null, creditOutcome: null, resolvedAt: null, createdAt: new Date() };
+    const read = async (status: string, who: Any, user: string) => {
+      const { service, prisma } = build(makeSlot({ status }), { quoteStatus: 'ACCEPTED' });
+      prisma.requestProjectCase.findFirst.mockResolvedValue(row);
+      const c = (await service.getClaimContext(who, user, 'slot-1')).projectCase!;
+      return [c.note, c.responseNote].map((s) => /0722|example/.test(s ?? ''));
+    };
+    expect(await read('CANCELLED_PROJECT', owner, 'u-owner')).toEqual([false, false]);
+    expect(await read('OFFER_SENT', managed, 'u-managed')).toEqual([false, false]);
+    expect(await read('OFFER_SENT', owner, 'u-owner')).toEqual([true, true]);
+  });
+
   it('(d) cerere stearsa → TOMBSTONE: fara oras, fara camere', async () => {
     const { service, uploads } = build(makeSlot({}, { deletedAt: new Date(Date.now() - HOUR) }));
     const c = await service.getClaimContext(owner, 'u-owner', 'slot-1');

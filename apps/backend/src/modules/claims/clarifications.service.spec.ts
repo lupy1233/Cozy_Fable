@@ -85,6 +85,24 @@ describe('ClarificationsService.listForClaim (IDOR, L0-B)', () => {
       const [row] = await service.listForClaim(ctx, 's1');
       expect(row.answerText).toBe(answer);
     });
+
+    // docs/03 4.2: firma care nu mai are un loc la cerere vede doar rezumatul, si in API
+    it.each(['WITHDRAWN', 'WITHDRAWN_VOLUNTARY', 'SLA_EXPIRED', 'OFFER_DECLINED', 'CANCELLED_REQUEST_ACCEPTED'])(
+      'preluare inchisa (%s) → nimic, iar raspunsurile nici nu se citesc',
+      async (status) => {
+        for (const policy of ['AFTER_GRACE', 'ON_CLAIM']) {
+          const { service, prisma } = makeService(openSlot({ status }), policy, answer);
+          await expect(service.listForClaim(ctx, 's1')).resolves.toEqual([]);
+          expect(prisma.clarificationRequest.findMany).not.toHaveBeenCalled();
+        }
+      },
+    );
+
+    it.each(['OFFER_SENT', 'COMPLETED'])('firma aleasa le vede si mai departe (%s)', async (status) => {
+      const { service } = makeService(openSlot({ status, request: { status: status === 'COMPLETED' ? 'COMPLETED' : 'ACCEPTED' } }), 'AFTER_GRACE', answer);
+      const [row] = await service.listForClaim(ctx, 's1');
+      expect(row.answerText).toBe(answer);
+    });
   });
 });
 

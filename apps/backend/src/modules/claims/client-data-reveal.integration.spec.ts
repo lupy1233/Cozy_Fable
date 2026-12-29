@@ -259,6 +259,26 @@ const found = (payload: unknown): string[] => {
     await assertLedgerBalanced(w.prisma, f.companyId);
   });
 
+  // docs/03 4.2: preluarea inchisa e doar rezumat, si in API
+  it('dupa retragerea gratuita nicio santinela nu pleaca spre firma, iar conversatia ramane de citit', async () => {
+    const { f, slotId } = await fullScenario();
+    await withdrawVoluntary(f, slotId, 'REFUND');
+    const ctx = ownerCtx(f.companyId);
+    const thread = await w.prisma.chatThread.findFirstOrThrow({ where: { claimSlotId: slotId } });
+    const messages = await w.chat.listMessages(thread.id, f.ownerId, 'COMPANY', f.companyId);
+    expect(messages.length).toBeGreaterThan(0);
+    const after = {
+      messages,
+      threads: await w.chat.listThreadsForCompany(f.companyId, f.ownerId),
+      claims: await w.claims.listMine(f.companyId),
+      clarifications: await w.clarifications.listForClaim(ctx, slotId),
+      claimContext: await w.quotes.getClaimContext(ctx, f.ownerId, slotId),
+      quotes: await w.quotes.listQuotesForCompany(ctx),
+      dashboard: await w.companies.dashboardStats(f.ownerId),
+    };
+    for (const [route, payload] of Object.entries(after)) expect([route, found(payload)]).toEqual([route, []]);
+  });
+
   it('ON_CLAIM: datele se vad imediat, "Vezi datele acum" raspunde 409 si retragerea ramane gratuita', async () => {
     await setPolicy('ON_CLAIM');
     const f = await firm('PL2-onclaim');

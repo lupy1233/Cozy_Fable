@@ -148,6 +148,12 @@ function stripConsultationAddress(quote: QuoteDto): QuoteDto {
 // a4 + revizuire M2: pe caile firmei, textele libere ale clientului din oferta (nota de refuz,
 // cererile de modificare — istoricul complet si cererea de pe fiecare varianta) trec prin aceeasi
 // mascare a contactelor; clientul le vede brute.
+// cazul proiectului pentru cine nu vede datele clientului: textele libere raman, fara contacte
+function maskedCase(row: Parameters<typeof toProjectCaseDto>[0]): ReturnType<typeof toProjectCaseDto> {
+  const dto = toProjectCaseDto(row);
+  return { ...dto, note: dto.note && maskFreeText(dto.note), responseNote: dto.responseNote && maskFreeText(dto.responseNote) };
+}
+
 function maskDeclineNoteForCompany(quote: QuoteDto): QuoteDto {
   const maskChange = <C extends { requestedText: string }>(c: C): C => ({ ...c, requestedText: maskFreeText(c.requestedText) });
   return {
@@ -1358,10 +1364,9 @@ export class QuotesService {
       // E-admin-platform-3: cazurile se deschid doar pe slotul castigator
       // PL-2: nota clientului mascata cand acest membru nu vede datele clientului
       projectCase: projectCase
-        ? (() => {
-            const dto = toProjectCaseDto(projectCase);
-            return hideText && dto.note ? { ...dto, note: maskFreeText(dto.note) } : dto;
-          })()
+        ? hideText
+          ? maskedCase(projectCase)
+          : toProjectCaseDto(projectCase)
         : null,
       firmActions: {
         claimCostCredits: slot.claimCostCreditsSnapshot,
@@ -1468,7 +1473,7 @@ export class QuotesService {
         assignedTo: slot.assignedTo ? { userId: slot.assignedTo.id, name: slot.assignedTo.name } : null,
         assignDeadlineAt: null,
       },
-      projectCase: projectCase ? toProjectCaseDto(projectCase) : null,
+      projectCase: projectCase ? maskedCase(projectCase) : null,
       firmActions: {
         claimCostCredits: slot.claimCostCreditsSnapshot,
         slaBreachAt: null,
