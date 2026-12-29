@@ -47,7 +47,7 @@ const FIXTURE: FirmRulesDto = {
 function renderArticle(locale: 'ro' | 'en' = 'ro') {
   return render(
     <NextIntlClientProvider locale={locale} messages={locale === 'ro' ? ro : en}>
-      <FirmRulesArticle />
+      <FirmRulesArticle version="1.0" />
     </NextIntlClientProvider>,
   );
 }

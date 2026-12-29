@@ -2,10 +2,9 @@
 
 import { Building2, CircleUserRound, KeyRound, LogOut } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Link, useRouter } from '@/i18n/routing';
-import { useLogout, useMe } from '@/hooks/use-auth';
+import { Link } from '@/i18n/routing';
+import { useMe } from '@/hooks/use-auth';
 import { useMyCompany } from '@/hooks/use-company';
-import { hasUnpublishedLocalDraft } from '@/lib/session-cleanup';
 import type { SessionRole } from '@/lib/session-hint';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -18,17 +17,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useSignOut } from './sign-out';
 
 // Meniul de cont (Radix DropdownMenu): avatar, nume, email, firma (doar COMPANY_USER) si rol,
 // apoi schimbarea parolei si deconectarea. Folosit in header si in bara de sus din admin.
 export function AccountMenu({ role }: { role: SessionRole }) {
   const t = useTranslations('Nav');
   const ta = useTranslations('Auth');
-  const tc = useTranslations('Common');
-  const router = useRouter();
   const me = useMe();
   const company = useMyCompany(role === 'COMPANY_USER');
-  const logout = useLogout();
+  const { signOut, pending, dialog } = useSignOut();
 
   // eticheta rolului din i18n (Auth.role.*); rol necunoscut → codul brut
   const roleLabel = ta.has(`role.${role}`) ? ta(`role.${role}`) : role;
@@ -41,7 +39,7 @@ export function AccountMenu({ role }: { role: SessionRole }) {
         <Button
           variant="outline"
           aria-label={t('accountMenu')}
-          className={role === 'COMPANY_USER' ? 'h-10 gap-2.5 px-1.5' : 'h-10 gap-2.5 px-1.5 xl:pr-3'}
+          className={role === 'COMPANY_USER' ? 'h-11 min-w-11 gap-2.5 px-1.5 lg:h-10' : 'h-11 min-w-11 gap-2.5 px-1.5 lg:h-10 xl:pr-3'}
         >
           {user?.name ? <Avatar name={user.name} size={28} /> : <CircleUserRound className="mx-1.5 size-4" />}
           {/* OR-4 2d: la firma, doar avatarul — cu „Ofertare” meniul firmei are 7 legaturi si numele nu mai incape langa ele
@@ -94,19 +92,13 @@ export function AccountMenu({ role }: { role: SessionRole }) {
             {t('changePassword')}
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem
-          tone="danger"
-          disabled={logout.isPending}
-          onSelect={() => {
-            // logout sterge cererea nepublicata din browser: confirmare explicita
-            if (hasUnpublishedLocalDraft() && !confirm(tc('logoutDiscardsLocalDraft'))) return;
-            logout.mutate(undefined, { onSuccess: () => router.replace('/login') });
-          }}
-        >
+        <DropdownMenuItem tone="danger" disabled={pending} onSelect={signOut}>
           <LogOut />
           {t('logout')}
         </DropdownMenuItem>
       </DropdownMenuContent>
+      {/* cererea nepublicata din browser: intreaba intai; intrebarea sta langa meniu, nu in el (el se inchide) */}
+      {dialog}
     </DropdownMenu>
   );
 }

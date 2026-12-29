@@ -18,24 +18,8 @@ import {
 } from '@marketplace/shared';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
-import { getIllustration, showroomIllustration, type Illustration } from './index';
-import { IlluVanityUnit } from './bathroom';
-import { IlluBaseUnits, IlluIslandUnits, IlluWallUnits } from './kitchen';
-import {
-  IlluApplianceHousing,
-  IlluBed,
-  IlluBench,
-  IlluBookshelf,
-  IlluClosedCabinets,
-  IlluDesk,
-  IlluDresser,
-  IlluNightstand,
-  IlluOpenShelves,
-  IlluShoeCabinet,
-  IlluTvUnit,
-  IlluWardrobe,
-} from './room-pieces';
-import { IlluBenchStorage, IlluTableDining } from './piece-configs';
+import { getIllustration, SHOWROOM, type Illustration } from './index';
+import { optionPhoto } from './option-photo';
 
 export interface TargetItem {
   key: string;
@@ -52,26 +36,26 @@ export interface TargetStrip {
 // tinta unica pentru intrebarile cu id-uri fixe (dressing, flow-uri legacy cu
 // material/sisteme comune pe camera, piesele ghidate PIECE_*)
 const SINGLE_TARGET: Partial<Record<RoomType, Record<string, Illustration>>> = {
-  KITCHEN: { frontMaterial: IlluBaseUnits, openingSystems: IlluBaseUnits },
-  PANTRY: { material: IlluClosedCabinets },
-  DRESSING: { material: IlluWardrobe },
-  BEDROOM: { material: IlluWardrobe, openingSystems: IlluWardrobe },
-  LIVING: { material: IlluTvUnit, openingSystems: IlluTvUnit },
-  BATHROOM: { material: IlluVanityUnit },
-  LAUNDRY: { material: IlluApplianceHousing },
-  BALCONY: { material: IlluBenchStorage },
-  HALLWAY: { material: IlluShoeCabinet },
-  OFFICE: { material: IlluDesk, openingSystems: IlluDesk },
-  PIECE_WARDROBE: { material: IlluWardrobe, openingSystems: IlluWardrobe },
-  PIECE_TV_UNIT: { material: IlluTvUnit, openingSystems: IlluTvUnit },
-  PIECE_BOOKCASE: { material: IlluBookshelf, openingSystems: IlluBookshelf },
-  PIECE_DESK: { material: IlluDesk, openingSystems: IlluDesk },
-  PIECE_BED: { material: IlluBed, openingSystems: IlluBed },
-  PIECE_DRESSER: { material: IlluDresser, openingSystems: IlluDresser },
-  PIECE_TABLE: { material: IlluTableDining, openingSystems: IlluTableDining },
-  PIECE_SHOE_CABINET: { material: IlluShoeCabinet, openingSystems: IlluShoeCabinet },
-  PIECE_NIGHTSTAND: { material: IlluNightstand, openingSystems: IlluNightstand },
-  PIECE_BENCH: { material: IlluBench, openingSystems: IlluBench },
+  KITCHEN: { frontMaterial: SHOWROOM['base-cabinet'], openingSystems: SHOWROOM['base-cabinet'] },
+  PANTRY: { material: SHOWROOM['closed-cabinet'] },
+  DRESSING: { material: SHOWROOM.wardrobe },
+  BEDROOM: { material: SHOWROOM.wardrobe, openingSystems: SHOWROOM.wardrobe },
+  LIVING: { material: SHOWROOM['tv-unit'], openingSystems: SHOWROOM['tv-unit'] },
+  BATHROOM: { material: SHOWROOM['vanity-sink'] },
+  LAUNDRY: { material: optionPhoto('laundry-appliance-housing') },
+  BALCONY: { material: SHOWROOM['storage-bench'] },
+  HALLWAY: { material: SHOWROOM['shoe-cabinet'] },
+  OFFICE: { material: SHOWROOM.desk, openingSystems: SHOWROOM.desk },
+  PIECE_WARDROBE: { material: SHOWROOM.wardrobe, openingSystems: SHOWROOM.wardrobe },
+  PIECE_TV_UNIT: { material: SHOWROOM['tv-unit'], openingSystems: SHOWROOM['tv-unit'] },
+  PIECE_BOOKCASE: { material: SHOWROOM.bookcase, openingSystems: SHOWROOM.bookcase },
+  PIECE_DESK: { material: SHOWROOM.desk, openingSystems: SHOWROOM.desk },
+  PIECE_BED: { material: SHOWROOM.bed, openingSystems: SHOWROOM.bed },
+  PIECE_DRESSER: { material: SHOWROOM.dresser, openingSystems: SHOWROOM.dresser },
+  PIECE_TABLE: { material: SHOWROOM['dining-table'], openingSystems: SHOWROOM['dining-table'] },
+  PIECE_SHOE_CABINET: { material: SHOWROOM['shoe-cabinet'], openingSystems: SHOWROOM['shoe-cabinet'] },
+  PIECE_NIGHTSTAND: { material: SHOWROOM.nightstand, openingSystems: SHOWROOM.nightstand },
+  PIECE_BENCH: { material: SHOWROOM.bench, openingSystems: SHOWROOM.bench },
 };
 
 // eticheta unei optiuni dintr-un step al flow-ului (relativa la 'Configurator')
@@ -191,7 +175,7 @@ export function getQuestionTargets(
   }
 
   const single = SINGLE_TARGET[roomType]?.[step.id];
-  if (single) return { items: [{ key: 'main', Illu: showroomIllustration(single) }], active: 'main' };
+  if (single) return { items: [{ key: 'main', Illu: single }], active: 'main' };
   return null;
 }
 
@@ -199,11 +183,15 @@ export function getQuestionTargets(
 export function QuestionTargetStrip({ data }: { data: TargetStrip }) {
   const t = useTranslations('Configurator');
   const single = data.items.length === 1;
+  // telefon, peste trei piese: un singur rand care se trage in lateral, cu piesa intrebata prima; pe doua randuri, banda
+  // impingea raspunsurile sub marginea ecranului
+  const many = data.items.length > 3;
   return (
     <div
       className={cn(
         'flex flex-wrap items-stretch gap-2 rounded-xl border border-border-2 bg-surface-2/50 p-2.5',
         single && 'w-fit',
+        many && 'max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]',
       )}
     >
       {data.items.map(({ key, Illu, labelKey }) => {
@@ -214,9 +202,14 @@ export function QuestionTargetStrip({ data }: { data: TargetStrip }) {
             className={cn(
               'flex flex-col items-center gap-1 rounded-lg border px-2.5 pb-1.5 pt-2 transition-colors',
               single ? 'w-36' : 'w-[104px] sm:w-28',
-              active
-                ? 'border-walnut bg-walnut-soft text-walnut shadow-[0_0_0_2px_hsl(var(--walnut)/0.14)]'
-                : 'border-transparent text-muted-2 opacity-55',
+              many && 'max-sm:w-[92px] max-sm:shrink-0',
+              many && key === data.active && 'max-sm:order-first',
+              !active
+                ? 'border-transparent text-muted-2 opacity-55'
+                : data.active === '*'
+                  ? // intrebate toate deodata: o legenda. Chenarul de aici le-ar arata ca trei raspunsuri deja alese
+                    'border-transparent text-ink-2'
+                  : 'border-walnut bg-walnut-soft text-walnut shadow-[0_0_0_2px_hsl(var(--walnut)/0.14)]',
             )}
           >
             <span className={cn('w-full [&_svg]:h-full [&_svg]:w-full', single ? 'h-20' : 'h-14 sm:h-16')}>
@@ -225,7 +218,7 @@ export function QuestionTargetStrip({ data }: { data: TargetStrip }) {
             {labelKey && (
               <span
                 className={cn(
-                  'text-center text-meta leading-tight',
+                  'text-center text-xs leading-tight',
                   active ? 'font-medium' : 'text-muted-foreground',
                 )}
               >

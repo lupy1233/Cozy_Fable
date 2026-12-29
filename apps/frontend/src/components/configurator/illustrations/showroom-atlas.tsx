@@ -1,7 +1,8 @@
-import type { IllustrationProps } from './common';
+import { getImageProps } from 'next/image';
 import type { CSSProperties } from 'react';
+import type { IllustrationProps } from './common';
 
-// Ordine row-major in atlasele originale, fara re-encodarea imaginilor generate.
+// Ordine row-major in atlasele originale.
 export const SHOWROOM_ATLASES = {
   furniture: ['wardrobe', 'bed', 'nightstand', 'dresser', 'tv-unit', 'bookcase', 'desk', 'dining-table', 'coffee-table', 'console-table', 'shoe-cabinet', 'bench', 'coat-unit', 'mirror-shelf', 'vanity-table', 'glass-display'],
   appliances: ['base-cabinet', 'wall-cabinet', 'tall-pantry', 'island', 'oven', 'hob', 'hood', 'dishwasher', 'fridge', 'microwave', 'vanity-sink', 'mirror-cabinet', 'tall-bath-storage', 'washer', 'stacked-washer-dryer', 'side-by-side-washer-dryer'],
@@ -10,8 +11,13 @@ export const SHOWROOM_ATLASES = {
 
 export type ShowroomConcept = typeof SHOWROOM_ATLASES[keyof typeof SHOWROOM_ATLASES][number];
 
+// Ca PNG un atlas are 1,2-1,4 MB; prin optimizatorul Next ajunge WebP / AVIF la 40-60 kB (aceeasi adresa ca <Image>).
+const ATLAS_URL = Object.fromEntries(
+  Object.keys(SHOWROOM_ATLASES).map((name) => [name, getImageProps({ src: `/illustrations/showroom-${name}.png`, alt: '', width: 1254, height: 1254 }).props.src]),
+) as Record<keyof typeof SHOWROOM_ATLASES, string>;
+
 // Generatorul nu aliniaza perfect randurile; ferestrele urmeaza spatiul alb real.
-// Decuparea ramane CSS, fara procesare sau re-encodare PNG.
+// Decuparea ramane CSS, pe toata imaginea.
 export function showroomCropBounds(atlas: keyof typeof SHOWROOM_ATLASES, index: number) {
   // Umbra comodei TV din celula vecina intra prin stanga ferestrei standard.
   // Limita pastreaza biblioteca si umbra ei completa, fara a atinge PNG-ul.
@@ -31,7 +37,7 @@ export function showroomCropStyle(atlas: keyof typeof SHOWROOM_ATLASES, index: n
   const extent = Math.max(width, height);
   return {
     width: `${width / extent * 100}%`, height: `${height / extent * 100}%`,
-    backgroundImage: `url('/illustrations/showroom-${atlas}.png')`,
+    backgroundImage: `url("${ATLAS_URL[atlas]}")`,
     backgroundSize: `${100 / width}% ${100 / height}%`,
     backgroundPosition: `${x / (1 - width) * 100}% ${y / (1 - height) * 100}%`,
     backgroundRepeat: 'no-repeat',

@@ -1,27 +1,32 @@
 'use client';
 
-import { Coins, Plus } from 'lucide-react';
+import { Coins, KeyRound, LogOut, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/routing';
 import { useSessionRole } from '@/hooks/use-auth';
 import { useThreads } from '@/hooks/use-chat';
 import { useWallet } from '@/hooks/use-marketplace';
-import { quotingInMenu, useQuotingMenuAccess } from '@/hooks/use-quoting';
+import { quotingInMenu, useQuotingMenuAccess } from '@/hooks/use-quoting-access';
 import { cn } from '@/lib/utils';
-import { CozyHomeLogo } from '@/components/brand/logo';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { AccountMenu } from './account-menu';
+import { HeaderBar, HeaderLinks, HeaderLogo, LANG_IN_HEADER } from './header-parts';
+import { rememberAppHeader } from './loaded-header';
 import { BellPlaceholder, NotificationBell } from './notification-bell';
 import { LangSwitch } from './lang-switch';
-import { MobileNav, activeHref } from './mobile-nav';
+import { MobileNav, activeHref, isActivePath, menuRowCls } from './mobile-nav';
+import { SignInLink } from './public-header';
+import { useSignOut } from './sign-out';
 
 // Link-urile de navigatie principale per rol. Headerul e singura sursa de
 // navigatie pentru zonele client/firma (adminul are sidebar propriu).
 // Design 2026-11: in meniu stau LOCURILE; actiunea („Cerere noua") e buton.
 // Clientul ajunge din cont si la Caietul de idei si la Studio 3D.
+// 2026-12-28: pentru client prima legatura se cheama „Acasă” (firmele au in continuare „Panou”).
 const NAV_BY_ROLE: Record<string, { href: string; key: string }[]> = {
   CLIENT: [
-    { href: '/dashboard', key: 'panel' },
+    { href: '/dashboard', key: 'home' },
     { href: '/requests', key: 'myRequests' },
     { href: '/inspiration', key: 'inspiration' },
     { href: '/studio', key: 'studio' },
@@ -36,6 +41,12 @@ const NAV_BY_ROLE: Record<string, { href: string; key: string }[]> = {
   ],
   ADMIN: [{ href: '/admin', key: 'admin' }],
 };
+
+// doar in meniul de pe telefon al clientului
+const CLIENT_MORE = [
+  { href: '/sketch-guide', key: 'sketchGuide' },
+  { href: '/partners', key: 'partners' },
+];
 
 // Logo-ul duce "acasa" in functie de rol: clientul pe landing (Pinterest, ghid
 // schita, parteneri — Faza D), firma direct in marketplace, adminul in consola.
@@ -61,7 +72,7 @@ function CreditsPill() {
     <Link
       href="/marketplace/wallet"
       aria-label={wallet.data ? t('creditsAria', { count: wallet.data.available }) : t('credits')}
-      className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-border-2 bg-surface-2 px-3 transition-colors hover:border-muted-2"
+      className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-border-2 bg-surface-2 px-3 transition-colors hover:border-muted-2 lg:h-10"
     >
       {/* eticheta ramane doar pentru cititoarele de ecran: la 1280 px cu meniul firmei
           (6 legaturi) + numele contului nu e loc si pentru „CREDITE" (acoperea „Firma mea") */}
@@ -91,16 +102,39 @@ function UnreadMessagesBadge() {
   );
 }
 
+// „Cererile mele”, la un deget distanta pe telefonul clientului (de la 1024 px in sus e in bara)
+function MyRequestsPill({ pathname }: { pathname: string }) {
+  const t = useTranslations('Nav');
+  const active = isActivePath(pathname, '/requests') && !isWizardPath(pathname);
+  return (
+    <Link
+      href="/requests"
+      aria-current={active ? 'page' : undefined}
+      className={cn(
+        'inline-flex h-11 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 text-ui font-medium transition-colors lg:hidden',
+        active ? 'border-transparent bg-walnut-soft text-walnut-deep' : 'border-border-2 bg-surface text-foreground hover:border-muted-2',
+      )}
+    >
+      {t('myRequests')}
+    </Link>
+  );
+}
+
 // Aceeasi inaltime si acelasi prag pentru nav (lg) ca PublicHeader, ca headerul sa nu
 // "sara" la trecerea landing ↔ cont. Rolul vine din indiciul de sesiune (cookie mm_session,
 // randat pe server) cat useMe e pending, deci navigatia rolului apare de la primul paint,
 // fara saltul „header minimal → meniu complet". Datele firmei (credite, necitite) se cer
 // abia cand sesiunea e confirmata (user), ca vizitatorul cu cookie expirat sa nu loveasca API-ul.
+//
+// Clientul pe telefon (2026-12-28): casa, „Cererile mele”, clopotelul si UN meniu; contul lui (parola, deconectarea) sta
+// in meniu, nu in al doilea meniu alaturi. Vizitatorul din formular are limba si intrarea in cont.
 export function AppHeader() {
   const t = useTranslations('Nav');
   const pathname = usePathname();
   const { role, user } = useSessionRole();
+  const { signOut, pending: leaving, dialog: signOutDialog } = useSignOut();
 
+  const isClient = role === 'CLIENT';
   let links = role ? (NAV_BY_ROLE[role] ?? []) : [];
   const homeHref = role ? (HOME_BY_ROLE[role] ?? '/') : '/';
   const firmSession = role === 'COMPANY_USER' && !!user;
@@ -110,72 +144,97 @@ export function AppHeader() {
     const at = links.findIndex((l) => l.key === 'claims') + 1;
     links = [...links.slice(0, at), { href: '/quoting', key: 'quoting' }, ...links.slice(at)];
   }
-  const showCta = role === 'CLIENT' && !isWizardPath(pathname);
+  const showCta = isClient && !isWizardPath(pathname);
   const current = activeHref(
     pathname,
     links.map((l) => l.href),
   );
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-md backdrop-saturate-150">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-4">
-          <Link href={homeHref} aria-label="Cozy Home" className="shrink-0">
-            <CozyHomeLogo compactOnMobile={role !== null} />
-          </Link>
-          {/* sub lg linkurile se muta in meniul hamburger */}
-          <nav aria-label={t('mainNav')} className="hidden items-center gap-0.5 lg:flex">
-            {links.map((l) => {
-              const active = l.href === current;
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-1.5 py-2 text-ui transition-colors xl:px-2.5 xl:py-2.5 xl:text-sm',
-                    active
-                      ? 'bg-walnut-soft font-medium text-walnut-deep'
-                      : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-                  )}
-                >
-                  {t(l.key)}
-                  {firmSession && l.key === 'messages' && <UnreadMessagesBadge />}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-          {firmSession && <CreditsPill />}
-          <span className="hidden sm:inline-flex">
-            <LangSwitch />
-          </span>
-          {/* B6: clopotelul DOAR pentru sesiuni active — vizitatorii nelogati
-              nu au notificari (si nici API-ul nu i-ar servi) */}
-          {user ? <NotificationBell /> : role ? <BellPlaceholder /> : null}
-          {role && <AccountMenu role={role} />}
-          {showCta && (
-            <Button asChild variant="walnut" size="lg" className="h-10 px-2.5 md:px-4">
-              <Link href="/requests/new" aria-label={t('newRequest')}>
-                <Plus aria-hidden />
-                <span className="hidden md:inline">{t('newRequest')}</span>
-              </Link>
-            </Button>
-          )}
-          {links.length > 0 && (
-            <MobileNav
-              className="lg:hidden"
-              links={links.map((l) => ({ href: l.href, label: t(l.key) }))}
-              footer={
-                <div className="px-3 pb-1 sm:hidden">
+    <HeaderBar>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <HeaderLogo href={homeHref} compact={role !== null} />
+        {/* sub lg linkurile se muta in meniul hamburger */}
+        <HeaderLinks
+          places={links.map((l) => ({ href: l.href, label: t(l.key), badge: firmSession && l.key === 'messages' && <UnreadMessagesBadge /> }))}
+          current={current}
+          label={t('mainNav')}
+          className="gap-0.5"
+          linkClassName="px-1.5 xl:px-2.5"
+        />
+      </div>
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
+        {isClient && <MyRequestsPill pathname={pathname} />}
+        {firmSession && <CreditsPill />}
+        <span className={cn(role ? 'hidden sm:inline-flex' : 'inline-flex', LANG_IN_HEADER)}>
+          <LangSwitch />
+        </span>
+        {/* B6: clopotelul DOAR pentru sesiuni active — vizitatorii nelogati
+            nu au notificari (si nici API-ul nu i-ar servi) */}
+        {user ? <NotificationBell /> : role ? <BellPlaceholder /> : null}
+        {role ? (
+          <div className={isClient ? 'hidden lg:block' : undefined}>
+            <AccountMenu role={role} />
+          </div>
+        ) : (
+          <SignInLink />
+        )}
+        {showCta && (
+          <Button asChild variant={pathname === '/studio' ? 'outline' : 'walnut'} className="hidden h-10 px-4 lg:inline-flex">
+            <Link href="/requests/new">
+              <Plus aria-hidden />
+              {t('newRequest')}
+            </Link>
+          </Button>
+        )}
+        {links.length > 0 && (
+          <MobileNav
+            className="lg:hidden"
+            action={
+              showCta && (
+                <Button asChild variant="walnut" className="h-12 w-full text-base">
+                  <Link href="/requests/new">
+                    <Plus aria-hidden />
+                    {t('newRequest')}
+                  </Link>
+                </Button>
+              )
+            }
+            links={[...links, ...(isClient ? CLIENT_MORE : [])].map((l) => ({ href: l.href, label: t(l.key) }))}
+            footer={
+              <>
+                {isClient && (
+                  <>
+                    {user && (
+                      <div className="flex items-center gap-3 px-3 pb-2 pt-1">
+                        <Avatar name={user.name} size={40} />
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{user.name}</p>
+                          <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+                        </div>
+                      </div>
+                    )}
+                    <Link href="/change-password" className={menuRowCls}>
+                      <KeyRound className="size-[18px] text-muted-foreground" aria-hidden />
+                      {t('changePassword')}
+                    </Link>
+                    <button type="button" disabled={leaving} onClick={signOut} className={cn(menuRowCls, 'text-crimson disabled:opacity-50')}>
+                      <LogOut className="size-[18px]" aria-hidden />
+                      {t('logout')}
+                    </button>
+                  </>
+                )}
+                <div className={cn('px-3 sm:hidden', isClient && 'pt-2', LANG_IN_HEADER)}>
                   <LangSwitch />
                 </div>
-              }
-            />
-          )}
-        </div>
+              </>
+            }
+          />
+        )}
       </div>
-    </header>
+      {isClient && signOutDialog}
+    </HeaderBar>
   );
 }
+
+rememberAppHeader(AppHeader);

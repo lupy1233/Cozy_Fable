@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { pageMetadata } from '../_components/metadata';
+import { PageMessages } from '@/i18n/page-messages';
 
 // Galeria e client component ('use client' in page.tsx), deci titlul/SEO vin
 // din acest layout de trecere (audit 2026-08-19 P1). Colectiile (boards/)
@@ -15,5 +16,5 @@ export async function generateMetadata({
 }
 
 export default function InspirationLayout({ children }: { children: ReactNode }) {
-  return children;
+  return <PageMessages part="inspiration">{children}</PageMessages>;
 }

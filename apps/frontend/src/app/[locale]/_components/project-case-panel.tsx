@@ -3,17 +3,13 @@
 import { ChevronDown } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
-import {
-  CLIENT_CASE_REASONS,
-  COMPANY_CASE_REASONS,
-  type ProjectCaseDto,
-  type ProjectCaseReason,
-} from '@marketplace/shared';
+import { COMPANY_CASE_REASONS, type ProjectCaseDto, type ProjectCaseReason } from '@marketplace/shared';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useOpenProjectCase, useRespondProjectCase } from '@/hooks/use-fulfillment';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import {
   Dialog,
   DialogContent,
@@ -25,28 +21,24 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useLongDate } from './use-long-date';
 
-// E-admin-platform-3 — "Proiectul s-a blocat?": oricare parte a unui proiect acceptat
-// raporteaza (firma nu/clientul nu mai raspunde, anulare de comun acord, alt motiv);
-// cealalta parte confirma anularea sau contesta; echipa Cozy Home inchide proiectul.
-// Panoul NU inchide nimic singur si nu atinge creditele.
+// E-admin-platform-3 — "Proiectul s-a blocat?", partea firmei: raporteaza ca proiectul acceptat s-a
+// blocat sau raspunde la raportul clientului (confirma anularea ori contesta); echipa Cozy Home
+// inchide proiectul. Panoul NU inchide nimic singur si nu atinge creditele.
+// Partea clientului: order-case.tsx.
 export function ProjectCasePanel({
   requestId,
-  mode,
   projectCase,
   canAct,
 }: {
   requestId: string;
-  mode: 'client' | 'company';
   projectCase: ProjectCaseDto | null;
-  // firma: doar OWNER/MANAGER; clientul: mereu
+  // doar OWNER / MANAGER
   canAct: boolean;
 }) {
   const t = useTranslations('Fulfillment.projectCase');
   const tf = useTranslations('Fulfillment');
-  const side = mode === 'client' ? 'client' : 'company';
-  const open = useOpenProjectCase(requestId, side);
-  const respond = useRespondProjectCase(requestId, side);
-  const reasons: readonly ProjectCaseReason[] = mode === 'client' ? CLIENT_CASE_REASONS : COMPANY_CASE_REASONS;
+  const open = useOpenProjectCase(requestId, 'company');
+  const respond = useRespondProjectCase(requestId, 'company');
   const [expanded, setExpanded] = useState(false);
   const [reason, setReason] = useState<ProjectCaseReason | null>(null);
   const [note, setNote] = useState('');
@@ -62,14 +54,13 @@ export function ProjectCasePanel({
       : m.error
         ? tf('apiErrors.INTERNAL_ERROR')
         : null;
-  const mySide = mode === 'client' ? 'CLIENT' : 'COMPANY';
   // g2: limba aplicatiei si ora Romaniei, nu dupa browser
   const fmtDate = useLongDate();
 
   // caz deschis: chihlimbar cat timp partea aceasta mai are de raspuns, altfel informativ
   // (raportul e la cealalta parte / la echipa Cozy Home)
   if (projectCase?.status === 'OPEN') {
-    const openedByMe = projectCase.openedBy === mySide;
+    const openedByMe = projectCase.openedBy === 'COMPANY';
     const myTurn = !openedByMe && !projectCase.response;
     return (
       <Card
@@ -78,12 +69,16 @@ export function ProjectCasePanel({
         aria-labelledby={titleId}
         className="flex flex-col gap-2.5"
       >
-        <h2 id={titleId} className={cn('heading-card', myTurn ? 'text-amber' : 'text-info')}>
+        <h2 id={titleId} className={cn('heading-card', myTurn ? 'text-brass-ink' : 'text-info')}>
           {openedByMe ? t('reportTitle') : t('respondTitle')}
         </h2>
         <p className="text-sm">
           <span className="font-medium">{t(`reason.${projectCase.reason}`)}</span>
-          {projectCase.note ? ` — “${projectCase.note}”` : ''}
+          {projectCase.note && (
+            <>
+              : “<ContactSafeText text={projectCase.note} />”
+            </>
+          )}
         </p>
         {openedByMe ? (
           <>
@@ -172,7 +167,7 @@ export function ProjectCasePanel({
             <>
               <fieldset className="flex flex-col">
                 <legend className="label mb-1">{t('reasonLabel')}</legend>
-                {reasons.map((r) => (
+                {COMPANY_CASE_REASONS.map((r) => (
                   <label key={r} className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">
                     <input
                       type="radio"

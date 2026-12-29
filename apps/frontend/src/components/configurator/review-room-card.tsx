@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useConfiguratorStore, type RoomInstance } from '@/stores/configurator-store';
 import { AttachmentThumb } from './attachment-item';
 import { RoomAnswerSummary } from './room-answer-summary';
+import { RoomThumb } from './room-thumb';
 import { buildSummaryRows } from './summary-rows';
 import type { ReviewSnapshot } from './snapshot3d-sync';
 
@@ -25,28 +26,31 @@ function PieceSnapshot({ snapshot, roomLabel }: { snapshot: ReviewSnapshot; room
   const t = useTranslations('Configurator');
   const [broken, setBroken] = useState<string>();
   if (snapshot.status === 'ready' && broken !== snapshot.src) {
-    return <figure className="mt-3 flex flex-col gap-1.5" data-review-room-snapshot="ready">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={snapshot.src}
-        alt={t('review.snapshot3d.alt', { room: roomLabel })}
-        onError={() => setBroken(snapshot.src)}
-        className="h-40 w-full max-w-xs rounded-md border border-border bg-surface-2 object-contain"
-      />
-      <figcaption className="text-meta text-muted-foreground">{t('review.snapshot3d.caption')}</figcaption>
+    return <figure className="mt-4 flex flex-col gap-2" data-review-room-snapshot="ready">
+      {/* fundalul scenei 3D (piece-canvas): imaginea are orice proportie, iar rama o continua fara o margine vizibila */}
+      <span className="photo-frame relative block aspect-[4/3] max-h-80 w-full overflow-hidden rounded-lg" style={{ backgroundColor: '#f7f3ec' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={snapshot.src}
+          alt={t('review.snapshot3d.alt', { room: roomLabel })}
+          onError={() => setBroken(snapshot.src)}
+          className="absolute inset-0 h-full w-full object-contain"
+        />
+      </span>
+      <figcaption className="text-ui text-muted-foreground">{t('review.snapshot3d.caption')}</figcaption>
     </figure>;
   }
   if (snapshot.status === 'working') {
-    return <p role="status" className="mt-3 flex items-center gap-2 text-meta text-muted-foreground" data-review-room-snapshot="working">
-      <Loader2 aria-hidden className="h-4 w-4 animate-spin" />{t('review.snapshot3d.working')}
+    return <p role="status" className="mt-3 flex items-center gap-2 text-ui text-muted-foreground" data-review-room-snapshot="working">
+      <Loader2 aria-hidden className="h-4 w-4 animate-spin text-walnut" />{t('review.snapshot3d.working')}
     </p>;
   }
-  return <p className="mt-3 text-meta text-muted-foreground" data-review-room-snapshot="failed">{t('review.snapshot3d.failed')}</p>;
+  return <p className="mt-3 text-ui text-muted-foreground" data-review-room-snapshot="failed">{t('review.snapshot3d.failed')}</p>;
 }
 
 export function ReviewRoomCard({ room, index, attachments, designHelp, onEdit, issue, onFix, snapshot3d }: {
   room: RoomInstance;
-  // pozitia camerei in cerere (1-based) — numarul de registru din antet
+  // a cata camera de acelasi fel e („Dormitor 2”); lipsa = e singura
   index?: number;
   attachments: AttachmentDto[];
   designHelp: boolean;
@@ -80,42 +84,43 @@ export function ReviewRoomCard({ room, index, attachments, designHelp, onEdit, i
   const files = attachments.filter((attachment) => fileIds.has(attachment.id));
   const roomLabel = t(`rooms.type.${room.roomType}`);
   const showIssue = issue != null && !designHelp;
-  return <section className="rounded-xl border border-border bg-surface px-5 py-5 sm:px-6">
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0">
+  return <section className="rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+    <div className="flex items-center gap-3.5">
+      <RoomThumb roomType={room.roomType} className="sm:size-16" />
+      <div className="min-w-0 flex-1">
         {/* numarul sta langa titlu, nu in el: numele titlului ramane exact camera */}
-        <div className="flex items-baseline gap-2">
-          {index !== undefined && <span aria-hidden className="font-mono text-xs text-walnut">{String(index).padStart(2, '0')}</span>}
-          <h2 className="heading-section">{roomLabel}</h2>
+        <div className="flex items-baseline gap-1.5">
+          <h2 className="heading-card">{roomLabel}</h2>
+          {index !== undefined && <span aria-hidden className="heading-card">{index}</span>}
         </div>
-        {showIssue && <p className="mt-1 text-sm text-amber" data-review-room-issue>
-          {issue.stepLabel ? t('review.issueRoomStep', { room: roomLabel, step: issue.stepLabel, problem: issue.problem }) : issue.problem}
-        </p>}
-        {showIssue && <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11" onClick={onFix ?? onEdit} aria-label={t('review.fixRoom', { room: roomLabel })}>
-          <Wrench aria-hidden />{t('review.fix')}
-        </Button>}
+        {/* starea camerei: salvie = completa, alama = mai e ceva de completat */}
+        {!designHelp && (showIssue
+          ? <span className="text-ui font-medium text-brass-ink">{t('review.roomIncomplete')}</span>
+          : <span className="inline-flex items-center gap-1.5 text-ui font-medium text-sage-ink"><Check aria-hidden className="h-3.5 w-3.5" strokeWidth={2.5} />{t('review.roomComplete')}</span>)}
       </div>
-      {!designHelp && <div className="flex items-center gap-3">
-        {/* starea camerei: salvie = completa, chihlimbar = mai e ceva de completat */}
-        {showIssue
-          ? <span className="text-ui font-medium text-amber">{t('review.roomIncomplete')}</span>
-          : <span className="inline-flex items-center gap-1.5 text-ui font-medium text-sage"><Check aria-hidden className="h-3.5 w-3.5" strokeWidth={2.5} />{t('review.roomComplete')}</span>}
-        <Button type="button" variant="outline" size="lg" className="h-11 px-3.5" onClick={onEdit} aria-label={t('review.rooms.edit', { room: roomLabel })}>
-          <Pencil aria-hidden />{t('review.edit')}
-        </Button>
-      </div>}
+      {!designHelp && <Button type="button" variant="outline" size="lg" className="shrink-0 px-4" onClick={onEdit} aria-label={t('review.rooms.edit', { room: roomLabel })}>
+        <Pencil aria-hidden />{t('review.edit')}
+      </Button>}
     </div>
+    {showIssue && <div className="mt-4 flex flex-col items-start gap-3 rounded-lg bg-amber-soft px-4 py-3">
+      <p className="text-sm text-ink-2" data-review-room-issue>
+        {issue.stepLabel ? t('review.issueRoomStep', { room: roomLabel, step: issue.stepLabel, problem: issue.problem }) : issue.problem}
+      </p>
+      <Button type="button" variant="outline" size="lg" onClick={onFix ?? onEdit} aria-label={t('review.fixRoom', { room: roomLabel })}>
+        <Wrench aria-hidden />{t('review.fix')}
+      </Button>
+    </div>}
     {/* b8: camera bifata "am nevoie de ajutor" pleaca doar cu tipul si fisierele ei */}
     {designHelp ? <>
-      <p className="mt-3 text-sm text-muted-foreground" data-review-room-design-help>{t('review.designHelpRoomNote')}</p>
-      {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((attachment) => <AttachmentThumb key={attachment.id} attachment={attachment} />)}</div>}
+      <p className="mt-3 text-sm text-ink-2" data-review-room-design-help>{t('review.designHelpRoomNote')}</p>
+      {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((attachment) => <AttachmentThumb key={attachment.id} attachment={attachment} named />)}</div>}
     </> : <>
+      {snapshot3d && <PieceSnapshot snapshot={snapshot3d} roomLabel={roomLabel} />}
       <div className="mt-3" data-review-room-preview={room.roomType}>
         {entries.length > 0 && <RoomAnswerSummary roomType={room.roomType} answers={room.answers} flowVersion={room.flowVersion} only="main" unit={unit} hideFilePreviews />}
       </div>
-      {snapshot3d && <PieceSnapshot snapshot={snapshot3d} roomLabel={roomLabel} />}
-      {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((attachment) => <AttachmentThumb key={attachment.id} attachment={attachment} />)}</div>}
-      {hasExtra && <details className="group mt-4 border-t border-border pt-2" data-review-room-more>
+      {files.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{files.map((attachment) => <AttachmentThumb key={attachment.id} attachment={attachment} named />)}</div>}
+      {hasExtra && <details className="group mt-1 border-t border-border pt-1" data-review-room-more>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded text-sm font-medium text-walnut focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut [&::-webkit-details-marker]:hidden">
           {t('review.rooms.allAnswers')}<ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180" />
         </summary>

@@ -9,9 +9,9 @@ import {
   type MessageDto,
 } from '@marketplace/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Paperclip } from 'lucide-react';
+import { MessageCircle, Paperclip } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   useMarkThreadRead,
   useMessages,
@@ -20,6 +20,7 @@ import {
   type ChatMode,
 } from '@/hooks/use-chat';
 import { Button } from '@/components/ui/button';
+import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { SkeletonList } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, isUnauthorizedError } from '@/lib/api';
@@ -32,6 +33,8 @@ import { cn } from '@/lib/utils';
 export const MESSAGE_MAX_LENGTH = 5000;
 // contorul apare de la 80% din limita, ca sa nu incarce campul la mesajele obisnuite
 const COUNTER_FROM = 4000;
+// sub atatia pixeli pana la capat, omul citeste ultimele mesaje: un mesaj nou il tine acolo
+const NEAR_END = 80;
 
 // g3: ce se afiseaza sub camp cand trimiterea / incarcarea nu reuseste.
 // fileReason = cheie din Configurator.uploads.rejectReason (aceleasi texte ca in formularul de cerere, b5)
@@ -47,18 +50,20 @@ type ChatMessage = MessageDto;
 const isSystemMessage = (m: ChatMessage): boolean =>
   MESSAGE_SYSTEM_KINDS.some((k) => k === m.systemKind);
 
-function SystemMessage({ m, when }: { m: ChatMessage; when: string }) {
+function SystemMessage({ m, when, mode, metaClassName }: { m: ChatMessage; when: string; mode: ChatMode; metaClassName: string }) {
   const t = useTranslations('Chat');
   const tq = useTranslations('Quotes');
   const { systemKind, systemPayload } = m;
   const version = typeof systemPayload?.version === 'number' ? systemPayload.version : null;
   const reason = typeof systemPayload?.reason === 'string' ? systemPayload.reason : null;
+  // clientul citeste despre el insusi: „Ai cerut…”, nu „Clientul a cerut…”
+  const client = mode === 'client';
   const title =
     systemKind === 'QUOTE_DECLINED'
-      ? t('system.quoteDeclined')
+      ? t(client ? 'system.yourDecline' : 'system.quoteDeclined')
       : version != null
-        ? t('system.changeRequestedOn', { n: version })
-        : t('system.changeRequested');
+        ? t(client ? 'system.yourChangeOn' : 'system.changeRequestedOn', { n: version })
+        : t(client ? 'system.yourChange' : 'system.changeRequested');
   return (
     <div role="note" className="flex flex-col items-center gap-1 self-center text-center">
       <div className="max-w-[92%] rounded-lg border border-dashed border-border-2 bg-surface-2 px-3.5 py-2 text-ui">
@@ -68,9 +73,9 @@ function SystemMessage({ m, when }: { m: ChatMessage; when: string }) {
             {tq('declined.reasonLabel')} {tq(`declineReasons.${reason}`)}
           </p>
         )}
-        {m.body && <p className="whitespace-pre-wrap break-words">“{m.body}”</p>}
+        {m.body && <p className="whitespace-pre-wrap break-words">“<ContactSafeText text={m.body} />”</p>}
       </div>
-      <p className="font-mono text-meta text-muted-foreground">
+      <p className={metaClassName}>
         {m.senderName} · {when}
       </p>
     </div>
@@ -86,6 +91,8 @@ export function ChatPanel({
   counterpartName,
   className,
   messagesClassName,
+  initialText = '',
+  onTextChange,
 }: {
   threadId: string;
   mode: ChatMode;
@@ -98,6 +105,9 @@ export function ChatPanel({
   className?: string;
   // suprascrie inaltimea listei de mesaje (implicit min-h-40 / max-h-80)
   messagesClassName?: string;
+  // ciorna mesajului, pentru cine monteaza panoul din nou la fiecare conversatie (OffersDesk): de unde porneste, ce e acum
+  initialText?: string;
+  onTextChange?: (text: string) => void;
 }) {
   const t = useTranslations('Chat');
   const tUploads = useTranslations('Configurator.uploads');
@@ -107,7 +117,14 @@ export function ChatPanel({
   const send = useSendMessage(threadId, mode);
   const upload = useUploadChatAttachment(threadId, mode);
   const markRead = useMarkThreadRead(mode);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText);
+  // textul de acum si pentru raspunsul care vine dupa ce omul a mai scris sau a trecut la alta conversatie
+  const typed = useRef(initialText);
+  const write = (next: string) => {
+    typed.current = next;
+    setText(next);
+    onTextChange?.(next);
+  };
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const fieldId = useId();
@@ -127,9 +144,41 @@ export function ChatPanel({
     return () => obs.disconnect();
   }, []);
   const messagesCount = messages.data?.length;
+
+  // Conversatia se deschide la ultimul mesaj, nu la primul. Se misca doar lista, niciodata pagina, iar cine citeste mai
+  // sus ramane unde e. ResizeObserver: lista poate fi ascunsa la inceput (fila, foaie) si se strange cand apare tastatura.
+  const listRef = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  const keepEnd = () => {
+    const el = listRef.current;
+    if (el && atEnd.current) el.scrollTop = el.scrollHeight;
+  };
+  useLayoutEffect(() => {
+    atEnd.current = true;
+  }, [threadId]);
+  useLayoutEffect(keepEnd, [threadId, messagesCount]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(keepEnd);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  // a sosit ceva cat citea mai sus: ramane necitit pana ajunge la capat, altfel semnul dispare inainte sa-l vada
+  const missed = useRef(false);
+  const onListScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END;
+    if (!atEnd.current || !missed.current) return;
+    missed.current = false;
+    markRead.mutate(threadId);
+  };
+
   useEffect(() => {
     if (!inView || messagesCount === undefined) return;
-    markRead.mutate(threadId);
+    missed.current = !atEnd.current;
+    if (atEnd.current) markRead.mutate(threadId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inView, threadId, messagesCount]);
   // fallback: orice interactiune cu panoul inseamna ca e citit (IO poate lipsi
@@ -159,9 +208,14 @@ export function ChatPanel({
   const submit = async () => {
     if (!canSend) return;
     setError(null);
+    const sent = text;
+    const files = attachmentIds;
+    // cat e pe drum nu mai e ciorna: cine trece la alta firma si se intoarce nu o gaseste in camp, de trimis a doua oara
+    onTextChange?.('');
     try {
-      await send.mutateAsync({ body: text.trim() || undefined, attachmentIds });
+      await send.mutateAsync({ body: sent.trim() || undefined, attachmentIds: files });
     } catch (err) {
+      onTextChange?.(typed.current);
       // textul si fisierele raman in camp; 401 = sesiune pierduta, tratata global (session-lost)
       if (isUnauthorizedError(err)) return;
       const code = err instanceof ApiError ? err.code : null;
@@ -177,8 +231,12 @@ export function ChatPanel({
       }
       return;
     }
-    setText('');
-    setAttachmentIds([]);
+    // mesajul meu se vede mereu, chiar daca citeam mai sus (e deja in lista: trimiterea se incheie dupa recitirea ei)
+    atEnd.current = true;
+    keepEnd();
+    // ce s-a scris sau s-a atasat cat era pe drum ramane, pentru mesajul urmator
+    if (typed.current.startsWith(sent)) write(typed.current.slice(sent.length).trimStart());
+    setAttachmentIds((ids) => ids.filter((id) => !files.includes(id)));
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -249,6 +307,10 @@ export function ChatPanel({
       timeZone: APP_TIME_ZONE,
     });
 
+  // paginile clientului nu au litere de masina de scris si nici butoane negre; consola firmei ramane cum era
+  const client = mode === 'client';
+  const meta = client ? 'text-xs text-muted-foreground' : 'font-mono text-meta text-muted-foreground';
+
   return (
     <div
       ref={rootRef}
@@ -264,18 +326,30 @@ export function ChatPanel({
       )}
 
       <div
+        ref={listRef}
+        onScroll={onListScroll}
+        data-chat-list=""
         className={cn(
           'flex max-h-80 min-h-40 flex-col gap-3 overflow-y-auto px-4 py-4 sm:px-5',
           messagesClassName,
         )}
       >
         {messages.isPending && <SkeletonList rows={3} variant="bubbles" />}
-        {messages.isSuccess && messages.data.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t('empty')}</p>
-        )}
+        {messages.isSuccess &&
+          messages.data.length === 0 &&
+          (client ? (
+            <div className="m-auto flex flex-col items-center gap-3 py-4 text-center">
+              <span aria-hidden className="grid size-12 place-items-center rounded-full bg-walnut-soft text-walnut-deep">
+                <MessageCircle className="size-[22px]" strokeWidth={1.75} />
+              </span>
+              <p className="text-sm text-muted-foreground">{t(isReadOnly ? 'emptyClosed' : 'empty')}</p>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t('empty')}</p>
+          ))}
         {messages.data?.map((m) =>
           isSystemMessage(m) ? (
-            <SystemMessage key={m.id} m={m} when={stamp(m.createdAt)} />
+            <SystemMessage key={m.id} m={m} when={stamp(m.createdAt)} mode={mode} metaClassName={meta} />
           ) : (
           <div
             key={m.id}
@@ -290,7 +364,7 @@ export function ChatPanel({
                 m.isMine ? 'bg-walnut text-on-walnut' : 'bg-surface-3 text-foreground',
               )}
             >
-              {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+              {m.body && <p className="whitespace-pre-wrap break-words"><ContactSafeText text={m.body} /></p>}
               {m.attachments.map((a) => (
                 <a
                   key={a.id}
@@ -298,7 +372,8 @@ export function ChatPanel({
                   target="_blank"
                   rel="noreferrer"
                   className={cn(
-                    'flex min-h-6 items-center gap-1.5 text-xs underline underline-offset-2',
+                    'flex items-center gap-1.5 text-xs underline underline-offset-2',
+                    client ? 'min-h-11 sm:min-h-8' : 'min-h-6',
                     m.body && 'mt-1',
                   )}
                 >
@@ -307,7 +382,7 @@ export function ChatPanel({
                 </a>
               ))}
             </div>
-            <p className="font-mono text-meta text-muted-foreground">
+            <p className={meta}>
               {m.isMine ? t('you') : m.senderName} · {stamp(m.createdAt)}
             </p>
           </div>
@@ -317,7 +392,7 @@ export function ChatPanel({
 
       {isReadOnly ? (
         <div className="flex flex-col gap-2.5 border-t border-border bg-surface-2 px-4 py-3.5 sm:px-5">
-          <p className="text-center text-ui text-muted-foreground">{t('readOnly')}</p>
+          <p className="text-pretty text-center text-ui text-muted-foreground">{t(client ? 'closedForYou' : 'readOnly')}</p>
           {/* g3/m5: conversatia s-a inchis cand omul trimitea — mesajul NU a plecat; textul ramane
               vizibil si se poate copia pana pleaca de pe pagina */}
           {error?.kind === 'readOnly' && (
@@ -350,7 +425,7 @@ export function ChatPanel({
             id={fieldId}
             value={text}
             onChange={(e) => {
-              setText(e.target.value);
+              write(e.target.value);
               if (error) setError(null);
             }}
             rows={2}
@@ -377,7 +452,8 @@ export function ChatPanel({
                   id={counterId}
                   data-chat-counter
                   className={cn(
-                    'shrink-0 font-mono text-meta tabular-nums',
+                    'shrink-0 tabular-nums',
+                    client ? 'text-xs' : 'font-mono text-meta',
                     tooLong ? 'text-crimson' : 'text-muted-foreground',
                   )}
                 >
@@ -409,12 +485,13 @@ export function ChatPanel({
               <Paperclip aria-hidden />
               {t('attach')}
               {attachmentIds.length > 0 && (
-                <span className="font-mono text-xs tabular-nums">({attachmentIds.length})</span>
+                <span className={cn('text-xs tabular-nums', !client && 'font-mono')}>({attachmentIds.length})</span>
               )}
             </Button>
             <Button
               type="button"
               size="lg"
+              variant={client ? 'walnut' : 'default'}
               onClick={submit}
               disabled={!canSend || send.isPending || upload.isPending}
             >

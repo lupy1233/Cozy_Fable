@@ -7,7 +7,9 @@ import { useMemo, useState } from 'react';
 import { useMediaQuery } from '@/components/ui/use-media-query';
 import { cn } from '@/lib/utils';
 import { isInEditSession, useConfiguratorStore, type ConfiguratorPhase } from '@/stores/configurator-store';
+import { roomInstanceLabels } from './room-payload';
 import { roomScreens, validateStep } from './room-screens';
+import { RoomThumb } from './room-thumb';
 import { buildSummaryRows, summaryLabel, type SummaryRow } from './summary-rows';
 
 // "Fisa cererii" — panoul din dreapta chestionarului (design 2026-11): firul de
@@ -43,7 +45,7 @@ interface SheetRow {
   value?: string;
   mono?: boolean;
   muted?: boolean;
-  // raspuns obligatoriu care lipseste: linie punctata chihlimbar
+  // raspuns obligatoriu care lipseste: „de completat”
   missing?: boolean;
   // b10: valoare in afara intervalului — rosu + "de corectat", nu ca valoare acceptata
   invalid?: boolean;
@@ -83,6 +85,7 @@ export function RequestSheet({
   phaseOrder,
   designHelp,
   filesCount,
+  repost = false,
   collapsible = false,
   className,
 }: {
@@ -92,6 +95,8 @@ export function RequestSheet({
   designHelp: boolean;
   // b10: fisierele cererii (fara imaginile 3D); lipsa = "opțional" / "obligatoriu" ca inainte
   filesCount?: number;
+  // f6-2: republicarea cu modificari trece tot prin editare, dar la capat publica
+  repost?: boolean;
   // j1: pliata implicit sub lg, deschisa mereu de la lg
   collapsible?: boolean;
   className?: string;
@@ -215,42 +220,54 @@ export function RequestSheet({
         ? t('sheet.required')
         : t('sheet.optional');
 
+  // doua camere de acelasi fel se deosebesc prin numar („Dormitor 2”)
+  const labels = roomInstanceLabels(rooms, (type) => t(`rooms.type.${type}`));
+
   const body = (
     <>
-      <div className={cn('flex items-baseline justify-between gap-3', collapsible && 'hidden lg:flex')}>
+      <div className={cn('flex flex-col gap-2.5', collapsible && 'hidden lg:flex')}>
         <h2 className="heading-section">{t('sheet.title')}</h2>
-        {progress && <span className="text-right text-ui text-muted-foreground" data-sheet-progress>{progress}</span>}
+        {progress && (
+          <>
+            <span className="text-ui text-muted-foreground" data-sheet-progress>{progress}</span>
+            {/* aceeasi numaratoare, desenata (textul de deasupra e cel citit) */}
+            <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-border">
+              <span className="block h-full rounded-full bg-sage" style={{ width: `${(totalAnswered / totalRequired) * 100}%` }} />
+            </span>
+          </>
+        )}
       </div>
 
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col divide-y divide-border">
         {rooms.map((room, i) => {
-          const roomLabel = t(`rooms.type.${room.roomType}`);
-          const number = String(i + 1).padStart(2, '0');
+          const roomLabel = labels.get(room.localId);
           const flagged = designHelp || room.needsDesignHelp === true;
           const expanded = inRooms && i === activeRoomIndex && !flagged;
+          const thumb = <RoomThumb roomType={room.roomType} className="size-11" />;
           if (expanded) {
             const sections = sectionsOf(i);
             return (
-              <div key={room.localId} className="flex flex-col gap-3">
-                <p className="label text-foreground">
-                  <span className="mr-1.5 font-mono">{number}</span>
-                  {roomLabel}
+              <div key={room.localId} className="flex flex-col py-3 first:pt-0 last:pb-0">
+                <p className="flex items-center gap-3 text-sm font-semibold">
+                  {thumb}
+                  <span className="min-w-0">{roomLabel}</span>
                 </p>
-                <ol className="flex flex-col">
+                <ol className="mt-1.5 flex flex-col">
                   {sections.map((s, si) => (
                     <li key={s.index} className="flex gap-3" aria-current={s.state === 'now' ? 'step' : undefined}>
                       <span aria-hidden className="flex w-3 flex-none flex-col items-center">
-                        <RailNode state={s.state} className="mt-[5px]" />
+                        <span className={cn('h-[17px] w-px flex-none lg:h-[11px]', si > 0 && 'bg-border-2')} />
+                        <RailNode state={s.state} />
                         {si < sections.length - 1 && <span className="w-px flex-1 bg-border-2" />}
                       </span>
-                      <div className="flex min-w-0 flex-1 flex-col gap-1 pb-3.5">
-                        <div className="flex items-baseline justify-between gap-2.5">
+                      <div className={cn('flex min-w-0 flex-1 flex-col gap-1', s.rows.length > 0 && 'pb-2.5')}>
+                        <div className="flex items-center justify-between gap-2.5">
                           {s.state !== 'now' && s.reachable ? (
                             <button
                               type="button"
                               onClick={() => setStepIndex(s.index)}
                               className={cn(
-                                'min-w-0 rounded-sm text-left text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut',
+                                'min-h-11 min-w-0 flex-1 rounded-sm text-left text-sm font-medium underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut lg:min-h-8',
                                 s.state === 'next' && 'text-muted-foreground',
                               )}
                             >
@@ -259,7 +276,7 @@ export function RequestSheet({
                           ) : (
                             <span
                               className={cn(
-                                'min-w-0 text-sm',
+                                'flex min-h-11 min-w-0 items-center text-sm lg:min-h-8',
                                 s.state === 'now' ? 'font-semibold' : 'font-medium',
                                 s.state === 'next' && 'text-muted-foreground',
                               )}
@@ -277,25 +294,20 @@ export function RequestSheet({
                               </span>
                             )}
                             {row.missing ? (
-                              <span className="ml-auto text-amber">
-                                <span aria-hidden className="tracking-[0.2em]">
-                                  - - - - -
-                                </span>
-                                <span className="sr-only">{t('sheet.missing')}</span>
-                              </span>
+                              <span className="ml-auto text-brass-ink">{t('sheet.missing')}</span>
                             ) : row.invalid ? (
                               <span className="ml-auto min-w-0 text-right text-crimson" data-sheet-invalid>
-                                <span className={cn('break-words [overflow-wrap:anywhere]', row.mono && 'font-mono text-xs')}>
+                                <span className={cn('break-words [overflow-wrap:anywhere]', row.mono && 'tabular-nums')}>
                                   {row.value}
                                 </span>{' '}
-                                <span className="text-xs font-medium">{t('sheet.toFix')}</span>
+                                <span className="text-xs font-semibold">{t('sheet.toFix')}</span>
                               </span>
                             ) : (
                               <span
                                 className={cn(
                                   'line-clamp-3 min-w-0 break-words [overflow-wrap:anywhere]',
                                   row.label && 'text-right',
-                                  row.mono && 'font-mono text-xs',
+                                  row.mono && 'tabular-nums',
                                   row.muted && 'text-muted-foreground',
                                 )}
                               >
@@ -303,7 +315,7 @@ export function RequestSheet({
                                   <span
                                     aria-hidden
                                     data-swatch={row.swatch}
-                                    className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full border border-border-2 align-[-1px]"
+                                    className="mr-1.5 inline-block h-3 w-3 rounded-full border border-border-2 align-[-1px]"
                                     style={{ backgroundColor: row.swatch }}
                                   />
                                 )}
@@ -325,27 +337,28 @@ export function RequestSheet({
             : room.completed
               ? t('sheet.roomDone')
               : t('sheet.someQuestions');
+          const name = <span className="min-w-0 text-sm font-medium">{roomLabel}</span>;
           return (
-            <div key={room.localId} className="flex items-baseline justify-between gap-2.5">
+            <div key={room.localId} className="flex items-center justify-between gap-2.5 py-2 first:pt-0 last:pb-0">
               {inRooms && !flagged ? (
                 <button
                   type="button"
                   onClick={() => setActiveRoom(i)}
-                  className="label min-w-0 rounded-sm text-left underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
                 >
-                  <span className="mr-1.5 font-mono">{number}</span>
-                  {roomLabel}
+                  {thumb}
+                  {name}
                 </button>
               ) : (
-                <span className="label min-w-0">
-                  <span className="mr-1.5 font-mono">{number}</span>
-                  {roomLabel}
+                <span className="flex min-w-0 items-center gap-3">
+                  {thumb}
+                  {name}
                 </span>
               )}
               <span
                 className={cn(
                   'inline-flex shrink-0 items-center gap-1 text-ui',
-                  !flagged && room.completed ? 'text-sage' : 'text-muted-foreground',
+                  !flagged && room.completed ? 'font-medium text-sage-ink' : 'text-muted-foreground',
                 )}
               >
                 {!flagged && room.completed && <Check aria-hidden className="h-3.5 w-3.5" />}
@@ -356,7 +369,7 @@ export function RequestSheet({
         })}
       </div>
 
-      <ul className="flex flex-col gap-2.5 border-t border-dashed border-muted-2 pt-4">
+      <ul className="flex flex-col gap-3 border-t border-border pt-4">
         {TAIL_PHASES.filter((p) => phaseOrder.includes(p)).map((p) => {
           const state = phaseState(p);
           return (
@@ -365,11 +378,11 @@ export function RequestSheet({
               className="flex items-center justify-between gap-2.5"
               aria-current={state === 'now' ? 'step' : undefined}
             >
-              <span className="flex min-w-0 items-center gap-2">
+              <span className="flex min-w-0 items-center gap-3">
                 <RailNode state={state} />
-                <span className={cn('label', state === 'now' && 'text-foreground')}>
+                <span className={cn('text-sm', state === 'now' ? 'font-semibold' : 'font-medium', state === 'next' && 'text-muted-foreground')}>
                   {/* m5 (revizuire etapa 8): la editare ultimul pas salveaza, nu publica */}
-                  {p === 'review' && isInEditSession() ? t('edit.phaseReview') : t(`phases.${p}`)}
+                  {p === 'review' && !repost && isInEditSession() ? t('edit.phaseReview') : t(`phases.${p}`)}
                 </span>
               </span>
               {p === 'uploads' && (
@@ -382,11 +395,11 @@ export function RequestSheet({
         })}
       </ul>
 
-      {inRooms && <p className="text-xs leading-relaxed text-muted-foreground">{t('sheet.hint')}</p>}
+      {inRooms && <p className="text-ui text-muted-foreground">{t('sheet.hint')}</p>}
     </>
   );
 
-  const asideClass = cn('flex flex-col gap-4 rounded-xl border border-border-2 bg-surface-2 p-5 sm:p-6', className);
+  const asideClass = cn('flex flex-col gap-4 rounded-xl bg-surface p-5 shadow sm:p-6', className);
   if (!collapsible) {
     return (
       <aside aria-label={t('sheet.title')} className={asideClass}>
@@ -406,14 +419,14 @@ export function RequestSheet({
         className="group"
         data-sheet-collapsible
       >
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut lg:hidden [&::-webkit-details-marker]:hidden">
+        <summary className="-my-2 flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut lg:hidden [&::-webkit-details-marker]:hidden">
           <span className="heading-section">{t('sheet.title')}</span>
-          <span className="flex items-center gap-2 text-ui text-muted-foreground">
+          <span className="flex items-center gap-2 text-right text-ui text-muted-foreground">
             {progress}
-            <ChevronDown aria-hidden className="h-4 w-4 transition-transform group-open:rotate-180" />
+            <ChevronDown aria-hidden className="h-5 w-5 shrink-0 text-walnut transition-transform group-open:rotate-180" />
           </span>
         </summary>
-        <div className="mt-4 flex flex-col gap-4 lg:mt-0">{body}</div>
+        <div className="mt-5 flex flex-col gap-4 lg:mt-0">{body}</div>
       </details>
     </aside>
   );

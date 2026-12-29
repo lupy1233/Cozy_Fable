@@ -24,8 +24,8 @@ export function UploadFeedback({
       {pending.length > 0 && (
         <ul className="flex flex-col gap-1" data-upload-pending>
           {pending.map((p) => (
-            <li key={p.id} className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Loader2 aria-hidden className="h-3 w-3 shrink-0 animate-spin" />
+            <li key={p.id} className="flex min-h-8 items-center gap-2.5 text-ui text-ink-2">
+              <Loader2 aria-hidden className="h-4 w-4 shrink-0 animate-spin text-walnut" />
               <span className="truncate">{t('uploadingFile', { name: p.name })}</span>
             </li>
           ))}
@@ -33,15 +33,15 @@ export function UploadFeedback({
       )}
       {rejected.length > 0 && (
         <section className="flex flex-col gap-1.5" data-upload-rejected>
-          <h4 className="text-sm font-medium text-crimson">{t('rejectedTitle')}</h4>
+          <h4 className="text-sm font-semibold text-crimson">{t('rejectedTitle')}</h4>
           <ul className="flex flex-col gap-1.5 text-sm">
             {rejected.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 rounded-md border border-crimson/40 bg-crimson/5 px-3 py-2">
+              <li key={r.id} className="flex items-center justify-between gap-3 rounded-lg bg-crimson-soft py-2 pl-4 pr-2">
                 <span className="flex min-w-0 items-start gap-2">
                   <FileWarning aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-crimson" />
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{r.name}</span>
-                    <span className="block text-xs text-crimson">{t(`rejectReason.${r.reason}`)}</span>
+                    <span className="block text-ui text-crimson">{t(`rejectReason.${r.reason}`)}</span>
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
@@ -49,7 +49,7 @@ export function UploadFeedback({
                     <button
                       type="button"
                       onClick={() => onRetry(r.id)}
-                      className="inline-flex h-11 items-center gap-1 rounded-md px-2 text-xs font-medium text-walnut focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
+                      className="inline-flex h-11 items-center gap-1 rounded-md px-2 text-ui font-medium text-walnut focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
                     >
                       <RotateCcw aria-hidden className="h-3.5 w-3.5" />
                       {t('retry')}

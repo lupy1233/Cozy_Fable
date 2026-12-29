@@ -1,120 +1,91 @@
 'use client';
 
-import type { RequestStatus } from '@marketplace/shared';
+import type { RequestVisibilityContactHolderDto } from '@marketplace/shared';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { discardPendingEditSession } from '@/stores/configurator-store';
 import { takePublishNotice } from '@/components/configurator/publish-notice';
-import { toast } from '@/components/ui/toaster';
-import { Link, useRouter } from '@/i18n/routing';
-import { ApiError, isUnauthorizedError } from '@/lib/api';
-import { useLoginRedirect } from '@/lib/use-login-redirect';
-import { RoleOnlyScreen } from '@/lib/require-auth';
-import { useMe } from '@/hooks/use-auth';
-import { cn } from '@/lib/utils';
-import {
-  useDeleteRequest,
-  useRepostRequest,
-  useRequest,
-  useRequestPriceRange,
-  useRequestVisibility,
-} from '@/hooks/use-requests';
-import { useClientFulfillment } from '@/hooks/use-fulfillment';
-import { APP_TIME_ZONE } from '@/lib/sla-deadline';
-import { useLongDate } from '../../_components/use-long-date';
-import { useBudgetFormat } from '@/hooks/use-budget-format';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
-import { LoadError, QueryState } from '@/components/ui/query-state';
-import { SkeletonPage } from '@/components/ui/skeleton';
-import { AttachmentThumb } from '@/components/configurator/attachment-item';
-import { RoomSpecCard, RoomSpecNav } from '@/components/configurator/room-spec-card';
+import { requestStartMode } from '@/components/configurator/review-facts-card';
+import { RequestInspirationByRoom } from '@/components/configurator/request-inspiration-by-room';
 import { roomSnapshotAttachment } from '@/components/configurator/room-snapshot';
 import { useDisplayAddress } from '@/components/configurator/use-display-address';
-import { RequestInspirationByRoom } from '@/components/configurator/request-inspiration-by-room';
+import { RoomCover } from '@/components/media/room-cover';
 import { StudioScenesButton } from '@/components/studio/scene-button';
-import {
-  NEXT_STEP_TONE,
-  RequestJourney,
-  RequestStatusBadge,
-  isClientTurn,
-  useRequestNextStep,
-  type NextStepTone,
-  type RequestProgressFacts,
-} from '../../_components/request-progress';
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadError, QueryState } from '@/components/ui/query-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toaster';
+import { useMe } from '@/hooks/use-auth';
+import { useBudgetFormat } from '@/hooks/use-budget-format';
+import { useThreads } from '@/hooks/use-chat';
+import { useClientClarifications } from '@/hooks/use-claims-lifecycle';
+import { useClientFulfillment, useProjectCase, useReview, useWarrantyWindow } from '@/hooks/use-fulfillment';
+import { useRequestQuotes } from '@/hooks/use-quotes';
+import { useRepostRequest, useRequest, useRequestPriceRange, useRequestVisibility } from '@/hooks/use-requests';
+import { Link } from '@/i18n/routing';
+import { ApiError, errorCodeOf, isUnauthorizedError } from '@/lib/api';
+import { APP_TIME_ZONE } from '@/lib/app-time-zone';
+import { displayedVersion } from '@/lib/quote-version';
+import { RoleOnlyScreen } from '@/lib/require-auth';
+import { useLoginRedirect } from '@/lib/use-login-redirect';
+import { cn } from '@/lib/utils';
+import { RequestCover } from '../../_components/request-cover';
+import { RequestJourney, useDayMonth } from '../../_components/request-journey';
+import { ownPicture } from '../../_components/request-own-picture';
 import { RequestVisibilitySection } from '../../_components/request-visibility-card';
+import { useLongDate } from '../../_components/use-long-date';
+import { AskedFor } from './_components/asked-for';
+import { ClientMessage } from './_components/client-message';
+import { Furniture3d } from './_components/furniture-3d';
+import { ManageRequest } from './_components/manage-request';
+import { OrderSummary } from './_components/order-summary';
+import { RequestCompanies } from './_components/request-companies';
+import { RequestDetails, type DetailRow } from './_components/request-details';
+import { RequestHero } from './_components/request-hero';
+import { RequestSkeleton } from './_components/request-skeleton';
+import { AFTER_ACCEPT, CHOOSING, IN_WORK, isOverdue, journeyFacts, requestSituation, type SituationFacts } from './_components/request-situation';
+import { DIRECT_RELEASABLE, DirectRequestCard } from './direct-request-card';
 
-// Limitele de editare (docs/03 §4.3) + regula comuna cu garda paginii de editare
-import { MAX_POST_CLAIM_EDITS, MAX_PRE_CLAIM_EDITS, requestEditability } from './request-editability';
-import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
-import { DirectRequestCard } from './direct-request-card';
-import { requestStartMode } from '@/components/configurator/review-facts-card';
-
-// Starile in care cererea are (sau a avut) firme, oferte si conversatii de deschis.
-const STATUSES_WITH_OFFERS: RequestStatus[] = [
-  'CLAIMED_PARTIAL',
-  'CLAIMED_FULL',
-  'OFFERS_RECEIVED',
-  'NEGOTIATION',
-  'ACCEPTED',
-  'IN_EXECUTION',
-  'DELIVERED_BY_COMPANY',
-  'COMPLETED',
-  'DISPUTED',
-  // E-admin-platform-3: proiect anulat — ofertele si conversatiile raman ca istoric
-  'CANCELLED',
-];
-
-// e1: starile de dupa acceptarea unei oferte (pentru „Acceptată pe …”)
-const STATUSES_AFTER_ACCEPT: RequestStatus[] = [
-  'ACCEPTED',
-  'IN_EXECUTION',
-  'DELIVERED_BY_COMPANY',
-  'COMPLETED',
-  'DISPUTED',
-  'CANCELLED',
-];
-
-// Starile din care clientul mai poate sterge cererea (Î17).
-const DELETABLE_STATUSES: RequestStatus[] = [
-  'DRAFT',
-  'IN_MARKETPLACE',
-  'CLAIMED_PARTIAL',
-  'CLAIMED_FULL',
-  'OFFERS_RECEIVED',
-  'NEGOTIATION',
-  'EXPIRED',
-];
-
-const BAND_TEXT: Record<NextStepTone, string> = {
-  amber: 'text-amber',
-  info: 'text-info',
-  sage: 'text-sage',
-  crimson: 'text-crimson',
-  muted: 'text-ink-2',
-};
-
+// Pagina cererii: „viitoarea mea mobila”. Intai poza, unde a ajuns cererea intr-o propozitie adevarata si un singur buton,
+// apoi drumul ei; dedesubt cine lucreaza, ce a cerut clientul (in poze) si, la urma, detaliile si administrarea.
+// Toate datele se cer aici; bucatile din _components doar le arata.
 export default function RequestDetailPage() {
   const t = useTranslations('Requests');
+  const words = useTranslations();
+  const tConfigurator = useTranslations('Configurator');
+  const tAccess = useTranslations('Access');
   const format = useFormatter();
   const budgetFormat = useBudgetFormat();
   // b12: adresa fara dubluri (oras = judet), tara doar cand nu e Romania
   const displayAddress = useDisplayAddress();
-  const params = useParams<{ id: string }>();
-  const id = params.id;
+  const day = useDayMonth();
+  const longDate = useLongDate();
+  const { id } = useParams<{ id: string }>();
+
   const detail = useRequest(id);
+  const status = detail.data?.status;
+  const live = !!status && status !== 'DRAFT';
+  const choosing = !!status && CHOOSING.has(status);
+  const accepted = !!status && AFTER_ACCEPT.has(status);
+  const inWork = !!status && IN_WORK.has(status);
   // aceeasi interogare ca in cardul „Cine vede cererea”: de aici vin firmele cu preluare
-  // si cate dintre ele au trimis oferta (pentru banda „pasul urmator”)
-  const visibility = useRequestVisibility(id, !!detail.data && detail.data.status !== 'DRAFT');
-  // OR-8b: intervalul orientativ (doar pe cererea publicata; nimic fara preturi in catalogul comun)
-  const priceRange = useRequestPriceRange(id, !!detail.data && detail.data.status !== 'DRAFT');
-  const next = useRequestNextStep();
-  const fmtLongDate = useLongDate();
-  // e1: data acceptarii vine din panoul de dupa acceptare (doar dupa ce exista o oferta acceptata)
-  const fulfillment = useClientFulfillment(id, !!detail.data && STATUSES_AFTER_ACCEPT.includes(detail.data.status));
+  const visibility = useRequestVisibility(id, live);
+  // OR-8b: intervalul orientativ (nimic fara preturi in catalogul comun)
+  const priceRange = useRequestPriceRange(id, live);
+  // id gol = interogare oprita (use-quotes, use-claims-lifecycle, use-fulfillment)
+  const quotes = useRequestQuotes(status === 'OFFERS_RECEIVED' || status === 'NEGOTIATION' || inWork ? id : '');
+  const questions = useClientClarifications(choosing || inWork ? id : '');
+  const order = useClientFulfillment(id, accepted);
+  const report = useProjectCase(id, accepted && status !== 'CANCELLED' && status !== 'DISPUTED');
+  const review = useReview(status === 'COMPLETED' ? id : '');
+  const warranty = useWarrantyWindow(id, status === 'COMPLETED');
+  const repost = useRepostRequest(id);
+  const [show3d, setShow3d] = useState(false);
+  const [sendToAll, setSendToAll] = useState(false);
+  const statusRef = useRef<HTMLDivElement>(null);
+
   // m1: intoarcerea la cerere inchide editarea lasata in asteptare (fereastra de reluare
   // e doar pentru schimbarea limbii pe pagina de editare); "Editeaza" porneste de la server
   useEffect(() => {
@@ -122,7 +93,6 @@ export default function RequestDetailPage() {
   }, []);
   // b3: mesajul de reusita lasat de formular inainte de navigare — o singura data, doar
   // pentru aceasta cerere (semnul se sterge la citire)
-  const tConfigurator = useTranslations('Configurator');
   useEffect(() => {
     const notice = takePublishNotice(id);
     if (notice) {
@@ -143,29 +113,25 @@ export default function RequestDetailPage() {
     if (unauthorized && me.isError) toLogin();
   }, [unauthorized, me.isError, toLogin]);
   // f4: mesajele „nu exista sau nu e a ta” si ecranul de acces pentru alt rol
-  const tAccess = useTranslations('Access');
   if (me.data && me.data.role !== 'CLIENT') return <RoleOnlyScreen role="CLIENT" />;
 
   // e1 / f3: sesiunea a expirat (401) → ramanem pe incarcare; ascultatorul global duce omul la login
   if (detail.isPending || (detail.error instanceof ApiError && detail.error.status === 401)) {
-    return (
-      <QueryState pending onRetry={() => void detail.refetch()} skeleton={<SkeletonPage variant="detail" />} />
-    );
+    return <QueryState pending onRetry={() => void detail.refetch()} skeleton={<RequestSkeleton />} />;
   }
   if (detail.isError || !detail.data) {
     // cerere inexistenta / a altcuiva → mesajul de gol; orice alta eroare se poate reincerca
-    const missing =
-      !detail.isError || (detail.error instanceof ApiError && [403, 404].includes(detail.error.status));
+    const missing = !detail.isError || (detail.error instanceof ApiError && [403, 404].includes(detail.error.status));
     if (!missing) return <LoadError onRetry={() => void detail.refetch()} />;
     return (
       <EmptyState
         variant="card"
-        tone="warning"
-        title={tAccess('requestNotYours')}
+        picture={<RoomCover roomTypes={['HALLWAY']} size="card" ratio="fill" sizes="320px" />}
+        title={<h1>{tAccess('requestNotYours')}</h1>}
         hint={tAccess('requestNotYoursHint')}
         action={
-          <Button asChild variant="outline">
-            <Link href="/requests">← {t('myRequests')}</Link>
+          <Button asChild variant="outline" size="lg">
+            <Link href="/requests">{t('myRequests')}</Link>
           </Button>
         }
       />
@@ -173,402 +139,190 @@ export default function RequestDetailPage() {
   }
 
   const r = detail.data;
-  const hasOffers = STATUSES_WITH_OFFERS.includes(r.status);
-  const yourTurn = isClientTurn(r.status);
-  const tone = NEXT_STEP_TONE[r.status] ?? 'muted';
-  // d5: un singur rand "Cum ai pornit cererea", cu aceeasi regula ca editarea (b8)
-  const startMode = requestStartMode(r);
-  const helpRooms = r.rooms
-    .filter((room) => room.needsDesignHelp)
-    .map((room) => tConfigurator(`rooms.type.${room.roomType}`));
+  const chosen = quotes.data?.find((q) => q.status === 'ACCEPTED') ?? null;
+  const version = chosen ? displayedVersion(chosen) : undefined;
+  const facts: SituationFacts = {
+    request: r,
+    visibility: visibility.data,
+    quotes: quotes.data,
+    questions: questions.data,
+    order: order.data,
+    review: review.data,
+    report: report.data,
+    has3d: version?.has3d,
+    deliveryDate: inWork ? version?.deliveryDate : null,
+  };
+  // propozitia se scrie o singura data, cand datele de care depinde au sosit (sau au esuat)
+  const pending = [!accepted && visibility, quotes, questions, order, review, report].some((q) => q && q.isLoading);
+  const situation = requestSituation(facts, { t: words, day });
+  const title = r.title || t('untitled');
+  const since = accepted
+    ? order.data?.acceptedAt && words('Fulfillment.clientSummary.since', { date: day(order.data.acceptedAt) })
+    : r.publishedAt && t(r.directCompany ? 'sentOn' : 'publishedOn', { date: day(r.publishedAt) });
+  const own = ownPicture(r);
+  const repostError = errorCodeOf(repost.error);
+
   // imaginile 3D aratate deja in cardul piesei (aceeasi regula ca RoomSpecCard)
   const shownSnapshots = new Set(
-    r.rooms.map((room) => roomSnapshotAttachment(room, r.attachments)?.id).filter((id): id is string => !!id),
+    r.rooms.map((room) => roomSnapshotAttachment(room, r.attachments)?.id).filter((x): x is string => !!x),
   );
-  const listedAttachments = r.attachments.filter((a) => !shownSnapshots.has(a.id));
+  const holders = choosing ? (visibility.data?.contactHolders ?? []).filter((h) => h.claimStatus !== 'COMPLETED') : [];
+  // PL-3: cat firma nu lucreaza la cerere, cardul are un buton, deci sta sus, langa poza
+  const direct = live && r.directCompany && (
+    <DirectRequestCard
+      id={id}
+      status={r.status}
+      target={r.directCompany}
+      confirm={sendToAll}
+      onConfirm={setSendToAll}
+      actionAbove={!pending && situation.primary === 'sendToAll'}
+      // dupa ce se inchide fereastra; butonul care a deschis-o nu mai exista
+      onSent={() => requestAnimationFrame(() => statusRef.current?.focus())}
+    />
+  );
+  const directFirst = DIRECT_RELEASABLE.includes(r.status);
+  // cat nu lucreaza nimeni la cerere, sub poze conteaza cine o vede; dupa aceea raspunsul trece la margine
+  const quietPhase = !accepted && !choosing;
 
-  const holders = visibility.data?.contactHolders ?? null;
-  const facts: RequestProgressFacts = {
-    status: r.status,
-    claims: holders ? holders.filter((h) => h.claimStatus !== 'COMPLETED').length : null,
-    offers: holders ? holders.filter((h) => h.claimStatus === 'OFFER_SENT').length : null,
-    expiresAt: r.expiresAt,
-  };
+  // d5: un singur rand "Cum ai pornit cererea", cu aceeasi regula ca editarea (b8)
+  const startMode = requestStartMode(r);
+  const helpRooms = r.rooms.filter((room) => room.needsDesignHelp).map((room) => tConfigurator(`rooms.type.${room.roomType}`));
+  const range = priceRange.data?.range;
+  const rows: DetailRow[] = [
+    // b11: suma aleasa in lei (acelasi format ca la ultimul pas al formularului si la firma) sau 'Buget nedeclarat'
+    { label: t('field.budgetRange'), value: budgetFormat.amount(r) },
+    // OR-8b (D-OR-21): intervalul din catalogul comun, larg si rotunjit, marcat orientativ
+    ...(range
+      ? [
+          {
+            label: t('field.priceRange'),
+            value: `${budgetFormat.lei(range.low)} – ${budgetFormat.lei(range.high)}`,
+            note: (
+              <>
+                <span className="block">{t('field.priceRangeNote')}</span>
+                {priceRange.data?.partial && <span className="block">{t('field.priceRangePartial')}</span>}
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(r.deadlineBucket ? [{ label: t('field.desiredDeadline'), value: t(`deadline.${r.deadlineBucket}`) }] : []),
+    // „Cluj-Napoca” nu se rupe la cratima
+    { label: t('field.addressText'), value: displayAddress(r).split(/(\S{1,10}-\S{1,10})/).map((s, i) => (i % 2 ? <span key={i} className="whitespace-nowrap">{s}</span> : s)) },
+    {
+      label: tConfigurator('review.facts.contact'),
+      value:
+        r.contactPreferences.length > 0
+          ? r.contactPreferences.map((c) => (
+              <span key={c.id} className="block">
+                {t(`contactChannel.${c.channel}`)}: {c.value}
+              </span>
+            ))
+          : tConfigurator('review.facts.notProvided'),
+    },
+    {
+      label: tConfigurator('review.facts.mode'),
+      value: tConfigurator(`start.${startMode}.title`),
+      note: startMode === 'STANDARD' && helpRooms.length > 0 ? tConfigurator('review.facts.helpRooms', { rooms: helpRooms.join(', ') }) : undefined,
+    },
+    // e1: termenul de expirare conteaza doar cat cererea asteapta in piata
+    ...(r.expiresAt && r.status === 'IN_MARKETPLACE'
+      ? [
+          {
+            label: t('expiresAt'),
+            value: format.dateTime(new Date(r.expiresAt), { dateStyle: 'medium', timeStyle: 'short', timeZone: APP_TIME_ZONE }),
+          },
+        ]
+      : []),
+    ...(accepted && order.data?.acceptedAt ? [{ label: t('acceptedOn'), value: longDate(order.data.acceptedAt) }] : []),
+  ];
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        <Link
-          href="/requests"
-          className="inline-flex min-h-11 items-center self-start text-sm text-walnut hover:underline"
-        >
-          ← {t('myRequests')}
-        </Link>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <h1 className="page-title min-w-0 break-words">{r.title || t('untitled')}</h1>
-          <RequestStatusBadge status={r.status} />
+    <div className="flex flex-col gap-8 lg:gap-10">
+      <div>
+        <RequestHero
+          id={id}
+          title={title}
+          meta={[title.includes(r.city) ? null : r.city, since].filter(Boolean).join(', ')}
+          picture={
+            <>
+              <RequestCover
+                roomTypes={r.rooms.map((room) => room.roomType)}
+                own={own}
+                size="hero"
+                ratio="fill"
+                priority
+                sizes="(min-width: 1024px) 640px, 100vw"
+              />
+              {/* camera asezata de client in Studio, langa poza ei; randul lasa clicurile sa treaca */}
+              {!!r.studioScenes?.length && (
+                <div className="pointer-events-none z-[2] flex items-start justify-end p-3 [&_button]:pointer-events-auto [&_button]:min-h-11 [&_button]:px-4 [&_button]:text-sm [&_button]:shadow">
+                  <StudioScenesButton scenes={r.studioScenes} />
+                </div>
+              )}
+            </>
+          }
+          situation={situation}
+          pending={pending}
+          success={repost.isSuccess ? t('reposted') : null}
+          error={repostError ? t(t.has(`apiErrors.${repostError}`) ? `apiErrors.${repostError}` : 'apiErrors.INTERNAL_ERROR') : null}
+          busy={repost.isPending}
+          onRepost={() => repost.mutate()}
+          onOpen3d={() => setShow3d(true)}
+          onSendToAll={() => setSendToAll(true)}
+          statusRef={statusRef}
+        />
+        {/* drumul cererii: a doua foaie, trasa de sub cea dintai ca un sertar */}
+        <div className="relative mx-3 -mt-3 rounded-b-xl bg-surface-2 px-4 pb-4 pt-7 shadow-sm sm:mx-10 sm:px-6 sm:pb-5 lg:mx-8 lg:px-8">
+          <RequestJourney status={r.status} facts={journeyFacts(facts)} />
         </div>
-      </header>
+      </div>
 
-      {/* drumul cererii: jaloanele prin care trece, cu pasul curent marcat */}
-      <RequestJourney status={r.status} />
+      {directFirst && direct}
 
-      {/* pasul urmator + butonul lui; cererea expirata are propria banda (republicare) */}
-      {r.status !== 'EXPIRED' && (
-        <Card
-          role="status"
-          tone={tone}
-          padding="none"
-          className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-6"
-        >
-          <div className={cn('flex min-w-0 flex-[1_1_320px] flex-col gap-0.5', BAND_TEXT[tone])}>
-            <p className="font-semibold">{next.title(facts)}</p>
-            <p className="text-ui">{next.body(facts)}</p>
-          </div>
-          {hasOffers && (
-            <Button
-              asChild
-              variant={yourTurn ? 'walnut' : 'outline'}
-              size={yourTurn ? 'xl' : 'lg'}
-              className={cn('w-full sm:w-auto', yourTurn && 'px-6 text-sm')}
-            >
-              <Link href={`/requests/${id}/offers`}>
-                {r.status === 'DELIVERED_BY_COMPANY' ? t('next.cta.confirmDelivery') : t('viewOffers')}
-              </Link>
-            </Button>
-          )}
-        </Card>
-      )}
-      <RepostSection id={id} status={r.status} repostUsed={r.repostUsed} />
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-6">
-          {/* Fisa proiectului: nota clientului + specificatiile; marimea/costul in credite
-              si coordonatele nu se afiseaza clientului */}
-          <Card as="section" padding="none" aria-label={t('sheet.label')}>
-            {r.description && (
-              <p className="break-words px-5 py-5 font-serif text-lg italic leading-relaxed text-ink-2 sm:px-6">
-                <q>{r.description}</q>
-              </p>
-            )}
-            <dl
-              className={cn(
-                'grid grid-cols-[repeat(auto-fit,minmax(min(170px,100%),1fr))]',
-                r.description && 'border-t border-border',
-              )}
-            >
-              {/* b11: suma aleasa in lei (acelasi format ca in Sumar si la firma) sau 'Buget nedeclarat' */}
-              <SheetCell label={t('field.budgetRange')}>{budgetFormat.amount(r)}</SheetCell>
-              {/* OR-8b (D-OR-21): intervalul din catalogul comun, larg si rotunjit, marcat orientativ */}
-              {priceRange.data?.range && (
-                <SheetCell label={t('field.priceRange')}>
-                  {budgetFormat.lei(priceRange.data.range.low)} – {budgetFormat.lei(priceRange.data.range.high)}
-                  <span className="mt-0.5 block text-ui font-normal text-muted-foreground">
-                    {t('field.priceRangeNote')}
-                    {priceRange.data.partial && <> · {t('field.priceRangePartial')}</>}
-                  </span>
-                </SheetCell>
-              )}
-              {r.deadlineBucket && (
-                <SheetCell label={t('field.desiredDeadline')}>{t(`deadline.${r.deadlineBucket}`)}</SheetCell>
-              )}
-              <SheetCell label={t('field.addressText')}>
-                {displayAddress(r)}
-              </SheetCell>
-              {/* d5: aceleasi randuri ca in Sumar — contactele transmise firmelor si modul de pornire */}
-              <SheetCell label={tConfigurator('review.facts.contact')}>
-                {r.contactPreferences.length > 0
-                  ? r.contactPreferences.map((c) => (
-                      <span key={c.id} className="block break-all">
-                        {t(`contactChannel.${c.channel}`)}: {c.value}
-                      </span>
-                    ))
-                  : tConfigurator('review.facts.notProvided')}
-              </SheetCell>
-              <SheetCell label={tConfigurator('review.facts.mode')}>
-                {tConfigurator(`start.${startMode}.title`)}
-                {startMode === 'STANDARD' && helpRooms.length > 0 && (
-                  <span className="mt-0.5 block text-ui font-normal text-muted-foreground">
-                    {tConfigurator('review.facts.helpRooms', { rooms: helpRooms.join(', ') })}
-                  </span>
-                )}
-              </SheetCell>
-              {/* e1: termenul de expirare conteaza doar cat cererea asteapta in piata */}
-              {r.expiresAt && r.status === 'IN_MARKETPLACE' && (
-                <SheetCell label={t('expiresAt')} mono>
-                  {/* data localizata, fara secunde, in ora Romaniei */}
-                  {format.dateTime(new Date(r.expiresAt), {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                    timeZone: APP_TIME_ZONE,
-                  })}
-                </SheetCell>
-              )}
-              {STATUSES_AFTER_ACCEPT.includes(r.status) && fulfillment.data?.acceptedAt && (
-                <SheetCell label={t('acceptedOn')}>{fmtLongDate(fulfillment.data.acceptedAt)}</SheetCell>
-              )}
-            </dl>
-          </Card>
-
-          {/* Camere — prezentare structurata per camera (item 6) */}
-          <section aria-labelledby="request-rooms-title" className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <h2 id="request-rooms-title" className="font-serif text-2xl">
-                {t('sectionRooms')}
-              </h2>
-              {/* camera 3D din Studio (feedback PO r3) — cum a aranjat-o clientul */}
-              <StudioScenesButton scenes={r.studioScenes} />
-            </div>
-            <RoomSpecNav rooms={r.rooms} />
-            {r.rooms.map((room, i) => (
-              <RoomSpecCard key={room.id} room={room} index={i + 1} attachments={r.attachments} audience="client" />
-            ))}
-          </section>
-
-          {/* Atasamente — statusul de scanare nu se afiseaza; doar eroarea (item 10).
-              Imaginea 3D a piesei e deja in cardul piesei: nu se repeta aici. */}
-          {listedAttachments.length > 0 && (
-            <section aria-labelledby="request-attachments-title" className="flex flex-col gap-3">
-              <h2 id="request-attachments-title" className="font-serif text-2xl">
-                {t('sectionAttachments')}
-              </h2>
-              <div className="flex flex-wrap gap-2">
-                {listedAttachments.map((a) => (
-                  <AttachmentThumb key={a.id} attachment={a} />
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* inspiratia aleasa din galerie (F6) */}
-          <RequestInspirationByRoom photos={r.inspirationPhotos} rooms={r.rooms} />
-        </div>
-
-        <aside className="flex min-w-0 flex-col gap-5">
-          {/* E-client-9: cine vede proiectul si cine detine datele de contact */}
-          {/* PL-3: trimisa prin formularul unei firme — doar acea firma o vede */}
-          {r.status !== 'DRAFT' && r.directCompany && <DirectRequestCard id={id} status={r.status} target={r.directCompany} />}
-          {r.status !== 'DRAFT' && <RequestVisibilitySection requestId={id} />}
-
-          {r.status !== 'DRAFT' && (
-            <EditsCard
-              id={id}
-              status={r.status}
-              preUsed={r.preClaimEditsUsed}
-              postUsed={r.postClaimEditsUsed}
+      <div className="grid items-start gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_352px] lg:grid-rows-[auto_1fr]">
+        <div className={cn('mb-3 flex min-w-0 flex-col gap-8 lg:mb-5 lg:gap-10', !quietPhase && 'lg:row-span-2')}>
+          {/* locul etapelor si al firmelor e pastrat cat se incarca: pozele de dedesubt nu sar */}
+          {(accepted ? order : visibility).isLoading && !quietPhase && <Skeleton className="h-[180px] rounded-xl" />}
+          {accepted && order.data && (
+            <OrderSummary
+              order={order.data}
+              deliveryDate={facts.deliveryDate}
+              overdue={isOverdue(facts.deliveryDate, new Date())}
+              // cat un raport e deschis (sau nu s-a putut citi) altul nu se poate trimite
+              warranty={warranty.data?.open && (report.data === undefined || report.data?.status === 'OPEN') ? null : warranty.data}
             />
           )}
-
-          {DELETABLE_STATUSES.includes(r.status) && <DeleteRequestCard id={id} status={r.status} />}
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-// Celula din fisa proiectului: eticheta mica deasupra valorii.
-function SheetCell({ label, mono, children }: { label: string; mono?: boolean; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 px-5 py-4 sm:px-6">
-      <dt className="label">{label}</dt>
-      <dd className={cn('break-words', mono ? 'font-mono text-ui' : 'font-medium')}>{children}</dd>
-    </div>
-  );
-}
-
-// Editare: 3 edit-uri pre-claim (IN_MARKETPLACE), 1 post-claim (inainte de oferte).
-// Post-claim: avertizare — scoringul se recalculeaza, dar claim-urile firmelor
-// raman pe snapshot (docs/03 §4.3); firmele pot retrage claim-ul dupa modificare.
-function EditsCard({
-  id,
-  status,
-  preUsed,
-  postUsed,
-}: {
-  id: string;
-  status: RequestStatus;
-  preUsed: number;
-  postUsed: number;
-}) {
-  const t = useTranslations('Requests');
-  const router = useRouter();
-
-  // aceeasi regula ca garda paginii de editare (request-editability.ts)
-  const { postClaim, remaining, canEdit, noteKey } = requestEditability({
-    status,
-    preClaimEditsUsed: preUsed,
-    postClaimEditsUsed: postUsed,
-  });
-  const note = t(`edits.${noteKey}`, { remaining });
-
-  const go = () => {
-    if (postClaim && !confirm(t('editPostClaimWarning'))) return;
-    router.push(`/requests/${id}/edit`);
-  };
-
-  return (
-    <Card
-      as="section"
-      padding="none"
-      aria-labelledby="request-edits-title"
-      className="flex flex-col gap-3 px-5 py-5 sm:px-6"
-    >
-      <h2 id="request-edits-title" className="heading-section">
-        {t('edits.title')}
-      </h2>
-      <p className="text-ui text-muted-foreground">{note}</p>
-      <p className="font-mono text-xs text-muted-foreground">
-        {t('edits.used', {
-          pre: preUsed,
-          preMax: MAX_PRE_CLAIM_EDITS,
-          post: postUsed,
-          postMax: MAX_POST_CLAIM_EDITS,
-        })}
-      </p>
-      {canEdit && (
-        <Button type="button" variant="outline" size="lg" className="h-11" onClick={go}>
-          {t('editRequest', { remaining })}
-        </Button>
-      )}
-    </Card>
-  );
-}
-
-// Î17 — stergerea cererii, cu confirmare; preluarile active ale firmelor se anuleaza.
-// e4: confirmarea e un dialog al aplicatiei care spune consecintele (definitiv, ofertele se
-// anuleaza, conversatiile raman doar de citit, firmele isi primesc creditele inapoi); dupa
-// stergere, mesajul de reusita apare pe lista de cereri (toast global, supravietuieste navigarii).
-function DeleteRequestCard({ id, status }: { id: string; status: RequestStatus }) {
-  const t = useTranslations('Requests');
-  const router = useRouter();
-  const del = useDeleteRequest();
-  const [open, setOpen] = useState(false);
-  const apiErr = del.error instanceof ApiError ? del.error.code : del.error ? 'INTERNAL_ERROR' : null;
-  // ciorna n-a ajuns la firme: fara oferte / conversatii / credite de explicat
-  const draft = status === 'DRAFT';
-  return (
-    <Card
-      as="section"
-      tone="dashed"
-      padding="none"
-      aria-labelledby="request-delete-title"
-      className="flex flex-col gap-2 border-crimson/30 bg-transparent px-5 py-5 sm:px-6"
-    >
-      <h2 id="request-delete-title" className="text-sm font-semibold">
-        {t('deleteSection.title')}
-      </h2>
-      {/* f6 / e4: ciorna si cererea expirata nu au preluari active de anulat */}
-      <p className="text-ui text-muted-foreground">
-        {draft || status === 'EXPIRED' ? t('deleteSection.hintNoClaims') : t('deleteSection.hint')}
-      </p>
-      <button
-        type="button"
-        onClick={() => {
-          del.reset();
-          setOpen(true);
-        }}
-        disabled={del.isPending}
-        className="inline-flex min-h-11 items-center self-start text-sm font-medium text-crimson hover:underline disabled:opacity-50"
-      >
-        {t('deleteRequest')}…
-      </button>
-      <ActionConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={t('deleteDialog.title')}
-        tone="danger"
-        confirmLabel={t('deleteDialog.confirm')}
-        cancelLabel={t('deleteDialog.cancel')}
-        pendingLabel={t('deleteDialog.pending')}
-        pending={del.isPending}
-        error={apiErr ? (t.has(`apiErrors.${apiErr}`) ? t(`apiErrors.${apiErr}`) : t('apiErrors.INTERNAL_ERROR')) : null}
-        onConfirm={() =>
-          del.mutate(id, {
-            onSuccess: () => {
-              setOpen(false);
-              toast.success(t('deleteDialog.done'));
-              router.replace('/requests');
-            },
-          })
-        }
-      >
-        <p>{t('deleteDialog.permanent')}</p>
-        {!draft && (
-          <ul className="list-disc space-y-1 pl-5">
-            <li>{t('deleteDialog.offers')}</li>
-            <li>{t('deleteDialog.chats')}</li>
-            <li>{t('deleteDialog.credits')}</li>
-          </ul>
-        )}
-      </ActionConfirmDialog>
-    </Card>
-  );
-}
-
-// Repost (docs/03 4.4: o singura data, manual) din contul proprietarului, fara token
-// local. Montat mereu: mesajul de succes ramane vizibil dupa ce statusul devine
-// IN_MARKETPLACE; dupa un repost folosit, explicatie + cerere noua (C4-4/WF1-12).
-// Pentru o cerere expirata, aceasta e banda „pasul urmator” a fisei.
-function RepostSection({ id, status, repostUsed }: { id: string; status: RequestStatus; repostUsed: boolean }) {
-  const t = useTranslations('Requests');
-  const repost = useRepostRequest(id);
-  if (repost.isSuccess) {
-    return (
-      <Alert tone="sage" role="status">
-        {t('reposted')}
-      </Alert>
-    );
-  }
-  if (status !== 'EXPIRED') return null;
-  if (repostUsed) {
-    return (
-      <Card
-        tone="muted"
-        padding="none"
-        className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-6"
-      >
-        <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-0.5">
-          <p className="font-semibold">{t('next.title.EXPIRED')}</p>
-          <p className="text-ui text-muted-foreground">{t('repostUsedNote')}</p>
+          {holders.length > 0 && <YourCompanies id={id} holders={holders} stillOpen={visibility.data?.projectVisibleInMarketplace === true} />}
+          <AskedFor rooms={r.rooms} attachments={r.attachments} shownRoomId={own?.roomId} />
+          {r.description && <ClientMessage text={r.description} />}
+          {/* inspiratia aleasa din galerie (F6) */}
+          <RequestInspirationByRoom photos={r.inspirationPhotos} rooms={r.rooms} audience="client" />
         </div>
-        <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
-          <Link href="/requests/new">{t('repostStartNew')}</Link>
-        </Button>
-      </Card>
-    );
-  }
-  const apiErr = repost.error instanceof ApiError ? repost.error.code : null;
-  return (
-    <Card
-      tone="amber"
-      padding="none"
-      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-6"
-    >
-      <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-0.5 text-amber">
-        <p className="font-semibold">{t('next.title.EXPIRED')}</p>
-        <p className="text-ui">{t('repostHint')}</p>
-        {apiErr && (
-          <p role="alert" className="text-ui text-crimson">
-            {t.has(`apiErrors.${apiErr}`) ? t(`apiErrors.${apiErr}`) : t('apiErrors.INTERNAL_ERROR')}
-          </p>
+
+        <aside className={cn('flex min-w-0 flex-col gap-5 lg:col-start-2 lg:row-start-1', quietPhase && 'lg:row-span-2')}>
+          <RequestDetails rows={rows} attachments={r.attachments.filter((a) => !shownSnapshots.has(a.id))} />
+          {!directFirst && direct}
+        </aside>
+
+        {/* E-client-9: cine vede proiectul si cine detine datele de contact; pe cererea expirata doar daca a preluat-o cineva */}
+        {live && (r.status !== 'EXPIRED' || !!visibility.data?.pastContactAccess?.length || !!visibility.data?.companiesLeft) && (
+          <div className={cn('min-w-0 lg:row-start-2', !quietPhase && 'lg:col-start-2')}>
+            <RequestVisibilitySection requestId={id} wide={quietPhase} settled={accepted} />
+          </div>
         )}
       </div>
-      <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-        {/* f6-2: formularul precompletat; salvarea aplica modificarile si republica (tot o singura data) */}
-        <Button asChild variant="outline" size="xl" className="w-full px-6 text-sm sm:w-auto">
-          <Link href={`/requests/${id}/edit`}>{t('repostWithChanges')}</Link>
-        </Button>
-        <Button
-          type="button"
-          variant="walnut"
-          size="xl"
-          className="w-full px-6 text-sm sm:w-auto"
-          onClick={() => repost.mutate()}
-          disabled={repost.isPending}
-        >
-          {t('repost')}
-        </Button>
-      </div>
-    </Card>
+
+      <ManageRequest id={id} status={r.status} preUsed={r.preClaimEditsUsed} postUsed={r.postClaimEditsUsed} />
+
+      {show3d && chosen && <Furniture3d quote={chosen} onClose={() => setShow3d(false)} />}
+    </div>
   );
+}
+
+// mesajele necitite se cer doar cat lista firmelor e pe ecran
+function YourCompanies({ id, holders, stillOpen }: { id: string; holders: RequestVisibilityContactHolderDto[]; stillOpen: boolean }) {
+  const threads = useThreads('client');
+  const unread = Object.fromEntries((threads.data ?? []).filter((x) => x.requestId === id).map((x) => [x.claimSlotId, x.unreadCount]));
+  return <RequestCompanies id={id} holders={holders} unread={unread} stillOpen={stillOpen} />;
 }

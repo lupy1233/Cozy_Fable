@@ -1,0 +1,24 @@
+/* Marimi care nu exista in scala Tailwind (text-[..px] e interzis de ESLint). */
+
+/* titlul fiecarei sectiuni a primei pagini: 28px pe telefon, 44px pe ecranele late */
+.title {
+  font-family: var(--font-serif), Georgia, serif;
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.16;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+@media (min-width: 640px) {
+  .title {
+    font-size: 36px;
+    line-height: 1.14;
+  }
+}
+@media (min-width: 1024px) {
+  .title {
+    font-size: 44px;
+    line-height: 1.12;
+    letter-spacing: -0.003em;
+  }
+}

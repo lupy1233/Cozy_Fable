@@ -2,6 +2,7 @@
 
 import type { AttachmentDto } from '@marketplace/shared';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { probeWebGl } from '@/components/production3d/webgl';
 import { ApiError } from '@/lib/api';
 import { useRemoveAttachmentFor, useUploadAttachmentFor, type AttachmentTarget } from '@/hooks/use-requests';
 import { isInEditSession, useConfiguratorStore, type RoomInstance } from '@/stores/configurator-store';
@@ -159,18 +160,7 @@ const Snapshot3dRenderer = lazy(() => import('./piece3d/snapshot3d-renderer'));
 
 // m3: verificat o singura data pe pagina, iar contextul de proba se inchide imediat
 let webglSupport: boolean | null = null;
-function hasWebGl(): boolean {
-  if (webglSupport !== null) return webglSupport;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
-    webglSupport = Boolean(gl);
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  } catch {
-    webglSupport = false;
-  }
-  return webglSupport;
-}
+const hasWebGl = (): boolean => (webglSupport ??= probeWebGl());
 
 // ce arata cardul piesei din Sumar
 export type ReviewSnapshot =

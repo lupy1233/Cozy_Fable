@@ -68,13 +68,14 @@ export function useRoomRemoval(target?: AttachmentTarget): {
   const dialog = (
     <Dialog open={Boolean(room)} onOpenChange={(open) => !open && setPending(null)}>
       <DialogContent
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto p-5 sm:p-6"
         data-room-remove-dialog
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           keepRef.current?.focus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="pr-8">
           <DialogTitle>{t('cart.removeDialog.title', { room: label })}</DialogTitle>
           <DialogDescription>
             {pending?.whichOne ? `${t('cart.removeDialog.whichOne', { room: label })} ` : ''}
@@ -87,13 +88,14 @@ export function useRoomRemoval(target?: AttachmentTarget): {
           )}
           {room?.needsDesignHelp && <p>{t('cart.removeDialog.help')}</p>}
         </div>
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
-          <Button ref={keepRef} type="button" variant="walnut" onClick={() => setPending(null)}>
+        <DialogFooter className="flex-col gap-2.5 sm:flex-row">
+          <Button ref={keepRef} type="button" variant="walnut" size="lg" className="max-sm:h-12" onClick={() => setPending(null)}>
             {t('cart.removeDialog.keep')}
           </Button>
           <Button
             type="button"
             variant="outline"
+            size="lg"
             className="text-crimson"
             onClick={() => {
               const id = pending?.localId;

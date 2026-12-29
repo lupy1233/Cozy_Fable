@@ -16,8 +16,8 @@ export function ContactInTextHint({ value }: { value: string | null | undefined 
   );
   if (!hasContact) return null;
   return (
-    <p className="mt-1.5 flex items-start gap-1.5 text-xs text-amber" role="status" data-contact-hint>
-      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+    <p className="mt-2 flex items-start gap-2.5 rounded-lg bg-amber-soft px-4 py-3 text-ui text-ink-2" role="status" data-contact-hint>
+      <Info className="mt-0.5 h-4 w-4 shrink-0 text-brass-ink" aria-hidden />
       <span>{t('contactInText.hint')}</span>
     </p>
   );

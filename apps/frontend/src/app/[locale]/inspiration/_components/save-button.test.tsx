@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
 import { useSavedRefs } from '@/hooks/use-inspiration-boards';
-import { SaveButton } from './save-button';
+import { SaveButton, type SaveLook } from './save-button';
 
 // E-client-34: o poza se salveaza in mai multe colectii din acelasi popover (bife), optimistic,
 // cu rollback doar pe perechea care a esuat.
@@ -48,18 +48,18 @@ vi.mock('@/lib/api', async (orig) => {
   };
 });
 
-function Harness() {
+function Harness({ look }: { look?: SaveLook }) {
   const saved = useSavedRefs();
   const ids = (saved.data ?? []).filter((r) => r.photoId === PHOTO).map((r) => r.boardId);
-  return <SaveButton photoId={PHOTO} savedBoardIds={ids} authed onRequireAuth={() => undefined} />;
+  return <SaveButton photoId={PHOTO} savedBoardIds={ids} authed onRequireAuth={() => undefined} look={look} />;
 }
 
-function renderIt() {
+function renderIt(look?: SaveLook) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={en}>
-        <Harness />
+        <Harness look={look} />
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
@@ -112,5 +112,20 @@ describe('SaveButton — mai multe colectii', () => {
 
     await waitFor(async () => expect(await box('Board B')).toHaveAttribute('aria-checked', 'false'));
     expect(await box('Board A')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('inside the idea window the list unfolds under the button, not in a floating panel', async () => {
+    const { container } = renderIt('main');
+    await userEvent.click(screen.getByRole('button', { name: en.Inspiration.saveToBoard }));
+    const row = await box('Board A');
+    // a floating panel over a dialog would fight with it for the focus
+    expect(container).toContainElement(row);
+    await userEvent.click(row);
+    await waitFor(() => expect(server.calls.map((c) => c.path)).toEqual(['/inspiration/boards/bA/items']));
+    expect(screen.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(screen.getByRole('button', { name: en.Inspiration.done }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    // the „Done” row is gone, so the focus goes back to the button that opened the list
+    expect(screen.getByRole('button', { name: 'Saved' })).toHaveFocus();
   });
 });

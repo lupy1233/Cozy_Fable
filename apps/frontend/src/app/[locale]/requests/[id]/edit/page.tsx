@@ -4,11 +4,12 @@ import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
 import { useRef } from 'react';
 import { ConfiguratorWizard } from '@/components/configurator/configurator-wizard';
+import { WizardSkeleton } from '@/components/configurator/wizard-frame';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { SkeletonPage } from '@/components/ui/skeleton';
 import { useRequest } from '@/hooks/use-requests';
 import { Link } from '@/i18n/routing';
+import { RequestCover } from '../../../_components/request-cover';
 import { canRepostWithChanges, requestEditability, type RequestEditability } from '../request-editability';
 
 // Editarea unei cereri publicate: acelasi wizard, rehidratat din answers-ul
@@ -23,6 +24,7 @@ type Gate = RequestEditability & { repost: boolean };
 export default function EditRequestPage() {
   const params = useParams<{ id: string }>();
   const t = useTranslations('Requests');
+  const tc = useTranslations('Configurator');
   const request = useRequest(params.id);
   // decizia se ia o singura data, la prima incarcare: salvarea editarii actualizeaza cererea
   // (ultima editare consumata / cererea republicata) si nu are voie sa scoata formularul inainte de redirect
@@ -31,20 +33,26 @@ export default function EditRequestPage() {
     decided.current = { ...requestEditability(request.data), repost: canRepostWithChanges(request.data) };
   }
 
-  if (request.isPending) return <SkeletonPage variant="detail" />;
+  // aceeasi forma ca formularul care urmeaza, ca pagina sa nu sara
+  if (request.isPending) return <WizardSkeleton label={tc('loading')} />;
   // erorile (inexistenta, a altcuiva, sesiune expirata) raman tratate de formular, ca inainte
   const gate = decided.current;
   if (gate && !gate.canEdit && !gate.repost) {
     return (
-      <EmptyState
-        variant="card"
-        title={t(`edits.${gate.noteKey}`, { remaining: gate.remaining })}
-        action={
-          <Button asChild variant="outline">
-            <Link href={`/requests/${params.id}`}>← {t('backToRequest')}</Link>
-          </Button>
-        }
-      />
+      <>
+        {/* titlul paginii, ca la formular; pe ecran il spune cardul */}
+        <h1 className="sr-only">{tc('editTitle')}</h1>
+        <EmptyState
+          variant="card"
+          picture={<RequestCover roomTypes={(request.data?.rooms ?? []).map((r) => r.roomType)} size="card" ratio="fill" sizes="320px" chip />}
+          title={t(`edits.${gate.noteKey}`, { remaining: gate.remaining })}
+          action={
+            <Button asChild variant="walnut" size="lg">
+              <Link href={`/requests/${params.id}`}>← {t('backToRequest')}</Link>
+            </Button>
+          }
+        />
+      </>
     );
   }
   return <ConfiguratorWizard editId={params.id} repost={gate?.repost === true} />;

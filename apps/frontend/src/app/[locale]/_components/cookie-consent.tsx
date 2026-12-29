@@ -34,6 +34,8 @@ import { Switch } from '@/components/ui/switch';
 import { COOKIES_PATH } from './legal-sections';
 
 const ENV_CONFIG = trackingConfigFromEnv();
+// refuzul si acceptarea folosesc exact aceeasi clasa (cookie-consent.test.tsx)
+const CHOICE_CLS = 'h-11 flex-1 px-2 sm:flex-none sm:px-5';
 
 // Consimtamantul pentru cookie-uri (hotarare PO 2026-12-04: statistici + publicitate, doar cu acord).
 //  - Bannerul apare doar daca exista macar o unealta configurata (NEXT_PUBLIC_GA_MEASUREMENT_ID,
@@ -102,29 +104,30 @@ export function CookieConsent({ config = ENV_CONFIG }: { config?: TrackingConfig
     <>
       {showBanner && (
         <section aria-label={t('title')} className="fixed inset-x-0 bottom-0 z-40 p-3 sm:p-4">
-          <div className="mx-auto flex max-w-4xl flex-col gap-4 rounded-xl border border-border-2 bg-surface p-4 shadow-lg sm:p-5 lg:flex-row lg:items-center lg:gap-6">
+          <div className="mx-auto flex max-w-4xl flex-col gap-3 rounded-xl border border-border-2 bg-surface px-4 pb-1.5 pt-4 shadow-lg sm:gap-4 sm:p-5 lg:flex-row lg:items-center lg:gap-6">
             <div className="min-w-0 flex-1">
               <h2 className="heading-card">{t('title')}</h2>
-              <p className="mt-1 text-sm leading-relaxed text-ink-2">
+              <p className="mt-1 text-ui text-ink-2 sm:text-sm sm:leading-relaxed">
                 {t.rich('body', {
                   policy: (chunks) => (
-                    <Link href={COOKIES_PATH} className="text-walnut underline underline-offset-2">
+                    <Link href={COOKIES_PATH} className="whitespace-nowrap text-walnut underline underline-offset-2">
                       {chunks}
                     </Link>
                   ),
                 })}
               </p>
             </div>
-            {/* pe telefon butoanele stau unul sub altul, pe toata latimea; refuzul si acceptarea arata la fel */}
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <Button variant="ghost" size="lg" onClick={openCookieSettings}>
+            {/* pe telefon: refuzul si acceptarea alaturi, la fel de late, iar „Aleg eu” sub ele, cat un deget
+                (229 px in loc de 304, adica sub o treime din ecran) */}
+            <div className="flex flex-wrap items-center gap-x-2 sm:flex-nowrap">
+              <Button variant="ghost" onClick={openCookieSettings} className="order-last h-11 w-full px-2 text-ui text-ink-2 underline underline-offset-4 sm:order-none sm:w-auto sm:px-5 sm:text-sm sm:no-underline">
                 {t('customize')}
               </Button>
               {/* aceeasi varianta de buton: refuzul e la fel de usor ca acceptarea */}
-              <Button size="lg" onClick={() => choose(NO_CONSENT)}>
+              <Button onClick={() => choose(NO_CONSENT)} className={CHOICE_CLS}>
                 {t('rejectAll')}
               </Button>
-              <Button size="lg" onClick={() => choose({ statistics: true, marketing: true })}>
+              <Button onClick={() => choose({ statistics: true, marketing: true })} className={CHOICE_CLS}>
                 {t('acceptAll')}
               </Button>
             </div>
@@ -133,7 +136,7 @@ export function CookieConsent({ config = ENV_CONFIG }: { config?: TrackingConfig
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{t('dialogTitle')}</DialogTitle>
             <DialogDescription>{t('dialogBody')}</DialogDescription>

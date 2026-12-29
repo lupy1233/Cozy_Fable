@@ -13,7 +13,7 @@ describe('Idea Book image failures', () => {
       </NextIntlClientProvider>);
       fireEvent.error(screen.getByRole('img'));
       expect(screen.getByText(unavailable)).toBeVisible();
-      expect(screen.getByRole('img', { name: `Wardrobe — ${unavailable}` })).toHaveClass('aspect-square');
+      expect(screen.getByRole('img', { name: `Wardrobe. ${unavailable}` })).toHaveClass('aspect-square');
       expect(document.querySelector('img')).toBeNull();
     },
   );

@@ -12,6 +12,7 @@ import { useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDecimal } from '@/lib/decimal';
+import { cn } from '@/lib/utils';
 import { useConfiguratorStore, type RoomInstance } from '@/stores/configurator-store';
 import { useDecimalField } from './use-decimal-field';
 
@@ -29,7 +30,7 @@ export function ApproxLengthNote({ value }: { value: number }) {
   const t = useTranslations('Configurator');
   const locale = useLocale();
   return (
-    <p data-review-approx-length className="px-1 font-mono text-xs text-muted-foreground">
+    <p data-review-approx-length className="text-sm tabular-nums text-muted-foreground">
       {t('roomSpec.approxLength', { m: formatDecimal(value, locale, 2) })}
     </p>
   );
@@ -57,21 +58,21 @@ export function ApproxLengthField({ room }: { room: Pick<RoomInstance, 'localId'
   const hintId = `${id}-hint`;
 
   return (
-    <div data-approx-length-field className="flex flex-col gap-1.5 rounded-lg border border-dashed border-border-2 bg-surface-2/50 p-4">
+    <div data-approx-length-field className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4 shadow-well">
       <Label htmlFor={id}>{t('approxLength.label')}</Label>
       <div className="relative max-w-40">
         <Input
           id={id}
           {...field.inputProps}
           aria-describedby={hintId}
-          className={field.error ? 'border-crimson pr-8' : 'pr-8'}
+          className={cn('h-12 pr-9 tabular-nums sm:h-11', field.error && 'border-crimson')}
         />
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">m</span>
+        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">m</span>
       </div>
       {field.error ? (
-        <p id={hintId} role="alert" className="text-xs text-crimson">{field.error}</p>
+        <p id={hintId} role="alert" className="text-ui text-crimson">{field.error}</p>
       ) : (
-        <p id={hintId} className="text-xs text-muted-foreground">{t('approxLength.hint')}</p>
+        <p id={hintId} className="text-ui text-muted-foreground">{t('approxLength.hint')}</p>
       )}
     </div>
   );

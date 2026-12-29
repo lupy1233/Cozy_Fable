@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { AccountMenu } from './account-menu';
 
 const logoutMutate = vi.fn();
 const useMyCompany = vi.fn();
+const draft = vi.hoisted(() => ({ unpublished: false }));
 
 vi.mock('@/i18n/routing', () => ({
   Link: ({ children, href, className }: { children: React.ReactNode; href: string; className?: string }) => (
@@ -29,7 +30,7 @@ vi.mock('@/hooks/use-company', () => ({
 }));
 
 vi.mock('@/lib/session-cleanup', () => ({
-  hasUnpublishedLocalDraft: () => false,
+  hasUnpublishedLocalDraft: () => draft.unpublished,
 }));
 
 function renderMenu(role: 'CLIENT' | 'COMPANY_USER' | 'ADMIN') {
@@ -44,6 +45,7 @@ describe('AccountMenu', () => {
   beforeEach(() => {
     logoutMutate.mockReset();
     useMyCompany.mockReset();
+    draft.unpublished = false;
   });
 
   it('firma: arata numele, emailul, numele firmei si rolul', async () => {
@@ -76,5 +78,37 @@ describe('AccountMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Meniul contului' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Deconectare' }));
     expect(logoutMutate).toHaveBeenCalledTimes(1);
+  });
+
+  // F17: deconectarea sterge cererea nepublicata din browser, deci intreaba intai, in aplicatie (nu confirm())
+  describe('cu o cerere nepublicata in browser', () => {
+    const openQuestion = async () => {
+      draft.unpublished = true;
+      useMyCompany.mockReturnValue({ data: undefined });
+      const native = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      renderMenu('CLIENT');
+      await userEvent.click(screen.getByRole('button', { name: 'Meniul contului' }));
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Deconectare' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Te deconectezi?' });
+      expect(native).not.toHaveBeenCalled();
+      expect(logoutMutate).not.toHaveBeenCalled();
+      return dialog;
+    };
+
+    it('„Renunță” lasa omul conectat, pagina raspunde din nou la apasari si focusul revine pe meniu', async () => {
+      const dialog = await openQuestion();
+      expect(dialog).toHaveTextContent('se șterge de pe acest dispozitiv');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Renunță' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(logoutMutate).not.toHaveBeenCalled();
+      expect(document.body.style.pointerEvents).not.toBe('none');
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Meniul contului' })).toHaveFocus());
+    });
+
+    it('„Deconectare” confirma', async () => {
+      const dialog = await openQuestion();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Deconectare' }));
+      expect(logoutMutate).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -45,11 +45,9 @@ export function RoomAnswerSummary({
 
   if (rows.length === 0) return null;
 
-  const pieceLine = (p: RequestItemInput) => {
-    const systems = p.systems.map((s) => t(`common.systems.${s}.label`)).join(', ');
-    const material = t(`common.materials.${p.material}.label`);
-    return `${p.quantity}× ${p.name} — ${material}${systems ? ` · ${systems}` : ''}`;
-  };
+  // materialul si deschiderea piesei, sub numele ei
+  const pieceFinish = (p: RequestItemInput) =>
+    [t(`common.materials.${p.material}.label`), ...p.systems.map((s) => t(`common.systems.${s}.label`))].join(', ');
 
   const filesFor = (stepId: string): AttachmentDto[] => {
     const ids = (answers as AnswerMap)[stepId];
@@ -59,19 +57,21 @@ export function RoomAnswerSummary({
   };
 
   return (
-    <dl className="flex flex-col divide-y divide-border-2">
+    <dl className="flex flex-col divide-y divide-border">
       {rows.map((row) => (
-        <div key={row.key} className="flex min-w-0 flex-col gap-1 py-2 sm:flex-row sm:gap-4">
+        // si pe telefon doua coloane: se citeste ca o fisa, pe jumatate din inaltime
+        <div key={row.key} className="flex min-w-0 gap-4 py-2.5 text-sm">
           {/* j1: eticheta nu ia mai mult de jumatate; valoarea se rupe si fara spatii */}
-          <dt className="text-sm font-medium text-muted-foreground sm:w-2/5 sm:max-w-[45%] sm:shrink-0">{row.label}</dt>
-          <dd className="min-w-0 flex-1 break-words text-sm [overflow-wrap:anywhere]">
+          <dt className="w-2/5 max-w-[45%] shrink-0 text-muted-foreground">{row.label}</dt>
+          <dd className="min-w-0 flex-1 break-words font-medium [overflow-wrap:anywhere]">
             {row.kind === 'text' && <span className="whitespace-pre-wrap">{row.value}</span>}
             {row.kind === 'pieces' && (
-              <ul className="flex flex-col gap-0.5">
+              <ul className="flex flex-col gap-2">
                 {(row.pieces ?? []).map((p, i) => (
                   <li key={i}>
-                    <p>{pieceLine(p)}</p>
-                    {p.description && <p className="whitespace-pre-wrap text-muted-foreground">{p.description}</p>}
+                    <p>{`${p.quantity}× ${p.name}`}</p>
+                    <p className="font-normal text-ink-2">{pieceFinish(p)}</p>
+                    {p.description && <p className="whitespace-pre-wrap font-normal text-muted-foreground">{p.description}</p>}
                   </li>
                 ))}
               </ul>
@@ -83,7 +83,7 @@ export function RoomAnswerSummary({
                 return (
                   <span className="flex flex-wrap gap-2">
                     {files.map((a) => (
-                      <AttachmentThumb key={a.id} attachment={a} />
+                      <AttachmentThumb key={a.id} attachment={a} named />
                     ))}
                   </span>
                 );
@@ -99,7 +99,7 @@ export function RoomAnswerSummary({
                   />
                 )}
                 {row.value}
-                {row.invalid && <span className="ml-1.5 text-xs">({t('sheet.toFix')})</span>}
+                {row.invalid && <span className="ml-1.5 text-xs font-semibold">({t('sheet.toFix')})</span>}
               </span>
             )}
           </dd>

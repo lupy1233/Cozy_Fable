@@ -1,13 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ro from '../../../messages/ro.json';
 import { SessionHintProvider } from '@/lib/session-hint-context';
 import type { SessionRole } from '@/lib/session-hint';
 import { AppHeader } from './app-header';
 
 const apiMock = vi.fn();
+const state = vi.hoisted(() => ({ pathname: '/marketplace' }));
 
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
@@ -20,7 +21,7 @@ vi.mock('@/i18n/routing', () => ({
       {children}
     </a>
   ),
-  usePathname: () => '/marketplace',
+  usePathname: () => state.pathname,
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
@@ -113,5 +114,68 @@ describe('AppHeader — „Ofertare” in meniul firmei', () => {
     renderHeader('COMPANY_USER');
     await vi.waitFor(() => expect(apiMock.mock.calls.filter(([p]) => p === '/quoting/access')).toHaveLength(1));
     expect(screen.queryByRole('link', { name: ro.Nav.quoting })).toBeNull();
+  });
+});
+
+// 2026-12-28: clientul are pe telefon casa, „Cererile mele”, clopotelul si un singur meniu; contul lui sta in acel meniu
+describe('AppHeader — clientul si vizitatorul din formular', () => {
+  const client = { id: 'c1', role: 'CLIENT', name: 'Ana Popa', email: 'client@example.test' };
+  const open = async (pathname: string) => {
+    state.pathname = pathname;
+    apiMock.mockImplementation((path: string) => (path === '/auth/me' ? Promise.resolve({ user: client }) : new Promise(() => {})));
+    renderHeader('CLIENT');
+    await screen.findByTestId('bell');
+    fireEvent.click(screen.getByRole('button', { name: 'Meniu' }));
+    // primul e cel din bara (ascuns pe telefon doar din CSS), al doilea e panoul deschis
+    return screen.getAllByRole('navigation', { name: ro.Nav.mainNav }).at(-1) as HTMLElement;
+  };
+  beforeEach(() => {
+    apiMock.mockReset();
+  });
+  afterEach(() => {
+    state.pathname = '/marketplace';
+  });
+
+  it('meniul: „Cerere nouă”, locurile lui, apoi contul', async () => {
+    const menu = await open('/dashboard');
+    expect(within(menu).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Cerere nouă', '/requests/new'],
+      ['Acasă', '/dashboard'],
+      ['Cererile mele', '/requests'],
+      ['Caietul de idei', '/inspiration'],
+      ['Studio 3D', '/studio'],
+      ['Ghid de schiță', '/sketch-guide'],
+      ['Firme partenere', '/partners'],
+      ['Schimbă parola', '/change-password'],
+    ]);
+    expect(menu).toHaveTextContent('Ana Popa');
+    expect(menu).toHaveTextContent('client@example.test');
+    expect(within(menu).getByRole('button', { name: 'Deconectare' })).toBeInTheDocument();
+  });
+
+  it.each([['/dashboard', true], ['/studio', false]])('„Cerere nouă” din bara pe %s: buton plin = %s (in Studio, plin e doar cel care duce mobila desenata)', async (pathname, filled) => {
+    await open(pathname);
+    const inBar = screen.getAllByRole('link', { name: 'Cerere nouă' })[0];
+    expect(/(^| )bg-walnut( |$)/.test(inBar.className)).toBe(filled);
+  });
+
+  it('in chestionar nu apare „Cerere nouă”: ar concura cu „Continuă”', async () => {
+    await open('/requests/new');
+    expect(screen.queryByRole('link', { name: 'Cerere nouă' })).toBeNull();
+  });
+
+  it('„Deconectare” din meniu trimite deconectarea', async () => {
+    const menu = await open('/dashboard');
+    fireEvent.click(within(menu).getByRole('button', { name: 'Deconectare' }));
+    await vi.waitFor(() => expect(apiMock.mock.calls.some(([p]) => p === '/auth/logout')).toBe(true));
+  });
+
+  it('vizitatorul din formular: intrarea in cont, cu intoarcere la formular; fara meniu si fara clopotel', () => {
+    state.pathname = '/requests/new';
+    apiMock.mockReturnValue(new Promise(() => {}));
+    renderHeader(null);
+    expect(screen.getByRole('link', { name: 'Autentificare' })).toHaveAttribute('href', '/login?redirect=%2Frequests%2Fnew');
+    expect(screen.queryByRole('button', { name: 'Meniu' })).toBeNull();
+    expect(screen.queryByTestId('bell-placeholder')).toBeNull();
   });
 });

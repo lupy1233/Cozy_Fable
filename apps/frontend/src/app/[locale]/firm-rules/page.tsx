@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { LEGAL_TERMS_VERSION } from '@marketplace/shared';
 import { FirmRulesArticle } from '../_components/firm-rules-article';
 import { FirmSignupCta } from '../_components/firm-signup-cta';
 import { pageMetadata } from '../_components/metadata';
@@ -18,7 +19,7 @@ export async function generateMetadata({
 export default function FirmRulesPage() {
   return (
     <PublicShell>
-      <FirmRulesArticle>
+      <FirmRulesArticle version={LEGAL_TERMS_VERSION}>
         <FirmSignupCta />
       </FirmRulesArticle>
     </PublicShell>

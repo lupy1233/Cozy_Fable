@@ -1,15 +1,18 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { SafeRender } from '@/components/media/render-picture';
 import { cn } from '@/lib/utils';
-import type { StartMode } from '@/stores/configurator-store';
+import { type StartMode, useConfiguratorStore } from '@/stores/configurator-store';
+import { useDirectCompany } from './wizard-frame';
 
 // Pasul "Cum pornim?" — prima faza a configuratorului (PO r9: pas separat, nu
 // dialog; optiunile pe cartonase mari, in limbajul cardurilor de raspuns).
 // Click pe cartonas = alegerea modului + avans direct la cos; revenirea din cos
 // arata cardul ales selectat.
+// Aceeasi bucatarie in trei stari: gata (stii ce vrei), desenata cu cote (ai proiect),
+// pe jumatate desen (te ajuta o firma). Desenele de mai jos raman pentru cand imaginile lipsesc.
 
 const ink = 'currentColor';
 
@@ -64,13 +67,15 @@ function IlluDesignHelp({ className }: { className?: string }) {
   );
 }
 
+// varianta recomandata e prima (Hick): pe telefon e si prima vazuta
 const OPTIONS: {
   mode: StartMode;
+  picture: string;
   Illu: React.ComponentType<{ className?: string }>;
 }[] = [
-  { mode: 'OWN_PROJECT', Illu: IlluOwnProject },
-  { mode: 'STANDARD', Illu: IlluGuided },
-  { mode: 'DESIGN_HELP', Illu: IlluDesignHelp },
+  { mode: 'STANDARD', picture: 'kitchen-finished', Illu: IlluGuided },
+  { mode: 'OWN_PROJECT', picture: 'kitchen-sketch', Illu: IlluOwnProject },
+  { mode: 'DESIGN_HELP', picture: 'kitchen-mix', Illu: IlluDesignHelp },
 ];
 
 export function StartModeStep({
@@ -81,82 +86,80 @@ export function StartModeStep({
   onPick: (mode: StartMode) => void;
 }) {
   const t = useTranslations('Configurator');
+  const direct = useDirectCompany() !== undefined;
+  // camerele aduse de pe prima pagina se vad de la primul ecran: omul stie ca nu s-au pierdut
+  const locale = useLocale();
+  const rooms = useConfiguratorStore((s) => s.roomInstances);
+  const chosen = [...new Set(rooms.map((r) => t(`rooms.type.${r.roomType}`).split(' / ')[0].toLocaleLowerCase(locale)))].join(', ');
 
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-4 sm:gap-6">
       <div>
-        <h2 className="font-serif text-2xl leading-[1.2] sm:text-3xl">{t('start.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t('start.subtitle')}</p>
+        <h2 className="section-title">{t('start.title')}</h2>
+        <p className="mt-1.5 text-lead text-muted-foreground max-sm:hidden">{t('start.subtitle')}</p>
+        {chosen && <p className="mt-1.5 text-lead">{t('start.chosen', { rooms: chosen })}</p>}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {OPTIONS.map(({ mode, Illu }, i) => {
+      <div className="grid gap-3 sm:grid-cols-3 sm:gap-5">
+        {OPTIONS.map(({ mode, picture, Illu }) => {
           const selected = value === mode;
           return (
-            <motion.button
+            <button
               key={mode}
               type="button"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.07, duration: 0.25, ease: 'easeOut' }}
               onClick={() => onPick(mode)}
               aria-pressed={selected}
               className={cn(
-                'group relative flex min-h-[19rem] flex-col overflow-hidden rounded-xl border p-5 pt-7 text-left transition-all sm:min-h-[21rem]',
+                'lift-card group relative grid grid-cols-[104px_minmax(0,1fr)] content-start gap-x-3.5 rounded-xl p-2.5 text-left',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-2',
+                'sm:flex sm:flex-col sm:p-2.5 sm:pb-5',
                 selected
-                  ? 'border-walnut bg-surface-2 shadow-[0_0_0_1px_hsl(var(--walnut))]'
-                  : 'border-border bg-surface hover:-translate-y-0.5 hover:border-walnut/60 hover:shadow',
+                  ? 'bg-walnut-soft shadow-[0_0_0_2px_hsl(var(--walnut))]'
+                  : 'bg-surface shadow-[0_0_0_1px_hsl(var(--border)),0_6px_20px_-6px_rgba(46,33,20,0.12)]',
               )}
             >
-              {/* indicatorul radio — acelasi limbaj ca pe cardurile de raspuns */}
-              <span
-                className={cn(
-                  'absolute left-3 top-3 grid h-[18px] w-[18px] place-items-center rounded-full border-[1.5px]',
-                  selected ? 'border-walnut bg-walnut' : 'border-border-2 bg-surface/80',
+              <span className="photo-frame relative block overflow-hidden rounded-lg bg-surface-3 max-sm:aspect-[4/5] max-sm:self-start sm:aspect-[3/2]">
+                <SafeRender
+                  name={picture}
+                  // pe telefon rama e in picioare: varianta inalta arata mobila, nu o fasie din ea
+                  phone={`${picture}-tall`}
+                  alt=""
+                  eager
+                  sizes="330px"
+                  phoneSizes="130px"
+                  className="lift-photo absolute inset-0 h-full w-full object-cover"
+                  fallback={
+                    <span className="absolute inset-0 grid place-items-center p-4 text-walnut">
+                      <Illu className="h-full max-h-32 w-auto" />
+                    </span>
+                  }
+                />
+                {selected && (
+                  <span className="absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-walnut text-on-walnut shadow-sm">
+                    <Check aria-hidden className="h-3.5 w-3.5" strokeWidth={3} />
+                  </span>
                 )}
-              >
-                {selected && <Check className="h-3 w-3 text-background" strokeWidth={3} />}
               </span>
 
-              {mode === 'DESIGN_HELP' && (
-                <span className="absolute right-3 top-3 rounded-full bg-brass/15 px-2 py-0.5 text-micro font-medium uppercase tracking-[0.08em] text-brass-2">
-                  {t('start.DESIGN_HELP.badge')}
+              {/* titlul e primul text al butonului: numele lui incepe cu el */}
+              <span className="flex min-w-0 flex-col items-start py-0.5 pr-1 sm:flex-1 sm:px-2.5 sm:pt-4">
+                <span className="heading-card block text-balance leading-snug sm:text-xl">{t(`start.${mode}.title`)}</span>
+                {mode === 'STANDARD' && (
+                  <span className="mt-1.5 inline-flex h-6 items-center rounded-full bg-sage-soft px-2.5 text-xs font-medium text-ink-2">
+                    {t('start.recommended')}
+                  </span>
+                )}
+                {mode === 'DESIGN_HELP' && (
+                  <span className="mt-1.5 inline-flex h-6 items-center rounded-full bg-brass/15 px-2.5 text-xs font-medium text-ink-2">
+                    {t('start.DESIGN_HELP.badge')}
+                  </span>
+                )}
+                <span className="mt-1.5 block text-ui leading-relaxed text-muted-foreground sm:text-sm">{t(mode === 'DESIGN_HELP' && direct ? 'direct.texts.startDesignHelp' : `start.${mode}.desc`)}</span>
+                <span className="mt-auto hidden pt-4 text-sm font-semibold text-walnut underline-offset-4 group-hover:underline sm:block">
+                  {t('start.pick')}
                 </span>
-              )}
-
-              <span
-                className={cn(
-                  'flex h-28 items-center justify-center transition-colors sm:h-32',
-                  selected ? 'text-walnut' : 'text-muted-foreground group-hover:text-walnut',
-                )}
-              >
-                <Illu className="h-full w-auto" />
               </span>
-
-              <span className="mt-4 block font-serif text-lg leading-snug">
-                {t(`start.${mode}.title`)}
-              </span>
-              <span className="mt-1.5 block text-ui leading-relaxed text-muted-foreground">
-                {t(`start.${mode}.desc`)}
-              </span>
-
-              <span
-                className={cn(
-                  'mt-auto block pt-4 text-xs font-medium transition-colors',
-                  selected ? 'text-walnut' : 'text-muted-2 group-hover:text-walnut',
-                )}
-              >
-                {t('start.pick')} →
-              </span>
-
-              {/* Laws of UX (2026-11-08): o varianta recomandata scurteaza alegerea (Hick);
-                  dupa titlu in DOM, ca numele butonului sa inceapa cu titlul */}
-              {mode === 'STANDARD' && (
-                <span className="absolute right-3 top-3 rounded-full bg-sage-soft px-2 py-0.5 text-micro font-medium uppercase tracking-[0.08em] text-sage">
-                  {t('start.recommended')}
-                </span>
-              )}
-            </motion.button>
+            </button>
           );
         })}
       </div>

@@ -471,6 +471,8 @@ describe('draft continued from "My requests" → "Drafts" (d5)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ ...draft, configuratorState: serverState })));
     mount();
     expect(await screen.findByText(en.Configurator.resume.title)).toBeInTheDocument();
+    // un Enter din reflex continua cererea, nu o arunca
+    await waitFor(() => expect(screen.getByRole('button', { name: en.Configurator.resume.continue })).toHaveFocus());
   });
 
   it('old token (404 on save): a clear message, no endless retries, the answers stay', async () => {

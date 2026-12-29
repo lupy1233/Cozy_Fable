@@ -46,7 +46,9 @@ describe('RoomSpecCard — slot optional gol (etapa 10)', () => {
 
   it('clientul isi vede propriul text, fara valoarea tipica', () => {
     const { container } = show({ answers: { dimensions: { wardrobeWidth: 2 } } }, { audience: 'client' });
-    expect(container.textContent).toContain(`${SLOTS.DRESSING.dimensions.slots.wardrobeHeight}: Nu ai dat-o — o stabilești cu firma`);
+    // la client masurile sunt o lista (eticheta si cifra ei), nu un rand cu puncte
+    const pair = [...container.querySelectorAll('dl > div')].find((d) => d.querySelector('dt')?.textContent === SLOTS.DRESSING.dimensions.slots.wardrobeHeight);
+    expect(pair?.querySelector('dd')?.textContent).toBe(ro.Configurator.dimensions.notGiven);
     expect(container.textContent).not.toContain('nespecificată');
   });
 

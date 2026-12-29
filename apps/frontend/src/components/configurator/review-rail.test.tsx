@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { getFlow, type AnswerMap, type DimensionGroupStep, type RoomType } from '@marketplace/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ro from '@/messages/ro.json';
-import { useConfiguratorStore, type ConfiguratorPhase, type RoomInstance } from '@/stores/configurator-store';
+import { enterEditSession, leaveEditSession, useConfiguratorStore, type ConfiguratorPhase, type RoomInstance } from '@/stores/configurator-store';
 import { RequestSheet } from './review-rail';
 import { screenIndexForStep } from './room-screens';
 
@@ -53,6 +53,21 @@ describe('RequestSheet — valori de corectat (b10)', () => {
   });
 });
 
+describe('RequestSheet — numele ultimului pas', () => {
+  afterEach(() => leaveEditSession());
+
+  it('an edit ends with "save"; a repost with changes ends with "publish", like its button', () => {
+    enterEditSession('req-1');
+    setup([room('KITCHEN', 4, { layout: 'STRAIGHT' })]);
+    const edit = show();
+    expect(screen.getByText(T.edit.phaseReview)).toBeVisible();
+    edit.unmount();
+    show({ repost: true });
+    expect(screen.getByText(T.phases.review)).toBeVisible();
+    expect(screen.queryByText(T.edit.phaseReview)).not.toBeInTheDocument();
+  });
+});
+
 describe('RequestSheet — randuri (b10)', () => {
   it('hides unnamed "Other piece" rows (no stray commas)', () => {
     setup([room('PIECES', 1, { pieces: [{ name: '', quantity: 1, material: 'PAL', systems: [] }, { name: 'Masă', quantity: 1, material: 'PAL', systems: [] }] })], { step: 'pieces' });
@@ -65,7 +80,7 @@ describe('RequestSheet — randuri (b10)', () => {
   it('puts "Altul" and the client text on one row', () => {
     setup([room('DRESSING', 4, { layout: 'LINEAR', material: 'ALTUL', materialOther: 'sticlă' })], { step: 'material' });
     const { container } = show();
-    expect(screen.getByText('Altul — sticlă')).toBeVisible();
+    expect(screen.getByText('Altul: sticlă')).toBeVisible();
     expect(container.textContent?.match(/sticlă/g)).toHaveLength(1);
   });
 

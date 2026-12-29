@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import type { QuoteDto, QuoteVersionDto } from '@marketplace/shared';
+import { CONTACT_MASK_TOKEN, type QuoteDto, type QuoteVersionDto } from '@marketplace/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 import ro from '../../../messages/ro.json';
@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   respondMutate: vi.fn(),
   respondError: null as unknown,
   respondVariables: undefined as unknown,
+  extendError: null as unknown,
   scene3d: [] as { quoteId: string; versionId: string; enabled: boolean }[],
 }));
 
@@ -47,7 +48,7 @@ vi.mock('@/hooks/use-quotes', () => {
     useClientQuote: () => ({ data: state.fresh, isFetching: false, isLoading: false, isError: false, error: null }),
     useCreateConsultationInvite: stub,
     useEndNegotiation: stub,
-    useExtendValidity: stub,
+    useExtendValidity: () => ({ ...stub(), error: state.extendError }),
     useRejectChange: stub,
     useRequestChange: () => ({ mutate: state.changeMutate, isPending: false, error: null, reset: vi.fn() }),
     useRequestExtension: stub,
@@ -156,6 +157,13 @@ function renderCard(q: QuoteDto) {
   );
 }
 
+const renderFirm = (q: QuoteDto) =>
+  render(
+    <NextIntlClientProvider locale="en" messages={en}>
+      <OfferCard quote={q} mode="company" includesPaidDesign />
+    </NextIntlClientProvider>,
+  );
+
 const NEW_VERSION = en.Quotes.acceptVersionChanged;
 // butonul din subsolul cardului care deschide dialogul de confirmare
 const ACCEPT = en.Quotes.accept;
@@ -202,18 +210,26 @@ describe('OfferCard — dialogul de acceptare (E-client-1)', () => {
     expect(state.acceptMutate).not.toHaveBeenCalled();
   });
 
-  it('versiune noua trimisa de firma → anunt + noile conditii + trimite noul id', () => {
-    state.fresh = quote({
-      versions: [version(), version({ id: 'v2', version: 2, price: 9000, designFee: null })],
-    });
-    renderCard(quote());
-    fireEvent.click(screen.getByRole('button', { name: ACCEPT }));
-    const d = within(screen.getByRole('dialog'));
-    expect(d.getByText(NEW_VERSION)).toBeInTheDocument();
-    expect(d.getByText('Version 2')).toBeInTheDocument();
-    expect(d.getAllByText(/9,000.00 lei/).length).toBeGreaterThan(0);
-    fireEvent.click(d.getByRole('button', { name: 'Yes, accept the offer' }));
-    expect(state.acceptMutate.mock.calls[0][0]).toEqual({ quoteId: 'q1', quoteVersionId: 'v2' });
+  it('versiune noua trimisa de firma → anunt + noile conditii + trimite noul id, dupa ce au stat putin in fata clientului', () => {
+    vi.useFakeTimers();
+    try {
+      state.fresh = quote({
+        versions: [version(), version({ id: 'v2', version: 2, price: 9000, designFee: null })],
+      });
+      renderCard(quote());
+      fireEvent.click(screen.getByRole('button', { name: ACCEPT }));
+      const d = within(screen.getByRole('dialog'));
+      expect(d.getByText(NEW_VERSION)).toBeInTheDocument();
+      expect(d.getByText('Version 2')).toBeInTheDocument();
+      expect(d.getAllByText(/9,000.00 lei/).length).toBeGreaterThan(0);
+      const yes = d.getByRole('button', { name: 'Yes, accept the offer' });
+      expect(yes).toBeDisabled();
+      act(() => void vi.advanceTimersByTime(1_500));
+      fireEvent.click(yes);
+      expect(state.acceptMutate.mock.calls[0][0]).toEqual({ quoteId: 'q1', quoteVersionId: 'v2' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('409 QUOTE_VERSION_CHANGED → mesajul de versiune noua o singura data', () => {
@@ -332,7 +348,9 @@ describe('OfferCard — rubricile structurate (a3) si proiectarea (g0-11)', () =
     state.fresh = quote({ versions: [v] });
     renderCard(quote({ versions: [v] }));
     expect(screen.getByText('Excludes VAT · with VAT (21%): 13,915.00 lei')).toBeInTheDocument();
-    expect(screen.getByText('Transport included · Installation not included')).toBeInTheDocument();
+    // cate un rand pentru fiecare, cu semnul lui (client-offer.tsx)
+    expect(screen.getByText('Transport included')).toBeInTheDocument();
+    expect(screen.getByText('Installation not included')).toBeInTheDocument();
     expect(screen.getByText('6 weeks')).toBeInTheDocument();
     expect(screen.getByText('24 months')).toBeInTheDocument();
     // g0-11: ce include proiectarea, separat, si mobilierul ca estimare
@@ -414,6 +432,41 @@ describe('OfferCard — variantele si cererile de modificare (a4)', () => {
     expect(history.getByText(Q.history.changeRejected)).toBeInTheDocument();
     expect(history.getAllByText(/Blat din cuart/)).toHaveLength(2);
     expect(history.getByText('The company replied with version 2.')).toBeInTheDocument();
+  });
+
+  // firma trece TVA-ul peste pret: pretul ei scade, dar clientul plateste mai mult
+  const cheaper = () =>
+    quote({
+      versions: [
+        version({ designFee: null, price: 28900, vatMode: 'VAT_INCLUDED', totalWithVat: 28900 }),
+        version({ id: 'v2', version: 2, designFee: null, price: 27000, vatMode: 'VAT_EXCLUDED', totalWithVat: 32670 }),
+      ],
+    });
+  const inHistory = () => within(screen.getByRole('region', { name: Q.history.title }));
+
+  it('istoricul clientului: suma pe care o plateste (cu TVA), ca sus pe oferta si in confirmare', () => {
+    renderCard(cheaper());
+    expect(inHistory().getByText('32,670.00 lei')).toBeInTheDocument();
+    expect(inHistory().getByText('Total: 28,900.00 lei → 32,670.00 lei (+3,770.00 lei)')).toBeInTheDocument();
+    expect(inHistory().queryByText('27,000.00 lei', { selector: 'span' })).toBeNull();
+  });
+
+  it('istoricul clientului: acelasi pret, TVA-ul trecut peste el → totalul lui s-a schimbat', () => {
+    renderCard(
+      quote({
+        versions: [
+          version({ designFee: null, price: 28900, vatMode: 'VAT_INCLUDED', totalWithVat: 28900 }),
+          version({ id: 'v2', version: 2, designFee: null, price: 28900, vatMode: 'VAT_EXCLUDED', totalWithVat: 34969 }),
+        ],
+      }),
+    );
+    expect(inHistory().getByText('Total: 28,900.00 lei → 34,969.00 lei (+6,069.00 lei)')).toBeInTheDocument();
+  });
+
+  it('firma isi vede in istoric preturile ei, ca pana acum', () => {
+    renderFirm(cheaper());
+    expect(inHistory().getByText('27,000.00 lei', { selector: 'span' })).toBeInTheDocument();
+    expect(inHistory().getByText('Total: 28,900.00 lei → 27,000.00 lei (−1,900.00 lei)')).toBeInTheDocument();
   });
 });
 
@@ -529,11 +582,50 @@ describe('OfferCard — dupa revizuire', () => {
     expect(screen.queryByRole('button', { name: Q.inviteAccept })).not.toBeInTheDocument();
   });
 
+  it('invitatia care il asteapta pe client ii spune asta lui; firmei, si cand nu mai poate raspunde, ramane starea ei', () => {
+    const waits = quote({ consultationInvites: [invite()] });
+    const { unmount } = renderCard(waits);
+    expect(screen.getByText(/ · Waiting for your answer$/)).toBeInTheDocument();
+    unmount();
+    const lapsed = renderCard(quote({ consultationInvites: [invite()], versions: [version({ isExpired: true })] }));
+    expect(screen.getByText(/ · Awaiting client$/)).toBeInTheDocument();
+    lapsed.unmount();
+    renderFirm(waits);
+    expect(screen.getByText(/ · Awaiting client$/)).toBeInTheDocument();
+  });
+
+  it('firma a incheiat negocierea: cardul duce semnul pana la oferta, deci nu se mai pot cere modificari', () => {
+    const card = (ended: boolean) => (
+      <NextIntlClientProvider locale="en" messages={en}>
+        <OfferCard quote={quote()} mode="client" includesPaidDesign={false} negotiationEnded={ended} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(card(false));
+    expect(screen.getByRole('button', { name: Q.requestChange })).toBeInTheDocument();
+    rerender(card(true));
+    expect(screen.queryByRole('button', { name: Q.requestChange })).toBeNull();
+    // de acceptat sau refuzat ramane
+    expect(screen.getByRole('button', { name: ACCEPT })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: Q.decline.open })).toBeInTheDocument();
+  });
+
+  it('la client, niciun buton negru: raspunsurile si cererea de modificare nu intrec „Acceptă oferta”', () => {
+    renderCard(quote({ consultationInvites: [invite()] }));
+    fireEvent.click(screen.getByRole('button', { name: Q.requestChange }));
+    for (const name of [Q.inviteAccept, Q.inviteDecline, Q.sendChangeRequest]) {
+      expect(screen.getByRole('button', { name }).className, name).toContain('border-border-2');
+    }
+    expect(screen.getAllByRole('button').filter((b) => /(^| )bg-primary( |$)/.test(b.className))).toEqual([]);
+  });
+
   it('M3: eroarea raspunsului la invitatie apare langa butoane', () => {
     state.respondError = new ApiError('CONSULTATION_INVITE_EXPIRED', 409, '');
     state.respondVariables = { inviteId: 'inv1', accept: true };
     renderCard(quote({ consultationInvites: [invite()] }));
-    expect(screen.getByRole('alert')).toHaveTextContent(Q.apiErrors.CONSULTATION_INVITE_EXPIRED);
+    const reason = screen.getByRole('alert');
+    expect(reason).toHaveTextContent(Q.apiErrors.CONSULTATION_INVITE_EXPIRED);
+    // deasupra lor: sub ele, pe telefon, ar intra sub bara lipita de ecran
+    expect(reason.compareDocumentPosition(screen.getByRole('button', { name: Q.inviteAccept })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('m1: cererea in asteptare pe oferta refuzata nu mai e "fara raspuns de la firma"', () => {
@@ -623,6 +715,33 @@ describe('OfferCard — dupa revizuire', () => {
       </NextIntlClientProvider>,
     );
     expect(screen.getByText('You declined this offer on November 13, 2026.').closest('[tabindex="-1"]')).toHaveFocus();
+  });
+});
+
+describe('OfferCard — la firma', () => {
+  const masked = `Sunați-mă la ${CONTACT_MASK_TOKEN}`;
+  const readable = '“Sunați-mă la contact hidden”';
+
+  it('contactele ascunse de server se citesc ca eticheta in cererile de modificare, nu ca semn brut', () => {
+    const v1 = version({ changeRequest: pending({ requestedText: masked, status: 'FULFILLED' }) });
+    const v2 = version({ id: 'v2', version: 2, changeRequest: pending({ id: 'cr2', quoteVersionId: 'v2', requestedText: masked }) });
+    const { container } = renderFirm(quote({ versions: [v1, v2] }));
+    expect(container).not.toHaveTextContent(CONTACT_MASK_TOKEN);
+    // anuntul de sus, cererea la fiecare varianta si raspunsul la prima
+    expect(container.textContent?.split(readable)).toHaveLength(5);
+  });
+
+  it('la fel in nota refuzului', () => {
+    const { container } = renderFirm(quote({ status: 'DECLINED', declinedAt: '2026-11-13T10:00:00.000Z', declineNote: masked }));
+    expect(container).not.toHaveTextContent(CONTACT_MASK_TOKEN);
+    expect(container).toHaveTextContent(readable);
+  });
+
+  it('o actiune fara retea nu mai trece in tacere', () => {
+    state.extendError = new TypeError('Failed to fetch');
+    renderFirm(quote({ status: 'EXPIRED', versions: [version({ isExpired: true })] }));
+    expect(screen.getByRole('alert')).toHaveTextContent(Q.apiErrors.INTERNAL_ERROR);
+    state.extendError = null;
   });
 });
 

@@ -1,0 +1,307 @@
+/* Drumul: o singura scena in care desenul devine placi, apoi bucatarie, si trei pasi langa ea.
+   Imaginile au aceeasi camera, deci nimic nu se misca: se schimba doar ce e in fata.
+
+   Trecerea nu e o simpla topire. Fiecare stare are peste ea o masca lata (negru, panta moale, gol) care aluneca:
+   materialul adevarat acopera desenul dinspre stanga, cum se vede si in imaginea din primul ecran.
+   Fara script, sau cu miscare redusa, se vede bucataria gata, iar cuvintele sunt mereu pe loc. */
+
+.road {
+  overflow-x: clip;
+  /* foaia pe care e desenata schita: lumina creste si scade fara muchie, deci pagina nu are dungi */
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--surface-2) / 0),
+    hsl(var(--surface-2)) 180px,
+    hsl(var(--surface-2)) calc(100% - 180px),
+    hsl(var(--surface-2) / 0)
+  );
+  --pace: 620ms;
+  --ease: cubic-bezier(0.45, 0.05, 0.55, 0.95);
+}
+.road[data-pace='play'] {
+  --pace: 1400ms;
+}
+.road[data-pace='still'] {
+  --pace: 0ms;
+}
+
+/* ---------------------------------------------------------------- scena */
+.stage {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 3 / 2;
+}
+/* schita e desenata direct pe pagina: rama si umbra apar abia odata cu camera, iar hartia ei se pierde in a paginii */
+.sketch {
+  --left: linear-gradient(#000, #000);
+  --paper:
+    var(--left), linear-gradient(to left, transparent, #000 9%), linear-gradient(to bottom, transparent, #000 6%),
+    linear-gradient(to top, transparent, #000 6%);
+  -webkit-mask-image: var(--paper);
+  mask-image: var(--paper);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+/* aici scena nu atinge marginea ecranului, deci hartia are si o margine in stanga */
+@media (min-width: 640px) and (max-width: 1279.98px) {
+  .sketch {
+    --left: linear-gradient(to right, transparent, #000 9%);
+  }
+}
+.stage[data-step='1'] {
+  box-shadow: 0 14px 30px -12px rgba(46, 33, 20, 0);
+}
+.stage[data-step='1']::after {
+  opacity: 0;
+}
+.stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(26, 23, 20, 0.06);
+  transition: opacity var(--pace) ease;
+  pointer-events: none;
+}
+.frame {
+  position: absolute;
+  inset: 0;
+}
+.frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* setul lat (2:1) se taie pe laterale la 1280 - 1500px: coloana inalta din dreapta ramane intreaga si desfacuta */
+  object-position: 74% 70%;
+}
+/* masca are 2,5 latimi de scena: una plina, 0,4 de panta moale, una goala. E inclinata, deci plinul trebuie sa treaca si
+   de coltul din dreapta jos: pentru o scena pana la 5:4, acolo ajunge la 42,6%. La 0% scena e acoperita toata, la 100% deloc. */
+.boards,
+.finished {
+  --edge: linear-gradient(98deg, #000 43%, rgb(0 0 0 / 0.86) 46%, rgb(0 0 0 / 0.5) 50%, rgb(0 0 0 / 0.14) 54%, transparent 57%);
+  -webkit-mask-image: var(--edge);
+  mask-image: var(--edge);
+  -webkit-mask-size: 250% 100%;
+  mask-size: 250% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0;
+  mask-position: 0 0;
+  transition:
+    -webkit-mask-position var(--pace) var(--ease),
+    mask-position var(--pace) var(--ease);
+}
+.stage[data-step='1'] .boards,
+.stage[data-step='1'] .finished,
+.stage[data-step='2'] .finished {
+  -webkit-mask-position: 100% 0;
+  mask-position: 100% 0;
+}
+
+/* o dunga calda de lumina, exact pe marginea trecerii; la capete iese din scena, deci in repaus nu se vede */
+.light {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(98deg, transparent 43.5%, rgb(255 244 222 / 0.5) 50.5%, transparent 56.5%) 0 0 / 250% 100% no-repeat;
+  transition: background-position var(--pace) var(--ease);
+}
+.stage[data-step='1'] .light,
+.stage[data-step='2'] .lightFinished {
+  background-position: 100% 0;
+}
+
+/* ---------------------------------------------------------------- pasii */
+.steps {
+  --dot: 32px;
+  position: relative;
+}
+.step {
+  position: relative;
+  padding: 0 0 22px calc(var(--dot) + 16px);
+}
+.step:last-child {
+  padding-bottom: 0;
+}
+/* linia dintre doua numere: urma subtire, peste care curge alama cand se trece mai departe */
+.step:not(:last-child)::before,
+.step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--dot) / 2 - 1px);
+  top: calc(var(--dot) + 6px);
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: hsl(var(--border-2) / 0.7);
+}
+.step:not(:last-child)::after {
+  background: hsl(var(--brass));
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform var(--pace) var(--ease);
+}
+.step[data-passed]:not(:last-child)::after {
+  transform: none;
+}
+.button {
+  display: block;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+/* tot randul se poate apasa, dar numele butonului ramane scurt */
+.button::after {
+  content: '';
+  position: absolute;
+  inset: -10px -12px 10px -10px;
+  z-index: 1;
+  border-radius: 14px;
+}
+.step:last-child .button::after {
+  bottom: -10px;
+}
+.button:focus-visible {
+  outline: none;
+}
+.button:focus-visible::after {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 0;
+}
+.dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 999px;
+  background: hsl(var(--card));
+  color: hsl(var(--walnut-deep));
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 16px;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1.5px hsl(var(--border-2));
+  transition:
+    background-color 400ms ease,
+    color 400ms ease,
+    box-shadow 400ms ease;
+}
+.step[data-passed] .dot {
+  box-shadow: inset 0 0 0 1.5px hsl(var(--brass));
+}
+.step[data-now] .dot {
+  background: hsl(var(--walnut));
+  color: hsl(var(--on-walnut));
+  box-shadow:
+    inset 0 0 0 1.5px hsl(var(--walnut)),
+    0 0 0 4px hsl(var(--brass) / 0.22);
+}
+.name {
+  display: block;
+  padding-top: 3px;
+  font-family: var(--font-serif), Georgia, serif;
+  font-size: 20px;
+  line-height: 26px;
+  transition: color 300ms ease;
+}
+.step[data-now] .name {
+  color: hsl(var(--walnut));
+}
+@media (hover: hover) {
+  .step:hover .name {
+    color: hsl(var(--walnut));
+  }
+}
+
+/* tableta: scena pe toata latimea, pasii pe trei coloane, linia merge spre dreapta */
+@media (min-width: 768px) {
+  .stage {
+    aspect-ratio: 2 / 1;
+    border-radius: 14px;
+    box-shadow: 0 14px 30px -12px rgba(46, 33, 20, 0.18);
+    transition: box-shadow var(--pace) ease;
+  }
+}
+@media (min-width: 768px) and (max-width: 1279.98px) and (min-height: 521px) {
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 32px;
+  }
+  .step,
+  .step:last-child {
+    padding: calc(var(--dot) + 14px) 0 0;
+  }
+  .step:not(:last-child)::before,
+  .step:not(:last-child)::after {
+    left: calc(var(--dot) + 8px);
+    right: -24px;
+    top: calc(var(--dot) / 2 - 1px);
+    bottom: auto;
+    width: auto;
+    height: 2px;
+  }
+  .step:not(:last-child)::after {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .button::after,
+  .step:last-child .button::after {
+    inset: -10px -14px -12px -12px;
+  }
+}
+
+/* ecran lat (si telefonul culcat): scena la stanga, pana in marginea ecranului; titlul si pasii la dreapta ei */
+@media (min-width: 1280px), (min-width: 640px) and (max-height: 520px) {
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+    grid-template-rows: auto 1fr;
+    column-gap: 40px;
+  }
+  .title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .stage {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    margin: 0;
+  }
+  .steps {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+/* telefonul culcat: pasii sunt mai inalti decat ecranul, deci scena ramane langa ei cat se citesc */
+@media (min-width: 640px) and (max-width: 1279.98px) and (max-height: 520px) {
+  .stage {
+    position: sticky;
+    top: 76px;
+    align-self: start;
+    aspect-ratio: 3 / 2;
+    max-height: calc(100svh - 92px);
+    border-radius: 14px;
+    box-shadow: 0 14px 30px -12px rgba(46, 33, 20, 0.18);
+  }
+}
+@media (min-width: 1280px) {
+  .grid {
+    column-gap: 72px;
+    grid-template-columns: minmax(0, 1fr) 336px;
+  }
+  .stage {
+    aspect-ratio: auto;
+    margin-left: calc((100vw - 1104px) / -2);
+    min-height: clamp(440px, calc(25vw + 90px), 640px);
+    border-radius: 0 14px 14px 0;
+  }
+  .steps {
+    align-self: center;
+  }
+}

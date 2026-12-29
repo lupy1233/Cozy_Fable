@@ -405,10 +405,10 @@ describe('etapa 6 — ilustratiile valorilor noi (DESIGN §8)', () => {
   });
 
   it('maps the new values to the agreed pictures', () => {
-    expect(name('BEDROOM', 'materialBed', 'FIRM_DECIDES')).toBe('IlluFirmDecides');
-    expect(name('LIVING', 'systemsBookshelf', 'NO_FRONTS')).toBe('IlluNoFronts');
-    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAMELESS')).toBe('IlluMirrorFrameless');
-    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAME_METAL')).toBe('IlluMirrorMetal');
+    expect(name('BEDROOM', 'materialBed', 'FIRM_DECIDES')).toBe('OptionPhoto(firm-decides)');
+    expect(name('LIVING', 'systemsBookshelf', 'NO_FRONTS')).toBe('OptionPhoto(cabinet-no-fronts)');
+    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAMELESS')).toBe('OptionPhoto(mirror-frameless)');
+    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAME_METAL')).toBe('OptionPhoto(mirror-frame-metal)');
     expect(getIllustration('KITCHEN', 'openingSystemsWall', 'PISTONS')).toBe(getIllustration('KITCHEN', 'x', 'AVENTOS'));
     expect(getIllustration('BATHROOM', 'materialVanity', 'MDF_INTEGRAL')).toBe(getIllustration('BATHROOM', 'x', 'MDF_VOPSIT'));
     expect(getIllustration('HALLWAY', 'materialMirror', 'MIRROR_FRAME_WOOD')).toBe(getIllustration('HALLWAY', 'x', 'LEMN_MASIV'));

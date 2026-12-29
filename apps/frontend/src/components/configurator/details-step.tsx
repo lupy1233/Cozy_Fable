@@ -18,8 +18,8 @@ import {
   CalendarRange,
   Infinity as InfinityIcon,
   Lock,
+  PencilRuler,
   Plus,
-  Sparkles,
   X,
   Zap,
 } from 'lucide-react';
@@ -36,6 +36,7 @@ import { ContactInTextHint } from './contact-in-text-hint';
 import { useMe } from '@/hooks/use-auth';
 import { useBudgetEstimate } from '@/hooks/use-requests';
 import { cn } from '@/lib/utils';
+import { RoomCover } from '@/components/media/room-cover';
 import { draftGenerationId, storageScopeId, useConfiguratorStore, type DetailsValues } from '@/stores/configurator-store';
 import { AddressAutocomplete } from './address-autocomplete';
 import { BudgetSlider } from './budget-slider';
@@ -43,6 +44,7 @@ import { isBudgetChosen } from './budget-choice';
 import { PhoneInput } from './phone-input';
 import { StickyActionBar } from './sticky-action-bar';
 import { anyRoomNeedsDesignHelp, toServerRoom } from './room-payload';
+import { useDirectCompany } from './wizard-frame';
 
 // Tarile oferite la livrare (F5, item 19) — RO implicit; etichetele vin din
 // Intl.DisplayNames in limba interfetei. b12 (PO b12-1): lista ramane — exista firme care
@@ -107,6 +109,9 @@ function toDraftDetails(values: Partial<DetailsFormValues>): Partial<DetailsValu
   return { ...structuredClone(rest), budgetChosen: isBudgetChosen(values) } as Partial<DetailsValues>;
 }
 
+// campurile pasului: 48px pe telefon, 44px de la 640px (scrisul de 16px pe telefon vine din Input)
+const FIELD = 'h-12 sm:h-11';
+
 const DEADLINE_ICONS: Record<DeadlineBucket, React.ComponentType<{ className?: string }>> = {
   ASAP: Zap,
   ONE_TO_THREE_MONTHS: Calendar,
@@ -153,6 +158,7 @@ export function DetailsStep({
   const t = useTranslations('Requests');
   const tc = useTranslations('Configurator');
   const locale = useLocale();
+  const direct = useDirectCompany();
   const me = useMe();
   const stored = useConfiguratorStore((s) => s.details);
   const rooms = useConfiguratorStore((s) => s.roomInstances);
@@ -324,20 +330,21 @@ export function DetailsStep({
   }, [continueRequest]);
 
   return (
-    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-7" noValidate>
-      <h2 className="font-serif text-2xl leading-[1.2] sm:text-3xl">{t('sectionGeneral')}</h2>
+    <form ref={formRef} onSubmit={submit} className="flex flex-col gap-5 sm:gap-8" noValidate>
+      <h2 className="section-title">{t('sectionGeneral')}</h2>
 
-      {/* titlu generat automat — doar preview */}
-      <div className="flex flex-col gap-1.5">
-        <p className="text-ui font-medium">{t('autoTitleLabel')}</p>
-        <p className="rounded-md border border-dashed border-border-2 bg-surface-2 px-3.5 py-3 font-serif text-lg leading-snug">
-          {titlePreview || '—'}
-        </p>
+      {/* titlu generat automat — doar preview, langa pozele camerelor: asa se va numi cererea */}
+      <div className="flex items-center gap-4 rounded-lg bg-surface-2 p-3 shadow-well">
+        {rooms.length > 0 && <RoomCover roomTypes={rooms.map((r) => r.roomType)} size="thumb" />}
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-ui text-muted-foreground">{t('autoTitleLabel')}</p>
+          <p className="heading-card">{titlePreview || '—'}</p>
+        </div>
       </div>
 
       <Field
-        label={t('field.message')}
-        hint={t('messageHint')}
+        label={direct ? tc('direct.texts.message', { company: direct }) : t('field.message')}
+        hint={direct ? tc('direct.texts.messageHint') : t('messageHint')}
         error={vmsg(errors.description?.message)}
       >
         <Textarea
@@ -347,13 +354,13 @@ export function DetailsStep({
           {...register('description')}
         />
         {/* b9: contorul de caractere, ca la celelalte campuri text cu limita */}
-        <p id="details-message-counter" className="text-right text-micro text-muted-foreground">
+        <p id="details-message-counter" className="text-right text-xs tabular-nums text-muted-foreground">
           {t('messageCounter', { count: (description ?? '').length, max: MESSAGE_MAX_LENGTH })}
         </p>
         <ContactInTextHint value={description} />
       </Field>
 
-      <fieldset className="min-w-0">
+      <fieldset className="min-w-0 max-sm:mt-3">
         <legend className="heading-section mb-3">{t('field.budgetRange')}</legend>
         <BudgetSlider
           valueRon={budget !== 'UNDISCLOSED' && typeof budgetRon === 'number' ? budgetRon : null}
@@ -365,9 +372,9 @@ export function DetailsStep({
         />
       </fieldset>
 
-      <fieldset className="min-w-0">
+      <fieldset className="min-w-0 max-sm:mt-3">
         <legend className="heading-section mb-3">{t('field.desiredDeadline')}</legend>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(min(130px,100%),1fr))]">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(min(130px,100%),1fr))] sm:gap-3">
           {DEADLINE_BUCKETS.map((d) => {
             const Icon = DEADLINE_ICONS[d];
             const selected = deadline === d;
@@ -380,13 +387,13 @@ export function DetailsStep({
                   setValue('deadlineBucket', selected ? undefined : d, { shouldValidate: true })
                 }
                 className={cn(
-                  'flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-lg border px-3 py-3 text-center text-ui transition-colors',
+                  'flex min-h-12 items-center gap-2.5 rounded-lg px-3.5 py-3 text-left text-sm font-medium transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-2 max-sm:last:col-span-2 sm:min-h-20 sm:flex-col sm:justify-center sm:gap-2 sm:text-center',
                   selected
-                    ? 'border-walnut bg-surface-2 font-semibold text-foreground shadow-[0_0_0_1px_hsl(var(--walnut))]'
-                    : 'border-border-2 bg-surface font-medium text-foreground hover:border-muted-2',
+                    ? 'bg-walnut-soft shadow-[0_0_0_2px_hsl(var(--walnut))]'
+                    : 'bg-surface shadow-[0_0_0_1px_hsl(var(--border-2))] hover:shadow-[0_0_0_1px_hsl(var(--muted-2)),0_10px_24px_-14px_rgba(46,33,20,0.25)]',
                 )}
               >
-                <Icon aria-hidden className={cn('h-4 w-4', selected ? 'text-walnut' : 'text-muted-foreground')} />
+                <Icon aria-hidden className={cn('h-[18px] w-[18px] shrink-0', selected ? 'text-walnut-deep' : 'text-walnut')} />
                 {t(`deadline.${d}`)}
               </button>
             );
@@ -396,22 +403,28 @@ export function DetailsStep({
 
       {/* b8 (PO g0-8): proiectarea se cere pe camera, din cos; aici doar se aminteste */}
       {withDesign && (
-        <div className="flex items-start gap-2 rounded-lg border border-brass/40 bg-brass/10 px-3 py-2.5 text-sm">
-          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brass-2" />
+        <div className="flex items-start gap-2.5 rounded-lg bg-amber-soft px-4 py-3 text-sm text-ink-2">
+          <PencilRuler aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-brass-ink" />
           <div>
-            <p className="font-medium">{t('designHelpIncluded')}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t('designHelpIncludedHint')}</p>
+            <p className="font-semibold">{t('designHelpIncluded')}</p>
+            <p className="mt-0.5 text-ui">{direct ? tc('direct.texts.designHelp') : t('designHelpIncludedHint')}</p>
           </div>
         </div>
       )}
 
-      <div>
-        <h3 className="heading-section mb-3.5">{t('sectionAddress')}</h3>
+      <div className="max-sm:mt-3">
+        <h3 className="heading-section">{t('sectionAddress')}</h3>
+        {/* teama cea mai mare a clientului: cine ii vede adresa si telefonul (aceeasi fraza ca in Sumar) */}
+        <p className="mb-4 mt-1.5 flex items-start gap-2 text-ui text-muted-foreground">
+          <Lock aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-walnut" />
+          {direct ? tc('review.facts.contactVisibilityDirect', { company: direct }) : tc('review.facts.contactVisibility')}
+        </p>
         <div className="flex flex-col gap-4">
           {/* tara inaintea adresei: restrictioneaza sugestiile Places (item 19) */}
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label={t('field.country')}>
               <Select
+                className={FIELD}
                 value={country}
                 onChange={(e) => setValue('country', e.target.value, { shouldValidate: true })}
               >
@@ -424,6 +437,7 @@ export function DetailsStep({
             </Field>
           </div>
           <AddressAutocomplete
+            inputClassName={FIELD}
             defaultValue={stored.addressText ?? ''}
             error={vmsg(errors.addressText?.message, addressText)}
             country={country}
@@ -445,42 +459,53 @@ export function DetailsStep({
             hint={t('addressDetailsHint')}
             error={vmsg(errors.addressDetails?.message)}
           >
-            <Input {...register('addressDetails')} autoComplete="address-line2" />
+            <Input className={FIELD} {...register('addressDetails')} autoComplete="address-line2" />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('field.county')} error={vmsg(errors.county?.message, county)}>
-              <Input {...register('county')} />
+              <Input className={FIELD} {...register('county')} />
             </Field>
             <Field label={t('field.city')} error={vmsg(errors.city?.message, city)}>
-              <Input {...register('city')} />
+              <Input className={FIELD} {...register('city')} />
             </Field>
           </div>
         </div>
       </div>
 
-      <div>
+      <div className="max-sm:mt-3">
         <h3 className="heading-section mb-3.5">{t('sectionContact')}</h3>
         {contactsRootError && (
           <p data-field-error="" className="mb-2 text-sm text-crimson">{vmsg(contactsRootError)}</p>
         )}
         {/* items-start: eroarea de sub camp creste in jos, fara sa urce inputurile
             vecine (feedback PO F5, item 20) */}
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-5 sm:gap-4">
           {contacts.fields.map((c, ci) => {
             const channel = contactValues?.[ci]?.channel ?? 'EMAIL';
             // randul 0 = emailul contului, blocat (PO r5): fara schimbare de
             // canal, fara editare, fara stergere
             const locked = ci === 0 && !!accountEmail;
+            const removable = !locked && contacts.fields.length > 1;
             return (
-              <div key={c.id} className="grid grid-cols-[1fr_2fr_auto] items-start gap-3">
-                <Field label={t('field.contactChannel')}>
+              // pe telefon: canalul si scoaterea pe primul rand, valoarea pe toata latimea dedesubt
+              // (altfel numarului ii ramaneau 77px)
+              <div
+                key={c.id}
+                className={cn(
+                  'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2',
+                  // fara buton de scos, campurile merg pana la marginea celorlalte
+                  removable ? 'sm:grid-cols-[1fr_2fr_auto]' : 'max-sm:gap-x-0 sm:grid-cols-[1fr_2fr]',
+                )}
+              >
+                <Field label={t('field.contactChannel')} className={cn(locked && 'max-sm:hidden')}>
                   {locked ? (
-                    <div className="flex h-10 items-center gap-1.5 rounded-md border border-border-2 bg-surface-2 px-3 text-sm text-muted-foreground">
-                      <Lock className="h-3.5 w-3.5" />
+                    <div className="flex h-11 items-center gap-2 rounded-md bg-surface-2 px-3 text-sm text-ink-2 shadow-well">
+                      <Lock aria-hidden className="h-3.5 w-3.5 text-walnut" />
                       {t('contactChannel.EMAIL')}
                     </div>
                   ) : (
                     <Select
+                      className={FIELD}
                       {...register(`contactPreferences.${ci}.channel` as const, {
                         // schimbarea canalului goleste valoarea (PO r5): emailul
                         // nu ramane in campul de telefon si invers
@@ -502,8 +527,9 @@ export function DetailsStep({
                     spacer invizibil ca inputul sa ramana aliniat cu "Canal";
                     textul ramane pe aria-label pentru cititoarele de ecran */}
                 <Field
+                  className={cn(locked ? 'max-sm:col-span-2' : 'max-sm:col-span-2 max-sm:row-start-2')}
                   label={
-                    locked ? t('field.accountEmail') : <span aria-hidden>&#8203;</span>
+                    locked ? t('field.accountEmail') : <span aria-hidden className="max-sm:hidden">&#8203;</span>
                   }
                   hint={locked ? t('accountEmailLockedHint') : undefined}
                   error={vmsg(
@@ -516,7 +542,14 @@ export function DetailsStep({
                       avertizeaza "uncontrolled -> controlled" cand soseste
                       sesiunea si randul 0 se blocheaza */}
                   {locked ? (
-                    <Input key="locked" type="email" value={accountEmail ?? ''} disabled readOnly />
+                    <Input
+                      key="locked"
+                      type="email"
+                      value={accountEmail ?? ''}
+                      disabled
+                      readOnly
+                      className={cn(FIELD, 'border-transparent bg-surface-2 text-ink-2 shadow-well disabled:cursor-default disabled:opacity-100')}
+                    />
                   ) : channel === 'PHONE' ? (
                     <PhoneInput
                       value={contactValues?.[ci]?.value ?? ''}
@@ -527,21 +560,23 @@ export function DetailsStep({
                   ) : (
                     <Input
                       key="free"
+                      className={FIELD}
                       type="email"
                       aria-label={t('field.contactValue')}
                       {...register(`contactPreferences.${ci}.value` as const)}
                     />
                   )}
                 </Field>
-                {!locked && contacts.fields.length > 1 && (
+                {removable && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="mt-[26px]"
+                    aria-label={tc('details.removeContact')}
+                    className="mt-[26px] h-11 w-11 text-muted-foreground hover:text-crimson max-sm:col-start-2 max-sm:row-start-1"
                     onClick={() => contacts.remove(ci)}
                   >
-                    <X className="h-4 w-4 text-crimson" />
+                    <X aria-hidden />
                   </Button>
                 )}
               </div>
@@ -552,7 +587,7 @@ export function DetailsStep({
           type="button"
           variant="outline"
           size="lg"
-          className="mt-3.5 h-11"
+          className="mt-4 max-sm:w-full"
           disabled={contacts.fields.length >= 4}
           onClick={() => contacts.append({ channel: 'PHONE', value: '' })}
         >
@@ -571,7 +606,7 @@ export function DetailsStep({
           <ArrowLeft aria-hidden />
           {tc('nav.back')}
         </Button>
-        <Button type="submit" variant="walnut" size="xl">
+        <Button type="submit" variant="walnut" size="xl" className="max-[374px]:px-4">
           {tc('nav.toReview')}
           <ArrowRight aria-hidden />
         </Button>

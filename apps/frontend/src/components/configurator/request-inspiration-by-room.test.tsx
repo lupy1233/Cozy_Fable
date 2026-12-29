@@ -91,3 +91,43 @@ describe('RequestInspirationByRoom', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+// pagina clientului: notita e a lui, camerele nu au numar, iar o singura camera nu isi mai repeta numele
+describe('RequestInspirationByRoom for the client', () => {
+  const renderClient = (photos: Parameters<typeof RequestInspirationByRoom>[0]['photos'], own = rooms) =>
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <RequestInspirationByRoom photos={photos} rooms={own} audience="client" />
+      </NextIntlClientProvider>,
+    );
+  beforeEach(() => {
+    byIds.value = { isPending: false, data: [photo('p1', 'Kitchen A'), photo('p2', 'Living B')] };
+  });
+
+  it('says "Your note", not "Client\'s note"', () => {
+    renderClient([{ photoId: 'p1', note: 'Matte fronts', requestRoomId: 'room-kitchen' }]);
+    expect(screen.getByText(en.Inspiration.noteLabel)).toBeInTheDocument();
+    expect(screen.queryByText(en.Inspiration.clientNote)).toBeNull();
+  });
+
+  it('several rooms: room names without numbers, with the same anchors', () => {
+    renderClient([
+      { photoId: 'p2', note: null, requestRoomId: 'room-living' },
+      { photoId: 'p1', note: null, requestRoomId: 'room-kitchen' },
+    ]);
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Kitchen', 'Living room']);
+    expect(screen.getAllByRole('link', { name: 'See room' }).map((a) => a.getAttribute('href'))).toEqual(['#room-1', '#room-2']);
+  });
+
+  it('one room: every photo in one list, without a group title', () => {
+    renderClient(
+      [
+        { photoId: 'p2', note: null, requestRoomId: null },
+        { photoId: 'p1', note: null, requestRoomId: 'room-kitchen' },
+      ],
+      [rooms[0]],
+    );
+    expect(screen.queryAllByRole('heading', { level: 3 })).toHaveLength(0);
+    expect(screen.getAllByRole('img').map((i) => i.getAttribute('alt'))).toEqual(['Kitchen A', 'Living B']);
+  });
+});

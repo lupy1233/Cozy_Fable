@@ -21,7 +21,7 @@ import {
   PIECE_ROW_V2_SYSTEMS,
   pieceRowV2Schema,
 } from '@marketplace/shared';
-import { Info, Plus, X } from 'lucide-react';
+import { CircleAlert, Info, Plus, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { DIMENSION_UNIT_FACTOR, DIMENSION_UNITS, formatDimension, formatDimensionRange } from '@/lib/dimension-format';
@@ -32,6 +32,7 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { ConfiguratorIcon } from '@/lib/configurator-icons';
+import { cn } from '@/lib/utils';
 import type { AttachmentTarget } from '@/hooks/use-requests';
 import { useConfiguratorStore } from '@/stores/configurator-store';
 import { BOOLEAN_ILLUSTRATIONS, getIllustration } from './illustrations';
@@ -96,43 +97,52 @@ function StepShell({
   return (
     <div className="flex flex-col gap-4" data-question-id={step.id} data-room-type={roomType}>
       <div>
-        <div className="flex items-center gap-3">
-          {/* vizualul piesei la care se refera intrebarea (feedback PO F4) */}
+        <div className="flex items-start gap-3 sm:items-center">
+          {/* vizualul piesei la care se refera intrebarea (feedback PO F4); pe telefon camera are deja poza in randul de sus */}
           {!targets && step.icon && !inline && (
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-walnut-soft text-walnut [&_svg]:h-6 [&_svg]:w-6">
+            <span className="hidden h-11 w-11 shrink-0 place-items-center rounded-lg bg-walnut-soft text-walnut sm:grid [&_svg]:h-6 [&_svg]:w-6">
               <ConfiguratorIcon name={step.icon} />
             </span>
           )}
           {/* contorul sta LANGA titlu, nu in el: numele titlului ramane exact intrebarea */}
           {counter && (
-            <span aria-hidden className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+            <span
+              aria-hidden
+              className={cn('shrink-0 text-ui font-medium tabular-nums text-muted-foreground', inline ? 'pt-[3px]' : 'pt-[7px] sm:pt-0')}
+            >
               {counter}
             </span>
           )}
           {inline ? (
             <h3 className="heading-section">{t(step.titleKey)}</h3>
           ) : (
-            <h2 className="font-serif text-2xl leading-[1.2] sm:text-3xl">{t(step.titleKey)}</h2>
+            <h2 className="section-title">{t(step.titleKey)}</h2>
           )}
           {step.info && (
             <button
               type="button"
               onClick={() => onInfo(step.info!)}
               aria-label={t('info.showInfoFor', { option: t(step.titleKey) })}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-walnut-soft hover:text-walnut"
+              className="-my-2.5 -ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-walnut transition-colors hover:bg-walnut-soft hover:text-walnut-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
             >
-              <Info className="h-4 w-4" />
+              <Info aria-hidden className="h-5 w-5" />
             </button>
           )}
         </div>
         {step.subtitleKey && (
-          <p className="mt-1 text-sm text-muted-foreground">{t(step.subtitleKey)}</p>
+          <p className="mt-1 max-w-prose text-sm text-muted-foreground">{t(step.subtitleKey)}</p>
         )}
       </div>
-      {targets && <QuestionTargetStrip data={targets} />}
+      {/* pe telefon banda sta pe un singur rand, mai scunda: raspunsurile raman pe primul ecran */}
+      {targets && (
+        <div className="min-w-0 max-sm:-my-1 [&_.text-meta]:text-xs max-sm:[&>div>div>span:first-child]:h-9 max-sm:[&>div>div]:w-[98px] max-sm:[&>div]:flex-nowrap max-sm:[&>div]:overflow-x-auto max-sm:[&>div]:border-0 max-sm:[&>div]:bg-transparent max-sm:[&>div]:p-0.5">
+          <QuestionTargetStrip data={targets} />
+        </div>
+      )}
       {children}
       {error && (
-        <p data-step-error className="text-sm text-crimson">
+        <p data-step-error tabIndex={-1} className="flex items-start gap-2 text-sm font-medium text-crimson">
+          <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
           {t(error.key, error.values)}
         </p>
       )}
@@ -140,9 +150,15 @@ function StepShell({
   );
 }
 
+// m / cm / mm: trei butoane cat un deget, cu alegerea pe hartie (ca un comutator, nu ca un text)
 const cnUnit = (active: boolean) =>
-  'rounded-full px-2 py-0.5 uppercase tracking-[0.06em] transition-colors ' +
-  (active ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground');
+  cn(
+    'grid h-11 min-w-12 place-items-center rounded-[7px] px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut lg:h-9',
+    active ? 'bg-surface text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+  );
+// eticheta primului camp pe telefon: inalta cat comutatorul de unitate (48 px) si cu locul lui liber la dreapta
+const UNIT_ROW = 'max-sm:[&>label]:flex max-sm:[&>label]:min-h-12 max-sm:[&>label]:items-center max-sm:[&>label]:pr-[162px]';
+const HINT = 'mt-1.5 text-xs tabular-nums';
 
 // Rangul unei litere de pe plansa (etapa 10, §8): A, B, C… (alfabetic), apoi H1, H2…,
 // apoi H (tavanul / inaltimea camerei) la final.
@@ -205,14 +221,14 @@ function DimensionSlotInput({
           {...field.inputProps}
           aria-describedby={field.error ? errorId : hintId}
           aria-invalid={invalid || undefined}
-          className={invalid ? 'border-crimson pr-10' : 'pr-10'}
+          className={cn('h-12 pr-12 tabular-nums sm:h-11', invalid && 'border-crimson')}
         />
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
           {unit}
         </span>
       </div>
       {field.error ? (
-        <p id={errorId} className="mt-1 text-meta text-crimson">
+        <p id={errorId} className={cn(HINT, 'text-crimson')}>
           {field.error}
         </p>
       ) : (
@@ -233,8 +249,8 @@ function NumberStepInput({
   const field = useDecimalField({ value, onValue, commitOn: 'change' });
   return (
     <>
-      <Input {...field.inputProps} className={field.error ? 'max-w-40 border-crimson' : 'max-w-40'} />
-      {field.error && <p className="mt-1 text-meta text-crimson">{field.error}</p>}
+      <Input {...field.inputProps} className={cn('h-12 max-w-40 sm:h-11', field.error && 'border-crimson')} />
+      {field.error && <p className={cn(HINT, 'text-crimson')}>{field.error}</p>}
     </>
   );
 }
@@ -339,8 +355,11 @@ export function StepRenderer(props: StepRendererProps) {
 
   // grila cartonaselor mari (intrebarea principala a ecranului) si a celor compacte
   // j1: doua coloane si pe telefon (cartonasul are imaginea mai mica sub sm)
+  // --card-h: inaltimea cartonasului pe telefon. Fara pret textul e scurt, deci primul rand incape intreg deasupra barei.
   const cardGrid = 'grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3';
-  const pairGrid = 'grid grid-cols-2 gap-3 sm:gap-4';
+  const hasPrice = (options: readonly ChoiceOption[]) => options.some((o) => o.info?.priceHintKey && t.has(o.info.priceHintKey));
+  const cardGridOf = (options: readonly ChoiceOption[]) => cn(cardGrid, hasPrice(options) ? '[--card-h:15rem]' : '[--card-h:13.25rem]');
+  const pairGrid = 'grid grid-cols-2 gap-3 [--card-h:10.5rem] sm:gap-4';
   const tileGrid = 'grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]';
 
   // Conventie: ecranele din screenGroup 'materials' (material per piesa, v2)
@@ -361,7 +380,7 @@ export function StepRenderer(props: StepRendererProps) {
     }
     return (
       <StepShell roomType={roomType} answers={answers} flowVersion={flowVersion} step={step} onInfo={onInfo} error={error} counter={counter}>
-        <div className={cardGrid}>
+        <div className={cardGridOf(options)}>
           {options.map((opt) => optionCard(opt, value === opt.value, false, () => onChange(opt.value)))}
         </div>
       </StepShell>
@@ -391,7 +410,7 @@ export function StepRenderer(props: StepRendererProps) {
     }
     return (
       <StepShell roomType={roomType} answers={answers} flowVersion={flowVersion} step={step} onInfo={onInfo} error={error} counter={counter}>
-        <div className={cardGrid}>
+        <div className={cardGridOf(options)}>
           {options.map((opt) => optionCard(opt, selected.includes(opt.value), true, () => toggle(opt.value)))}
         </div>
       </StepShell>
@@ -407,17 +426,20 @@ export function StepRenderer(props: StepRendererProps) {
         <label
           data-question-id={step.id}
           data-room-type={roomType}
-          className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2.5"
+          className={cn(
+            'flex min-h-12 cursor-pointer items-start gap-3 rounded-lg px-3.5 py-3 transition-colors',
+            on ? 'bg-walnut-soft' : 'bg-surface-2 hover:bg-surface-3',
+          )}
         >
           <input
             type="checkbox"
             checked={on}
             onChange={() => onChange(!on)}
-            className="mt-px h-[18px] w-[18px] shrink-0 accent-[hsl(var(--walnut))]"
+            className="h-5 w-5 shrink-0 accent-[hsl(var(--walnut))]"
           />
           <span className="flex flex-col gap-0.5">
-            <span className="text-sm">{t(step.cardLabelKey ?? step.titleKey)}</span>
-            {step.subtitleKey && <span className="text-xs text-muted-foreground">{t(step.subtitleKey)}</span>}
+            <span className="text-sm font-medium">{t(step.cardLabelKey ?? step.titleKey)}</span>
+            {step.subtitleKey && <span className={cn('text-ui', on ? 'text-ink-2' : 'text-muted-foreground')}>{t(step.subtitleKey)}</span>}
           </span>
         </label>
       );
@@ -455,7 +477,7 @@ export function StepRenderer(props: StepRendererProps) {
       const on = value === true;
       return (
         <StepShell roomType={roomType} answers={answers} flowVersion={flowVersion} step={step} onInfo={onInfo} error={error} inline counter={counter}>
-          <div className={cardGrid}>
+          <div className={cn(cardGrid, '[--card-h:12rem]')}>
             <PlayingCard
               multi
               selected={on}
@@ -541,20 +563,19 @@ export function StepRenderer(props: StepRendererProps) {
     return (
       <StepShell roomType={roomType} answers={answers} flowVersion={flowVersion} step={step} onInfo={onInfo} error={error} counter={counter}>
         {figure && (
-          <figure className="rounded-xl border border-border-2 bg-surface-2 p-4">
+          <figure className="rounded-xl bg-surface-2 p-3 shadow-well sm:p-5">
             {figure.node}
-            <figcaption className="mt-2 text-center text-sm text-muted-foreground sm:text-xs">
-              {legend.length > 0 ? (
-                <span className="font-mono tabular-nums">{legend.join(' · ')}</span>
-              ) : (
-                t('diagram.caption')
-              )}
+            {/* pe telefon randul ramane doar pentru cititoarele de ecran: literele si valorile sunt si pe plansa, si la campuri,
+                iar locul lui e al primului camp */}
+            <figcaption className="mt-1.5 text-center text-ui text-muted-foreground max-sm:sr-only">
+              {legend.length > 0 ? <span className="tabular-nums">{legend.join(', ')}</span> : t('diagram.caption')}
             </figcaption>
           </figure>
         )}
-        {/* comutator unitate de masura — valorile raman in metri in answers */}
-        <div className="flex justify-end">
-          <div className="inline-flex items-center rounded-full border border-border-2 bg-surface-2 p-0.5 font-mono text-meta">
+        {/* comutator unitate de masura — valorile raman in metri in answers. Pe telefon sta pe randul etichetei primului
+            camp (UNIT_ROW): unitatea e langa cifra pe care o schimba, iar campul incape pe primul ecran */}
+        <div className="flex justify-end max-sm:-mb-16">
+          <div className="relative z-[1] inline-flex items-center gap-0.5 rounded-lg bg-surface-3 p-0.5 shadow-well">
             {DIMENSION_UNITS.map((u) => (
               <button
                 key={u}
@@ -572,8 +593,8 @@ export function StepRenderer(props: StepRendererProps) {
             ))}
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {orderedSlots.map((slot) => {
+        <div className="grid gap-4 sm:grid-cols-2">
+          {orderedSlots.map((slot, i) => {
             const metersVal = values[slot.id];
             const hasValue = Number.isFinite(metersVal);
             const outOfRange = isOutOfRange(slot);
@@ -597,10 +618,11 @@ export function StepRenderer(props: StepRendererProps) {
               <Field
                 key={slot.id}
                 htmlFor={`${inputId}-${slot.id}`}
+                className={i === 0 ? UNIT_ROW : undefined}
                 label={
                   letter ? (
                     <span className="inline-flex flex-wrap items-center gap-1.5">
-                      <span className="grid h-5 w-5 place-items-center rounded-full border border-brass/60 font-mono text-meta font-bold text-brass">
+                      <span className="grid h-6 min-w-6 place-items-center rounded-full bg-walnut-soft px-1 text-xs font-bold text-walnut-deep">
                         {letter}
                       </span>
                       {t(slot.labelKey)}
@@ -637,23 +659,23 @@ export function StepRenderer(props: StepRendererProps) {
                   hint={
                     /* validare imediata per camp, nu doar la Continua */
                     outOfRange ? (
-                      <p id={hintId} className="mt-1 text-meta text-crimson">
+                      <p id={hintId} className={cn(HINT, 'text-crimson')}>
                         {t('validation.dimensionRange', { range: rangeText })}
                       </p>
                     ) : missing ? (
-                      <p id={hintId} className="mt-1 text-meta text-crimson">
+                      <p id={hintId} className={cn(HINT, 'text-crimson')}>
                         {t('validation.fillField', { field: t(slot.labelKey) })}
                       </p>
                     ) : badText ? (
-                      <p id={hintId} className="mt-1 text-meta text-crimson">
+                      <p id={hintId} className={cn(HINT, 'text-crimson')}>
                         {t('validation.notANumber')}
                       </p>
                     ) : typicalText ? (
-                      <p id={hintId} data-typical-hint className="mt-1 text-meta text-muted-foreground">
+                      <p id={hintId} data-typical-hint className={cn(HINT, 'text-muted-foreground')}>
                         {typicalText} · {rangeText}
                       </p>
                     ) : (
-                      <p id={hintId} className="mt-1 text-meta text-muted-foreground">
+                      <p id={hintId} className={cn(HINT, 'text-muted-foreground')}>
                         {rangeText}
                       </p>
                     )
@@ -696,6 +718,7 @@ export function StepRenderer(props: StepRendererProps) {
           />
         ) : (
           <Input
+            className="h-12 sm:h-11"
             maxLength={step.maxLength}
             aria-describedby={hasMax ? textCounterId : undefined}
             value={text}
@@ -703,7 +726,7 @@ export function StepRenderer(props: StepRendererProps) {
           />
         )}
         {hasMax && (
-          <p id={textCounterId} className="mt-1 text-right text-micro text-muted-foreground">
+          <p id={textCounterId} className="mt-1 text-right text-xs tabular-nums text-muted-foreground">
             {t('pieces.charCounter', { count: text.length, max: step.maxLength })}
           </p>
         )}
@@ -817,11 +840,11 @@ function PieceQuantityInput({
         value={value}
         aria-invalid={tooHigh || undefined}
         aria-describedby={tooHigh ? errorId : undefined}
-        className={tooHigh ? 'border-crimson' : undefined}
+        className={cn('h-12 sm:h-11', tooHigh && 'border-crimson')}
         onChange={(e) => onValue(Number(e.target.value) || 1)}
       />
       {tooHigh ? (
-        <p id={errorId} className="text-meta text-crimson">
+        <p id={errorId} className="text-xs text-crimson">
           {t('pieces.quantityMax', { max: PIECE_QUANTITY_MAX })}
         </p>
       ) : (
@@ -840,18 +863,18 @@ function AddPieceButton({ count, maxPieces, onAdd }: { count: number; maxPieces:
     <div className="flex flex-wrap items-center gap-3">
       <Button
         type="button"
-        variant="secondary"
-        size="sm"
+        variant="outline"
+        size="lg"
         onClick={onAdd}
         disabled={full}
         aria-describedby={full ? hintId : undefined}
-        className="self-start"
+        className="max-sm:w-full"
       >
-        <Plus className="mr-1 h-4 w-4" />
+        <Plus aria-hidden />
         {t('pieces.add')}
       </Button>
       {full && (
-        <p id={hintId} className="text-meta text-muted-foreground">
+        <p id={hintId} className="text-xs text-muted-foreground">
           {t('pieces.maxReached', { max: maxPieces })}
         </p>
       )}
@@ -893,22 +916,24 @@ function PieceRows({
           const otherHintId = `${uid}-${i}-other-material-hint`;
           const otherMaterial = piece.material === 'ALTUL';
           return (
-          <div key={i} className="flex flex-col gap-2 rounded-lg border border-border-2 bg-surface-2 p-3">
+          <div key={i} className="flex flex-col gap-4 rounded-lg bg-surface-2 p-4 shadow-well">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Field label={t('pieces.name')} className="col-span-2">
                 <Input
+                  className="h-12 sm:h-11"
                   value={piece.name}
                   maxLength={PIECE_NAME_MAX}
                   aria-describedby={nameCounterId}
                   onChange={(e) => setPiece(i, { name: e.target.value })}
                 />
-                <p id={nameCounterId} className="self-end text-micro text-muted-foreground">
+                <p id={nameCounterId} className="self-end text-xs tabular-nums text-muted-foreground">
                   {t('pieces.charCounter', { count: piece.name.length, max: PIECE_NAME_MAX })}
                 </p>
                 <ContactInTextHint value={piece.name} />
               </Field>
               <Field label={t('pieces.material')}>
                 <Select
+                  className="h-12 sm:h-11"
                   value={piece.material}
                   onChange={(e) => setPiece(i, { material: e.target.value as RequestItemInput['material'] })}
                 >
@@ -937,7 +962,7 @@ function PieceRows({
                   {t('pieces.otherMaterialHint')}
                 </p>
               )}
-              <p id={detailsCounterId} className="self-end text-micro text-muted-foreground">
+              <p id={detailsCounterId} className="self-end text-xs tabular-nums text-muted-foreground">
                 {t('pieces.charCounter', { count: details.length, max: PIECE_DETAILS_MAX })}
               </p>
               <ContactInTextHint value={details} />
@@ -946,10 +971,10 @@ function PieceRows({
               {systems.map((s) => {
                 const checked = piece.systems.includes(s);
                 return (
-                  <label key={s} className="flex items-center gap-1.5">
+                  <label key={s} className="flex min-h-11 items-center gap-2">
                     <input
                       type="checkbox"
-                      className="accent-walnut"
+                      className="h-5 w-5 shrink-0 accent-walnut"
                       checked={checked}
                       onChange={(e) => {
                         const set = new Set(piece.systems);
@@ -965,7 +990,7 @@ function PieceRows({
               <button
                 type="button"
                 onClick={() => update(pieces.filter((_, idx) => idx !== i))}
-                className="ml-auto flex items-center gap-1 text-crimson"
+                className="ml-auto flex min-h-11 items-center gap-1 px-2 text-crimson underline-offset-4 hover:underline"
               >
                 <X className="h-4 w-4" />
                 {t('pieces.remove')}
@@ -1053,15 +1078,15 @@ function PieceDimInput({
           value={text}
           aria-describedby={invalid ? `${errorId} ${describedBy}` : describedBy}
           aria-invalid={invalid || undefined}
-          className={invalid ? 'border-crimson pr-10' : 'pr-10'}
+          className={cn('h-12 pr-10 tabular-nums sm:h-11', invalid && 'border-crimson')}
           onChange={(e) => onValue(pieceDimFromText(e.target.value))}
         />
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ui text-muted-foreground">
           cm
         </span>
       </div>
       {invalid && (
-        <p id={errorId} className="mt-1 text-meta text-crimson">
+        <p id={errorId} className="mt-1 text-xs text-crimson">
           {notWhole
             ? t('pieces.errors.wholeCm')
             : `${t('validation.dimensionOutOfRange')} (${PIECE_ROW_DIM_MIN_CM}–${PIECE_ROW_DIM_MAX_CM} cm)`}
@@ -1121,15 +1146,16 @@ function PieceRowsV2({
         const otherMaterial = piece.material === 'ALTUL' && !firmMaterial;
         const errors = showErrors ? pieceRowV2Errors(piece) : {};
         const fieldError = (key: 'material' | 'quantity' | 'description') =>
-          errors[key] ? <p className="text-meta text-crimson">{t(errors[key]!)}</p> : null;
+          errors[key] ? <p className="text-xs text-crimson">{t(errors[key]!)}</p> : null;
         return (
           <div
             key={i}
             data-piece-row-version="2"
             data-row-invalid={Object.keys(errors).length > 0 || undefined}
-            className={`flex flex-col gap-2 rounded-lg border bg-surface-2 p-3 ${
-              Object.keys(errors).length > 0 ? 'border-crimson' : 'border-border-2'
-            }`}
+            className={cn(
+              'flex flex-col gap-4 rounded-lg bg-surface-2 p-4',
+              Object.keys(errors).length > 0 ? 'shadow-[0_0_0_1.5px_hsl(var(--crimson))]' : 'shadow-well',
+            )}
           >
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Field label={t('pieces.name')} className="col-span-2">
@@ -1138,21 +1164,22 @@ function PieceRowsV2({
                   maxLength={PIECE_NAME_MAX}
                   aria-describedby={errors.name ? `${nameErrorId} ${nameCounterId}` : nameCounterId}
                   aria-invalid={errors.name ? true : undefined}
-                  className={errors.name ? 'border-crimson' : undefined}
+                  className={cn('h-12 sm:h-11', errors.name && 'border-crimson')}
                   onChange={(e) => setPiece(i, { name: e.target.value })}
                 />
                 {errors.name && (
-                  <p id={nameErrorId} className="text-meta text-crimson">
+                  <p id={nameErrorId} className="text-xs text-crimson">
                     {t(errors.name)}
                   </p>
                 )}
-                <p id={nameCounterId} className="self-end text-micro text-muted-foreground">
+                <p id={nameCounterId} className="self-end text-xs tabular-nums text-muted-foreground">
                   {t('pieces.charCounter', { count: piece.name.length, max: PIECE_NAME_MAX })}
                 </p>
                 <ContactInTextHint value={piece.name} />
               </Field>
               <Field label={t('pieces.material')}>
                 <Select
+                  className="h-12 sm:h-11"
                   value={materialValue}
                   onChange={(e) => {
                     const v = e.target.value;
@@ -1206,7 +1233,7 @@ function PieceRowsV2({
                   </Field>
                 );
               })}
-              <p id={dimsHintId} className="col-span-3 text-meta text-muted-foreground">
+              <p id={dimsHintId} className="col-span-3 text-xs text-muted-foreground">
                 {t('pieces.dimensionsHint')}
               </p>
             </div>
@@ -1225,7 +1252,7 @@ function PieceRowsV2({
                 </p>
               )}
               {fieldError('description')}
-              <p id={detailsCounterId} className="self-end text-micro text-muted-foreground">
+              <p id={detailsCounterId} className="self-end text-xs tabular-nums text-muted-foreground">
                 {t('pieces.charCounter', { count: details.length, max: PIECE_ROW_DESCRIPTION_MAX })}
               </p>
               <ContactInTextHint value={details} />
@@ -1235,7 +1262,7 @@ function PieceRowsV2({
               aria-describedby={errors.systems ? openingErrorId : undefined}
               aria-invalid={errors.systems ? true : undefined}
             >
-              <legend className="mb-1 w-full text-xs font-medium text-muted-foreground">
+              <legend className="mb-1 w-full text-sm font-medium">
                 {t('pieces.openingTitle')}
               </legend>
               {systems.map((s) => (
@@ -1270,7 +1297,7 @@ function PieceRowsV2({
                 </label>
               ))}
               {errors.systems && (
-                <p id={openingErrorId} className="w-full text-meta text-crimson">
+                <p id={openingErrorId} className="w-full text-xs text-crimson">
                   {t(errors.systems)}
                 </p>
               )}

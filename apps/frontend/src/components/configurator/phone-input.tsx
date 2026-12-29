@@ -48,9 +48,14 @@ function split(value: string): { code: string; national: string } {
 export function PhoneInput({
   value,
   onChange,
+  ...field
 }: {
   value: string;
   onChange: (value: string) => void;
+  // legatura cu eticheta si cu greseala, pusa de Field: merge pe numar, nu pe prefix
+  id?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
 }) {
   const { code, national } = split(value);
   const t = useTranslations('Configurator');
@@ -64,7 +69,7 @@ export function PhoneInput({
   return (
     <div className="flex gap-2">
       <div className="w-28 shrink-0">
-        <Select value={code} onChange={(e) => emit(e.target.value, national)} aria-label={t('phone.countryCode')} autoComplete="tel-country-code">
+        <Select className="h-12 sm:h-11" value={code} onChange={(e) => emit(e.target.value, national)} aria-label={t('phone.countryCode')} autoComplete="tel-country-code">
           {PHONE_CODES.map((c) => (
             <option key={c.code} value={c.code}>
               {c.country} {c.code}
@@ -73,6 +78,7 @@ export function PhoneInput({
         </Select>
       </div>
       <Input
+        className="h-12 sm:h-11"
         type="tel"
         inputMode="tel"
         aria-label={t('phone.nationalNumber')}
@@ -80,6 +86,7 @@ export function PhoneInput({
         placeholder="722 123 456"
         value={national}
         onChange={(e) => emit(code, e.target.value)}
+        {...field}
       />
     </div>
   );

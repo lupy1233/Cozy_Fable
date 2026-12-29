@@ -1,0 +1,77 @@
+/* Singurul fond inchis al paginii: nuc adanc, cu o lumina calda din stanga sus, ca sa nu fie o placa plata de culoare.
+   Inelul de focus (--ring) e nuc peste tot in rest; aici ar disparea, deci devine ivoriu. */
+.deep {
+  overflow-x: clip;
+  --ring: var(--on-walnut);
+  color: hsl(var(--on-walnut));
+  background-color: hsl(var(--walnut-deep));
+  background-image:
+    radial-gradient(1100px 620px at 14% -12%, hsl(var(--walnut) / 0.75), hsl(var(--walnut) / 0) 70%),
+    linear-gradient(to bottom, hsl(var(--walnut-deep)), hsl(26 47% 20%));
+}
+
+/* pe ecran lat poza iese pana in marginea din dreapta, ca holul din blocul „Ce e bine sa stii” */
+.picture {
+  position: relative;
+  overflow: hidden;
+  margin-top: 32px;
+  border-radius: 12px;
+}
+@media (min-width: 1024px) {
+  .picture {
+    height: 360px;
+    margin-top: 0;
+    margin-right: -24px;
+    border-radius: 12px 0 0 12px;
+  }
+}
+@media (min-width: 1152px) {
+  .picture {
+    margin-right: calc((100vw - 1104px) / -2);
+  }
+}
+@media (min-width: 1280px) {
+  .picture {
+    height: clamp(440px, 26vw, 560px);
+  }
+}
+
+/* placile pe masa intunecata nu au rama: marginile pozei sunt deja in umbra, iar umbra se pierde in nucul sectiunii */
+.boards {
+  --rise: linear-gradient(to bottom, transparent, #000 22%, #000 80%, transparent);
+  /* umbra de sus si de jos tine loc de spatiu */
+  margin: 4px -16px -20px;
+  border-radius: 0;
+  -webkit-mask-image: var(--rise);
+  mask-image: var(--rise);
+}
+@media (min-width: 640px) {
+  .boards {
+    margin-right: -24px;
+    margin-left: -24px;
+  }
+}
+@media (min-width: 1024px) {
+  .boards {
+    --side: linear-gradient(to right, transparent, #000 20%);
+    height: 420px;
+    margin-block: -30px;
+    margin-left: -48px;
+    border-radius: 0;
+    -webkit-mask-image: var(--rise), var(--side);
+    mask-image: var(--rise), var(--side);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+}
+@media (min-width: 1152px) {
+  .boards {
+    margin-right: calc((100vw - 1104px) / -2);
+  }
+}
+@media (min-width: 1280px) {
+  .boards {
+    height: clamp(500px, 30vw, 620px);
+    margin-block: -48px;
+  }
+}

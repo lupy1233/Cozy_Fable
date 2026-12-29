@@ -88,6 +88,19 @@ describe('UploadsStep — own project and room files (E-client-2)', () => {
     expect(screen.queryByRole('button', { name: en.Configurator.uploads.removeFile.replace('{name}', 'sketch.pdf') })).not.toBeInTheDocument();
   });
 
+  // poza 3D o urca aplicatia: clientul vede ce e, nu numele tehnic al fisierului
+  it('names the 3D picture of a piece in words, not by its file name', () => {
+    act(() => useConfiguratorStore.getState().loadSnapshot({
+      ...useConfiguratorStore.getState().snapshot(),
+      roomInstances: [{ localId: 'w', roomType: 'PIECE_WARDROBE', flowVersion: 3, answers: { snapshot3d: [SKETCH] }, completed: true }],
+    }));
+    attachments = [file(SKETCH, 'configurare-3d-piece_wardrobe.png', 'SAFE')];
+    const { container } = mount();
+    const roomFiles = container.querySelector('[data-room-files]') as HTMLElement;
+    expect(within(roomFiles).getByText(en.Configurator.config3d.snapshotAlt)).toBeVisible();
+    expect(screen.queryByText('configurare-3d-piece_wardrobe.png')).not.toBeInTheDocument();
+  });
+
   // b6: schitele unei camere scoase din cos nu devin "fisierele proiectului"
   it('the sketch of a removed room is not listed as a project file', () => {
     attachments = [file(SKETCH, 'sketch.pdf', 'SAFE'), file(PROJECT, 'project.pdf', 'SAFE')];
@@ -99,7 +112,7 @@ describe('UploadsStep — own project and room files (E-client-2)', () => {
   });
 
   // E-client-9 (C7-3): avertismentul ca fisierele sunt vizibile firmelor inainte de preluare
-  it('shows the pre-claim visibility notice above the dropzone', () => {
+  it('shows the pre-claim visibility notice next to the dropzone', () => {
     attachments = [];
     const { container } = mount();
     const notice = container.querySelector('[data-uploads-visibility]') as HTMLElement;

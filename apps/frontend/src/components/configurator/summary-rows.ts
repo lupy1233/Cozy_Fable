@@ -169,7 +169,7 @@ export function buildSummaryRows(room: SummaryRoom, t: Translate, o: { unit: Dim
           const selected = Array.isArray(raw) ? (raw as string[]) : [raw as string];
           value = step.options
             .filter((opt) => selected.includes(opt.value))
-            .map((opt) => (OTHER_VALUES.has(opt.value) ? `${t(opt.labelKey)} — ${text}` : t(opt.labelKey)))
+            .map((opt) => (OTHER_VALUES.has(opt.value) ? `${t(opt.labelKey)}: ${text}` : t(opt.labelKey)))
             .join(', ');
         }
         rows.push({ ...base, value });
@@ -192,7 +192,7 @@ export function buildSummaryRows(room: SummaryRoom, t: Translate, o: { unit: Dim
           break;
         }
         for (const s of slots) {
-          // etapa 10 (E10-N21): slot optional gol → "Nu ai dat-o — o stabilești cu firma" (nu e eroare)
+          // etapa 10 (E10-N21): slot optional gol → "Nu ai dat-o, o stabilești cu firma" (nu e eroare)
           if (s.state === 'skipped') {
             rows.push({ ...base, key: `${e.stepId}:${s.id}`, label: t(s.labelKey), value: t('dimensions.notGiven') });
             continue;

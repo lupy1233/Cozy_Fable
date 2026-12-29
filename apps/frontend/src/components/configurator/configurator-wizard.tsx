@@ -2,8 +2,8 @@
 
 import type { AnswerMap, RequestDto } from '@marketplace/shared';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Check, CloudOff, FilePlus2, History, Loader2 } from 'lucide-react';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { ArrowLeft, FilePlus2, History } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useMe } from '@/hooks/use-auth';
@@ -15,6 +15,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { StepRail } from '@/components/ui/step-rail';
+import { RequestCover } from '@/app/[locale]/_components/request-cover';
 import {
   useCreateDraft,
   useDiscardDraft,
@@ -28,12 +30,12 @@ import { track } from '@/lib/analytics';
 import { ApiError } from '@/lib/api';
 import { takeDraftContinue } from './draft-continue';
 import { DRAFT_TOKEN_KEY, safeGet, safeRemove, safeSet } from '@/lib/session-cleanup';
-import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { cn } from '@/lib/utils';
 import { Link, useRouter } from '@/i18n/routing';
 import { CONFIGURATOR_STORAGE_KEY, isAbandonedEditSnapshot } from '@/stores/configurator-keys';
 import { snapshot3dIds } from '@/stores/snapshot3d';
 import { forgetConfiguratorHistory, positionOf, startConfiguratorHistory } from '@/stores/configurator-history';
+import { takeChosenRooms } from '@/stores/chosen-rooms';
 import {
   discardPendingEditSession,
   EDIT_RESUME_WINDOW_MS,
@@ -67,6 +69,7 @@ import { roomScreens, screenIndexForStep, validateStepIssue } from './room-scree
 import { anyRoomNeedsDesignHelp } from './room-payload';
 import { StartModeStep } from './start-mode-step';
 import { UploadsStep } from './uploads-step';
+import { DraftStatus, EditNotice, SHEET_CLASS, WizardSkeleton, DirectCompanyProvider } from './wizard-frame';
 
 // 'start' (PO r9) = alegerea modului pe cartonase, ca pas de sine statator;
 // fisierele (planuri/poze) vin INAINTE de detaliile generale (decizie PO, overhaul 2026-07)
@@ -190,159 +193,6 @@ function snapshotHasProgress(state: ConfiguratorSnapshot): boolean {
   );
 }
 
-// Limitele de editare (docs/03 §4.3): 3 inainte de prima preluare, 1 dupa.
-const MAX_PRE_CLAIM_EDITS = 3;
-const MAX_POST_CLAIM_EDITS = 1;
-
-// Fazele cererii: o bara pe faza (salvie = facuta, nuc = curenta, gri = urmeaza).
-// Pe telefon raman doar barele + "Faza X din Y · nume"; etichetele apar de la sm.
-// b8 (pasul 6): fazele deja trecute sunt butoane — drumul inapoi la Pornire e un clic.
-function PhaseTrack({ labels, current, onSelect }: { labels: string[]; current: number; onSelect?: (index: number) => void }) {
-  const t = useTranslations('Configurator');
-  return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-3.5 sm:px-5 sm:py-4">
-      <ol
-        aria-label={t('phasesLabel')}
-        className="grid grid-flow-col auto-cols-fr gap-1.5 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-[repeat(auto-fit,minmax(min(140px,100%),1fr))] sm:gap-3"
-      >
-        {labels.map((label, i) => {
-          const state = i < current ? 'done' : i === current ? 'now' : 'next';
-          const content = (
-            <>
-              <span
-                aria-hidden
-                className={cn(
-                  'h-1 rounded-full',
-                  state === 'done' ? 'bg-sage' : state === 'now' ? 'bg-walnut' : 'bg-border-2',
-                )}
-              />
-              <span
-                className={cn(
-                  'hidden items-baseline gap-1.5 text-ui sm:flex',
-                  state === 'done' ? 'text-sage' : state === 'now' ? 'font-semibold text-foreground' : 'text-muted-foreground',
-                )}
-              >
-                <span className="font-mono text-meta">{i + 1}</span>
-                {label}
-              </span>
-              <span className="sr-only sm:hidden">{label}</span>
-            </>
-          );
-          return (
-            <li key={i} aria-current={state === 'now' ? 'step' : undefined} className="flex flex-col">
-              {state === 'done' && onSelect ? (
-                <button
-                  type="button"
-                  onClick={() => onSelect(i)}
-                  aria-label={t('phaseGoTo', { phase: label })}
-                  className="group flex min-h-11 flex-col gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut [&>span:nth-child(2)]:underline-offset-2 hover:[&>span:nth-child(2)]:underline"
-                >
-                  {content}
-                </button>
-              ) : (
-                <span className="flex flex-col gap-2">{content}</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <p className="mt-2.5 flex items-baseline gap-2 sm:hidden">
-        <span className="font-mono text-meta text-muted-foreground">
-          {t('sheet.phaseLabel', { current: current + 1, total: labels.length })}
-        </span>
-        <span className="text-sm font-semibold">{labels[current]}</span>
-      </p>
-    </div>
-  );
-}
-
-// Starea ciornei, la vedere: progresul e mereu salvat in browser, iar copia de pe
-// server (reluare de pe alt dispozitiv) urmeaza la ~1,5 s dupa fiecare schimbare.
-// Fara role="status": pagina are deja o zona de stare (publicarea), iar anuntarea
-// fiecarei salvari ar fi zgomot pentru cititoarele de ecran.
-function DraftStatus({ saving, failed, savedAt, onRetry }: { saving: boolean; failed: boolean; savedAt: number; onRetry?: () => void }) {
-  const t = useTranslations('Configurator');
-  const format = useFormatter();
-  const base = 'inline-flex min-h-11 items-center gap-2 font-mono text-xs';
-  if (saving) {
-    return (
-      <p className={cn(base, 'text-muted-foreground')}>
-        <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
-        {t('draft.saving')}
-      </p>
-    );
-  }
-  if (failed) {
-    // b3 (pasul 4): salvarea pe server a esuat (ex. 502 intamplator) — se poate reincerca
-    return (
-      <p className={cn(base, 'text-amber')}>
-        <CloudOff aria-hidden className="h-3.5 w-3.5" />
-        {t('draft.localOnly')}
-        {onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex min-h-11 items-center font-sans text-sm font-medium text-walnut underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
-          >
-            {t('draft.retry')}
-          </button>
-        )}
-      </p>
-    );
-  }
-  return (
-    <p className={cn(base, 'text-sage')}>
-      <Check aria-hidden className="h-3.5 w-3.5" strokeWidth={2.5} />
-      {savedAt > 0
-        ? t('draft.savedAt', {
-            time: format.dateTime(new Date(savedAt), { hour: '2-digit', minute: '2-digit', timeZone: APP_TIME_ZONE }),
-          })
-        : t('draft.saved')}
-    </p>
-  );
-}
-
-// Mod editare: a cata editare este si cate mai raman, din contoarele cererii
-// deja incarcate (preClaimEditsUsed / postClaimEditsUsed). Salvarea consuma una.
-function EditNotice({ request, repost = false, className }: { request: RequestDto; repost?: boolean; className?: string }) {
-  const t = useTranslations('Configurator');
-  // f6-2: cererea expirata — salvarea o republica; nu se numara la editari. `repost` tine nota pe
-  // loc si in secundele de dupa republicare, cand cererea reincarcata e deja din nou in piata
-  // (altfel aparea „editarea 1 din 3… consuma una”, desi republicarea nu consuma editari).
-  if (repost || (request.status === 'EXPIRED' && !request.repostUsed)) {
-    return (
-      <div className={cn('flex flex-col gap-2 rounded-xl border border-amber/30 bg-amber-soft px-4 py-4 text-amber sm:px-5', className)}>
-        <p className="font-semibold">{t('edit.repostTitle')}</p>
-        <p className="text-ui">{t('edit.repostNote')}</p>
-      </div>
-    );
-  }
-  const preClaim = request.status === 'IN_MARKETPLACE';
-  const postClaim = request.status === 'CLAIMED_PARTIAL' || request.status === 'CLAIMED_FULL';
-  if (!preClaim && !postClaim) return null;
-  const max = preClaim ? MAX_PRE_CLAIM_EDITS : MAX_POST_CLAIM_EDITS;
-  const used = Math.min(max, preClaim ? request.preClaimEditsUsed : request.postClaimEditsUsed);
-  const exhausted = used >= max;
-  const current = exhausted ? max : used + 1;
-  return (
-    <div className={cn('flex flex-col gap-2 rounded-xl border border-amber/30 bg-amber-soft px-4 py-4 text-amber sm:px-5', className)}>
-      <p className="font-semibold">{exhausted ? t('edit.noneLeft') : t('edit.counter', { current, max })}</p>
-      <div aria-hidden className={cn('grid max-w-xs gap-1.5', preClaim ? 'grid-cols-3' : 'grid-cols-1')}>
-        {Array.from({ length: max }, (_, i) => (
-          <span key={i} className={cn('h-1.5 rounded-full', i < current ? 'bg-amber' : 'bg-amber/25')} />
-        ))}
-      </div>
-      {/* cu toate editarile folosite serverul refuza salvarea: fara notele despre "consuma una" */}
-      {!exhausted && (
-        <>
-          <p className="text-ui">{preClaim ? t('edit.preClaimNote', { max }) : t('edit.postClaimNote')}</p>
-          <p className="text-ui">{t('edit.saveHint')}</p>
-        </>
-      )}
-    </div>
-  );
-}
-
 // repost (f6-2): cererea expirata se editeaza pentru „Republica cu modificari” — decizia o ia
 // pagina de editare o singura data, la prima incarcare
 export function ConfiguratorWizard({ editId, repost = false }: { editId?: string; repost?: boolean }) {
@@ -426,6 +276,7 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
   const hydrated = useRef(false);
   // dialogul "continui sau incepi din nou?" cand exista o cerere neterminata
   const [resumePrompt, setResumePrompt] = useState(false);
+  const resumeContinue = useRef<HTMLButtonElement>(null);
   const resumeChecked = useRef(false);
 
   // Resume (creare): daca nu exista stare locala dar serverul are configuratorState.
@@ -465,7 +316,8 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     void createAnonymousDraft(false);
     if (!resumeChecked.current) {
       resumeChecked.current = true;
-      if (snapshotHasProgress(store.getState().snapshot())) setResumePrompt(true);
+      const continued = takeDraftContinue();
+      if (!continued && snapshotHasProgress(store.getState().snapshot())) setResumePrompt(true);
     }
   }, [draft.error, isEdit, createAnonymousDraft, store]);
 
@@ -480,6 +332,8 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     safeRemove(DRAFT_TOKEN_KEY);
     // reset-ul readuce wizard-ul pe pasul "Cum pornim?"
     store.getState().reset();
+    // camerele alese pe prima pagina cat exista cererea veche (landing/room-handover.ts) intra in cea noua
+    takeChosenRooms().forEach((room) => store.getState().addRoom(room));
     setToken(null);
     // best-effort: un esec de stergere nu blocheaza cererea noua (ciorna ramane
     // doar invizibila — listele de client exclud oricum status DRAFT)
@@ -555,6 +409,8 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
   // La schimbarea fazei (cos → intrebari → fisiere → detalii → review) pagina
   // se intoarce sus — altfel pe mobil ramai cu scroll-ul fostei faze (item 7).
   useEffect(() => {
+    // la intrebari pagina o aseaza RoomFlowRunner, cu primul camp la vedere: un salt sus i-ar opri derularea
+    if (phase === 'rooms') return;
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [phase]);
 
@@ -678,17 +534,17 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     const failed = isEdit ? editRequest.isError : bootstrapFailed || (draft.isError && !(draft.error instanceof ApiError && draft.error.status === 404));
     const retrying = isEdit ? editRequest.isFetching : creatingDraft || draft.isFetching;
     if (failed) return (
-      <div className="mx-auto flex max-w-lg flex-col items-center gap-4 py-20 text-center" role="alert">
-        <h1 className="font-serif text-2xl">{t('bootstrap.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t(rateLimited && !isEdit ? 'bootstrap.rateLimited' : 'bootstrap.description')}</p>
-        <Button type="button" variant="walnut" disabled={retrying || (rateLimited && !isEdit)} onClick={() => {
+      <div className="mx-auto flex max-w-lg flex-col items-center gap-4 rounded-xl bg-surface px-6 py-12 text-center shadow sm:mt-10 sm:px-10" role="alert">
+        <h1 className="section-title">{t('bootstrap.title')}</h1>
+        <p className="text-lead text-muted-foreground">{t(rateLimited && !isEdit ? 'bootstrap.rateLimited' : 'bootstrap.description')}</p>
+        <Button type="button" variant="walnut" size="xl" className="mt-2 w-full sm:w-auto" disabled={retrying || (rateLimited && !isEdit)} onClick={() => {
           if (isEdit) void editRequest.refetch();
           else if (token) void draft.refetch();
           else void createAnonymousDraft(resetOnCreate.current);
         }}>{t('bootstrap.retry')}</Button>
       </div>
     );
-    return <p role="status" className="py-20 text-center text-muted-foreground">{t('loading')}</p>;
+    return <WizardSkeleton label={t('loading')} />;
   }
 
   const uploadTarget: AttachmentTarget = isEdit
@@ -717,9 +573,10 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
 
   const phaseOrder = designHelp ? DESIGN_HELP_PHASE_ORDER : PHASE_ORDER;
   const phaseIndex = Math.max(0, phaseOrder.indexOf(phase));
-  // m5 (revizuire etapa 8): la editare ultimul pas salveaza, nu publica
+  // m5 (revizuire etapa 8): la editare ultimul pas salveaza, nu publica; republicarea cu modificari publica din nou
+  const savesOnly = isEdit && !repost;
   const phaseLabels = phaseOrder.map((p) =>
-    isEdit && p === 'review' ? t('edit.phaseReview') : t(`phases.${p}`),
+    savesOnly && p === 'review' ? t('edit.phaseReview') : t(`phases.${p}`),
   );
   // clic pe o faza trecuta din bara de sus (b8, pasul 6); la "Detalii camere" se
   // deschide prima camera care are intrebari (nu una bifata "am nevoie de ajutor")
@@ -740,236 +597,277 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
 
   // sumarul isi are propria asezare (carduri + coloana de publicare); "Fisa cererii"
   // insoteste fazele in care exista deja camere de urmarit
+  const onStart = phase === 'start';
   const inReview = phase === 'review';
   const showSheet = phase === 'rooms' || phase === 'uploads' || phase === 'details';
   // la pasul de camere, coloana din dreapta tine cosul; "Fisa cererii" ii ia locul
   // cand incep intrebarile, deci asezarea paginii nu sare intre cele doua faze
   const showBasket = phase === 'cart';
   const showSide = showSheet || showBasket;
-  // la editare ultimul pas salveaza, nu publica (republicarea cu modificari publica din nou)
-  const editReview = inReview && isEdit && !repost;
+  const editReview = inReview && savesOnly;
+  // PL-3: cererea unei singure firme nu are voie sa vorbeasca despre „firmele din zona”
+  const directTarget = (isEdit ? editRequest.data?.directCompany : draft.data?.directCompany) ?? null;
   const headTitle = inReview ? t(editReview ? 'edit.phaseReview' : 'review.title') : t(isEdit ? 'editTitle' : 'title');
   const headSubtitle = inReview
     ? t(editReview ? 'edit.reviewSubtitle' : 'review.subtitle')
     : isEdit
       ? t('editSubtitle')
       : phase === 'start'
-        ? t('subtitle')
+        ? directTarget
+          ? t('subtitleDirect', { company: directTarget.companyName })
+          : t('subtitle')
         : null;
   const editedRequest = isEdit ? (firstLoadedRequest.current ?? editRequest.data) : undefined;
-  const directTarget = (isEdit ? editRequest.data?.directCompany : draft.data?.directCompany) ?? null;
+  const resumeRooms = store.getState().roomInstances.map((r) => r.roomType);
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* cerere neterminata gasita: continua sau incepe din nou (fara salvare) */}
-      <Dialog open={resumePrompt} onOpenChange={setResumePrompt}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('resume.title')}</DialogTitle>
-            <DialogDescription>{t('resume.description')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
-            {/* B5: contur vizibil — varianta ghost se pierdea pe fundal */}
-            <Button type="button" variant="outline" onClick={startFresh}>
-              <FilePlus2 className="mr-1.5 h-4 w-4" />
-              {t('resume.startFresh')}
-            </Button>
-            <Button type="button" variant="walnut" onClick={() => setResumePrompt(false)}>
-              <History className="mr-1.5 h-4 w-4" />
-              {t('resume.continue')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+    <DirectCompanyProvider value={directTarget?.companyName}>
+      <div className="flex flex-col gap-3 max-sm:-mt-4 sm:gap-6">
+        {/* cerere neterminata gasita: continua sau incepe din nou (fara salvare) */}
+        <Dialog open={resumePrompt} onOpenChange={setResumePrompt}>
+          <DialogContent
+            // focusul pe „Continuă”: primul buton din DOM e „Începe o cerere nouă”, iar un Enter din reflex ar arunca raspunsurile
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+              resumeContinue.current?.focus();
+            }}
+            className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto p-5 sm:p-6 [&>button]:right-6 [&>button]:top-6 [&>button]:rounded-full [&>button]:bg-surface/90 [&>button]:shadow-sm sm:[&>button]:right-7 sm:[&>button]:top-7"
+          >
+            {/* camerele lasate aici, in poza: omul recunoaste cererea inainte sa citeasca */}
+            {resumePrompt && resumeRooms.length > 0 && (
+              <RequestCover roomTypes={resumeRooms} size="card" ratio="16/9" chip sizes="(max-width: 639px) 100vw, 512px" className="mb-5" />
+            )}
+            <DialogHeader>
+              <DialogTitle>{t('resume.title')}</DialogTitle>
+              <DialogDescription>{t('resume.description')}</DialogDescription>
+            </DialogHeader>
+            {/* pe telefon actiunea principala sta prima */}
+            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
+              {/* B5: contur vizibil — varianta ghost se pierdea pe fundal */}
+              <Button type="button" variant="outline" size="lg" onClick={startFresh}>
+                <FilePlus2 aria-hidden />
+                {t('resume.startFresh')}
+              </Button>
+              <Button ref={resumeContinue} type="button" variant="walnut" size="lg" className="max-sm:h-12 max-sm:text-base" onClick={() => setResumePrompt(false)}>
+                <History aria-hidden />
+                {t('resume.continue')}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
-      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <div className="flex min-w-0 flex-col gap-2">
-          {isEdit && editId && (
-            <Link
-              href={`/requests/${editId}`}
-              onClick={() => {
-                explicitExit.current = true;
-              }}
-              className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-medium text-walnut hover:text-walnut-deep"
-            >
-              <ArrowLeft aria-hidden className="h-4 w-4" />
-              {t('edit.backToRequest')}
-            </Link>
+        {/* pe telefon antetul e un singur rand: titlul mic si starea ciornei; intrebarea e titlul mare al ecranului */}
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:items-end sm:gap-x-8">
+          <div className="flex min-w-0 items-center sm:flex-col sm:items-start sm:gap-2">
+            {isEdit && editId && (
+              <Link
+                href={`/requests/${editId}`}
+                onClick={() => {
+                  explicitExit.current = true;
+                }}
+                className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-medium text-walnut hover:text-walnut-deep max-sm:-ml-3 max-sm:w-11 max-sm:shrink-0 max-sm:justify-center"
+              >
+                <ArrowLeft aria-hidden className="h-4 w-4 max-sm:h-5 max-sm:w-5" />
+                <span className="max-sm:sr-only">{t('edit.backToRequest')}</span>
+              </Link>
+            )}
+            <p className="kicker text-xs max-sm:hidden">{t(isEdit ? 'editKicker' : 'kicker')}</p>
+            <h1 className={cn('page-title min-w-0', !onStart && 'max-sm:text-xl max-sm:leading-7')}>{headTitle}</h1>
+          </div>
+          {/* la editare nu exista ciorna: modificarile se salveaza abia din Sumar */}
+          {!isEdit && !draftGone && (
+            <DraftStatus
+              saving={patchDraft.isPending}
+              failed={patchDraft.isError && !publishing}
+              savedAt={patchDraft.isSuccess ? draft.dataUpdatedAt : 0}
+              onRetry={sendDraft}
+              onlyProblems={onStart}
+            />
           )}
-          <p className="kicker">{t(isEdit ? 'editKicker' : 'kicker')}</p>
-          <h1 className="page-title">{headTitle}</h1>
-          {headSubtitle && <p className="max-w-3xl text-lead text-muted-foreground">{headSubtitle}</p>}
-        </div>
-        {/* la editare nu exista ciorna: modificarile se salveaza abia din Sumar */}
-        {!isEdit && !draftGone && (
-          <DraftStatus
-            saving={patchDraft.isPending}
-            failed={patchDraft.isError && !publishing}
-            savedAt={patchDraft.isSuccess ? draft.dataUpdatedAt : 0}
-            onRetry={sendDraft}
-          />
+          {headSubtitle && (
+            <p
+              className={cn(
+                'page-lead basis-full',
+                !onStart && 'max-sm:text-sm',
+                // pe telefon intra primul raspuns in locul lui: la editare, si cand banda firmei spune deja cui merge cererea
+                !inReview && (isEdit || directTarget) && 'max-sm:hidden',
+              )}
+            >
+              {headSubtitle}
+            </p>
+          )}
+        </header>
+
+        {/* d5: ciorna a fost continuata pe alt dispozitiv — fara salvari, continutul ramane */}
+        {!isEdit && draftGone && (
+          <p role="alert" className="rounded-lg bg-amber-soft px-4 py-3 text-sm text-ink-2">
+            {t('draft.continuedElsewhere')}{' '}
+            <Link href="/requests" className="font-semibold text-walnut-deep underline underline-offset-4">
+              {t('draft.openMyDrafts')}
+            </Link>
+          </p>
         )}
-      </header>
 
-      {/* d5: ciorna a fost continuata pe alt dispozitiv — fara salvari, continutul ramane */}
-      {!isEdit && draftGone && (
-        <p role="alert" className="rounded-lg border border-amber/40 bg-amber-soft px-4 py-3 text-sm text-amber">
-          {t('draft.continuedElsewhere')}{' '}
-          <Link href="/requests" className="font-medium underline underline-offset-2">
-            {t('draft.openMyDrafts')}
-          </Link>
-        </p>
-      )}
+        {/* f2: doar un cont de client publica cereri */}
+        {!isEdit && nonClient && <ClientOnlyNote />}
 
-      {/* f2: doar un cont de client publica cereri */}
-      {!isEdit && nonClient && <ClientOnlyNote />}
+        {/* sub antet pe ecrane mici si in fazele fara coloana laterala; altfel sta in coloana */}
+        {editedRequest && <EditNotice request={editedRequest} repost={repost} folded={showSide} className={cn(showSide && 'lg:hidden')} />}
 
-      {/* sub antet pe ecrane mici si in fazele fara coloana laterala; altfel sta in coloana */}
-      {editedRequest && <EditNotice request={editedRequest} repost={repost} className={cn(showSide && 'lg:hidden')} />}
-
-      <DesignHelpConfirmDialog
-        open={modeConfirm !== null}
-        rooms={modeConfirm ?? []}
-        wholeRequest
-        onCancel={() => setModeConfirm(null)}
-        onConfirm={() => {
-          setModeConfirm(null);
-          applyStartMode('DESIGN_HELP');
-        }}
-      />
-
-      {/* PL-3: cererea din formularul cu brandul unei firme merge doar la ea */}
-      {directTarget && <DirectRequestBanner target={directTarget} token={isEdit ? null : token} />}
-
-      <PhaseTrack labels={phaseLabels} current={phaseIndex} onSelect={goToPhase} />
-
-      {inReview ? (
-        <motion.div
-          key="review"
-          ref={(el: HTMLElement | null) => {
-            screenRef.current = el;
+        <DesignHelpConfirmDialog
+          open={modeConfirm !== null}
+          rooms={modeConfirm ?? []}
+          wholeRequest
+          onCancel={() => setModeConfirm(null)}
+          onConfirm={() => {
+            setModeConfirm(null);
+            applyStartMode('DESIGN_HELP');
           }}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-        >
-          <ReviewStep
-            token={token}
-            editId={editId}
-            repost={isEdit && repost}
-            uploadTarget={uploadTarget}
-            onBack={() => setPhase('details')}
-            onEditRoom={(i, stepId) => {
-              // "Completeaza" din sumar: camera se redeschide exact la pasul problema
-              const state = store.getState();
-              const room = state.roomInstances[i];
-              if (!room) return;
-              state.markRoomCompleted(room.localId, false);
-              state.focusRoomStep(i, stepId ? screenIndexForStep(room, stepId, state.details.hasOwnProject === true) : 0);
-              setPhase('rooms');
-            }}
-            onEditDetails={() => setPhase('details')}
-            onEditFiles={() => setPhase('uploads')}
-            onPublishingChange={onPublishingChange}
-            onPublished={(id) => {
-              // b3: intai plecarea, apoi golirea memoriei (ecranul "Se publica…" ramane
-              // pana apare pagina cererii)
-              if (!isEdit) {
-                // tokenul moare la publicare (SEC2-4): nu se mai pastreaza per cerere;
-                // repostul/editarea merg pe rutele autentificate :id. Copia din browser
-                // se sterge acum (o reincarcare / un tab inchis nu mai readuce cererea
-                // publicata ca "Continui?"); memoria din pagina, la demontare.
-                safeRemove(DRAFT_TOKEN_KEY);
-                safeRemove(CONFIGURATOR_STORAGE_KEY);
-                clearOnLeave.current = true;
-              }
-              // la editare: editarea salvata se sterge acum si nu mai poate fi reluata;
-              // store-ul revine pe ciorna cererii noi (neatinsa, b8) la demontare
-              // m1: intrarile formularului ramase in istoric nu mai duc in cererea publicata
-              forgetConfiguratorHistory();
-              if (isEdit) finishEditSession();
-              // mesajul de reusita il arata pagina cererii, la montare (semn de o singura folosinta)
-              leavePublishNotice(id, isEdit && repost ? 'reposted' : isEdit ? 'editSaved' : 'published');
-              router.push(`/requests/${id}`);
-            }}
-          />
-        </motion.div>
-      ) : (
-        <div className={cn('grid items-start gap-6', showSide && 'lg:grid-cols-[minmax(0,1fr)_320px]')}>
-          <motion.section
-            key={phase}
+        />
+
+        {/* PL-3: cererea din formularul cu brandul unei firme merge doar la ea */}
+        {directTarget && <DirectRequestBanner target={directTarget} token={isEdit ? null : token} brief={showSide} />}
+
+        <StepRail
+          compact
+          label={t('phasesLabel')}
+          steps={phaseOrder.map((key, i) => ({ key, label: phaseLabels[i]!, state: i < phaseIndex ? 'done' : i === phaseIndex ? 'now' : 'next' }))}
+          onSelect={goToPhase}
+          selectLabel={(label) => t('phaseGoTo', { phase: label })}
+          position={t('sheet.phaseLabel', { current: phaseIndex + 1, total: phaseOrder.length })}
+        />
+
+        {inReview ? (
+          <motion.div
+            key="review"
             ref={(el: HTMLElement | null) => {
               screenRef.current = el;
             }}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
+            initial={{ y: 8 }}
+            animate={{ y: 0 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="min-w-0 rounded-xl border border-border bg-surface p-5 shadow sm:p-7"
           >
-        {phase === 'start' && (
-          <StartModeStep value={startMode} onPick={pickStartMode} />
-        )}
-        {phase === 'cart' && (
-          <RoomCartStep
-            uploadTarget={uploadTarget}
-            onBack={() => setPhase('start')}
-            onContinue={() => {
-              // "am nevoie de ajutor": fara chestionar per camera — direct la fisiere
-              // camerele bifate "am nevoie de ajutor" sar intrebarile (PO g0-8)
-              const first = store.getState().roomInstances.findIndex((r) => !r.needsDesignHelp);
-              if (designHelp || first < 0) {
-                setPhase('uploads');
-                return;
-              }
-              setActiveRoom(first);
-              setPhase('rooms');
-            }}
-          />
-        )}
-        {phase === 'rooms' && !designHelp && (
-          <RoomFlowRunner
-            uploadTarget={uploadTarget}
-            onExitToCart={() => setPhase('cart')}
-            onAllDone={() => setPhase('uploads')}
-          />
-        )}
-        {phase === 'uploads' && (
-          <UploadsStep
-            target={uploadTarget}
-            onBack={() => setPhase(designHelp ? 'cart' : 'rooms')}
-            onContinue={() => setPhase('details')}
-          />
-        )}
-        {phase === 'details' && (
-          <DetailsStep onBack={() => setPhase('uploads')} onContinue={() => setPhase('review')} />
-        )}
-          </motion.section>
-
-          {showSide && (
-            <div
-              className={cn(
-                'min-w-0 flex-col gap-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto',
-                // cosul are pe ecrane mici banda lui din pas (CartBasketStrip)
-                showBasket ? 'hidden lg:flex' : 'flex',
-              )}
+            <ReviewStep
+              token={token}
+              editId={editId}
+              repost={isEdit && repost}
+              uploadTarget={uploadTarget}
+              onBack={() => setPhase('details')}
+              onEditRoom={(i, stepId) => {
+                // "Completeaza" din sumar: camera se redeschide exact la pasul problema
+                const state = store.getState();
+                const room = state.roomInstances[i];
+                if (!room) return;
+                state.markRoomCompleted(room.localId, false);
+                state.focusRoomStep(i, stepId ? screenIndexForStep(room, stepId, state.details.hasOwnProject === true) : 0);
+                setPhase('rooms');
+              }}
+              onEditDetails={() => setPhase('details')}
+              onEditFiles={() => setPhase('uploads')}
+              onPublishingChange={onPublishingChange}
+              onPublished={(id) => {
+                // b3: intai plecarea, apoi golirea memoriei (ecranul "Se publica…" ramane
+                // pana apare pagina cererii)
+                if (!isEdit) {
+                  // tokenul moare la publicare (SEC2-4): nu se mai pastreaza per cerere;
+                  // repostul/editarea merg pe rutele autentificate :id. Copia din browser
+                  // se sterge acum (o reincarcare / un tab inchis nu mai readuce cererea
+                  // publicata ca "Continui?"); memoria din pagina, la demontare.
+                  safeRemove(DRAFT_TOKEN_KEY);
+                  safeRemove(CONFIGURATOR_STORAGE_KEY);
+                  clearOnLeave.current = true;
+                }
+                // la editare: editarea salvata se sterge acum si nu mai poate fi reluata;
+                // store-ul revine pe ciorna cererii noi (neatinsa, b8) la demontare
+                // m1: intrarile formularului ramase in istoric nu mai duc in cererea publicata
+                forgetConfiguratorHistory();
+                if (isEdit) finishEditSession();
+                // mesajul de reusita il arata pagina cererii, la montare (semn de o singura folosinta)
+                leavePublishNotice(id, isEdit && repost ? 'reposted' : isEdit ? 'editSaved' : 'published');
+                router.push(`/requests/${id}`);
+              }}
+            />
+          </motion.div>
+        ) : (
+          <div className={cn('grid items-start gap-6', showSide && 'lg:grid-cols-[minmax(0,1fr)_320px] lg:has-[[data-piece3d]]:grid-cols-1')}>
+            <motion.section
+              key={phase}
+              ref={(el: HTMLElement | null) => {
+                screenRef.current = el;
+              }}
+              // doar o miscare scurta: raspunsurile se vad din prima clipa
+              initial={{ y: 8 }}
+              animate={{ y: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className={SHEET_CLASS}
             >
-              {editedRequest && <EditNotice request={editedRequest} repost={repost} className="hidden lg:flex" />}
-              {showBasket ? (
-                <CartBasket uploadTarget={uploadTarget} />
-              ) : (
-                <RequestSheet
-                  phase={phase}
-                  phaseOrder={phaseOrder}
-                  designHelp={designHelp}
-                  // b10: fisierele cererii, fara imaginile 3D ale pieselor
-                  filesCount={attachmentState.attachments.filter((a) => !snapshotFileIds.split(' ').includes(a.id)).length}
-                  collapsible
-                />
-              )}
-            </div>
+          {phase === 'start' && (
+            <StartModeStep value={startMode} onPick={pickStartMode} />
           )}
-        </div>
-      )}
-    </div>
+          {phase === 'cart' && (
+            <RoomCartStep
+              uploadTarget={uploadTarget}
+              onBack={() => setPhase('start')}
+              onContinue={() => {
+                // "am nevoie de ajutor": fara chestionar per camera — direct la fisiere
+                // camerele bifate "am nevoie de ajutor" sar intrebarile (PO g0-8)
+                const first = store.getState().roomInstances.findIndex((r) => !r.needsDesignHelp);
+                if (designHelp || first < 0) {
+                  setPhase('uploads');
+                  return;
+                }
+                setActiveRoom(first);
+                setPhase('rooms');
+              }}
+            />
+          )}
+          {phase === 'rooms' && !designHelp && (
+            <RoomFlowRunner
+              uploadTarget={uploadTarget}
+              onExitToCart={() => setPhase('cart')}
+              onAllDone={() => setPhase('uploads')}
+            />
+          )}
+          {phase === 'uploads' && (
+            <UploadsStep
+              target={uploadTarget}
+              onBack={() => setPhase(designHelp ? 'cart' : 'rooms')}
+              onContinue={() => setPhase('details')}
+            />
+          )}
+          {phase === 'details' && (
+            <DetailsStep onBack={() => setPhase('uploads')} onContinue={() => setPhase('review')} />
+          )}
+            </motion.section>
+
+            {showSide && (
+              <div
+                className={cn(
+                  // -m-4 + p-4: loc pentru umbra, pe care derularea ar taia-o
+                  'min-w-0 flex-col gap-5 lg:sticky lg:top-[68px] lg:-m-4 lg:max-h-[calc(100dvh-68px)] lg:overflow-y-auto lg:p-4 [&>*]:shrink-0',
+                  // cosul are pe ecrane mici banda lui din pas (CartBasketStrip)
+                  showBasket ? 'hidden lg:flex' : 'flex',
+                )}
+              >
+                {editedRequest && <EditNotice request={editedRequest} repost={repost} className="hidden lg:flex" />}
+                {showBasket ? (
+                  <CartBasket uploadTarget={uploadTarget} />
+                ) : (
+                  <RequestSheet
+                    phase={phase}
+                    phaseOrder={phaseOrder}
+                    designHelp={designHelp}
+                    repost={repost}
+                    // b10: fisierele cererii, fara imaginile 3D ale pieselor
+                    filesCount={attachmentState.attachments.filter((a) => !snapshotFileIds.split(' ').includes(a.id)).length}
+                    collapsible
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </DirectCompanyProvider>
   );
 }

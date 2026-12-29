@@ -1,0 +1,105 @@
+/* Patru fotografii asezate ca niste printuri pe masa: margine alba, numele dedesubt, umbra mica.
+   Doua pe inalt, doua pe lat. Pe telefon doua coloane egale: in fiecare, una pe inalt si una pe lat. */
+.prints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* randul din mijloc preia diferenta, deci cele doua coloane se termina la aceeasi linie */
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+}
+.print {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 6px 0;
+  border-radius: 3px;
+  background: hsl(var(--card));
+  box-shadow:
+    0 0 0 1px rgba(46, 33, 20, 0.05),
+    0 1px 2px rgba(46, 33, 20, 0.1),
+    0 10px 20px -10px rgba(46, 33, 20, 0.22);
+}
+.image {
+  position: relative;
+  overflow: hidden;
+  background: hsl(var(--surface-3));
+}
+.image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.caption {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: hsl(var(--ink-2));
+}
+.tall .image {
+  aspect-ratio: 2 / 3;
+}
+.wide .image {
+  aspect-ratio: 3 / 2;
+}
+.print:nth-child(1) {
+  grid-area: 1 / 1 / span 2;
+}
+.print:nth-child(2) {
+  grid-area: 1 / 2;
+}
+.print:nth-child(3) {
+  grid-area: 3 / 1;
+}
+.print:nth-child(4) {
+  grid-area: 2 / 2 / span 2;
+}
+
+/* de la 640px: pe inalt, doua pe lat una sub alta, pe inalt. Toate incep si se termina la aceeasi linie */
+@media (min-width: 640px) {
+  .prints {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 1fr 1fr;
+    gap: 20px;
+  }
+  .print {
+    padding: 8px 8px 0;
+  }
+  .caption {
+    min-height: 44px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .wide .image {
+    flex: 1;
+    aspect-ratio: auto;
+  }
+  .print:nth-child(1) {
+    grid-area: 1 / 1 / span 2;
+  }
+  .print:nth-child(2) {
+    grid-area: 1 / 2;
+  }
+  .print:nth-child(3) {
+    grid-area: 2 / 2;
+  }
+  .print:nth-child(4) {
+    grid-area: 1 / 3 / span 2;
+  }
+}
+@media (min-width: 1024px) {
+  .prints {
+    gap: 28px;
+  }
+  .print {
+    padding: 10px 10px 0;
+  }
+  .caption {
+    min-height: 48px;
+    font-size: 14px;
+  }
+}

@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { CONTACT_MASK_TOKEN } from '@marketplace/shared';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -107,7 +108,7 @@ describe('fisa firmei — starea proiectului (e1)', () => {
 
   it.each([
     ['accepted', 'Acceptată'],
-    ['delivered', 'Livrată — așteaptă clientul'],
+    ['delivered', 'Livrată, așteaptă confirmarea'],
     ['completed', 'Finalizată'],
   ] as const)('insigna %s', (state, label) => {
     const { container } = wrap(<FirmProjectBadge state={state} />);
@@ -127,7 +128,7 @@ describe('fisa firmei — starea proiectului (e1)', () => {
   it('livrata: asteapta clientul + data finalizarii automate', () => {
     data = completion({ requestStatus: 'DELIVERED_BY_COMPANY', autoCompleteAt: '2026-11-24T10:00:00Z' });
     wrap(<FirmProjectStatus requestId="r1" state="delivered" />);
-    expect(screen.getByText('Livrată — așteaptă confirmarea clientului')).toBeTruthy();
+    expect(screen.getByText('Livrată, așteaptă confirmarea clientului')).toBeTruthy();
     expect(screen.getByText(/se finalizează automat pe 24 noiembrie 2026/)).toBeTruthy();
   });
 
@@ -153,6 +154,13 @@ describe('„Marchează ca livrată” (e1-3)', () => {
     deliverError = new ApiError('DELIVERY_TOO_EARLY', 409, 'too early', { earliestDeliveryAt: '2099-11-21T13:42:00Z' });
     wrap(<DeliverProjectButton requestId="r1" />);
     expect(screen.getByRole('alert').textContent).toMatch(/începând cu 21 noiembrie 2099.*15:42/);
+  });
+
+  it('fara retea (eroarea nu e a serverului): o spune, livrarea nu a fost marcata', () => {
+    data = completion({ earliestDeliveryAt: null });
+    deliverError = new TypeError('Failed to fetch') as never;
+    wrap(<DeliverProjectButton requestId="r1" />);
+    expect(screen.getByRole('alert').textContent).toBe(ro.Fulfillment.apiErrors.INTERNAL_ERROR);
   });
 
   it('dupa earliestDeliveryAt: activ; dialogul spune cand se finalizeaza automat', async () => {
@@ -256,13 +264,13 @@ describe('ClaimCompletionCard', () => {
       deliveredAt: null,
       completedAt: null,
       review: null,
-      openCase: { reason: 'WARRANTY_CLAIM', note: 'Ușa s-a lăsat', createdAt: '2026-11-12T10:00:00Z' },
+      openCase: { reason: 'WARRANTY_CLAIM', note: `Ușa s-a lăsat, sunați la ${CONTACT_MASK_TOKEN}`, createdAt: '2026-11-12T10:00:00Z' },
       clientTextsHidden: false,
     };
     renderIt('COMPLETED');
     expect(screen.getByText('Clientul nu a lăsat încă o recenzie.')).toBeTruthy();
     expect(screen.getByText(/a raportat o problemă în garanție/)).toBeTruthy();
-    expect(screen.getByText(/Ușa s-a lăsat/)).toBeTruthy();
+    expect(screen.getByText(/Ușa s-a lăsat, sunați la …/)).toBeTruthy();
   });
 
   it('livrata cu raport deschis → anunta ca finalizarea automata e oprita', () => {

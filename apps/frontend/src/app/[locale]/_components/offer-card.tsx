@@ -7,8 +7,8 @@ import { MAX_VALIDITY_EXTENSIONS, type ClaimFirmActionsDto, type QuoteDto, type 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useSlaDateFormat } from '@/lib/sla-deadline';
@@ -17,8 +17,6 @@ import {
   useEndNegotiation,
   useExtendValidity,
   useRejectChange,
-  useRequestChange,
-  useRequestExtension,
   useRespondConsultationInvite,
   useQuoteScene3d,
   useWithdrawQuote,
@@ -28,9 +26,11 @@ import { Scene3dDialog } from '@/components/quoting3d';
 import { useNow } from '@/hooks/use-now';
 import { isFirmRules, useFirmRules } from '@/hooks/use-legal';
 import { ActionConfirmDialog } from './action-confirm-dialog';
-import { AcceptOfferDialog } from './accept-offer-dialog';
+import { ClientOffer } from './client-offer';
+import { contractAmount } from './contract-amount';
 import { DeclineOfferDialog } from './decline-offer-dialog';
 import { OfferPdfButton, offerPdfFileName } from './offer-pdf-button';
+import { ValidityLine } from './offer-validity';
 import { useQuoteDate as useLongDate, useQuoteMoney, useVersionTerms } from './use-quote-terms';
 import {
   answeredBy,
@@ -44,9 +44,6 @@ import {
 
 // spatiul lateral al sectiunilor cardului (cardul insusi e fara padding)
 const PAD = 'px-5 sm:px-6';
-const DAY_MS = 86_400_000;
-// sub acest prag valabilitatea e semnalata cu chihlimbar (la fel ca in tabelul de comparatie)
-const EXPIRING_SOON_DAYS = 3;
 const HOUR_MS = 3_600_000;
 
 // a7 (revizie m6): orele de gratie dintre termenul de pe fisa si momentul ratarii, ambele date de
@@ -69,6 +66,11 @@ export function OfferCard({
   meta,
   statusLabel,
   slaDeadlineAt,
+  hero,
+  chatButton,
+  onAsk,
+  others,
+  negotiationEnded,
 }: {
   quote: QuoteDto;
   mode: 'client' | 'company';
@@ -88,6 +90,13 @@ export function OfferCard({
   statusLabel?: string;
   // a7: termenul de raspuns al preluarii, exact cum il arata fisa (din contextul preluarii)
   slaDeadlineAt?: string | null;
+  // doar la client (client-offer.tsx): imaginea mobilei, butonul „Mesaje”, drumul spre conversatie, cate alte firme mai sunt,
+  // firma a incheiat negocierea
+  hero?: ReactNode;
+  chatButton?: ReactNode;
+  onAsk?: () => void;
+  others?: number;
+  negotiationEnded?: boolean;
 }) {
   const t = useTranslations('Quotes');
   // E-client-1: pe oferta acceptata se afiseaza versiunea confirmata de client
@@ -102,6 +111,41 @@ export function OfferCard({
   // oferta se reimprospateaza; dupa un refuz reusit, focusul ajunge pe anuntul de refuz
   const [declineOpen, setDeclineOpen] = useState(false);
   const [focusDeclined, setFocusDeclined] = useState(false);
+
+  /* a4: toate variantele (v1, v2…) cu diferentele si cererile de modificare */
+  const history = <VersionHistory quote={quote} includesPaidDesign={includesPaidDesign} shownId={current?.id ?? null} client={mode === 'client'} />;
+  /* a4: refuzul clientului — la client si la firma (inclusiv pe rezumatul unei preluari inchise) */
+  const declinedNotice = declined && <DeclinedNotice quote={quote} mode={mode} autoFocus={focusDeclined} />;
+
+  if (mode === 'client') {
+    return (
+      <>
+        <ClientOffer
+          quote={quote}
+          includesPaidDesign={includesPaidDesign}
+          headingLevel={headingLevel}
+          pendingChange={open ? pendingChange : null}
+          hero={hero}
+          chatButton={chatButton}
+          onAsk={onAsk}
+          others={others}
+          negotiationEnded={negotiationEnded}
+          onDecline={() => setDeclineOpen(true)}
+          // OR-7a: varianta trimisa din Ofertare rapida are 3D-ul ei (versiunea inghetata, fara costuri)
+          model3d={!hero && current?.has3d && <Offer3dButton quoteId={quote.id} versionId={current.id} version={current.version} />}
+          history={history}
+          declined={declinedNotice}
+          invites={<ConsultationInvites quote={quote} mode="client" />}
+        />
+        <DeclineOfferDialog
+          quote={quote}
+          open={declineOpen}
+          onOpenChange={setDeclineOpen}
+          onDeclined={() => setFocusDeclined(true)}
+        />
+      </>
+    );
+  }
 
   return (
     <Card padding="none" className="flex flex-col overflow-hidden">
@@ -124,49 +168,19 @@ export function OfferCard({
         />
       </div>
 
-      {current && (
-        <VersionView
-          v={current}
-          quote={quote}
-          includesPaidDesign={includesPaidDesign}
-          // clientul vede valabilitatea in subsolul cu actiuni, langa butoane
-          showValidity={mode === 'company'}
-          client={mode === 'client'}
-        />
-      )}
+      {current && <VersionView v={current} quote={quote} includesPaidDesign={includesPaidDesign} showValidity />}
 
       {pendingChange && open && (
         <div className={cn('pb-4', PAD)}>
           <Alert tone="amber">
-            {t('changeRequested')}: “{pendingChange.requestedText}”
+            {t('changeRequested')}: “<ContactSafeText text={pendingChange.requestedText} />”
           </Alert>
         </div>
       )}
 
-      {/* a4: toate variantele (v1, v2…) cu diferentele si cererile de modificare */}
-      <VersionHistory quote={quote} includesPaidDesign={includesPaidDesign} shownId={current?.id ?? null} />
-
-      {/* a4: refuzul clientului — la client si la firma (inclusiv pe rezumatul unei preluari inchise) */}
-      {declined && <DeclinedNotice quote={quote} mode={mode} autoFocus={focusDeclined} />}
-
-      {mode === 'client' && <ConsultationInvites quote={quote} mode="client" />}
-      {mode === 'client' && (
-        <ClientActions
-          quote={quote}
-          shown={current}
-          pendingChange={!!pendingChange}
-          onDecline={() => setDeclineOpen(true)}
-        />
-      )}
-      {mode === 'client' && (
-        <DeclineOfferDialog
-          quote={quote}
-          open={declineOpen}
-          onOpenChange={setDeclineOpen}
-          onDeclined={() => setFocusDeclined(true)}
-        />
-      )}
-      {mode === 'company' && !readOnly && (
+      {history}
+      {declinedNotice}
+      {!readOnly && (
         <CompanyActions
           quote={quote}
           includesPaidDesign={includesPaidDesign}
@@ -178,27 +192,8 @@ export function OfferCard({
           slaDeadlineAt={slaDeadlineAt}
         />
       )}
-      {mode === 'company' && <ConsultationInvites quote={quote} mode="company" />}
+      <ConsultationInvites quote={quote} mode="company" />
     </Card>
-  );
-}
-
-// E-admin-platform-3: pe oferta acceptata valabilitatea nu mai conteaza — data acordului
-function ValidityLine({ quote, v }: { quote: QuoteDto; v: QuoteVersionDto }) {
-  const t = useTranslations('Quotes');
-  const longDate = useLongDate();
-  const now = useNow(60_000);
-  if (quote.status === 'ACCEPTED' && quote.acceptedAt) {
-    return <span className="font-medium text-sage">{t('acceptedOn', { date: longDate(quote.acceptedAt) })}</span>;
-  }
-  // m2: valabilitatea conteaza doar pe ofertele inca deschise (refuzata / retrasa / inlocuita: nimic)
-  if (!isOpenQuote(quote)) return null;
-  if (v.isExpired) return <span className="font-medium text-amber">{t('expired')}</span>;
-  const soon = Math.floor((Date.parse(v.validUntil) - now) / DAY_MS) <= EXPIRING_SOON_DAYS;
-  return (
-    <span className={soon ? 'font-medium text-amber' : 'text-muted-foreground'}>
-      {t('validUntil', { date: longDate(v.validUntil) })}
-    </span>
   );
 }
 
@@ -213,6 +208,7 @@ function VersionView({
   quote: QuoteDto;
   includesPaidDesign: boolean;
   showValidity: boolean;
+  // o varianta mai veche, in istoricul clientului: sumele cu cifrele paginii lui
   client?: boolean;
 }) {
   const t = useTranslations('Quotes');
@@ -231,7 +227,7 @@ function VersionView({
   const vat = terms.vat(v);
   const included = terms.included(v);
   const row = 'flex justify-between gap-4 border-b border-background py-2.5';
-  const amount = 'text-right font-mono text-ui tabular-nums';
+  const amount = cn('text-right text-ui tabular-nums', !client && 'font-mono');
   const approxClass = 'ml-2 whitespace-nowrap font-sans text-xs text-muted-foreground';
 
   return (
@@ -275,7 +271,7 @@ function VersionView({
         <div className="flex justify-between gap-4 border-b border-border py-3">
           <dt className="font-semibold">{t('offerTotal')}</dt>
           <dd className="text-right">
-            <div className="font-mono text-lg font-medium tabular-nums">{money(v.total, cur)}</div>
+            <div className={cn('text-lg font-medium tabular-nums', !client && 'font-mono')}>{money(v.total, cur)}</div>
             <div className="text-xs text-muted-foreground">
               {approx(v.totalRon, v.totalEur)}
               {includesPaidDesign && v.designFee == null && ` · ${t('noDesignFee')}`}
@@ -333,8 +329,6 @@ function VersionView({
           ))}
         </ul>
       )}
-      {/* OR-7a: varianta trimisa din Ofertare rapida are 3D-ul ei (versiunea inghetata, fara costuri) */}
-      {client && v.has3d && <Offer3dButton quoteId={quote.id} versionId={v.id} version={v.version} />}
       {showValidity && (isOpenQuote(quote) || quote.status === 'ACCEPTED') && (
         <p className="mt-3 text-ui">
           <ValidityLine quote={quote} v={v} />
@@ -351,7 +345,7 @@ function Offer3dButton({ quoteId, versionId, version }: { quoteId: string; versi
   const scene = useQuoteScene3d(quoteId, versionId, open);
   return (
     <>
-      <Button type="button" size="sm" variant="outline" className="mt-3" onClick={() => setOpen(true)} data-testid="offer-3d-open">
+      <Button type="button" size="lg" variant="outline" onClick={() => setOpen(true)} data-testid="offer-3d-open">
         <Box className="h-4 w-4" aria-hidden />
         {t('openClient')}
       </Button>
@@ -376,10 +370,12 @@ function VersionHistory({
   quote,
   includesPaidDesign,
   shownId,
+  client,
 }: {
   quote: QuoteDto;
   includesPaidDesign: boolean;
   shownId: string | null;
+  client: boolean;
 }) {
   const t = useTranslations('Quotes');
   const titleId = useId();
@@ -401,6 +397,7 @@ function VersionHistory({
             quote={quote}
             includesPaidDesign={includesPaidDesign}
             shown={v.id === shownId}
+            client={client}
           />
         ))}
       </ol>
@@ -415,6 +412,7 @@ function VersionEntry({
   quote,
   includesPaidDesign,
   shown,
+  client,
 }: {
   v: QuoteVersionDto;
   prev: QuoteVersionDto | undefined;
@@ -422,6 +420,7 @@ function VersionEntry({
   quote: QuoteDto;
   includesPaidDesign: boolean;
   shown: boolean;
+  client: boolean;
 }) {
   const t = useTranslations('Quotes');
   const date = useLongDate();
@@ -439,15 +438,16 @@ function VersionEntry({
           {v.isExtra ? ` · ${t('extraTag')}` : ''}
           {shown ? <span className="font-normal text-muted-foreground"> · {t('history.shownAbove')}</span> : null}
         </span>
-        <span className="font-mono tabular-nums">{money(v.total, v.currency)}</span>
+        {/* la client, aceeasi suma ca sus pe oferta si in confirmare: cu TVA cand firma il adauga peste pret */}
+        <span className={cn('tabular-nums', !client && 'font-mono')}>{money(client ? contractAmount(v).value : v.total, v.currency)}</span>
       </div>
       <p className="text-xs text-muted-foreground">{t('history.sentOn', { date: date(v.sentAt) })}</p>
       {answers.map((c) => (
         <p key={c.id} className="text-muted-foreground">
-          {t('history.answersChange')} <span className="text-foreground">“{c.requestedText}”</span>
+          {t('history.answersChange')} <span className="text-foreground">“<ContactSafeText text={c.requestedText} />”</span>
         </p>
       ))}
-      {prev && <VersionDiff prev={prev} v={v} />}
+      {prev && <VersionDiff prev={prev} v={v} client={client} />}
       {asked.map((c) => {
         const by = answeredBy(c, versions);
         const closed = changeClosedByOffer(c, quote);
@@ -464,9 +464,9 @@ function VersionEntry({
           <div key={c.id} className="rounded-md bg-surface-2 px-3 py-2">
             <p>
               <span className="font-medium">{t('history.changeAsked', { date: date(c.createdAt) })}</span>{' '}
-              “{c.requestedText}”
+              “<ContactSafeText text={c.requestedText} />”
             </p>
-            <p className={cn('text-xs', c.status === 'PENDING' && !closed ? 'text-amber' : 'text-muted-foreground')}>
+            <p className={cn('text-xs', c.status === 'PENDING' && !closed ? 'text-brass-ink' : 'text-muted-foreground')}>
               {status}
             </p>
           </div>
@@ -478,7 +478,7 @@ function VersionEntry({
             {t('history.showTerms', { n: v.version })}
           </summary>
           <div className="-mx-5 sm:-mx-6">
-            <VersionView v={v} quote={quote} includesPaidDesign={includesPaidDesign} showValidity={false} />
+            <VersionView v={v} quote={quote} includesPaidDesign={includesPaidDesign} showValidity={false} client={client} />
           </div>
         </details>
       )}
@@ -488,7 +488,7 @@ function VersionEntry({
 
 // ce s-a schimbat fata de varianta precedenta: total (cu diferenta), termen, garantie, TVA,
 // ce e inclus in pret, proiectare, descriere
-function VersionDiff({ prev, v }: { prev: QuoteVersionDto; v: QuoteVersionDto }) {
+function VersionDiff({ prev, v, client }: { prev: QuoteVersionDto; v: QuoteVersionDto; client: boolean }) {
   const t = useTranslations('Quotes');
   const money = useQuoteMoney();
   const terms = useVersionTerms();
@@ -497,15 +497,19 @@ function VersionDiff({ prev, v }: { prev: QuoteVersionDto; v: QuoteVersionDto })
   const ch = versionChanges(prev, v, terms);
   const dash = '—';
   const items: string[] = [];
-  if (ch.total) {
+  // la client, sumele de pe randurile versiunilor (cu TVA): se schimba si cand firma doar trece TVA-ul peste pret
+  const sum = (x: QuoteVersionDto) => (client ? contractAmount(x).value : x.total);
+  const from = sum(a);
+  const to = sum(b);
+  if (ch.currency || from !== to) {
     if (ch.currency) {
-      items.push(t('history.diff.totalCurrency', { from: money(a.total, a.currency), to: money(b.total, b.currency) }));
+      items.push(t('history.diff.totalCurrency', { from: money(from, a.currency), to: money(to, b.currency) }));
     } else {
-      const delta = Math.round((b.total - a.total) * 100) / 100;
+      const delta = Math.round((to - from) * 100) / 100;
       items.push(
         t('history.diff.total', {
-          from: money(a.total, a.currency),
-          to: money(b.total, b.currency),
+          from: money(from, a.currency),
+          to: money(to, b.currency),
           delta: `${delta > 0 ? '+' : '−'}${money(Math.abs(delta), b.currency)}`,
         }),
       );
@@ -578,199 +582,11 @@ function DeclinedNotice({
           {t(`declineReasons.${q.declineReason}`)}
         </p>
       )}
-      {q.declineNote && <p className="whitespace-pre-wrap">“{q.declineNote}”</p>}
+      {q.declineNote && <p className="whitespace-pre-wrap">“<ContactSafeText text={q.declineNote} />”</p>}
       {mode === 'company' && !q.declineReason && !q.declineNote && (
         <p className="text-muted-foreground">{t('declined.noReason')}</p>
       )}
       <p className="text-muted-foreground">{t(`declined.${who}Next`)}</p>
-    </div>
-  );
-}
-
-function ClientActions({
-  quote,
-  shown,
-  pendingChange,
-  onDecline,
-}: {
-  quote: QuoteDto;
-  // versiunea afisata pe card (cea acceptata, altfel ultima) — pentru randul de valabilitate
-  shown: QuoteVersionDto | undefined;
-  pendingChange: boolean;
-  // a4: deschide dialogul de refuz (tinut de card, ca sa supravietuiasca reimprospatarii)
-  onDecline: () => void;
-}) {
-  const t = useTranslations('Quotes');
-  const change = useRequestChange();
-  const extension = useRequestExtension();
-  const current = latestVersion(quote);
-  const [text, setText] = useState('');
-  // formularul "Cere modificare" se deschide din buton, sub actiuni
-  const [changeOpen, setChangeOpen] = useState(false);
-  const changeFormId = useId();
-  const changeFieldRef = useRef<HTMLTextAreaElement>(null);
-  // audit 2026-08-23 (P0 UX): acceptul e ireversibil si deconteaza creditele celorlalte
-  // firme — niciodata dintr-un singur click; dialog de confirmare cu consecintele pe fata.
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const acceptable = quote.status === 'SENT' && current && !current.isExpired;
-  const canRequestChange = quote.status === 'SENT' && !pendingChange && !quote.versionLimitReached;
-  const err = (m: { error: unknown }) =>
-    m.error instanceof ApiError ? (t.has(`apiErrors.${m.error.code}`) ? t(`apiErrors.${m.error.code}`) : t('apiErrors.INTERNAL_ERROR')) : null;
-
-  useEffect(() => {
-    if (changeOpen) changeFieldRef.current?.focus();
-  }, [changeOpen]);
-
-  const footer = cn('mt-auto flex flex-col gap-3 border-t border-border bg-surface-2 pb-5 pt-4', PAD);
-  const validity = shown ? <ValidityLine quote={quote} v={shown} /> : null;
-
-  if (quote.status === 'ACCEPTED') {
-    return (
-      <div className={footer}>
-        <p className="flex items-center gap-2 text-sm font-medium text-sage">
-          <CheckCircle2 className="size-4 shrink-0" aria-hidden />
-          {t('accepted')}
-        </p>
-        {validity && <p className="text-ui">{validity}</p>}
-      </div>
-    );
-  }
-
-  // E-admin-platform-3: oferta expirata nu mai poate fi acceptata — clientul poate cere
-  // firmei prelungirea (o singura data per versiune; firma decide).
-  if (quote.status === 'EXPIRED') {
-    const requested = !!current?.extensionRequestedAt;
-    return (
-      <div className={footer}>
-        {validity && <p className="text-sm">{validity}</p>}
-        <p className="text-sm text-muted-foreground">{t('expiredClientHint')}</p>
-        {requested ? (
-          <p className="text-sm font-medium text-info">{t('extensionRequested')}</p>
-        ) : (
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => extension.mutate(quote.id)}
-            disabled={extension.isPending}
-            className="self-start"
-          >
-            {t('requestExtension')}
-          </Button>
-        )}
-        {err(extension) && (
-          <p role="alert" className="text-sm text-crimson">
-            {err(extension)}
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  // a4: refuzata — anuntul (cu data si motivul) e deja pe card, fara actiuni
-  if (quote.status === 'DECLINED') return null;
-
-  // retrasa / inlocuita: nimic de facut pe ea
-  if (quote.status !== 'SENT') {
-    return (
-      <div className={footer}>
-        <p className="text-sm text-muted-foreground">{t('inactiveNote')}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className={footer}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {validity && <span className="text-sm">{validity}</span>}
-        <div className="flex flex-wrap gap-2.5">
-          {canRequestChange && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xl"
-              aria-expanded={changeOpen}
-              aria-controls={changeOpen ? changeFormId : undefined}
-              onClick={() => setChangeOpen((o) => !o)}
-              className="px-4 text-sm"
-            >
-              {t('requestChange')}
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="walnut"
-            size="xl"
-            onClick={() => setConfirmOpen(true)}
-            disabled={!acceptable}
-            className="px-6 text-lead"
-          >
-            {t('accept')}
-          </Button>
-        </div>
-      </div>
-      {acceptable && <p className="text-ui text-muted-foreground">{t('acceptHint')}</p>}
-
-      {/* a4: refuzul ofertei — dialog cu consecintele si motivul optional */}
-      <button
-        type="button"
-        onClick={onDecline}
-        className="inline-flex min-h-10 items-center self-start rounded-md text-sm font-medium text-crimson hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson/40"
-      >
-        {t('decline.open')}
-      </button>
-
-      {/* E-client-1: dialogul reciteste oferta si trimite versiunea confirmata */}
-      <AcceptOfferDialog quote={quote} open={confirmOpen} onOpenChange={setConfirmOpen} />
-
-      {pendingChange && <p className="text-sm text-info">{t('awaitingFirm')}</p>}
-      {quote.versionLimitReached && !pendingChange && (
-        <p className="text-sm text-muted-foreground">{t('limitNoticeClient')}</p>
-      )}
-
-      {canRequestChange && changeOpen && (
-        <div id={changeFormId} className="flex flex-col gap-2.5 rounded-lg border border-border bg-surface p-3.5">
-          <label htmlFor={`${changeFormId}-text`} className="text-sm font-medium">
-            {t('changePlaceholder')}
-          </label>
-          <Textarea
-            ref={changeFieldRef}
-            id={`${changeFormId}-text`}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={3}
-            className="min-h-[72px]"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="lg"
-              onClick={() =>
-                change.mutate(
-                  { quoteVersionId: current!.id, requestedText: text.trim() },
-                  {
-                    onSuccess: () => {
-                      setText('');
-                      setChangeOpen(false);
-                    },
-                  },
-                )
-              }
-              disabled={text.trim().length < 3 || change.isPending}
-            >
-              {t('sendChangeRequest')}
-            </Button>
-            <Button type="button" variant="ghost" size="lg" onClick={() => setChangeOpen(false)}>
-              {t('changeCancel')}
-            </Button>
-          </div>
-          {err(change) && (
-            <p role="alert" className="text-sm text-crimson">
-              {err(change)}
-            </p>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -816,9 +632,9 @@ function CompanyActions({
   const [inviteDate, setInviteDate] = useState('');
   const current = quote.versions.reduce((a, b) => (b.version > a.version ? b : a), quote.versions[0]);
   // E-company-2: erorile actiunilor firmei (retragere, prelungire, refuz, inchidere, invitatie)
-  // nu mai sunt silentioase — acelasi tipar ca in sectiunea clientului.
+  // nu mai sunt silentioase — acelasi tipar ca in sectiunea clientului (si fara retea, cand eroarea nu e ApiError).
   const err = (m: { error: unknown }) =>
-    m.error instanceof ApiError ? (t.has(`apiErrors.${m.error.code}`) ? t(`apiErrors.${m.error.code}`) : t('apiErrors.INTERNAL_ERROR')) : null;
+    !m.error ? null : m.error instanceof ApiError && t.has(`apiErrors.${m.error.code}`) ? t(`apiErrors.${m.error.code}`) : t('apiErrors.INTERNAL_ERROR');
   // a7: ca pe fisa de lucru — limba aplicatiei si ora Romaniei
   const fmtDate = useSlaDateFormat();
   const open = (d: NonNullable<typeof dialog>, m: { reset: () => void }) => {
@@ -854,7 +670,7 @@ function CompanyActions({
 
   if (quote.status === 'ACCEPTED') {
     return (
-      <p className={cn('flex items-center gap-2 border-t border-border py-4 text-sm font-medium text-sage', PAD)}>
+      <p className={cn('flex items-center gap-2 border-t border-border py-4 text-sm font-medium text-sage-ink', PAD)}>
         <CheckCircle2 className="size-4 shrink-0" aria-hidden />
         {t('acceptedByClient')}
       </p>
@@ -1031,11 +847,16 @@ function CompanyActions({
               placeholder={t('consultationAddress')}
               aria-label={t('consultationAddress')}
             />
-            <Input
-              type="datetime-local"
-              value={inviteDate}
-              onChange={(e) => setInviteDate(e.target.value)}
-            />
+            {/* pe iPhone un camp de data gol nu arata nimic: cuvintele stau deasupra lui */}
+            <label className="flex flex-col gap-1.5 text-sm text-muted-foreground">
+              {t('consultationDate')}
+              <Input
+                type="datetime-local"
+                value={inviteDate}
+                onChange={(e) => setInviteDate(e.target.value)}
+                className="text-foreground"
+              />
+            </label>
             <Button
               type="button"
               size="lg"
@@ -1173,12 +994,24 @@ function ConsultationInvites({ quote, mode }: { quote: QuoteDto; mode: 'client' 
           {/* E-company-3: adresa lipseste cand contactele clientului nu sunt vizibile */}
           {inv.locationAddress && <p>{inv.locationAddress}</p>}
           <p className="text-xs text-muted-foreground">
-            {fmtDateTime(inv.proposedDatetime)} · {t(`consultationStatus.${inv.status}`)}
+            {/* clientului i se spune ca firma il asteapta pe el, dar numai cat poate raspunde (butoanele de mai jos) */}
+            {fmtDateTime(inv.proposedDatetime)} ·{' '}
+            {mode === 'client' && canRespond && inv.status === 'PENDING_CLIENT'
+              ? t('consultationYourAnswer')
+              : t(`consultationStatus.${inv.status}`)}
           </p>
+          {/* M3: eroarea raspunsului apare langa invitatia la care s-a raspuns, deasupra butoanelor: sub ele ar intra, pe telefon,
+              sub bara lipita de ecran */}
+          {mode === 'client' && respondError && respond.variables?.inviteId === inv.id && (
+            <p role="alert" className="mt-2 text-sm text-crimson">
+              {respondError}
+            </p>
+          )}
           {mode === 'client' && canRespond && inv.status === 'PENDING_CLIENT' && (
             <div className="mt-2.5 flex flex-wrap gap-2">
               <Button
                 type="button"
+                variant="outline"
                 size="lg"
                 disabled={respond.isPending}
                 onClick={() => respond.mutate({ inviteId: inv.id, accept: true })}
@@ -1195,12 +1028,6 @@ function ConsultationInvites({ quote, mode }: { quote: QuoteDto; mode: 'client' 
                 {t('inviteDecline')}
               </Button>
             </div>
-          )}
-          {/* M3: eroarea raspunsului apare langa invitatia la care s-a raspuns */}
-          {mode === 'client' && respondError && respond.variables?.inviteId === inv.id && (
-            <p role="alert" className="mt-2 text-sm text-crimson">
-              {respondError}
-            </p>
           )}
         </div>
       ))}

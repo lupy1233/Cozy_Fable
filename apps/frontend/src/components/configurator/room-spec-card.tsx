@@ -11,7 +11,7 @@ import {
   type RequestItemDto,
   type RequestRoomDto,
 } from '@marketplace/shared';
-import { Layers, MoveDiagonal, NotebookPen, Paperclip, Rotate3d, Sparkles } from 'lucide-react';
+import { Layers, MoveDiagonal, NotebookPen, Paperclip, Rotate3d, Ruler, Sparkles } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +20,7 @@ import { ConfiguratorIcon } from '@/lib/configurator-icons';
 import { formatDimension, formatDimensions, type DimensionUnit } from '@/lib/dimension-format';
 import { useDimensionUnitPreference } from '@/lib/dimension-unit';
 import { ROOM_ICONS } from '@/lib/room-icons';
+import { cn } from '@/lib/utils';
 import { AttachmentThumb } from './attachment-item';
 import { config3dChipItems, config3dDimsUntouched } from './piece3d/config-chips';
 import { PieceViewer3dDialog } from './piece3d/dynamic';
@@ -66,6 +67,8 @@ export function RoomSpecCard({
   index,
   attachments,
   audience = 'company',
+  anchor = true,
+  hideSnapshot = false,
 }: {
   room: RequestRoomDto;
   // pozitia camerei in cerere (1-based) — folosita si ca ancora de navigare
@@ -73,7 +76,20 @@ export function RoomSpecCard({
   attachments?: AttachmentDto[];
   // cine citeste: firma (piata, fisa de lucru) sau clientul (pagina cererii lui)
   audience?: 'company' | 'client';
+  // false = ancora #room-N sta pe blocul din jur (pagina cererii: plansa cu poze a camerei)
+  anchor?: boolean;
+  // modelul 3D al piesei se vede deja mare pe pagina: nu se mai arata a doua oara
+  hideSnapshot?: boolean;
 }) {
+  // clientul citeste cu literele lui (fara masina de scris si majuscule); firma vede fisa ca pana acum
+  const forClient = audience === 'client';
+  const small = forClient ? 'text-ui tabular-nums' : 'font-mono text-xs';
+  const groupTitle = forClient
+    ? 'mb-2 flex items-center gap-2 text-sm font-semibold'
+    : 'mb-1.5 flex items-center gap-1.5 font-mono text-micro uppercase tracking-[0.14em] text-muted-foreground';
+  const groupIcon = forClient ? 'size-4 text-walnut' : 'h-3 w-3';
+  // o lista lunga de sisteme trece pe randul urmator in loc sa iasa din card
+  const tag = cn('max-w-full whitespace-normal rounded-2xl', forClient && 'px-3 font-sans text-ui normal-case tracking-normal');
   const t = useTranslations('Configurator');
   const tr = useTranslations('Requests');
   const format = useFormatter();
@@ -104,7 +120,7 @@ export function RoomSpecCard({
     (e): e is Extract<AnswerSummaryEntry, { kind: 'config3d' }> => e.kind === 'config3d',
   );
   // aceeasi regula ca pagina cererii (imaginea nu se mai repeta la "Atașamente")
-  const snapshot = config3d ? roomSnapshotAttachment(room, attachments) : undefined;
+  const snapshot = config3d && !hideSnapshot ? roomSnapshotAttachment(room, attachments) : undefined;
   const dims = entries.find((e): e is Extract<AnswerSummaryEntry, { kind: 'dimensions' }> => e.kind === 'dimensions');
   // textele de tip "alt material" sunt deja in description-ul itemelor derivate
   const notes = entries.filter(
@@ -156,6 +172,16 @@ export function RoomSpecCard({
   const headerText = legacy
     ? legacyDims
     : headerParts.length > 0 ? headerParts.join(' · ') : t('roomSpec.dimsUnknown');
+  // la client, faptele din antet stau unul langa altul, fara puncte intre ele
+  const headerFacts = forClient && !legacy && headerParts.length > 1 ? headerParts : null;
+  // masurile raspunse (sloturile exacte): la firma un singur rand, la client eticheta si cifra ei
+  const measures = dims
+    ? [
+        ...dims.slots.map((s) => ({ label: t(s.labelKey), value: formatDimension(s.value, dimOpts), given: true })),
+        // etapa 10 (E10-N21): sloturile optionale lasate goale; firma vede valoarea tipica in cm
+        ...(dims.missing ?? []).map((s) => ({ label: t(s.labelKey), value: missingDimText(s.typicalM), given: false })),
+      ]
+    : [];
 
   const firmRecs = designHelp ? new Map<string, { material: boolean; opening: boolean }>() : firmRecommendationsByName(room, answers);
   const itemLine = (it: RequestItemDto) => {
@@ -172,7 +198,7 @@ export function RoomSpecCard({
 
   return (
     <section
-      id={`room-${index}`}
+      id={anchor ? `room-${index}` : undefined}
       className="scroll-mt-24 overflow-hidden rounded-xl border border-border bg-surface shadow-sm"
     >
       {/* antet: icon camera + nume + gabarit */}
@@ -182,7 +208,7 @@ export function RoomSpecCard({
             <ConfiguratorIcon name={ROOM_ICONS[room.roomType]} />
           </span>
           <h3 className="font-serif text-lg">
-            <span className="mr-1.5 font-mono text-xs text-muted-2">{String(index).padStart(2, '0')}</span>
+            {!forClient && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{String(index).padStart(2, '0')}</span>}
             {t(`rooms.type.${room.roomType}`)}
           </h3>
         </div>
@@ -192,9 +218,17 @@ export function RoomSpecCard({
             l-a dat clientul. La piese gabaritul e deja in chips / dimensiunile raspunse.
             Exceptie: camerele legacy (fara answers), unde L × l × H sunt ale clientului. */}
         {showHeader && (
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground" data-room-spec-header>
-            <MoveDiagonal aria-hidden className="h-3.5 w-3.5" />
-            {headerText}
+          <span className={cn('inline-flex items-center gap-1.5 text-muted-foreground', small)} data-room-spec-header>
+            <MoveDiagonal aria-hidden className="h-3.5 w-3.5 shrink-0" />
+            {headerFacts ? (
+              <span className="flex flex-wrap gap-x-3">
+                {headerFacts.map((fact) => (
+                  <span key={fact}>{fact}</span>
+                ))}
+              </span>
+            ) : (
+              headerText
+            )}
           </span>
         )}
       </div>
@@ -235,7 +269,10 @@ export function RoomSpecCard({
                 {config3dChipItems(t, config3d.config, config3d.piece, locale).map((chip, i) => (
                   <span
                     key={i}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border-2 bg-surface-2 px-2.5 py-1 text-xs font-medium"
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-full border border-border-2 bg-surface-2 font-medium',
+                      forClient ? 'px-3 py-1.5 text-ui' : 'px-2.5 py-1 text-xs',
+                    )}
                   >
                     {chip.swatch && (
                       <span
@@ -259,7 +296,10 @@ export function RoomSpecCard({
             <button
               type="button"
               onClick={() => setViewer3d(true)}
-              className="inline-flex items-center gap-1.5 self-start rounded-full border border-walnut/40 bg-walnut-soft/60 px-3 py-1.5 text-xs font-medium text-walnut transition-colors hover:border-walnut hover:bg-walnut-soft"
+              className={cn(
+                'inline-flex items-center gap-1.5 self-start rounded-full border border-walnut/40 bg-walnut-soft/60 font-medium text-walnut transition-colors hover:border-walnut hover:bg-walnut-soft',
+                forClient ? 'min-h-11 px-4 text-sm' : 'px-3 py-1.5 text-xs',
+              )}
             >
               <Rotate3d className="h-3.5 w-3.5" />
               {t('config3d.viewer.open')}
@@ -274,16 +314,27 @@ export function RoomSpecCard({
           </div>
         )}
 
-        {/* configuratia aleasa — chips intrebare: raspuns */}
-        {chips.length > 0 && (
+        {/* configuratia aleasa — chips intrebare: raspuns; la client, rand cu rand, ca o fisa de citit */}
+        {chips.length > 0 && forClient && (
+          <dl className="text-sm">
+            {chips.map((e) => (
+              <div key={e.stepId} className="flex items-baseline justify-between gap-4 border-t border-border py-2 first:border-t-0 first:pt-0">
+                <dt className="min-w-0 text-muted-foreground">{labelOf(e)}</dt>
+                <dd className="min-w-0 max-w-[62%] text-right font-medium [overflow-wrap:anywhere]">{chipValue(e)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {chips.length > 0 && !forClient && (
           <div className="flex flex-wrap gap-1.5">
             {chips.map((e) => (
               <span
                 key={e.stepId}
-                className="inline-flex max-w-full items-baseline gap-1.5 rounded-full border border-border-2 bg-surface-2 px-2.5 py-1 text-xs"
+                // un raspuns lung trece pe randul urmator, nu se mai taie: firma are nevoie de el intreg
+                className="inline-flex max-w-full items-baseline gap-1.5 rounded-2xl border border-border-2 bg-surface-2 px-2.5 py-1 text-xs"
               >
-                <span className="shrink-0 text-muted-2">{labelOf(e)}</span>
-                <span className="truncate font-medium">{chipValue(e)}</span>
+                <span className="shrink-0 text-muted-foreground">{labelOf(e)}</span>
+                <span className="min-w-0 break-words font-medium">{chipValue(e)}</span>
               </span>
             ))}
           </div>
@@ -292,8 +343,8 @@ export function RoomSpecCard({
         {/* corpurile derivate: material + sisteme per corp — esenta pentru oferta */}
         {!designHelp && room.items.length > 0 && (
           <div>
-            <h4 className="mb-1.5 flex items-center gap-1.5 font-mono text-micro uppercase tracking-[0.14em] text-muted-2">
-              <Layers className="h-3 w-3" />
+            <h4 className={groupTitle}>
+              <Layers aria-hidden className={groupIcon} />
               {tr('specItems')}
             </h4>
             <ul className="divide-y divide-border-2 overflow-hidden rounded-lg border border-border-2">
@@ -305,26 +356,26 @@ export function RoomSpecCard({
                     className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-surface-2/50 px-3 py-2 text-sm"
                   >
                     <span className="font-medium">
-                      {it.quantity > 1 && <span className="mr-1 font-mono text-xs text-muted-2">{it.quantity}×</span>}
+                      {it.quantity > 1 && <span className={cn('mr-1 text-muted-foreground', small)}>{it.quantity}×</span>}
                       <ContactSafeText text={it.name} />
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5">
                       {line.firmMaterial ? (
-                        <Badge tone="amber" data-firm-recommendation="material">
+                        <Badge tone="amber" className={tag} data-firm-recommendation="material">
                           {t('roomSpec.firmRecommendation')}
                         </Badge>
                       ) : (
-                        <Badge tone="walnut">{line.material}</Badge>
+                        <Badge tone="walnut" className={tag}>{line.material}</Badge>
                       )}
-                      {line.systems && <Badge tone="muted">{line.systems}</Badge>}
+                      {line.systems && <Badge tone="muted" className={tag}>{line.systems}</Badge>}
                       {line.firmOpening && (
-                        <Badge tone="amber" data-firm-recommendation="opening">
+                        <Badge tone="amber" className={tag} data-firm-recommendation="opening">
                           {t('roomSpec.firmRecommendationOpening')}
                         </Badge>
                       )}
                     </span>
                     {it.description && (
-                      <span className="w-full text-xs text-muted-foreground">
+                      <span className={cn('w-full text-muted-foreground', forClient ? 'text-ui' : 'text-xs')}>
                         <ContactSafeText text={it.description} />
                       </span>
                     )}
@@ -335,20 +386,30 @@ export function RoomSpecCard({
           </div>
         )}
 
-        {/* dimensiunile raspunse (sloturile exacte) */}
-        {dims && (dims.slots.length > 0 || (dims.missing?.length ?? 0) > 0) && (
-          <p className="font-mono text-xs text-muted-foreground">
-            {[
-              ...dims.slots.map((s) => `${t(s.labelKey)}: ${formatDimension(s.value, dimOpts)}`),
-              // etapa 10 (E10-N21): sloturile optionale lasate goale; firma vede valoarea tipica in cm
-              ...(dims.missing ?? []).map((s) => `${t(s.labelKey)}: ${missingDimText(s.typicalM)}`),
-            ].join(' · ')}
-          </p>
+        {/* dimensiunile raspunse */}
+        {measures.length > 0 && !forClient && (
+          <p className={cn('text-muted-foreground', small)}>{measures.map((m) => `${m.label}: ${m.value}`).join(' · ')}</p>
+        )}
+        {measures.length > 0 && forClient && (
+          <div>
+            <h4 className={groupTitle}>
+              <Ruler aria-hidden className={groupIcon} />
+              {tr('asked.measures')}
+            </h4>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
+              {measures.map((m, i) => (
+                <div key={i} className="min-w-0">
+                  <dt className="text-ui text-muted-foreground">{m.label}</dt>
+                  <dd className={m.given ? 'font-medium tabular-nums' : 'text-ui'}>{m.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         )}
 
         {/* d3 (PO d3-2): lungimea aproximativa data de client cu "Am deja un proiect" */}
         {!designHelp && typeof room.approxLengthM === 'number' && room.approxLengthM > 0 && (
-          <p data-room-approx-length className="font-mono text-xs text-muted-foreground">
+          <p data-room-approx-length className={cn('text-muted-foreground', small)}>
             {t('roomSpec.approxLength', { m: fmtM(room.approxLengthM) })}
           </p>
         )}
@@ -360,7 +421,7 @@ export function RoomSpecCard({
               <p key={e.stepId} className="flex items-start gap-1.5 text-sm text-muted-foreground">
                 <NotebookPen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-2" />
                 <span>
-                  <span className="text-muted-2">{labelOf(e)}: </span>
+                  <span className="text-muted-foreground">{labelOf(e)}: </span>
                   <span className="whitespace-pre-wrap">
                     <ContactSafeText text={e.value} />
                   </span>
@@ -373,8 +434,8 @@ export function RoomSpecCard({
         {/* fisierele camerei: thumbnails cand avem atasamentele, altfel doar numarul */}
         {filesCount > 0 && (
           <div>
-            <h4 className="mb-1.5 flex items-center gap-1.5 font-mono text-micro uppercase tracking-[0.14em] text-muted-2">
-              <Paperclip className="h-3 w-3" />
+            <h4 className={groupTitle}>
+              <Paperclip aria-hidden className={groupIcon} />
               {tr('specFiles')}
             </h4>
             {files.length > 0 ? (
@@ -391,7 +452,7 @@ export function RoomSpecCard({
 
         {/* fallback legacy (cereri fara answers): doar items-urile */}
         {!answers && !designHelp && room.items.length === 0 && (
-          <p className="text-sm text-muted-2">—</p>
+          <p className="text-sm text-muted-foreground">—</p>
         )}
       </div>
     </section>

@@ -70,3 +70,41 @@ describe('AgreementCard — formatul datelor si al sumelor (e7)', () => {
     expect(screen.getByText('≈ 9.950,00 lei')).toBeInTheDocument();
   });
 });
+
+// Clientul si firma citesc aceeasi intelegere despre TVA: clientul vede suma de platit, firma randul cu TVA.
+describe('AgreementCard — TVA si termenul depasit', () => {
+  const excluded = { vatMode: 'VAT_EXCLUDED', totalWithVat: 10696.4, priceWithVat: 10696.4 } as const;
+  const card = (mode: 'client' | 'company', v: Partial<QuoteVersionDto>, status = 'ACCEPTED') =>
+    render(
+      <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
+        <AgreementCard quote={quote({ versions: [version(v)] })} requestStatus={status} mode={mode} />
+      </NextIntlClientProvider>,
+    );
+
+  it('clientul: suma cu TVA intai, pretul convenit ramane un rand', () => {
+    card('client', excluded);
+    expect(screen.getByText('Total cu TVA').nextElementSibling).toHaveTextContent('10.696,40 lei');
+    expect(screen.getByText('Preț convenit').nextElementSibling).toHaveTextContent('8.840,00 leiPrețul nu include TVA');
+  });
+
+  it('firma: aceeasi intelegere, ca pe cardul ofertei; ofertele vechi raman fara rubrica', () => {
+    const { unmount } = card('company', excluded);
+    expect(screen.getByText('Nu include TVA · cu TVA (21%): 10.696,40 lei')).toBeInTheDocument();
+    unmount();
+    card('company', {});
+    expect(screen.queryByText('TVA')).not.toBeInTheDocument();
+  });
+
+  it('termenul depasit: semn la amandoi, dar indemnul din conversatie doar la firma; dupa livrare dispare', () => {
+    const late = { deliveryDate: '2020-01-15' };
+    const { unmount } = card('client', late, 'IN_EXECUTION');
+    expect(screen.getByText('Termen depășit')).toBeInTheDocument();
+    expect(screen.queryByText(ro.Fulfillment.agreement.overdueHint)).not.toBeInTheDocument();
+    unmount();
+    const firm = card('company', late, 'IN_EXECUTION');
+    expect(screen.getByText(ro.Fulfillment.agreement.overdueHint)).toBeInTheDocument();
+    firm.unmount();
+    card('client', late, 'DELIVERED_BY_COMPANY');
+    expect(screen.queryByText('Termen depășit')).not.toBeInTheDocument();
+  });
+});

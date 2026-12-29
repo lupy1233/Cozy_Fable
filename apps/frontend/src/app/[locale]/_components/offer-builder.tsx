@@ -229,7 +229,8 @@ export function OfferBuilder(props: Props) {
   const active =
     props.kind === 'create' ? create : props.kind === 'revise' ? revise : props.kind === 'extra' ? extra : reoffer;
   const apiError = active.error instanceof ApiError ? active.error : null;
-  const apiErr = apiError?.code ?? null;
+  // si fara retea (fetch arunca o eroare obisnuita, nu ApiError) firma afla ca oferta nu a plecat
+  const apiErr = apiError?.code ?? (active.error ? 'INTERNAL_ERROR' : null);
   // M1: serverul numeste campurile pentru care membrul nu are drept (details.fields)
   const deniedFields =
     apiErr === 'OFFER_FIELD_NOT_EDITABLE'
@@ -363,7 +364,7 @@ export function OfferBuilder(props: Props) {
       </div>
       {/* M2: moneda schimbata fata de varianta precedenta — sumele raman numerele vechi */}
       {currencyChanged && (
-        <p role="status" className="text-xs font-medium text-amber">
+        <p role="status" className="text-xs font-medium text-brass-ink">
           {t('builder.currencyChanged', { currency: t(`builder.currencyName.${currency}`) })}
         </p>
       )}
@@ -374,7 +375,7 @@ export function OfferBuilder(props: Props) {
             : t('validation.priceRange', { max: format.number(MAX_PRICE) })}
         </p>
       )}
-      {partial && <p className="text-xs text-amber">{t('builder.roomPricesPartial')}</p>}
+      {partial && <p className="text-xs text-brass-ink">{t('builder.roomPricesPartial')}</p>}
 
       <fieldset
         className="flex min-w-0 flex-col gap-1.5"
