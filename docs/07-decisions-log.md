@@ -1110,6 +1110,8 @@ _Adusa la zi 2026-11-14 de D-E5-27: limita de 10/min se tine pe ciorna (peste ea
 
 **Impact: **Cheia outbox `request.no_coverage:<requestId>`.
 
+_Adusa la zi 2026-12-28 (D-E16-1): cardul clientului si e-mailul catre administratori nu mai spun ca echipa „a fost anuntata” sau ca „ii cauta o firma”: anuntul pleaca o singura data, la publicare, deci dupa o schimbare a adresei sau dupa ce singura firma din zona isi pierde abonamentul propozitia nu era adevarata. Anuntul catre administratori ramane neschimbat._
+
 ### D-E5-20. „Sliding doors” si valorile vechi din liste (2026-11-13, aleasa de agenti, de confirmat de PO)
 
 **Decizie: **In engleza „Uși glisante (culisante)” devine „Sliding doors” (fara dublet). Explicatia optiunii (titlu + text) nu mai pomeneste sertarele. Pe randul „Alta piesa”, o valoare veche deja salvata (MDF, BUTON_PRESIUNE, GOLA, AVENTOS) ramane afisata si bifata; odata debifata sau schimbata, nu mai poate fi aleasa din nou. Descrierea living-ului („…vitrine”) ramane, pentru ca living-ul are inca vitrina.
@@ -4204,6 +4206,18 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact:** `docs/04` (coloana `company_pricing_rules.production`, doua feluri de `quoting_documents`), migrarea `20261225090000_quoting_production`, `docs/23`; rutele din `docs/23` §2.1.
 
+### D-OR-39. Productia pe pasi, camera intreaga in 3D si „Vezi in camera ta” (2026-12-28; cererile PO din 2026-12-28; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** Productia, Studioul 3D, zona clientului si prima pagina se duc „la maxim”. Vederea prin camera telefonului (AR) e si pentru clienti, in Studioul 3D: camera desenata sau piesa aleasa, la marimea reala. Proba pe un iPhone adevarat: mobila apare si sta pe podea.
+
+**Alegeri ale coordonatorului:**
+- Programul arata ordinea lucrului, dar nu tine evidenta din atelier (ce s-a taiat, cine, cand): ar cere o entitate noua → DECIZIE NECESARA. Pagina tine minte doar unde ai ramas in vizita aceea.
+- „Vezi in camera ta” apare si sub imaginea 3D a ofertei primite de client (aceleasi placi si culori ca in fereastra 3D de acolo, fara preturi si fara nume). PO nu a cerut-o explicit: de confirmat; se scoate dintr-un singur loc (`offer-picture.tsx`). Butonul se vede doar pe telefoanele care stiu; pe calculator Studioul spune cum se face de pe telefon.
+- Fisierul AR se face in browser, nu contine nume, preturi sau peretii camerei si nu se trimite nicaieri.
+- Preturile, modelul de productie, regulile de gaurire si formatele de masina raman neatinse. Tot fara G-code (D-OR-38).
+- **Fisele si ecranele spun in cuvinte cum se face piesa** (cererea PO din 2026-12-28, dupa ce a pus langa aplicatie o fisa care ii place): cota de taiat, cantul, cate gauri, cu ce burghiu, cat de adanc si de la ce muchie se masoara, din acelasi program ca desenul. Regulile noi (randul din spate al politelor, axul picioarelor, lucrul de mana) sunt optionale si goale la inceput: cat timp firma nu le scrie, raspunsul, programele si fisierele raman aceleasi.
+- **DECIZIE NECESARA:** alte feluri de a construi corpul, alese in Reguli (de exemplu laterale asezate pe fund, cant si la capete, adaosul frezat de masina de cantuit scazut din cota de taiat). Schimba cotele si pretul, deci nu s-au scris; vezi `docs/23` §10.
+
 ### D-E15-1. Cursul EUR vine zilnic de la BNR, cu data lui (2026-12-10, PO; detaliile = alegerea coordonatorului, de confirmat de PO)
 
 **Decizie: **Cererea PO: „cursul de la euro sa fie luat zilnic de la BNR”. Serverul citeste cursul EUR din fluxul public al Bancii Nationale (`https://curs.bnr.ro/nbrfxrates.xml`) in fiecare zi la 13:15 si la 16:15, ora Romaniei, si o data la pornire. Scrie valoarea in `eur_ron_rate` si data cursului in setarea noua `eur_ron_rate_date`. Tabelul de comparare a ofertelor si PDF-ul ofertei arata „Curs BNR din <data>: 1 EUR = … lei”. Alese de coordonator, de confirmat de PO:
@@ -4283,6 +4297,17 @@ _Alegeri de coordonator (2026-12-18), varianta cea mai prudenta, **de confirmat 
 - **Un singur cadru**: `app/[locale]/_console` (meniu, antet, cont, notificari) e folosit si de admin, si de firma; fiecare isi da lista de pagini. Setul de componente ramane in `admin/_ui` si `admin/_styles`; completarile firmei sunt in `_firm/firm.css`.
 - **Componentele comune cu clientul** (camere, oferta, conversatie, acord, etape) nu au fost redesenate: stau in consola cu aspectul lor, ca pagina clientului sa nu se schimbe.
 - **Ofertare Rapida**: primeste meniul si antetul consolei; spatiul de lucru ramane cum era.
+
+### D-E16-1. Zona clientului si prima pagina, refacute (2026-12-28, PO)
+
+**Decizie (PO):** designul de la client si prima pagina se imbunatatesc „la maxim”. Paginile de autentificare raman cum le-a ales PO.
+
+**Alegeri ale coordonatorului, de confirmat de PO:**
+- Prima pagina porneste de la „Pana la trei oferte. Una langa alta.”, cu un tabel de oferte **de exemplu** (cifre inventate, scris „Exemplu”). Imaginile sunt facute din corpurile noastre 3D si o spun; pozele reale sunt cele din proiectele publicate.
+- Nicio cifra, nota sau recomandare pe care nu o avem. Ce promite pagina e ce face programul azi.
+- Paginile clientului spun mereu un singur lucru de facut; dupa alegerea ofertei, pagina cererii devine pagina comenzii.
+- Culorile, literele si formele stau in `docs/design-tokens.md`; consola firmei (D-E15-7) nu se schimba.
+- **Titlurile intrebarilor din formular sunt propozitii, fara liniuta.** Inlocuieste sablonul „Material — X”, „Deschidere — X” (D-E6-37, D-E6-45, D-E12-7, D-E12-10): acum „Materialul patului”, „Materialul fronturilor la dulap”, „Cum se deschide comoda”, iar in engleza „Bed material”, „Front material for the wardrobe”, „How the dresser opens”. La fel textele: „Nu ai dat-o, o stabilești cu firma” la o inaltime optionala lasata goala, „Nu știu, vreau recomandarea firmei”. Cheile, optiunile si fluxurile inghetate nu s-au schimbat, nici ce scrie serverul in descrierea pieselor.
 
 # 9. Checklist uman: ce faci acum
 
