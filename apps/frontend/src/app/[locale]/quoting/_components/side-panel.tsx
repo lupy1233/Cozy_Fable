@@ -350,7 +350,8 @@ export function SidePanel({
 
           <Tabs tabs={tabs} current={curTab} onChange={(v) => setTab(v as PanelTab)} panelId="quoting-panel-tab" label={t('panel.title')} className="mb-0" compact />
 
-          <fieldset id="quoting-panel-tab" role="tabpanel" disabled={readOnly} className="m-0 min-w-0 shrink-0 border-0 p-0" data-testid="panel-fields">
+          <div id="quoting-panel-tab" role="tabpanel" className="min-w-0 shrink-0">
+          <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0" data-testid="panel-fields">
             {curTab === 'main' && (
               <div className="grid grid-cols-6 gap-x-2 gap-y-1" data-testid="panel-main">
                 <FieldBox label={mm(t('panel.width'))} className="col-span-2">
@@ -457,6 +458,7 @@ export function SidePanel({
               />
             )}
           </fieldset>
+          </div>
         </div>
 
         {/* FIX, sub zona derulata: pretul, orele, toate avertizarile, ce intra */}
@@ -507,7 +509,7 @@ export function SidePanel({
             >
               <div className="flex items-start gap-1.5">
                 <p className="min-w-0 flex-1">
-                  <span className="mr-1 font-semibold text-amber" data-testid="panel-warnings-count">
+                  <span className="mr-1 font-semibold text-brass-ink" data-testid="panel-warnings-count">
                     <TriangleAlert className="-mt-0.5 mr-0.5 inline h-3 w-3" aria-hidden />
                     {t('panel.warningsCount', { n: warnings.length })}
                   </span>
@@ -567,7 +569,7 @@ export function SidePanel({
 function WarningText({ text, priceLabel }: { text: string; priceLabel: string }) {
   const price = affectsPrice(text);
   return (
-    <span className={cn(price ? 'text-crimson' : 'text-amber')} data-testid="panel-warning" data-price={price ? 'true' : undefined} title={price ? priceLabel : undefined}>
+    <span className={cn(price ? 'text-crimson' : 'text-brass-ink')} data-testid="panel-warning" data-price={price ? 'true' : undefined} title={price ? priceLabel : undefined}>
       {price && <span className="sr-only">{priceLabel} </span>}
       {text}
     </span>
@@ -606,7 +608,7 @@ function ContentsList({ view, qty, viewCosts, stale = false }: { view: Workspace
         {view.warnings.length > 0 && (
           <div className="mb-2">
             <div className="kicker mb-1">{t('contentsWarnings')}</div>
-            <ul className="space-y-0.5 text-amber">
+            <ul className="space-y-0.5 text-brass-ink">
               {view.warnings.map((w, i) => (
                 <li key={i}>{plainWarning(w)}</li>
               ))}

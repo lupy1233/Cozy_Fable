@@ -110,8 +110,8 @@ export function FurnitureFields({
           </FieldBox>
         )}
         {toComplete && (
-          <p className="col-span-6 rounded bg-amber-soft px-2 py-1 text-meta text-amber" role="status" data-testid="piece-to-complete">
-            <span className="font-semibold">{t('toComplete')}</span> — {t('toCompleteHint')}
+          <p className="col-span-6 rounded bg-amber-soft px-2 py-1 text-meta text-brass-ink" role="status" data-testid="piece-to-complete">
+            <span className="font-semibold">{t('toComplete')}.</span> {t('toCompleteHint')}
           </p>
         )}
       </>

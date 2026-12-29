@@ -113,7 +113,7 @@ function Companies() {
                   <time key="date" dateTime={c.createdAt} title={date(c.createdAt, 'short')}>
                     {date(c.createdAt)}
                   </time>,
-                  <BtnLink key="open" variant="link" href={`/admin/companies/${c.id}`} aria-label={`${t('details')} — ${c.name}`}>
+                  <BtnLink key="open" variant="link" href={`/admin/companies/${c.id}`} aria-label={`${t('details')}: ${c.name}`}>
                     {t('details')} <ChevronRight size={15} />
                   </BtnLink>,
                 ],

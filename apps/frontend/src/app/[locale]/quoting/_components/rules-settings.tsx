@@ -193,7 +193,7 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
           {canEdit && (
             <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/95 py-3 backdrop-blur" data-testid="rules-savebar">
               {message && (
-                <span role={message.tone === 'crimson' ? 'alert' : 'status'} className={cn('mr-auto text-ui', message.tone === 'crimson' ? 'text-crimson' : 'text-sage')}>
+                <span role={message.tone === 'crimson' ? 'alert' : 'status'} className={cn('mr-auto text-ui', message.tone === 'crimson' ? 'text-crimson' : 'text-sage-ink')}>
                   {message.text}
                 </span>
               )}

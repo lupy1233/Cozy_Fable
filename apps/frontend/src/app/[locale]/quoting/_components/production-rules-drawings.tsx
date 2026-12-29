@@ -1,9 +1,10 @@
 'use client';
 
+import { production } from '@marketplace/pricing';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, type ReactNode } from 'react';
 import { BOARD_MM, autoValue, type QuoteJoinery, type RulePath, type Rules } from './production-rules-model';
-import { distinct, holesOf, sampleCabinet, type SampleFace, type SampleHole } from './production-rules-sample';
+import { distinct, holesOf, placesOf, sampleCabinet, type SampleFace, type SampleHole } from './production-rules-sample';
 import { numberText } from './settings-fields';
 
 // Productie — desenele care explica regulile de gaurire. Locul gaurilor vine din corpurile de proba (acelasi motor ca
@@ -212,7 +213,7 @@ function JointSection({ rules, section, is, fmt, sideText, bottomText }: { rules
   if (section === 'confirmat') {
     const d1 = j.confirmatFaceDiameterMm * S, d2 = j.confirmatEdgeDiameterMm * S;
     // surubul de 50: canalul nu poate fi mai scurt decat varful lui (regula motorului)
-    const depth = Math.max(j.confirmatEdgeDepthMm, 50 - BOARD_MM + 2);
+    const depth = Math.max(j.confirmatEdgeDepthMm, 50 - BOARD_MM + 1);
     return (
       <g>
         {boards}
@@ -279,7 +280,7 @@ export function ShelvesDrawing({ rules, joinery, active }: DrawingProps) {
   const pins = holesOf(side, 'SHELF_PIN');
   const columns = distinct(pins.map((h) => h.x)), rows = distinct(pins.map((h) => h.y));
   const inView = pins.filter((h) => Y(h.y) > y0 + 3 && Y(h.y) < y0 + tall - 3);
-  const front = columns[0] ?? null;
+  const front = columns[0] ?? null, { rearRow } = placesOf(sample);
   const lastRows = rows.filter((v) => Y(v) > y0 + 3 && Y(v) < y0 + tall - 3).slice(-2);
   const nominal = middle + s.supportOffsetMm;
   const onRows = is('shelves.extraPositions', 'shelves.holes');
@@ -287,7 +288,7 @@ export function ShelvesDrawing({ rules, joinery, active }: DrawingProps) {
   const S = 3, dx = 96, dTop = 266, axis = dTop + 62, face = dx + BOARD_MM * S;
   const holeDepth = Math.min(s.depthMm, BOARD_MM - 3) * S, d = s.diameterMm * S, under = axis - s.supportOffsetMm * S;
   return (
-    <Picture height={370} label={t('alt.shelves', { front: front === null ? '–' : fmt(front), rows: rows.length })} caption={t('caption')}>
+    <Picture height={370} label={t('alt.shelves', { front: front === null ? '–' : fmt(front), back: rearRow === null ? '–' : fmt(rearRow), rows: rows.length })} caption={t('caption')}>
       <Label x={x0 - 6} y={y0 + 18} text={t('front')} anchor="end" />
       <Label x={right + 6} y={y0 + 18} text={t('back')} anchor="start" />
       <Board x={x0} y={y0} w={right - x0} h={tall} soft />
@@ -303,6 +304,7 @@ export function ShelvesDrawing({ rules, joinery, active }: DrawingProps) {
       {s.holes === 'NONE' && <Label x={X(depth / 2)} y={Y(middle) + 26} text={t('noHoles')} on={is('shelves.holes')} />}
       {s.holes !== 'NONE' && <Dim axis="x" a={x0} b={X(s.frontMm)} at={y0 - 12} from={y0} text={fmt(s.frontMm)} on={is('shelves.frontMm')} />}
       {front !== null && front !== s.frontMm && <Dim axis="x" a={x0} b={X(front)} at={y0 + tall + 14} from={y0 + tall} text={fmt(front)} on={is('shelves.frontMm')} />}
+      {rearRow !== null && <Dim axis="x" a={X(depth - rearRow)} b={right} at={y0 + tall + 14} from={y0 + tall} text={fmt(rearRow)} on={is('shelves.rearMm')} />}
       {lastRows.length > 1 && <Dim axis="y" a={Y(lastRows[0]!)} b={Y(lastRows[1]!)} at={right + 12} from={right} text="32" on={onRows} />}
 
       {s.holes !== 'NONE' && (
@@ -499,8 +501,12 @@ export function RailsLegsDrawing({ rules, joinery, active }: DrawingProps) {
   const xs = distinct(legs.map((p) => p.x)), ys = distinct(legs.map((p) => p.y));
   // talpa, orientativ: in jurul celor patru gauri; fara gauri, cam in acelasi loc
   const plate = legs.length ? { x: (xs[0]! + xs[xs.length - 1]!) / 2, y: (ys[0]! + ys[ys.length - 1]!) / 2 - front } : { x: 52, y: 70 };
+  // corpul intreg, tot de dedesubt: picioarele acolo unde le-a pus motorul
+  const plan = base?.legs ?? { W: 600, D: 560, at: [] }, { legFront, legRear, legSide } = placesOf(base);
+  const K = 0.25, px = 110, py = 238, pr = px + plan.W * K, pb = py + plan.D * K;
+  const say = (v: number | null) => (v === null ? '–' : fmt(v));
   return (
-    <Picture height={236} label={t('alt.railsLegs')} caption={t('railsCaption')}>
+    <Picture height={410} label={t('alt.railsLegs', { front: say(legFront), back: say(legRear), side: say(legSide) })} caption={t('railsCaption')}>
       <Label x={rx} y={18} text={t('railSupport')} anchor="start" />
       <Board x={rx} y={ry} w={140} h={160} soft />
       <Torn x1={rx} x2={rx + 140} y={ry} />
@@ -523,6 +529,71 @@ export function RailsLegsDrawing({ rules, joinery, active }: DrawingProps) {
       {xs.length > 1 && <Dim axis="x" a={lx + xs[0]! * L} b={lx + xs[1]! * L} at={ly + 132} from={ly + (ys[1]! - front) * L + 6} text={fmt(xs[1]! - xs[0]!)} on={onLegs} />}
       {ys.length > 1 && <Dim axis="y" a={ly + (ys[0]! - front) * L} b={ly + (ys[1]! - front) * L} at={lx + 106} from={lx + xs[1]! * L + 6} text={fmt(ys[1]! - ys[0]!)} on={onLegs} />}
       <Label x={lx + 70} y={ly + 150} text={legs.length ? t('size', { d: fmt(legs[0]!.d), depth: fmt(legs[0]!.depth) }) : t('screwsOnly')} on={onLegs} />
+
+      <Label x={(px + pr) / 2} y={py - 10} text={t('legPlan')} />
+      <Board x={px} y={py} w={pr - px} h={pb - py} soft />
+      {[px, pr - BOARD_MM * K].map((x) => <Board key={x} x={x} y={py} w={BOARD_MM * K} h={pb - py} />)}
+      <Label x={(px + pr) / 2} y={py + 15} text={t('front')} />
+      {plan.at.map((p, i) => {
+        const on = is('legs.sideMm') || is(p.y < plan.D / 2 ? 'legs.frontMm' : 'legs.rearMm');
+        return (
+          <g key={i}>
+            <circle cx={px + p.x * K} cy={py + p.y * K} r={9} fill={C.metal} stroke={on ? C.accent : C.line} strokeWidth={on ? 1.8 : 1} />
+            <circle cx={px + p.x * K} cy={py + p.y * K} r={1.6} fill={C.ink} />
+          </g>
+        );
+      })}
+      {legFront !== null && <Dim axis="y" a={py} b={py + legFront * K} at={pr + 14} from={pr} text={fmt(legFront)} on={is('legs.frontMm')} />}
+      {legRear !== null && <Dim axis="y" a={pb - legRear * K} b={pb} at={pr + 14} from={pr} text={fmt(legRear)} on={is('legs.rearMm')} />}
+      {legSide !== null && <Dim axis="x" a={px} b={px + legSide * K} at={pb + 19} from={pb} text={fmt(legSide)} on={is('legs.sideMm')} />}
+    </Picture>
+  );
+}
+
+/* ------------------------------ lucrul de mana ------------------------------ */
+// patru schite, cate una de regula. Nimic de aici nu vine din corpul de proba: sunt cuvinte pe fise, nu gauri
+export function HandDrawing({ rules, active }: DrawingProps) {
+  const { t, fmt, is } = useDraw(active);
+  const { countersinkMm: sink, backScrewStepMm: step, wallFixFromMm: wall = production.TALL_MM, worktopFromBelow: below } = rules.hand ?? {};
+  const S = 3, hole = rules.joinery.confirmatFaceDiameterMm * S;
+  // confirmatul prin laterala: teserea e un con de 45 de grade
+  const sx = 62, face = sx + BOARD_MM * S, mid = 82, head = Math.max(hole, (sink ?? 0) * S), cone = (head - hole) / 2;
+  // spatele corpului, cu suruburi din colt in colt
+  const k = 0.13, bx = 250, by = 34, bw = 596 * k, bh = 738 * k, edge = 10 * k;
+  const along = (from: number, to: number) => (step === undefined ? [from, to] : [...Array.from({ length: Math.floor((to - from) / (step * k) - 0.2) + 1 }, (_, i) => from + i * step * k), to]);
+  const screws = [...along(bx + edge, bx + bw - edge).flatMap((x) => [[x, by + edge], [x, by + bh - edge]]), ...along(by + edge, by + bh - edge).flatMap((y) => [[bx + edge, y], [bx + bw - edge, y]])] as [number, number][];
+  // corpul langa perete
+  const H = 0.036, floor = 284, wx = 40, high = wall * H;
+  // blatul, traversa si surubul care urca din ea
+  const tx = 214, ty = 206, screwX = tx + 70;
+  return (
+    <Picture height={296} label={t('alt.hand')} caption={t('handCaption')}>
+      <Label x={14} y={16} text={t('countersink')} on={is('hand.countersinkMm')} anchor="start" />
+      <Board x={sx} y={36} w={BOARD_MM * S} h={92} />
+      <Board x={face} y={mid - 27} w={66} h={54} />
+      <Torn x1={sx} x2={face} y={36} />
+      <Torn x1={sx} x2={face} y={128} />
+      <path d={`M${sx},${mid - head / 2} L${sx + cone},${mid - hole / 2} H${face} V${mid + hole / 2} H${sx + cone} L${sx},${mid + head / 2} Z`} fill={C.hole} stroke={is('hand.countersinkMm') ? C.accent : C.ink} strokeWidth={is('hand.countersinkMm') ? 1.8 : 1.1} />
+      <Label x={sx - 6} y={mid + 4} text={sink === undefined ? '–' : `Ø${fmt(sink)}`} on={sink !== undefined && is('hand.countersinkMm')} anchor="end" />
+
+      <Label x={214} y={16} text={t('backScrews')} on={is('hand.backScrewStepMm')} anchor="start" />
+      <Board x={bx} y={by} w={bw} h={bh} soft />
+      {screws.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={1.7} fill={is('hand.backScrewStepMm') ? C.accent : C.ink} />)}
+      {step !== undefined && <Dim axis="y" a={by + edge} b={by + edge + step * k} at={bx + bw + 12} from={bx + bw} text={fmt(step)} on={is('hand.backScrewStepMm')} />}
+
+      <Label x={14} y={170} text={t('wall')} on={is('hand.wallFixFromMm')} anchor="start" />
+      <line x1={wx} x2={wx} y1={floor - 104} y2={floor} stroke={C.ink} strokeWidth={2} />
+      <line x1={wx} x2={wx + 126} y1={floor} y2={floor} stroke={C.ink} strokeWidth={2} />
+      <Board x={wx + 5} y={floor - high} w={46} h={high} soft />
+      <rect x={wx} y={floor - high + 3} width={11} height={5} fill={is('hand.wallFixFromMm') ? C.accent : C.metal} stroke={C.line} strokeWidth={0.8} />
+      <Dim axis="y" a={floor - high} b={floor} at={wx + 68} from={wx + 51} text={t('from', { value: fmt(wall) })} on={is('hand.wallFixFromMm')} />
+
+      <Label x={214} y={170} text={t('worktopScrew')} on={is('hand.worktopFromBelow')} anchor="start" />
+      <Board x={tx} y={ty} w={148} h={24} />
+      <Label x={tx + 24} y={ty + 16} text={t('worktop')} />
+      <Board x={tx + 20} y={ty + 24} w={108} h={12} soft />
+      <path d={`M${screwX - 5},${ty + 42} h10 l-3,-6 v-24 l-2,-4 l-2,4 v24 Z`} fill={below ? (is('hand.worktopFromBelow') ? C.accent : C.metal) : 'none'} stroke={C.line} strokeWidth={0.8} strokeDasharray={below ? undefined : '3 2'} />
+      <Label x={tx + 74} y={ty + 62} text={t(below ? 'rail' : 'notWritten')} />
     </Picture>
   );
 }

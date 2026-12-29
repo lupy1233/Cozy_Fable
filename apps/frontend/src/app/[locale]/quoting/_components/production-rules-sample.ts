@@ -4,6 +4,7 @@ import type { QuoteJoinery, Rules } from './production-rules-model';
 // Productie — corpurile de proba ale paginii regulilor: un catalog mic, inventat, trecut prin acelasi motor ca proiectele.
 // Desenele iau de aici locul gaurilor, deci arata ce se gaureste cu adevarat, nu o formula rescrisa (de ex. cu primul conector
 // la 15 mm motorul il muta la 47, iar randul politei retrase cu 30 mm iese la 69, nu la 37). Un corp costa cateva milisecunde.
+// Corpul de baza are plinta, ca in proiecte: ea hotaraste cat de in fata pot sta picioarele.
 
 type AnyRec = Record<string, unknown>;
 export type SampleKind = 'base' | 'ballDrawers' | 'metalDrawers' | 'wardrobe';
@@ -16,7 +17,7 @@ const catalogOf = (joinery: QuoteJoinery): AnyRec => ({
   setari: { imbinare: joinery },
 });
 const CABINETS: Record<SampleKind, AnyRec> = {
-  base: { tip: 'buc_baza', latime: 600, inaltime: 742, adancime: 560, usi: 1, polite: 1, sertare: 0, optiuni: { soclu: 'picioare', subBlat: true } },
+  base: { tip: 'buc_baza', latime: 600, inaltime: 742, adancime: 560, usi: 1, polite: 1, sertare: 0, optiuni: { soclu: 'plinta', subBlat: true } },
   ballDrawers: { tip: 'buc_sertare', latime: 600, inaltime: 742, adancime: 560, usi: 0, polite: 0, sertare: 3, optiuni: { soclu: 'picioare', subBlat: true, tipSertar: 'bile' } },
   metalDrawers: { tip: 'buc_sertare', latime: 600, inaltime: 742, adancime: 560, usi: 0, polite: 0, sertare: 3, optiuni: { soclu: 'picioare', subBlat: true, tipSertar: 'tandembox' } },
   wardrobe: { tip: 'dor_dulap', latime: 800, inaltime: 2300, adancime: 600, usi: 2, polite: 2, sertare: 0, bara: true, optiuni: { soclu: 'picioare' } },
@@ -32,6 +33,7 @@ export interface Sample {
   door: SampleFace | null;
   drawerFront: SampleFace | null;
   shelf: { front: number; y: number } | null;     // muchia din fata a politei si fata ei de jos, pe laterala
+  legs: { W: number; D: number; at: { x: number; y: number }[] };   // axele picioarelor: x de la fata din afara a lateralei stangi, y din fata
   runnerLength: number | null;
 }
 
@@ -83,6 +85,7 @@ function compute(kind: SampleKind, rules: Rules, joinery: QuoteJoinery): Sample 
       drawerFront: faceOf(find('DRAWER_FRONT'), 'BOTTOM'),
       // cadrul politei are fata A in jos si muchia lunga v = 0 in fata: originea e pe fata ei de sus
       shelf: at && shelf ? { front: front - at[2], y: top - at[1] + shelf.thickness } : null,
+      legs: { W: cabinet?.W ?? 0, D: cabinet?.D ?? 0, at: (cabinet?.hardware ?? []).filter((h) => h.kind === 'LEG').map((h) => ({ x: (cabinet?.W ?? 0) / 2 + h.position[0], y: front - h.position[2] })) },
       runnerLength: cabinet?.hardware.find((h) => h.kind === 'RUNNER')?.size ?? null,
     };
   } catch {
@@ -100,6 +103,16 @@ export function sampleSideSvg(kind: SampleKind, rules: Rules, joinery: QuoteJoin
   } catch {
     return null;
   }
+}
+
+// unde a pus motorul randul din spate al suportilor si picioarele, masurate ca in reguli; null = nu sunt
+export function placesOf(sample: Sample | null): { rearRow: number | null; legFront: number | null; legRear: number | null; legSide: number | null } {
+  const rows = distinct(holesOf(sample?.side, 'SHELF_PIN').map((h) => h.x)), legs = sample?.legs.at ?? [];
+  const xs = legs.map((p) => p.x), ys = legs.map((p) => p.y);
+  return {
+    rearRow: sample && rows.length > 1 ? sample.side.w - rows[rows.length - 1]! : null,
+    legFront: legs.length ? Math.min(...ys) : null, legRear: sample && legs.length ? sample.legs.D - Math.max(...ys) : null, legSide: legs.length ? Math.min(...xs) : null,
+  };
 }
 
 export const holesOf = (face: SampleFace | null | undefined, ...purposes: production.HolePurpose[]): SampleHole[] => (face?.holes ?? []).filter((h) => purposes.includes(h.purpose));

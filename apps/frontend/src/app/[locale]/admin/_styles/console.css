@@ -1301,7 +1301,7 @@ body:has(.adm-dialog) {
 
 .adm-silver {
   background: hsl(var(--tier-silver-fg));
-  color: hsl(var(--tier-silver-from));
+  color: hsl(37 10% 36%); /* 5.6 pe fondul lui; argintiul insusi avea 3.2 */
 }
 .adm-stack > *,
 .adm-col > * {

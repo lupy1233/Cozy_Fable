@@ -93,7 +93,7 @@ describe('PlannerChat (OR-7c)', () => {
     expect(history.undo(now())).toEqual(start);
     expect(history.canUndo).toBe(false);
     expect(screen.getByText('Am îngustat corpul.')).toBeTruthy();
-    expect(screen.getByText('Redimensionat — Corp bază cu uși')).toBeTruthy();
+    expect(screen.getByText('Redimensionat: Corp bază cu uși')).toBeTruthy();
     expect(screen.getByTestId('planner-chat-usage').textContent).toContain('3 / 30');
     // cererea: mesajul, ciorna de acum, camera deschisa, cheie de idempotenta
     const post = server.calls.find((c) => c.path === '/quoting/projects/p1/ai/chat3d')!;

@@ -43,19 +43,19 @@ export function DrillingChoices({ cabinet, draft, edit, stale }: { cabinet: Cabi
   const write = (next: NonNullable<DraftCabinet['production']>) => edit((d) => updateCabinet(d, cabinet.id, { production: next }));
   const sides = [{ value: 'LEFT' as Side, label: t('LEFT') }, { value: 'RIGHT' as Side, label: t('RIGHT') }];
   return (
-    <section className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border px-3 py-1.5" aria-label={t('title')} title={t('hint')} data-testid="production-choices">
-      <h3 className="text-meta font-medium text-muted-foreground">{t('title')}</h3>
+    <section className="adm-pr-ch" aria-label={t('title')} title={t('hint')} data-testid="production-choices">
+      <h3>{t('title')}</h3>
       {choices.hinges.map(({ door, side }) => {
         const label = t('hinges', { door: x.doorName(cabinet, door) });
         return (
-          <div key={door} className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+          <div key={door}>
             <span>{label}</span>
             <Segmented label={label} value={hingeOf(door, side)} options={sides} onChange={(v) => write(withHinge(own.production, door, v))} testId={`choice-hinge-${door + 1}`} />
           </div>
         );
       })}
       {choices.drawersAt && (
-        <div className="flex items-center gap-1.5 text-xs">
+        <div>
           <span>{t('drawers')}</span>
           <Segmented
             label={t('drawers')}

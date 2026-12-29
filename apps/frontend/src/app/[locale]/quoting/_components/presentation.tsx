@@ -164,7 +164,7 @@ export function PresentationView({
                       <td className="whitespace-nowrap py-1.5 pr-3 text-meta text-muted-foreground">{l.quantity > 1 ? tp('quantity', { n: l.quantity }) : ''}</td>
                       <td className="whitespace-nowrap py-1.5 text-right">{l.toComplete ? (
                           <>
-                            <span className="text-meta text-amber" data-testid="presentation-line-to-complete">{t('furniture.toComplete')}</span>
+                            <span className="text-meta text-brass-ink" data-testid="presentation-line-to-complete">{t('furniture.toComplete')}</span>
                             {/* montajul produsului are pret si intra in subtotal: se vede */}
                             {l.sale ? <span className="ml-1">+ {money(l.sale)}</span> : null}
                           </>

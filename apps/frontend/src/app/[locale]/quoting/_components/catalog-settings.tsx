@@ -377,7 +377,7 @@ function RoleRow({ role, data, canEdit }: { role: CatalogRole; data: CatalogOver
       <div>
         <div className="text-ui">{locale === 'en' ? role.nameEn : role.nameRo}</div>
         <div className="text-meta text-muted-foreground">{role.code}</div>
-        {missing && <div className="text-meta text-amber">{t('missing', { name: currentItem ? itemName(currentItem, locale) : role.code })}</div>}
+        {missing && <div className="text-meta text-brass-ink">{t('missing', { name: currentItem ? itemName(currentItem, locale) : role.code })}</div>}
         {error && (
           <div role="alert" className="text-meta text-crimson">
             {error}

@@ -120,7 +120,7 @@ export function OrdersZone({
   const actionCell = (o: AdminBillingOrderItemDto) => {
     if (o.status === 'PENDING')
       return (
-        <Btn variant="link" disabled={isBusy} aria-label={`${t('review')} — ${o.companyName}, ${shortId(o)}`} onClick={() => setOpen({ step: 'review', order: o })}>
+        <Btn variant="link" disabled={isBusy} aria-label={`${t('review')}: ${o.companyName}, ${shortId(o)}`} onClick={() => setOpen({ step: 'review', order: o })}>
           {t('review')} <ChevronRight size={15} />
         </Btn>
       );
@@ -131,13 +131,13 @@ export function OrdersZone({
             variant="link"
             disabled={downloadingId === o.id}
             aria-busy={downloadingId === o.id}
-            aria-label={`${t('eInvoice.pdf')} — ${o.invoiceLabel}`}
+            aria-label={`${t('eInvoice.pdf')}: ${o.invoiceLabel}`}
             onClick={() => void downloadInvoice(o)}
           >
             {t('eInvoice.pdf')}
           </Btn>
           {!o.testMode && o.eInvoiceStatus && (
-            <Btn variant="link" aria-label={`${t('eInvoice.update')} — ${o.invoiceLabel}`} onClick={() => setEInvoiceOrder(o)}>
+            <Btn variant="link" aria-label={`${t('eInvoice.update')}: ${o.invoiceLabel}`} onClick={() => setEInvoiceOrder(o)}>
               {t('eInvoice.update')}
             </Btn>
           )}

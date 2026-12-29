@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useRouter } from '@/i18n/routing';
+import { plainContactText } from '@/lib/contact-mask';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -96,7 +97,7 @@ function ProjectList({ readOnly, canSetUp, accessBanner }: { readOnly: boolean; 
                 <li key={p.id} className="border-b border-border last:border-b-0">
                   <Link href={`/quoting/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2" data-testid="project-row">
                     <span className="w-24 shrink-0 font-mono text-meta text-muted-foreground">{p.number}</span>
-                    <span className="min-w-0 flex-1 truncate text-ui font-medium">{p.title}</span>
+                    <span className="min-w-0 flex-1 truncate text-ui font-medium">{plainContactText(p.title)}</span>
                     <Badge tone={p.status === 'SENT' ? 'info' : p.status === 'ARCHIVED' ? 'outline' : 'muted'}>{t(`status_${p.status}`)}</Badge>
                     <span className="w-28 shrink-0 text-right text-meta text-muted-foreground">{f.date(p.updatedAt)}</span>
                   </Link>

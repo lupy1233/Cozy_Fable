@@ -4,6 +4,7 @@ import type { ChatThreadDto } from '@marketplace/shared';
 import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
+import { plainContactText } from '@/lib/contact-mask';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useTeamThread, useThreads } from '@/hooks/use-chat';
 import { useMyClaims } from '@/hooks/use-marketplace';
@@ -44,6 +45,8 @@ export default function CompanyMessagesPage() {
   const team = useTeamThread(me.data?.role === 'COMPANY_USER');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  // mesajele incepute, pe conversatie: panoul se monteaza din nou la fiecare conversatie deschisa
+  const drafts = useRef(new Map<string, string>());
   useRealtimeSync();
 
   // La prima incarcare se deschide singura prima conversatie cu necitite, altfel prima din
@@ -114,7 +117,13 @@ export default function CompanyMessagesPage() {
         <div className="adm-stack adm-chat">
           <p>{t('teamHint')}</p>
           {team.data ? (
-            <ChatPanel threadId={team.data.id} mode="company" messagesClassName="min-h-[360px] max-h-[60vh]" />
+            <ChatPanel
+              initialText={drafts.current.get(team.data.id)}
+              onTextChange={(text) => drafts.current.set(team.data!.id, text)}
+              threadId={team.data.id}
+              mode="company"
+              messagesClassName="min-h-[360px] max-h-[60vh]"
+            />
           ) : team.isError ? (
             <AccessBlocked error={team.error} onRetry={() => void team.refetch()} />
           ) : (
@@ -140,7 +149,7 @@ export default function CompanyMessagesPage() {
           </section>
 
           {/* conversatia aleasa */}
-          <section aria-label={selected ? t('threadLabel', { title: selected.requestTitle || '—' }) : undefined} className="adm-thread adm-chat">
+          <section aria-label={selected ? t('threadLabel', { title: plainContactText(selected.requestTitle || '—') }) : undefined} className="adm-thread adm-chat">
             {selected ? (
               <>
                 <div className="adm-card adm-threadhead">
@@ -158,9 +167,11 @@ export default function CompanyMessagesPage() {
                     <BtnLink href={`/marketplace/claims/${selected.claimSlotId}`}>{t('openClaim')}</BtnLink>
                   </div>
                 </div>
-                {/* key: ciorna si fisierele atasate nu trec dintr-o conversatie in alta */}
+                {/* key: ce s-a scris ramane la conversatia lui; intoarsa la ea, firma il gaseste cum l-a lasat */}
                 <ChatPanel
                   key={selected.id}
+                  initialText={drafts.current.get(selected.id)}
+                  onTextChange={(text) => drafts.current.set(selected.id, text)}
                   threadId={selected.id}
                   mode="company"
                   readOnly={selected.readOnly}
@@ -197,7 +208,7 @@ function ThreadRow({ thread, active, onOpen }: { thread: ChatThreadDto; active: 
           <span className="adm-threadlast">
             {last ? (
               <>
-                {last.senderRole === 'CLIENT' ? t('fromClient') : t('fromUs')}: {last.body || t('attachmentOnly')}
+                {last.senderRole === 'CLIENT' ? t('fromClient') : t('fromUs')}: {last.body ? <ContactSafeText text={last.body} /> : t('attachmentOnly')}
               </>
             ) : (
               t('noMessagesYet')

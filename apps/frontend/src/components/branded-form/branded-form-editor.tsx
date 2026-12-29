@@ -130,11 +130,11 @@ export function BrandedFormEditor({
             <span>{t('enabled')}</span>
             <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('enabled')} />
           </label>
-          {form && !form.planIncludesFeature && <p className="text-ui text-amber">{t('planMissing')}</p>}
+          {form && !form.planIncludesFeature && <p className="text-ui text-brass-ink">{t('planMissing')}</p>}
           <Field label={t('slug')} hint={t('slugHint')} error={touched ? slugError : null}>
             <Input value={slug} onChange={(e) => setSlug(e.target.value)} maxLength={BRANDED_FORM_SLUG_MAX} autoComplete="off" spellCheck={false} />
           </Field>
-          {form && slugNorm !== form.slug && <p className="text-ui text-amber">{t('slugChangeWarning')}</p>}
+          {form && slugNorm !== form.slug && <p className="text-ui text-brass-ink">{t('slugChangeWarning')}</p>}
         </div>
       )}
       <Field label={t('color')} hint={t('colorHint')} error={touched ? colorError : null}>

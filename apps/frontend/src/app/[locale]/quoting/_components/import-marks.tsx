@@ -43,12 +43,12 @@ export function RowImportMarks({ cabinet, changed }: { cabinet: DraftCabinet; ch
   return (
     <>
       {changed ? (
-        <span className="shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-amber" title={t('workspace.changedHint')} data-testid="row-import-changed">
+        <span className="shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-brass-ink" title={t('workspace.changedHint')} data-testid="row-import-changed">
           {t('workspace.changed')}
         </span>
       ) : flags.length > 0 ? (
         <span
-          className={choose ? 'shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-amber' : 'shrink-0 rounded bg-info-soft px-1 text-micro font-semibold text-info'}
+          className={choose ? 'shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-brass-ink' : 'shrink-0 rounded bg-info-soft px-1 text-micro font-semibold text-info'}
           title={flags.map((f) => t(`flags.${f}`)).join(', ')}
           data-testid="row-import-flags"
         >

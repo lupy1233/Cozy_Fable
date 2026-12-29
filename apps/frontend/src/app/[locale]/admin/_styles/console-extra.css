@@ -46,6 +46,13 @@
 .adm-dialog.adm-wide {
   width: min(720px, calc(100% - 24px));
 }
+/* cu degetul, inchiderea unei ferestre are 44 px, ca restul butoanelor din console */
+@media (pointer: coarse) {
+  .adm-dialog .adm-head > .adm-icon {
+    width: 44px;
+    height: 44px;
+  }
+}
 .adm-dialogtext {
   display: grid;
   gap: 10px;
@@ -350,21 +357,21 @@ small.adm-error {
   }
 }
 
-/* ---- mesajele scurte (sonner), in forma din design, doar in consola ---- */
+/* ---- mesajele scurte (sonner), in forma din design, doar in consola. Fiecare mesaj e asezat absolut, deci cutia lor nu are latime a ei
+   dupa care sa se centreze: ea tine tot ecranul, iar mesajul sta singur la mijloc (altfel pornea de la mijloc si iesea in dreapta) ---- */
 body:has(.adm-root) [data-sonner-toaster] {
   --width: max-content !important;
-  right: auto !important;
-  left: 50% !important;
+  right: 0 !important;
+  left: 0 !important;
   bottom: 24px !important;
-  width: max-content !important;
-  max-width: 95vw;
-  transform: translateX(-50%);
+  width: auto !important;
 }
 body:has(.adm-root) [data-sonner-toast] {
-  right: auto !important;
+  right: 0 !important;
   left: 0 !important;
   width: max-content !important;
   max-width: 95vw;
+  margin-inline: auto;
   padding: 12px 18px !important;
   border: 0 !important;
   border-radius: 10px !important;

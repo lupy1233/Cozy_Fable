@@ -13,7 +13,7 @@ import { pricingFromTotals, priceDraftLocal, type LocalEngine } from '@/lib/quot
 // trage, ce e ales) si cheama `onSelect` / `onCommit` / `resolve` ca tragerea reala.
 type CanvasProps = {
   editable: boolean; selectedKey: string | null; picks: { key: string; movable: boolean; placement: { x: number; z: number; rot: number }; box: { minX: number; maxX: number; minZ: number; maxZ: number } }[];
-  onSelect: (k: string, dragged?: boolean) => void; onCommit: (k: string, p: unknown) => boolean; resolve: (k: string, p: { x: number; z: number }) => { x: number; z: number; y: number; rot: number } | null;
+  onContext: (alive: boolean) => void; onSelect: (k: string, dragged?: boolean) => void; onCommit: (k: string, p: unknown) => boolean; resolve: (k: string, p: { x: number; z: number }) => { x: number; z: number; y: number; rot: number } | null;
 };
 const canvas = vi.hoisted(() => ({ last: null as unknown }));
 vi.mock('next/dynamic', () => ({
@@ -64,6 +64,45 @@ const current = () => (window as unknown as { __draft: QuotingDraft }).__draft;
 const corp = (d: QuotingDraft, id: string) => d.corpuri.find((c) => c.id === id) as unknown as AnyRec & { optiuni: AnyRec; amplasare?: { x: number; z: number }[] };
 
 describe('PlannerView', () => {
+  it('browserul ia placa grafica: planificatorul o spune; pleaca singur cand o da inapoi, iar butonul face imaginea de la capat', () => {
+    render(<Harness />);
+    const lost = () => screen.queryByTestId('scene3d-lost');
+    expect(lost()).toBeNull();
+    act(() => props().onContext(false));
+    expect(lost()).toHaveTextContent(ro.Scene3d.lost);
+    act(() => props().onContext(true));
+    expect(lost()).toBeNull();
+    act(() => props().onContext(false));
+    const before = screen.getByTestId('canvas-mock');
+    fireEvent.click(screen.getByRole('button', { name: ro.Scene3d.retry }));
+    expect(lost()).toBeNull();
+    expect(screen.getByTestId('canvas-mock')).not.toBe(before);
+    /* cat imaginea lipseste nu se poate salva o captura goala; alta calitate face o imagine noua, deci mesajul pleaca */
+    act(() => props().onContext(false));
+    expect(screen.getByTestId('planner-capture')).toBeDisabled();
+    const lit = ['fast', 'quality'].map((q) => screen.getByTestId(`planner-quality-${q}`)), on = lit.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+    fireEvent.click(lit[on]);
+    expect(lost()).not.toBeNull();
+    fireEvent.click(lit[1 - on]);
+    expect(lost()).toBeNull();
+    expect(screen.getByTestId('planner-capture')).toBeEnabled();
+  });
+
+  it('un browser doar cu WebGL vechi primeste mesajul, nu o suprafata goala; contextul de proba se inchide', () => {
+    const real = HTMLCanvasElement.prototype.getContext, loseContext = vi.fn();
+    const only = (kind: string) => { HTMLCanvasElement.prototype.getContext = vi.fn((k: string) => (k === kind ? { getExtension: () => ({ loseContext }) } : null)) as never; };
+    try {
+      only('webgl');
+      const { unmount } = render(<Harness />);
+      expect(screen.getByTestId('planner-no-webgl')).toBeInTheDocument();
+      unmount();
+      only('webgl2');
+      render(<Harness />);
+      expect(screen.getByTestId('canvas-mock')).toBeInTheDocument();
+      expect(loseContext).toHaveBeenCalledTimes(1);
+    } finally { HTMLCanvasElement.prototype.getContext = real; }
+  });
+
   it('clic pe corp (onSelect) deschide corpul in panou', () => {
     const onActive = vi.fn();
     render(<Harness onActive={onActive} />);

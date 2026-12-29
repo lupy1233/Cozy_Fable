@@ -39,7 +39,7 @@ export function QuotingCostsSetting({ company, canManage }: { company: CompanyDt
         </p>
       )}
       {update.isSuccess && !update.isPending && (
-        <span role="status" className="text-ui font-medium text-sage">
+        <span role="status" className="text-ui font-medium text-sage-ink">
           {t('quotingCostsSaved')}
         </span>
       )}

@@ -31,6 +31,12 @@ function useRules(): RulesContext {
 
 // „12,” e un numar in curs de scriere, nu o greseala
 const parse = (text: string) => parseNumberText(text.replace(/[.,]\s*$/, ''));
+// „1.500” scris ca pe hartie: punctul e al miilor doar cand cu zecimale numarul ar fi sub limita, iar intreg e intre limite
+const parseWithin = (text: string, [min, max]: readonly [number, number]) => {
+  const n = parse(text);
+  const whole = /^\s*[1-9]\d{0,2}[.,]\d{3}\s*$/.test(text) ? parse(text.replace(/[.,]/, '')) : null;
+  return n !== null && whole !== null && n < min && whole >= min && whole <= max ? whole : n;
+};
 
 // campul pe care se lucreaza (sau peste care trece cursorul) se aprinde in desen
 function useHighlight(path: RulePath) {
@@ -71,7 +77,8 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
   // `blank`: o cota care poate lipsi (camp gol, fara „automat”), pana cand e luata din fisa sistemului
   const blank = isBlankable(path), nullable = isNullable(path) && !blank;
   const auto = nullable && value === null;
-  const [min, max] = limitsOf(path);
+  const limits = limitsOf(path);
+  const [min, max] = limits;
   const whole = isWhole(path);
   const unit = whole ? '' : ' mm';
   const shown = numberText(auto ? autoValue(rules, path) : value, locale);
@@ -81,9 +88,9 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
   // valoarea venita din alta parte (resetare, „automat”) inlocuieste textul; cea scrisa chiar aici nu: „2,” e deja 2, dar
   // virgula trebuie sa ramana pentru cifra urmatoare
   useEffect(() => {
-    setText((old) => (!auto && parse(old) === value ? old : shown));
+    setText((old) => (!auto && parseWithin(old, [min, max]) === value ? old : shown));
     setBad(false);
-  }, [shown, auto, value]);
+  }, [shown, auto, value, min, max]);
   useEffect(() => {
     report(path, bad);
     return () => report(path, false);
@@ -96,7 +103,7 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
       write(path, null);
       return;
     }
-    const n = parse(raw);
+    const n = parseWithin(raw, limits);
     const ok = n !== null && n >= min && n <= max && (!whole || Number.isInteger(n));
     setBad(!ok);
     if (ok) write(path, Math.round(n * 100) / 100);
@@ -153,6 +160,25 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
           {(changed || bad) && !disabled && <ResetButton path={path} onReset={reset} label={t('backToDefault', { value: byDefault })} />}
         </span>
       </div>
+    </div>
+  );
+}
+
+// o regula care se scrie sau nu: oprita, cheia ei lipseste
+export function SwitchRule({ path }: { path: RulePath }) {
+  const t = useTranslations('Quoting.rulesPage.production');
+  const id = useId();
+  const { rules, disabled, values, write } = useRules();
+  const label = t(`fields.${path}.label`);
+  return (
+    <div className="py-2.5" {...useHighlight(path)}>
+      <label className="flex items-center justify-between gap-3 text-ui max-lg:min-h-11" data-testid={`rule-${path}`}>
+        {label}
+        <Switch checked={readRule(rules, path) === true} disabled={disabled} aria-label={label} aria-describedby={`${id}-hint`} onCheckedChange={(on) => write(path, on ? true : null)} />
+      </label>
+      <p id={`${id}-hint`} className="mt-0.5 text-meta text-muted-foreground">
+        {t(`fields.${path}.hint`, values)}
+      </p>
     </div>
   );
 }

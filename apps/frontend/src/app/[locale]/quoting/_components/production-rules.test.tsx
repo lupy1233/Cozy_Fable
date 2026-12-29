@@ -9,11 +9,11 @@ import en from '../../../../messages/en.json';
 import ro from '../../../../messages/ro.json';
 import { ProductionRules } from './production-rules';
 import {
-  applyPreset, autoValue, changedOnly, changedPaths, CHOICES, DEFAULTS, fullRules, isNullable, isUsed, isWhole, limitsOf, presetOf, PRESET_KEYS, readRule, RULE_PATHS, sameRules, SECTIONS, writeRule,
+  applyPreset, autoValue, changedOnly, changedPaths, CHOICES, DEFAULTS, fullRules, isNullable, isOptional, isUsed, isWhole, isYesNo, limitsOf, presetOf, PRESET_KEYS, readRule, RULE_PATHS, sameRules, SECTIONS, writeRule,
   type QuoteJoinery, type RulePath, type Rules, type RulesInput,
 } from './production-rules-model';
-import { FilesDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, SlidingDrawing } from './production-rules-drawings';
-import { distinct, holesOf, sampleCabinet, sampleModel } from './production-rules-sample';
+import { FilesDrawing, HandDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, SlidingDrawing } from './production-rules-drawings';
+import { distinct, holesOf, placesOf, sampleCabinet, sampleModel } from './production-rules-sample';
 
 // Productie — fila „Producție” a regulilor firmei: se salveaza doar ce difera de implicit, variantele se recunosc, limitele
 // opresc salvarea pe nume, iar desenele arata locul gaurilor din motor.
@@ -26,6 +26,10 @@ const leaf = (o: unknown, path: string): unknown => path.split('.').reduce<unkno
 // toate alegerile pornite: fiecare camp conteaza
 const EVERYTHING = {
   joinery: { dowels: 'ALL', boxJoint: 'CONFIRMAT' }, hinges: { screwPattern: 'P45_95' }, runners: { ball: 'BALL_45', box: 'LEGRABOX_40' }, handles: { holes: 'BAR', drawer: 'TOP' }, rails: { holes: 'PINS32' }, legs: { holes: 'AXILO_PRESS' },
+} satisfies RulesInput;
+// si regulile care pot lipsi, toate scrise
+const FILLED = {
+  ...EVERYTHING, shelves: { rearMm: 60 }, legs: { holes: 'AXILO_PRESS', frontMm: 90, rearMm: 50, sideMm: 70 }, hand: { countersinkMm: 10, backScrewStepMm: 120, wallFixFromMm: 1800, worktopFromBelow: true },
 } satisfies RulesInput;
 
 function Harness({ stored, onChange, disabled = false, joinery = 'confirmat', onInvalid }: { stored?: unknown; onChange?: (v: RulesInput) => void; disabled?: boolean; joinery?: QuoteJoinery; onInvalid?: (f: string[]) => void }) {
@@ -70,7 +74,7 @@ describe('regulile de productie — ce se salveaza', () => {
 
   it('orice regula schimbata trece de schema serverului, la ambele limite si la fiecare optiune', () => {
     for (const path of RULE_PATHS) {
-      const values = CHOICES[path] ?? [...limitsOf(path), ...(isNullable(path) ? [null] : [])];
+      const values = CHOICES[path] ?? (isYesNo(path) ? ([true, null] as const) : [...limitsOf(path), ...(isNullable(path) ? [null] : [])]);
       for (const v of values) expect(productionRulesSchema.safeParse(changedOnly(writeRule(DEFAULTS, path, v))).success, `${path} = ${v}`).toBe(true);
     }
     expect(isWhole('shelves.extraPositions')).toBe(true);
@@ -83,7 +87,7 @@ describe('regulile de productie — ce se salveaza', () => {
     for (const path of RULE_PATHS) {
       const isChoice = typeof readRule(DEFAULTS, path) === 'string';
       expect(CHOICES[path] !== undefined, path).toBe(isChoice);
-      if (!isChoice) expect(production.PRODUCTION_RULE_LIMITS[path], path).toBeDefined();
+      if (!isChoice) expect(production.PRODUCTION_RULE_LIMITS[path] !== undefined || isYesNo(path), path).toBe(true);
       for (const m of [ro, en]) {
         const field = leaf(m.Quoting.rulesPage.production.fields, path) as { label: string; options?: Record<string, { label: string; text: string }> };
         expect(field.label, path).toBeTruthy();
@@ -99,6 +103,36 @@ describe('regulile de productie — ce se salveaza', () => {
     expect(presetOf(writeRule(DEFAULTS, 'joinery.frontMm', 50))).toBeNull();
     const kept = applyPreset(writeRule(DEFAULTS, 'joinery.camDistanceMm', 24), 'SYMMETRIC');
     expect(changedOnly(kept)).toEqual({ joinery: { system: 'ECCENTRIC', grid: 'SYMMETRIC', camDistanceMm: 24 } });
+  });
+});
+
+describe('regulile care pot lipsi', () => {
+  it('scrisa, se salveaza singura; stearsa, cheia ei lipseste cu totul (nici null, nici „nu”), la fel si grupa ramasa goala', () => {
+    const optional = RULE_PATHS.filter(isOptional);
+    expect([...optional].sort()).toEqual([...production.OPTIONAL_PRODUCTION_RULES].sort());
+    expect(RULE_PATHS.filter(isYesNo)).toEqual(['hand.worktopFromBelow']);
+    for (const path of optional) {
+      const [group, key] = path.split('.') as [string, string], v = isYesNo(path) ? true : limitsOf(path)[0];
+      const written = writeRule(DEFAULTS, path, v), cleared = writeRule(written, path, null);
+      expect(changedOnly(written), path).toEqual({ [group]: { [key]: v } });
+      // aceleasi reguli ca la firma care nu le-a atins niciodata, litera cu litera: altfel s-ar schimba codul calculului
+      expect(JSON.stringify(cleared), path).toBe(JSON.stringify(DEFAULTS));
+      expect(changedOnly(cleared), path).toEqual({});
+    }
+    expect(DEFAULTS).not.toHaveProperty('hand');
+    const two = writeRule(writeRule(DEFAULTS, 'hand.backScrewStepMm', 100), 'hand.worktopFromBelow', true);
+    expect(writeRule(two, 'hand.worktopFromBelow', null).hand).toEqual({ backScrewStepMm: 100 });
+    expect(productionRulesSchema.safeParse(changedOnly(fullRules(FILLED))).success).toBe(true);
+  });
+
+  it('lucrul de mana nu misca nicio gaura si niciun program', () => {
+    const all = (rules: Rules) =>
+      (['base', 'ballDrawers', 'metalDrawers', 'wardrobe'] as const).map((kind) => {
+        const model = sampleModel(kind, rules, 'confirmat');
+        return { model, programs: model.parts.map((p) => production.programsFor(p, rules.files)) };
+      });
+    const { hand: _words, ...holes } = fullRules(FILLED);
+    expect(all(fullRules(FILLED))).toEqual(all(holes));
   });
 });
 
@@ -123,6 +157,20 @@ describe('regulile de productie — desenele arata ce face motorul', () => {
   it('randul politei iese sub polita, pe grila', () => {
     const row = (frontMm: number) => distinct(holesOf(sampleCabinet('base', fullRules({ shelves: { frontMm } }), 'confirmat')!.side, 'SHELF_PIN').map((h) => h.x))[0];
     expect([row(37), row(50), row(20)]).toEqual([69, 50, 52]);
+  });
+  it('randul din spate si picioarele: cota firmei unde are loc, altfel locul obisnuit', () => {
+    const at = (rules: RulesInput) => placesOf(sampleCabinet('base', fullRules(rules), 'confirmat'));
+    expect(at({})).toEqual({ rearRow: 43, legFront: 107, legRear: 60, legSide: 57.5 });
+    expect(at({ shelves: { rearMm: 60 }, legs: { frontMm: 120, rearMm: 50, sideMm: 70 } })).toEqual({ rearRow: 60, legFront: 120, legRear: 50, legSide: 70 });
+    // corpul de proba are plinta, ca orice corp de baza: sub 99 mm talpa ar intra in ea, si pagina nu promite altceva (lamurirea spune 99)
+    for (const [frontMm, legFront] of [[60, 107], [90, 107], [98, 107], [99, 99], [120, 120]] as const) expect(at({ legs: { frontMm } }).legFront, `${frontMm}`).toBe(legFront);
+    for (const m of [ro, en]) expect(m.Quoting.rulesPage.production.fields.legs.frontMm.hint).toMatch(/\b99 mm\b/);
+    // peste mijlocul adancimii (560) corpul s-ar rasturna, iar polita la fel: raman locurile obisnuite
+    expect([at({ legs: { frontMm: 255 } }).legFront, at({ legs: { frontMm: 256 } }).legFront, at({ legs: { rearMm: 256 } }).legRear]).toEqual([255, 107, 60]);
+    // talpa ar intra sub laterala: piciorul ramane unde era
+    expect(at({ legs: { sideMm: 40 } }).legSide).toBe(57.5);
+    expect(at({ shelves: { holes: 'NONE' } }).rearRow).toBeNull();
+    expect(placesOf(null)).toEqual({ rearRow: null, legFront: null, legRear: null, legSide: null });
   });
   it('glisierele: fara gauri dupa sablon, cu cotele sistemului ales altfel; manerul, bara si picioarele la fel', () => {
     expect(holesOf(sampleCabinet('ballDrawers', DEFAULTS, 'confirmat')!.side, 'RUNNER')).toEqual([]);
@@ -180,7 +228,7 @@ describe('regulile de productie — desenele arata ce face motorul', () => {
 });
 
 /* ------------------------------ desenele la capetele limitelor ------------------------------ */
-const DRAWINGS = { joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, sliding: SlidingDrawing, files: FilesDrawing };
+const DRAWINGS = { joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, sliding: SlidingDrawing, files: FilesDrawing, hand: HandDrawing };
 // ce iese din desen, ce are marime negativa si ce etichete se calca (latimea textului e aproximata, ca in desen)
 function faults(svg: SVGSVGElement): string[] {
   const [, , W, H] = svg.getAttribute('viewBox')!.split(' ').map(Number) as [number, number, number, number];
@@ -221,11 +269,11 @@ describe('desenele regulilor', () => {
           if (active && readRule(rules, active) !== 'NONE' && !svg.innerHTML.includes('--walnut')) wrong.add(`${locale} ${name}: nimic aprins`);
           unmount();
         };
-        for (const start of [DEFAULTS, fullRules(EVERYTHING), fullRules({ joinery: { system: 'CONFIRMAT', dowels: 'NONE', boxJoint: 'DOWEL' } })]) {
+        for (const start of [DEFAULTS, fullRules(EVERYTHING), fullRules(FILLED), fullRules({ joinery: { system: 'CONFIRMAT', dowels: 'NONE', boxJoint: 'DOWEL' } })]) {
           draw(start, null, section.key);
           for (const path of [...section.main, ...section.more]) {
             // engleza: ajung optiunile (acolo se schimba textele); cotele sunt aceleasi
-            for (const v of CHOICES[path] ?? (locale === 'ro' ? limitsOf(path) : [])) {
+            for (const v of CHOICES[path] ?? (isYesNo(path) ? ([true, null] as const) : locale === 'ro' ? limitsOf(path) : [])) {
               const rules = writeRule(start, path, v);
               if (isUsed(rules, path)) draw(rules, path, `${path} = ${v}`);
             }
@@ -235,6 +283,38 @@ describe('desenele regulilor', () => {
     }
     expect([...wrong]).toEqual([]);
   }, 90_000);
+});
+
+describe('desenele arata locul din motor, nu cota scrisa', () => {
+  const texts = (Drawing: typeof ShelvesDrawing, rules: RulesInput, active: RulePath | null) => {
+    const { container, unmount } = render(
+      <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
+        <Drawing rules={fullRules(rules)} joinery="confirmat" active={active} />
+      </NextIntlClientProvider>,
+    );
+    const lit = [...container.querySelectorAll('text[font-weight="600"]')].map((x) => x.textContent), label = container.querySelector('svg')!.getAttribute('aria-label')!;
+    unmount();
+    return { lit, label };
+  };
+  it('randul din spate al politei', () => {
+    expect(texts(ShelvesDrawing, {}, 'shelves.rearMm')).toMatchObject({ lit: ['43'], label: expect.stringContaining('cel din spate la 43 mm de muchia din spate') });
+    expect(texts(ShelvesDrawing, { shelves: { rearMm: 60 } }, 'shelves.rearMm').lit).toEqual(['60']);
+  });
+  it('picioarele, fiecare cu cota lui; o cota fara loc arata locul obisnuit', () => {
+    const legs = { frontMm: 120, rearMm: 50, sideMm: 70 };
+    expect(texts(RailsLegsDrawing, { legs }, 'legs.frontMm').lit).toEqual(['120']);
+    expect(texts(RailsLegsDrawing, { legs: { frontMm: 60 } }, 'legs.frontMm').lit).toEqual(['107']);
+    expect(texts(RailsLegsDrawing, { legs }, 'legs.rearMm').lit).toEqual(['50']);
+    expect(texts(RailsLegsDrawing, { legs }, 'legs.sideMm').lit).toEqual(['70']);
+    expect(texts(RailsLegsDrawing, { legs }, null).label).toContain('la 120 mm de față, 50 mm de spate și 70 mm de fața din afară');
+    expect(texts(RailsLegsDrawing, { legs: { sideMm: 40 } }, 'legs.sideMm').lit).toEqual(['57,5']);
+  });
+  it('confirmatul: gaura din capatul placii coboara pana la 33, ca in motor', () => {
+    expect(texts(JoineryDrawing, { joinery: { confirmatEdgeDepthMm: 20 } }, 'joinery.confirmatEdgeDepthMm').lit).toEqual(['33']);
+    const holes = sampleModel('base', fullRules({ joinery: { system: 'CONFIRMAT', confirmatEdgeDepthMm: 20 } }), 'confirmat').parts.flatMap((p) => p.ops).flatMap((o) => (o.kind === 'HOLE' && o.purpose === 'CONFIRMAT_EDGE' ? [o.depth] : []));
+    expect(distinct(holes)).toEqual([33]);
+    for (const m of [ro, en]) expect(m.Quoting.rulesPage.production.fields.joinery.confirmatEdgeDepthMm.hint).toMatch(/\b33\b/);
+  });
 });
 
 /* ------------------------------ fila ------------------------------ */
@@ -382,6 +462,72 @@ describe('ProductionRules', () => {
     expect(input).toHaveValue('');
   });
 
+  it('campurile care pot lipsi: goale la inceput, scrise se salveaza singure, sterse dispar; sub ele scrie unde a ajuns pe corpul de proba', async () => {
+    const onChange = vi.fn();
+    show({ onChange });
+    const group = screen.getByTestId('production-group-railsLegs'), input = screen.getByTestId('rule-legs.sideMm');
+    expect(input).toHaveValue('');
+    expect(within(group).getByText(/în exemplu e la 57,5 mm\./)).toBeInTheDocument();
+    await retype('rule-legs.sideMm', '70');
+    expect(onChange).toHaveBeenLastCalledWith({ legs: { sideMm: 70 } });
+    expect(within(group).getByText(/în exemplu e la 70 mm\./)).toBeInTheDocument();
+    // sub 46 talpa ar intra sub laterala: cota se salveaza, dar se vede ca aici ramane locul obisnuit
+    await retype('rule-legs.sideMm', '40');
+    expect(within(group).getByText(/în exemplu e la 57,5 mm\./)).toBeInTheDocument();
+    await userEvent.clear(input);
+    expect(onChange).toHaveBeenLastCalledWith({});
+    expect(input).not.toHaveAttribute('aria-invalid');
+    await retype('rule-shelves.rearMm', '60');
+    expect(within(screen.getByTestId('production-group-shelves')).getByText(/rândul e la 60 mm\./)).toBeInTheDocument();
+  });
+
+  it('„Lucrul de mână”: spune ca nu schimba gaurile; comutatorul scrie „da” sau scoate cheia; randul de sub titlu spune ce s-a cerut', async () => {
+    const onChange = vi.fn();
+    show({ onChange });
+    const group = screen.getByTestId('production-group-hand');
+    expect(within(group).getByText('Apare scris în fișe și la montaj. Nu schimbă găurile din program.')).toBeInTheDocument();
+    expect(within(group).getByText(T.recap.noHand)).toBeInTheDocument();
+    const below = within(group).getByRole('switch', { name: T.fields.hand.worktopFromBelow.label, hidden: true });
+    expect(below).not.toBeChecked();
+    // lamurirea de sub comutator se aude odata cu el, ca la campurile cu numere
+    expect(below).toHaveAccessibleDescription(T.fields.hand.worktopFromBelow.hint);
+    await userEvent.click(below);
+    expect(onChange).toHaveBeenLastCalledWith({ hand: { worktopFromBelow: true } });
+    await retype('rule-hand.countersinkMm', '10,5');
+    await retype('rule-hand.wallFixFromMm', '1800');
+    expect(onChange).toHaveBeenLastCalledWith({ hand: { countersinkMm: 10.5, wallFixFromMm: 1800, worktopFromBelow: true } });
+    expect(within(group).getByRole('button', { name: /Teșire Ø10,5 · De perete: de la 1800 mm · Blatul: de dedesubt/ })).toBeInTheDocument();
+    expect(within(group).getByText('3 schimbări')).toBeInTheDocument();
+    await userEvent.click(below);
+    expect(onChange).toHaveBeenLastCalledWith({ hand: { countersinkMm: 10.5, wallFixFromMm: 1800 } });
+    // fara confirmat, tesirea nu are unde sa apara: nici campul, nici in randul de sub titlu
+    await userEvent.click(screen.getByTestId('production-preset-ECCENTRIC'));
+    expect(screen.queryByTestId('rule-hand.countersinkMm')).toBeNull();
+    expect(within(group).queryByText(/Teșire/)).toBeNull();
+  });
+
+  it('mia scrisa cu punct, „1.500”, e o mie cinci sute; la regulile sub o mie punctul ramane al zecimalelor', async () => {
+    const onChange = vi.fn();
+    show({ onChange });
+    const wall = screen.getByTestId('rule-hand.wallFixFromMm');
+    for (const [text, mm] of [['1.500', 1500], ['1.800', 1800], ['1500', 1500], ['1 500', 1500], ['1500,5', 1500.5], ['750.5', 750.5]] as const) {
+      await retype('rule-hand.wallFixFromMm', text);
+      expect(onChange, text).toHaveBeenLastCalledWith({ hand: { wallFixFromMm: mm } });
+      expect(wall, text).not.toHaveAttribute('aria-invalid');
+      expect(wall, text).toHaveValue(text);
+    }
+    // si asa scrisa, cota trebuie sa fie intre limite
+    for (const wrong of ['3.000', '0.500', '1.5', '1,5']) {
+      await retype('rule-hand.wallFixFromMm', wrong);
+      expect(wall, wrong).toHaveAttribute('aria-invalid', 'true');
+    }
+    onChange.mockClear();
+    await retype('rule-hand.countersinkMm', '1.100');
+    expect(screen.getByTestId('rule-hand.countersinkMm')).toHaveAttribute('aria-invalid', 'true');
+    await retype('rule-hand.countersinkMm', '10.5');
+    expect(onChange).toHaveBeenLastCalledWith({ hand: expect.objectContaining({ countersinkMm: 10.5 }) });
+  });
+
   it('„toate la implicit” cere confirmare si goleste sectiunea', async () => {
     const onChange = vi.fn();
     show({ onChange, stored: { joinery: { frontMm: 40 }, handles: { holes: 'BAR', spacingMm: 160 } } });
@@ -421,14 +567,14 @@ describe('ProductionRules', () => {
 
   it('toate grupele se deseneaza cu toate gaurile pornite, in ambele limbi, fara chei lipsa', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { unmount } = show({ stored: EVERYTHING });
+    const { unmount } = show({ stored: FILLED });
     for (const s of SECTIONS.slice(1)) await userEvent.click(within(screen.getByTestId(`production-group-${s.key}`)).getAllByRole('button', { hidden: true })[0]!);
     expect(screen.getAllByTestId('rules-drawing')).toHaveLength(SECTIONS.length);
     expect(screen.getByText('19 · 37 · 69 · 261 · 293 mm din față (lungime 500)')).toBeInTheDocument();
     for (const path of RULE_PATHS as RulePath[]) if (!CHOICES[path]) expect(screen.getByTestId(`rule-${path}`), path).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Quoting\.rulesPage|\{[a-zA-Z]+\}/);
     unmount();
-    show({ stored: EVERYTHING }, en as unknown as typeof ro, 'en');
+    show({ stored: FILLED }, en as unknown as typeof ro, 'en');
     await userEvent.click(within(screen.getByTestId('production-example')).getAllByRole('button')[0]!);
     expect(screen.getByTestId('production-example-drawing')).toHaveTextContent(en.Quoting.rulesPage.production.example.side);
     expect(screen.getByRole('heading', { name: en.Quoting.rulesPage.production.presets.title })).toBeInTheDocument();

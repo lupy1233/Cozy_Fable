@@ -6,7 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuotingDraft } from '@marketplace/shared';
 import { ApiError } from '@/lib/api';
-import { sampleProduction } from '@/lib/quoting/production-fixture';
+import { MONEY, sampleProduction } from '@/lib/quoting/production-fixture';
 import type { CabinetViewerProps } from '@/components/production3d/cabinet-viewer';
 import { afterCatalogChange } from '@/hooks/use-quoting-settings';
 import { PRODUCTION_START, useQuotingWorkspace } from '@/stores/quoting-workspace-store';
@@ -115,8 +115,9 @@ beforeEach(() => {
   toasts.list.length = 0;
   reported.list.length = 0;
   window.localStorage.clear();
-  // locul tinut minte (sursa, fila, corpul) nu trece dintr-un test in altul
-  useQuotingWorkspace.setState({ projectId: P, productionPlace: PRODUCTION_START });
+  // locul tinut minte (sursa, fila, corpul) nu trece dintr-un test in altul. Un corp e deja cerut: fila se deschide pe el, nu pe
+  // toata camera (cabinets-tab.test.tsx are testele camerei)
+  useQuotingWorkspace.setState({ projectId: P, productionPlace: { ...PRODUCTION_START, tab: 'cabinets', cabinetId: 'cab-C1' } });
   handler = (path, method) => {
     if (path === `/quoting/projects/${P}/versions` && method === 'GET') return [version(2), version(1)];
     if (path === `/quoting/projects/${P}/versions`) return version(3);
@@ -283,6 +284,31 @@ describe('pagina Producție', () => {
     expect(props()).toMatchObject({ cabinetId: 'cab-C2', selectedPartId: 'C2-01' });
   });
 
+  it('debitare: placa poarta numarul de pe etichete, unde se numara si cele taiate la fel; desenul nu are si el alt numar', async () => {
+    const dto = sampleProduction();
+    const [plan] = dto.plan.materials;
+    const [first] = plan.sheets;
+    plan.sheets.push({ ...first, index: 2, repeat: 2, pieces: [first.pieces[0]] }, { ...first, index: 3, repeat: 1, pieces: [first.pieces[1]] });
+    plan.sheetCount = 6;
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Debitare');
+    const sheets = screen.getAllByTestId('cutting-sheet');
+    expect(sheets.map((s) => s.querySelector('figcaption b')!.textContent)).toEqual(['Plăcile 1–3 × 3', 'Plăcile 4–5 × 2', 'Placa 6']);
+    expect(sheets.map((s) => within(s).getByRole('group').getAttribute('aria-label'))).toEqual([
+      'Plăcile 1–3 din PAL alb de probă 18, 3 piese', 'Plăcile 4–5 din PAL alb de probă 18, o piesă', 'Placa 6 din PAL alb de probă 18, o piesă',
+    ]);
+    for (const s of sheets) {
+      const drawn = s.querySelector('.adm-pr-pl-drawing > svg')!;
+      expect(drawn).toHaveAttribute('aria-hidden', 'true');
+      expect(drawn).not.toHaveAttribute('aria-label');
+    }
+    fireEvent.click(sheets[2].querySelector('g[data-part="C1-02"]') as Element);
+    expect(screen.getByTestId('cutting-piece-info').textContent).toContain('Pe plăcile: 1–3, 6');
+  });
+
   it('debitare: piesele care nu se taie asa sunt hasurate, cu semn si numarate; motivul e pe fisa piesei, in limba paginii', async () => {
     const dto = withOtherSizes();
     const sheet = dto.plan.materials[0].sheets[0];
@@ -326,7 +352,7 @@ describe('pagina Producție', () => {
     show({}, 'en');
     await screen.findByTestId('production-totals');
     await openTab('Cutting');
-    expect(screen.getByTestId('cutting-marked').textContent).toBe('6 hatched pieces have errors or are cut at another size. See “Checks”.');
+    expect(screen.getByTestId('cutting-marked').textContent).toBe('6 hatched pieces have errors or are cut to another size. See “Checks”.');
     fireEvent.click(drawn('C1-05'));
     expect(screen.getByTestId('cutting-piece-why').textContent).toContain('correct the box before cutting');
   });
@@ -605,7 +631,7 @@ describe('pagina Producție', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
   });
 
-  it('nicio suma de bani in nicio fila; engleza e intreaga (fara chei si fara texte romanesti ale paginii)', async () => {
+  it('nicio suma de bani in nicio fila si in nicio statie; engleza e intreaga (fara chei si fara texte romanesti ale paginii)', async () => {
     const problems: unknown[] = [];
     vi.spyOn(console, 'error').mockImplementation((...a) => void problems.push(a[0]));
     show({}, 'en');
@@ -614,11 +640,35 @@ describe('pagina Producție', () => {
       await openTab(name);
       if (name === 'Drilling') await userEvent.click(screen.getByRole('button', { name: 'C1-01' }));
       const page = screen.getByTestId('production-view');
-      expect(page.textContent, name).not.toMatch(/\blei\b|€|\bRON\b/);
+      expect(within(page).queryAllByText(MONEY), name).toEqual([]);
       // si textele din desene (fisa piesei, placa din planul de debitare)
-      expect(page.textContent, name).not.toMatch(/Quoting\.|Laterală|Corpul|Găuri|Piesă|Recalculează|Amprentă|SPATE|FAȚĂ|Cotă|fibr|cant\b|Rest de/);
+      expect(page.textContent, name).not.toMatch(/Quoting\.|Laterală|Corpul|Găuri|Piesă|Recalculează|Amprentă|SPATE|FAȚĂ|Cotă|fibr|cant(?![a-z])|Rest de/);
       if (name === 'Drilling') expect(within(screen.getByTestId('drilling-detail')).getByTestId('part-drawing').textContent).toContain('Side panel');
       if (name === 'Cutting') expect(screen.getByTestId('cutting-stats').textContent).toContain('21% used');
+    }
+    // fluxul de lucru si statiile deschise din el, cu hartia lor cu tot (ea sta langa pagina, in document). Numele materialelor,
+    // ale corpurilor si ale camerelor sunt scrise de om: raman cum sunt
+    const { model } = sampleProduction();
+    const own = [...model.materials.map((m) => m.name), ...model.cabinets.flatMap((c) => [c.name, c.roomName])];
+    const whole = (where: string) => {
+      expect(screen.queryAllByText(MONEY), where).toEqual([]);
+      const text = own.reduce((s, name) => s.replaceAll(name, ''), document.body.textContent!);
+      expect(text, where).not.toMatch(/Quoting\.|Laterală|Corpul|Corp |Poliță|Ușă|Găuri|Piesă|Piese|Recalculează|Amprentă|Spate|SPATE|FAȚĂ|Cotă|fibr|[Cc]ant(?![a-z])|Rest de|bucăți|Placă|plăci|Picior|Balama|Ciornă|CIORNĂ|Tipăr|Codul/);
+    };
+    await openTab('Steps');
+    whole('flow');
+    const E = en.Quoting.production;
+    for (const id of ['order', 'edge', 'deliver'] as const) {
+      await userEvent.click(screen.getByTestId(`flow-station-${id}`));
+      expect(within(screen.getByTestId(`flow-page-${id}`)).getByRole('heading', { level: 2 })).toHaveTextContent(E.flow.station[id]);
+      expect(screen.getByTestId(`${id}-paper`)).toHaveTextContent(E.flow.station[id]);
+      whole(id);
+      if (id === 'deliver') {
+        await userEvent.click(within(screen.getByTestId('deliver-view')).getByRole('radio', { name: E.deliver.collect }));
+        expect(screen.getByTestId('collect-paper')).toHaveTextContent(E.collect.boards);
+        whole('collect');
+      }
+      await userEvent.click(screen.getByTestId('station-back'));
     }
     expect(screen.getByTestId('production-fingerprint').textContent).toBe('Calculation code AB12CD34');
     expect(screen.getAllByTestId('check-row')[0].textContent).toContain('A Ø5 mm hole goes outside the board “Side panel”');
@@ -791,8 +841,12 @@ describe('fișierele se fac doar cu regulile de acum', () => {
 
 describe('locul in pagina', () => {
   it('sursa, fila si corpul se tin minte; prima deschidere porneste de la corpul deschis in spatiul de lucru', async () => {
+    useQuotingWorkspace.setState({ productionPlace: { ...PRODUCTION_START, tab: 'cabinets' } });
     const first = show({ activeId: 'cab-C2' });
     await screen.findByTestId('production-totals');
+    // intai toata camera; „Corp” porneste de la el
+    expect(await screen.findByRole('radio', { name: 'Toată camera' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByRole('radio', { name: 'Corp' }));
     expect(props().cabinetId).toBe('cab-C2');
     await userEvent.click(screen.getAllByTestId('production-cabinet')[2]);
     await openTab('Debitare');
@@ -814,6 +868,7 @@ describe('locul in pagina', () => {
     c1.doors = [{ ...c1.doors[0], index: 0, y0: 1002, y1: 1998 }, { ...c1.doors[0], index: 1, y0: 2, y1: 998 }];
     c1.motions = [{ key: 'door-0', type: 'ROTATE_Y', instances: [{ partId: 'C1-04', frame: 0 }] }, { key: 'door-1', type: 'ROTATE_Y', instances: [{ partId: 'C1-05', frame: 0 }] }];
     dto.model.issues = [{ code: 'HINGE_NO_PANEL', severity: 'WARN', cabinetId: 'cab-C1', cabinetNo: 'C1', partId: 'C1-04', params: { door: 1 }, message: 'Ușa 1 nu are…' }];
+    dto.plan.materials[0].unplaced = [];
     const base = handler;
     handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
     show();

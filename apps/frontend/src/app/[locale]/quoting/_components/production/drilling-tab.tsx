@@ -1,20 +1,25 @@
 'use client';
 
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, PanelsTopLeft, SlidersHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { findInProduction } from '@/lib/quoting/production-find';
 import { holeCounts, type Part, type ProductionIndex } from '@/lib/quoting/production-model';
 import { cn } from '@/lib/utils';
-import { SelectField } from '../fields';
-import { Chip, StateIcon, moveFocus, partState, useProductionText, type Highlight } from './bits';
+import { Btn, SearchInput, SelectInput } from '../../../admin/_ui';
+import { StateIcon, moveFocus, partState, useProductionText, type Highlight } from './bits';
+import { DrillPlayer, drillGroups } from './drill-player';
 import { PartDetail } from './part-detail';
+import { ViewSwitch, usePlace } from './player-parts';
 
-// docs/23 — fila „Găurire”: toate piesele diferite, cu programele lor. Lista se filtreaza (corp, material, cu gauri, cu
-// probleme); piesa aleasa are desenul mare, programul 1 / 2 si tabelul gaurilor. Pe telefon: lista, apoi piesa.
+// docs/23 — fila „Găurire”: piesele cu programe, intr-o lista scurta care se cauta si se filtreaza. Piesa aleasa se vede in
+// doua feluri: „Tot desenul” (desenul mare, programul 1 / 2 si tabelul gaurilor) sau „Pe rând” (drill-player.tsx: cum se
+// pune placa, apoi cate o grupa de gauri). Pe telefon: lista, apoi piesa.
 
-// randurile puse din prima: la 1.000 de piese tabelul intreg ar ingheta pagina
+// randurile puse din prima: la 1.000 de piese lista intreaga ar ingheta pagina
 const PAGE = 150;
+
+type View = 'plan' | 'step';
 
 export interface DrillingTabProps {
   index: ProductionIndex;
@@ -34,29 +39,44 @@ export interface DrillingTabProps {
 export function DrillingTab({ index, stale, part, side, onSide, onPart, highlight, onHighlight, onShow3d, narrow, detail, onDetail }: DrillingTabProps) {
   const t = useTranslations('Quoting.production');
   const x = useProductionText();
+  const [search, setSearch] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [cabinetId, setCabinetId] = useState('');
   const [materialId, setMaterialId] = useState('');
   const [onlyHoles, setOnlyHoles] = useState(true);
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  const place = usePlace('drill', index.dto.fingerprint);
+  // alegerea vederii prin apasare muta focusul pe „Înainte”; cu sagetile, focusul ramane pe alegere
+  const [byClick, setByClick] = useState(false);
+  const view: View = place.open ? 'step' : 'plan';
   const back = useRef<HTMLButtonElement>(null);
-  const body = useRef<HTMLTableSectionElement>(null);
+  const body = useRef<HTMLUListElement>(null);
+  const ids = useId();
   const model = index.dto.model;
   // corpul filtrat poate disparea la recalculare
   const cabinetOk = cabinetId && index.cabinets.has(cabinetId) ? cabinetId : '';
   const materials = useMemo(() => [...new Map(model.parts.flatMap((p) => (p.materialId ? [[p.materialId, p.materialName] as const] : [])))].sort((a, b) => a[1].localeCompare(b[1])), [model]);
   const materialOk = materials.some(([id]) => id === materialId) ? materialId : '';
+  const nameOf = (p: Part): string => [x.partName(p), x.partSide(p)].filter(Boolean).join(', ');
+  // aceeasi cautare ca in toata pagina: codul exact, codul inceput sau cuvinte din nume
+  const found = useMemo(() => {
+    if (!search.trim()) return null;
+    const r = findInProduction(index, search, (p) => `${x.partName(p)} ${x.partSide(p)}`);
+    return new Set([r.exact, ...r.more].flatMap((f) => (f?.kind === 'part' ? [f.partId] : [])));
+  }, [index, search, x]);
   const rows = useMemo(
     () =>
       model.parts.filter((p) => {
         if (cabinetOk && p.cabinetId !== cabinetOk) return false;
         if (materialOk && p.materialId !== materialOk) return false;
         if (onlyHoles && !p.ops.length) return false;
+        if (found && !found.has(p.id)) return false;
         return !onlyProblems || partState(index, p) !== null;
       }),
-    [index, model, cabinetOk, materialOk, onlyHoles, onlyProblems],
+    [index, model, cabinetOk, materialOk, onlyHoles, onlyProblems, found],
   );
-  useEffect(() => setLimit(PAGE), [cabinetOk, materialOk, onlyHoles, onlyProblems]);
+  useEffect(() => setLimit(PAGE), [cabinetOk, materialOk, onlyHoles, onlyProblems, found]);
   useEffect(() => {
     if (narrow && detail) back.current?.focus();
   }, [narrow, detail]);
@@ -68,16 +88,27 @@ export function DrillingTab({ index, stale, part, side, onSide, onPart, highligh
     if (at >= limit) return setLimit(at + 20);
     if (at >= 0) body.current?.querySelector(`[data-part="${CSS.escape(partId)}"]`)?.scrollIntoView?.({ block: 'nearest' });
   }, [partId, rows, limit]);
+  // locul cerut din alta parte a paginii (fluxul de lucru): piesa lui devine piesa aleasa, o singura data
+  const handled = useRef<object | null>(null);
+  useEffect(() => {
+    if (!place.outside || handled.current === place.outside) return;
+    handled.current = place.outside;
+    if (place.outside.partId && index.parts.has(place.outside.partId)) onPart(place.outside.partId);
+    onDetail(true);
+  });
 
   // pe ecran mare partea dreapta nu sta goala: pana la o alegere se vede prima piesa din lista. Ce se apasa pe ea o si alege,
   // ca 3D-ul sa arate aceeasi piesa
-  const seen = part ?? (narrow ? null : (rows[0] ?? null));
+  // In „Pe rând”, Esc lasa pagina fara piesa aleasa, dar placa din fata omului ramane aceeasi
+  const held = (place.at?.partId && index.parts.get(place.at.partId)) || null;
+  const seen = part ?? held ?? (narrow ? null : (rows[0] ?? null));
   const onSeen = <T,>(set: (value: T) => void) => (value: T) => {
     if (!part && seen) onPart(seen.id);
     set(value);
   };
 
   const clear = () => {
+    setSearch('');
     setCabinetId('');
     setMaterialId('');
     setOnlyHoles(false);
@@ -87,172 +118,176 @@ export function DrillingTab({ index, stale, part, side, onSide, onPart, highligh
     onPart(id);
     onDetail(true);
   };
+  const setView = (to: View, click: boolean) => {
+    setByClick(click);
+    if (to === 'plan') return place.close();
+    if (!part && seen) onPart(seen.id);
+    // pe ecran lat piesa e deja in fata omului: ramane si dupa ce intoarce tableta in picioare
+    if (!narrow) onDetail(true);
+    place.go({ ...(seen ? { partId: seen.id } : {}), n: 0 });
+  };
+  const viewSwitch = (
+    <ViewSwitch<View>
+      label={t('drill.view.label')}
+      value={view}
+      options={[
+        { value: 'plan', label: t('drill.view.plan') },
+        { value: 'step', label: t('drill.view.step') },
+      ]}
+      onChange={setView}
+      testId="drilling-view"
+    />
+  );
 
+  const filtered = [cabinetOk, materialOk, onlyProblems, !onlyHoles].filter(Boolean).length;
   const filters = (
-    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2" data-testid="drilling-filters">
-      <SelectField value={cabinetOk} onChange={setCabinetId} ariaLabel={t('drilling.cabinet')} className="w-36 min-[1440px]:w-44 max-lg:w-[calc(50%-4px)]" testId="drilling-cabinet">
-        <option value="">{t('drilling.allCabinets')}</option>
-        {model.cabinets.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.no} {x.cabinetName(c)}
-          </option>
-        ))}
-      </SelectField>
-      <SelectField value={materialOk} onChange={setMaterialId} ariaLabel={t('parts.material')} className="w-36 min-[1440px]:w-44 max-lg:w-[calc(50%-4px)]" testId="drilling-material">
-        <option value="">{t('drilling.allMaterials')}</option>
-        {materials.map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </SelectField>
-      <Chip active={onlyHoles} onClick={() => setOnlyHoles((v) => !v)} testId="drilling-only-holes">
-        {t('drilling.onlyHoles')}
-      </Chip>
-      <Chip active={onlyProblems} onClick={() => setOnlyProblems((v) => !v)} testId="drilling-only-problems">
-        {t('drilling.onlyProblems')}
-      </Chip>
-      <span className="ml-auto text-meta text-muted-foreground" role="status" data-testid="drilling-shown">
+    <div className="adm-pr-pl-filters" data-testid="drilling-filters">
+      <div className="adm-pr-pl-searchrow">
+        <SearchInput className="adm-pr-pl-search" label={t('drill.search')} value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" spellCheck={false} data-testid="drilling-search" />
+        {narrow && (
+          <button type="button" className="adm-pr-pl-filterbtn" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)} data-testid="drilling-filters-toggle">
+            <SlidersHorizontal aria-hidden />
+            {t('drill.filters')}
+            {filtered > 0 && <b>{filtered}</b>}
+          </button>
+        )}
+      </div>
+      <div className="adm-pr-pl-filterset" hidden={narrow && !filtersOpen}>
+        <SelectInput value={cabinetOk} onChange={(e) => setCabinetId(e.target.value)} aria-label={t('drilling.cabinet')} data-testid="drilling-cabinet">
+          <option value="">{t('drilling.allCabinets')}</option>
+          {model.cabinets.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.no} {x.cabinetName(c)}
+            </option>
+          ))}
+        </SelectInput>
+        <SelectInput value={materialOk} onChange={(e) => setMaterialId(e.target.value)} aria-label={t('parts.material')} data-testid="drilling-material">
+          <option value="">{t('drilling.allMaterials')}</option>
+          {materials.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </SelectInput>
+        <button type="button" aria-pressed={onlyHoles} className={cn('adm-tag', onlyHoles && 'adm-selected')} onClick={() => setOnlyHoles((v) => !v)} data-testid="drilling-only-holes">
+          {t('drilling.onlyHoles')}
+        </button>
+        <button type="button" aria-pressed={onlyProblems} className={cn('adm-tag', onlyProblems && 'adm-selected')} onClick={() => setOnlyProblems((v) => !v)} data-testid="drilling-only-problems">
+          {t('drilling.onlyProblems')}
+        </button>
+      </div>
+      <span className="adm-pr-pl-shown" role="status" data-testid="drilling-shown">
         {t('drilling.shown', { shown: rows.length, total: model.parts.length })}
       </span>
     </div>
   );
-  const shown = rows.slice(0, limit);
-  const th = 'border-b border-border bg-surface px-2 py-1.5 text-micro font-medium uppercase tracking-[0.04em] text-muted-foreground';
+
   const list = (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="adm-pr-pl-list" data-stale={stale || undefined}>
+      {narrow && <div className="adm-pr-pl-listtop">{viewSwitch}</div>}
       {filters}
-      <div className={cn('min-h-0 flex-1 overflow-auto', stale && 'opacity-50')} onKeyDown={(e) => moveFocus(e, '[data-testid="drilling-open"]')}>
+      <div className="adm-pr-pl-rows" onKeyDown={(e) => moveFocus(e, '[data-testid="drilling-open"]')}>
         {rows.length === 0 ? (
-          <div className="flex flex-col items-start gap-2 p-4 text-ui text-muted-foreground" data-testid="drilling-none">
+          <div className="adm-pr-pl-none" data-testid="drilling-none">
             <p>{t('drilling.none')}</p>
-            <Button type="button" size="sm" variant="outline" onClick={clear}>
-              {t('drilling.clear')}
-            </Button>
+            <Btn onClick={clear}>{t('drilling.clear')}</Btn>
           </div>
-        ) : narrow ? (
-          <ul data-testid="drilling-list">
-            {shown.map((p) => {
-              const n = holeCounts(p);
-              const partSide = x.partSide(p);
+        ) : (
+          <ul ref={body} aria-label={t('drilling.label')} data-testid="drilling-list">
+            {rows.slice(0, limit).map((p) => {
+              const on = p.id === seen?.id;
               const state = partState(index, p);
+              const about = `${ids}${p.id}`;
+              const holes = holeCounts(p);
+              const facts = [
+                t('drill.groups', { n: drillGroups(index, p.id) }),
+                holes.total ? t('drill.count', { n: holes.total }) : '',
+                index.programsOf(p.id).length > 1 ? t('drill.turned') : '',
+              ];
               return (
-                <li key={p.id} className="border-b border-border">
-                  <button type="button" onClick={() => choose(p.id)} aria-current={p.id === partId || undefined} data-testid="drilling-open" className="flex w-full items-start gap-2.5 px-3 py-2 text-left">
-                    <span className="w-14 shrink-0 font-mono text-xs font-semibold tabular-nums">{p.id}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-ui">
-                        {x.partName(p)}
-                        {partSide && <span className="text-muted-foreground">, {partSide}</span>}
-                      </span>
-                      <span className="block text-meta text-muted-foreground">{p.ops.length ? x.holes(p.ops) : t('drawing.noProgram')}</span>
-                    </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1 font-mono text-xs tabular-nums">
-                      {n.total || '—'}
-                      {state && <StateIcon state={state} label={t(state === 'ERROR' ? 'parts.blocked' : 'parts.warned')} />}
-                    </span>
+                <li key={p.id} className="adm-pr-pl-row" data-testid="drilling-row" data-part={p.id} data-on={on || undefined}>
+                  {/* butonul e doar codul; atingerea merge pe tot randul (players.css) */}
+                  <button type="button" className="adm-pr-pl-code" aria-current={on || undefined} aria-describedby={about} onClick={() => choose(p.id)} data-testid="drilling-open">
+                    {p.id}
                   </button>
+                  <span id={about} className="adm-pr-pl-about">
+                    <span className="adm-pr-pl-rowname" title={nameOf(p)}>
+                      {nameOf(p)}
+                      {p.quantity > 1 && <b> ×{p.quantity}</b>}
+                    </span>
+                    <span className="adm-pr-pl-rowsub">{p.ops.length ? facts.filter(Boolean).join(' · ') : t('drill.noHoles')}</span>
+                  </span>
+                  {state && <StateIcon state={state} label={t(state === 'ERROR' ? 'parts.blocked' : 'parts.warned')} />}
                 </li>
               );
             })}
           </ul>
-        ) : (
-          <table className="w-full border-separate border-spacing-0 text-xs" aria-label={t('drilling.label')} data-testid="drilling-list">
-            <thead className="sticky top-0 z-[1]">
-              <tr className="text-left">
-                <th className={cn(th, 'pl-3')}>{t('parts.code')}</th>
-                <th className={th}>{t('parts.name')}</th>
-                <th className={th}>{t('drilling.cabinet')}</th>
-                <th className={cn(th, 'text-right')}>{t('parts.pieces')}</th>
-                <th className={cn(th, 'text-right')}>{t('parts.holes')}</th>
-                <th className={th}>{t('drilling.kinds')}</th>
-                <th className={cn(th, 'text-right')}>{t('drilling.sides')}</th>
-                <th className={cn(th, 'pr-3')}>{t('drilling.state')}</th>
-              </tr>
-            </thead>
-            <tbody ref={body}>
-              {shown.map((p) => {
-                const n = holeCounts(p);
-                const on = p.id === seen?.id;
-                const partSide = x.partSide(p);
-                const state = partState(index, p);
-                const programs = p.ops.length ? index.programsOf(p.id).length : 0;
-                const td = cn('border-b border-border/60 px-2 py-1 align-top', on && 'bg-walnut-soft');
-                return (
-                  <tr key={p.id} data-testid="drilling-row" data-part={p.id} className="cursor-pointer [&:hover>td]:bg-secondary" onClick={() => choose(p.id)}>
-                    <td className={cn(td, 'whitespace-nowrap pl-3')}>
-                      <button
-                        type="button"
-                        aria-current={on || undefined}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          choose(p.id);
-                        }}
-                        className="rounded font-mono font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
-                        data-testid="drilling-open"
-                      >
-                        {p.id}
-                      </button>
-                    </td>
-                    <td className={cn(td, 'w-[30%] max-w-0')}>
-                      <span className="block truncate" title={partSide ? `${x.partName(p)}, ${partSide}` : x.partName(p)}>
-                        {x.partName(p)}
-                        {partSide && <span className="text-muted-foreground">, {partSide}</span>}
-                      </span>
-                      <span className="block truncate text-meta text-muted-foreground" title={p.materialName}>
-                        {p.materialName}
-                      </span>
-                    </td>
-                    <td className={cn(td, 'font-mono tabular-nums')}>{p.cabinetNo}</td>
-                    <td className={cn(td, 'text-right font-mono tabular-nums')}>{p.quantity}</td>
-                    <td className={cn(td, 'text-right font-mono tabular-nums')}>{n.total || '—'}</td>
-                    <td className={cn(td, 'text-meta leading-snug text-muted-foreground')}>{x.holes(p.ops)}</td>
-                    <td className={cn(td, 'text-right font-mono tabular-nums')}>{programs || '—'}</td>
-                    <td className={cn(td, 'pr-3')}>
-                      {state ? <StateIcon state={state} label={t(state === 'ERROR' ? 'parts.blocked' : 'parts.warned')} /> : p.ops.length ? <span className="whitespace-nowrap text-sage">{t('drilling.ok')}</span> : '—'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
         )}
         {rows.length > limit && (
-          <div className="p-3 text-center">
-            <Button type="button" size="sm" variant="outline" onClick={() => setLimit((n) => n + PAGE)} data-testid="drilling-more">
+          <div className="adm-pr-pl-more">
+            <Btn onClick={() => setLimit((n) => n + PAGE)} data-testid="drilling-more">
               {t('drilling.more', { n: Math.min(PAGE, rows.length - limit) })}
-            </Button>
+            </Btn>
           </div>
         )}
       </div>
     </div>
   );
-  const view = seen ? (
-    <PartDetail index={index} part={seen} side={side} onSide={onSeen(onSide)} highlight={highlight} onHighlight={onSeen(onHighlight)} large onShow3d={() => onShow3d(seen.id)} />
+
+  const queue = useMemo(() => rows.filter((p) => p.ops.length > 0), [rows]);
+  const player = seen && view === 'step' && (
+    <DrillPlayer
+      index={index}
+      queue={queue}
+      part={seen}
+      stale={stale}
+      place={place.at}
+      onPlace={place.go}
+      onPart={onPart}
+      onSide={onSide}
+      onShow3d={onShow3d}
+      focusNext={byClick || narrow}
+      onList={narrow ? () => onDetail(false) : undefined}
+      onMachine={() => {
+        // piesa aleasa ramane cu fata la care s-a ajuns: alegerea ei din nou ar intoarce-o la prima
+        if (!part) onPart(seen.id);
+        onDetail(true);
+      }}
+      lead={
+        narrow ? (
+          <button type="button" className="adm-pr-pl-icon" onClick={() => setView('plan', true)} aria-label={t('drill.view.plan')} title={t('drill.view.plan')} data-testid="player-whole">
+            <PanelsTopLeft aria-hidden />
+          </button>
+        ) : (
+          viewSwitch
+        )
+      }
+    />
+  );
+  const whole = seen ? (
+    <PartDetail index={index} part={seen} side={side} onSide={onSeen(onSide)} highlight={highlight} onHighlight={onSeen(onHighlight)} large lead={narrow ? undefined : viewSwitch} onShow3d={() => onShow3d(seen.id)} />
   ) : (
-    <p className="text-ui text-muted-foreground">{t('drilling.choose')}</p>
+    <p className="adm-pr-pl-none">{t('drilling.choose')}</p>
   );
 
-  if (narrow) {
-    if (!detail || !part) return list;
-    return (
-      <div className="h-full min-h-0 overflow-y-auto" data-testid="drilling-detail">
-        <div className="sticky top-0 z-10 flex items-center border-b border-border bg-surface px-2 py-1">
-          <Button ref={back} type="button" size="sm" variant="ghost" className="px-2" onClick={() => onDetail(false)} data-testid="drilling-back">
-            <ArrowLeft className="h-4 w-4" aria-hidden />
-            {t('drilling.back')}
-          </Button>
-        </div>
-        <div className={cn('px-3 py-3', stale && 'opacity-50')}>{view}</div>
-      </div>
-    );
-  }
+  // un singur arbore pe orice latime: tableta intoarsa in maini nu inchide playerul si nici „Modul la mașină”
+  const open = !narrow || (detail && !!part);
   return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(400px,46%)]">
-      <div className="min-h-0 min-w-0">{list}</div>
-      <div className={cn('min-h-0 overflow-y-auto border-l border-border px-4 py-3', stale && 'opacity-50')} data-testid="drilling-detail">
-        {view}
-      </div>
+    <div className={narrow ? 'contents' : 'adm-pr-pl-split'} data-view={narrow ? undefined : view}>
+      {(!narrow || !open) && list}
+      {open && (
+        <div className={cn('adm-pr-pl-fill', !player && 'adm-pr-pl-scroll', !player && !narrow && 'adm-pr-pl-whole')} data-testid="drilling-detail" data-stale={(!player && stale) || undefined}>
+          {narrow && !player && (
+            <div className="adm-pr-pl-listtop adm-pr-pl-sticky">
+              <button ref={back} type="button" className="adm-pr-pl-icon" onClick={() => onDetail(false)} aria-label={t('drilling.back')} title={t('drilling.back')} data-testid="drilling-back">
+                <ArrowLeft aria-hidden />
+              </button>
+              {viewSwitch}
+            </div>
+          )}
+          {player || (narrow ? <div className="adm-pr-pl-whole">{whole}</div> : whole)}
+        </div>
+      )}
     </div>
   );
 }

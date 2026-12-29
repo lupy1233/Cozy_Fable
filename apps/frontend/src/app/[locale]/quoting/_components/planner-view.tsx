@@ -8,7 +8,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Camera, List, Loader2, Plus, Redo2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toaster';
+import { probeWebGl } from '@/components/production3d/webgl';
 import type { Scene3dStats, ScenePreset, SceneQuality, SceneSnapshotFn } from '@/components/quoting3d/scene-canvas';
+import { LostPicture } from '@/components/quoting3d/lost-picture';
 import type { PlannerDragStats, PlannerPick } from '@/components/quoting3d/planner-canvas';
 import type { EditHistory } from '@/lib/quoting/edit-history';
 import {
@@ -31,15 +33,6 @@ const PlannerCanvas = dynamic(() => import('@/components/quoting3d/planner-canva
   ssr: false,
   loading: () => <div className="grid h-full place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>,
 });
-
-function hasWebGl(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 const PRESETS: ScenePreset[] = ['front', 'corner', 'top'];
 type Edit = (fn: (d: QuotingDraft) => QuotingDraft, group?: string | null) => void;
@@ -65,7 +58,10 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
   const t = useTranslations('Planner3d');
   const ts = useTranslations('Scene3d');
   const typeName = useCabinetTypeName();
-  const [webgl] = useState(() => hasWebGl());
+  const [webgl] = useState(() => probeWebGl());
+  /* `run` se schimba la „Încearcă din nou”: imaginea se face de la capat */
+  const [picture, setPicture] = useState({ run: 0, lost: false });
+  const onContext = useCallback((alive: boolean) => setPicture((s) => ({ ...s, lost: !alive })), []);
   const [roomIndex, setRoomIndex] = useState(0);
   const [preset, setPreset] = useState<ScenePreset>('corner');
   const [presetNonce, setPresetNonce] = useState(0);
@@ -240,7 +236,7 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
         </div>
         <div className="flex gap-1" role="group" aria-label={ts('quality.label')}>
           {(['fast', 'quality'] as const).map((q) => (
-            <button key={q} type="button" className={chip(quality === q)} aria-pressed={quality === q} onClick={() => setQuality(q)} data-testid={`planner-quality-${q}`}>
+            <button key={q} type="button" className={chip(quality === q)} aria-pressed={quality === q} onClick={() => { if (q === quality) return; setQuality(q); setPicture((s) => ({ ...s, lost: false })); }} data-testid={`planner-quality-${q}`}>
               {ts(`quality.${q}`)}
             </button>
           ))}
@@ -248,7 +244,7 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
         <button type="button" className={chip(byCategory)} aria-pressed={byCategory} onClick={() => setByCategory((v) => !v)} data-testid="planner-colors-category">
           {ts('colors.category')}
         </button>
-        <button type="button" className={chip(false)} onClick={capture} disabled={!webgl} data-testid="planner-capture">
+        <button type="button" className={chip(false)} onClick={capture} disabled={!webgl || picture.lost} data-testid="planner-capture">
           <Camera className="h-3.5 w-3.5" aria-hidden />
           {t('capture')}
         </button>
@@ -299,10 +295,11 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
         ) : !webgl ? (
           <div className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground" data-testid="planner-no-webgl">{ts('noWebgl')}</div>
         ) : (
-          <PlannerCanvas view={view} roomIndex={ri} preset={preset} presetNonce={presetNonce} quality={quality} byCategory={byCategory}
+          <PlannerCanvas key={picture.run} view={view} roomIndex={ri} preset={preset} presetNonce={presetNonce} quality={quality} byCategory={byCategory}
             picks={picks} selectedKey={selectedKey} warnKeys={warnKeys} editable={canEdit} onSelect={select} resolve={resolve}
-            onCommit={(k, p) => commit(k, p)} onStats={onStats} onSnapshot={onSnapshot} onDragStats={onDragStats} />
+            onCommit={(k, p) => commit(k, p)} onStats={onStats} onSnapshot={onSnapshot} onDragStats={onDragStats} onContext={onContext} />
         )}
+        {picture.lost && <LostPicture onRetry={() => setPicture((s) => ({ run: s.run + 1, lost: false }))} />}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-3 py-1.5 text-xs" data-testid="planner-footer">

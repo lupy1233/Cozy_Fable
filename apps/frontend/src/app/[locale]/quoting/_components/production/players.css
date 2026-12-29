@@ -1,0 +1,2672 @@
+/*
+ * docs/23 — „Pe rând” (debitare si gaurire) si modul la masina.
+ * Intai telefonul: titlu, desen, card, bara cu butoanele. Pe tableta si pe birou cardul trece in dreapta desenului.
+ * Marimea vine din cutia playerului (container), nu din ecran: aceeasi foaie si langa o lista, si pe toata pagina.
+ * Culorile sunt doar variabilele consolei (--adm-*). Miscarile: 160 ms, doar locul si marimea; niciuna la „reduced motion”.
+ */
+
+.adm-pr-pl-nobreak {
+  white-space: nowrap;
+}
+
+/* ---- alegerea vederii: Tot planul | Pe rând ---- */
+.adm-pr-pl-switch {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 11px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-ivory);
+}
+.adm-pr-pl-switch .adm-pr-pl-opt {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  text-align: center;
+  font: 600 14px/20px var(--adm-sans);
+  color: var(--adm-sub);
+  white-space: nowrap;
+}
+.adm-pr-pl-switch .adm-pr-pl-opt:hover {
+  color: var(--adm-ink);
+}
+.adm-pr-pl-switch .adm-pr-pl-opt[aria-checked='true'] {
+  color: var(--adm-ink);
+  background: var(--adm-sheet);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--adm-ink) 18%, transparent);
+}
+@media (pointer: coarse), (max-width: 1023.98px) {
+  .adm-pr-pl-switch .adm-pr-pl-opt {
+    min-height: 44px;
+  }
+}
+
+/* ---- playerul ---- */
+.adm-pr-pl-player {
+  --adm-pr-pl-digit: 40px;
+  --adm-pr-pl-code: 17px;
+  --adm-pr-pl-text: 14px;
+  --adm-pr-pl-at: 19px;
+  --adm-pr-pl-btn: 56px;
+  container: adm-pr-pl / inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--adm-sheet);
+  color: var(--adm-ink);
+  font: 450 var(--adm-pr-pl-text) / 1.45 var(--adm-sans);
+  font-variant-numeric: tabular-nums;
+}
+.adm-pr-pl-player :where(h3, h4, p, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+}
+.adm-pr-pl-player ul {
+  list-style: none;
+}
+.adm-pr-pl-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  min-height: 48px;
+  padding: 2px 8px 2px 6px;
+}
+.adm-pr-pl-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 16px/22px var(--adm-sans);
+  letter-spacing: 0;
+}
+.adm-pr-pl-title b {
+  font-weight: 700;
+}
+.adm-pr-pl-name {
+  color: var(--adm-sub);
+  font-weight: 500;
+}
+.adm-pr-pl-count {
+  display: none;
+  flex: none;
+  color: var(--adm-sub);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.adm-pr-pl-steps {
+  display: inline-flex;
+  flex: none;
+}
+.adm-pr-pl-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--adm-action);
+}
+.adm-pr-pl-icon:hover:not([aria-disabled]) {
+  background: var(--adm-hover);
+}
+.adm-pr-pl-icon svg {
+  width: 20px;
+  height: 20px;
+}
+.adm-pr-pl-player .adm-pr-pl-wide {
+  display: none;
+}
+.adm-pr-pl-player [aria-disabled='true'],
+.adm-pr-pl-machine [aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- randurile de sus: ciorna, calculul schimbat ---- */
+.adm-pr-pl-draft,
+.adm-pr-pl-warn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 4px 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.adm-pr-pl-draft {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-warn {
+  color: var(--adm-warning);
+  background: var(--adm-cream);
+  font-weight: 600;
+}
+.adm-pr-pl-draft svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- desenul si cardul ---- */
+.adm-pr-pl-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  transition: opacity 0.16s;
+}
+.adm-pr-pl-main[data-stale] {
+  opacity: 0.45;
+}
+.adm-pr-pl-touch {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 124px;
+  min-width: 0;
+  touch-action: pan-y pinch-zoom;
+}
+.adm-pr-pl-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--adm-ivory);
+  border-block: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-stage > svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  font-family: var(--adm-sans);
+  user-select: none;
+}
+.adm-pr-pl-card {
+  flex: none;
+  max-height: calc(100% - 124px);
+  overflow-y: auto;
+  padding: 9px 14px 10px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.adm-pr-pl-cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.adm-pr-pl-cardhead h4 {
+  font: 640 14px/20px var(--adm-sans);
+  letter-spacing: 0;
+}
+.adm-pr-pl-cardhead > span:not(.adm-badge) {
+  color: var(--adm-sub);
+  font-size: 13px;
+}
+.adm-pr-pl-do {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 650 18px/24px var(--adm-sans);
+}
+.adm-pr-pl-do svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--adm-action);
+}
+.adm-pr-pl-lie {
+  display: grid;
+  gap: 1px;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 560;
+}
+/* un rand in plus, doar unde e loc */
+.adm-pr-pl-notes > .adm-pr-pl-roomy {
+  display: none;
+}
+.adm-pr-pl-notes {
+  display: grid;
+  gap: 2px;
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* ---- cardul unei grupe de gauri ---- */
+.adm-pr-pl-what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 560;
+}
+.adm-pr-pl-mark {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--adm-action);
+  color: var(--adm-sheet);
+  font-size: 15px;
+}
+/* gaura din muchie: alta masina sau alta asezare, deci un rand al ei, nu un semn mic */
+.adm-pr-pl-where {
+  color: var(--adm-warning);
+  font-size: 1.1em;
+  font-weight: 660;
+}
+.adm-pr-pl-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 26px;
+}
+.adm-pr-pl-facts dt {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 17px;
+}
+.adm-pr-pl-facts dd {
+  font: 700 var(--adm-pr-pl-digit) / 1.08 var(--adm-sans);
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.adm-pr-pl-facts dd small {
+  display: inline;
+  font-size: 0.5em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.adm-pr-pl-facts dd em {
+  font-style: normal;
+  font-size: 0.6em;
+}
+/* cotele, cu tot ce tine de ele */
+.adm-pr-pl-places {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+/* un rand de cote = cate un rand pentru fiecare muchie de la care se masoara, mai multe = tabel. Numerele stau langa cuvintele
+   lor; cand nu incap, trec toate sub ele */
+.adm-pr-pl-at {
+  width: 100%;
+  border-collapse: collapse;
+}
+dl.adm-pr-pl-at {
+  display: grid;
+  margin: 0;
+}
+dl.adm-pr-pl-at > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 14px;
+}
+.adm-pr-pl-at dd {
+  margin: 0;
+}
+/* semnul mic: placa de pe desen, cu latura de la care pleaca cota ingrosata */
+.adm-pr-pl-ruler {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  margin: 0 0.35em 0 -1px;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+}
+.adm-pr-pl-ruler rect {
+  stroke-opacity: 0.6;
+}
+.adm-pr-pl-ruler path {
+  stroke: var(--adm-action);
+  stroke-width: 3;
+}
+.adm-pr-pl-at th,
+.adm-pr-pl-at td {
+  padding: 2px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.adm-pr-pl-at :is(thead th, dt) {
+  color: var(--adm-sub);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+}
+.adm-pr-pl-at :is(thead th, dt) b {
+  color: var(--adm-ink);
+  font-weight: 680;
+}
+.adm-pr-pl-at thead th {
+  min-width: 9em;
+  vertical-align: bottom;
+}
+.adm-pr-pl-at thead th + th,
+.adm-pr-pl-at td {
+  width: 100%;
+  padding-left: 20px;
+}
+.adm-pr-pl-at :is(tbody th, td, dd) {
+  font: 650 var(--adm-pr-pl-at) / 1.35 var(--adm-sans);
+}
+.adm-pr-pl-at :is(tbody th, div:first-child > dd) {
+  color: var(--adm-action);
+}
+.adm-pr-pl-at tbody tr + tr > * {
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-at :is(tbody, dd) span {
+  display: inline-block;
+  margin-right: 0.72em;
+}
+.adm-pr-pl-at tbody th span {
+  display: block;
+  margin: 0;
+}
+.adm-pr-pl-at :is(tbody th, dd) > small {
+  display: inline-block;
+  color: var(--adm-sub);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+}
+.adm-pr-pl-at .adm-pr-pl-run {
+  display: block;
+  white-space: nowrap;
+}
+.adm-pr-pl-run small {
+  display: block;
+  color: var(--adm-sub);
+  font-size: 13px;
+  font-weight: 500;
+}
+/* multe gauri: pe toata latimea, sirurile cate doua daca incap. Asa se vad toate odata */
+.adm-pr-pl-at[data-long] dd {
+  line-height: 1.28;
+}
+.adm-pr-pl-at[data-long] > div:last-child > dd {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+.adm-pr-pl-at[data-long] > div:last-child span {
+  margin: 0;
+}
+.adm-pr-pl-at[data-long] .adm-pr-pl-run {
+  min-width: calc(50% - 8px);
+}
+.adm-pr-pl-every {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 18px;
+}
+.adm-pr-pl-total {
+  display: none;
+}
+/* ce trebuie stiut inainte sa apesi: opritorul, piesa pereche, restul de sub placa */
+.adm-pr-pl-tell {
+  display: grid;
+  gap: 3px;
+  padding-left: 10px;
+  border-left: 3px solid var(--adm-warning);
+  font-size: 14px;
+  font-weight: 560;
+  line-height: 19px;
+}
+
+/* ---- cardul unei taieturi: din ce tai, masura, ce iese, ce ramane ---- */
+.adm-pr-pl-aside {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  /* placa ramane mereu la vedere; un motiv lung se deruleaza in cardul lui */
+  max-height: calc(100% - 124px);
+  overflow-y: auto;
+}
+.adm-pr-pl-aside > .adm-pr-pl-card {
+  max-height: none;
+  overflow: visible;
+}
+.adm-pr-pl-from {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--adm-sub);
+}
+.adm-pr-pl-from b {
+  color: var(--adm-ink);
+  font-weight: 640;
+}
+.adm-pr-pl-measured {
+  align-content: start;
+  display: grid;
+  justify-items: start;
+}
+.adm-pr-pl-label {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 17px;
+}
+.adm-pr-pl-digits {
+  font: 720 var(--adm-pr-pl-digit) / 1.06 var(--adm-sans);
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+  animation: adm-pr-pl-appear 0.16s ease-out;
+}
+.adm-pr-pl-digits[data-long] {
+  font-size: calc(var(--adm-pr-pl-digit) * 0.8);
+}
+.adm-pr-pl-digits small {
+  display: inline;
+  margin-left: 0.14em;
+  color: var(--adm-sub);
+  font-size: 0.42em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.adm-pr-pl-hint {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 17px;
+}
+.adm-pr-pl-hint b {
+  color: var(--adm-warning);
+  font-weight: 650;
+}
+.adm-pr-pl-yield {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.adm-pr-pl-yield + .adm-pr-pl-yield {
+  padding-top: 8px;
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-code2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 9px;
+  font: 700 var(--adm-pr-pl-code) / 1.3 var(--adm-sans);
+}
+.adm-pr-pl-code2 span {
+  color: var(--adm-sub);
+  font-size: 0.86em;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.adm-pr-pl-put {
+  font-weight: 640;
+}
+.adm-pr-pl-soft {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 18px;
+}
+.adm-pr-pl-goes,
+.adm-pr-pl-keep,
+.adm-pr-pl-waits {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.adm-pr-pl-goes svg,
+.adm-pr-pl-keep svg,
+.adm-pr-pl-waits svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+}
+.adm-pr-pl-goes {
+  color: var(--adm-deep);
+  font-weight: 600;
+}
+.adm-pr-pl-keep {
+  color: var(--adm-ink);
+  font-weight: 640;
+}
+.adm-pr-pl-keep svg {
+  color: var(--adm-warning);
+}
+.adm-pr-pl-waits {
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--adm-cream);
+  color: var(--adm-warning);
+  font-weight: 640;
+}
+.adm-pr-pl-rest {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-planned {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-again {
+  font-weight: 640;
+}
+.adm-pr-pl-card .adm-pr-pl-why b {
+  font-weight: 680;
+}
+.adm-pr-pl-ready .adm-pr-pl-do svg {
+  color: var(--adm-warning);
+}
+
+/* ---- piesa sau placa care nu se lucreaza inca ---- */
+.adm-pr-pl-alone {
+  max-height: none;
+}
+.adm-pr-pl-stop .adm-pr-pl-do {
+  color: var(--adm-warning);
+}
+.adm-pr-pl-stop .adm-pr-pl-do svg {
+  color: inherit;
+}
+.adm-pr-pl-error .adm-pr-pl-do {
+  color: var(--adm-bad);
+}
+.adm-pr-pl-why {
+  display: grid;
+  gap: 6px;
+  line-height: 20px;
+}
+
+/* ---- bara de jos ---- */
+.adm-pr-pl-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 8px 12px;
+  border-top: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-bar .adm-pr-pl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: none;
+  min-height: var(--adm-pr-pl-btn);
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-sheet);
+  color: var(--adm-deep);
+  font: 640 15px/20px var(--adm-sans);
+  white-space: nowrap;
+}
+.adm-pr-pl-bar .adm-pr-pl-btn:hover:not([aria-disabled]) {
+  background: var(--adm-hover);
+  border-color: var(--adm-action);
+}
+.adm-pr-pl-bar .adm-pr-pl-btn svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.adm-pr-pl-bar .adm-pr-pl-btn.adm-pr-pl-next {
+  flex: 1;
+  color: var(--adm-sheet);
+  background: var(--adm-action);
+  border-color: var(--adm-action);
+  font-size: 17px;
+}
+.adm-pr-pl-bar .adm-pr-pl-btn.adm-pr-pl-next:hover:not([aria-disabled]) {
+  background: color-mix(in srgb, var(--adm-action) 86%, var(--adm-deep));
+  border-color: transparent;
+}
+.adm-pr-pl-bar .adm-pr-pl-next:active:not([aria-disabled]) {
+  transform: translateY(1px);
+}
+.adm-pr-pl-word,
+.adm-pr-pl-auto {
+  display: none !important;
+}
+.adm-pr-pl-progress {
+  display: none;
+  height: 6px;
+  min-width: 60px;
+  flex: 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--adm-ink) 9%, transparent);
+}
+.adm-pr-pl-progress i {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--adm-action);
+  transform-origin: left;
+  transition: transform 0.16s ease-out;
+}
+
+/* ---- placile, la rand ---- */
+.adm-pr-pl-boards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  flex: none;
+  gap: 4px;
+  width: 232px;
+  padding: 2px 6px 8px 2px;
+  overflow-y: auto;
+}
+.adm-pr-pl-group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 2px 4px !important;
+  font-size: 13px;
+  line-height: 18px;
+}
+.adm-pr-pl-group b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-pr-pl-group span {
+  flex: none;
+  color: var(--adm-sub);
+}
+.adm-pr-pl-set {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+/* numarul poate fi lung („24–27”, placi la fel): „×4” si semnul vin dupa el, niciodata peste el */
+.adm-pr-pl-boards .adm-pr-pl-boardbtn {
+  position: relative;
+  display: flex;
+  flex-flow: row wrap;
+  align-content: center;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1px 3px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 5px 4px 3px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  background: var(--adm-sheet);
+  font-size: 14px;
+  line-height: 18px;
+}
+.adm-pr-pl-boards .adm-pr-pl-boardbtn:hover {
+  border-color: var(--adm-action);
+}
+.adm-pr-pl-boards .adm-pr-pl-boardbtn[aria-checked='true'] {
+  border-color: var(--adm-action);
+  background: var(--adm-ivory);
+  box-shadow: 0 0 0 1px var(--adm-action);
+}
+/* numarul are randul lui; doar in lista ingusta, pe un rand, urmeaza tot restul */
+.adm-pr-pl-boardbtn b {
+  flex: 0 0 100%;
+  font-weight: 660;
+  text-align: center;
+  white-space: nowrap;
+}
+.adm-pr-pl-boardbtn small {
+  color: var(--adm-sub);
+  font-size: 12px;
+  line-height: 16px;
+}
+.adm-pr-pl-boardbtn > svg:not(.adm-pr-pl-thumb) {
+  align-self: center;
+  width: 17px;
+  height: 17px;
+  padding: 1px;
+  color: var(--adm-warning);
+}
+/* cu desenul placii in buton, „×4” si semnul stau in colturile desenului: sub el ramane doar numarul */
+.adm-pr-pl-boardbtn > .adm-pr-pl-thumb ~ small,
+.adm-pr-pl-boardbtn > .adm-pr-pl-thumb ~ svg {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  border-radius: 5px;
+  background: var(--adm-sheet);
+}
+.adm-pr-pl-boardbtn > .adm-pr-pl-thumb ~ small {
+  top: 33px;
+  padding: 0 3px;
+}
+.adm-pr-pl-boardbtn > svg.adm-pr-pl-bad {
+  color: var(--adm-bad);
+}
+.adm-pr-pl-thumb {
+  width: 56px;
+  height: 42px;
+}
+.adm-pr-pl-thumb rect {
+  fill: var(--adm-sheet);
+  stroke: color-mix(in srgb, var(--adm-ink) 45%, transparent);
+  stroke-width: 14;
+}
+.adm-pr-pl-thumb .adm-pr-pl-sheet {
+  fill: color-mix(in srgb, var(--adm-ink) 13%, var(--adm-sheet));
+}
+.adm-pr-pl-inline {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 3px;
+  overflow: auto hidden;
+}
+.adm-pr-pl-inline .adm-pr-pl-set {
+  display: flex;
+}
+.adm-pr-pl-inline .adm-pr-pl-boardbtn {
+  flex: none;
+}
+.adm-pr-pl-inline .adm-pr-pl-boardbtn b {
+  flex: none;
+}
+.adm-pr-pl-material.adm-field {
+  flex: none;
+  width: 210px;
+  margin: 0;
+}
+.adm-pr-pl-partpick.adm-field {
+  flex: 0 1 380px;
+  margin: 0 auto 0 0;
+}
+.adm-pr-pl-partpick.adm-field select {
+  color: var(--adm-ink);
+  font-size: 16px;
+  font-weight: 640;
+}
+
+/* ---- piesele placii, in ordinea in care ies ---- */
+.adm-pr-pl-pieces {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.adm-pr-pl-pieces h4 {
+  padding: 4px 4px 6px;
+  color: var(--adm-sub);
+  font: 600 13px/18px var(--adm-sans);
+  letter-spacing: 0;
+}
+.adm-pr-pl-pieces ul {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.adm-pr-pl-pieces .adm-pr-pl-jump {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+}
+.adm-pr-pl-jump:hover {
+  background: var(--adm-hover);
+}
+.adm-pr-pl-jump b {
+  font-weight: 660;
+}
+.adm-pr-pl-jump span {
+  overflow: hidden;
+  color: var(--adm-sub);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-pr-pl-jump em {
+  color: var(--adm-sub);
+  font-style: normal;
+  white-space: nowrap;
+}
+.adm-pr-pl-jump svg {
+  width: 16px;
+  height: 16px;
+  color: var(--adm-warning);
+}
+.adm-pr-pl-jump svg.adm-pr-pl-bad {
+  color: var(--adm-bad);
+}
+.adm-pr-pl-pieces [data-state='out'] .adm-pr-pl-jump {
+  background: var(--adm-ivory);
+  box-shadow: inset 3px 0 0 var(--adm-action);
+}
+
+/* ---- pasii unei placi de gaurit ---- */
+.adm-pr-pl-steplist {
+  position: relative;
+  display: none;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.adm-pr-pl-steplist .adm-pr-pl-jump {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 3px 10px;
+  border-radius: 9px;
+  text-align: left;
+  font-size: 13.5px;
+}
+.adm-pr-pl-steplist b {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-steplist .adm-pr-pl-jump > span {
+  color: inherit;
+}
+.adm-pr-pl-steplist [data-done] .adm-pr-pl-jump > span {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-steplist .adm-pr-pl-jump[aria-current] {
+  background: var(--adm-ivory);
+  box-shadow: inset 3px 0 0 var(--adm-action);
+  font-weight: 620;
+}
+
+/* ---- telefon: cardul taieturii pe doua coloane, masura langa piesa care iese ---- */
+@container adm-pr-pl (max-width: 699.98px) {
+  /* aceeasi inaltime la aproape toate taieturile: placa de deasupra nu isi schimba marimea de la un pas la altul */
+  .adm-pr-pl-aside > [data-kind='CUT'] {
+    grid-template-columns: fit-content(47%) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    gap: 3px 14px;
+    min-height: 162px;
+  }
+  .adm-pr-pl-aside > [data-kind='CUT'] > :not(.adm-pr-pl-measured, .adm-pr-pl-yield) {
+    grid-column: 1 / -1;
+  }
+  .adm-pr-pl-aside > [data-kind='CUT'] > .adm-pr-pl-yield {
+    grid-column: 2;
+    align-self: start;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .adm-pr-pl-yield + .adm-pr-pl-yield {
+    padding-top: 3px;
+  }
+  /* doua piese dintr-o taietura: masura pe un rand, piesele una langa alta sub ea */
+  .adm-pr-pl-aside > [data-kind='CUT'][data-two] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+  }
+  .adm-pr-pl-aside > [data-two] > .adm-pr-pl-measured {
+    display: flex;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+  }
+  .adm-pr-pl-aside > [data-kind='CUT'][data-two] > .adm-pr-pl-yield {
+    grid-column: auto;
+    padding-top: 0;
+    border-top: 0;
+  }
+  /* gaurirea: pasul si grupa pe un rand, burghiul si adancimea pe altul, apoi cotele */
+  .adm-pr-pl-drill .adm-pr-pl-aside > .adm-pr-pl-card {
+    min-height: 162px;
+  }
+  .adm-pr-pl-aside > [data-kind='HOLES'] {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+  .adm-pr-pl-aside > [data-kind='HOLES'] > :not(.adm-pr-pl-cardhead, .adm-pr-pl-what) {
+    grid-column: 1 / -1;
+  }
+  .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-what {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .adm-pr-pl-what > span:not(.adm-badge) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .adm-pr-pl-facts > div {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .adm-pr-pl-outname:not([data-bare]) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .adm-pr-pl-aside .adm-pr-pl-measured > .adm-pr-pl-label {
+    display: none;
+  }
+  .adm-pr-pl-from {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .adm-pr-pl-from:empty {
+    display: none;
+  }
+  .adm-pr-pl-rest {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 12px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .adm-pr-pl-draft {
+    padding-block: 0 5px;
+  }
+  /* cat s-a taiat din placa: o linie subtire pe marginea barei */
+  .adm-pr-pl-bar {
+    position: relative;
+  }
+  .adm-pr-pl-bar .adm-pr-pl-progress {
+    display: block;
+    position: absolute;
+    inset: -2px 0 auto;
+    height: 3px;
+    border-radius: 0;
+  }
+}
+
+/* telefon mic: cand cardul e lung, cedeaza desenul, nu cotele */
+@media (max-height: 649.98px) {
+  @container adm-pr-pl (max-width: 699.98px) {
+    .adm-pr-pl-touch {
+      min-height: 96px;
+    }
+    .adm-pr-pl-aside {
+      max-height: calc(100% - 96px);
+    }
+  }
+}
+
+/* pe telefonul obisnuit cardurile scurte tin locul celor de trei randuri, ca desenul sa nu-si schimbe marimea la fiecare pas */
+@media (min-height: 700px) {
+  @container adm-pr-pl (max-width: 699.98px) {
+    .adm-pr-pl-drill .adm-pr-pl-aside {
+      min-height: 197px;
+    }
+  }
+}
+/* la gaurire cardul are si sfaturile: si pe un telefon ceva mai inalt cedeaza desenul, iar randurile se strang. Burghiul si
+   adancimea stau pe acelasi rand, ca sfatul de sub ele sa se vada intreg */
+@media (max-height: 759.98px) {
+  @container adm-pr-pl (max-width: 699.98px) {
+    .adm-pr-pl-drill .adm-pr-pl-facts {
+      column-gap: 14px;
+    }
+    .adm-pr-pl-drill .adm-pr-pl-touch {
+      min-height: 86px;
+    }
+    .adm-pr-pl-drill .adm-pr-pl-aside {
+      max-height: calc(100% - 86px);
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] {
+      padding-block: 6px 7px;
+      row-gap: 2px;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-places {
+      gap: 2px;
+    }
+  }
+}
+
+/* telefonul ingust (360 px): burghiul si adancimea incap pe acelasi rand cu cifre abia mai mici; altfel cardul creste cu un rand si
+   acopera cotele */
+@container adm-pr-pl (max-width: 342px) {
+  .adm-pr-pl-drill:not(.adm-pr-pl-big) .adm-pr-pl-facts {
+    column-gap: 14px;
+  }
+  .adm-pr-pl-drill:not(.adm-pr-pl-big) .adm-pr-pl-facts dd {
+    font-size: 36px;
+  }
+}
+
+/* ---- tableta ---- */
+@container adm-pr-pl (min-width: 700px) {
+  .adm-pr-pl-aside {
+    width: 300px;
+    max-height: none;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .adm-pr-pl-aside > .adm-pr-pl-card {
+    flex: none;
+    width: auto;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .adm-pr-pl-steplist {
+    display: block;
+    flex: 1 1 0;
+  }
+  .adm-pr-pl-notes > .adm-pr-pl-roomy {
+    display: list-item;
+  }
+  .adm-pr-pl-top {
+    min-height: 56px;
+    gap: 12px;
+    padding: 4px 14px;
+  }
+  .adm-pr-pl-title {
+    font-size: 17px;
+  }
+  .adm-pr-pl-count,
+  .adm-pr-pl-player .adm-pr-pl-wide {
+    display: inline-grid;
+  }
+  .adm-pr-pl-draft,
+  .adm-pr-pl-warn {
+    padding-inline: 18px;
+  }
+  .adm-pr-pl-main {
+    flex-direction: row;
+    gap: 14px;
+    padding: 0 14px 12px;
+  }
+  .adm-pr-pl-touch {
+    min-height: 0;
+  }
+  .adm-pr-pl-stage {
+    border: 1px solid var(--adm-rule);
+    border-radius: 14px;
+  }
+  .adm-pr-pl-card {
+    width: 300px;
+    max-height: none;
+    gap: 12px;
+    padding: 16px 18px;
+    border: 1px solid var(--adm-line);
+    border-radius: 14px;
+    box-shadow: var(--adm-shadow);
+  }
+  .adm-pr-pl-cardhead h4 {
+    color: var(--adm-ink);
+    font: 570 18px/24px var(--adm-serif);
+  }
+  .adm-pr-pl-notes {
+    gap: 6px;
+  }
+  .adm-pr-pl-alone {
+    width: min(520px, 100%);
+    align-self: start;
+  }
+  .adm-pr-pl-bar {
+    gap: 12px;
+    padding: 10px 14px;
+  }
+  .adm-pr-pl-bar .adm-pr-pl-btn.adm-pr-pl-next {
+    flex: none;
+    min-width: 260px;
+  }
+  .adm-pr-pl-word,
+  .adm-pr-pl-progress {
+    display: inline !important;
+  }
+  .adm-pr-pl-progress {
+    display: block !important;
+  }
+  .adm-pr-pl-auto {
+    display: inline-flex !important;
+  }
+  .adm-pr-pl-places {
+    gap: 6px;
+  }
+  .adm-pr-pl-total {
+    display: block;
+    color: var(--adm-sub);
+  }
+}
+/* pe tableta tinuta in picioare, bara cu toate cuvintele ar iesi din card: linia trece pe marginea ei, ca pe telefon, iar
+   „Înainte” ia locul ramas */
+@container adm-pr-pl (min-width: 700px) and (max-width: 859.98px) {
+  .adm-pr-pl-bar {
+    position: relative;
+  }
+  .adm-pr-pl-bar .adm-pr-pl-progress {
+    position: absolute;
+    inset: -2px 0 auto;
+    height: 3px;
+    border-radius: 0;
+  }
+  .adm-pr-pl-bar .adm-pr-pl-btn.adm-pr-pl-next {
+    flex: 1;
+    min-width: 0;
+  }
+}
+/* pe o tableta culcata cardul ia toata inaltimea: din liste nu s-ar vedea decat un rand taiat */
+@media (max-height: 859.98px) {
+  .adm-pr-pl-steplist {
+    display: none !important;
+  }
+  /* cotele si sfaturile, toate la vedere: randurile se strang, iar la sirurile lungi totalul nu se mai spune */
+  @container adm-pr-pl (min-width: 700px) {
+    .adm-pr-pl-player:not(.adm-pr-pl-big) .adm-pr-pl-aside > [data-kind='HOLES'] {
+      gap: 7px;
+      padding: 11px 16px 12px;
+    }
+    .adm-pr-pl-player:not(.adm-pr-pl-big) .adm-pr-pl-places {
+      gap: 4px;
+    }
+    .adm-pr-pl-player:not(.adm-pr-pl-big) .adm-pr-pl-at[data-long] ~ .adm-pr-pl-total {
+      display: none;
+    }
+  }
+}
+/* laptop cu ecranul de 720: cu putin mai lat, sirurile incap cate doua pe rand */
+@media (min-height: 700px) and (max-height: 739.98px) {
+  @container adm-pr-pl (min-width: 700px) {
+    .adm-pr-pl-drill:not(.adm-pr-pl-big) .adm-pr-pl-aside {
+      width: 340px;
+    }
+  }
+}
+/* la masina, pe laptop si pe tableta culcata: sfaturile de sub cote se vad intregi */
+@media (max-height: 859.98px) {
+  @container adm-pr-pl (min-width: 700px) {
+    .adm-pr-pl-big .adm-pr-pl-aside > [data-kind='HOLES'] {
+      gap: 7px;
+      padding: 11px 16px 12px;
+    }
+    .adm-pr-pl-big .adm-pr-pl-places {
+      gap: 4px;
+    }
+    .adm-pr-pl-big .adm-pr-pl-at[data-long] ~ .adm-pr-pl-total {
+      display: none;
+    }
+  }
+}
+@container adm-pr-pl (min-width: 960px) {
+  .adm-pr-pl-player:not(.adm-pr-pl-big) > .adm-pr-pl-main {
+    --adm-pr-pl-digit: 48px;
+    --adm-pr-pl-at: 21px;
+  }
+  .adm-pr-pl-card,
+  .adm-pr-pl-aside {
+    width: 320px;
+  }
+}
+
+/* ---- ecran scund: laptopul cu browserul deschis, tableta mica, telefonul culcat ---- */
+@media (max-height: 699.98px) {
+  @container adm-pr-pl (min-width: 700px) {
+    .adm-pr-pl-top {
+      min-height: 48px;
+      padding-block: 2px;
+    }
+    .adm-pr-pl-bar {
+      padding-block: 6px;
+    }
+    .adm-pr-pl-player:not(.adm-pr-pl-big) .adm-pr-pl-bar .adm-pr-pl-btn {
+      min-height: 48px;
+    }
+    .adm-pr-pl-main {
+      padding-bottom: 8px;
+    }
+    .adm-pr-pl-aside {
+      width: 380px;
+    }
+    .adm-pr-pl-aside > .adm-pr-pl-card {
+      gap: 7px;
+      padding: 11px 16px 12px;
+    }
+    /* din lista pieselor s-ar vedea doar un rand taiat */
+    .adm-pr-pl-pieces {
+      display: none;
+    }
+    /* masura langa piesa care iese, ca pe telefon: tot cardul se vede fara derulare */
+    .adm-pr-pl-aside > [data-kind='CUT'] {
+      grid-template-columns: fit-content(47%) minmax(0, 1fr);
+      gap: 7px 18px;
+    }
+    .adm-pr-pl-aside > [data-kind='CUT'] > :not(.adm-pr-pl-measured, .adm-pr-pl-yield) {
+      grid-column: 1 / -1;
+    }
+    .adm-pr-pl-aside > [data-kind='CUT'] > .adm-pr-pl-yield {
+      grid-column: 2;
+      align-self: start;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] {
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 12px;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > :not(.adm-pr-pl-cardhead, .adm-pr-pl-what) {
+      grid-column: 1 / -1;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] h4 {
+      font: 640 14px/26px var(--adm-sans);
+    }
+    .adm-pr-pl-player:not(.adm-pr-pl-big) .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-what {
+      flex-wrap: nowrap;
+      justify-content: flex-end;
+      min-width: 0;
+      white-space: nowrap;
+    }
+    .adm-pr-pl-player:not(.adm-pr-pl-big) .adm-pr-pl-facts > div {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+  }
+}
+/* telefonul: pagina se deruleaza, iar playerul are exact cat ramane sub bara de sus a consolei (64 px, mereu la vedere) */
+@media (max-height: 599.98px) and (max-width: 1023.98px) {
+  .adm-pr-pl-player:not(.adm-pr-pl-big) {
+    height: calc(100dvh - 72px);
+    min-height: 300px;
+    scroll-margin-block: 68px 4px;
+  }
+}
+/* telefonul culcat: desenul langa card */
+@media (max-height: 479.98px) and (min-width: 560px) {
+  .adm-pr-pl-player .adm-pr-pl-main {
+    flex-direction: row;
+  }
+  .adm-pr-pl-player .adm-pr-pl-touch {
+    min-height: 0;
+  }
+  .adm-pr-pl-player .adm-pr-pl-aside {
+    width: 52%;
+    max-width: 380px;
+    max-height: 100%;
+  }
+  .adm-pr-pl-player:not(.adm-pr-pl-big) {
+    --adm-pr-pl-btn: 48px;
+  }
+}
+
+/* ---- desenul: placa pe masa ---- */
+.adm-pr-pl-board {
+  fill: var(--adm-sheet);
+  stroke: var(--adm-ink);
+  stroke-width: 1.4;
+}
+.adm-pr-pl-band {
+  stroke: var(--adm-warning);
+}
+.adm-pr-pl-hole {
+  stroke-width: 1.3;
+  fill: none;
+  stroke: color-mix(in srgb, var(--adm-ink) 42%, transparent);
+}
+.adm-pr-pl-hole.adm-pr-pl-done {
+  fill: color-mix(in srgb, var(--adm-ink) 26%, transparent);
+  stroke: none;
+}
+.adm-pr-pl-hole.adm-pr-pl-now {
+  fill: var(--adm-action);
+  stroke: var(--adm-sheet);
+  stroke-width: 1.5;
+}
+.adm-pr-pl-groove {
+  stroke: color-mix(in srgb, var(--adm-ink) 24%, transparent);
+}
+.adm-pr-pl-groove.adm-pr-pl-now {
+  stroke: var(--adm-action);
+}
+.adm-pr-pl-chain {
+  fill: var(--adm-ink);
+  font-weight: 650;
+}
+.adm-pr-pl-guide,
+.adm-pr-pl-tick {
+  fill: none;
+  stroke: var(--adm-action);
+  stroke-width: 1;
+}
+.adm-pr-pl-guide {
+  stroke-dasharray: 2 4;
+  opacity: 0.7;
+}
+.adm-pr-pl-origin {
+  fill: none;
+  stroke: var(--adm-action);
+  stroke-width: 2.5;
+}
+.adm-pr-pl-dot {
+  fill: var(--adm-action);
+  stroke: none;
+}
+.adm-pr-pl-edgeword {
+  fill: var(--adm-sub);
+  font-weight: 560;
+}
+.adm-pr-pl-strong {
+  fill: var(--adm-ink);
+  font-weight: 700;
+}
+.adm-pr-pl-near {
+  stroke: var(--adm-action);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.adm-pr-pl-turn {
+  fill: none;
+  stroke: var(--adm-action);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.adm-pr-pl-appear {
+  animation: adm-pr-pl-appear 0.16s ease-out;
+}
+
+/* ---- desenul: placa la fierastrau. Luminata e doar bucata din maini ---- */
+.adm-pr-pl-stage .adm-pr-pl-sheet {
+  fill: color-mix(in srgb, var(--adm-ink) 7%, var(--adm-sheet));
+  stroke: color-mix(in srgb, var(--adm-ink) 45%, transparent);
+  stroke-width: 1.2;
+}
+.adm-pr-pl-offcut rect {
+  fill: color-mix(in srgb, var(--adm-cream) 60%, var(--adm-sheet));
+  stroke: color-mix(in srgb, var(--adm-ink) 38%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+}
+.adm-pr-pl-offcut text {
+  fill: var(--adm-sub);
+  font-weight: 560;
+}
+.adm-pr-pl-body {
+  fill: color-mix(in srgb, var(--adm-ink) 3%, var(--adm-sheet));
+  stroke: color-mix(in srgb, var(--adm-ink) 24%, transparent);
+  stroke-width: 1;
+  transition:
+    fill 0.16s,
+    stroke 0.16s;
+}
+.adm-pr-pl-piece text {
+  fill: var(--adm-sub);
+  font-weight: 560;
+  transition: fill 0.16s;
+}
+.adm-pr-pl-held .adm-pr-pl-body {
+  fill: var(--adm-sheet);
+  stroke: color-mix(in srgb, var(--adm-ink) 62%, transparent);
+}
+.adm-pr-pl-held text {
+  fill: var(--adm-ink);
+  font-weight: 640;
+}
+.adm-pr-pl-out .adm-pr-pl-body {
+  fill: color-mix(in srgb, var(--adm-warning) 24%, var(--adm-cream));
+  stroke: var(--adm-action);
+  stroke-width: 1.6;
+}
+.adm-pr-pl-out text {
+  fill: var(--adm-ink);
+  font-weight: 740;
+}
+.adm-pr-pl-freed .adm-pr-pl-body {
+  fill: color-mix(in srgb, var(--adm-ink) 10%, var(--adm-sheet));
+}
+.adm-pr-pl-piece .adm-pr-pl-sub {
+  font-weight: 500;
+}
+.adm-pr-pl-check {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-hatch {
+  fill: none;
+  stroke: var(--adm-warning);
+  stroke-width: 1.7;
+  opacity: 0.45;
+}
+.adm-pr-pl-hatch.adm-pr-pl-bad {
+  stroke: var(--adm-bad);
+}
+.adm-pr-pl-sign {
+  color: var(--adm-warning);
+  fill: var(--adm-sheet);
+}
+.adm-pr-pl-sign.adm-pr-pl-bad {
+  color: var(--adm-bad);
+}
+.adm-pr-pl-dims text {
+  fill: var(--adm-sub);
+}
+.adm-pr-pl-hold {
+  fill: none;
+  stroke: var(--adm-action);
+  stroke-width: 2;
+  transition:
+    x 0.16s ease-out,
+    y 0.16s ease-out,
+    width 0.16s ease-out,
+    height 0.16s ease-out;
+}
+.adm-pr-pl-cutline > rect {
+  fill: var(--adm-action);
+  stroke: var(--adm-sheet);
+  stroke-width: 1.5;
+  transition:
+    x 0.16s ease-out,
+    y 0.16s ease-out,
+    width 0.16s ease-out,
+    height 0.16s ease-out;
+}
+.adm-pr-pl-no {
+  transition: transform 0.16s ease-out;
+}
+.adm-pr-pl-no circle {
+  fill: var(--adm-action);
+  stroke: var(--adm-sheet);
+  stroke-width: 1.5;
+}
+.adm-pr-pl-no text {
+  fill: var(--adm-sheet);
+  font-weight: 700;
+}
+/* la o piesa care nu se taie ca in plan, linia nu indeamna la taiat */
+.adm-pr-pl-nocut > rect,
+.adm-pr-pl-nocut circle {
+  fill: var(--adm-warning);
+}
+.adm-pr-pl-nocut > rect {
+  opacity: 0.45;
+}
+.adm-pr-pl-measure path {
+  fill: none;
+  stroke: var(--adm-action);
+  stroke-width: 1.8;
+}
+.adm-pr-pl-measure rect {
+  fill: var(--adm-sheet);
+  stroke: var(--adm-action);
+  stroke-width: 1;
+}
+.adm-pr-pl-measure text {
+  fill: var(--adm-ink);
+  font-weight: 720;
+}
+.adm-pr-pl-big .adm-pr-pl-held .adm-pr-pl-body {
+  stroke: var(--adm-ink);
+  stroke-width: 1.6;
+}
+.adm-pr-pl-big .adm-pr-pl-hold {
+  stroke-width: 3.5;
+}
+@keyframes adm-pr-pl-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- tastele rapide ---- */
+.adm-pr-pl-keys {
+  display: grid;
+  gap: 10px;
+}
+.adm-pr-pl-keys > div {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  align-items: center;
+}
+.adm-pr-pl-keys dt {
+  display: flex;
+  gap: 6px;
+}
+.adm-pr-pl-keys kbd {
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-ivory);
+  font: 600 13px/20px var(--adm-sans);
+}
+
+/* ---- modul la masina ---- */
+.adm-pr-pl-machine {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--adm-sheet);
+  color: var(--adm-ink);
+  font: 500 16px/1.4 var(--adm-sans);
+  font-variant-numeric: tabular-nums;
+}
+.adm-pr-pl-mtop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  min-height: 56px;
+  padding: 0 14px 0 4px;
+  border-bottom: 1px solid var(--adm-line);
+}
+.adm-pr-pl-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  min-width: 56px;
+  padding: 0 14px;
+  font-weight: 650;
+  color: var(--adm-deep);
+}
+.adm-pr-pl-mtitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 18px;
+}
+.adm-pr-pl-mcount {
+  flex: none;
+  font-size: 18px;
+  font-weight: 700;
+}
+.adm-pr-pl-mnotes p {
+  margin: 0;
+  padding: 3px 18px;
+}
+.adm-pr-pl-mnotes p:empty {
+  display: none;
+}
+.adm-pr-pl-mnotes [data-testid='machine-awake'] {
+  color: var(--adm-sub);
+  font-size: 14px;
+}
+.adm-pr-pl-unknown {
+  color: var(--adm-bad);
+  background: var(--adm-pink);
+  font-weight: 650;
+}
+.adm-pr-pl-machine .adm-pr-pl-player {
+  --adm-pr-pl-digit: 64px;
+  --adm-pr-pl-code: 24px;
+  --adm-pr-pl-text: 17px;
+  --adm-pr-pl-at: 26px;
+  --adm-pr-pl-btn: 88px;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+.adm-pr-pl-machine .adm-pr-pl-stage {
+  background: var(--adm-sheet);
+}
+/* pasul e scris deja in bara de sus */
+.adm-pr-pl-machine .adm-pr-pl-cardhead h4,
+.adm-pr-pl-machine .adm-pr-pl-cut .adm-pr-pl-cardhead {
+  display: none;
+}
+.adm-pr-pl-machine .adm-pr-pl-lie {
+  font-size: 24px;
+  line-height: 31px;
+  font-weight: 650;
+}
+.adm-pr-pl-machine .adm-pr-pl-do {
+  font-size: 24px;
+  line-height: 30px;
+}
+.adm-pr-pl-machine :is(.adm-pr-pl-notes, .adm-pr-pl-label, .adm-pr-pl-hint, .adm-pr-pl-soft, .adm-badge, .adm-pr-pl-facts dt, .adm-pr-pl-at thead th, .adm-pr-pl-at dt, .adm-pr-pl-run small, .adm-pr-pl-every) {
+  font-size: 16px;
+  line-height: 22px;
+}
+/* de la doi metri se vad numerele; de la ce muchie si ce trebuie stiut se citesc fara sa te apleci */
+.adm-pr-pl-machine .adm-pr-pl-at :is(tbody th, dd) > small {
+  font-size: 16px;
+  line-height: 22px;
+}
+.adm-pr-pl-machine .adm-pr-pl-tell {
+  gap: 5px;
+  font-size: 18px;
+  font-weight: 620;
+  line-height: 24px;
+}
+.adm-pr-pl-machine .adm-pr-pl-code2 span {
+  font-size: 0.68em;
+}
+.adm-pr-pl-machine :is(.adm-pr-pl-goes, .adm-pr-pl-keep, .adm-pr-pl-waits) svg {
+  width: 22px;
+  height: 22px;
+}
+.adm-pr-pl-machine .adm-pr-pl-do svg {
+  width: 30px;
+  height: 30px;
+}
+.adm-pr-pl-machine .adm-pr-pl-why {
+  line-height: 1.35;
+}
+.adm-pr-pl-machine .adm-pr-pl-bar {
+  gap: 24px;
+}
+.adm-pr-pl-machine .adm-pr-pl-bar .adm-pr-pl-btn {
+  font-size: 20px;
+}
+.adm-pr-pl-machine .adm-pr-pl-bar .adm-pr-pl-next {
+  flex: 2;
+  font-size: 24px;
+}
+.adm-pr-pl-machine .adm-pr-pl-bar .adm-pr-pl-back {
+  flex: 1;
+}
+.adm-pr-pl-machine .adm-pr-pl-bar .adm-pr-pl-progress {
+  display: none !important;
+}
+.adm-pr-pl-machine .adm-pr-pl-facts > div {
+  display: block;
+}
+@media (max-height: 599.98px) {
+  .adm-pr-pl-machine .adm-pr-pl-player {
+    --adm-pr-pl-btn: 72px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-drill {
+    --adm-pr-pl-digit: 54px;
+    --adm-pr-pl-at: 24px;
+  }
+}
+@media (max-width: 699.98px) {
+  .adm-pr-pl-machine .adm-pr-pl-aside :is(.adm-pr-pl-yield, .adm-pr-pl-from, .adm-pr-pl-rest, .adm-pr-pl-hint, .adm-pr-pl-soft) {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-aside .adm-pr-pl-code2 {
+    font-size: 22px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-tell {
+    font-size: 17px;
+    line-height: 22px;
+  }
+  .adm-pr-pl-exit span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .adm-pr-pl-exit {
+    padding: 0;
+    justify-content: center;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-bar {
+    gap: 14px;
+  }
+}
+@media (max-height: 479.98px) {
+  .adm-pr-pl-mtop,
+  .adm-pr-pl-exit {
+    min-height: 44px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-player {
+    --adm-pr-pl-digit: 54px;
+    --adm-pr-pl-code: 21px;
+    --adm-pr-pl-text: 15px;
+    --adm-pr-pl-at: 22px;
+    --adm-pr-pl-btn: 64px;
+  }
+}
+@media (min-width: 900px) {
+  .adm-pr-pl-machine .adm-pr-pl-player {
+    --adm-pr-pl-digit: 84px;
+    --adm-pr-pl-code: 32px;
+    --adm-pr-pl-text: 19px;
+    --adm-pr-pl-at: 30px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-aside {
+    width: 372px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-at :is(thead th, dt, tbody th > small, dd > small) {
+    font-size: 19px;
+    line-height: 25px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-tell {
+    font-size: 21px;
+    line-height: 27px;
+  }
+}
+/* la gaurire cotele se pun la opritor: burghiul si adancimea pe un rand, cotele cat se poate de mari */
+@media (min-width: 900px) and (min-height: 600px) {
+  .adm-pr-pl-machine .adm-pr-pl-drill {
+    --adm-pr-pl-digit: 72px;
+  }
+}
+@media (min-width: 900px) and (min-height: 740px) {
+  .adm-pr-pl-machine .adm-pr-pl-player:not(.adm-pr-pl-drill) {
+    --adm-pr-pl-digit: 104px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-drill {
+    --adm-pr-pl-at: 38px;
+  }
+}
+/* laptop si tableta culcata: cardul mai lat, ca cel mai lung pas (cote, opritor, tesire) sa incapa fara derulare; pe ecranul si mai
+   scund toate literele scad putin */
+@media (min-width: 900px) and (max-height: 859.98px) {
+  .adm-pr-pl-machine .adm-pr-pl-drill .adm-pr-pl-aside {
+    width: 440px;
+  }
+}
+@media (min-width: 900px) and (max-height: 699.98px) {
+  .adm-pr-pl-machine .adm-pr-pl-drill {
+    --adm-pr-pl-digit: 58px;
+    --adm-pr-pl-at: 26px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-drill .adm-pr-pl-at :is(thead th, dt, tbody th > small, dd > small) {
+    font-size: 17px;
+    line-height: 21px;
+  }
+  .adm-pr-pl-machine .adm-pr-pl-drill .adm-pr-pl-tell {
+    font-size: 19px;
+    line-height: 23px;
+  }
+}
+/* o masura de peste un metru are patru cifre: incape cu tot cu „mm” in cardul de langa desen */
+@media (min-width: 900px) and (min-height: 740px) and (orientation: landscape) {
+  .adm-pr-pl-machine .adm-pr-pl-digits:not([data-short], [data-long]) {
+    font-size: 94px;
+  }
+}
+/* multe numere: mai mici, dar toate la vedere, deasupra barei */
+.adm-pr-pl-machine .adm-pr-pl-at[data-long] dd {
+  font-size: min(27px, var(--adm-pr-pl-at));
+}
+.adm-pr-pl-machine .adm-pr-pl-at .adm-pr-pl-run {
+  font-size: min(24px, var(--adm-pr-pl-at));
+}
+@media (max-width: 699.98px) and (max-height: 699.98px) {
+  .adm-pr-pl-machine .adm-pr-pl-at .adm-pr-pl-run {
+    font-size: 21px;
+  }
+}
+
+/* ---- tableta tinuta in picioare: placa sus, pe toata latimea, cardul sub ea, pe doua coloane ---- */
+@media (orientation: portrait) {
+  @container adm-pr-pl (min-width: 700px) {
+    .adm-pr-pl-player .adm-pr-pl-main {
+      flex-direction: column;
+    }
+    .adm-pr-pl-player:not(.adm-pr-pl-big) .adm-pr-pl-main {
+      --adm-pr-pl-digit: 52px;
+      --adm-pr-pl-code: 19px;
+      --adm-pr-pl-text: 15px;
+      --adm-pr-pl-at: 22px;
+    }
+    .adm-pr-pl-big .adm-pr-pl-main {
+      --adm-pr-pl-digit: 104px;
+      --adm-pr-pl-code: 32px;
+      --adm-pr-pl-text: 19px;
+      --adm-pr-pl-at: 36px;
+    }
+    .adm-pr-pl-big.adm-pr-pl-drill .adm-pr-pl-main {
+      --adm-pr-pl-digit: 72px;
+    }
+    .adm-pr-pl-player .adm-pr-pl-aside {
+      width: auto;
+      max-height: 58%;
+    }
+    .adm-pr-pl-player .adm-pr-pl-aside > .adm-pr-pl-card {
+      width: auto;
+      font-size: var(--adm-pr-pl-text);
+    }
+    /* listele de sub card ar lua din placa; piesele placii raman in „Tot planul” */
+    .adm-pr-pl-player :is(.adm-pr-pl-pieces, .adm-pr-pl-steplist) {
+      display: none !important;
+    }
+    .adm-pr-pl-aside > [data-kind='CUT'] {
+      grid-template-columns: fit-content(52%) minmax(0, 1fr);
+      gap: 8px 34px;
+    }
+    .adm-pr-pl-aside > [data-kind='CUT'] > :not(.adm-pr-pl-measured, .adm-pr-pl-yield) {
+      grid-column: 1 / -1;
+    }
+    .adm-pr-pl-aside > [data-kind='CUT'] > .adm-pr-pl-yield {
+      grid-column: 2;
+      align-self: start;
+    }
+    /* gaurirea: burghiul in stanga, cotele in dreapta */
+    .adm-pr-pl-aside > [data-kind='HOLES'] {
+      grid-template: auto auto auto 1fr / fit-content(54%) minmax(0, 1fr);
+      gap: 6px 36px;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-cardhead {
+      grid-column: 1 / -1;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-what {
+      grid-area: 2 / 1;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-where {
+      grid-area: 3 / 1;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-facts {
+      grid-area: 4 / 1;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-places {
+      grid-area: 2 / 2 / span 3;
+      align-self: start;
+    }
+    .adm-pr-pl-aside > [data-kind='HOLES'] > .adm-pr-pl-tell {
+      grid-area: 5 / 1 / auto / -1;
+    }
+    .adm-pr-pl-big .adm-pr-pl-at :is(thead th, dt, tbody th > small, dd > small) {
+      font-size: 19px;
+      line-height: 25px;
+    }
+    .adm-pr-pl-big .adm-pr-pl-tell {
+      font-size: 21px;
+      line-height: 27px;
+    }
+    /* eticheta pe randul ei: de departe, cotele se cauta mereu in acelasi loc */
+    .adm-pr-pl-big dl.adm-pr-pl-at dt {
+      flex: 0 0 100%;
+    }
+    /* trei cote, una de patru cifre, incap pe un rand al tabelului */
+    .adm-pr-pl-big table.adm-pr-pl-at :is(tbody th, td) {
+      font-size: 33px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adm-pr-pl-main,
+  .adm-pr-pl-progress i,
+  .adm-pr-pl-player * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ---- fila „Găurire”: lista pieselor ---- */
+.adm-pr-pl-split {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  }
+.adm-pr-pl-fill {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.adm-pr-pl-split > .adm-pr-pl-fill {
+  border-left: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-scroll {
+  overflow-y: auto;
+}
+.adm-pr-pl-whole {
+  padding: 12px 18px 20px;
+}
+.adm-pr-pl-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  font: 450 14px/1.45 var(--adm-sans);
+  font-variant-numeric: tabular-nums;
+}
+.adm-pr-pl-list[data-stale] .adm-pr-pl-rows,
+.adm-pr-pl-scroll[data-stale] {
+  opacity: 0.5;
+}
+.adm-pr-pl-listtop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 12px 0;
+}
+.adm-pr-pl-listtop .adm-pr-pl-switch {
+  flex: 1;
+}
+.adm-pr-pl-listtop .adm-pr-pl-switch .adm-pr-pl-opt {
+  flex: 1;
+}
+.adm-pr-pl-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 6px 12px 6px 4px;
+  background: var(--adm-sheet);
+  border-bottom: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-filters {
+  display: grid;
+  gap: 8px;
+  flex: none;
+  padding: 12px;
+  border-bottom: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-searchrow {
+  display: flex;
+  gap: 8px;
+}
+.adm-pr-pl-search.adm-search {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+}
+.adm-pr-pl-search.adm-search input {
+  height: 42px;
+}
+.adm-pr-pl-filterbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  font-weight: 600;
+}
+.adm-pr-pl-filterbtn svg {
+  width: 17px;
+  height: 17px;
+}
+.adm-pr-pl-filterbtn b {
+  min-width: 20px;
+  border-radius: 10px;
+  background: var(--adm-action);
+  color: var(--adm-sheet);
+  font-size: 12px;
+  text-align: center;
+}
+.adm-pr-pl-filterset {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.adm-pr-pl-filterset .adm-field {
+  min-width: 0;
+  margin: 0;
+}
+.adm-pr-pl-filterset .adm-field select {
+  height: 40px;
+  font-size: 14px;
+}
+.adm-pr-pl-filterset .adm-tag {
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.adm-pr-pl-filterset[hidden] {
+  display: none;
+}
+.adm-pr-pl-shown {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 16px;
+}
+.adm-pr-pl-rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.adm-pr-pl-rows ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adm-pr-pl-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--adm-rule);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+.adm-pr-pl-row:hover {
+  background: var(--adm-hover);
+}
+.adm-pr-pl-row[data-on] {
+  background: var(--adm-ivory);
+  box-shadow: inset 3px 0 0 var(--adm-action);
+}
+/* tot randul e butonul: codul se intinde peste el */
+.adm-pr-pl-row .adm-pr-pl-code.adm-pr-pl-code {
+  position: static;
+  text-align: left;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  font-weight: 700;
+  font-size: 15px;
+}
+.adm-pr-pl-row .adm-pr-pl-code::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.adm-pr-pl-row .adm-pr-pl-code:focus-visible {
+  outline: none;
+}
+.adm-pr-pl-row .adm-pr-pl-code:focus-visible::after {
+  outline: 3px solid var(--adm-action);
+  outline-offset: -3px;
+}
+.adm-pr-pl-about {
+  min-width: 0;
+}
+.adm-pr-pl-rowname,
+.adm-pr-pl-rowsub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-pr-pl-rowname {
+  font-weight: 560;
+  line-height: 20px;
+}
+.adm-pr-pl-rowsub {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 18px;
+}
+.adm-pr-pl-none {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 18px 14px;
+  color: var(--adm-sub);
+}
+.adm-pr-pl-more {
+  padding: 14px;
+  text-align: center;
+}
+/* „Pe rând” pe o tableta: lista face loc desenului; piesele se schimba din bara de sus */
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  .adm-pr-pl-split[data-view='step'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-pr-pl-split[data-view='step'] > .adm-pr-pl-list {
+    display: none;
+  }
+  .adm-pr-pl-split[data-view='step'] > .adm-pr-pl-fill {
+    border: 0;
+  }
+}
+
+/* ---- fila „Debitare”: tot planul ---- */
+.adm-pr-pl-plan {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  font: 450 14px/1.45 var(--adm-sans);
+  font-variant-numeric: tabular-nums;
+}
+.adm-pr-pl-plan h3 {
+  margin: 0;
+  font: 640 14px/20px var(--adm-sans);
+  letter-spacing: 0;
+}
+.adm-pr-pl-plan :where(p, ul, dl, dd, figure) {
+  margin: 0;
+  padding: 0;
+}
+.adm-pr-pl-plan ul {
+  list-style: none;
+}
+.adm-pr-pl-planhead {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex: none;
+  min-height: 56px;
+  padding: 4px 14px;
+  border-bottom: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-planhead .adm-pr-pl-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font: 700 17px/22px var(--adm-sans);
+}
+.adm-pr-pl-planhead .adm-pr-pl-title b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* pe tableta numele e deja in lista de alaturi */
+.adm-pr-pl-plan[data-size='M'] .adm-pr-pl-title b {
+  display: none;
+}
+.adm-pr-pl-planhead .adm-flex,
+.adm-pr-pl-narrow > .adm-flex {
+  flex: none;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.adm-pr-pl-stats {
+  color: var(--adm-sub);
+  font: 450 14px/20px var(--adm-sans);
+}
+.adm-pr-pl-cols {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr) 296px;
+  flex: 1;
+  min-height: 0;
+}
+.adm-pr-pl-plan[data-size='M'] .adm-pr-pl-cols {
+  grid-template-columns: 244px minmax(0, 1fr);
+}
+.adm-pr-pl-cols > div {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
+}
+.adm-pr-pl-cols > div + div {
+  border-left: 1px solid var(--adm-rule);
+}
+.adm-pr-pl-cols > [data-testid='cutting-plan'] {
+  padding: 14px 20px 24px;
+}
+.adm-pr-pl-narrow {
+  gap: 10px;
+  padding: 10px 12px 18px;
+}
+.adm-pr-pl-narrow > * {
+  flex: none;
+}
+.adm-pr-pl-narrow > .adm-field {
+  min-height: 46px;
+  margin: 0;
+}
+.adm-pr-pl-narrow > .adm-pr-pl-switch,
+.adm-pr-pl-narrow > .adm-pr-pl-switch .adm-pr-pl-opt {
+  flex: 1 0 auto;
+}
+.adm-pr-pl-mats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: -4px -6px 16px;
+}
+.adm-pr-pl-mats .adm-pr-pl-mat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  text-align: left;
+}
+.adm-pr-pl-mat:hover {
+  background: var(--adm-hover);
+}
+.adm-pr-pl-mats .adm-pr-pl-mat[aria-checked='true'] {
+  background: var(--adm-ivory);
+  box-shadow: inset 3px 0 0 var(--adm-action);
+}
+.adm-pr-pl-matname {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.adm-pr-pl-matname b {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 640;
+  line-height: 19px;
+}
+.adm-pr-pl-meter {
+  display: block;
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--adm-ink) 9%, transparent);
+}
+.adm-pr-pl-meter i {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--adm-warning) 72%, var(--adm-cream));
+  transform-origin: left;
+}
+.adm-pr-pl-tocheck,
+.adm-pr-pl-marked {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.adm-pr-pl-tocheck {
+  font-size: 13px;
+  line-height: 18px;
+}
+.adm-pr-pl-marked {
+  margin-bottom: 14px !important;
+  padding: 9px 12px !important;
+  border-radius: 10px;
+  background: var(--adm-cream);
+}
+.adm-pr-pl-narrow > .adm-pr-pl-marked {
+  margin: 0 !important;
+}
+.adm-pr-pl-tocheck svg,
+.adm-pr-pl-marked svg,
+.adm-pr-pl-warnsign,
+.adm-pr-pl-badsign {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--adm-warning);
+}
+.adm-pr-pl-plan .adm-pr-pl-badsign,
+.adm-pr-pl-badtext {
+  color: var(--adm-bad);
+}
+.adm-pr-pl-link {
+  color: var(--adm-action);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.adm-pr-pl-marked .adm-pr-pl-link,
+.adm-pr-pl-side li .adm-pr-pl-link {
+  min-width: 0 !important;
+  min-height: 24px !important;
+}
+.adm-pr-pl-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.adm-pr-pl-side > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.adm-pr-pl-nofit {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--adm-pink);
+  color: var(--adm-bad);
+}
+.adm-pr-pl-pairs {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 14px;
+  font-size: 14px;
+  line-height: 19px;
+}
+.adm-pr-pl-pairs[data-short] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.adm-pr-pl-pairs dt {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-pairs dd {
+  font-weight: 580;
+  text-align: right;
+}
+.adm-pr-pl-pairs dd span {
+  display: block;
+}
+.adm-pr-pl-readylist > p {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.adm-pr-pl-readylist li {
+  padding: 3px 0;
+}
+.adm-pr-pl-readyrow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.adm-pr-pl-readyrow > span + span {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-sheets {
+  display: grid;
+  gap: 26px;
+}
+.adm-pr-pl-sheets[data-stale] {
+  opacity: 0.5;
+}
+.adm-pr-pl-sheets + .adm-pr-pl-quiet {
+  margin-top: 16px;
+}
+.adm-pr-pl-figure {
+  min-width: 0;
+  scroll-margin-top: 10px;
+}
+.adm-pr-pl-figure figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.adm-pr-pl-figure figcaption > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+.adm-pr-pl-figure figcaption b {
+  font-size: 16px;
+  font-weight: 660;
+}
+.adm-pr-pl-figure figcaption em {
+  color: var(--adm-action);
+  font-style: normal;
+}
+.adm-pr-pl-textbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--adm-action);
+  font-size: 14px;
+  font-weight: 600;
+}
+.adm-pr-pl-figure > .adm-pr-pl-textbtn {
+  margin-left: -8px;
+}
+.adm-pr-pl-textbtn:hover {
+  background: var(--adm-hover);
+}
+.adm-pr-pl-textbtn svg {
+  width: 17px;
+  height: 17px;
+}
+/* desenul foloseste culoarea principala pentru piesa aleasa: aici, nucul paginii */
+.adm-pr-pl-drawing {
+  --primary: var(--walnut);
+}
+.adm-pr-pl-drawing > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.adm-pr-pl-drawing [data-part] {
+  cursor: pointer;
+}
+.adm-pr-pl-under {
+  margin: 6px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--adm-line);
+  border-radius: 12px;
+  background: var(--adm-ivory);
+}
+.adm-pr-pl-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px !important;
+}
+.adm-pr-pl-codes .adm-pr-pl-codebtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--adm-line);
+  border-radius: 9px;
+  background: var(--adm-sheet);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.adm-pr-pl-codes .adm-pr-pl-codebtn:hover {
+  border-color: var(--adm-action);
+}
+.adm-pr-pl-codes .adm-pr-pl-codebtn[aria-pressed='true'] {
+  border-color: var(--adm-action);
+  background: var(--adm-action);
+  color: var(--adm-sheet);
+}
+.adm-pr-pl-codebtn[aria-pressed='true'] svg {
+  color: inherit;
+}
+.adm-pr-pl-codebtn small {
+  display: inline;
+  color: inherit;
+  font-size: 13px;
+  opacity: 0.75;
+}
+.adm-pr-pl-codebtn svg {
+  margin: 0;
+}
+.adm-pr-pl-info {
+  display: grid;
+  gap: 12px;
+}
+.adm-pr-pl-info h3 {
+  font: 560 16px/22px var(--adm-sans);
+}
+.adm-pr-pl-info h3 b {
+  font-weight: 700;
+}
+.adm-pr-pl-info h3 span {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.adm-pr-pl-noplan {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 20px;
+  padding: 28px 16px;
+}
+
+/* ---- o piesa intreaga: desenul si tabelul gaurilor ---- */
+.adm-pr-pl-part {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  font: 450 14px/1.45 var(--adm-sans);
+  font-variant-numeric: tabular-nums;
+}
+.adm-pr-pl-parthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.adm-pr-pl-parthead h3 {
+  flex: 1;
+  min-width: 160px;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 560 15px/22px var(--adm-sans);
+  letter-spacing: 0;
+}
+.adm-pr-pl-part[data-large] .adm-pr-pl-parthead h3 {
+  font-size: 17px;
+}
+.adm-pr-pl-parthead h3 b {
+  font-weight: 700;
+}
+.adm-pr-pl-parthead h3 span {
+  color: var(--adm-sub);
+}
+.adm-pr-pl-small {
+  min-height: 34px;
+  padding: 6px 12px;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.adm-pr-pl-small svg {
+  width: 16px;
+  height: 16px;
+}
+.adm-pr-pl-issues {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 18px;
+}
+.adm-pr-pl-issues li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.adm-pr-pl-issues svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: var(--adm-warning);
+}
+.adm-pr-pl-issues [data-severity='ERROR'],
+.adm-pr-pl-issues [data-severity='ERROR'] svg {
+  color: var(--adm-bad);
+}
+.adm-pr-pl-quiet {
+  margin: 0;
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 19px;
+}
+/* de la ce muchie se masoara o cota din tabel: cuvintele ei stau pe acelasi rand cu semnul */
+.adm-pr-pl-axis {
+  display: inline-block;
+}
+.adm-pr-pl-axis b {
+  color: var(--adm-ink);
+  font-weight: 680;
+}
+/* desenul motorului, aratat de 1,34 ori mai mare decat a fost cerut: literele lui de 9 px au 12 px (part-detail.tsx) */
+@media (min-width: 480px) {
+  .adm-pr-pl-part .adm-pr-pl-drawn {
+    width: 74.627%;
+  }
+  .adm-pr-pl-part .adm-pr-pl-drawn > svg {
+    width: 134%;
+    max-width: none;
+  }
+}
+.adm-pr-pl-holes {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.adm-pr-pl-holes h4 {
+  margin: 0;
+  font: 570 17px/24px var(--adm-serif);
+  letter-spacing: 0;
+}
+.adm-pr-pl-wideonly {
+  overflow-x: auto;
+}
+.adm-pr-pl-holes table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.adm-pr-pl-holes th {
+  padding: 4px 12px 4px 0;
+  border-bottom: 1px solid var(--adm-line);
+  color: var(--adm-sub);
+  font-size: 12.5px;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+.adm-pr-pl-holes td {
+  padding: 7px 12px 7px 0;
+  border-bottom: 1px solid var(--adm-rule);
+  vertical-align: top;
+}
+.adm-pr-pl-holes tbody tr {
+  cursor: pointer;
+}
+.adm-pr-pl-holes tbody tr:hover,
+.adm-pr-pl-holes tbody tr[data-on] {
+  background: var(--adm-ivory);
+}
+.adm-pr-pl-holes [data-num] {
+  text-align: right;
+  white-space: nowrap;
+}
+.adm-pr-pl-holes td span {
+  display: block;
+}
+.adm-pr-pl-holes td:nth-child(2) span {
+  color: var(--adm-sub);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* ---- la deget: cel putin 44 px pentru tot ce se apasa, pe telefon si pe tableta ---- */
+@media (pointer: coarse) {
+  .adm-pr-pl-textbtn,
+  .adm-pr-pl-small,
+  .adm-pr-pl-codes .adm-pr-pl-codebtn,
+  .adm-pr-pl-filterset .adm-tag,
+  .adm-pr-pl-more .adm-btn,
+  .adm-pr-pl-none .adm-btn {
+    min-height: 44px;
+  }
+  .adm-pr-pl-side li .adm-pr-pl-link {
+    min-height: 44px !important;
+  }
+  .adm-pr-pl-plan .adm-field select,
+  .adm-pr-pl-player .adm-field select,
+  .adm-pr-pl-filterset .adm-field select {
+    height: 44px;
+  }
+  /* legatura dintr-o propozitie: randurile raman la locul lor, creste doar zona de atingere */
+  .adm-pr-pl-side p .adm-pr-pl-link,
+  .adm-pr-pl-marked .adm-pr-pl-link {
+    position: relative;
+  }
+  .adm-pr-pl-side p .adm-pr-pl-link::after,
+  .adm-pr-pl-marked .adm-pr-pl-link::after {
+    content: '';
+    position: absolute;
+    inset: 50% -6px auto;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+}

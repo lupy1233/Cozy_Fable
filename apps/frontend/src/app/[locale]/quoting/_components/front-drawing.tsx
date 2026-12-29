@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/lib/utils';
 import type { WorkspaceCabinetView, WorkspacePanel } from '@/lib/quoting/types';
 
 // OR-4 — desenul frontului unui corp, din aceleasi cifre ca pretul (layoutFromResult pe rezultatul calculului =
@@ -11,7 +12,8 @@ const FALLBACK = {
   corp: 'hsl(var(--surface-3))',
   front: 'hsl(var(--surface-2))',
   sticla: 'hsl(var(--info) / 0.18)',
-  blat: 'hsl(var(--brass) / 0.55)',
+  // opac: la corpul de colt cele doua placi ale blatului se suprapun in desen, iar o culoare transparenta ar arata doua materiale
+  blat: 'hsl(38 47% 70%)',
   pfl: 'hsl(var(--muted-2) / 0.35)',
 };
 
@@ -61,8 +63,9 @@ export function FrontDrawing({
   const carcassH = Math.round(layout.height);
   const stroke = Math.max(W, H) / 260;
   return (
-    <div className={className}>
-      <svg viewBox={vb} className="h-full w-full" role="img" aria-label={`${labels.width} ${Math.round(layout.width)} × ${labels.height} ${carcassH}${base ? `, ${labels.base(base)}` : ''}`} data-testid="front-drawing">
+    <div className={cn('flex flex-col', className)}>
+      {/* nota de sub desen isi ia randul din inaltimea desenului: pusa peste ea, cadea pe filele de dedesubt */}
+      <svg viewBox={vb} className="min-h-0 w-full flex-1" role="img" aria-label={`${labels.width} ${Math.round(layout.width)} × ${labels.height} ${carcassH}${base ? `, ${labels.base(base)}` : ''}`} data-testid="front-drawing">
         {/* podeaua */}
         <line x1={minX - pad / 2} x2={maxX + pad / 2} y1={0} y2={0} stroke="hsl(var(--border))" strokeWidth={stroke} />
         {order.map((p, i) => {
@@ -118,7 +121,7 @@ export function FrontDrawing({
           )}
         </g>
       </svg>
-      {layout.approximate && <div className="mt-0.5 text-micro text-muted-foreground">{labels.approximate}</div>}
+      {layout.approximate && <div className="mt-0.5 shrink-0 text-micro text-muted-foreground">{labels.approximate}</div>}
     </div>
   );
 }

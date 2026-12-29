@@ -76,7 +76,7 @@ describe('Catalogul comun din Admin', () => {
   it('modificarea trimite PATCH; codul dublu spune ce s-a intamplat si formularul ramane', async () => {
     write = () => Promise.reject(new ApiError('CONCURRENT_MODIFICATION', 409, 'x'));
     show();
-    await press(`${t.edit} — Placă test`);
+    await press(`${t.edit}: Placă test`);
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText(t.form.price), { target: { value: '210' } });
     fireEvent.click(within(dialog).getByRole('button', { name: t.form.save }));

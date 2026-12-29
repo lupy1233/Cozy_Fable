@@ -4,10 +4,10 @@ import { production } from '@marketplace/pricing';
 import { CircleCheck, CircleX, Package, Scissors, Snowflake, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Button } from '@/components/ui/button';
 import { doorPlace, nameTellsPlace, rulesAreStuck, secondWallWidth, shownName, type Cabinet, type CabinetState, type Issue, type Part, type Program, type ProductionIndex } from '@/lib/quoting/production-model';
 import { isKnownType, typeDef } from '@/lib/quoting/workspace-model';
 import { cn } from '@/lib/utils';
+import { Btn } from '../../../admin/_ui';
 import { useCabinetTypeName } from '../type-names';
 
 // docs/23 — bucatile comune ale paginii Productie: textele (numele pieselor, avertizarile), starea corpului, cantul mic si
@@ -28,6 +28,8 @@ export interface ProductionText {
   /** limba desenelor din pachetul de productie: aceeasi cu a paginii */
   locale: production.DrawingLocale;
   num: (n: number, digits?: number) => string;
+  /** o cota in milimetri, ca pe ruleta si pe desen: fara punct la mii („2092”, nu „2.092”) */
+  mm: (n: number) => string;
   /** 0,91 → „91 %” (in engleza „91%”) */
   percent: (fraction: number) => string;
   size: (l: number, w: number) => string;
@@ -36,7 +38,7 @@ export interface ProductionText {
   /** care din doua: „stânga”, „balamale dreapta”; gol cand piesa nu are parte */
   partSide: (p: Pick<Part, 'name' | 'kind' | 'position' | 'hinge'>) => string;
   cabinetName: (c: Pick<Cabinet, 'name' | 'type'>) => string;
-  /** „600 × 720 × 560”; la corpul de colt, amandoi peretii: „1.000 / 900 × 742 × 560” */
+  /** „600 × 720 × 560”; la corpul de colt, amandoi peretii: „1000 / 900 × 742 × 560” */
   cabinetSize: (index: ProductionIndex, c: Cabinet, tight?: boolean) => string;
   /** „ușa de sus (C20-13)”: usa dupa locul si codul ei, nu dupa un numar pe care omul nu il vede nicaieri */
   doorName: (c: Cabinet, door: number) => string;
@@ -54,8 +56,10 @@ export function useProductionText(): ProductionText {
     const tag = locale === 'en' ? 'en-GB' : 'ro-RO';
     const formats = [0, 1, 2].map((d) => new Intl.NumberFormat(tag, { maximumFractionDigits: d }));
     const num = (n: number, digits = 1) => formats[digits].format(n);
+    const plain = new Intl.NumberFormat(tag, { maximumFractionDigits: 2, useGrouping: false });
+    const mm = (n: number) => plain.format(n);
     const whole = new Intl.NumberFormat(tag, { style: 'percent', maximumFractionDigits: 0 });
-    const local = (v: string | number | undefined) => (typeof v === 'number' ? num(v, 2) : v === undefined ? '…' : locale === 'en' ? v : v.replace(/(\d)\.(\d)/g, '$1,$2'));
+    const local = (v: string | number | undefined) => (typeof v === 'number' ? mm(v) : v === undefined ? '…' : locale === 'en' ? v : v.replace(/(\d)\.(\d)/g, '$1,$2'));
     const partName: ProductionText['partName'] = (p) => (locale === 'en' && !NAMED_BY_ENGINE.has(p.kind) && t.has(`kinds.${p.kind}`) ? t(`kinds.${p.kind}`) : shownName(p.name));
     const placeOfDoor = (c: Cabinet, door: number) => {
       const { code, row, column } = doorPlace(c, door);
@@ -65,8 +69,9 @@ export function useProductionText(): ProductionText {
     return {
       locale,
       num,
+      mm: (n) => mm(Math.round(n * 10) / 10),
       percent: (f) => whole.format(f),
-      size: (l, w) => `${num(l)} × ${num(w)}`,
+      size: (l, w) => `${mm(Math.round(l * 10) / 10)} × ${mm(Math.round(w * 10) / 10)}`,
       partName,
       partSide: (p) => {
         if (p.hinge === 'LEFT' || p.hinge === 'RIGHT') return t(`hingeSide.${p.hinge}`);
@@ -76,15 +81,16 @@ export function useProductionText(): ProductionText {
       cabinetName: (c) => (c.name && !(isKnownType(c.type) && c.name === typeDef(c.type).nume) ? c.name : typeName(c.type)),
       cabinetSize: (index, c, tight = false) => {
         const second = secondWallWidth(index, c);
-        return [`${num(c.W)}${second === null ? '' : ` / ${num(second)}`}`, num(c.H), num(c.D)].join(tight ? '×' : ' × ');
+        return [`${mm(c.W)}${second === null ? '' : ` / ${mm(second)}`}`, mm(c.H), mm(c.D)].join(tight ? '×' : ' × ');
       },
       doorName: (c, door) => {
         const { code, place } = placeOfDoor(c, door);
         return place ? (code ? t('door.at', { place, code }) : t('door.noCode', { place })) : code ? t('door.only', { code }) : t('door.number', { n: door + 1 });
       },
-      // textul avertizarii in limba paginii; parametrii lipsa nu strica fraza, un cod nou primeste textul motorului
+      // textul avertizarii in limba paginii; parametrii lipsa nu strica fraza, un cod nou primeste textul motorului. In
+      // `issues` stau doar codurile motorului; ce afla pagina singura (piesa care nu incape pe placa) are textul in `pageIssues`
       issue: (i, index) => {
-        const key = `issues.${i.code}`;
+        const key = t.has(`issues.${i.code}`) ? `issues.${i.code}` : `pageIssues.${i.code}`;
         if (!t.has(key)) return local(i.message);
         const value = (name: string): string => {
           const v = i.params?.[name];
@@ -143,35 +149,45 @@ export function partState(index: ProductionIndex, part: Part): 'ERROR' | 'WARN' 
 
 /* ------------------------------ regulile inghetate ------------------------------ */
 // textele erorilor trimit la „Reguli”, dar o versiune inghetata nu mai asculta de ele: ce e de facut, cu butonul spre ciorna
-export function FrozenRules({ index, onDraft, className }: { index: ProductionIndex; onDraft: () => void; className?: string }) {
+export function FrozenRules({ index, onDraft, className, primary = false }: { index: ProductionIndex; onDraft: () => void; className?: string; /** singura cale de pe pagina: butonul principal */ primary?: boolean }) {
   const t = useTranslations('Quoting.production.frozenRules');
   if (!rulesAreStuck(index)) return null;
   return (
-    <div className={cn('flex w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-ui', className)} data-testid="production-frozen-rules">
-      <p className="flex min-w-0 items-start gap-1.5">
-        <Snowflake className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden />
-        <span className="min-w-0">{t('text')}</span>
+    <div className={cn('adm-pr-sh-frozen', className)} data-testid="production-frozen-rules">
+      <p>
+        <Snowflake size={17} aria-hidden />
+        <span>{t('text')}</span>
       </p>
-      <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={onDraft} data-testid="frozen-rules-draft">
+      <Btn variant={primary ? 'primary' : 'plain'} onClick={onDraft} data-testid="frozen-rules-draft">
         {t('action')}
-      </Button>
+      </Btn>
     </div>
   );
 }
 
 /* ------------------------------ cantul, ca desen mic ------------------------------ */
-// aceeasi asezare ca pe desenul mare: L1 jos, L2 sus, W1 stanga, W2 dreapta; gros = 2 mm, subtire = 0,4 mm
-export function EdgeIcon({ edges, label }: { edges: production.EdgeBands; label: string }) {
-  const side = (k: production.EdgeId, x1: number, y1: number, x2: number, y2: number) =>
-    edges[k] === '' ? null : <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="hsl(var(--walnut))" strokeWidth={edges[k] === '2' ? 3 : 1.5} />;
+// Cu `index` si `part`, desenul e cel de pe eticheta: placa cum sta pe masa, cu proportia ei (scurt / lung intre 0,3 si 0,9,
+// altfel o fasie ar fi o linie). Fara ele se deseneaza dupa numele laturilor, cu lungimea mereu pe orizontala.
+// Gros = 2 mm, subtire = 0,4 mm
+export function EdgeIcon({ edges, label, index, part }: { edges: production.EdgeBands; label: string; index?: ProductionIndex; part?: Part }) {
+  const own = index && part ? production.edgePicture(part, index.dto.rules.files, !index.blockers(part.id).length) : null;
+  const ratio = own ? Math.min(0.9, Math.max(0.3, Math.min(own.lx, own.ly) / Math.max(own.lx, own.ly))) : 0.5;
+  const flat = !own || own.lx >= own.ly;
+  const w = flat ? 20 : 20 * ratio;
+  const h = flat ? 20 * ratio : 20;
+  const x0 = (28 - w) / 2;
+  const y0 = (24 - h) / 2;
+  const band = own ? own.bands : { BOTTOM: edges.L1, TOP: edges.L2, LEFT: edges.W1, RIGHT: edges.W2 };
+  const side = (k: keyof typeof band, x1: number, y1: number, x2: number, y2: number) =>
+    band[k] === '' ? null : <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--adm-action)" strokeWidth={band[k] === '2' ? 3 : 1.5} />;
   return (
     <span title={label} className="inline-flex">
-      <svg viewBox="0 0 28 18" className="h-[18px] w-7" aria-hidden>
-        <rect x="4" y="4" width="20" height="10" fill="none" stroke="hsl(var(--border-2))" strokeWidth="1" />
-        {side('L1', 4, 14, 24, 14)}
-        {side('L2', 4, 4, 24, 4)}
-        {side('W1', 4, 4, 4, 14)}
-        {side('W2', 24, 4, 24, 14)}
+      <svg viewBox="0 0 28 24" width={28} height={24} aria-hidden>
+        <rect x={x0} y={y0} width={w} height={h} fill="none" stroke="var(--adm-sub)" strokeOpacity={0.55} strokeWidth="1" />
+        {side('BOTTOM', x0, y0 + h, x0 + w, y0 + h)}
+        {side('TOP', x0, y0, x0 + w, y0)}
+        {side('LEFT', x0, y0, x0, y0 + h)}
+        {side('RIGHT', x0 + w, y0, x0 + w, y0 + h)}
       </svg>
       <span className="sr-only">{label}</span>
     </span>
@@ -285,7 +301,7 @@ export function Chip({ active, onClick, children, testId, className, title }: { 
    (etichete lungi) */
 export function Segmented<T extends string | number>({ label, value, options, onChange, testId, disabled, stack = false }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; testId?: string; disabled?: boolean; stack?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex shrink-0 overflow-hidden rounded-md border border-border-2', stack && 'max-[440px]:w-full max-[440px]:flex-col')} data-testid={testId}>
+    <div role="radiogroup" aria-label={label} className="adm-pr-seg" data-stack={stack || undefined} data-testid={testId}>
       {options.map((o, i) => (
         <button
           key={String(o.value)}
@@ -303,12 +319,6 @@ export function Segmented<T extends string | number>({ label, value, options, on
             onChange(next.value);
             (e.currentTarget.parentElement?.children[(i + step + options.length) % options.length] as HTMLElement | undefined)?.focus();
           }}
-          className={cn(
-            'min-h-7 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut disabled:cursor-not-allowed disabled:opacity-60',
-            i > 0 && 'border-l border-border-2',
-            i > 0 && stack && 'max-[440px]:border-l-0 max-[440px]:border-t',
-            o.value === value ? 'bg-walnut text-white' : 'bg-surface text-foreground hover:bg-walnut-soft',
-          )}
         >
           {o.label}
         </button>

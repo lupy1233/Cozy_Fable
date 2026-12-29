@@ -3,16 +3,21 @@
 import { production } from '@marketplace/pricing';
 import { Box, CircleX, Maximize2, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Button } from '@/components/ui/button';
+import { Fragment, type ReactNode } from 'react';
 import type { Part, ProductionIndex } from '@/lib/quoting/production-model';
-import { cn } from '@/lib/utils';
 import { PartDrawing, Segmented, useProductionText, type Highlight, type ProductionText } from './bits';
+import { useProgramTell } from './drill-tell';
+import { MeasuredFrom, useMm, useWhere } from './player-parts';
+import './players.css';
 
 // docs/23 — o piesa: cotele, desenul fiecarei asezari pe masa (programul 1 sau 2) si, in fila Găurire, tabelul gaurilor.
 // Un rand din tabel si gaurile lui de pe desen se aprind impreuna (si in 3D, cand fila Corpuri e deschisa).
 
 // desenul mic, de langa 3D: placa intreaga incape si pe un ecran de laptop (768 px)
 const SMALL_BOARD_PX = () => (window.innerHeight < 850 ? 130 : 165);
+// desenul mare: cu tot cu cotele de jos deasupra marginii ecranului, iar tabelul gaurilor se ghiceste sub el. Motorul scrie cu
+// litere de la 9 px: desenul se cere mai ingust si se arata de 1,34 ori mai mare (.adm-pr-pl-drawn), deci cea mai mica are 12 px
+const LARGE_BOARD_PX = () => Math.min(460, Math.max(240, window.innerHeight - 560)) / (window.innerWidth >= 480 ? 1.34 : 1);
 
 /* cotele unui rand, adunate dupa cota comuna: „Y 37: X 64, 96”; la muchii si inaltimea fata de fata de jos */
 export function holePositions(row: production.HoleRow, num: ProductionText['num']): string[] {
@@ -39,6 +44,7 @@ export function PartDetail({
   highlight,
   onHighlight,
   large = false,
+  lead,
   onShow3d,
   onOpenLarge,
 }: {
@@ -50,22 +56,33 @@ export function PartDetail({
   onHighlight: (h: Highlight | null) => void;
   /** fila Găurire: desenul mare si tabelul gaurilor */
   large?: boolean;
+  /** la capatul randului de titlu: alegerea vederii */
+  lead?: ReactNode;
   onShow3d?: () => void;
   onOpenLarge?: () => void;
 }) {
   const t = useTranslations('Quoting.production');
   const x = useProductionText();
+  const mm = useMm();
+  const where = useWhere();
+  const tell = useProgramTell();
   const programs = index.programsOf(part.id);
   const program = programs[side - 1] ?? programs[0] ?? null;
   const issues = index.issuesOfPart(part.id).filter((i) => i.severity !== 'INFO');
   const rows = large && program ? production.holeTable(program) : [];
+  const work = rows.length > 0 && program ? production.programWork(part, program, index.dto.model, index.dto.rules) : [];
+  const told = tell(work);
+  const axes = (['X', 'Y', 'Z'] as const).filter((axis) => axis !== 'Z' || rows.some((r) => r.face !== 'SUS'));
   const partSide = x.partSide(part);
+  const hasBand = Object.values(part.edges).some((b) => b !== '');
+  // sub tabel: intoarsa placii si daca se gaureste inainte sau dupa cant
+  const after = [program?.sides === 2 && program.flip && t(`drawing.flip${program.flip}`), hasBand && t(index.dto.rules.files.programSize === 'CUT' ? 'drill.drillFirst' : 'drill.bandFirst')].filter((s): s is string => !!s);
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-testid="part-detail" data-part={part.id}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="min-w-0 flex-1 truncate text-ui font-semibold">
-          <span className="font-mono">{part.id}</span> {x.partName(part)}
-          {partSide && <span className="font-normal text-muted-foreground">, {partSide}</span>}
+    <div className="adm-pr-pl-part" data-testid="part-detail" data-part={part.id} data-large={large || undefined}>
+      <div className="adm-pr-pl-parthead">
+        <h3>
+          <b>{part.id}</b> {x.partName(part)}
+          {partSide && <span>, {partSide}</span>}
         </h3>
         {programs.length > 1 && (
           <Segmented
@@ -77,48 +94,62 @@ export function PartDetail({
           />
         )}
         {onShow3d && (
-          <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={onShow3d} data-testid="part-show3d">
-            <Box className="h-4 w-4" aria-hidden />
+          <button type="button" className="adm-btn adm-pr-pl-small" onClick={onShow3d} data-testid="part-show3d">
+            <Box aria-hidden />
             {t('drawing.show3d')}
-          </Button>
+          </button>
         )}
         {onOpenLarge && program && (
-          <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={onOpenLarge} data-testid="part-open-large">
-            <Maximize2 className="h-4 w-4" aria-hidden />
+          <button type="button" className="adm-btn adm-pr-pl-small" onClick={onOpenLarge} data-testid="part-open-large">
+            <Maximize2 aria-hidden />
             {t('drawing.open')}
-          </Button>
+          </button>
         )}
+        {lead}
       </div>
 
       {issues.length > 0 && (
-        <ul className="flex flex-col gap-1 text-meta" data-testid="part-issues">
+        <ul className="adm-pr-pl-issues" data-testid="part-issues">
           {issues.map((i, k) => (
-            <li key={k} className={cn('flex items-start gap-1.5', i.severity === 'ERROR' ? 'text-crimson' : 'text-foreground')}>
-              {i.severity === 'ERROR' ? <CircleX className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber" aria-hidden />}
+            <li key={k} data-severity={i.severity}>
+              {i.severity === 'ERROR' ? <CircleX aria-hidden /> : <TriangleAlert aria-hidden />}
               <span>{x.issue(i, index)}</span>
             </li>
           ))}
         </ul>
       )}
 
-      {!program && <p className="text-ui text-muted-foreground" data-testid="part-no-program">{t('drawing.noProgram')}</p>}
+      {!program && <p className="adm-pr-pl-quiet" data-testid="part-no-program">{t('drawing.noProgram')}</p>}
       {part.frames.length > 0 || program ? (
-        <PartDrawing index={index} part={part} program={program} highlight={highlight} onPick={program ? onHighlight : undefined} maxBoardPx={large ? 460 : SMALL_BOARD_PX()} />
+        <PartDrawing index={index} part={part} program={program} highlight={highlight} onPick={program ? onHighlight : undefined} maxBoardPx={large ? LARGE_BOARD_PX() : SMALL_BOARD_PX()} className={large ? 'adm-pr-pl-drawn' : undefined} />
       ) : null}
 
       {rows.length > 0 && (
-        <div className="min-w-0">
-          <h4 className="mb-1 text-ui font-semibold">{t('drilling.holesTitle')}</h4>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-xs" data-testid="hole-table">
+        <div className="adm-pr-pl-holes">
+          <h4>{t('drilling.holesTitle')}</h4>
+          {/* de la ce muchii pleaca X si Y din tabel: aceleasi cuvinte ca la „Pe rând” si ca pe fisa */}
+          <p className="adm-pr-pl-quiet" data-testid="hole-from">
+            {t('drilling.origin')}
+            {axes.map((axis, k) => (
+              <Fragment key={axis}>
+                {' '}
+                <span className="adm-pr-pl-axis">
+                  <MeasuredFrom axis={axis} work={work[0]} />
+                  {k < axes.length - 1 ? ';' : '.'}
+                </span>
+              </Fragment>
+            ))}
+          </p>
+          <div className="adm-pr-pl-wideonly">
+            <table data-testid="hole-table">
               <thead>
-                <tr className="border-b border-border text-left text-micro uppercase tracking-[0.06em] text-muted-foreground">
-                  <th className="py-1 pr-2 font-medium">{t('drilling.table.mark')}</th>
-                  <th className="py-1 pr-2 font-medium">{t('drilling.table.purpose')}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{t('drilling.table.d')}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{t('drilling.table.depth')}</th>
-                  <th className="py-1 pr-2 text-right font-medium">{t('drilling.table.count')}</th>
-                  <th className="py-1 font-medium">{t('drilling.table.at')}</th>
+                <tr>
+                  <th>{t('drilling.table.mark')}</th>
+                  <th>{t('drilling.table.purpose')}</th>
+                  <th data-num>{t('drilling.table.d')}</th>
+                  <th data-num>{t('drilling.table.depth')}</th>
+                  <th data-num>{t('drilling.table.count')}</th>
+                  <th>{t('drilling.table.at')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -126,12 +157,12 @@ export function PartDetail({
                   const on = highlight?.partId === part.id && highlight.purpose === r.purpose;
                   const pick = () => onHighlight(on ? null : { partId: part.id, purpose: r.purpose });
                   return (
-                    <tr key={r.mark} onClick={pick} className={cn('cursor-pointer border-b border-border/60 align-top last:border-0', on ? 'bg-walnut-soft' : 'hover:bg-secondary')}>
-                      <td className="py-1 pr-2">
+                    <tr key={r.mark} onClick={pick} data-on={on || undefined}>
+                      <td>
                         <button
                           type="button"
                           aria-pressed={on}
-                          className="min-w-6 rounded font-mono font-semibold text-walnut focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
+                          className="adm-pr-pl-mark"
                           onClick={(e) => {
                             e.stopPropagation();
                             pick();
@@ -142,18 +173,16 @@ export function PartDetail({
                           {r.mark}
                         </button>
                       </td>
-                      <td className="py-1 pr-2">
+                      <td>
                         {t(`purposes.${r.purpose}`)}
-                        <span className="block text-meta text-muted-foreground">{t(`drilling.faces.${r.face}`)}</span>
+                        <span>{(program && where(part, program, r.face)) ?? t('drilling.faces.SUS')}</span>
                       </td>
-                      <td className="py-1 pr-2 text-right font-mono tabular-nums">{x.num(r.d)}</td>
-                      <td className="py-1 pr-2 text-right font-mono tabular-nums">{r.through ? t('drilling.table.through') : x.num(r.depth)}</td>
-                      <td className="py-1 pr-2 text-right font-mono tabular-nums">{r.points.length}</td>
-                      <td className="py-1 font-mono tabular-nums">
-                        {holePositions(r, x.num).map((line, k) => (
-                          <span key={k} className="block">
-                            {line}
-                          </span>
+                      <td data-num>{mm(r.d)}</td>
+                      <td data-num>{r.through ? t('drilling.table.through') : mm(r.depth)}</td>
+                      <td data-num>{r.points.length}</td>
+                      <td data-at>
+                        {holePositions(r, mm).map((line, k) => (
+                          <span key={k}>{line}</span>
                         ))}
                       </td>
                     </tr>
@@ -162,10 +191,17 @@ export function PartDetail({
               </tbody>
             </table>
           </div>
-          <p className="mt-1.5 text-meta text-muted-foreground">
-            {t('drilling.origin')}
-            {program && program.sides === 2 && program.flip ? ` ${t(`drawing.flip${program.flip}`)}` : ''}
-          </p>
+          {told.length > 0 && (
+            <ul className="adm-pr-pl-tell" aria-label={t('drill.tell.label')} data-testid="hole-notes">
+              {told.map(({ text, marks }) => (
+                <li key={text}>
+                  {marks.length > 0 && <b>{marks.join(', ')}: </b>}
+                  {text}
+                </li>
+              ))}
+            </ul>
+          )}
+          {after.length > 0 && <p className="adm-pr-pl-quiet">{after.join(' ')}</p>}
         </div>
       )}
     </div>

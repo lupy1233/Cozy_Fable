@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toaster';
 import { useSendOptions, useSendVersion } from '@/hooks/use-quoting-send';
 import { ApiError } from '@/lib/api';
+import { plainContactText } from '@/lib/contact-mask';
 import { cn } from '@/lib/utils';
 import { useQuotingErrorText } from './error-text';
 import { useQuotingFormat } from './format';
@@ -120,7 +121,7 @@ function SendBody({ projectId, o, onDone }: { projectId: string; o: QuotingSendO
   // motivul refuzului (fara cale): doar textul, fara formular
   if (!o.path) {
     return (
-      <p className="rounded bg-amber-soft px-3 py-2 text-ui text-amber" role="status" data-testid="send-reason" data-reason={o.reason ?? ''}>
+      <p className="rounded bg-amber-soft px-3 py-2 text-ui text-brass-ink" role="status" data-testid="send-reason" data-reason={o.reason ?? ''}>
         {t(`reasons.${o.reason ?? 'NOTHING_TO_SEND'}`)}
       </p>
     );
@@ -199,7 +200,7 @@ function SendBody({ projectId, o, onDone }: { projectId: string; o: QuotingSendO
         {o.quote && <p className="text-meta text-muted-foreground">{t('versionsUsed', { used: o.quote.versionsUsed, limit: o.quote.versionsLimit })}</p>}
         {o.changeRequest && (
           <p className="mt-1 text-meta" data-testid="send-change-request">
-            {t('changeRequest', { text: o.changeRequest.text })}
+            {t('changeRequest', { text: plainContactText(o.changeRequest.text) })}
           </p>
         )}
       </section>

@@ -60,7 +60,7 @@ export function PlannerChat({ projectId, draft, roomId, readOnly, edit }: Planne
       return { who: 'system', tone: 'warn', text: t('refused', { n: r.refusal.index + 1, reason }) };
     }
     if (r.status === 'APPLIED') {
-      return { who: 'system', tone: 'ok', text: t('applied', { n: r.ops.length }), details: r.ops.map((o) => `${t(`op.${o.op}`)}${o.label ? ` — ${o.label}` : ''}`) };
+      return { who: 'system', tone: 'ok', text: t('applied', { n: r.ops.length }), details: r.ops.map((o) => `${t(`op.${o.op}`)}${o.label ? `: ${o.label}` : ''}`) };
     }
     return { who: 'system', text: t('noChange') };
   };

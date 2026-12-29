@@ -7,31 +7,43 @@ import { production } from '@marketplace/pricing';
 export type Rules = production.ProductionRules;
 export type RulesInput = production.ProductionRulesInput;
 export type RuleGroup = keyof Rules;
-export type RulePath = { [G in RuleGroup]: `${G}.${Extract<keyof Rules[G], string>}` }[RuleGroup];
-export type RuleValue = string | number | null;
+export type RulePath = { [G in RuleGroup]-?: `${G}.${Extract<keyof NonNullable<Rules[G]>, string>}` }[RuleGroup];
+export type RuleValue = string | number | true | null;
 // imbinarea din ofertare (regula „Imbinarea” din fila Avansat): ce inseamna „ca in oferta” pentru firma asta
 export type QuoteJoinery = 'confirmat' | 'demontabil';
 
 type Loose = Record<string, Record<string, RuleValue>>;
 export const DEFAULTS: Rules = production.DEFAULT_PRODUCTION_RULES;
-export const RULE_PATHS = Object.entries(DEFAULTS).flatMap(([group, keys]) => Object.keys(keys as object).map((k) => `${group}.${k}` as RulePath));
+// regulile fara valoare implicita nu apar in implicite: vin din lista motorului
+export const RULE_PATHS: RulePath[] = [...Object.entries(DEFAULTS).flatMap(([group, keys]) => Object.keys(keys as object).map((k) => `${group}.${k}` as RulePath)), ...production.OPTIONAL_PRODUCTION_RULES];
+const OPTIONAL: ReadonlySet<string> = new Set(production.OPTIONAL_PRODUCTION_RULES);
+// lipsa = ca pana acum. Cat lipseste, motorul nu o scrie nici in raspuns; de aceea aici se scoate cheia, nu se scrie null
+export const isOptional = (path: RulePath): boolean => OPTIONAL.has(path);
 
 const split = (path: RulePath) => path.split('.') as [RuleGroup, string];
 export const groupOf = (path: RulePath): RuleGroup => split(path)[0];
 export function readRule(rules: Rules, path: RulePath): RuleValue {
   const [group, key] = split(path);
-  return (rules as unknown as Loose)[group]![key] ?? null;
+  return (rules as unknown as Loose)[group]?.[key] ?? null;
 }
 export function writeRule(rules: Rules, path: RulePath, value: RuleValue): Rules {
   const [group, key] = split(path);
-  return { ...rules, [group]: { ...rules[group], [key]: value } };
+  if (value !== null || !isOptional(path)) return { ...rules, [group]: { ...rules[group], [key]: value } };
+  const all = { ...(rules as unknown as Loose) }, own = { ...all[group] };
+  delete own[key];
+  // o grupa care nu are nicio valoare implicita (lucrul de mana) dispare cu totul
+  if (Object.keys(own).length) all[group] = own; else delete all[group];
+  return all as unknown as Rules;
 }
 export const limitsOf = (path: RulePath): [number, number] => production.PRODUCTION_RULE_LIMITS[path] ?? [0, 0];
 // singura regula numarata, nu masurata: schema cere numar intreg
 export const isWhole = (path: RulePath): boolean => path === 'shelves.extraPositions';
-// implicit null = „automat” (dupa grosimea placii), in afara de o cota pe care o stie doar fisa sistemului: acolo null = necompletat
+// implicit null = „automat” (dupa grosimea placii), in afara de o cota pe care o stie doar fisa sistemului si de regulile fara
+// valoare implicita: acolo null = necompletat
 export const isNullable = (path: RulePath): boolean => readRule(DEFAULTS, path) === null;
-export const isBlankable = (path: RulePath): boolean => path === 'sliding.heightDeductionMm';
+export const isBlankable = (path: RulePath): boolean => path === 'sliding.heightDeductionMm' || isOptional(path);
+// „da” sau nimic: motorul nu cunoaste „nu”
+export const isYesNo = (path: RulePath): boolean => isOptional(path) && !production.PRODUCTION_RULE_LIMITS[path];
 
 /* ------------------------------ ce se salveaza ------------------------------ */
 // sectiunea salvata, completata cu implicitele (o cheie necunoscuta sau in afara limitelor nu strica nimic)
@@ -85,6 +97,7 @@ export function isUsed(rules: Rules, path: RulePath): boolean {
     case 'joinery.confirmatFaceDiameterMm':
     case 'joinery.confirmatEdgeDiameterMm':
     case 'joinery.confirmatEdgeDepthMm':
+    case 'hand.countersinkMm':
       return confirmat || j.boxJoint === 'CONFIRMAT';
     case 'joinery.dowelDiameterMm':
     case 'joinery.dowelFaceDepthMm':
@@ -95,6 +108,7 @@ export function isUsed(rules: Rules, path: RulePath): boolean {
     case 'shelves.diameterMm':
     case 'shelves.depthMm':
     case 'shelves.frontMm':
+    case 'shelves.rearMm':
     case 'shelves.supportOffsetMm':
       return shelves.holes !== 'NONE';
     case 'hinges.screwDiameterMm':
@@ -137,7 +151,7 @@ export const SECTIONS: SectionPlan[] = [
       'joinery.dowelDiameterMm', 'joinery.dowelFaceDepthMm', 'joinery.dowelEdgeDepthMm',
     ],
   },
-  { key: 'shelves', groups: ['shelves'], main: ['shelves.holes', 'shelves.extraPositions', 'shelves.frontMm', 'shelves.supportOffsetMm'], more: ['shelves.diameterMm', 'shelves.depthMm'] },
+  { key: 'shelves', groups: ['shelves'], main: ['shelves.holes', 'shelves.extraPositions', 'shelves.frontMm', 'shelves.rearMm', 'shelves.supportOffsetMm'], more: ['shelves.diameterMm', 'shelves.depthMm'] },
   {
     key: 'hinges', groups: ['hinges'],
     main: ['hinges.cupEdgeMm', 'hinges.endMm', 'hinges.screwPattern', 'hinges.plate', 'hinges.plateSetbackMm'],
@@ -150,8 +164,10 @@ export const SECTIONS: SectionPlan[] = [
     main: ['handles.holes', 'handles.spacingMm', 'handles.doorEdgeMm', 'handles.doorEndMm', 'handles.drawer', 'handles.drawerTopMm', 'handles.diameterMm'],
     more: [],
   },
-  { key: 'railsLegs', groups: ['rails', 'legs'], main: ['rails.holes', 'legs.holes'], more: ['rails.diameterMm', 'rails.depthMm'] },
+  { key: 'railsLegs', groups: ['rails', 'legs'], main: ['rails.holes', 'legs.holes', 'legs.frontMm', 'legs.rearMm', 'legs.sideMm'], more: ['rails.diameterMm', 'rails.depthMm'] },
   { key: 'files', groups: ['files'], main: ['files.flipAxis', 'files.programSize'], more: [] },
+  // doar cuvinte, pe fise si la montaj: niciuna nu ajunge in program
+  { key: 'hand', groups: ['hand'], main: ['hand.countersinkMm', 'hand.backScrewStepMm', 'hand.wallFixFromMm', 'hand.worktopFromBelow'], more: [] },
 ];
 
 // optiunile fiecarei alegeri, din motor

@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/toaster';
 import { BELOW_LG, useMediaQuery } from '@/components/ui/use-media-query';
 import { projectViewState, refreshAccessOnRefusal, useLivePricing, useProjectDraft, useQuotingCatalog, useQuotingProject } from '@/hooks/use-quoting';
 import { apiBlob } from '@/lib/api';
+import { plainContactText } from '@/lib/contact-mask';
 import { saveBlob } from '@/lib/download';
 import { EditHistory, historyKey } from '@/lib/quoting/edit-history';
 import { dropStalePairs } from '@/lib/quoting/planner';
@@ -445,7 +446,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
           data-narrow={narrow || undefined} data-pricing-path={live.path} data-pricing-source={live.pricing?.source ?? ''}>
           {presenting ? (
             <PresentationView
-              title={project.data.title}
+              title={plainContactText(project.data.title)}
               today={access.today}
               draft={draft}
               views={views}
@@ -461,13 +462,14 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               projectId={projectId}
               userId={userId}
               projectNumber={project.data.number}
-              projectTitle={project.data.title}
+              projectTitle={plainContactText(project.data.title)}
               draft={draft}
               readOnly={readOnly}
               draftSaved={!save.unsaved && save.state !== 'saving'}
               catalog={catalogItems}
               catalogStamp={access.catalogStamp ?? null}
               conflict={save.state === 'conflict'}
+              cabinets={live.pricing?.cabinets}
               activeCabinetId={activeId}
               canEditRules={access.permissions.manageCatalog}
               edit={edit}
@@ -497,9 +499,9 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               <h1
                 className="min-w-[5rem] max-w-max flex-1 overflow-hidden font-serif text-lg xl:min-w-[var(--title-min)]"
                 style={{ '--title-min': `min(11rem, ${(project.data.title.length * 0.56).toFixed(1)}em)` } as CSSProperties}
-                title={project.data.title}
+                title={plainContactText(project.data.title)}
               >
-                <span className="block max-w-[22rem] truncate">{project.data.title}</span>
+                <span className="block max-w-[22rem] truncate">{plainContactText(project.data.title)}</span>
               </h1>
               <span className="shrink-0 font-mono text-meta text-muted-foreground max-lg:hidden">{project.data.number}</span>
               {!readOnly && <SaveBadge save={save} reason={saveReason} />}

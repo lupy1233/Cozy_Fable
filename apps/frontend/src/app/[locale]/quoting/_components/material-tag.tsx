@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 // OR-4 — eticheta de material a frontului: mostra de culoare DOAR cand catalogul are culoarea (fara colorHex, fara patrat:
 // un patrat gri ar parea o culoare reala) + PAL / MDF / Sticla pe culori diferite; NONE = corp fara fronturi
 const TONE: Record<FrontKind, string> = {
-  PAL: 'bg-sage-soft text-sage',
+  PAL: 'bg-sage-soft text-sage-ink',
   MDF: 'bg-walnut-soft text-walnut',
   GLASS: 'bg-info-soft text-info',
   // OR-P: produsul cumparat (canapea, fotoliu, lavoar …)

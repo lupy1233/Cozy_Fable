@@ -232,7 +232,7 @@ function SaveRoomAsTemplate({ draft }: { draft: QuotingDraft }) {
       <Button type="button" size="sm" variant="outline" className="w-full" disabled={create.isPending} onClick={save} data-testid="template-save-room-go">
         {t('saveTemplate')}
       </Button>
-      {status && <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'text-sage' : 'text-crimson'}>{status.text}</p>}
+      {status && <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'text-sage-ink' : 'text-crimson'}>{status.text}</p>}
     </div>
   );
 }

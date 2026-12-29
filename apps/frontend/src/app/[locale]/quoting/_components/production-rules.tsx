@@ -1,5 +1,6 @@
 'use client';
 
+import { production } from '@marketplace/pricing';
 import { Check, ChevronDown, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
@@ -7,20 +8,20 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
-import { FilesDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, SlidingDrawing, type DrawingProps } from './production-rules-drawings';
-import { ChoiceRule, NumberRule, RulesProvider, type RulesContext } from './production-rules-fields';
+import { FilesDrawing, HandDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, SlidingDrawing, type DrawingProps } from './production-rules-drawings';
+import { ChoiceRule, NumberRule, RulesProvider, SwitchRule, type RulesContext } from './production-rules-fields';
 import {
-  applyPreset, autoValue, changedOnly, changedPaths, CHOICES, DEFAULTS, fullRules, groupOf, isUsed, PRESET_KEYS, presetOf, readRule, SECTIONS, writeRule,
+  applyPreset, autoValue, changedOnly, changedPaths, CHOICES, DEFAULTS, fullRules, groupOf, isUsed, isYesNo, PRESET_KEYS, presetOf, readRule, SECTIONS, writeRule,
   type PresetKey, type QuoteJoinery, type RulePath, type Rules, type RulesInput, type RuleValue, type SectionPlan,
 } from './production-rules-model';
-import { distinct, holesOf, sampleCabinet, sampleSideSvg, type SampleKind } from './production-rules-sample';
+import { distinct, holesOf, placesOf, sampleCabinet, sampleSideSvg, type SampleKind } from './production-rules-sample';
 import { useWidth } from './production/bits';
 import { numberText } from './settings-fields';
 
 // Productie — fila „Producție” a regulilor firmei (docs/23): unde vin gaurile in placi. Se salveaza doar ce difera de
 // implicitele motorului ({} = totul implicit), prin acelasi formular ca restul regulilor. Preturile nu se schimba.
 const DRAWINGS: Record<string, ComponentType<DrawingProps>> = {
-  joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, sliding: SlidingDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, files: FilesDrawing,
+  joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, sliding: SlidingDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, files: FilesDrawing, hand: HandDrawing,
 };
 const MIN_FRONT_MM = 18;     // sub cota asta motorul nu pune conectorul langa muchie, ci cu 32 mm mai in spate
 
@@ -59,6 +60,24 @@ export const ProductionRules = memo(function ProductionRules({
   // o varianta sau „toate implicite” reface campurile: un text gresit nu ramane sub o valoare buna
   const [round, setRound] = useState(0);
 
+  // legaturile din verificarile productiei duc chiar la grupa buna: /quoting/rules?tab=production&group=sliding
+  const root = useRef<HTMLDivElement>(null);
+  const wanted = useRef<string | null>(null);
+  useEffect(() => {
+    const group = new URLSearchParams(window.location.search).get('group');
+    if (!group || !SECTIONS.some((x) => x.key === group)) return;
+    wanted.current = group;
+    setOpen(new Set([group]));
+  }, []);
+  useEffect(() => {
+    // dupa ce grupa s-a deschis si fila se vede: inainte, locul ei in pagina e altul
+    if (!visible || !wanted.current || !open.has(wanted.current)) return;
+    const section = root.current?.querySelector<HTMLElement>(`[data-testid="production-group-${wanted.current}"]`);
+    wanted.current = null;
+    section?.scrollIntoView?.({ block: 'start' });
+    section?.querySelector('button')?.focus({ preventScroll: true });
+  }, [visible, open]);
+
   const commit = useCallback(
     (next: Rules) => {
       latest.current = next;
@@ -86,7 +105,10 @@ export const ProductionRules = memo(function ProductionRules({
   const fmt = (v: number) => numberText(Math.round(v * 100) / 100, locale);
   const joineryName = t(`quoteJoinery.${joinery}`);
   // ce iese din calcul pentru randul politei: motorul trece la urmatorul pas de 32 mm cand polita e mai retrasa
-  const shelfRow = useMemo(() => (visible ? (distinct(holesOf(sampleCabinet('base', rules, joinery)?.side, 'SHELF_PIN').map((h) => h.x))[0] ?? null) : null), [visible, rules, joinery]);
+  const sample = useMemo(() => (visible ? sampleCabinet('base', rules, joinery) : null), [visible, rules, joinery]);
+  const shelfRow = useMemo(() => distinct(holesOf(sample?.side, 'SHELF_PIN').map((h) => h.x))[0] ?? null, [sample]);
+  // cota ceruta de firma se foloseste unde are loc: sub camp scrie unde a ajuns pe corpul de proba
+  const places = useMemo(() => Object.fromEntries(Object.entries(placesOf(sample)).map(([name, v]) => [name, v === null ? '–' : numberText(Math.round(v * 100) / 100, locale)])), [sample, locale]);
   const values: RulesContext['values'] = {
     joinery: joineryName,
     positions: 1 + 2 * rules.shelves.extraPositions,
@@ -95,6 +117,8 @@ export const ProductionRules = memo(function ProductionRules({
     camAuto: fmt(autoValue(rules, 'joinery.camDepthMm')),
     cupAuto: fmt(autoValue(rules, 'hinges.cupDepthMm')),
     dowelRoom: fmt(rules.joinery.dowelFaceDepthMm + rules.joinery.dowelEdgeDepthMm),
+    tallFrom: fmt(production.TALL_MM),
+    ...places,
   };
   const context: RulesContext = { rules, disabled, values, write, report, setActive };
   const preset = presetOf(rules);
@@ -122,11 +146,12 @@ export const ProductionRules = memo(function ProductionRules({
   if (rules.joinery.frontMm < MIN_FRONT_MM) notes['joinery.frontMm'] = t('notes.frontMoved', { value: fmt(rules.joinery.frontMm + 32) });
   if (rules.handles.drawer !== 'TOP') notes['handles.drawerTopMm'] = t('notes.pullOutOnly');
 
-  const field = (path: RulePath) => (CHOICES[path] ? <ChoiceRule key={path} path={path} note={notes[path]} /> : <NumberRule key={`${path}-${round}`} path={path} note={notes[path]} />);
+  const field = (path: RulePath) => (CHOICES[path] ? <ChoiceRule key={path} path={path} note={notes[path]} /> : isYesNo(path) ? <SwitchRule key={path} path={path} /> : <NumberRule key={`${path}-${round}`} path={path} note={notes[path]} />);
 
   return (
     <RulesProvider value={context}>
-      <div className="space-y-4" data-testid="production-rules">
+      {/* bara „Salvează” sta lipita jos: un camp ajuns acolo cu Tab ar ramane sub ea */}
+      <div ref={root} className="space-y-4 [&_button]:scroll-mb-32 [&_input]:scroll-mb-32" data-testid="production-rules">
         <p className="max-w-3xl text-ui text-muted-foreground">{t('intro')}</p>
 
         <Presets
@@ -276,6 +301,7 @@ function RuleSection({
       <div className="grid gap-x-8 gap-y-4 px-4 pb-4 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <div className="self-start lg:sticky lg:top-3 lg:order-2 lg:py-2">{open && drawing(Drawing)}</div>
         <div className="min-w-0 divide-y divide-border lg:order-1">
+          {t.has(`about.${section.key}`) && <p className="pb-2.5 pt-1 text-ui text-muted-foreground">{t(`about.${section.key}`)}</p>}
           {main.map(field)}
           {rest.length > 0 && (
             <div>
@@ -306,7 +332,7 @@ function RuleSection({
 function Card({ testId, title, recap, badge, wrong = false, open, onToggle, children }: { testId: string; title: string; recap: string; badge?: ReactNode; wrong?: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
   const id = useId();
   return (
-    <section className={cn('rounded-xl border bg-surface', wrong ? 'border-crimson/50' : 'border-border')} data-testid={testId}>
+    <section className={cn('scroll-mt-24 rounded-xl border bg-surface', wrong ? 'border-crimson/50' : 'border-border')} data-testid={testId}>
       <h2>
         <button
           type="button"
@@ -372,7 +398,7 @@ function ExampleSection({ rules, joinery }: { rules: Rules; joinery: QuoteJoiner
 // randul de sub titlu: ce e ales in grupa, fara sa o deschizi
 function recapOf(section: SectionPlan, rules: Rules, t: ReturnType<typeof useTranslations>, fmt: (v: number) => string): string {
   const option = (path: RulePath) => t(`fields.${path}.options.${readRule(rules, path)}.label`);
-  const { joinery: j, hinges, sliding, runners, handles, rails, legs } = rules;
+  const { joinery: j, hinges, sliding, runners, handles, rails, legs, hand } = rules;
   switch (section.key) {
     case 'joinery':
       return [option('joinery.system'), ...(j.system === 'CONFIRMAT' ? [t('recap.end', { value: fmt(j.confirmatEndMm) })] : [option('joinery.grid'), t('recap.front', { value: fmt(j.frontMm) })])].join(' · ');
@@ -388,6 +414,16 @@ function recapOf(section: SectionPlan, rules: Rules, t: ReturnType<typeof useTra
       return handles.holes === 'BAR' ? `${option('handles.holes')} · ${fmt(handles.spacingMm)} mm` : option('handles.holes');
     case 'railsLegs':
       return rails.holes === 'NONE' && legs.holes === 'NONE' ? t('recap.noRailsLegs') : t('recap.railsLegs', { rails: option('rails.holes'), legs: option('legs.holes') });
+    case 'hand': {
+      const { countersinkMm, backScrewStepMm, wallFixFromMm, worktopFromBelow } = hand ?? {};
+      const said = [
+        countersinkMm !== undefined && isUsed(rules, 'hand.countersinkMm') && t('recap.countersink', { d: fmt(countersinkMm) }),
+        backScrewStepMm !== undefined && t('recap.backScrews', { value: fmt(backScrewStepMm) }),
+        wallFixFromMm !== undefined && t('recap.wall', { value: fmt(wallFixFromMm) }),
+        worktopFromBelow && t('recap.worktop'),
+      ].filter(Boolean);
+      return said.length ? said.join(' · ') : t('recap.noHand');
+    }
     default:
       return [option('files.flipAxis'), option('files.programSize')].join(' · ');
   }

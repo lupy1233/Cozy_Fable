@@ -5,6 +5,7 @@ import { ArrowRight, CalendarCheck, ChevronRight, Hourglass, MessageCircleQuesti
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Link } from '@/i18n/routing';
+import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { useCompanyDashboardStats, useMyCompany } from '@/hooks/use-company';
 import { useSubscription } from '@/hooks/use-marketplace';
 import { useMoney } from '@/hooks/use-money';
@@ -13,7 +14,7 @@ import { ApiError } from '@/lib/api';
 import { useRelativeTime } from '@/lib/relative-time';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { FirmRulesLink } from '../../_components/firm-rules-link';
-import { TODO_DUE_KEY, todoHref } from '../../_components/todo-now-card';
+import { TODO_DUE_KEY, todoHref } from '../../_components/todo-links';
 import { Meter } from '../../_firm/meter';
 import { Badge, BtnLink, Card, Empty, Head, LoadFailed, Loading, Pair, Tile, type Tone } from '../../admin/_ui';
 import { CalendarDays } from '../../admin/_ui/icons';
@@ -26,18 +27,6 @@ type Stats = NonNullable<ReturnType<typeof useCompanyDashboardStats>['data']>;
 const MAX_PENALTY_EVENTS = 3;
 // acelasi prag ca bannerul din „Firma mea” si din portofel
 const SUBSCRIPTION_WARN_DAYS = 7;
-
-export function FirmDashboardLoading() {
-  return (
-    <div className="adm-col">
-      <Loading rows={3} />
-      <div className="adm-columns">
-        <Loading rows={5} />
-        <Loading rows={5} />
-      </div>
-    </div>
-  );
-}
 
 // Panoul firmei (design Ivoriu, 2026-12-19): cate lucruri au termen, lista lor — un rand intreg = o
 // singura legatura —, creditele si cifrele preluarilor. Aceleasi date ca inainte (dashboard-stats).
@@ -258,7 +247,7 @@ function FirmTasks({ items }: { items: DashboardActionItemDto[] }) {
               <div className="adm-grow">
                 <b>{t(`todo.kind.${item.kind}`, { count: item.count ?? 1 })}</b>
                 <small>
-                  {item.title || '—'}
+                  {item.title ? <ContactSafeText text={item.title} /> : '—'}
                   {item.dueAt && ` · ${t(`todo.${TODO_DUE_KEY[item.kind]}`, { when: relative(item.dueAt) })}`}
                 </small>
               </div>

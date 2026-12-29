@@ -105,11 +105,11 @@ export default function AdminUsersPage() {
                   u.role === 'ADMIN' ? (
                     '—'
                   ) : u.blockedAt ? (
-                    <Btn variant="link" disabled={blockUser.isPending} aria-label={`${t('unblock')} — ${u.name}`} onClick={() => askConfirm(u, false)}>
+                    <Btn variant="link" disabled={blockUser.isPending} aria-label={`${t('unblock')}: ${u.name}`} onClick={() => askConfirm(u, false)}>
                       {t('unblockOpen')}
                     </Btn>
                   ) : (
-                    <Btn variant="dangerLink" disabled={blockUser.isPending} aria-label={`${t('block')} — ${u.name}`} onClick={() => askConfirm(u, true)}>
+                    <Btn variant="dangerLink" disabled={blockUser.isPending} aria-label={`${t('block')}: ${u.name}`} onClick={() => askConfirm(u, true)}>
                       {t('blockOpen')}
                     </Btn>
                   ),

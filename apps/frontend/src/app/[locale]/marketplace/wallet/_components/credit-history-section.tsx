@@ -2,6 +2,7 @@
 
 import type { CreditHistoryItemDto } from '@marketplace/shared';
 import { useFormatter, useTranslations } from 'next-intl';
+import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { FirmSection } from '../../../_firm/section';
 import { Btn, BtnLink, Loading, Notice } from '../../../admin/_ui';
@@ -54,7 +55,7 @@ export function CreditHistorySection({
                   {i.claimSlotId && i.requestId && (
                     <div>
                       <BtnLink variant="link" className="adm-inline" href={`/marketplace/claims/${i.claimSlotId}`}>
-                        {i.requestTitle?.trim() || tb('history.untitledRequest')}
+                        {i.requestTitle?.trim() ? <ContactSafeText text={i.requestTitle.trim()} /> : tb('history.untitledRequest')}
                       </BtnLink>
                     </div>
                   )}

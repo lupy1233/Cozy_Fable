@@ -91,6 +91,15 @@ describe('DocumentsPanel (OR-4 2b)', () => {
     expect(groups[1]).toHaveTextContent('Etichetele din ofertă (coduri R1, R2…)');
   });
 
+  it('lista de debitare din oferta spune ca la taiere merge cea din „Producție”; doar ea, si fara buton in plus', async () => {
+    await setup();
+    await screen.findAllByTestId('documents-version');
+    const hint = screen.getByTestId('documents-cut-list-hint');
+    expect(hint).toHaveTextContent('La tăiere folosește lista din „Producție”: unele piese au acolo alte cote.');
+    expect(within(hint.parentElement!.parentElement!).getByRole('button')).toHaveAttribute('data-testid', 'documents-generate-cut_list_csv');
+    expect(within(screen.getByTestId('documents-kinds')).getAllByRole('button')).toHaveLength(8);
+  });
+
   it('D-OR-26: fara costuri, necesarul cu preturi nu apare deloc', async () => {
     await setup({ viewCosts: false });
     await screen.findAllByTestId('documents-version');

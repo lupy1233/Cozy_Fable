@@ -88,7 +88,7 @@ export default function AdminRequestsPage() {
                       {r.deliveryDate ? fmtDate(`${r.deliveryDate}T12:00:00Z`) : '—'}
                       {lateDays > 0 && <small className="adm-error">{t('overdueBy', { days: lateDays })}</small>}
                     </>,
-                    <BtnLink key="open" variant="link" href={`/admin/requests/${r.id}`} aria-label={`${t('open')} — ${title}`}>
+                    <BtnLink key="open" variant="link" href={`/admin/requests/${r.id}`} aria-label={`${t('open')}: ${title}`}>
                       {t('open')} <ChevronRight size={15} />
                     </BtnLink>,
                   ],

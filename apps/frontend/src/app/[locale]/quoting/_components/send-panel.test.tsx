@@ -252,3 +252,10 @@ describe('SendPanel (OR-6)', () => {
     expect(await screen.findByTestId('send-reason')).toHaveTextContent(en.Quoting.send.reasons.MANAGED_EMPLOYEE);
   });
 });
+
+it('contactul ascuns din cererea clientului se citeste „…”, nu semnul de lucru', async () => {
+  await setup(opts({ path: 'reoffer', quote: { id: 'q1', status: 'SENT', versionsUsed: 1, versionsLimit: 3 } as never, changeRequest: { id: 'c1', text: 'Sunați-mă la ⟦contact⟧ după ora 18.' } as never }));
+  const asked = await screen.findByTestId('send-change-request');
+  expect(asked).toHaveTextContent('Sunați-mă la … după ora 18.');
+  expect(asked).not.toHaveTextContent('⟦');
+});
