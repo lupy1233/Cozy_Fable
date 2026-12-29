@@ -189,7 +189,8 @@ test('wall display preference survives both reloads and room or whole-house view
   const originalRoomCanvas = await roomCanvas.elementHandle();
   await housePlan(page);
   await page.getByRole('button', { name: en.Studio.house['3d'], exact: true }).click();
-  const houseCanvas = page.locator('canvas').nth(1);
+  // 2026-12-28: doar canvasurile lui three; camera acoperita lasa in pagina si o imagine a ei
+  const houseCanvas = page.locator('canvas[data-engine]').nth(1);
   await expect(houseCanvas).toBeVisible({ timeout: 30_000 });
   await expect(mode(houseCanvas)).toHaveAttribute('data-wall-mode', 'cutaway');
   const originalHouseCanvas = await houseCanvas.elementHandle();

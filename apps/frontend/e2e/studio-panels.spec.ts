@@ -3,7 +3,7 @@ import fixture from '../../../docs/implementation/house-demo-fixture.json';
 import en from '../src/messages/en.json';
 
 // etapa 12: engleza britanica (Minimise); numele butoanelor se citesc din en.json
-const W = en.Studio.workspace;
+const S = en.Studio, W = S.workspace;
 
 test('cancelled palette drags do not add openings and expanded selection stays in the workspace', async ({ page }) => {
   test.setTimeout(120_000);
@@ -44,8 +44,11 @@ test('cancelled palette drags do not add openings and expanded selection stays i
     const selection = (await expand.locator('../..').boundingBox())!;
     expect(tools.y + tools.height).toBeLessThan(selection.y);
   }
-  await page.getByRole('button', { name: W.hideTools, exact: true }).click();
-  await page.getByRole('button', { name: W.showTools, exact: true }).click();
+  // de la tastatura: „ascunde” si „arată” sunt acelasi buton, focusul ramane pe el
+  await page.getByRole('button', { name: W.hideTools, exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: W.showTools, exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: W.hideTools, exact: true })).toBeFocused();
   await expect(expand).toBeVisible();
   await expect(page.getByRole('complementary', { name: W.roomTools, exact: true })).toBeVisible();
   await page.getByRole('button', { name: W.minimizePanel, exact: true }).click();
@@ -74,4 +77,31 @@ test('cancelled palette drags do not add openings and expanded selection stays i
   await expect(page.getByRole('button', { name: 'Fullscreen', exact: true })).toBeVisible();
   expect(await originalCanvas!.evaluate((element) => element.isConnected)).toBe(true);
   await expect.poll(() => canvas.boundingBox()).toEqual(originalBounds);
+});
+
+test('while a window is open over the Studio, the keys do not reach the room behind it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'fereastra „Vezi in camera ta” e pentru calculator; pe telefon e butonul adevarat');
+  test.setTimeout(120_000);
+  await page.route('**/api/v1/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Guest' } }) }));
+  await page.addInitScript((data) => {
+    localStorage.setItem('mm_studio_v3', JSON.stringify({ version: 3, state: { ...data, tutorialSeen: true, accountDraft: null, panelPos: null } }));
+  }, fixture);
+  await page.goto('/en/studio', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('canvas').first()).toBeVisible({ timeout: 60_000 });
+  const wall = () => page.evaluate(() => JSON.parse(localStorage.getItem('mm_studio_v3')!).state.scenes[0].room.wallColor as string);
+  const before = await wall();
+  await page.getByRole('button', { name: W.room, exact: true }).click();
+  await page.getByRole('button', { name: `${S.walls}: ${S.wallColours.CREM}`, exact: true }).click();
+  await expect.poll(wall).toBe('CREM');
+
+  await page.getByRole('button', { name: S.ar.open, exact: true }).click();
+  const dialog = page.getByRole('dialog').filter({ hasText: S.ar.which });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(await wall()).toBe('CREM');
+  // cu fereastra inchisa, aceeasi tasta lucreaza din nou
+  await page.keyboard.press('Control+z');
+  await expect.poll(wall).toBe(before);
 });

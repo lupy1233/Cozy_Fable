@@ -213,7 +213,7 @@ for (const [label, over, key] of [
 }
 
 // --- g3: conversatia — peste 5.000 de caractere contorul e rosu, motivul e scris si "Trimite" e inactiv ---
-test('ro: a chat message over 5,000 characters turns the counter red and disables Send', async ({ page }) => {
+test('ro: a chat message over 5,000 characters turns the counter red and disables Send', async ({ page }, testInfo) => {
   test.setTimeout(120_000);
   const C = ro.Chat;
   const sent: unknown[] = [];
@@ -251,6 +251,11 @@ test('ro: a chat message over 5,000 characters turns the counter red and disable
   });
   await page.goto('/ro/requests/req-e2e/offers');
   const field = page.getByRole('textbox', { name: C.messageTo.replace('{name}', 'Firma Alfa') });
+  // pe telefon conversatia sta langa oferta, intr-o foaie deschisa din bara de jos
+  if (testInfo.project.name === 'mobile') {
+    await page.getByRole('button', { name: ro.Quotes.openMessages, exact: true }).click({ timeout: 60_000 });
+    await expect(page.getByRole('dialog', { name: ro.Quotes.conversationWith.replace('{company}', 'Firma Alfa') })).toBeVisible();
+  }
   await expect(field).toBeVisible({ timeout: 60_000 });
   const send = page.getByRole('button', { name: C.send, exact: true });
   await expect(send).toHaveCount(1);

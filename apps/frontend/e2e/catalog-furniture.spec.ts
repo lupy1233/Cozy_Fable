@@ -31,7 +31,7 @@ test('seven new pieces expose working dimension and option controls on desktop a
       await select('Storage layout', 'DOORS'); await select('Opening style', 'HANDLE');
       await page.getByRole('button', { name: 'Open storage', exact: true }).press('Enter');
       await expect(page.getByRole('button', { name: 'Close storage', exact: true })).toBeVisible();
-      await select('Countertop finish', 'DARK');
+      await select('Worktop finish', 'DARK');
     }
     if (kind === 'ENTRYWAY') {
       await select('Coat hooks', '6'); await select('Mirror', 'LEFT'); await select('Shoe storage', 'DOORS');

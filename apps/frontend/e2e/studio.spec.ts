@@ -54,9 +54,13 @@ test('canvas-first workspace keeps its room across tool panels, house views and 
   await expect(windowSymbol).toHaveAttribute('transform', 'translate(-0.4 -2.045) rotate(0)');
   await expect(windowSymbol.locator('rect')).toHaveAttribute('width', '1.2');
   await page.getByRole('button', { name: 'Whole-house 3D', exact: true }).click();
-  await expect(page.locator('canvas')).toHaveCount(2, { timeout: 30_000 });
-  await expect(page.locator('canvas').nth(1)).toBeVisible();
-  await expect(page.locator('canvas').nth(1).locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'cutaway');
+  // 2026-12-28: o singura vedere 3D vie; camera acoperita lasa in locul ei o imagine (alt canvas, fara semnul pus de three)
+  const views = page.locator('canvas[data-engine]');
+  const live = () => views.evaluateAll((all) => all.map((canvas) => !(canvas as HTMLCanvasElement).getContext('webgl2')!.isContextLost()));
+  await expect(views).toHaveCount(2, { timeout: 30_000 });
+  await expect(views.nth(1)).toBeVisible();
+  await expect.poll(live, { timeout: 30_000 }).toEqual([false, true]);
+  await expect(views.nth(1).locator('xpath=ancestor::*[@data-wall-mode][1]')).toHaveAttribute('data-wall-mode', 'cutaway');
   await page.screenshot({ path: `../../docs/implementation/screenshots/house-workspace-${info.project.name}.png`, fullPage: true });
   await page.getByRole('button', { name: W.expandHouseTools, exact: true }).click();
   const width = page.getByLabel('Door width (m)', { exact: true });
@@ -69,6 +73,7 @@ test('canvas-first workspace keeps its room across tool panels, house views and 
   await page.getByRole('button', { name: 'House', exact: true }).click();
   await expect(roomCanvas).toBeVisible();
   expect(await originalCanvas!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect.poll(live, { timeout: 30_000 }).toEqual([true, false]);
   expect(await roomCanvas.boundingBox()).toEqual(bounds);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(workspace).toBeVisible();
