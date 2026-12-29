@@ -206,6 +206,7 @@ export const productionRulesSchema = z
         depthMm: between(6, 16),
         frontMm: between(20, 150),
         supportOffsetMm: between(0, 10),
+        rearMm: between(20, 150),
       })
       .partial()
       .strict(),
@@ -248,8 +249,13 @@ export const productionRulesSchema = z
       .partial()
       .strict(),
     rails: z.object({ holes: z.enum(['NONE', 'PINS32']), diameterMm: between(3, 8), depthMm: between(6, 16) }).partial().strict(),
-    legs: z.object({ holes: z.enum(['NONE', 'AXILO_PRESS']) }).partial().strict(),
+    legs: z.object({ holes: z.enum(['NONE', 'AXILO_PRESS']), frontMm: between(41, 300), rearMm: between(41, 300), sideMm: between(40, 300) }).partial().strict(),
     files: z.object({ flipAxis: z.enum(['SHORT', 'LONG']), programSize: z.enum(['FINISHED', 'CUT']) }).partial().strict(),
+    // lucrul de mana: doar cuvinte pe fise si la montaj, nimic in programele masinilor; „nu” = campul lipseste
+    hand: z
+      .object({ countersinkMm: between(8, 16), backScrewStepMm: between(40, 300), wallFixFromMm: between(500, 2_600), worktopFromBelow: z.literal(true) })
+      .partial()
+      .strict(),
   })
   .partial()
   .strict();
@@ -744,7 +750,31 @@ export const QUOTING_PRICED_DOCUMENT_KINDS: readonly QuotingDocumentKind[] = ['s
 /* D-OR-28: cel mult 50 de fisiere pe proiect (schite, poze si documente impreuna) */
 export const MAX_QUOTING_PROJECT_FILES = 50;
 
-export const quotingDocumentCreateSchema = z.object({ kind: z.enum(QUOTING_DOCUMENT_KINDS) }).strict();
+/* Ce se poate alege la tiparirea documentelor de productie (docs/23). Fara optiuni iese hartia obisnuita, neschimbata.
+   Listele sunt aceleasi cu ale motorului (LABEL_ORDERS si PRODUCTION_SECTIONS din pachetul pricing; un test din backend le compara).
+    - labels.order: pe corpuri, in ordinea in care cad piesele de la fierastrau sau in ordinea listei trimise la furnizor
+    - labels.cutSize: si cota de taiat, unde nu e cea finita; labels.barcodeOnAll: cod de bare si pe piesele fara gauri
+    - sheets: doar partile cerute (sumar, debitare, corpuri si montaj, gaurire), fiecare cu foaia ei de deschidere */
+export const QUOTING_LABEL_ORDERS = ['CABINETS', 'SAW', 'SUPPLIER'] as const;
+export type QuotingLabelOrder = (typeof QUOTING_LABEL_ORDERS)[number];
+export const QUOTING_PRODUCTION_SECTIONS = ['SUMMARY', 'SAW', 'CABINETS', 'DRILLING'] as const;
+export type QuotingProductionSection = (typeof QUOTING_PRODUCTION_SECTIONS)[number];
+export const quotingDocumentOptionsSchema = z
+  .object({
+    labels: z.object({ order: z.enum(QUOTING_LABEL_ORDERS).optional(), cutSize: z.boolean().optional(), barcodeOnAll: z.boolean().optional() }).strict().optional(),
+    sheets: z.array(z.enum(QUOTING_PRODUCTION_SECTIONS)).min(1).max(QUOTING_PRODUCTION_SECTIONS.length).refine((v) => new Set(v).size === v.length, 'each section once').optional(),
+  })
+  .strict();
+export type QuotingDocumentOptions = z.infer<typeof quotingDocumentOptionsSchema>;
+
+export const quotingDocumentCreateSchema = z
+  .object({ kind: z.enum(QUOTING_DOCUMENT_KINDS), options: quotingDocumentOptionsSchema.optional() })
+  .strict()
+  .superRefine(({ kind, options }, ctx) => {
+    /* o optiune pe alt fel de document ar fi trecuta cu vederea, iar omul ar crede ca s-a tinut cont de ea */
+    if (options?.labels && kind !== 'production_labels_pdf') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options', 'labels'], message: 'only for production_labels_pdf' });
+    if (options?.sheets && kind !== 'production_sheets_pdf') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options', 'sheets'], message: 'only for production_sheets_pdf' });
+  });
 export type QuotingDocumentCreateInput = z.infer<typeof quotingDocumentCreateSchema>;
 
 export interface QuotingDocumentDto {

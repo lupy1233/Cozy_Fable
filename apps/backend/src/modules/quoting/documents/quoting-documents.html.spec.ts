@@ -112,6 +112,8 @@ describe('oferta PDF (pagina)', () => {
     expect(html).toContain('Bucătărie &lt;b&gt;test&lt;/b&gt;');
     expect(html).not.toContain('<b>test</b>');
     expect(esc(`<script>"x"&'`)).toBe('&lt;script&gt;&quot;x&quot;&amp;&#39;');
+    /* semnul contactului ascuns nu ajunge pe hartie */
+    expect(esc('Bucătărie ⟦contact⟧')).toBe('Bucătărie …');
   });
 
   it('elementele comune ale camerei: etichetele scurte, fara „estimare” si fara sume', () => {

@@ -1,4 +1,5 @@
 import { CABINET_TYPES, isFurnitureShape, sheetSvg, type CutListV2 } from '@marketplace/pricing';
+import { plainContactText } from '../../../common/privacy/contact-masking';
 import { DOCUMENT_FONT_CSS, DOCUMENT_FONT_FAMILY } from './document-font';
 
 // OR-4 2b — paginile HTML ale documentelor uneltei (randate in PDF de QuotingDocumentsService, cu Chrome).
@@ -20,7 +21,7 @@ const num = (v: unknown): number => {
 const str = (v: unknown): string => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v));
 
 export function esc(v: unknown): string {
-  return str(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+  return plainContactText(str(v)).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 }
 
 const LEI = new Intl.NumberFormat('ro-RO', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);

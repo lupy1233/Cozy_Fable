@@ -10,6 +10,8 @@ type Rec = Record<string, unknown>;
 type Groups = Record<string, Rec>;
 const DEFAULTS = production.DEFAULT_PRODUCTION_RULES as unknown as Groups;
 const LIMITS = production.PRODUCTION_RULE_LIMITS;
+// reguli fara valoare implicita (randul din spate al politelor, picioarele, lucrul de mana): lipsesc pana le scrie firma
+const OPTIONAL: readonly string[] = production.OPTIONAL_PRODUCTION_RULES;
 const resolve = (input: unknown) => production.resolveProductionRules(input as production.ProductionRulesInput) as unknown as Groups;
 
 // listele de optiuni exportate de motor, pe campul lor
@@ -32,15 +34,16 @@ const ENGINE_OPTIONS: Record<string, readonly string[]> = {
   'files.programSize': production.PROGRAM_SIZES,
 };
 
-/** campurile schemei: optiunile (enum), limitele (numar), intreg / poate lipsi (null) */
+/** campurile schemei: optiunile (enum), limitele (numar), intreg / poate lipsi (null), „da” sau nimic (flag) */
 interface Field {
   options?: readonly string[];
   range?: [number | null, number | null];
   int?: boolean;
   nullable?: boolean;
+  flag?: boolean;
 }
 interface ZodLike {
-  _def: { typeName: string };
+  _def: { typeName: string; value?: unknown };
   unwrap(): ZodLike;
   shape: Record<string, ZodLike>;
   options: string[];
@@ -55,6 +58,7 @@ function schemaFields(): Record<string, Field> {
     if (t._def.typeName === 'ZodNullable') return { ...field(t.unwrap()), nullable: true };
     if (t._def.typeName === 'ZodEnum') return { options: t.options };
     if (t._def.typeName === 'ZodNumber') return { range: [t.minValue, t.maxValue], int: t.isInt };
+    if (t._def.typeName === 'ZodLiteral' && t._def.value === true) return { flag: true };
     throw new Error(`camp necunoscut in schema: ${t._def.typeName}`);
   };
   for (const [group, g] of Object.entries((productionRulesSchema as unknown as ZodLike).shape))
@@ -65,7 +69,7 @@ const FIELDS = schemaFields();
 const paths = (groups: Groups) => Object.entries(groups).flatMap(([g, fields]) => Object.keys(fields).map((k) => `${g}.${k}`));
 const at = (groups: Groups, path: string) => {
   const [g, k] = path.split('.');
-  return groups[g][k];
+  return groups[g]?.[k];
 };
 const only = (path: string, value: unknown): Groups => {
   const [g, k] = path.split('.');
@@ -75,13 +79,28 @@ const accepted = (path: string, value: unknown) => productionRulesSchema.safePar
 
 describe('regulile de gaurire: schema cererii = motorul (docs/23)', () => {
   it('aceleasi grupe si aceleasi campuri in ambele locuri', () => {
-    expect(Object.keys(FIELDS).sort()).toEqual(paths(DEFAULTS).sort());
+    expect(Object.keys(FIELDS).sort()).toEqual([...paths(DEFAULTS), ...OPTIONAL].sort());
     // fiecare camp numeric are limite in motor, fiecare camp cu optiuni are lista lui, niciunul nu e uitat
     const numeric = Object.keys(FIELDS).filter((p) => FIELDS[p].range);
     const choices = Object.keys(FIELDS).filter((p) => FIELDS[p].options);
+    const flags = Object.keys(FIELDS).filter((p) => FIELDS[p].flag);
     expect(numeric.sort()).toEqual(Object.keys(LIMITS).sort());
     expect(choices.sort()).toEqual(Object.keys(ENGINE_OPTIONS).sort());
-    expect(numeric.length + choices.length).toBe(Object.keys(FIELDS).length);
+    expect(flags).toEqual(['hand.worktopFromBelow']);
+    expect(numeric.length + choices.length + flags.length).toBe(Object.keys(FIELDS).length);
+  });
+
+  it('regulile optionale: lipsesc din regulile intregi pana le scrie firma, si dispar cand sunt scoase', () => {
+    for (const path of OPTIONAL) {
+      expect([path, at(DEFAULTS, path), at(resolve({}), path)]).toEqual([path, undefined, undefined]);
+      const value = FIELDS[path].flag ? true : LIMITS[path][0];
+      expect([path, accepted(path, value), at(resolve(only(path, value)), path)]).toEqual([path, true, value]);
+      // „nu” se scrie scotand campul: nici null, nici false nu se salveaza
+      for (const none of [null, false]) expect([path, accepted(path, none), JSON.stringify(resolve(only(path, none)))]).toEqual([path, false, JSON.stringify(DEFAULTS)]);
+    }
+    // o versiune inghetata cu ele le pastreaza: regulile intregi, date inca o data motorului, raman aceleasi
+    const own = resolve({ shelves: { rearMm: 60 }, legs: { frontMm: 90, rearMm: 80, sideMm: 70 }, hand: { countersinkMm: 11, backScrewStepMm: 120, wallFixFromMm: 1800, worktopFromBelow: true } });
+    expect([productionRulesSchema.parse(own), resolve(own)]).toEqual([own, own]);
   });
 
   it('valorile implicite trec de schema neschimbate, iar {} inseamna exact valorile implicite', () => {

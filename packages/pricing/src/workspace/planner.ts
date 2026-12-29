@@ -89,10 +89,13 @@ function localBoxOf(cab: SceneCabinetInput): Box | null {
   // pe latime, cel mult latimea corpului: usile bifold ale coltului ies din ea in desenul aproximativ (OR-7a), iar corpul vecin
   // e lipit de carcasa, nu de usi
   const half = cab.layout.width > 0 ? cab.layout.width / 2 : Infinity;
+  // coltul: pana unde ajung spatele si placile lui, ca magnetul si locurile salvate inainte sa ramana la fel (latura, foaia si
+  // blatul de la capatul bratului 2 trec cu cel mult 4 mm)
+  const arm = cab.corner ? ps.filter((q) => q.role !== 'DOOR' && q.role !== 'WORKTOP' && !(q.role === 'SIDE' && q.d < THIN_MM)) : ps;
   return {
     minX: Math.max(-half, Math.min(...ps.map((q) => q.x - q.w / 2))), maxX: Math.min(half, Math.max(...ps.map((q) => q.x + q.w / 2))),
     minY: Math.min(...ps.map((q) => q.y - q.h / 2)), maxY: Math.max(...ps.map((q) => q.y + q.h / 2)),
-    minZ: Math.min(...ps.map((q) => q.z - q.d / 2)), maxZ: Math.max(...ps.map((q) => q.z + q.d / 2)),
+    minZ: Math.min(...ps.map((q) => q.z - q.d / 2)), maxZ: Math.max(...arm.map((q) => q.z + q.d / 2)),
   };
 }
 

@@ -113,6 +113,9 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
   PART_NO_SIZE: { touches: () => false, text: () => 'Nu se poate tăia: verificați cotele corpului' },
 };
 
+/** codurile avertizarilor de mai sus: pagina le imparte pe grupe, iar un test tine cele doua liste la pas */
+export const CUT_SIZE_ISSUE_CODES: readonly string[] = Object.keys(CUT_SIZE_ISSUES);
+
 /* piesa → ce scrie la „Observații”; piesele care lipsesc se taie la cota din lista */
 export function cutSizeNotes(model: Pick<ProductionModel, 'cabinets' | 'parts' | 'issues'>): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -517,6 +520,7 @@ export interface CutFormat {
   experimental: boolean;       // scris dupa documentatie, neincercat in program / pe utilaj
   notes: string;
 }
+/* cota finita se ofera doar unde fisierul are si coloanele de cant: fara ele, nimeni nu stie pe ce laturi se scad cei 2 mm */
 const BOTH: SizeBasis[] = ['FINISHED', 'CUT'];
 export const CUT_FORMATS: readonly CutFormat[] = [
   {
@@ -528,7 +532,7 @@ export const CUT_FORMATS: readonly CutFormat[] = [
     notes: 'Cote de tăiere: cantul de 2 mm este deja scăzut, cel de 0,4 mm nu se scade. Coloanele se recunosc după nume. Numele lor sunt luate dintr-un fișier exportat de program, nu din documentația lui.',
   },
   {
-    id: 'opticut', ext: 'csv', label: 'OptiCut (CSV)', size: 'CUT', sizes: BOTH, needsPlan: false, experimental: true,
+    id: 'opticut', ext: 'csv', label: 'OptiCut (CSV)', size: 'CUT', sizes: ['CUT'], needsPlan: false, experimental: true,
     notes: 'Cote de tăiere. Separator „;”, fără rând de titlu. La Import > Format alegeți ordinea: Material, Quantity, Reference, Height, Width, Grain, cu unitatea mm. Verificați direcția fibrei la piesele mai late decât lungi (codul 2).',
   },
   {
@@ -536,7 +540,7 @@ export const CUT_FORMATS: readonly CutFormat[] = [
     notes: 'Are și cota finită (Length, Width), și cota de tăiere (CutLength, CutWidth). Primul rând are codurile câmpurilor din manual: în șablonul de import săriți un rând și alegeți separatorul „;” și punctul la zecimale.',
   },
   {
-    id: 'cutrite-pnx', ext: 'pnx', label: 'Cut Rite, listă de piese (PNX)', size: 'CUT', sizes: BOTH, needsPlan: false, experimental: true,
+    id: 'cutrite-pnx', ext: 'pnx', label: 'Cut Rite, listă de piese (PNX)', size: 'CUT', sizes: ['CUT'], needsPlan: false, experimental: true,
     notes: 'Cote de tăiere. Codul materialului trebuie să existe în biblioteca de plăci din Cut Rite. Dacă fibra nu se citește corect, alegeți codurile Y / N în loc de 1 / 0.',
   },
   {
@@ -545,6 +549,14 @@ export const CUT_FORMATS: readonly CutFormat[] = [
   },
 ];
 
+function formatOf(id: CutFormatId): CutFormat {
+  const format = CUT_FORMATS.find((f) => f.id === id);
+  if (!format) throw new Error(`cut-files: format necunoscut (${id})`);
+  return format;
+}
+/* cota ceruta, daca formatul o are; altfel a lui. Si continutul, si numele fisierului o iau de aici, deci spun acelasi lucru */
+const sizeFor = (format: CutFormat, asked?: SizeBasis): SizeBasis => (asked && format.sizes.includes(asked) ? asked : format.size);
+
 export interface CutFileRequest extends CutFileOptions, Omit<PtxOptions, 'title' | 'materialId' | 'oneDecimal'> { plan?: CutPlan }
 /* un fisier dupa id-ul formatului; PTX cere planul */
 export function cutFile(id: CutFormatId, model: ProductionModel, options: CutFileRequest = {}): string {
@@ -552,23 +564,22 @@ export function cutFile(id: CutFormatId, model: ProductionModel, options: CutFil
     if (!options.plan) throw new Error('ptx: lipseste planul de debitare');
     return ptxForPlan(model, options.plan, options);
   }
-  const lines = cutLines(model);
+  const lines = cutLines(model), own = { ...options, size: sizeFor(formatOf(id), options.size) };
   switch (id) {
-    case 'supplier-csv': return supplierCsv(lines, options);
-    case 'cutlist-optimizer': return cutListOptimizerCsv(lines, options);
-    case 'opticut': return optiCutCsv(lines, options);
-    case 'optimik': return optimikCsv(lines, options);
-    default: return cutRitePnx(lines, options);
+    case 'supplier-csv': return supplierCsv(lines, own);
+    case 'cutlist-optimizer': return cutListOptimizerCsv(lines, own);
+    case 'opticut': return optiCutCsv(lines, own);
+    case 'optimik': return optimikCsv(lines, own);
+    default: return cutRitePnx(lines, own);
   }
 }
 /* numele fisierului spune ce cote are: „lista-debitare_cote-finite.csv”.
    `short` = cel mult 8 litere si cifre, cum cer unele fierastraie pentru PTX. Se pastreaza coada numelui: la „OF-2026-0001”
    primele 8 semne ar fi aceleasi la toate proiectele din an */
 export function cutFileName(id: CutFormatId, options: { base?: string; size?: SizeBasis; short?: boolean } = {}): string {
-  const format = CUT_FORMATS.find((f) => f.id === id);
-  if (!format) throw new Error(`cut-files: format necunoscut (${id})`);
+  const format = formatOf(id);
   if (options.short) return `${codeText(options.base ?? '', 200).replace(/[-_]/g, '').slice(-8) || 'PLAN'}.${format.ext}`;
-  const size = options.size && format.sizes.includes(options.size) ? options.size : format.size;
+  const size = sizeFor(format, options.size);
   const base = options.base ?? (id === 'supplier-csv' ? 'lista-debitare' : id === 'cutrite-ptx' ? 'plan-debitare' : `lista-debitare_${id}`);
   return `${base}_${size === 'FINISHED' ? 'cote-finite' : 'cote-de-taiere'}.${format.ext}`;
 }

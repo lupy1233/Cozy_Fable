@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { priceSnapshot, resolveCatalog, sampleKitchenL, type EngineCatalog } from '@marketplace/pricing';
+import { priceSnapshot, production, resolveCatalog, sampleKitchenL, type EngineCatalog } from '@marketplace/pricing';
 import type { DraftJob } from '@marketplace/pricing/dist/compute/draft-compute';
-import { ERROR_CODES, QUOTING_DOCUMENT_KINDS, QUOTING_PRICED_DOCUMENT_KINDS, type QuotingDocumentKind } from '@marketplace/shared';
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ERROR_CODES, QUOTING_DOCUMENT_KINDS, QUOTING_LABEL_ORDERS, QUOTING_PRICED_DOCUMENT_KINDS, QUOTING_PRODUCTION_SECTIONS, type QuotingDocumentKind, type QuotingDocumentOptions } from '@marketplace/shared';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { inlineEngineService } from '../../../test/engine-inline';
 import { PdfBrowserHolder } from '../../billing/pdf-browser';
 import { QuotingProductionService } from '../production/quoting-production.service';
@@ -39,6 +39,8 @@ function harness(o: { logo?: string | null; frozen?: Rec; pdf?: () => Promise<Ui
     quotingProject: { findFirst: jest.fn(async () => project) },
     quotingProjectVersion: { findUnique: jest.fn(async () => version) },
     outboxEvent: { findFirst: jest.fn(async () => ({ id: 'deja-anuntat' })) },
+    // versiunea are deja un document de acelasi fel: se inlocuieste, deci limita de fisiere nu se numara
+    quotingDocument: { findUnique: jest.fn(async () => ({ id: 'd1' })) },
   };
   const resolver = { resolve: jest.fn(async () => eng), rulesRow: jest.fn(async () => rules) };
   const { engine, jobs } = inlineEngineService();
@@ -71,8 +73,8 @@ function harness(o: { logo?: string | null; frozen?: Rec; pdf?: () => Promise<Ui
   const productionBrowsers = { ...browsers, reset: jest.fn(async () => undefined), close: jest.fn(async () => undefined) };
   Object.assign(documents, { browsers, productionBrowsers });
   const ctx = { companyId: COMPANY, memberRole: 'EMPLOYEE_MANAGED', status: 'APPROVED', quotingAccess: 'READ_ONLY' } as never;
-  type Build = (c: never, p: unknown, v: unknown, kind: QuotingDocumentKind) => Promise<{ bytes: Buffer; mimeType: string; filename: string }>;
-  const build = (kind: QuotingDocumentKind) => (documents as unknown as { build: Build }).build(ctx, project, version, kind);
+  type Build = (c: never, p: unknown, v: unknown, kind: QuotingDocumentKind, options?: QuotingDocumentOptions) => Promise<{ bytes: Buffer; mimeType: string; filename: string }>;
+  const build = (kind: QuotingDocumentKind, options?: QuotingDocumentOptions) => (documents as unknown as { build: Build }).build(ctx, project, version, kind, options);
   return { build, documents, production, jobs, printed, browsers, productionBrowsers, ctx, project, version, prisma };
 }
 type DocumentJob = Extract<DraftJob, { kind: 'productionDocument' }>;
@@ -89,6 +91,54 @@ describe('documentele de productie (docs/23)', () => {
       production_sheets_pdf: 'OF-2026-0007-v3-fise-productie.pdf',
       production_labels_pdf: 'OF-2026-0007-v3-etichete-piese.pdf',
     });
+  });
+
+  it('numele fisierului spune ce s-a ales la tiparire; o optiune a altui fel nu schimba nimic', () => {
+    const name = (kind: QuotingDocumentKind, options?: QuotingDocumentOptions) => documentFilename('OF-2026-0007', 3, kind, options).replace('OF-2026-0007-v3-', '');
+    expect(QUOTING_LABEL_ORDERS.map((order) => name('production_labels_pdf', { labels: { order } }))).toEqual(['etichete-piese-pe-corpuri.pdf', 'etichete-piese-ordinea-taierii.pdf', 'etichete-piese-ordinea-furnizorului.pdf']);
+    expect(name('production_labels_pdf', { labels: { cutSize: true } })).toBe('etichete-piese-pe-corpuri.pdf');
+    expect(QUOTING_PRODUCTION_SECTIONS.map((x) => name('production_sheets_pdf', { sheets: [x] }))).toEqual(['fise-totaluri.pdf', 'fise-debitare.pdf', 'fise-montaj.pdf', 'fise-gaurire.pdf']);
+    // aceleasi parti, acelasi nume, oricum au fost bifate
+    expect([name('production_sheets_pdf', { sheets: ['DRILLING', 'SAW'] }), name('production_sheets_pdf', { sheets: ['SAW', 'DRILLING'] })]).toEqual(['fise-debitare-gaurire.pdf', 'fise-debitare-gaurire.pdf']);
+    for (const kind of QUOTING_DOCUMENT_KINDS) for (const options of [{}, kind === 'production_labels_pdf' ? {} : { labels: { order: 'SAW' as const } }, kind === 'production_sheets_pdf' ? {} : { sheets: ['SAW' as const] }]) {
+      expect(name(kind, options)).toBe(name(kind));
+    }
+  });
+
+  it('listele de optiuni sunt aceleasi in cerere si in motor', () => {
+    expect([...QUOTING_LABEL_ORDERS]).toEqual([...production.LABEL_ORDERS]);
+    expect([...QUOTING_PRODUCTION_SECTIONS]).toEqual([...production.PRODUCTION_SECTIONS]);
+  });
+
+  it('ce s-a ales ajunge din cerere pana in pagina tiparita; fara alegere, lucrarea si pagina raman cele de dinainte', async () => {
+    const h = harness();
+    // cererea pana la fisier; incarcarea in storage si baza de date nu fac parte din proba
+    const uploaded: { key: string }[] = [];
+    Object.assign(h.documents, { storage: { putObject: async (key: string) => { uploaded.push({ key }); throw new Error('gata'); } } });
+    const ask = (body: unknown) => h.documents.generate(h.ctx, 'u1', 'p1', 3, body).then(() => 'facut', (e: Error) => (e instanceof BadRequestException ? 'refuzat' : e.message));
+    const last = () => ({ job: h.jobs[h.jobs.length - 1] as DocumentJob, html: h.printed[h.printed.length - 1].html, file: uploaded[uploaded.length - 1].key.split('/').pop() });
+
+    expect(await ask({ kind: 'production_labels_pdf' })).toBe('gata');
+    const plain = last();
+    expect(['options' in plain.job, plain.file, plain.html.includes('<b>Placa 1</b>')]).toEqual([false, 'OF-2026-0007-v3-etichete-piese.pdf', false]);
+
+    expect(await ask({ kind: 'production_labels_pdf', options: { labels: { order: 'SAW', cutSize: true, barcodeOnAll: true } } })).toBe('gata');
+    const saw = last();
+    expect(saw.job.options).toEqual({ labels: { order: 'SAW', cutSize: true, barcodeOnAll: true } });
+    expect([saw.file, saw.html.includes('<b>Placa 1</b>'), saw.html.includes('class="saw"')]).toEqual(['OF-2026-0007-v3-etichete-piese-ordinea-taierii.pdf', true, true]);
+    // in rest, aceeasi lucrare: aceleasi date, aceleasi reguli, acelasi antet
+    expect({ ...saw.job, options: undefined }).toEqual({ ...plain.job, options: undefined });
+
+    expect(await ask({ kind: 'production_sheets_pdf', options: { sheets: ['SAW'] } })).toBe('gata');
+    const sheets = last();
+    expect([sheets.job.options, sheets.file, sheets.html.includes('<h1>Debitare</h1>'), sheets.html.includes('Desenele de găurire')]).toEqual([{ sheets: ['SAW'] }, 'OF-2026-0007-v3-fise-debitare.pdf', true, false]);
+
+    // optiunea altui document, o valoare necunoscuta: 400, inainte de orice calcul
+    const before = h.jobs.length;
+    for (const body of [{ kind: 'production_sheets_pdf', options: { labels: { order: 'SAW' } } }, { kind: 'offer_pdf', options: { sheets: ['SAW'] } }, { kind: 'production_labels_pdf', options: { labels: { order: 'PALLET' } } }, { kind: 'production_sheets_pdf', options: { sheets: [] } }]) {
+      expect([body, await ask(body)]).toEqual([body, 'refuzat']);
+    }
+    expect(h.jobs.length).toBe(before);
   });
 
   it('nu sunt documente cu preturi: le genereaza si le vede orice membru', () => {
@@ -145,8 +195,12 @@ describe('documentele de productie (docs/23)', () => {
   it('textele firmei nu ajung marcaj in pagina: nicio eticheta, niciun atribut, niciun stil si nicio adresa din ele', async () => {
     const hostile = `"'><img src=http://ostil.invalid/a><iframe src=//ostil.invalid></style><script>x</script>&{}); } body { background: url(http://ostil.invalid/b) } /*`;
     const h = harness({ hostile });
-    for (const kind of ['production_sheets_pdf', 'production_labels_pdf'] as const) {
-      await h.build(kind);
+    const papers: [QuotingDocumentKind, QuotingDocumentOptions?][] = [
+      ['production_sheets_pdf'], ['production_labels_pdf'], ['production_sheets_pdf', { sheets: [...QUOTING_PRODUCTION_SECTIONS] }],
+      ...QUOTING_LABEL_ORDERS.map((order): [QuotingDocumentKind, QuotingDocumentOptions] => ['production_labels_pdf', { labels: { order, cutSize: true, barcodeOnAll: true } }]),
+    ];
+    for (const [kind, options] of papers) {
+      await h.build(kind, options);
       const { html } = h.printed[h.printed.length - 1];
       // control: textul chiar e in pagina, escapat
       expect([kind, html.includes('&gt;&lt;img src=http://ostil.invalid/a&gt;')]).toEqual([kind, true]);

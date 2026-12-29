@@ -360,6 +360,20 @@ describe('productie — fisierele de debitare', () => {
     for (const base of ['OF-2026-0001', '../../x', '<script>"&', 'x'.repeat(300)]) expect(short(base)).toMatch(/^[A-Z0-9]{1,8}\.ptx$/);
     expect(() => cutFileName('xyz' as CutFormatId)).toThrow();
   });
+
+  it('cota finita se ofera doar unde fisierul spune si pe ce laturi e cantul; unde nu, raman cotele de taiere, si in nume', () => {
+    expect(CUT_FORMATS.filter((f) => f.sizes.includes('FINISHED')).map((f) => f.id)).toEqual(['supplier-csv', 'cutlist-optimizer', 'optimik']);
+    /* doua piese care difera doar prin cant: unde fisierul e acelasi, din cota finita nu se mai poate afla cea de taiere */
+    const one = project([part('C1-01', 'm1', { cutWidth: 558, edges: edges('2') })]), bare = project([{ ...one.parts[0], edges: edges() }]);
+    for (const f of CUT_FORMATS.filter((x) => !x.needsPlan)) {
+      const finished = { size: 'FINISHED' as const };
+      expect(cutFile(f.id, one, finished) !== cutFile(f.id, bare, finished), f.id).toBe(f.sizes.includes('FINISHED'));
+      if (f.sizes.includes('FINISHED')) continue;
+      /* o alegere veche, ramasa pe „finite”: si fisierul, si numele lui raman pe cotele de taiere */
+      expect(cutFile(f.id, MODEL, finished), f.id).toBe(cutFile(f.id, MODEL, { size: 'CUT' }));
+      expect(cutFileName(f.id, finished), f.id).toBe(cutFileName(f.id, { size: 'CUT' }));
+    }
+  });
 });
 
 /* ------------------------------ PTX ------------------------------ */

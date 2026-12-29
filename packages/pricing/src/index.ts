@@ -216,7 +216,7 @@ export { layoutFromResult, toPanel3d, faceArea } from './v2/layout';
 export type { LayoutZones, LayoutZoneColumn, LayoutZoneCell } from './v2/layout';
 /* OR-7a: scena 3D a proiectului (asezarea pe pereti + materialele din catalog), aceeasi pentru firma, client si cadrele trimise */
 export {
-  buildScene, placeAlongWall, toRoom, scenePlacements, sceneVisuals, kindOfGroup, panelKind, panelLook, normalizeHex,
+  buildScene, placeAlongWall, toRoom, scenePlacements, sceneVisuals, kindOfGroup, markMirrors, panelKind, panelLook, normalizeHex,
   sceneInputFromPriced, sceneRowOf, readPlacements, readWalls, readOpenings, readRoomColors, readSceneRoom, readPozitie, sceneView, sceneCopies, SCENE_MAX_ITEMS,
   SCENE_CATEGORY_COLORS, SCENE_NEUTRAL_COLORS, WALL_MOUNT_DEFAULT_MM, SCENE_WALL_HEIGHT_MM
 } from './v2/scene3d';

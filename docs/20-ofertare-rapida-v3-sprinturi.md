@@ -1124,14 +1124,14 @@ Scrisa la inceputul sprintului 11 (2026-12-13), dupa contractul `sprint-delivery
 2. Piesele fara corp (pat, masa, banca, taburet, oglinda, produs) stau libere in fata, cu formele simple din motor.
 3. „Fiecare panou platit apare o data” = Σ piese × cantitate din rezultatul motorului = piesele scenei (fara piesele doar de desen: picioare, oglinda, produs, blat).
 4. Culorile: `colorHex` / `gloss` / `grain` din catalog; lipsa = culoarea neutra a categoriei (marcata `fromCatalog: false`). Versiunile inghetate inainte de OR-7a nu au aspectul: primesc culorile neutre, nu culorile de azi ale catalogului.
-5. Clientul primeste doar lista alba `Scene3dDto`: geometria (mm, rotunjita), aspectul materialelor (fara id-uri), numerele si numele corpurilor curatate de date de contact. Fara preturi, costuri, surse, id-uri. Ruta cere rolul CLIENT si clientul cererii; raspunsul nu se pune in cache.
+5. Clientul primeste doar lista alba `Scene3dDto`: geometria (mm, rotunjita), aspectul materialelor (fara id-uri), numerele si numele corpurilor curatate de date de contact, iar din 2026-12-28 si marimea din calcul a corpului (`size`) si semnul ca sta pe perete (`hung`). Fara preturi, costuri, surse, id-uri. Ruta cere rolul CLIENT si clientul cererii; raspunsul nu se pune in cache.
 6. PL-2: scena nu contine date ale clientului (numele camerelor si al corpurilor sunt scrise de firma); ruta e a clientului, nu a firmei, deci nu ocoleste perioada de gratie.
 7. Randarea doar la schimbare (`frameloop="demand"`). „Rapid” = fara umbre, fara antialias, dpr 1, fara reflexii; „calitate” = umbre, antialias, dpr ≤ 1,75, reflexiile de studio.
 
 **Abateri (scrise si in raport)**
 - Cadrele 3D trimise clientului sunt o vedere axonometrica desenata pe server (SVG → PNG, ca desenele 2D din OR-6): serverul nu are WebGL. In pagina ofertei clientul are 3D-ul interactiv real.
 - Textura = fibra procedurala a primitivelor showroom (de-a lungul fiecarui panou; `grain` spune doar daca decorul are fibra); `textureAttachmentId` din catalog nu e folosit inca.
-- Colturile sunt aproximative (usile bifold depasesc latimea in `layoutFromResult`); camera cu colt e marcata „aproximativ”.
+- Colturile sunt aproximative (usile bifold au latimea din pret, mai mare cu 20 mm decat cea taiata); camera cu colt e marcata „aproximativ”. Din 2026-12-28 foaia 2 si a doua latura stau pe bratul al doilea, iar blatul acopera amandoua bratele; versiunile trimise inainte de regulile de asezare raman desenate ca atunci (`docs/23` §2.2).
 - Oglinda (piesa fara corp) sta libera pe podea, nu pe perete.
 - Peretii 4+ sunt siruri libere.
 

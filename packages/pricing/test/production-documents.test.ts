@@ -133,7 +133,7 @@ describe('productie — documentele tiparite', () => {
     }
     expect(pages).toBeGreaterThan(10);
     const base = page(result.model.cabinets.find((c) => c.type === 'buc_baza')!.no)!;
-    for (const text of ['1. Pregătiți plăcile pe masă', '8 bolțuri de excentric', '4 excentrice', 'Strângeți excentricele abia acum', 'Măsurați diagonalele înainte să fixați spatele']) expect(base).toContain(text);
+    for (const text of ['1. Pregătiți plăcile pe masă', '8 bolțuri de excentric', '4 excentrice', 'Strângeți excentricele abia acum', 'Măsurați ambele diagonale înainte să fixați spatele. Dacă diferă cu peste 1 mm, împingeți pe cea lungă până sunt egale.']) expect(base).toContain(text);
     /* pasii multi stau cate patru pe rand, ca montajul sa incapa pe o singura coala */
     const wardrobe = result.model.cabinets.find((c) => c.type === 'dor_dulap')!;
     expect(assemblySteps(result.model, wardrobe.id).length).toBeGreaterThan(9);

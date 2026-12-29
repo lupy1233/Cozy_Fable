@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CABINET_COUNT, MAX_ZONE_CELLS, MAX_ZONE_COLUMNS, MAX_ZONE_COUNTS, MAX_ZONE_TOTAL, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema, uniqueCabinetIds, cutAtCharBoundary, MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from './quoting.schemas';
+import { MAX_CABINET_COUNT, MAX_ZONE_CELLS, MAX_ZONE_COLUMNS, MAX_ZONE_COUNTS, MAX_ZONE_TOTAL, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDocumentCreateSchema, QUOTING_DOCUMENT_KINDS, QUOTING_LABEL_ORDERS, QUOTING_PRODUCTION_SECTIONS, quotingDraftSchema, uniqueCabinetIds, cutAtCharBoundary, MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from './quoting.schemas';
 
 // OR-3, reparatiile dupa review: schema-1 (data verificarii pretului) si schema-2 (limitele regulilor)
 describe('quoting.schemas', () => {
@@ -207,5 +207,41 @@ describe('OR-7a — amplasare pe corp si pereti pe camera', () => {
     expect(ok({ amplasare: [{ x: 1e9, y: 0, z: 0, rot: 0 }] })).toBe(false);
     expect(ok({}, { pereti: [{ id: 'A', x0: 0, z0: 0, x1: NaN, z1: 0 }] })).toBe(false);
     expect(ok({}, { pereti: Array.from({ length: 13 }, (_, i) => ({ id: `P${i}`, x0: 0, z0: 0, x1: 1, z1: 0 })) })).toBe(false);
+  });
+});
+
+describe('documentele: ce se poate alege la tiparire (docs/23)', () => {
+  const ok = (body: unknown) => quotingDocumentCreateSchema.safeParse(body).success;
+  const issues = (body: unknown) => quotingDocumentCreateSchema.safeParse(body).error?.issues.map((i) => i.path.join('.')) ?? [];
+
+  it('fara optiuni, cererea ramane ca inainte, la orice fel de document', () => {
+    for (const kind of QUOTING_DOCUMENT_KINDS) {
+      expect(quotingDocumentCreateSchema.parse({ kind })).toEqual({ kind });
+      expect(ok({ kind, options: {} })).toBe(true);
+    }
+    expect([ok({}), ok({ kind: 'altceva' }), ok({ kind: 'labels_pdf', altceva: 1 })]).toEqual([false, false, false]);
+  });
+
+  it('etichetele: ordinea si ce scrie pe ele; fisele: partile, fiecare o data', () => {
+    for (const order of QUOTING_LABEL_ORDERS) {
+      const body = { kind: 'production_labels_pdf' as const, options: { labels: { order, cutSize: true, barcodeOnAll: false } } };
+      expect(quotingDocumentCreateSchema.parse(body)).toEqual(body);
+    }
+    expect(ok({ kind: 'production_labels_pdf', options: { labels: {} } })).toBe(true);
+    expect(ok({ kind: 'production_sheets_pdf', options: { sheets: [...QUOTING_PRODUCTION_SECTIONS] } })).toBe(true);
+    expect(ok({ kind: 'production_sheets_pdf', options: { sheets: ['SAW'] } })).toBe(true);
+    expect(issues({ kind: 'production_labels_pdf', options: { labels: { order: 'saw' } } })).toEqual(['options.labels.order']);
+    expect(issues({ kind: 'production_labels_pdf', options: { labels: { cutSize: 'da' } } })).toEqual(['options.labels.cutSize']);
+    expect(issues({ kind: 'production_labels_pdf', options: { labels: { marime: 1 } } })).toEqual(['options.labels']);
+    expect(issues({ kind: 'production_sheets_pdf', options: { sheets: ['EDGE'] } })).toEqual(['options.sheets.0']);
+    for (const sheets of [[], ['SAW', 'SAW'], ['SUMMARY', 'SAW', 'CABINETS', 'DRILLING', 'SAW']]) expect(issues({ kind: 'production_sheets_pdf', options: { sheets } })[0], sheets.join()).toBe('options.sheets');
+    expect(issues({ kind: 'production_sheets_pdf', options: { altceva: true } })).toEqual(['options']);
+  });
+
+  it('o optiune ceruta la alt fel de document se refuza, nu se trece cu vederea', () => {
+    for (const kind of QUOTING_DOCUMENT_KINDS) {
+      expect(issues({ kind, options: { labels: { order: 'SAW' } } }), kind).toEqual(kind === 'production_labels_pdf' ? [] : ['options.labels']);
+      expect(issues({ kind, options: { sheets: ['SAW'] } }), kind).toEqual(kind === 'production_sheets_pdf' ? [] : ['options.sheets']);
+    }
   });
 });

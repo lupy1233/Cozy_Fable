@@ -29,6 +29,8 @@ export interface SceneWallInput { id: string; x0: number; z0: number; x1: number
 export interface ScenePanelInput {
   role: string; mat: string; materialId: string | null;
   x: number; y: number; z: number; w: number; h: number; d: number;
+  /** oglinda: se vede argintie si lucioasa, nu sticla prin care se vede (vezi markMirrors) */
+  mirrorGlass?: true;
 }
 
 export interface SceneCabinetInput {
@@ -39,6 +41,8 @@ export interface SceneCabinetInput {
   row: SceneRow;
   corner?: boolean;
   layout: { width: number; height: number; depth: number; approximate?: boolean; panels: readonly ScenePanelInput[] };
+  /** latimea, inaltimea si adancimea din calcul (mm), ca in oferta: fara soclu, laturi vazute si umpleri */
+  size?: [number, number, number];
   pozitie?: { perete: string; ordine: number; cotaMm?: number; inaltimeMontajMm?: number } | null;
   amplasare?: readonly ScenePlacement[] | null;
 }
@@ -54,8 +58,9 @@ export interface SceneRoomColors { wall: string; floor: string; pattern?: SceneF
 export interface SceneRoomInput { id: string; name: string; pereti?: readonly SceneWallInput[] | null; openings?: readonly SceneOpening[] | null; colors?: SceneRoomColors | null }
 
 export interface SceneWall { id: string; x0: number; z0: number; x1: number; z1: number; height: number }
-export interface SceneItem { cabinetId: string; copy: number; nr: number; name: string; wall: string | null; placement: ScenePlacement; approximate: boolean }
-export interface ScenePanel { item: number; role: string; mat: string; materialId: string | null; x: number; y: number; z: number; w: number; h: number; d: number }
+/** `size` lipseste la colt: cele doua latimi ale lui nu incap in trei marimi */
+export interface SceneItem { cabinetId: string; copy: number; nr: number; name: string; wall: string | null; placement: ScenePlacement; approximate: boolean; size?: [number, number, number] }
+export interface ScenePanel { item: number; role: string; mat: string; materialId: string | null; x: number; y: number; z: number; w: number; h: number; d: number; mirrorGlass?: true }
 export interface SceneBounds { min: [number, number, number]; max: [number, number, number] }
 export interface SceneRoom { id: string; name: string; walls: SceneWall[]; items: SceneItem[]; panels: ScenePanel[]; bounds: SceneBounds; approximate: boolean; openings?: SceneOpening[]; colors?: SceneRoomColors }
 
@@ -107,7 +112,7 @@ export function toRoom(p: ScenePlacement, x: number, y: number, z: number): [num
 function placePanel(p: ScenePlacement, q: ScenePanelInput): Omit<ScenePanel, 'item'> {
   const [x, y, z] = toRoom(p, q.x, q.y, q.z);
   const turned = p.rot === 90 || p.rot === 270;
-  return { role: q.role, mat: q.mat, materialId: q.materialId, x, y, z, w: turned ? q.d : q.w, h: q.h, d: turned ? q.w : q.d };
+  return { role: q.role, mat: q.mat, materialId: q.materialId, x, y, z, w: turned ? q.d : q.w, h: q.h, d: turned ? q.w : q.d, ...(q.mirrorGlass ? { mirrorGlass: true as const } : {}) };
 }
 
 const round = (v: number) => Math.round(v * 10) / 10;
@@ -199,7 +204,7 @@ function buildRoom(room: SceneRoomInput, cabs: SceneCabinetInput[], copies: Map<
     const idx = items.length;
     const approx = Boolean(slot.cab.layout.approximate);
     approximate ||= approx;
-    items.push({ cabinetId: slot.cab.id, copy: slot.copy, nr: 0, name: slot.cab.name, wall, placement: { ...placement, x: clean(placement.x), y: clean(placement.y), z: clean(placement.z) }, approximate: approx });
+    items.push({ cabinetId: slot.cab.id, copy: slot.copy, nr: 0, name: slot.cab.name, wall, placement: { ...placement, x: clean(placement.x), y: clean(placement.y), z: clean(placement.z) }, approximate: approx, ...(slot.cab.size && !slot.cab.corner ? { size: slot.cab.size } : {}) });
     for (const q of slot.cab.layout.panels) {
       if (!(q.w > 0 && q.h > 0 && q.d > 0)) continue;
       panels.push({ item: idx, ...placePanel(items[idx].placement, q) });
@@ -264,7 +269,8 @@ function buildRoom(room: SceneRoomInput, cabs: SceneCabinetInput[], copies: Map<
       const right = corners.find((p) => p.x0 + p.slot.cab.layout.width >= length - 1);
       // un singur colt care ocupa tot peretele = coltul din dreapta (ca inainte de OR-7a revizie)
       joint = left && left !== right ? 'left' : 'right';
-      const armOf = (c: PlacedOnWall | undefined) => (c ? Math.max(0, ...c.slot.cab.layout.panels.map((q) => q.z + q.d / 2)) + c.slot.cab.layout.depth / 2 : 0);
+      // vecinul de pe celalalt perete sta lipit de carcasa bratului, ca pe acelasi perete: panoul de capat si umplerea nu il muta
+      const armOf = (c: PlacedOnWall | undefined) => (c ? Math.max(0, ...c.slot.cab.layout.panels.filter((q) => q.role !== 'END_PANEL' && q.role !== 'FILLER').map((q) => q.z + q.d / 2)) + c.slot.cab.layout.depth / 2 : 0);
       arm = { left: armOf(left && left !== right ? left : undefined), right: armOf(right) };
     } else if (k === 1 || k === 2) {
       const atLeft = side === 'left';
@@ -431,6 +437,16 @@ export function panelKind(p: Pick<ScenePanel, 'mat' | 'role' | 'materialId'>, vi
   return 'PAL';
 }
 
+/* corpul cu usi de oglinda: motorul le socoteste ca sticla, ca la vitrine, deci dupa material nu se deosebesc */
+const MIRROR_DOOR_TYPES: ReadonlySet<string> = new Set(['bai_oglinda']);
+/** Insemneaza oglinzile unui corp de tipul `tip`: sticla piesei „Oglinda” si usile dulapului cu oglinda. Doar aspectul, nu si pretul. */
+export function markMirrors<T extends ScenePanelInput>(tip: unknown, panels: readonly T[]): T[] {
+  const doors = MIRROR_DOOR_TYPES.has(String(tip));
+  return panels.map((p) => (p.role === 'MIRROR' || (doors && p.mat === 'sticla') ? { ...p, mirrorGlass: true as const } : p));
+}
+/** argintiul oglinzii: catalogul are culoarea sticlei, nu a ei */
+const MIRROR_COLOR = '#dbe5e9';
+
 /** Culorile modului „colorat pe categorii” (aceleasi tonuri ca etichetele listei: PAL salvie, MDF nuc, sticla albastru). */
 export const SCENE_CATEGORY_COLORS: Record<SceneMaterialKind, string> = {
   PAL: '#7f9a7a', MDF: '#8a5a3c', GLASS: '#6fa3c7', WORKTOP: '#c9b48f', BACK: '#d9d4c8', PRODUCT: '#a49c90', METAL: '#8e969c',
@@ -441,9 +457,10 @@ export const SCENE_NEUTRAL_COLORS: Record<SceneMaterialKind, string> = {
 };
 
 /** Culoarea, luciul si fibra unei piese: din catalog cand exista, altfel neutra pe categorie; `byCategory` = modul pe categorii. */
-export function panelLook(p: Pick<ScenePanel, 'mat' | 'role' | 'materialId'>, visuals: SceneVisuals, byCategory = false): { color: string; gloss: SceneGloss; grain: boolean; kind: SceneMaterialKind; fromCatalog: boolean } {
+export function panelLook(p: Pick<ScenePanel, 'mat' | 'role' | 'materialId' | 'mirrorGlass'>, visuals: SceneVisuals, byCategory = false): SceneViewMaterial {
   const kind = panelKind(p, visuals);
   if (byCategory) return { color: SCENE_CATEGORY_COLORS[kind], gloss: 'MATTE', grain: false, kind, fromCatalog: false };
+  if (p.mirrorGlass) return { color: MIRROR_COLOR, gloss: 'GLOSS', grain: false, kind: 'GLASS', fromCatalog: false, mirrorGlass: true };
   const v = p.materialId ? visuals[p.materialId] : undefined;
   const gloss: SceneGloss = v?.gloss ?? (kind === 'GLASS' ? 'GLOSS' : 'MATTE');
   if (v?.color) return { color: v.color, gloss, grain: v.grain, kind, fromCatalog: true };
@@ -531,6 +548,7 @@ export function sceneInputFromPriced(
       continue;
     }
     if (!layout.panels.length) continue;
+    const W = fin(r.W), H = fin(r.H), D = fin(r.D);
     cabinets.push({
       id: String(corp.id ?? ''),
       name: nameOf(corp),
@@ -538,7 +556,8 @@ export function sceneInputFromPriced(
       quantity: Math.max(1, Math.floor(fin(row.q) ?? fin(corp.cantitate) ?? 1)),
       row: sceneRowOf(r),
       corner: r.forma === 'colt',
-      layout: { width: layout.width, height: layout.height, depth: layout.depth, approximate: layout.approximate, panels: layout.panels },
+      layout: { width: layout.width, height: layout.height, depth: layout.depth, approximate: layout.approximate, panels: markMirrors(corp.tip, layout.panels) },
+      ...(W !== null && H !== null && D !== null ? { size: [W, H, D] as [number, number, number] } : {}),
       pozitie: readPozitie(rec(corp.sursa).pozitie),
       amplasare: readPlacements(corp.amplasare),
     });
@@ -549,13 +568,14 @@ export function sceneInputFromPriced(
 /* ---------------------------------------------------------------------------------------------------------------- */
 /* vederea compacta (lista alba): aceeasi forma pentru firma (din calculul local) si pentru client (de la server)     */
 /* ---------------------------------------------------------------------------------------------------------------- */
-export interface SceneViewMaterial { color: string; gloss: SceneGloss; grain: boolean; kind: SceneMaterialKind; fromCatalog: boolean }
+export interface SceneViewMaterial { color: string; gloss: SceneGloss; grain: boolean; kind: SceneMaterialKind; fromCatalog: boolean; /** oglinda (`kind` ramane GLASS): opaca si lucioasa */ mirrorGlass?: true }
 /** o piesa: i = numarul corpului in camera, m = materialul (index), f = fata (usa / sertar / front), b = [x,y,z,w,h,d] mm (centru + marimi) */
 export interface SceneViewPanel { i: number; m: number; f: boolean; b: [number, number, number, number, number, number] }
 export interface SceneViewRoom {
   name: string;
   walls: { x0: number; z0: number; x1: number; z1: number; height: number }[];
-  items: { nr: number; name: string }[];
+  /** numele curatat, marimea din oferta (mm, lipseste la colt); `hung` = nu sta pe podea (prins pe perete) */
+  items: { nr: number; name: string; size?: [number, number, number]; hung?: true }[];
   panels: SceneViewPanel[];
   bounds: { min: [number, number, number]; max: [number, number, number] };
   approximate: boolean;
@@ -576,7 +596,7 @@ export function sceneView(scene: readonly SceneRoom[], visuals: SceneVisuals, na
   const index = new Map<string, number>();
   const materialOf = (p: ScenePanel): number => {
     const look = panelLook(p, visuals);
-    const key = `${look.color}|${look.gloss}|${look.grain}|${look.kind}|${look.fromCatalog}`;
+    const key = `${look.color}|${look.gloss}|${look.grain}|${look.kind}|${look.fromCatalog}|${look.mirrorGlass ?? false}`;
     let i = index.get(key);
     if (i === undefined) {
       i = materials.length;
@@ -588,7 +608,10 @@ export function sceneView(scene: readonly SceneRoom[], visuals: SceneVisuals, na
   const rooms: SceneViewRoom[] = scene.map((room) => ({
     name: nameOf(room.name, 'Alte corpuri'),
     walls: room.walls.map((w) => ({ x0: r0(w.x0), z0: r0(w.z0), x1: r0(w.x1), z1: r0(w.z1), height: r0(w.height) })),
-    items: room.items.map((it) => ({ nr: it.nr, name: nameOf(it.name, 'Corp') })),
+    items: room.items.map((it) => ({
+      nr: it.nr, name: nameOf(it.name, 'Corp'),
+      ...(it.size ? { size: it.size.map(r0) as [number, number, number] } : {}), ...(it.placement.y > 0 ? { hung: true as const } : {}),
+    })),
     panels: room.panels.map((p) => ({ i: p.item, m: materialOf(p), f: SCENE_FRONT_ROLES.has(p.role), b: [r0(p.x), r0(p.y), r0(p.z), Math.max(1, r0(p.w)), Math.max(1, r0(p.h)), Math.max(1, r0(p.d))] as [number, number, number, number, number, number] })),
     bounds: { min: room.bounds.min.map(r0) as [number, number, number], max: room.bounds.max.map(r0) as [number, number, number] },
     approximate: room.approximate,

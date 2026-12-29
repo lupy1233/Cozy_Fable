@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  buildScene, panelLook, placeAlongWall, sceneCopies, SCENE_MAX_ITEMS, priceOfferV2, sampleKitchenL, sceneInputFromPriced, scenePlacements, sceneView, sceneVisuals,
+  buildScene, markMirrors, newCabinetFromType, panelLook, placeAlongWall, planner3d, sceneCopies, SCENE_MAX_ITEMS, priceOfferV2, sampleKitchenL, sceneInputFromPriced, scenePlacements, sceneView, sceneVisuals,
   SAMPLE_KITCHEN_ROOM_ID, SCENE_CATEGORY_COLORS, SCENE_NEUTRAL_COLORS, type SceneCabinetInput, type SceneRoom,
 } from '../src/index';
 import { AZI } from './harness.mjs';
@@ -234,6 +234,16 @@ describe('OR-7a — culoarea, textura (fibra) si luciul din catalog; modul pe ca
     expect(panelLook({ mat: 'front', role: 'DOOR', materialId: 'necunoscut' }, visuals).fromCatalog).toBe(false);
   });
 
+  it('oglinda e argintie si opaca, sticla vitrinei ramane sticla; pe categorii amandoua stau la sticla', () => {
+    const at = { x: 0, y: 0, z: 0, w: 1, h: 1, d: 1 }, door = { role: 'DOOR', mat: 'sticla', materialId: 'geam', ...at }, side = { role: 'SIDE', mat: 'corp', materialId: null, ...at }, glass = { role: 'MIRROR', mat: 'sticla', materialId: null, ...at };
+    const flags = (tip: string, list: (typeof door | typeof side)[]) => markMirrors(tip, list).map((p) => p.mirrorGlass ?? false);
+    expect([flags('bai_oglinda', [door, side]), flags('liv_vitrina', [door, side]), flags('mob_oglinda', [glass, side])]).toEqual([[true, false], [false, false], [true, false]]);
+    const [mirror] = markMirrors('bai_oglinda', [door]), own = { geam: { color: '#cfe3ee', gloss: null, grain: false, kind: 'GLASS' as const } };
+    expect(panelLook(mirror, own)).toMatchObject({ kind: 'GLASS', gloss: 'GLOSS', mirrorGlass: true, fromCatalog: false });
+    expect(panelLook(door, own)).toEqual({ color: '#cfe3ee', gloss: 'GLOSS', grain: false, kind: 'GLASS', fromCatalog: true });
+    expect(panelLook(mirror, own, true)).toEqual(panelLook(door, own, true));
+  });
+
   it('modul pe categorii: PAL / MDF / sticla / spate / blat, ca etichetele listei', () => {
     expect(panelLook({ mat: 'front', role: 'DOOR', materialId: 'mdf-lucios' }, visuals, true).color).toBe(SCENE_CATEGORY_COLORS.MDF);
     expect(panelLook({ mat: 'corp', role: 'SIDE', materialId: 'pal-alb' }, visuals, true).color).toBe(SCENE_CATEGORY_COLORS.PAL);
@@ -303,5 +313,70 @@ describe('camera desenata de client in Studio: golurile si culorile', () => {
     expect(again[0].colors).toEqual(scene[0].colors);
     expect(again[0].panels).toEqual(scene[0].panels);
     expect(again[0].walls).toEqual(expect.arrayContaining(scene[0].walls));
+  });
+});
+
+describe('lista clientului: marimea din oferta si corpurile prinse pe perete', () => {
+  const unit = (id: string, tip: string, over: AnyRec = {}): AnyRec => { const c = newCabinetFromType(tip, id, 'r') as AnyRec; return { ...c, nume: id, palId: catalog.pal[0].id, ...over, optiuni: { ...c.optiuni, ...over.optiuni } }; };
+  const units = [
+    unit('pat', 'mob_pat', { latime: 1730, inaltime: 1000, adancime: 2200 }),
+    unit('polite inguste', 'dre_modul_polite', { latime: 400, inaltime: 2300, adancime: 600 }),
+    unit('coloana', 'buc_coloana', { latime: 600, inaltime: 2140, adancime: 560, optiuni: { lateralaVazutaSt: true, lateralaVazutaDr: true } }),
+    unit('baza cu umplere', 'buc_baza', { latime: 600, inaltime: 742, adancime: 560, optiuni: { umplereDr: 50 } }),
+    unit('colt', 'buc_colt'),
+    unit('masca', 'bai_masca_suspendata', { latime: 1000, inaltime: 510, adancime: 500, sursa: { pozitie: { perete: 'B', ordine: 0, inaltimeMontajMm: 200 } } }),
+    unit('pereche', 'buc_suspendat', { cantitate: 2 }),
+  ];
+  const draft = { camere: [{ id: 'r', tip: 'altul', nume: 'Camera' }], corpuri: units };
+  const { scene, totals } = sceneOf(draft), [room] = sceneView(scene, {}).rooms;
+  const said = (name: string) => room.items.filter((it) => it.name === name);
+
+  it('marimea fiecarui corp e cea din calcul, oricum ar fi asezat sau intors; coltul are doua latimi, deci lipseste', () => {
+    for (const row of totals.rezultate as AnyRec[]) for (const it of said(row.corp.id)) expect([it.name, it.size]).toEqual([it.name, row.corp.id === 'colt' ? undefined : [row.r.W, row.r.H, row.r.D].map(Math.round)]);
+    expect(said('pat')[0].size).toEqual([1730, 1000, 2200]);
+    expect(said('polite inguste')[0].size).toEqual([400, 2300, 600]);
+    expect(said('coloana')[0].size).toEqual([600, 2140, 560]);
+    expect(said('baza cu umplere')[0].size).toEqual([600, 742, 560]);
+    expect('size' in said('colt')[0]).toBe(false);
+  });
+
+  it('corpul prins pe perete e insemnat si la 200 mm de podea; cele de pe podea nu', () => {
+    expect(room.items.filter((it) => it.hung).map((it) => it.name)).toEqual(['masca', 'pereche', 'pereche']);
+    expect(room.items.every((it) => it.hung === true || !('hung' in it))).toBe(true);
+  });
+});
+
+describe('panourile fara corp si capatul bratului, in camera', () => {
+  const unit = (id: string, tip: string, ordine: number, over: AnyRec = {}, perete = 'A'): AnyRec => { const c = newCabinetFromType(tip, id, 'r') as AnyRec; return { ...c, nume: id, palId: catalog.pal[0].id, sursa: { pozitie: { perete, ordine } }, ...over, optiuni: { ...c.optiuni, ...over.optiuni } }; };
+  const camere = [{ id: 'r', tip: 'bucatarie', nume: 'Bucătărie' }];
+
+  it('umplerea si panoul de capat de sine statatoare isi tin locul din sir, in linia fronturilor, nu in corpurile vecine', () => {
+    const { scene } = sceneOf({ camere, corpuri: [
+      unit('b1', 'buc_baza', 0, { latime: 600 }), unit('umplere', 'panou_umplere', 1, { latime: 60, inaltime: 742 }), unit('b2', 'buc_baza', 2, { latime: 600 }), unit('capat', 'panou_capat', 3, { latime: 580, inaltime: 742 }),
+    ] });
+    const at = (id: string) => { const b = box(itemPanels(scene[0], id)); return [b.x0, b.x1, b.z0, b.z1]; };
+    expect(at('umplere')).toEqual([600, 660, 542, 560]);
+    expect(at('capat')).toEqual([1260, 1840, 542, 560]);
+  });
+
+  it('vecinul de pe peretele al doilea incepe chiar de la capatul bratului, cu sau fara panou la capat; nimic nu se suprapune in planificator', () => {
+    for (const optiuni of [{}, { lateralaVazutaDr: true }, { umplereDr: 40 }]) for (const first of ['b1', 'colt']) {
+      const draft = { camere, corpuri: [unit('colt', 'buc_colt', 1, { latime: 1000, latime2: 900, optiuni }), unit('b1', 'buc_baza', first === 'b1' ? 0 : 2), unit('b2', 'buc_baza', 0, {}, 'B')] };
+      const { scene, input } = sceneOf(draft), room = scene[0], side = box(itemPanels(room, 'colt').filter((p) => p.role === 'SIDE'));
+      expect([side.z1, box(itemPanels(room, 'b2').filter((p) => p.role === 'SIDE')).z0]).toEqual([900, 900]);
+      expect([...planner3d.overlappingKeys(planner3d.plannerRoom(room, input.cabinets, draft))]).toEqual([]);
+    }
+  });
+
+  it('coltul cu blat: blaturile se ating pe amandoi peretii; vecinul asezat inainte de 2026-12-28, la 896, nu apare suprapus in planificator', () => {
+    const blat = { blatId: catalog.blaturi[0].id, latime: 600, optiuni: { subBlat: true } };
+    const draft = { camere, corpuri: [unit('b1', 'buc_baza', 0, blat), unit('colt', 'buc_colt', 1, { ...blat, latime: 1000, latime2: 900 }), unit('b2', 'buc_baza', 0, blat, 'B')] };
+    const { scene, input } = sceneOf(draft), room = scene[0];
+    const tops = (id: string) => itemPanels(room, id).filter((p) => p.role === 'WORKTOP').map((p) => { const b = box([p]); return [b.x0, b.x1, b.z0, b.z1]; });
+    expect(['b1', 'colt', 'b2'].map(tops)).toEqual([[[0, 600, 0, 580]], [[600, 1600, 0, 580], [1020, 1600, 580, 900]], [[1020, 1600, 900, 1500]]]);
+    const pr = planner3d.plannerRoom(room, input.cabinets, draft), b2 = pr.items.find((i) => i.cabinetId === 'b2')!;
+    const before = planner3d.withPlacements(pr, new Map([[b2.key, { ...b2.placement, z: b2.placement.z - 4 }]]));
+    expect(before.items.find((i) => i.key === b2.key)!.box.minZ).toBe(896);
+    expect([...planner3d.overlappingKeys(before)]).toEqual([]);
   });
 });

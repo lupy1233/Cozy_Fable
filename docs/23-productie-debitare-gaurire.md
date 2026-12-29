@@ -3,8 +3,9 @@
 Data: 2026-12-25. Cererea PO: „cea mai buna aplicatie de ofertare care sa imi creeze si corpurile in 3D si sa le pot oferi
 firmelor si programul de debitare si cel de gaurire”, legata cu Studioul 3D al site-ului si cu functia „3D Builds” din Claude.
 
-Stare: scris pe ramura locala `claude/productie-3d-2026-12-25`, neimpins si nelansat. Hotararile luate fara PO sunt in §10,
-fiecare cu varianta aleasa. **Nicio masina reala nu a rulat inca un fisier de aici** (§6.3).
+Stare: prima forma e pe cozyhome.ro din 2026-12-26 (cererea de unire 48). Lucrul pe pasi, camera intreaga, „Vezi in camera ta” si
+Studioul refacut (§2.3–2.5, §3.2, §6.5, §8.3) sunt din 2026-12-28 (D-OR-39). Hotararile luate fara PO sunt in §10, fiecare cu varianta
+aleasa. **Nicio masina reala nu a rulat inca un fisier de aici** (§6.3).
 
 ---
 
@@ -13,9 +14,10 @@ fiecare cu varianta aleasa. **Nicio masina reala nu a rulat inca un fisier de ai
 1. **Un singur corp.** Modelul de productie se face din rezultatul motorului care a dat pretul: exact placile platite, cu locul
    lor in spatiu. Din el pleaca toate: vizualizatorul 3D, desenele, lista, planul de debitare, gaurile si fisierele.
 2. **Pretul nu se schimba.** Regulile de productie si planul nou de debitare nu intra in calculul ofertei.
-3. **Ce primeste firma** in proiect, la „Productie”: corpul in 3D cu piesele departate, gaurile vizibile si montajul pas cu pas;
-   planul de debitare pe placi, cu ordinea taieturilor; desenul de gaurire al fiecarei piese; fisele si etichetele in PDF;
-   fisierele pentru masini, listele pentru programele de debitare si corpul in STEP.
+3. **Ce primeste firma** in proiect, la „Productie”: ordinea lucrului, de la hotarari la livrare; camera si corpul in 3D cu piesele
+   departate, gaurile vizibile si montajul pas cu pas; planul de debitare pe placi, taietura cu taietura; desenul de gaurire al
+   fiecarei piese, grupa cu grupa; fisele si etichetele in PDF; fisierele pentru masini, listele pentru programele de debitare si
+   corpul in STEP.
 4. **Reguli proprii.** Fiecare firma isi alege imbinarea, balamalele, politele, manerele si glisierele (pagina „Reguli”).
 5. **Fara cote ghicite.** Ce nu are o fisa sigura e oprit la inceput si apare ca „dupa sablon” (§4).
 
@@ -49,7 +51,7 @@ ciorna / versiunea inghetata ──► motorul v2 (pretul) ──► panouri[]  
 | `POST /quoting/projects/:id/production` `{ draft? }` | modelul, planul si regulile, din ciorna de lucru | orice membru cu `QUOTING_USE` |
 | `GET /quoting/projects/:id/versions/:versionNo/production` | la fel, dintr-o versiune inghetata | la fel |
 | `PUT /quoting/rules` `{ production: { … } }` | regulile de productie ale firmei | cine poate schimba regulile |
-| documentele `production_sheets_pdf`, `production_labels_pdf` | fisele si etichetele unei versiuni | prin documentele existente |
+| documentele `production_sheets_pdf`, `production_labels_pdf` | fisele si etichetele unei versiuni; la cerere `options.labels` (ordinea pe corpuri, a taierii sau a furnizorului, cota de taiat, cod de bare pe toate piesele) sau `options.sheets` (doar totaluri si reguli, debitare, corpuri si montaj, gaurire); fara `options`, hartia obisnuita | prin documentele existente |
 
 Raspunsul nu are preturi si nici datele clientului, deci il primesc si angajatii care nu vad costurile. Fisierele pentru masini
 se fac in browser, din acelasi raspuns.
@@ -70,7 +72,91 @@ Chrome incremenit e oprit dupa cel mult o jumatate de minut la deschiderea pagin
   azi 2). O versiune fara el e trimisa inainte de aceste reguli: `versionDraft` ii pune corpurilor, doar la citire, semnul
   `asezareVeche`, deci clientul vede exact imaginea primita atunci, iar gaurirea o urmeaza cat se poate (sertarul jos,
   balamalele pe sarite). Cine schimba aceste reguli creste numarul si pastreaza regulile vechi.
+- O greseala doar de desen (o placa pusa in alt loc decat cel in care se monteaza sau care lipsea din imagine) se repara fara
+  numar nou: pretul, placile, gaurile si hartiile raman. Asa s-au mutat pe 2026-12-28 foaia 2 si latura de la capatul bratului al
+  doilea al coltului, panourile de capat si umplerile, iar blatul coltului, desenat pana atunci doar peste primul brat, le acopera
+  acum pe amandoua. Versiunile trimise dupa 26 decembrie se vad asa. Cele de dinainte raman cum au fost trimise; doar ferestrele
+  3D pun la locul lor usile si latura coltului si fronturile fara corp (`settleRoom`).
 - `quoting_documents`: doua feluri noi de document.
+
+### 2.3 Pagina „Productie”: fluxul de lucru
+
+Pagina se deschide pe fila **„Flux”**: sapte statii, in ordinea in care se lucreaza. Fiecare statie spune ce are de facut, din datele
+proiectului, si are o singura actiune; pe toata pagina e un singur buton principal, care urmeaza lucrul: intai ce e de hotarat, apoi
+inghetarea versiunii, apoi statiile.
+
+| Statie | Ce face |
+|---|---|
+| Hotaraste | verificarile ca hotarari: cate un card, cu locurile din proiect si butonul spre regula sau piesa lui |
+| Cumpara materiale | placile pe material (cele din planul de debitare, cu o rezerva aleasa de om), metrii de cant fara pierderi, piesele gata facute, feroneria numarata din model; documentul „Necesarul pe furnizor” |
+| Taie | placile, taietura cu taietura (§2.4) |
+| Cantuieste | intai cantul de 2 mm; placile la fel, impreuna; laturile in cuvinte, cu lungimea lor si desenul placii ca pe eticheta |
+| Gaureste | piesele, grupa cu grupa (§2.4). Statia trece inaintea cantului cand regula firmei e „intai gaurirea” |
+| Monteaza | corpul in 3D, pas cu pas (§3.1) |
+| Livreaza | corpurile pe camere, cu ce se agata, ce se prinde de perete si ce se prinde la montaj fara sa aiba corp (fronturi, panouri, fasiile de cornisa); „Aduna corpul” = placile, feroneria si observatiile unui corp |
+
+- **E sfat, nu lacat**: orice statie se deschide oricand. O piesa cu eroare nu e oferita la taiat sau la gaurit, oriunde ar aparea.
+- **Programul nu tine evidenta atelierului** (ce s-a taiat, cine, cand). Pagina tine minte doar unde a ramas omul in vizita aceea, si doar
+  cat calculul are aceeasi amprenta.
+- Celelalte file: Verificari, Debitare, Gaurire, Corpuri, Fisiere. Pe telefon stau jos, la degetul mare.
+- **„Cauta piesa dupa cod”** merge din orice fila (tasta „/”): `C15-08`, `c15 8`, `C15-03_2` (a doua fata), `C15`, `P036` sau cuvinte. Un
+  cititor de coduri care scrie ca o tastatura merge fara sa fie cautat campul. „O piesa” raspunde la „ce e placa asta?”: codul mare, cota
+  finita si cota de taiere, cantul in cuvinte, gaurile, perechea in oglinda, de ce se prinde si pe ce placa e. La o piesa cu eroare spune
+  intai sa nu fie taiata si nu ii arata cota de taiere. Un cod din alt calcul se spune, nu se potriveste „pe aproape”.
+
+### 2.4 „Pe rand”: la fierastrau si la masina de gaurit
+
+- **Debitarea** (`production/saw-steps.ts`): fiecare taietura a planului, in ordinea unui fierastrau de panouri: ce placa e in mana,
+  cat se pune la opritor, ce iese (codul, cota, cantul, unde merge) si ce ramane de taiat. Functia arunca o eroare cand o taietura ar
+  trece printr-o piesa sau ar lasa o piesa netaiata: mai bine nimic decat o ordine gresita. O taietura fara numar poate avea opritor;
+  doar indreptarea marginii nu are.
+- **Gaurirea** (`apps/frontend/src/lib/quoting/drill-steps.ts`): intai cum se pune placa pe masa (ce fata e in sus, ce muchie e spre om), apoi
+  cate o grupa de gauri cu acelasi burghiu si aceeasi adancime, apoi intoarcerea placii. Fiecare cota spune muchia de la care se
+  masoara, cu numele din desen („Y, de la muchia din FAȚĂ”), iar un semn mic arata in ce parte sta muchia aceea acum: la o placa
+  intoarsa, muchia DREAPTA e la stanga omului. Cand aceeasi piesa sta altfel in doua corpuri si niciun nume nu e bun la amandoua, se
+  spune directia („dinspre tine”). Sub cote stau observatiile grupei, aceleasi ca pe fisa (§2.6): opritor, proba pe un rest, tesirea,
+  restul de dedesubt.
+- **Modul la masina**: tot ecranul, negru pe alb, cifre care se citesc de la un metru, butoane mari; ecranul nu se stinge; un cod citit
+  sare la piesa lui. Pe laptop si pe tableta culcata un pas se vede intreg, cu observatiile lui, fara derulare.
+- „Tot planul” si „Tot desenul” raman vederile obisnuite. Deasupra tabelului de gauri scrie de la ce muchii se masoara X, Y si Z, cu
+  aceleasi cuvinte ca la „Pe rand”.
+- **Cine nu vede ecranul** aude la fiecare grupa burghiul, adancimea, muchiile, cotele si observatiile; peste 8 gauri la rand, prima,
+  ultima si pasul dintre ele.
+
+### 2.5 Hartiile, etichetele si pachetul
+
+- **Din server, in PDF** (o versiune inghetata): etichetele, in ordinea corpurilor, a taierii („Placa 3 din 10 / piesa 7 din 21”) sau a
+  listei furnizorului, cu cota de taiat unde difera si cod de bare pe toate piesele; fisele, toate sau doar ale unei statii. Alegerea e in
+  numele fisierului. Fara alegeri, hartiile ies octet cu octet ca inainte. Orice alegere la etichete aduce si semnele „NU TAIATI INCA”
+  (piesa cu eroare) si „NU SE TAIE CA IN PLAN” (alta cota buna decat cea din plan).
+- **Din browser, pe A4**: cantuirea, „Aduna corpul”, lista de livrare, fisa de primire. Au numarul proiectului, versiunea, amprenta si data;
+  o ciorna scrie pe fiecare pagina ca nu e pentru productie. Titlul proiectului nu apare, pentru ca poate avea numele clientului (D-OR-37).
+- **Pachetul de productie**: un ZIP cu `1-debitare`, `2-gaurire`, `3-modele-3D` si `CITESTE.txt` (amprenta, ordinea lucrului, piesele cu
+  erori). Fisierele sunt aceleasi cu cele descarcate separat. PDF-urile nu intra: le face serverul, dintr-o versiune inghetata.
+- **Debitare in alta parte**: lista de trimis, un mesaj gata scris si fisa de primire, pentru firmele care taie la altcineva.
+
+### 2.6 Fisele spun in cuvinte cum se face piesa (2026-12-28)
+
+Desenul si programul raman cele de dinainte. Langa ele, fisa spune ce are omul de facut (`production/work.ts` = doar coduri si numere,
+`production/export/work-texts.ts` = propozitiile, RO si EN):
+
+- **Sub fiecare desen de gaurire**: cota de taiat si cantul („Tăiați la 732 × 292 mm; cant de 2 mm de jur împrejur; iese 736 × 296.”), apoi
+  cate un rand pe grupa de gauri, cu litera din desen: cate, ce burghiu, cat de adanc, pentru ce si **de la ce muchie se masoara**, pe
+  numele muchiei din corp (FAȚĂ, SPATE, SUS, JOS). Coordonatele masinii stau in urma, mic.
+- **Ce se greseste usor** e scris ingrosat la piesa lui: „doar laterala asta” (perechea in oglinda nu are gaurile), opritor cand raman cel
+  mult 6 mm de placa, incercare pe un rest la burghiele mari. Ce e la fel la toate piesele (rest dedesubt, burghiul drept in muchie) se
+  spune o singura data, la inceput.
+- **„Burghiele de pregătit”**: toate burghiele comenzii, cu numarul de gauri si adancimea cea mai mare; cand firma are regula tesirii, si
+  tesitorul, cu numarul gaurilor lui (lucru de mana, nu intra in totalul gaurilor).
+- **Feroneria** are marimea si gaurile ei (boltul de excentric cat gaura lui din reguli; diblul de 30 mm doar unde cele doua gauri sunt
+  facute pentru el), iar cantul e spus si in cuvinte.
+- **Montajul** spune cate suruburi, dibluri sau excentrice leaga doua piese si ce se verifica (diagonalele, talpile la aceeasi inaltime,
+  suporturile politei la acelasi nivel, balamaua de sus prima, corpul ingust prins inainte de usi). Langa pasul suruburilor de la spate
+  scrie si cam cate intra de jur imprejur.
+
+**Un numar din cuvinte e mereu numarul din desen**: vine din acelasi program, din acelasi rand si de la aceeasi origine. Un test citeste
+fiecare propozitie inapoi in coordonate si o compara cu programul, la toate tipurile de corp, in ambele limbi. Lucrul de mana (tesirea,
+suruburile spatelui, prinderea de perete, blatul) e doar in cuvinte: nu devine gaura, program sau fisier de masina.
 
 ## 3. Corpul si coordonatele
 
@@ -102,7 +188,8 @@ pas are piesele (cu numarul de pe eticheta), feroneria si ce trebuie stiut („m
 perete”). Aceiasi pasi apar in doua locuri:
 
 - butonul **„Montaj”** din corpul 3D: placile vin la locul lor, iar cele de acum sunt conturate;
-- fisele de productie: o pagina de corp, cu cate un desen pe pas. Peste 60 de corpuri (`STEP_PAGES_MAX`) paginile acestea nu se mai
+- fisele de productie: o pagina de corp, cu cate un desen pe pas. Pe telefon, bara montajului arata cel mult trei observatii pe pas,
+  intai cele de siguranta; fisele si ecranele late le arata pe toate. Peste 60 de corpuri (`STEP_PAGES_MAX`) paginile acestea nu se mai
   tiparesc, ca documentul sa ramana sub limita de timp; montajul se vede atunci doar pe ecran.
 
 Biroul are alta ordine: intai traversa intre picioare, apoi blatul. Altfel piciorul al doilea ar trebui sa intre deodata pe
@@ -111,6 +198,32 @@ doi despartitori e o polita fixa, intai polita.
 
 Ce nu e in program (sine, sabloane, imbinari facute pe loc) e spus la pasul lui, nu desenat. Mobilierul fara imbinari in program
 (15 din cele 53 de tipuri: fronturi singure, paturi, mese) are un singur pas, care spune asta.
+
+### 3.2 Toata camera, in 3D
+
+Fila „Corpuri” are doua vederi: **„Toata camera”** si **„Corp”**. Pe ecran lat se deschide camera; cine a cerut un corp (dintr-o
+verificare, din cautare, din flux) il vede pe el. Pe telefon, prima e lista, cu imaginea camerei deasupra.
+
+- Fiecare corp din modelul de productie sta la locul lui din oferta (ciorna sau versiunea inghetata), cu numarul lui. O atingere il
+  alege, a doua il deschide, „Izoleaza” il arata singur, in detaliu. Tot ce face degetul se poate face si din lista, cu tastatura.
+- **„Desfa camera”** departeaza intai corpurile, apoi placile fiecaruia: cu degetul, din taste sau singura.
+- „Stare” coloreaza corpurile dupa verificari (gata, cu avertizari, cu erori, doar debitare), cu legenda in cuvinte.
+- **Locurile** vin din aceleasi date ca imaginea ofertei (`lib/quoting/production-room.ts`), si pentru angajatii care nu vad costurile. La o
+  versiune inghetata, ei vad camera fara blat: desenul lui e in partea cu preturi a raspunsului.
+- **Coltul din stanga**: motorul il face si il monteaza ca pe unul de dreapta, iar imaginea il arata cum sta in camera. Pagina o spune
+  la corp si in „Verificari” (§10.18).
+- Lumina, lemnul si metalele sunt aceleasi in toate vederile 3D ale site-ului (`components/configurator/piece3d/showroom-*`): Productie,
+  planificator, oferta clientului, cerere si Studio. Lemnul e desenat de program, fara poze descarcate; fiecare placa are desenul ei, iar
+  fronturile aceluiasi corp il continua.
+- **Oglinda se vede ca oglinda** (deschisa si lucioasa), nu ca sticla prin care se vede corpul: usile dulapului cu oglinda si piesa
+  „Oglinda” poarta semnul `mirrorGlass` (`markMirrors`, `v2/scene3d.ts`). E doar aspect: in pret si in liste raman sticla.
+- **Corpul de colt are patru cote**: lungimea fiecarui brat pe muchia lui de sus din spate, adancimea pe podea si inaltimea la capatul
+  bratului al doilea.
+- **Cand browserul ia placa grafica** (telefon trecut in alta aplicatie, placa resetata), imaginea revine singura; daca nu i se da inapoi,
+  pagina o spune si are „Încearcă din nou” (`quoting3d/lost-picture.tsx`): in Productie, in planificator si in oferta clientului.
+- **O singura vedere 3D vie pe pagina.** Listele si paginile de telefon folosesc imagini facute din ea. In repaus nu se deseneaza nimic.
+  Masurat pe GTX 1070, cu procesorul incetinit de patru ori: un cadru al bucatariei de proba (14 corpuri) 1–3 ms, al unei camere cu 300 de
+  corpuri sub 2 ms.
 
 ## 4. Regulile de gaurire si sursele lor
 
@@ -124,7 +237,7 @@ Fisele: catalogul tehnic Häfele UK (`files.hafele.co.uk/CatalogFiles/www/<cod>.
 | Excentric: distanta de la capat | 34 (sau 24, dupa bolt) | V | Häfele 23T7-17, -19 |
 | Boltul in placa pereche | Ø5 × 13 | V / D | Ø V; adancimea din filetul de 11 mm |
 | Boltul in muchie | Ø8, pana la axul excentricului | V / D | Ø V; adancimea D |
-| Confirmat 7 × 50 | trecere Ø7, in muchie Ø5 × 38, primul la 50 mm | V / D | Häfele 23T13-36; 38 = D |
+| Confirmat 7 × 50 | trecere Ø7, in muchie Ø5 × 38, primul la 50 mm; regula nu coboara sub lungime − placa strabatuta + 1 | V / D | Häfele 23T13-36; 38 si minimul = D |
 | Diblu 8 × 30 | Ø8 × 12 in placa, × 20 in muchie | V / D | WoodWeb; suma D |
 | Prima gaura de la fata | 37, apoi pe grila de 32 | V | Häfele 23C3-42, -44; Hettich |
 | Suport de polita | Ø5 × 12, la 37 de fata; inca 2 pozitii in sus si in jos; la usile glisante, in spatele sinelor | V / D | Häfele 23T7-174 |
@@ -150,6 +263,24 @@ excentric.
 **Picioarele** sunt cate s-au platit. In corpurile inguste sau putin adanci se decaleaza, ca talpile sa nu se atinga (cel putin 79 mm
 intre mijloace); ce nu mai are loc se spune, cu numarul lor. **Bara de haine** are ambele capete la aceeasi inaltime si adancime; pe un
 despartitor cu bara de ambele parti, a doua sta cu 32 mm mai in spate.
+
+**Reguli fara valoare implicita** (`OPTIONAL_PRODUCTION_RULES`). Cat timp firma nu le scrie, lipsesc si din raspuns, deci nimic nu se schimba:
+
+| Regula | Ce face |
+|---|---|
+| `shelves.rearMm` | randul din spate al suporturilor de polita, masurat de la spatele lateralei (altfel pe grila de 32 din fata), macar 10 mm in spatele mijlocului politei, ca ea sa nu se rastoarne |
+| `legs.frontMm`, `legs.rearMm`, `legs.sideMm` | axul picioarelor de la capete, fata de fata, spatele si exteriorul corpului; randurile raman la macar 25 mm de mijlocul adancimii, ca nici corpul sa nu se rastoarne |
+| `hand.countersinkMm`, `hand.backScrewStepMm`, `hand.wallFixFromMm`, `hand.worktopFromBelow` | lucrul de mana al firmei: tesirea pentru capul confirmatului, distanta dintre suruburile spatelui, de la ce inaltime se prinde corpul de perete, blatul prins de dedesubt. Doar cuvinte, pe fise si la montaj |
+
+Se scriu in „Reguli” → Productie: randul din spate la polite, axele la picioare, restul in grupa „Lucrul de mână”. Un camp golit sterge
+regula (nu ramane zero sau „nu”), iar desenul de langa el arata locul ales de motor pe corpul de exemplu, unul cu plinta. Inaltimea de la
+care un corp se prinde de perete e aceeasi la montaj, in flux si la livrare: a firmei, altfel 1500 mm; biroul nu se prinde, iar corpul prins
+de perete nu mai primeste si sfatul „sau de corpul vecin” dinaintea usilor.
+
+**Cota ceruta nu e o promisiune.** Unde locul ei nu exista pe placa (plinta, marginea fundului, peste mijloc) si la corpul de colt raman
+locurile obisnuite; unde sunt gaurile imbinarilor, piciorul se muta in cel mai apropiat loc liber. De fiecare data corpul primeste o
+observatie, o singura data, cu cotele adevarate, masurate de la aceleasi margini ca in „Reguli”: `LEG_MOVED` la picioare,
+`SHELF_ROW_MOVED` la randul din spate al politelor. Tabelul regulilor de pe fise trimite la desen, nu repeta cota ceruta ca pe una folosita.
 
 **De confirmat pe o piesa reala** inainte de prima comanda: adancimea boltului in muchie (34) si a confirmatului (38), gaura din
 spate a glisierelor cu bile, pozitia picioarelor AXILO.
@@ -188,7 +319,8 @@ feroneriile pornite): 1.032 de corpuri pe set. Singura eroare e a usilor glisant
 | DXF pe straturi | orice CAM: freze, VCarve, Aspire, Alphacam | medie |
 
 O piesa cu gauri infundate pe ambele fete are doua programe: `C1-05` si `C1-05_2`. Placa se intoarce peste latura aleasa in
-reguli. Etichetele au codul de bare al programului (Code 128).
+reguli. Etichetele au codul de bare al programului (Code 128); la cerere, si
+piesele fara gauri au unul, cu codul piesei.
 
 - **SCM / Morbidelli**: originea mesei si semnul adancimii se aleg in pagina, din manualul masinii; pana atunci fisierul nu se
   descarca. Cu originea gresita, placa iese in oglinda (manualul Xilog: in fata la Record si Ergon, in spate la Author, Pratix, Tech).
@@ -207,7 +339,9 @@ reguli. Etichetele au codul de bare al programului (Code 128).
   cele de pe fata a doua nu se pot face la router: fisierul le numara si o spune. O piesa cu eroare nu ajunge pe nicio placa, iar una din material fara format de placa (sticla, MDF vopsit) nu are desen:
   `CITESTE.txt` le numeste pe toate, cu motivul.
 - **Liste** pentru furnizor (Excel), CutList Optimizer, OptiCut, Optimik, Cut Rite (PNX) si planul pentru fierastraul cu comanda
-  numerica (PTX). Fiecare spune daca are cota finita sau cota de taiere.
+  numerica (PTX). Fiecare spune daca are cota finita sau cota de taiere. OptiCut si Cut Rite (PNX) se scriu doar cu cota de taiere: in
+  fisierele lor nu e loc pentru cant, deci dintr-o cota finita nu s-ar sti de pe ce laturi se scade. In prima forma a paginii se putea
+  alege si cota finita; cine o avea aleasa primeste acum cota de taiere.
 
 ### 6.3 Ce inseamna „experimental”
 
@@ -218,6 +352,30 @@ pe un panou de test. Nu se genereaza G-code: ar depinde de sculele si de origine
 
 Desenele pieselor, ale placilor si ale corpului (`drawing.ts`, `cut-drawing.ts`, `isometric.ts`) au textele intr-un singur loc
 (`drawing-texts.ts`), in romana si engleza: aceeasi geometrie, alte cuvinte. Documentele PDF raman in romana.
+
+### 6.5 „Vezi in camera ta” (prin camera telefonului)
+
+Corpul sau toata camera, la marimea reala, in locul unde va sta. In „Productie” il are firma (fila „Corpuri”), in Studio il are oricine
+(§8.3), in cerere il are clientul la piesa facuta de el in 3D, iar in oferta sub imaginea 3D (de confirmat de PO, §10.17).
+
+- **iPhone si iPad**: programul face in browser un fisier USDZ si il deschide in Quick Look, vederea telefonului insusi. Proba pe un
+  iPhone adevarat (2026-12-28): mobila apare si sta pe podea. Marimea cu ruleta, culorile si butonul din pagina sunt inca de
+  confirmat.
+- **Android** (`lib/ar/live`, `components/ar`): camera se deschide chiar in pagina, prin WebXR din browser, fara pachet nou. Telefonul gaseste
+  podeaua, omul alege locul si atinge ecranul; un deget muta mobila, doua o intorc, iar marimea ramane mereu cea reala. Partea aceasta
+  se incarca doar pe un telefon care stie. Imaginea camerei nu ajunge la pagina: telefonul o pune singur in spatele mobilei.
+  Incercat doar pe un telefon simulat; pe unul adevarat se poate numai pe site-ul publicat (https). Pentru depanare: `?ar=1` arata un rand
+  cu cifre, bun de fotografiat, iar `?ar=2` incearca a doua cale de desenare.
+- **Antetul `Permissions-Policy`**: `camera=()` ramane si nu incurca. Ce conteaza e `xr-spatial-tracking`, permis implicit paginilor noastre;
+  scris `xr-spatial-tracking=()`, ar ascunde butonul pe Android.
+- **Fisierul** (`apps/frontend/src/lib/ar`) nu are nume de proiect, de client sau de firma, nici preturi, si nu pleaca nicaieri: se face din
+  datele aflate deja in pagina si se arunca la inchiderea ei. Mobila e inchisa si intreaga; peretii camerei nu intra, ca ii are clientul pe ai
+  lui. Culorile sunt orientative, iar butonul o spune.
+- **Mobila din Studio** iese din aceleasi placi, forme si culori ca pe ecran, la 1 mm. O camera cu multe piese se simplifica in trepte: la vreo
+  60 de piese raman corpuri simple, iar la 120 (cat incap in Studio) nu mai are buton. In camera intreaga, corpurile suspendate stau la
+  inaltimea lor.
+- Butonul apare doar unde merge. In browserele din Facebook sau Instagram, pe calculator si la mobila care nu sta pe podea (un corp de perete
+  sau un front, singure) nu apare nimic, deci nu promitem nimic acolo.
 
 ## 7. Legatura cu „3D Builds” din Claude
 
@@ -293,9 +451,31 @@ Ce s-a schimbat pentru client, in `components/studio` si `stores/studio-*`:
 Forma datelor salvate e aceeasi (versiunea 3). Podeaua poate avea si un model („culoare:model”); o pagina ramasa deschisa
 pe versiunea veche a site-ului il arata ca stejar simplu, fara sa-l strice.
 
+### 8.3 Prima vizita, lumina, poza si camera telefonului (2026-12-28)
+
+- **Prima vizita**: cine nu are nimic desenat gaseste un living mobilat (camera model, `sample-room.ts`), nu o camera goala, si un
+  cartonas cu cele doua gesturi: muta o piesa, roteste camera. Cartonasul se inchide singur la prima schimbare. „Incepe cu o camera
+  goala” sterge camera model intr-un singur pas de „inapoi”. Cine are deja un desen, o ciorna in cont sau un desen reparat gaseste
+  exact ce a lasat. Pana se stie care din doua, imaginea 3D nu se deseneaza, ca sa nu clipeasca o camera goala.
+- **Mobila model nu pleaca pe tacute in cerere**: daca omul a schimbat doar peretii, podeaua sau marimea, „Adauga in cerere”
+  intreaba o singura data „Trimiti camera de exemplu?”; „Incep cu camera mea” scoate doar mobila model si pastreaza restul.
+- **Lumina**: dimineata, ziua si seara (butonul din bara de jos sau tasta L). E doar o vedere: nu se salveaza si nu ajunge la firma.
+- **„Salveaza poza”**: o imagine JPEG cu camera asa cum se vede, cu numele si marimea ei dedesubt. Pe telefon se deschide foaia de
+  trimitere a telefonului; pe calculator se descarca. Poza se face in browser si nu se trimite nicaieri.
+- **„Vezi in camera ta”**: mobila desenata, toata sau numai piesa aleasa, la marimea reala, prin camera telefonului (§6.5). Pe un
+  telefon care stie, butonul sta deasupra barei de vederi si in panoul piesei; o piesa suspendata, aleasa singura, nu are buton, ca
+  nu are podea pe care sa stea. Fisierul contine doar mobila: fara pereti, fara nume, fara preturi. Pe calculator, acelasi nume
+  deschide o fereastra care spune cum ajunge desenul pe telefon: prin „Ciornele mele”, deci cu un cont. Unde nu merge, butonul nu
+  apare.
+- **Pe telefon**: bara de jos are vederile, lumina si „Mai multe”; restul (magnetul, usile, verificarile, poza) sta in „Mai multe”,
+  fiecare cu numele lui. „Ecran complet” ascunde antetul site-ului.
+
+Forma datelor salvate ramane versiunea 3; ora aleasa si alegerea „trimite camera de exemplu” traiesc doar cat pagina e deschisa.
+
 ## 9. Limite cunoscute
 
 - Coltul in L, fronturile pliante si piesele fara corp (pat, masa, banca) au doar o parte din gauri sau niciuna.
+- Corpul de colt are picioare numai sub primul brat: al doilea fund, asezat dincolo de ele, nu are niciunul (§10.22).
 - Foile pliante de la colt se taie mai inguste decat in pret (distanta pana la corp + grosimea foii, 20 mm la PAL de 18): la
   latimile din oferta s-ar suprapune la colt. Pretul ramane la fel, iar corpul are o avertizare cu cele patru latimi.
 - Plinta coltului in L: in oferta fiecare bucata merge pana la coltul carcasei, dar montate stau cu 50 mm in spate si ar ramane un gol.
@@ -310,7 +490,10 @@ pe versiunea veche a site-ului il arata ca stejar simplu, fara sa-l strice.
 - Usile glisante dintre fund si capac nu au desen, program si cod de bare pana cand firma scrie cat iau sinele din inaltime (§10.12).
   Oferta face fronturile sertarelor din spatele lor cat corpul: fronturile acelea au eroare.
 - Corpul nu are canal pentru spate: spatele e aplicat, cum e si in pret.
-- Planul de debitare nu stie ce resturi are firma pe stoc.
+- Planul de debitare nu stie ce resturi are firma pe stoc, iar programul nu tine minte ce s-a taiat sau s-a gaurit (§10.13).
+- Numarul de placi din „Cumpara materiale” e cel din planul de debitare; „Necesarul pe furnizor” le numara ca in oferta (suprafata plus
+  pierderi) si poate cere mai multe. Pagina o spune in cuvinte, fara cifra ofertei (§10.14).
+- Hartiile facute in browser au fost tiparite doar din Chrome; din Safari, pe iPhone, nu au fost incercate.
 - In imaginea plata a camerei din oferta (cea din PDF si din e-mail), peste 1.500 de placi ordinea de desen e aproximativa: o placa
   poate acoperi alta, dar serverul nu sta pe loc. Camera 3D nu are limita aceasta.
 
@@ -330,3 +513,13 @@ pe versiunea veche a site-ului il arata ca stejar simplu, fara sa-l strice.
 | 10 | Citirea schitelor si chatul 3D cu AI pe productie | raman oprite pana la politica de confidentialitate (D-OR-13) |
 | 11 | **Propunere: drumul inapoi, din „3D Builds” in oferta.** O piesa desenata cu Claude (fisier STEP) ar da placile, gaurile, lista de debitare si pretul. Fisierul are doar corpuri solide: rolul placilor, materialul si cantul trebuie alese de firma, iar pretul cere o regula noua | nefacut: azi legatura merge doar din aplicatie spre „3D Builds” |
 | 12 | **Usile glisante: cat iau sinele din inaltime.** Oferta socoteste usa cat tot golul, iar brosura sistemului nu da cota de taiere. In plus, despartitorul din oferta e retras cu 50 mm, iar sinele ocupa 82,5: cu regula „Reducerea la mediana usilor glisante” la cel putin 85 incape, dar pretul se schimba putin | camp gol in Reguli („Usi glisante”); pana il scrie firma, usile acestea nu primesc desen si program, iar planul pentru fierastrau (PTX) nu se da deloc; pretul ramane |
+| 13 | **Evidenta atelierului**: ce s-a taiat, s-a cantuit si s-a gaurit, cine si cand, eventual si resturile de pe stoc. Cere tabele noi | nefacut: „Productie” arata ordinea, dar nu tine minte starea dupa ce pagina se inchide |
+| 14 | Cele doua numere de placi (din plan si din oferta) unul langa altul. Cel din oferta e doar in documentul facut de server; ar trebui trimis separat | se vede cel din plan; diferenta e spusa in cuvinte |
+| 15 | Documentul din care se cumpara avea doua nume: unul in Productie, altul la Documente. Un singur nume? | da: „Necesarul pe furnizor” peste tot. „Lista pentru furnizor (Excel)” e altceva: un format al listei de debitare, fara feronerie si blaturi |
+| 16 | Avertizarea „pentru taiat foloseste lista din Productie” sub toate hartiile din oferta (lista de debitare, planul, etichetele) | doar sub lista de debitare |
+| 17 | „Vezi in camera ta” si in oferta trimisa clientului. PO l-a cerut pentru Studio | facut si in oferta, sub imaginea 3D, fara preturi si fara nume; se scoate dintr-un singur loc (`offer-picture.tsx`) |
+| 18 | **Corpul de colt din stanga** sa fie facut chiar ca unul de stanga. Schimba numele pieselor, pasii de montaj si fisierul STEP al acelor proiecte | se face ca unul de dreapta, ca pana acum; pagina o spune |
+| 19 | Blatul peste frontul masinii de vase: oferta nu il are, deci in 3D se vede un gol. Adaugat, schimba pretul | camera arata exact ce e in oferta |
+| 20 | **Alte feluri de a construi corpul**, alese in Reguli: laterale asezate pe fund (acum merg pana jos), legaturi de alta latime, cant si la capetele lateralelor, adaosul pe care il frezeaza masina de cantuit scazut din cota de taiat. Schimba cotele, gaurile si pretul | nefacut: un singur fel, cel din §3; fisele spun ce cota de taiat au pus |
+| 21 | **„Rostul fronturilor” din Reguli nu schimba marimea usilor** (`frontGapMm` se salveaza, dar motorul nu il citeste; asa e si pe live). Folosit, schimba usile si putin pretul firmelor care au pus alt numar | ramas cum era |
+| 22 | **Picioarele corpului de colt**: toate cele 6 stau sub primul brat (motorul le pune numai pe primul fund; asa e si pe live). La un colt de 1000 × 900, fundul bratului al doilea trece cu 429 mm dincolo de ultimul picior. Doua din cele 6 mutate sub el nu schimba pretul; picioare in plus il schimba | ramas cum era; imaginea arata exact ce pune programul |

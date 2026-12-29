@@ -107,7 +107,8 @@ export class QuotingEngineService implements OnModuleDestroy {
     companyId: string,
     rules: production.ProductionRulesInput,
     info: production.ProductionDocumentInfo,
+    options?: production.ProductionDocumentOptions,
   ): Promise<string> {
-    return this.run({ kind: 'productionDocument', document, draft, eng: engineData(eng), today, rules, info }, companyId);
+    return this.run({ kind: 'productionDocument', document, draft, eng: engineData(eng), today, rules, info, ...(options ? { options } : {}) }, companyId);
   }
 }

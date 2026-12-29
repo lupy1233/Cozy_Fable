@@ -44,12 +44,19 @@ const HINGE_PLATE_HALF_MM = 16;           // doua gauri la 32 mm, pe axul balama
 const HINGE_PLATE_ROOM_MM = 30;           // placuta ocupa ±30 mm pe inaltime
 const SHELF_FRONT_COVER_MM = 20;          // suportul la minim atat in spatele muchiei din fata a politei
 const SHELF_REAR_COVER_MM = 25;
+const SHELF_MIDDLE_MM = 10;               // randul din spate cerut de firma: macar atat in spatele mijlocului politei, altfel polita s-ar rasturna
 const LEG_END_MM = 39.5;                  // AXILO 78: centrul piciorului de la capatul fundului
 const LEG_PINS_MM = [20.5, 84.5];
 const LEG_PLATE_MM = 79;                  // talpa suportului: mijloacele gaurilor a doua picioare stau la minim atat, pe latime sau pe adancime
 const LEG_EDGE_MM = 41;                   // mijlocul gaurilor fata de muchia fundului: ±32 pana la axul gaurii, 5 raza, 4 perete
+const LEG_MIDDLE_MM = 25;                 // randul cerut de firma: macar atat pana la mijlocul adancimii, altfel corpul s-ar rasturna
 const PLINTH_BACK_MM = 50;
 const PLINTH_REAR_MM = PLINTH_BACK_MM + 9;   // spatele plintei de 18 mm
+
+/* o cota ceruta de firma si locul adevarat: pana la 1 mm e acelasi loc. Cand piesele unui rand stau la cote diferite se scriu toate */
+const missed = (real: number, asked: number | undefined): boolean => asked !== undefined && Math.abs(real - asked) > 1;
+const measures = (list: number[]): string | number => { const own = [...new Set(list.map((x) => Math.round(x * 10) / 10))].sort((a, b) => a - b); return own.length === 1 ? own[0] : own.join(' / '); };
+const ro = (v: string | number): string => String(v).replace(/\./g, ',');
 
 const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, string | number>) => string }> = {
   HINGE_NO_PANEL: { severity: 'WARN', text: (p) => `Ușa ${p.door} nu are o placă verticală în dreptul balamalelor — plăcuțele nu sunt în program; mutați balamalele pe cealaltă parte sau împărțiți corpul pe zone, cu un despărțitor în dreptul ușii.` },
@@ -76,6 +83,8 @@ const TEXTS: Record<string, { severity: IssueSeverity; text: (p: Record<string, 
   HANGER_TEMPLATE: { severity: 'INFO', text: () => 'Colțarele de suspendare se montează după șablonul producătorului: găurile lor nu sunt în program.' },
   PUSH_TEMPLATE: { severity: 'INFO', text: () => 'Deschiderea prin apăsare se montează după șablonul producătorului: găurile ei nu sunt în program.' },
   LEG_NO_ROOM: { severity: 'WARN', text: (p) => `Picioare care au loc pe fund, fără să atingă îmbinările sau alt picior: ${p.fit} din ${p.all} — puneți-le pe celelalte la montaj, unde este loc, prinse cu holșuruburi.` },
+  LEG_MOVED: { severity: 'INFO', text: (p) => `Picioarele nu pot sta chiar la cotele cerute: aici sunt la ${ro(p.front)} mm de marginea din față, la ${ro(p.rear)} mm de marginea din spate și la ${ro(p.side)} mm de fața din afară a lateralelor.` },
+  SHELF_ROW_MOVED: { severity: 'INFO', text: (p) => `Rândul din spate al suporților de poliță nu poate sta chiar la cota cerută: aici e la ${ro(p.rear)} mm de muchia din spate a lateralelor.` },
 };
 
 export function applyHardware(a: CabinetAssembly, rules: ProductionRules, r: EngineResult, context: HardwareContext): MachiningResult {
@@ -259,6 +268,9 @@ function shelves(m: Machining, rules: ProductionRules): void {
   const s = rules.shelves;
   if (s.holes === 'NONE') return;
   const extras: (() => void)[] = [];
+  /* randul din spate cerut de firma, masurat de la muchia din spate a lateralelor (si pe despartitoare, ca polita sa stea drept) */
+  const sides = m.a.boards.filter((b) => b.kind === 'SIDE' && !b.approximate).map((b) => zOf(m, m.box(b).min[2]));
+  const edge = Math.max(...sides), own = s.rearMm !== undefined && sides.length ? edge - s.rearMm : null, rears: number[] = [];
   for (const shelf of m.a.boards) {
     if (shelf.kind !== 'SHELF' || shelf.approximate) continue;
     const box = m.box(shelf);
@@ -273,11 +285,15 @@ function shelves(m: Machining, rules: ProductionRules): void {
     /* randul din fata sub polita (politele sunt retrase), cel din spate la minim 25 mm de muchia ei din spate */
     const f0 = s.frontMm + 32 * Math.max(0, Math.ceil((front + SHELF_FRONT_COVER_MM - s.frontMm) / 32));
     const f1 = s.frontMm + 32 * Math.floor((rear - SHELF_REAR_COVER_MM - s.frontMm) / 32);
-    let ok = true;
+    let ok = true, first = f0;
     for (const [f, inward] of [[f0, 1], [f1, -1]] as const) {
       /* randul nominal trebuie sa existe; la nevoie coloana se muta 32 mm spre mijloc */
-      const at = [0, 32, 64].map((step) => f + inward * step).find((x) => x > front + 10 && x < rear - 10 && drillPins(m, rules, carriers, x, y));
+      const usual = [0, 32, 64].map((step) => f + inward * step);
+      /* cota firmei se incearca prima, la fel mutata; fara loc in spatele randului din fata si al mijlocului politei raman locurile obisnuite */
+      const wished = inward < 0 && own !== null ? [own, own - 32, own - 64].filter((x) => x >= first + 32 && x >= (front + rear) / 2 + SHELF_MIDDLE_MM) : [];
+      const at = [...wished, ...usual].find((x) => x > front + 10 && x < rear - 10 && drillPins(m, rules, carriers, x, y));
       if (at === undefined) { ok = false; continue; }
+      if (inward > 0) first = at; else if (own !== null) rears.push(edge - at);
       extras.push(() => { for (const dy of shelfRows(m, rules, y, x0, x1)) drillPins(m, rules, carriers, at, y + dy); });
       for (const c of carriers) {
         m.hardware.push({ kind: 'SHELF_PIN', position: [planeX(m, c.board, c.face), yOf(m, y), zOf(m, at)], dir: opposite(faceNormal(c.board.frame, c.face)), boardKey: c.board.key, size: s.diameterMm, drilled: true });
@@ -285,6 +301,7 @@ function shelves(m: Machining, rules: ProductionRules): void {
     }
     if (!ok) m.issue('SHELF_PIN_NO_ROOM', {}, shelf);
   }
+  if (rears.some((x) => missed(x, s.rearMm))) m.issue('SHELF_ROW_MOVED', { rear: measures(rears) });
   /* pozitiile in plus vin dupa ce toate politele au suportii lor */
   for (const add of extras) add();
 }
@@ -452,7 +469,9 @@ function rails(m: Machining, rules: ProductionRules): void {
 
 /* ------------------------------ picioare reglabile ------------------------------
    Cate sunt in oferta (4, sau 6 la corpurile late), pe colturi si la mijloc. Doua talpi nu stau una peste alta: in corpurile inguste
-   sau putin adanci picioarele se decaleaza (pe adancime sau pe latime); ce nu mai are loc se spune. */
+   sau putin adanci picioarele se decaleaza (pe adancime sau pe latime); ce nu mai are loc se spune. Cotele cerute de firma
+   (legs.frontMm, rearMm, sideMm) inlocuiesc locurile obisnuite de plecare; cautarea si avertizarea raman aceleasi, iar cand
+   piciorul ajunge in alt loc decat cel cerut se spune unde sta (LEG_MOVED, o data pe corp). */
 interface LegPlace { x: number; middle: number; f: number; pins: number[] }
 /* cat se poate muta un picior spre interior: intai doar pe adancime, cu pana la 24 mm, apoi de la cea mai mica mutare la cea mai mare */
 const LEG_STEPS = Array.from({ length: 41 }, (_, i) => 8 * i);
@@ -462,7 +481,10 @@ const LEG_MOVES = LEG_STEPS.flatMap((across) => LEG_STEPS.flatMap((deep) => [{ a
 
 function legs(m: Machining, rules: ProductionRules, sold: number, plinth: boolean): void {
   if (!sold || m.a.suspended || m.a.plinth < 20) return;
-  const press = rules.legs.holes === 'AXILO_PRESS';
+  const press = rules.legs.holes === 'AXILO_PRESS', { frontMm, rearMm, sideMm } = rules.legs;
+  /* unde stau picioarele, masurate ca in reguli: de marginea din fata, de cea din spate, de fata din afara a lateralei */
+  const real = { front: [] as number[], rear: [] as number[], side: [] as number[] };
+  let under: PlacedBoard | undefined;
   for (const bottom of m.a.boards.filter((b) => b.kind === 'BOTTOM' && !b.approximate)) {
     const box = m.box(bottom);
     if (bottom.position && axisIndex(bottom.frame.u) !== 0) continue;
@@ -485,8 +507,9 @@ function legs(m: Machining, rules: ProductionRules, sold: number, plinth: boolea
 
     /* locurile dorite, pe rand, si cat de aproape de ele incap picioarele */
     type Wish = { end: -1 | 0 | 1; x: number; f: number; back: boolean };
-    const settle = (wishes: Wish[]): { p: LegPlace; drilled: boolean }[] => {
-      const out: { p: LegPlace; drilled: boolean }[] = [];
+    type Leg = Pick<Wish, 'end' | 'back'> & { p: LegPlace; drilled: boolean };
+    const settle = (wishes: Wish[]): Leg[] => {
+      const out: Leg[] = [];
       for (const w of wishes) {
         const free = (holes: boolean): LegPlace | null => {
           for (const { across, deep } of LEG_MOVES) for (const way of w.end === 0 && across ? [1, -1] : [w.end > 0 ? -1 : 1]) {
@@ -496,17 +519,36 @@ function legs(m: Machining, rules: ProductionRules, sold: number, plinth: boolea
           return null;
         };
         const p = free(press) ?? (press ? free(false) : null);
-        if (p) out.push({ p, drilled: press && m.fits(drill(p, 'P?'), 4, 3) });
+        if (p) out.push({ p, drilled: press && m.fits(drill(p, 'P?'), 4, 3), end: w.end, back: w.back });
       }
       return out;
     };
-    const ends: { end: -1 | 0 | 1; x: number }[] = [{ end: -1, x: left + LEG_END_MM }, { end: 1, x: right - LEG_END_MM }];
-    if (sold >= 6) ends.splice(1, 0, { end: 0, x: (left + right) / 2 });
-    const both = (c: { end: -1 | 0 | 1; x: number }): Wish[] => [{ ...c, f: front, back: false }, { ...c, f: rear, back: true }];
-    let found = settle(ends.flatMap(both));
+    interface Rows { front: number; rear: number; left: number; right: number }
+    const all = sold >= 6 ? 6 : 4;
+    const both = (at: Rows, end: -1 | 0 | 1, x: number): Wish[] => [{ end, x, f: at.front, back: false }, { end, x, f: at.rear, back: true }];
+    const row = (at: Rows) => settle([...both(at, -1, at.left), ...(all === 6 ? both(at, 0, (left + right) / 2) : []), ...both(at, 1, at.right)]);
+    const placed = (list: { drilled: boolean }[]) => list.filter((x) => x.drilled || !press).length;
+    const usual: Rows = { front, rear, left: left + LEG_END_MM, right: right - LEG_END_MM };
+    /* de la cota firmei se pleaca doar daca locul ei exista pe fundul acesta: in spatele plintei, la 41 mm de muchii, de partea ei fata
+       de mijloc, cu o talpa intre randuri si intre capete; altfel se pleaca de la locul obisnuit. Unde sunt gaurile imbinarilor piciorul
+       se muta in cel mai apropiat loc liber (LEG_MOVES). La corpul de colt fundul nu are doua capete ale corpului: locurile obisnuite */
+    const own = ((): Rows | null => {
+      if (bottom.position || (frontMm === undefined && rearMm === undefined && sideMm === undefined)) return null;
+      const at = { ...usual }, deep = (f: number) => f >= min - 1e-6 && f <= max + 1e-6, most = m.a.D / 2 - LEG_MIDDLE_MM;
+      if (frontMm !== undefined && frontMm <= most && deep(frontMm)) at.front = frontMm;
+      if (rearMm !== undefined && rearMm <= most && deep(m.a.D - rearMm)) at.rear = m.a.D - rearMm;
+      if (at.rear - at.front < LEG_PLATE_MM) { at.front = front; at.rear = rear; }
+      if (sideMm !== undefined) {
+        const [a, b] = [place(-1, xOf(m, sideMm), at.front), place(1, xOf(m, m.a.W - sideMm), at.front)];
+        if (inside(a) && inside(b) && (b.middle - a.middle >= LEG_PLATE_MM || a.x <= usual.left)) { at.left = a.x; at.right = b.x; }
+      }
+      return at;
+    })();
+    let found = own ? row(own) : row(usual);
+    if (own && placed(found) < all) { const again = row(usual); if (placed(again) >= placed(found)) found = again; }
     /* nu incap toate: decat doua pe aceeasi latura, mai bine pe mijlocul latimii */
-    if (found.length < 2 * ends.length) {
-      const centred = settle(both({ end: 0, x: (left + right) / 2 - (LEG_PINS_MM[0] + LEG_PINS_MM[1]) / 2 + LEG_END_MM }));
+    if (found.length < all) {
+      const centred = settle(both(usual, 0, (left + right) / 2 - (LEG_PINS_MM[0] + LEG_PINS_MM[1]) / 2 + LEG_END_MM));
       if (centred.length >= found.length) found = centred;
     }
     for (const { p, drilled } of found) {
@@ -514,7 +556,14 @@ function legs(m: Machining, rules: ProductionRules, sold: number, plinth: boolea
       if (drilled) m.add(drill(p, id));
       m.hardware.push({ kind: 'LEG', position: [p.x, box.min[1], zOf(m, p.f)], dir: '+Y', boardKey: bottom.key, size: m.a.plinth, drilled });
     }
-    const fit = found.filter((x) => x.drilled || !press).length;
-    if (fit < 2 * ends.length) m.issue('LEG_NO_ROOM', { fit, all: 2 * ends.length }, bottom);
+    const fit = placed(found);
+    if (fit < all) m.issue('LEG_NO_ROOM', { fit, all }, bottom);
+    /* „de la laterala” se masoara la picioarele de la capete, doar la capatul care are laterala: bratul coltului are una singura */
+    const outer = { [-1]: left > -m.a.W / 2 + 1, 1: right < m.a.W / 2 - 1 }, ends = found.filter((x) => x.end !== 0);
+    for (const { p, back } of found) (back ? real.rear : real.front).push(back ? m.a.D - p.f : p.f);
+    for (const { p, end } of ends.length ? ends : found) for (const way of [-1, 1] as const) if (outer[way] && end !== -way) real.side.push(m.a.W / 2 - way * p.x);
+    if (found.length) under ??= bottom;
   }
+  const { front, rear, side } = real, moved = front.some((x) => missed(x, frontMm)) || rear.some((x) => missed(x, rearMm)) || side.some((x) => missed(x, sideMm));
+  if (moved && front.length && rear.length && side.length) m.issue('LEG_MOVED', { front: measures(front), rear: measures(rear), side: measures(side) }, under);
 }

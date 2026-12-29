@@ -242,12 +242,22 @@ function channelSvg(purpose: HolePurpose, x0: number, y0: number, x1: number, y1
   } else if (!dowel) s += lineAt(x0, y0, x1, y1, color, 0.7);
   return s;
 }
+/** semnul unui rand din tabelul gaurilor, singur: pe fisele tiparite tabelul e scris sub desen, cu aceleasi semne ca pe placa */
+export function holeSymbolSvg(row: Pick<HoleRow, 'face' | 'purpose' | 'through'> | 'GROOVE', theme: DrawingTheme = 'screen'): string {
+  const c = drawingPalette(theme), W = 26, H = 20, y = H / 2;
+  const sign = row === 'GROOVE' ? `<rect x="4" y="${y - 3}" width="18" height="6" fill="${c.soft}" stroke="${c.ink}" stroke-width="0.8"/>`
+    : row.face === 'SUS' ? glyphSvg(row.purpose, W / 2, y, GLYPHS[row.purpose].min, row.through, c.ink, c.soft) : channelSvg(row.purpose, 4, y, W - 4, y, 6, c.ink, c.soft);
+  return `<svg class="sign" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${sign}</svg>`;
+}
 
 /* ------------------------------ desenul ------------------------------ */
 export interface DrawingOptions {
   widthPx?: number;            // latimea desenului (implicit 900); literele au marime fixa, deci pentru A4 se cere 700
   theme?: DrawingTheme;
   showHoleTable?: boolean;     // implicit da
+  /* fiecare rand al tabelului isi gaseste litera pe desen, si pe o placa mica: la gaurile din muchie sta afara, in dreptul lor, acolo
+     unde intra burghiul. Implicit nu: litera care nu are loc langa gaura ei lipseste, iar randul se recunoaste dupa semn */
+  everyMark?: boolean;
   highlight?: { jointId?: string; purpose?: HolePurpose };
   idPrefix?: string;           // cu el desenul are titlu cu id propriu (mai multe desene in aceeasi pagina)
   /* inaltimea cea mai mare a placii pe desen, px (implicit 560) */
@@ -431,7 +441,20 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     const cx = Math.min(Math.max(x - w / 2, bx + 1), bx + bw - 1 - w), cy = Math.min(Math.max(yy - h / 2, by + 1), by + bh - 1 - h);
     return Math.abs(x1 - x0) >= Math.abs(y1 - y0) ? [[cx, yy - d - h], [cx, yy + d]] : [[x + d, cy], [x - d - w, cy]];
   }));
-  const tags: { mark: string; spots: Spots; faded: boolean }[] = [];
+  /* doar cu everyMark: intre placa si cotele ei, unde muchia nu are cant desenat */
+  type Extra = (w: number, h: number) => [number, number][];
+  const outside = (e: TableEdge, x: number, yy: number): Extra => (w, h) => (bands[e] ? [] : [0, -1.4, 1.4, -2.8, 2.8].map((s): [number, number] =>
+    (e === 'LEFT' ? [bx - 1.3 - w, yy - h / 2 + s] : e === 'RIGHT' ? [bx + bw + 1.5, yy - h / 2 + s] : [x - w / 2 + s, e === 'TOP' ? by - 1.5 - h : by + bh + 1])));
+  /* pentru litera care tot nu are loc: lipita de canal, la muchia in care intra gaura sau la mijlocul lui; apoi la capatul dinauntru
+     si tot mai departe */
+  const beyond = (x0: number, y0: number, x1: number, y1: number, half: number): Extra => (w, h) => {
+    const flat = Math.abs(x1 - x0) >= Math.abs(y1 - y0), side = half + 1.2;
+    const close = flat ? [x1 > x0 ? x0 + 1 : x0 - 1 - w, (x0 + x1 - w) / 2].flatMap((x): [number, number][] => [[x, y0 - side - h], [x, y0 + side]])
+      : [y1 > y0 ? y0 + 1 : y0 - 1 - h, (y0 + y1 - h) / 2].flatMap((yy): [number, number][] => [[x0 + side, yy], [x0 - side - w, yy]]);
+    return [...close, ...[2.5, 7, 12, 18, 25].flatMap((k) => [0, -5, 5, -10, 10].map((s): [number, number] => (flat ? [x1 > x0 ? x1 + k : x1 - k - w, y1 - h / 2 + s] : [x1 - w / 2 + s, y1 > y0 ? y1 + k : y1 - k - h])))];
+  };
+  const further = (x: number, yy: number, r: number): Extra => (w, h) => [18, 26, 36].flatMap((k) => [0, 1, 2, 3, 4, 5, 6, 7].map((i): [number, number] => [x + (r + k) * Math.cos((i * Math.PI) / 4) - w / 2, yy + (r + k) * Math.sin((i * Math.PI) / 4) - h / 2]));
+  const tags: { mark: string; spots: Spots; outside?: Extra; extra: Extra; faded: boolean }[] = [];
   for (const h of p.sideDrills) {
     const [ex, ey] = h.edge === 'LEFT' ? [h.depth, h.y] : h.edge === 'RIGHT' ? [lx - h.depth, h.y] : h.edge === 'BOTTOM' ? [h.x, h.depth] : [h.x, ly - h.depth];
     const [mx, my] = h.edge === 'LEFT' ? [0, h.y] : h.edge === 'RIGHT' ? [lx, h.y] : h.edge === 'BOTTOM' ? [h.x, 0] : [h.x, ly];
@@ -439,32 +462,39 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
     const x0 = X(mx), y0 = Y(my), x1 = X(ex), y1 = Y(ey);
     out.push(holeGroup(h, channelSvg(h.purpose, x0, y0, x1, y1, h.d * scale, color, c.soft), (x0 + x1) / 2, (y0 + y1) / 2, 4));
     busy.push({ x: Math.min(x0, x1) - half, y: Math.min(y0, y1) - half, w: Math.abs(x1 - x0) + 2 * half, h: Math.abs(y1 - y0) + 2 * half }, { x: (x0 + x1) / 2 - ring, y: (y0 + y1) / 2 - ring, w: 2 * ring, h: 2 * ring });
-    tags.push({ mark: (markOf.get(holeKey(h)) as HoleRow).mark, spots: beside(x0, y0, x1, y1, half), faded: chosen && !on });
+    tags.push({ mark: (markOf.get(holeKey(h)) as HoleRow).mark, spots: beside(x0, y0, x1, y1, half), outside: outside(h.edge, x0, y0), extra: beyond(x0, y0, x1, y1, half), faded: chosen && !on });
   }
   for (const h of p.drills) {
     const x = X(h.x), yy = Y(h.y), real = (h.d / 2) * scale, on = isPicked(h), r = Math.max(real, GLYPHS[h.purpose].min) * (GLYPHS[h.purpose].inner === 'ring' ? 1.25 : 1) + (h.through ? 2.4 : 0);
     const own = r + (on ? 5 : 0);
     out.push(holeGroup(h, glyphSvg(h.purpose, x, yy, real, h.through, on ? c.accent : c.ink, c.soft), x, yy, r));
     busy.push({ x: x - own - 1, y: yy - own - 1, w: 2 * own + 2, h: 2 * own + 2 });
-    tags.push({ mark: (markOf.get(holeKey(h)) as HoleRow).mark, spots: around(x, yy, own), faded: chosen && !on });
+    tags.push({ mark: (markOf.get(holeKey(h)) as HoleRow).mark, spots: around(x, yy, own), extra: further(x, yy, own), faded: chosen && !on });
   }
   /* litera din tabel langa gaura, unde are loc: intai cate una de fiecare fel (la oricare din gaurile lui; pe o placa mica, plina
      de gauri, si ceva mai departe), apoi restul */
-  const area: Box = { x: bx + 1, y: by + 1, w: bw - 2, h: bh - 2 }, done = new Set<(typeof tags)[number]>();
-  const place = (t: (typeof tags)[number], far: boolean): boolean => {
-    const w = textWidth(t.mark, 9), h = 9;
-    const spot = t.spots(w, h, far).map(([x, yy]): Box => ({ x, y: yy, w, h })).find((b) => b.x >= area.x && b.y >= area.y && b.x + b.w <= area.x + area.w && b.y + b.h <= area.y + area.h && !busy.some((o) => hits(o, b)));
+  const area: Box = { x: bx + 1, y: by + 1, w: bw - 2, h: bh - 2 }, corner: Box = { x: bx - 4.8, y: by + bh - 4.8, w: 9.6, h: 9.6 }, signs = busy.length, done = new Set<(typeof tags)[number]>();
+  const place = (t: (typeof tags)[number], where: 'NEAR' | 'FAR' | 'OUTSIDE' | 'ANYWHERE'): boolean => {
+    /* litera adevarata e mai mica decat casuta ei: in locurile stramte se masoara la fix */
+    const tight = where === 'OUTSIDE' || where === 'ANYWHERE', w = textWidth(t.mark, 9) * (tight ? 0.9 : 1), h = tight ? 6.8 : 9;
+    /* afara sunt doar celelalte litere si semnul originii */
+    const free = (b: Box): boolean => (where === 'OUTSIDE' ? !hits(corner, b) && !busy.slice(signs).some((o) => hits(o, b))
+      : b.x >= area.x && b.y >= area.y && b.x + b.w <= area.x + area.w && b.y + b.h <= area.y + area.h && !busy.some((o) => hits(o, b)));
+    const spot = (where === 'OUTSIDE' ? t.outside?.(w, h) ?? [] : where === 'ANYWHERE' ? t.extra(w, h) : t.spots(w, h, where === 'FAR')).map(([x, yy]): Box => ({ x, y: yy, w, h })).find(free);
     if (!spot) return false;
     busy.push(spot);
     done.add(t);
     out.push(`<g data-tag="${t.mark}"${t.faded ? ' opacity="0.3"' : ''}>${textAt(spot.x + w / 2, spot.y + h / 2, t.mark, 9, { fill: c.accent, anchor: 'middle', bold: true })}</g>`);
     return true;
   };
-  for (const mark of new Set(tags.map((t) => t.mark))) {
+  if (options.everyMark) for (const t of tags) place(t, 'OUTSIDE');
+  const missing = [...new Set(tags.map((t) => t.mark))].filter((mark) => {
     const own = tags.filter((t) => t.mark === mark);
-    if (!own.some((t) => place(t, false))) own.some((t) => place(t, true));
-  }
-  for (const t of tags) if (!done.has(t)) place(t, false);
+    return !own.some((t) => done.has(t)) && !own.some((t) => place(t, 'NEAR')) && !own.some((t) => place(t, 'FAR'));
+  });
+  /* abia dupa ce fiecare gaura care avea loc si-a primit litera langa ea: altfel litera boltului din muchie ar sta langa excentric */
+  if (options.everyMark) for (const mark of missing) tags.filter((t) => t.mark === mark).some((t) => place(t, 'ANYWHERE'));
+  for (const t of tags) if (!done.has(t)) place(t, 'NEAR');
   out.push(target(bx, by + bh));
 
   /* sageata fibrei (pe lungimea piesei), intr-un loc liber al placii */

@@ -3,7 +3,8 @@
    Corpurile suspendate pornesc de la y = 0 (inaltimea pe perete o pune planul camerei).
    Testat: dimensiunile si materialul fiecarei piese = cele platite; fronturile (usi, sertare, electrocasnice) stau in fata
    corpului si sertarele nu se suprapun. Pozitiile pieselor de carcasa si ale cutiilor de sertar sunt o asezare
-   rezonabila, nevazuta inca intr-un desen (OR-4 / OR-7a o verifica); coltul (L) e marcat approximate: true. */
+   rezonabila, nevazuta inca intr-un desen (OR-4 / OR-7a o verifica); coltul (L) e marcat approximate: true.
+   Coltul, laturile vazute, umplerile si panourile fara corp stau unde le pune productia (production-picture.test.ts). */
 
 export type LayoutRole =
   | 'SIDE' | 'TOP' | 'BOTTOM' | 'BACK' | 'SHELF' | 'DIVIDER' | 'DRAWER_BOX'
@@ -120,6 +121,11 @@ export function layoutFromResult(r: EngineCabinetResult, extras: CabinetExtras =
   let asezare: Arrangement | null = null;
   if (!extras.legacyArrangement && isStandardCabinet(r as unknown as EngineResult)) { try { asezare = arrangeStandard(r as unknown as EngineResult, extras); } catch { asezare = null; } }
 
+  /* coltul: cu cat trece bratul 2 (pe peretele din dreapta, spre fata) de adancimea corpului si unde se termina. 0 = nu e colt,
+     marimi imposibile sau o versiune mai veche, care ramane desenata cum a fost trimisa */
+  const spate2 = colt && !extras.legacyArrangement && W > D ? toate.find(p => p.arm === 2 && p.role === 'BACK') : undefined;
+  const brat = spate2 ? Math.max(0, spate2.l1 + 4 - D) : 0, capat = D / 2 + brat;
+
   /* fronturile: sertarele de jos in sus, usile de sus in jos */
   const fronturi = piese.filter(p => p.mat === 'front' || p.mat === 'sticla');
   const sloturiSertar: { yJos: number; yCentru: number; x: number; w: number }[] = [];
@@ -144,7 +150,15 @@ export function layoutFromResult(r: EngineCabinetResult, extras: CabinetExtras =
   }
   const usi = fronturi.filter(p => p.component === 'DOOR' || p.component === 'DOOR_UPPER' || p.component === 'DOOR_LOWER');
   const nrUsi = usi.reduce((s, p) => s + p.buc, 0);
-  if (nrUsi) {
+  if (brat) {
+    /* foaia 1 inchide bratul 1, foaia 2 sta pe bratul 2, cu fata spre stanga; se deschid impreuna (bifold) */
+    usi.forEach((p, k) => {
+      const t = grosimeFront(p), y = y0 + H - ROST - p.l1 / 2;
+      const motion: PanelMotion = { key: 'door-0', type: 'ROTATE_Y', pivot: [-W / 2 + ROST, y, D / 2], angle: -105 };
+      if (k === 0) pune(p, 'DOOR', dims('HW', p.l1, p.l2, t), [-W / 2 + ROST + p.l2 / 2, y, D / 2 + t / 2], { hinge: 'LEFT', motion });
+      else pune(p, 'DOOR', dims('HD', p.l1, p.l2, t), [W / 2 - D - t / 2, y, capat - ROST - p.l2 / 2], { motion });
+    });
+  } else if (nrUsi) {
     const clapeta = r.forma === 'clapeta';
     const suprapuse = nrUsi > 1 && usi.every(p => p.l2 > W * 0.6);
     const latFata = colt ? Math.max(W - D, W / 2) : W;
@@ -170,20 +184,30 @@ export function layoutFromResult(r: EngineCabinetResult, extras: CabinetExtras =
       }
     }
   }
-  /* panoul de sine statator / frontul de electrocasnic: stivuite de jos in sus */
+  /* panoul de sine statator / frontul de electrocasnic: stivuite de jos in sus. Panoul de capat si umplerea fara corp stau la fel,
+     in linia fronturilor (nu sunt latura unui corp) */
+  const faraCorp = r.forma === 'front' && !extras.legacyArrangement;
+  const laturi = fronturi.filter(f => f.component === 'END_PANEL' || f.component === 'FILLER');
   let yPanou = y0;
-  for (const p of fronturi.filter(f => f.component === 'APPLIANCE_FRONT')) {
+  for (const p of fronturi.filter(f => f.component === 'APPLIANCE_FRONT' || (faraCorp && laturi.includes(f)))) {
     const t = grosimeFront(p), dm = dims('HW', p.l1, p.l2, t);
-    for (let i = 0; i < p.buc; i++) { pune(p, 'APPLIANCE_FRONT', dm, [0, yPanou + dm.h / 2, D / 2 - t / 2]); yPanou += dm.h; }
+    for (let i = 0; i < p.buc; i++) { pune(p, p.component as LayoutRole, dm, [0, yPanou + dm.h / 2, D / 2 - t / 2]); yPanou += dm.h; }
   }
-  for (const p of fronturi.filter(f => f.component === 'END_PANEL' || f.component === 'FILLER')) {
+  for (const p of faraCorp ? [] : laturi) {
     const t = grosimeFront(p), sens = p.side === 'RIGHT' ? 1 : -1;
     const dm = dims(FRONT_AX[p.component!] || 'HW', p.l1, p.l2, t);
     const yTop = y0 + H;
     const y = yTop - dm.h >= 0 ? yTop - dm.h / 2 : dm.h / 2;
+    /* langa un panou de capat pe aceeasi latura, umplerea vine in afara lui */
+    const vecin = p.component === 'FILLER' && !extras.legacyArrangement ? laturi.find(q => q.component === 'END_PANEL' && q.side === p.side) : undefined;
+    const afara = vecin ? grosimeFront(vecin) : 0;
     for (let i = 0; i < p.buc; i++) {
-      if (p.component === 'END_PANEL') pune(p, 'END_PANEL', dm, [sens * (W / 2 + t / 2), y, dm.d / 2 - D / 2]);
-      else pune(p, 'FILLER', dm, [sens * (W / 2 + dm.w / 2), y, D / 2 + t / 2]);
+      if (brat && sens > 0) {
+        /* la colt, „dreapta” e capatul bratului 2, cu fata spre stanga */
+        if (p.component === 'END_PANEL') pune(p, 'END_PANEL', { w: p.l2, h: p.l1, d: t, normal: 'Z' }, [W / 2 - p.l2 / 2, y, capat + t / 2]);
+        else pune(p, 'FILLER', { w: t, h: p.l1, d: p.l2, normal: 'X' }, [W / 2 - D - t / 2, y, capat + afara + p.l2 / 2]);
+      } else if (p.component === 'END_PANEL') pune(p, 'END_PANEL', dm, [sens * (W / 2 + t / 2), y, dm.d / 2 - D / 2]);
+      else pune(p, 'FILLER', dm, [sens * (W / 2 + afara + dm.w / 2), y, D / 2 + t / 2]);
     }
   }
   for (const p of fronturi.filter(f => f.component === 'PLINTH')) {
@@ -208,7 +232,11 @@ export function layoutFromResult(r: EngineCabinetResult, extras: CabinetExtras =
         continue;
       }
       switch (role) {
-        case 'SIDE': pune(p, role, dm, [(i % 2 === 0 ? -1 : 1) * (W / 2 - t / 2), y0 + dm.h / 2, D / 2 - dm.d / 2]); break;
+        case 'SIDE':
+          /* la colt, latura 2 inchide capatul bratului 2 */
+          if (brat && i === 1) pune(p, role, { w: p.l2, h: p.l1, d: t, normal: 'Z' }, [W / 2 - p.l2 / 2, y0 + p.l1 / 2, capat - t / 2]);
+          else pune(p, role, dm, [(i % 2 === 0 ? -1 : 1) * (W / 2 - t / 2), y0 + dm.h / 2, D / 2 - dm.d / 2]);
+          break;
         case 'BOTTOM': pune(p, role, dm, [colt ? -W / 2 + G + dm.w / 2 : 0, y0 + t / 2, D / 2 - dm.d / 2]); break;
         case 'TOP': {
           const z = p.edge === 'BACK' ? -D / 2 + dm.d / 2 : D / 2 - dm.d / 2;
@@ -286,10 +314,12 @@ export function layoutFromResult(r: EngineCabinetResult, extras: CabinetExtras =
     ? { columns: r.zone.columns.map(c => ({ x0: c.x0 - W / 2, x1: c.x1 - W / 2, cells: c.cells.map(z => ({ y0: y0 + z.y0, y1: y0 + z.y1, type: z.cell.type, ...(z.cell.fill ? { fill: z.cell.fill } : {}), count: zoneCount(z.cell as never) })) })) }
     : undefined;
 
-  /* blatul corpului */
+  /* blatul corpului; la colt continua peste bratul 2, pana la capatul lui (pretul il numara tot asa: W + B − D) */
   if (r.blatItem && r.costuri.blat > 0) {
-    const t = pozitiv(r.blatItem.grosime, GROSIME_BLAT), adanc = pozitiv(r.blatItem.latime, D + 20);
-    out.push({ role: 'WORKTOP', name: 'Blat', mat: 'blat', materialId: r.blatItem.id, x: 0, y: y0 + H + t / 2, z: D / 2 + 20 - adanc / 2, w: W, h: t, d: adanc, normal: 'Y' });
+    const id = r.blatItem.id, t = pozitiv(r.blatItem.grosime, GROSIME_BLAT), adanc = pozitiv(r.blatItem.latime, D + 20), fata = D / 2 + 20;
+    const blat = (x: number, z: number, w: number, d: number) => out.push({ role: 'WORKTOP', name: 'Blat', mat: 'blat', materialId: id, x, y: y0 + H + t / 2, z, w, h: t, d, normal: 'Y' });
+    blat(0, fata - adanc / 2, W, adanc);
+    if (capat > fata) blat(W / 2 - D - 20 + adanc / 2, (fata + capat) / 2, adanc, capat - fata);
   }
 
   /* OR-P: piesele de desen ale mobilierului */

@@ -46,6 +46,7 @@ export interface ProductionRules {
     diameterMm: number; depthMm: number;
     frontMm: number;
     supportOffsetMm: number;     // fata de jos a politei = centrul gaurii + atat
+    rearMm?: number;             // axul randului din spate, de la muchia din spate a lateralei; lipsa = pe grila de 32 din fata
   };
   hinges: {
     cupDiameterMm: number;
@@ -73,11 +74,21 @@ export interface ProductionRules {
     drawerTopMm: number;
   };
   rails: { holes: (typeof RAIL_HOLES)[number]; diameterMm: number; depthMm: number };
-  legs: { holes: (typeof LEG_HOLES)[number] };
+  /* axul picioarelor: randul din fata de la fata carcasei, cel din spate de la spatele ei, capetele de la exteriorul corpului;
+     lipsa = locurile obisnuite */
+  legs: { holes: (typeof LEG_HOLES)[number]; frontMm?: number; rearMm?: number; sideMm?: number };
   files: {
     flipAxis: (typeof FLIP_AXES)[number];           // cum se intoarce placa pentru fata a doua
     programSize: (typeof PROGRAM_SIZES)[number];    // FINISHED = gaurire dupa cant, CUT = gaurire inainte de cant
   };
+  hand?: HandRules;
+}
+/* lucrul de mana al firmei: doar cuvinte, pe fise si la montaj. Nimic de aici nu devine gaura, program sau fisier de masina */
+export interface HandRules {
+  countersinkMm?: number;        // tesirea pentru capul confirmatului, diametrul ei
+  backScrewStepMm?: number;      // distanta dintre suruburile spatelui
+  wallFixFromMm?: number;        // de la ce inaltime (cu tot cu picioare) se prinde corpul de perete; lipsa = 1500
+  worktopFromBelow?: true;       // blatul se prinde de dedesubt, prin traverse
 }
 
 export const DEFAULT_PRODUCTION_RULES: ProductionRules = {
@@ -116,7 +127,16 @@ export const PRODUCTION_RULE_LIMITS: Record<string, [number, number]> = {
   'runners.diameterMm': [2, 8], 'runners.depthMm': [6, 16],
   'handles.spacingMm': [16, 1200], 'handles.diameterMm': [3, 8], 'handles.doorEdgeMm': [15, 200], 'handles.doorEndMm': [15, 600], 'handles.drawerTopMm': [15, 200],
   'rails.diameterMm': [3, 8], 'rails.depthMm': [6, 16],
+  'shelves.rearMm': [20, 150], 'legs.frontMm': [41, 300], 'legs.rearMm': [41, 300], 'legs.sideMm': [40, 300],
+  'hand.countersinkMm': [8, 16], 'hand.backScrewStepMm': [40, 300], 'hand.wallFixFromMm': [500, 2600],
 };
+/* reguli fara valoare implicita: cat timp firma nu le scrie, lipsesc si din regulile intregi, deci nimic nu se schimba in raspuns.
+   Cele fara limite sunt „da” sau lipsa. Se sterg scotand campul (null inseamna tot lipsa) */
+export const OPTIONAL_PRODUCTION_RULES = [
+  'shelves.rearMm', 'legs.frontMm', 'legs.rearMm', 'legs.sideMm',
+  'hand.countersinkMm', 'hand.backScrewStepMm', 'hand.wallFixFromMm', 'hand.worktopFromBelow',
+] as const;
+export type OptionalProductionRule = (typeof OPTIONAL_PRODUCTION_RULES)[number];
 const CHOICES: Record<string, readonly string[]> = {
   'joinery.system': JOINERY_SYSTEMS, 'joinery.grid': JOINT_GRIDS, 'joinery.dowels': DOWEL_MODES, 'joinery.camFace': CAM_FACES, 'joinery.boxJoint': BOX_JOINTS,
   'shelves.holes': SHELF_HOLE_MODES, 'hinges.screwPattern': HINGE_SCREW_PATTERNS, 'hinges.plate': HINGE_PLATES,
@@ -143,6 +163,14 @@ export function resolveProductionRules(input?: ProductionRulesInput | null): Pro
       if (!Number.isFinite(n) || !limits) continue;
       out[group][key] = Math.min(limits[1], Math.max(limits[0], n));
     }
+  }
+  for (const path of OPTIONAL_PRODUCTION_RULES) {
+    const [group, key] = path.split('.'), g = given[group], limits = PRODUCTION_RULE_LIMITS[path];
+    const value = g && typeof g === 'object' ? (g as Record<string, unknown>)[key] : undefined;
+    if (value === undefined || value === null) continue;
+    if (!limits) { if (value === true) (out[group] ??= {})[key] = true; continue; }
+    const n = num(value, NaN);
+    if (Number.isFinite(n)) (out[group] ??= {})[key] = Math.min(limits[1], Math.max(limits[0], n));
   }
   return out as unknown as ProductionRules;
 }

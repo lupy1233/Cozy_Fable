@@ -579,6 +579,8 @@ export interface RequestListItemDto {
   quotesCount: number;
   // PL-3: cererea e doar la aceasta firma (formularul ei); null = in marketplace
   directCompanyName?: string | null;
+  // firmele care au preluat-o au plecat toate; lipsa = un raspuns mai vechi al serverului
+  companiesLeft?: boolean;
 }
 
 // d5 (PO d5-1): fila "Ciorne" din "Cererile mele" — doar ciornele legate de cont
@@ -619,6 +621,8 @@ export interface RequestVisibilityDto {
   pastContactAccess?: { until: string }[];
   // PL-3 (D-OR-36): cererea din formularul cu brandul unei firme — doar aceasta firma vede proiectul
   directCompanyName?: string | null;
+  // aceeasi regula ca in lista (RequestListItemDto): au preluat-o si nu mai lucreaza niciuna la ea
+  companiesLeft?: boolean;
 }
 
 // a6 — acoperirea zonei (cardul "Cine vede cererea" + Sumar: POST /requests/drafts/:token/coverage)

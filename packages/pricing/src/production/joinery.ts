@@ -24,6 +24,7 @@ const TALL_MM = 1500;             // ca in motor: 3 conectori pe imbinare la cor
 const MIN_END_MM = 18;            // centrul conectorului fata de capatul imbinarii
 const EYE_LEVEL_MM = 1500;        // peste ea se vede fata de jos a politei, sub ea cea de sus
 const CONFIRMAT_LENGTH_MM = 50;
+const CONFIRMAT_TIP_MM = 1;       // gaura din muchie trece cu atat de varful surubului
 
 type JointSystem = 'ECCENTRIC' | 'CONFIRMAT';
 export interface Contact {
@@ -202,7 +203,7 @@ function confirmat(c: Contact, s: number, rules: ProductionRules, id: string): P
   const j = rules.joinery, at = pointAt(c, s), outer = c.face === 'A' ? 'B' : 'A';
   return [
     holeAt(c.q, outer, at, j.confirmatFaceDiameterMm, c.q.thickness, 'CONFIRMAT_FACE', id, true),
-    holeAt(c.p, c.edge, at, j.confirmatEdgeDiameterMm, Math.max(j.confirmatEdgeDepthMm, CONFIRMAT_LENGTH_MM - c.q.thickness + 2), 'CONFIRMAT_EDGE', id),
+    holeAt(c.p, c.edge, at, j.confirmatEdgeDiameterMm, Math.max(j.confirmatEdgeDepthMm, CONFIRMAT_LENGTH_MM - c.q.thickness + CONFIRMAT_TIP_MM), 'CONFIRMAT_EDGE', id),
   ];
 }
 function dowelPair(c: Contact, s: number, rules: ProductionRules, id: string): PlacedHole[] {

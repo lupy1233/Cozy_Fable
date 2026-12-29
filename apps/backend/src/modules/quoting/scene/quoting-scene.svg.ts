@@ -171,7 +171,7 @@ export function axonometricSvg(room: SceneRoom, visuals: SceneVisuals, opts: Axo
       { n: [1, 0, 0], f: 0.78, c: [[hx, -hy, -hz], [hx, -hy, hz], [hx, hy, hz], [hx, hy, -hz]] },
       { n: [-1, 0, 0], f: 0.78, c: [[-hx, -hy, -hz], [-hx, -hy, hz], [-hx, hy, hz], [-hx, hy, -hz]] },
     ];
-    const glass = look.kind === 'GLASS';
+    const glass = look.kind === 'GLASS' && !look.mirrorGlass;
     for (const face of faces) {
       if (dot(face.n, v) >= 0) continue;   // fata nu se vede
       const pts = face.c.map((c) => proj([p.x + c[0], p.y + c[1], p.z + c[2]]));

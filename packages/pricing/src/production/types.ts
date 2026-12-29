@@ -286,7 +286,7 @@ export interface CutMaterialPlan {
   pieceCount: number;
   usage: number;
   cutLengthM: number;          // metri de taietura
-  unplaced: { partId: string; count: number }[];   // mai mari decat placa
+  unplaced: { partId: string; count: number }[];   // nu incap pe placa
 }
 export interface CutPlan { version: 1; settings: CutSettings; materials: CutMaterialPlan[] }
 

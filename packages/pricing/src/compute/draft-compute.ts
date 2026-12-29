@@ -4,7 +4,7 @@
    Nu e exportat din index.ts (index → compute ar fi circular, iar pachetul se foloseste si in browser); backendul il
    incarca prin `@marketplace/pricing/dist/compute/draft-compute`. Fara Node aici: doar calcul. */
 import { cutList, cutListV2, priceOffer, priceOfferV2, supplyNeedsV2, type CutListV2 } from '../index';
-import { productionLabelsHtml, productionSheetsHtml, type ProductionDocumentInfo } from '../production/export/documents';
+import { productionLabelsHtml, productionSheetsHtml, type ProductionDocumentInfo, type ProductionDocumentOptions } from '../production/export/documents';
 import { productionResult } from '../production/model';
 import type { ProductionRulesInput } from '../production/rules';
 import type { ProductionResult } from '../production/types';
@@ -33,7 +33,7 @@ export type DraftJob =
   | { kind: 'cutList'; draft: DraftInput; eng: EngineData; today: string }
   | { kind: 'supplyNeeds'; draft: DraftInput; eng: EngineData; today: string }
   | { kind: 'production'; draft: DraftInput; eng: EngineData; today: string; rules: ProductionRulesInput }
-  | { kind: 'productionDocument'; document: 'sheets' | 'labels'; draft: DraftInput; eng: EngineData; today: string; rules: ProductionRulesInput; info: ProductionDocumentInfo }
+  | { kind: 'productionDocument'; document: 'sheets' | 'labels'; draft: DraftInput; eng: EngineData; today: string; rules: ProductionRulesInput; info: ProductionDocumentInfo; options?: ProductionDocumentOptions }
   | { kind: 'legacyTotals'; draft: DraftInput; catalog: AnyRec; today: string };
 export type DraftJobKind = DraftJob['kind'];
 
@@ -74,7 +74,7 @@ export function productionForDraft(draft: DraftInput, eng: Pick<EngineData, 'cat
 /** HTML-ul unui document de productie (fise / etichete); PDF-ul il face Chrome in afara workerului */
 export function productionDocumentForDraft(job: Extract<DraftJob, { kind: 'productionDocument' }>): string {
   const result = productionForDraft(job.draft, job.eng, job.today, job.rules);
-  return job.document === 'sheets' ? productionSheetsHtml(result, job.info) : productionLabelsHtml(result, job.info);
+  return job.document === 'sheets' ? productionSheetsHtml(result, job.info, job.options?.sheets) : productionLabelsHtml(result, job.info, job.options?.labels);
 }
 
 /** OR-7c: calculul fara lista de debitare, doar pentru geometria corpurilor (desenul nu depinde de placile din nesting) */
