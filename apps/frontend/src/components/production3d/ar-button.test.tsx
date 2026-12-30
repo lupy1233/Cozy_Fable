@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { StrictMode, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ArWhat } from '@/lib/ar/ar-what';
 import type * as FileModule from '@/lib/ar/ar-file';
 import { inspectUsdz } from '@/lib/ar/usdz-inspect';
@@ -47,6 +47,8 @@ const button = () => screen.queryByTestId('ar-open');
 const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(0); });
 const finish = (job: Job, bytes: Uint8Array | null = file) => act(async () => { job.done(bytes); await vi.advanceTimersByTimeAsync(0); });
 
+/* cele doua programe aduse la cerere sunt incarcate dinainte: pe un calculator ocupat prima lor aducere dura mai mult decat `pass` */
+beforeAll(async () => { await Promise.all([import('@/lib/ar/ar-file'), import('@/components/ar/live-button')]); });
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('ResizeObserver', Sizes);

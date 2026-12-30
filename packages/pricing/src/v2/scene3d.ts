@@ -135,7 +135,10 @@ const naturalCompare = (a: string, b: string) => a.localeCompare(b, 'ro', { nume
 
 /** Panourile subtiri (front de masina de vase, de frigider) stau in fata randului, nu lipite de perete. */
 const isThin = (c: SceneCabinetInput) => c.layout.depth > 0 && c.layout.depth < THIN_MM;
-const rowOnWall = (c: SceneCabinetInput): 'base' | 'wall' | 'tall' => (c.row === 'wall' ? 'wall' : c.row === 'tall' ? 'tall' : 'base');
+/* cu regulile firmei, piesa fara corp mai inalta decat randul de jos (fronturile frigiderului, masca de capat, umplerea) tine si locul de sus:
+   altfel suspendatele intra in ea */
+const rowOnWall = (c: SceneCabinetInput): 'base' | 'wall' | 'tall' =>
+  (c.row === 'wall' ? 'wall' : c.row === 'tall' || (c.row === 'panel' && c.mountMm !== undefined && hungLevel(0, c.layout.height) === 'tall') ? 'tall' : 'base');
 const cotaOf = (c: SceneCabinetInput, copy: number): number | null => {
   const v = c.pozitie?.cotaMm;
   return typeof v === 'number' && Number.isFinite(v) ? v + copy * c.layout.width : null;

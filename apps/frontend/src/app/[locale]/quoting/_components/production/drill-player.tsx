@@ -413,7 +413,7 @@ function NoSteps({ index, part }: { index: ProductionIndex; part: Part }) {
     <div className="adm-pr-pl-card adm-pr-pl-alone adm-pr-pl-stop adm-pr-pl-error" data-testid="drill-card" data-kind="STOP">
       <p className="adm-pr-pl-do">
         <CircleX aria-hidden />
-        {held && !part.ops.length ? t('part.otherwise') : t('drill.blocked', { code: part.id })}
+        {held && !part.ops.length ? t(index.cutMark(part.id) === 'ERROR' ? 'part.stop' : 'part.otherwise') : t('drill.blocked', { code: part.id })}
       </p>
       <ul className="adm-pr-pl-why">
         {why.map((issue, k) => (

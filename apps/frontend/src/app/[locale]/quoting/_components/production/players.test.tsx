@@ -780,6 +780,15 @@ describe('gaurirea pe rand', () => {
     await step('drill');
     expect(card()).toHaveTextContent('Nu tăia piesa ca în plan');
     expect(card()).toHaveTextContent('Cutia pe glisiere ascunse');
+    // daca piesa e si oprita, cardul spune sa nu se taie deloc, ca ecranul piesei, nu ca se taie altfel
+    cleanup();
+    dto.model.issues.push({ code: 'HOLE_OUTSIDE', severity: 'ERROR', cabinetId: cabinet.id, cabinetNo: cabinet.no, partId: part.id, params: { d: 5, board: 'Laterală' }, message: 'O gaură iese din placă.' });
+    show({ index: productionIndex(dto), tab: 'drill' });
+    await userEvent.click(screen.getByTestId('drilling-only-holes'));
+    await userEvent.click(within(document.querySelector(`[data-testid="drilling-row"][data-part="${part.id}"]`) as HTMLElement).getByTestId('drilling-open'));
+    await step('drill');
+    expect(card()).toHaveTextContent('Nu tăia încă piesa asta');
+    expect(card()).not.toHaveTextContent('Nu tăia piesa ca în plan');
   });
 
   it('pe telefon: lista, piesa, inapoi; vederea aleasa ramane la piesa urmatoare', async () => {

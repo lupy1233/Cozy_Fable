@@ -405,6 +405,22 @@ describe('Corpuri pe telefon si pe tableta', { timeout: 30_000 }, () => {
     expect(screen.getByTestId('part-detail')).toHaveAttribute('data-part', parts[0].id);
   });
 
+  it('la piesa oprita, lista si tabelul nu scriu nicio cota de taiere: ar fi citita ca o comanda', async () => {
+    const [stopped, good] = model.parts.filter((p) => p.cabinetId === 'k-a2'), parts = model.parts.map((p) => (p === stopped || p === good ? { ...p, cutLength: p.length - 2 } : p));
+    const issue: production.ProductionIssue = { code: 'HOLE_OUTSIDE', severity: 'ERROR', cabinetId: stopped.cabinetId, cabinetNo: no('k-a2'), partId: stopped.id, params: { d: 5, board: 'Laterală' }, message: 'O gaură iese din placă.' };
+    const marked = productionIndex({ ...draftIndex.dto, model: { ...model, parts, issues: [...model.issues, issue] } });
+    expect([marked.cutMark(stopped.id), marked.cutMark(good.id)]).toEqual(['ERROR', null]);
+    for (const size of ['S', 'L'] as const) {
+      if (size === 'L') asked();
+      open(size, { over: { index: marked, cabinet: marked.cabinets.get('k-a2')! } });
+      if (size === 'S') await user().click(screen.getAllByTestId('production-cabinet')[1]);
+      const text = (id: string) => screen.getAllByTestId(size === 'S' ? 'part-open' : 'part-row').find((r) => r.dataset.part === id)!.textContent;
+      expect([size, text(stopped.id)]).toEqual([size, expect.not.stringContaining('de tăiat')]);
+      expect([size, text(good.id)]).toEqual([size, expect.stringContaining('de tăiat')]);
+      cleanup();
+    }
+  });
+
   it('tableta: corpul se schimba din titlu, cu cautare, sau cu sagetile; piesa aleasa ia locul listei', async () => {
     asked();
     open('M');

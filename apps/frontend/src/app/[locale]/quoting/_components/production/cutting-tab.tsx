@@ -409,7 +409,7 @@ function SheetView({ index, plan, sheet, selectedPart, showCuts, onPart, onStep,
                   type="button"
                   aria-pressed={id === selectedPart}
                   onClick={() => onPart(id === selectedPart ? null : id)}
-                  title={[p ? `${x.partName(p)}, ${mm(p.cutLength)} × ${mm(p.cutWidth)} mm` : id, mark ? t(`mark${mark}`) : ''].filter(Boolean).join(', ')}
+                  title={[p ? x.partName(p) : id, mark ? t(`mark${mark}`) : p && `${mm(p.cutLength)} × ${mm(p.cutWidth)} mm`].filter(Boolean).join(', ')}
                   className="adm-pr-pl-codebtn"
                 >
                   {mark && <MarkIcon mark={mark} />}
@@ -458,10 +458,15 @@ function PieceInfo({ index, plan, part, onShow3d, onCut }: { index: ProductionIn
         </ul>
       )}
       <dl className="adm-pr-pl-pairs">
-        <dt>{t('parts.cut')}</dt>
-        <dd>
-          {mm(part.cutLength)} × {mm(part.cutWidth)} mm
-        </dd>
+        {/* la o piesa oprita sau cu alta cota decat in plan, cota de taiere ar fi citita ca o comanda */}
+        {!index.cutMark(part.id) && (
+          <>
+            <dt>{t('parts.cut')}</dt>
+            <dd>
+              {mm(part.cutLength)} × {mm(part.cutWidth)} mm
+            </dd>
+          </>
+        )}
         <dt>{t('parts.finished')}</dt>
         <dd>
           {mm(part.length)} × {mm(part.width)} mm

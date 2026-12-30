@@ -129,7 +129,8 @@ function JobChoice({ jobs, current, visuals, onChoose }: { jobs: readonly Job[];
 }
 
 const nameOf = (x: ReturnType<typeof useProductionText>, r: Pick<Row, 'name' | 'kind'>): string => x.partName({ name: r.name, kind: r.kind });
-const differs = (r: Row): boolean => r.cutLength !== r.length || r.cutWidth !== r.width;
+/* cota de la taiere, ca omul sa recunoasca piesa venita de la circular; la o piesa care nu se taie inca ar fi citita ca o comanda */
+const comes = (index: ProductionIndex, r: Row): boolean => (r.cutLength !== r.length || r.cutWidth !== r.width) && r.parts.some((p) => !index.cutMark(p.id));
 
 function EdgeLine({ row: r, job, index, color, onOpenPart }: { row: Row; job: Job; index: ProductionIndex; color: string; onOpenPart: StationProps['onOpenPart'] }) {
   const t = useTranslations('Quoting.production');
@@ -147,7 +148,7 @@ function EdgeLine({ row: r, job, index, color, onOpenPart }: { row: Row; job: Jo
       </div>
       <p className="adm-pr-st-edgesize">
         <b>{x.size(r.length, r.width)}</b>
-        {differs(r) && <small>{t('edge.comes', { size: x.size(r.cutLength, r.cutWidth) })}</small>}
+        {comes(index, r) && <small>{t('edge.comes', { size: x.size(r.cutLength, r.cutWidth) })}</small>}
       </p>
       <div className="adm-pr-st-sides">
         {r.sides.length === 4 && <span>{t('edge.around')}</span>}
@@ -252,7 +253,7 @@ function EdgePaper({ job, index }: { job: Job; index: ProductionIndex }) {
             </td>
             <td>
               <b>{whole(x.size(r.length, r.width))}</b>
-              {differs(r) && <small>{whole(t('edge.comes', { size: x.size(r.cutLength, r.cutWidth) }))}</small>}
+              {comes(index, r) && <small>{whole(t('edge.comes', { size: x.size(r.cutLength, r.cutWidth) }))}</small>}
             </td>
             <td>
               {r.sides.length === 4 ? (

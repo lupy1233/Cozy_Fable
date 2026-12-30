@@ -86,6 +86,14 @@ describe('corpul prins pe perete', () => {
     };
     expect([added('bai_masca_suspendata', 510), added('bai_oglinda', 700), added('bai_masca', 700)]).toEqual([250, 1300, 0]);
   });
+  it('piesele fara corp mai inalte decat randul de jos (fronturile frigiderului, masca de capat, umplerea) tin si locul de sus; cele scunde nu', () => {
+    const hung = corp('buc_suspendat', { latime: 600, inaltime: 720, adancime: 320, usi: 1, polite: 1 }), base = corp('buc_baza', { latime: 600, inaltime: 750, adancime: 530, usi: 1, polite: 1 });
+    const left = (room: { items: { cabinetId: string; placement: { x: number } }[] }, id: string, width: number) => Math.round(room.items.find((it) => it.cabinetId === id)!.placement.x - width / 2);
+    for (const [tip, latime, inaltime, next] of [['buc_front_frigider', 597, 1777, 1197], ['panou_capat', 18, 2200, 618], ['panou_capat', 18, 880, 600], ['buc_front_masina_vase', 597, 716, 600]] as const) {
+      const draft = draftOf([base, hung, corp(tip, { latime, inaltime, adancime: tip === 'panou_capat' ? 580 : 18 }), base, hung], 'bucatarie'), [room] = sceneOf(draft, ANSWERS).scene;
+      expect([tip, inaltime, left(room, 'k3', latime), left(room, 'k4', 600), left(room, 'k5', 600)]).toEqual([tip, inaltime, 600, 600 + latime, next]);
+    }
+  });
   it('ciorna si versiunea trimisa din ea au aceleasi piese, gauri si feronerie, la toate felurile de corp', () => {
     const differ: string[] = [];
     let hung = 0;

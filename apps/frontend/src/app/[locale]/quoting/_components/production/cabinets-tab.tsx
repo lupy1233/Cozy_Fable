@@ -465,20 +465,20 @@ export function PartMark({ index, part }: { index: ProductionIndex; part: Part }
   const state = partState(index, part);
   return state ? <StateIcon state={state} label={t(state === 'ERROR' ? 'blocked' : 'warned')} className="adm-pr-cb-mark" /> : null;
 }
-/** cota de taiere, doar cand e alta decat cea finita */
-function useCutSize() {
+/** cota de taiere, doar cand e alta decat cea finita si se poate taia dupa ea (ca pe ecranul piesei) */
+function useCutSize(index: ProductionIndex) {
   const t = useTranslations('Quoting.production.parts');
   const x = useProductionText();
   return (p: Part): string | null => {
     const cut = x.size(p.cutLength, p.cutWidth);
-    return cut === x.size(p.length, p.width) ? null : `${t('cut')} ${cut}`;
+    return index.cutMark(p.id) || cut === x.size(p.length, p.width) ? null : `${t('cut')} ${cut}`;
   };
 }
 
 function PartsTable({ index, cabinet, selected, onSelect }: { index: ProductionIndex; cabinet: Cabinet; selected: string | null; onSelect: (id: string | null) => void }) {
   const t = useTranslations('Quoting.production.parts');
   const x = useProductionText();
-  const cutSize = useCutSize();
+  const cutSize = useCutSize(index);
   const body = useRef<HTMLTableSectionElement>(null);
   // piesa aleasa in 3D ajunge la vedere in tabel
   useEffect(() => {
@@ -564,7 +564,7 @@ function PartsList({ index, cabinet, selected, onSelect, stale, detail }: { inde
 function PartRow({ index, part, selected, onSelect }: { index: ProductionIndex; part: Part; selected: boolean; onSelect: () => void }) {
   const t = useTranslations('Quoting.production.parts');
   const x = useProductionText();
-  const cutSize = useCutSize();
+  const cutSize = useCutSize(index);
   const side = x.partSide(part);
   const holes = holeCounts(part);
   const cut = cutSize(part);

@@ -228,6 +228,16 @@ describe('Cantuiește', () => {
     expect(screen.getAllByTestId('edge-row')).toHaveLength(1);
   });
 
+  it('piesa care nu se taie inca nu arata nici aici cota de taiere, pe ecran si pe hartie', () => {
+    const dto = answer(), door = dto.model.parts.find((p) => p.kind === 'DOOR')!;
+    dto.model.issues.push({ code: 'SLIDING_DOOR_HEIGHT', severity: 'ERROR', cabinetId: door.cabinetId, cabinetNo: door.cabinetNo, partId: door.id, message: '' });
+    show(StationEdge, dto);
+    const row = screen.getByTestId('edge-row');
+    expect(row).toHaveTextContent(T.part.stop);
+    expect(row).toHaveTextContent('716 × 596');
+    expect(document.body).not.toHaveTextContent('712 × 592');
+  });
+
   it('desenul e cel de pe eticheta: la o piesa mai lata decat lunga, cantul din fata sta pe latura scurta (F7)', () => {
     const dto = answer();
     // fund de corp ingust: 322 pe fibra, 560 adancime, cant pe latura din fata, de 322
