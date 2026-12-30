@@ -75,7 +75,8 @@ export function ClientScene({ view, rooms, roomIndex, onRoom, presets, preset, n
   );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row" data-testid="scene3d-client">
+    // telefonul tinut pe lat: cardul corpului sta langa imagine, altfel din ea ramane o fasie
+    <div className="flex min-h-0 flex-1 flex-col [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:flex-row lg:flex-row" data-testid="scene3d-client">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="relative min-h-0 flex-1 bg-surface-2">
           {blocked ?? (
@@ -120,17 +121,17 @@ export function ClientScene({ view, rooms, roomIndex, onRoom, presets, preset, n
       </div>
 
       {/* telefon si tableta in picioare: corpul ales, cu inainte / inapoi */}
-      <section aria-label={t('client.pieces')} className="border-t border-border px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 lg:hidden" data-testid="scene3d-card">
+      <section aria-label={t('client.pieces')} className="border-t border-border px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1 [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:flex [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:w-60 [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:shrink-0 [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:flex-col [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:justify-center [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:border-l [@media(min-width:560px)_and_(max-width:1023px)_and_(max-height:480px)]:border-t-0 lg:hidden" data-testid="scene3d-card">
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => step(-1)} aria-label={t('client.previous')} disabled={!pieces.length} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-walnut hover:bg-walnut-soft disabled:opacity-40" data-testid="scene3d-previous">
             <ChevronLeft className="h-5 w-5" aria-hidden />
           </button>
-          <div aria-live="polite" className="flex min-h-14 min-w-0 flex-1 items-center justify-center gap-3">
+          <div aria-live="polite" className="flex min-h-14 min-w-0 flex-1 items-center justify-center gap-2">
             {current ? (
               <>
                 <span className={cn(badge, chosen)}>{current.nr}</span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold" data-testid="scene3d-name">{current.name}</span>
+                  <span className="line-clamp-3 text-sm font-semibold" data-testid="scene3d-name">{current.name}</span>
                   {current.size && <span className="block text-xs tabular-nums text-muted-foreground">{current.size}</span>}
                 </span>
               </>

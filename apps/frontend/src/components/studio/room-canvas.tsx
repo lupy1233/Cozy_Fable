@@ -3,14 +3,16 @@
 import { pieceElevation, type StudioPiece, type StudioRoom } from '@marketplace/shared';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { NeutralToneMapping } from 'three';
 import { cn } from '@/lib/utils';
 import { overlappingPlacements, useActiveScene, useStudioStore } from '@/stores/studio-store';
 import { ShowroomEnvironment } from '../configurator/piece3d/showroom-environment';
 import { ROOM, STUDIO } from '../configurator/piece3d/showroom-gloss';
 import { useContentKey } from '../configurator/piece3d/showroom-rig';
-import { ContextRest, fadeOut, stillOf, useContextLife } from './context-rest';
+import { ContextWatch } from '../production3d/context-watch';
+import { LostPicture } from '../quoting3d/lost-picture';
+import { ContextRest, fadeOut, stillOf, useContextLife, useViewLife } from './context-rest';
 import { DAYLIGHT, type Daytime } from './daylight';
 import { wallColorOf } from './palette';
 import { PhotoCamera } from './photo-camera';
@@ -239,8 +241,7 @@ export default function RoomCanvas({ className, cutaway = true, checks = NO_CHEC
   const light = DAYLIGHT[daytime];
   const veil = useRef<HTMLDivElement>(null);
   // alta cheie = vedere noua, de la zero, daca placa video nu se mai intoarce
-  const [start, setStart] = useState(0);
-  const restart = useCallback(() => setStart((n) => n + 1), []);
+  const view = useViewLife(resting);
   // cat timp se trage ceva, orbita camerei sta pe loc (OrbitControls asculta
   // direct pe elementul canvas — stopPropagation din scena nu ajunge la el)
   const [dragging, setDragging] = useState(false);
@@ -252,7 +253,7 @@ export default function RoomCanvas({ className, cutaway = true, checks = NO_CHEC
   return (
     <div className={cn('relative', className)} data-wall-mode={cutaway ? 'cutaway' : 'full'} data-quality={detail ? 'quality' : 'fast'} data-daytime={daytime}>
       <Canvas
-        key={start}
+        key={view.run}
         shadows="percentage"
         dpr={detail ? [1, 1.75] : 1}
         frameloop="demand"
@@ -265,7 +266,8 @@ export default function RoomCanvas({ className, cutaway = true, checks = NO_CHEC
           <StudioSceneView onDraggingChange={setDragging} cutaway={cutaway} checks={checks} daytime={daytime} />
         </ShowroomEnvironment>
         <CachedShadows signature={`${detail}`} />
-        <ContextRest resting={resting} veil={veil} onStuck={restart} />
+        <ContextRest resting={resting} veil={veil} onStuck={view.onStuck} />
+        <ContextWatch onContext={view.onContext} />
         <PhotoCamera />
         <LightFade over={veil} />
         {quality === 'auto' && !slow && <FrameWatch onSlow={() => setSlow(true)} />}
@@ -280,6 +282,7 @@ export default function RoomCanvas({ className, cutaway = true, checks = NO_CHEC
         <StudioCameraRig widthM={widthM} depthM={depthM} heightM={wallHeightM} sceneId={scene.id} cutaway={cutaway} request={request} bars={bars} cover={cover} glide={glide} />
       </Canvas>
       <div ref={veil} aria-hidden className="pointer-events-none absolute inset-0" />
+      {view.lost && <LostPicture onRetry={view.restart} />}
     </div>
   );
 }

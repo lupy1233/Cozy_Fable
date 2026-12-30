@@ -1,7 +1,8 @@
 'use client';
 
 import { useThree, type RootState } from '@react-three/fiber';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { probeWebGl } from '@/components/production3d/webgl';
 
 /* Pagina tine un singur context WebGL viu. Planul casei si editorul de piese au vederea lor 3D peste camera: cat sta acoperita,
    camera elibereaza placa video si o cere inapoi cand se vede din nou. Elementul <canvas> si tot ce e in scena raman pe loc, iar
@@ -98,6 +99,18 @@ export function ContextRest({ resting, veil, onStuck }: { resting: boolean; veil
     gl.forceContextLoss = () => { if (!gl.getContext().isContextLost()) lose.call(gl); };
   }, [gl]);
   return null;
+}
+
+/** Vederea si placa video: `lost` = browserul a luat-o (nu noi, cat vederea se odihneste) si nu a dat-o inapoi, deci pagina o spune.
+    Dupa mai multe caderi browserul refuza o vreme orice vedere noua: atunci una pornita de la zero ar ramane goala, fara o vorba */
+export function useViewLife(resting: boolean) {
+  const [view, setView] = useState(() => ({ run: 0, lost: !probeWebGl() }));
+  const rests = useRef(resting);
+  rests.current = resting;
+  const restart = useCallback(() => setView((v) => ({ run: v.run + 1, lost: false })), []);
+  const onStuck = useCallback(() => (probeWebGl() ? restart() : setView((v) => ({ ...v, lost: true }))), [restart]);
+  const onContext = useCallback((alive: boolean) => { if (alive || !rests.current) setView((v) => (v.lost === !alive ? v : { ...v, lost: !alive })); }, []);
+  return { run: view.run, lost: view.lost && !resting, restart, onStuck, onContext };
 }
 
 /** creste de fiecare data cand placa video se intoarce: ce s-a desenat in memoria ei (umbre) trebuie refacut */

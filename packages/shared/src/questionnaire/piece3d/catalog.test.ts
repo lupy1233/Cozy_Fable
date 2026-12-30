@@ -69,4 +69,9 @@ describe('new catalog dimensions, storage and quotation contract', () => {
       }
     }
   });
+  it('refuses a value outside the schema instead of throwing', () => {
+    const sofa = defaultPieceConfig('SOFA'), entryway = defaultPieceConfig('ENTRYWAY');
+    sofa.sofa!.bodyDepthM = 9; entryway.entryway!.hooks = 99;
+    for (const [kind, config] of [['SOFA', sofa], ['ENTRYWAY', entryway]] as const) expect(pieceConfig3dSchema(kind).safeParse(config).success).toBe(false);
+  });
 });

@@ -3,7 +3,7 @@
 import { HOUSE_WALL_THICKNESS, buildHouseWallPanels, houseRoomBounds, houseWallPoint, type StudioHouse, type StudioScene, type StudioPiece } from '@marketplace/shared';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { NeutralToneMapping, PerspectiveCamera } from 'three';
 import { OpeningMeshes, PieceMeshes, RoomFloor } from './room-canvas';
 import { wallColorOf } from './palette';
@@ -12,7 +12,9 @@ import { STUDIO } from '../configurator/piece3d/showroom-gloss';
 import { RoomRig, STUDIO_LAMP, useContentKey } from '../configurator/piece3d/showroom-rig';
 import { HouseCameraRig } from '../configurator/piece3d/stable-orbit-camera';
 import { cn } from '@/lib/utils';
-import { ContextRest, useContextLife } from './context-rest';
+import { ContextWatch } from '../production3d/context-watch';
+import { LostPicture } from '../quoting3d/lost-picture';
+import { ContextRest, useContextLife, useViewLife } from './context-rest';
 import type { Bars } from './use-bars';
 
 // inaltimea la care se taie peretii in sectiunea casei
@@ -48,8 +50,7 @@ export default function HouseCanvas({ house, scenes, pieces, onPiece, cutaway = 
   house: StudioHouse; scenes: StudioScene[]; pieces: Record<string, StudioPiece>; onPiece?: (piece: StudioPiece) => void; cutaway?: boolean; className?: string; resting?: boolean; bars?: Bars;
 }) {
   const veil = useRef<HTMLDivElement>(null);
-  const [start, setStart] = useState(0);
-  const restart = useCallback(() => setStart((n) => n + 1), []);
+  const view = useViewLife(resting);
   const panels = useMemo(() => buildHouseWallPanels(house, scenes), [house, scenes]);
   const bounds = scenes.flatMap((s) => house.roomTransforms[s.id] ? [houseRoomBounds(s, house.roomTransforms[s.id])] : []);
   const left = bounds.length ? Math.min(...bounds.map((b) => b.left)) : -2, right = bounds.length ? Math.max(...bounds.map((b) => b.right)) : 2;
@@ -59,12 +60,13 @@ export default function HouseCanvas({ house, scenes, pieces, onPiece, cutaway = 
   const content = useContentKey(house, scenes, pieces, cutaway);
   const pairedOpenings = new Set(house.connections.map((connection) => `${connection.sceneB}:${connection.openingB}`));
   return <div className={cn('relative h-[400px] w-full overflow-hidden rounded-xl border border-border-2 sm:h-[520px]', className)} data-wall-mode={cutaway ? 'cutaway' : 'full'}>
-    <Canvas key={start} shadows="percentage" dpr={[1, 1.5]} frameloop="demand"
+    <Canvas key={view.run} shadows="percentage" dpr={[1, 1.5]} frameloop="demand"
       camera={{ fov: 42, far: 500, near: 0.1 }} gl={{ toneMapping: NeutralToneMapping }}>
       <StaticHouseShadows house={house} scenes={scenes} pieces={pieces} cutaway={cutaway} />
       <color attach="background" args={['#f7f3ec']} />
       <HouseLight center={[cx, cz]} width={right - left} depth={bottom - top} height={Math.max(2.6, ...scenes.map((scene) => scene.room.wallHeightM))} content={content} />
-      <ContextRest resting={resting} veil={veil} onStuck={restart} />
+      <ContextRest resting={resting} veil={veil} onStuck={view.onStuck} />
+      <ContextWatch onContext={view.onContext} />
       <ShowroomEnvironment overview exposure={STUDIO.exposure}>{scenes.map((scene) => {
         const transform = house.roomTransforms[scene.id]; if (!transform) return null;
         return <group key={scene.id} position={[transform.x, 0, transform.z]} rotation={[0, transform.rotation * Math.PI / 180, 0]}>
@@ -100,5 +102,6 @@ export default function HouseCanvas({ house, scenes, pieces, onPiece, cutaway = 
       <HouseCameraRig size={size} cx={cx} cz={cz} width={right - left + 2 * HOUSE_WALL_THICKNESS} depth={bottom - top + 2 * HOUSE_WALL_THICKNESS} height={Math.max(2.6, ...scenes.map((scene) => scene.room.wallHeightM))} />
     </Canvas>
     <div ref={veil} aria-hidden className="pointer-events-none absolute inset-0" />
+    {view.lost && <LostPicture onRetry={view.restart} />}
   </div>;
 }

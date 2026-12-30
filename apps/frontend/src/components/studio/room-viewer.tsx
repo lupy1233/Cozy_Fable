@@ -5,17 +5,20 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import { Camera, Eye, SlidersHorizontal, X } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NeutralToneMapping, Vector3 } from 'three';
 import dynamic from 'next/dynamic';
 import { useDialogFocus } from '@/hooks/use-dialog-focus';
+import { Alert } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { PieceViewer3dDialog } from '@/components/configurator/piece3d/dynamic';
+import { ContextWatch } from '@/components/production3d/context-watch';
 import { probeWebGl } from '@/components/production3d/webgl';
 import { clientRoomFacts, type OpeningFact, type PieceFact } from '@/components/quoting3d/client-room-facts';
+import { LostPicture } from '@/components/quoting3d/lost-picture';
 import { plainContactText } from '@/lib/contact-mask';
 import { saveBlob } from '@/lib/download';
 import { cn } from '@/lib/utils';
@@ -173,29 +176,44 @@ function Snapshot({ marks, distances, fnRef }: { marks: readonly Mark[]; distanc
 export default function RoomViewer3dDialog(props: { scenes: RequestStudioSceneDto[]; onClose: () => void }) {
   const t = useTranslations('Configurator');
   const studio = useTranslations('Studio');
-  const normalized = useMemo(() => {
-    try { return props.scenes.map((scene) => ({ ...scene, data: readRequestStudioSceneData(scene.data) })); }
-    catch { return null; }
-  }, [props.scenes]);
-  if (!normalized) return <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}><DialogContent>
+  // o camera salvata gresit nu le ascunde pe celelalte: lipseste doar ea, si fereastra o spune
+  const readable = useMemo(() => props.scenes.flatMap((scene) => {
+    try { return [{ ...scene, data: readRequestStudioSceneData(scene.data) }]; }
+    catch { return []; }
+  }), [props.scenes]);
+  if (!readable.length) return <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}><DialogContent>
     <DialogTitle>{studio('roomViewer.title')}</DialogTitle><DialogDescription>{t('config3d.furniture.invalidSavedConfig')}</DialogDescription>
   </DialogContent></Dialog>;
-  return <ValidatedRoomViewer scenes={normalized} onClose={props.onClose} />;
+  return <ValidatedRoomViewer scenes={readable} unreadable={props.scenes.length - readable.length} onClose={props.onClose} />;
 }
 
 function ValidatedRoomViewer({
   scenes,
+  unreadable,
   onClose,
 }: {
   scenes: RequestStudioSceneDto[];
+  /** cate camere ale cererii nu s-au putut citi */
+  unreadable: number;
   onClose: () => void;
 }) {
   const t = useTranslations('Studio');
   const dialogRef = useDialogFocus(onClose);
   const [webgl] = useState(() => probeWebGl());
+  // browserul poate lua placa video: camera dispare, deci fereastra o spune si o deseneaza din nou cand o primeste inapoi sau la cerere
+  const [life, setLife] = useState({ run: 0, lost: false });
+  const restart = useCallback(() => setLife((v) => ({ run: v.run + 1, lost: false })), []);
+  const onContext = useCallback((alive: boolean) => (alive ? restart() : setLife((v) => ({ ...v, lost: true }))), [restart]);
   const [index, setIndex] = useState(0);
   const [openPiece, setOpenPiece] = useState<StudioPiece | null>(null);
   const [wholeHouse, setWholeHouse] = useState(() => scenes.some((s) => s.data.house));
+  // casa si camera au fiecare scena ei: cand se schimba intre ele, browserul e intrebat din nou daca mai porneste una
+  const showHouse = (on: boolean) => {
+    if (on === wholeHouse) return;
+    const lost = !probeWebGl();
+    setWholeHouse(on);
+    setLife((v) => ({ run: v.run + 1, lost }));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -291,10 +309,11 @@ function ValidatedRoomViewer({
           </button>
         </div>
 
+        {unreadable > 0 && <Alert tone="amber" className="mx-3 mt-3 shrink-0 sm:mx-4" data-testid="room-viewer-unreadable">{t('roomViewer.unreadable', { count: unreadable })}</Alert>}
         <div className={cn('min-h-0 overflow-y-auto p-3 sm:p-4', !houseView && 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden')}>
           <div className={cn('min-w-0', !houseView && 'lg:flex lg:min-h-0 lg:flex-col lg:overflow-y-auto')}>
           {((webgl && house) || scenes.length > 1) && <div className="mb-3 flex flex-wrap items-center gap-2">
-          {webgl && house && <button type="button" className={cn(viewerChip, 'min-h-10 px-4 text-sm', houseView && chipOn)} aria-pressed={Boolean(houseView)} onClick={() => setWholeHouse((v) => !v)}>{t('house.3d')}</button>}
+          {webgl && house && <button type="button" className={cn(viewerChip, 'min-h-10 px-4 text-sm', houseView && chipOn)} aria-pressed={Boolean(houseView)} onClick={() => showHouse(!wholeHouse)}>{t('house.3d')}</button>}
           {scenes.length > 1 && (
             <FilterChips
               className="items-center"
@@ -305,7 +324,7 @@ function ValidatedRoomViewer({
                 const i = scenes.findIndex((sc) => sc.id === id);
                 if (i < 0) return;
                 setIndex(i);
-                setWholeHouse(false);
+                showHouse(false);
                 setActive(null);
               }}
               options={scenes.map((s) => ({ value: s.id, label: <ContactSafeText text={s.name} /> }))}
@@ -324,13 +343,14 @@ function ValidatedRoomViewer({
                   </button>
                 ))}
               </div>
-              <button type="button" className={cn(viewerChip, 'gap-1.5 sm:ml-auto')} onClick={save} data-testid="room-viewer-save">
+              <button type="button" className={cn(viewerChip, 'gap-1.5 disabled:opacity-50 sm:ml-auto')} onClick={save} disabled={life.lost} data-testid="room-viewer-save">
                 <Camera className="h-3.5 w-3.5" aria-hidden />
                 {ts('save')}
               </button>
             </div>
-            <div ref={picture} role="img" aria-label={ts('picture', { room: plainContactText(entry.name), count: facts.pieces.length })} className="relative h-[320px] w-full shrink-0 overflow-hidden rounded-xl border border-border-2 sm:h-[460px] lg:h-auto lg:min-h-[min(56vh,560px)] lg:flex-1">
+            <div ref={picture} role={life.lost ? 'group' : 'img'} aria-label={ts('picture', { room: plainContactText(entry.name), count: facts.pieces.length })} className="relative h-[min(320px,calc(92dvh-9rem))] w-full shrink-0 overflow-hidden rounded-xl border border-border-2 sm:h-[min(460px,calc(92dvh-9rem))] lg:h-auto lg:min-h-[min(56vh,560px)] lg:flex-1">
               <Canvas
+                key={life.run}
                 style={{ position: 'absolute', inset: 0 }}
                 shadows="percentage"
                 dpr={[1, 1.75]}
@@ -357,7 +377,7 @@ function ValidatedRoomViewer({
                 })}
                 {activePlacement && pieces[activePlacement.pieceId] && <DragDimensions placement={activePlacement} piece={pieces[activePlacement.pieceId]} room={scene.room} />}
                 </ShowroomEnvironment>
-                {marks.map((m) => (
+                {!life.lost && marks.map((m) => (
                   <Html key={m.nr} center position={m.at} zIndexRange={[4, 0]} style={{ pointerEvents: 'none' }}>
                     <span className="grid h-6 w-6 place-items-center rounded-full border border-walnut bg-surface text-xs font-semibold text-walnut-deep shadow-sm">{m.nr}</span>
                   </Html>
@@ -371,7 +391,9 @@ function ValidatedRoomViewer({
                 />
                 <ViewerRig room={scene.room} sceneId={entry.id} request={request} />
                 <Snapshot marks={marks} distances={distances} fnRef={snapshot} />
+                <ContextWatch onContext={onContext} />
               </Canvas>
+              {life.lost && <LostPicture onRetry={restart} />}
             </div>
             </>
           ) : (

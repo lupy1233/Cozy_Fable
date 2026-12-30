@@ -19,7 +19,7 @@ import {
   NO_FRONTS,
   NO_FRONTS_NOTE,
   PISTONS,
-  PISTONS_NOTE,
+  PISTONS_UP_NOTE,
 } from './finish-sets';
 import { kitchenFlowV2 } from './kitchen.v2';
 import { kitchenFlowV3 } from './kitchen.v3';
@@ -130,7 +130,7 @@ describe('KITCHEN v4', () => {
         name: 'Corpuri suspendate',
         material: 'MDF_VOPSIT',
         systems: ['MANER', 'AVENTOS'],
-        description: `${BODY_NOTE}; ${PISTONS_NOTE}`,
+        description: `${BODY_NOTE}; ${PISTONS_UP_NOTE}`,
         quantity: 1,
       },
     ]);

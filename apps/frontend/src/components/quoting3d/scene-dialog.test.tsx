@@ -117,6 +117,13 @@ describe('Scene3dDialog', () => {
     context(false);
     expect(screen.getByRole('alert')).toHaveTextContent(ro.Scene3d.lost);
     expect(screen.queryByTestId('scene3d-numbers')).toBeNull();
+    /* browserul refuza inca 3D-ul: mesajul si butonul raman, nu o imagine goala */
+    const works = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+    fireEvent.click(screen.getByRole('button', { name: ro.Scene3d.retry }));
+    HTMLCanvasElement.prototype.getContext = works;
+    expect(screen.getByRole('alert')).toHaveTextContent(ro.Scene3d.lostStill);
+    expect(screen.getByTestId('canvas-mock')).toBe(before);
     fireEvent.click(screen.getByRole('button', { name: ro.Scene3d.retry }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByTestId('canvas-mock')).not.toBe(before);

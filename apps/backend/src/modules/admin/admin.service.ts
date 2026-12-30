@@ -78,6 +78,7 @@ import {
   QUEUE_NEW_REQUESTS,
   QUEUE_EXCHANGE_RATE,
   QUEUE_COMPANY_SITE_PHOTOS,
+  QUEUE_REQUEST_SIZE_ESTIMATE,
 } from '../../infra/queues/queues.module';
 import {
   SETTING_CLAIM_CONTACT_REVEAL_POLICY,
@@ -201,6 +202,7 @@ export class AdminService {
     @InjectQueue(QUEUE_NEW_REQUESTS) newRequests: Queue,
     @InjectQueue(QUEUE_EXCHANGE_RATE) exchangeRate: Queue,
     @InjectQueue(QUEUE_COMPANY_SITE_PHOTOS) companySitePhotos: Queue,
+    @InjectQueue(QUEUE_REQUEST_SIZE_ESTIMATE) requestSizeEstimate: Queue,
   ) {
     this.queues = {
       [QUEUE_NOTIFICATIONS]: notifications,
@@ -221,6 +223,7 @@ export class AdminService {
       [QUEUE_NEW_REQUESTS]: newRequests,
       [QUEUE_EXCHANGE_RATE]: exchangeRate,
       [QUEUE_COMPANY_SITE_PHOTOS]: companySitePhotos,
+      [QUEUE_REQUEST_SIZE_ESTIMATE]: requestSizeEstimate,
     };
   }
 

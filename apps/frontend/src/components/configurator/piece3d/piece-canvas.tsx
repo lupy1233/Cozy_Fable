@@ -10,7 +10,7 @@ import {
 } from '@marketplace/shared';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NeutralToneMapping, Vector2, type Object3D } from 'three';
 import { finishSpecForConfig } from './finishes';
 import { furnitureMotionBounds } from './furniture-motion-bounds';
@@ -27,6 +27,8 @@ import { ZoneHotspot } from './zone-hotspot';
 import { slideKey, zoneKey, type SnapshotFn, type ZoneRef } from './zone-ref';
 import { useTranslations } from 'next-intl';
 import { Scan } from 'lucide-react';
+import { ContextWatch } from '@/components/production3d/context-watch';
+import { LostPicture } from '@/components/quoting3d/lost-picture';
 import { cn } from '@/lib/utils';
 
 // Scena 3D a piesei (R1 + fidelizare Tylko): carcasa parametrica generata din
@@ -67,6 +69,8 @@ function SnapshotBridge({ onReady }: { onReady?: (fn: SnapshotFn) => void }) {
   useEffect(() => {
     if (!onReady) return;
     onReady(() => {
+      // fara placa video cadrul ar iesi gol si ar lua locul pozei bune din cerere
+      if (gl.getContext().isContextLost()) return null;
       const marks: Object3D[] = [];
       scene.traverse((o) => { if (o.userData.editorOnly && o.visible) marks.push(o); });
       const ratio = gl.getPixelRatio();
@@ -221,6 +225,10 @@ export function PieceCanvas(props: PieceCanvasProps) {
   const t = useTranslations('Configurator.config3d.furniture');
   const tFrame = useTranslations('Configurator.config3d');
   const [reframeKey, setReframeKey] = useState(0);
+  // browserul poate lua placa video: piesa dispare, deci scena o spune si se deseneaza din nou cand o da inapoi sau la cerere
+  const [view, setView] = useState({ run: 0, lost: false });
+  const restart = useCallback(() => setView((v) => ({ run: v.run + 1, lost: false })), []);
+  const onContext = useCallback((alive: boolean) => (alive ? restart() : setView((v) => ({ ...v, lost: true }))), [restart]);
   const [furnitureOpen, setFurnitureOpen] = useState<Set<string>>(new Set());
   const motionKeys = useMemo(() => [...new Set(buildPanels(config, props.kind).flatMap(p => p.motion && !p.motion.key.startsWith('slide:') ? [p.motion.key] : []))], [config, props.kind]);
   useEffect(() => setFurnitureOpen(previous => {
@@ -239,6 +247,7 @@ export function PieceCanvas(props: PieceCanvasProps) {
   return (
     <div className={`relative overflow-hidden ${className ?? ''}`}>
       <Canvas
+        key={view.run}
         shadows="percentage"
         dpr={[1, 1.75]}
         frameloop="demand"
@@ -262,7 +271,9 @@ export function PieceCanvas(props: PieceCanvasProps) {
         <PieceCameraRig width={viewBounds.width} height={viewBounds.height} depth={viewBounds.depth} reframeKey={reframeKey} />
         <SnapshotBridge onReady={onSnapshotReady} />
         {sizes && <SizeProjector {...sizes} />}
+        <ContextWatch onContext={onContext} />
       </Canvas>
+      {view.lost && <LostPicture onRetry={restart} />}
       {/* etapa 9 (l1): reincadrarea la cerere (camera se reincadreaza si singura cand piesa
           iese din cadru sau creste mult) */}
       <button

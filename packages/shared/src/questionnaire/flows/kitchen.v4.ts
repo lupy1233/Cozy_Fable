@@ -66,12 +66,12 @@ interface Zone {
   name: string;
   materialStepId: string;
   systemsStepId: string;
-  pistons: boolean;
+  pistons: boolean | 'UP';
 }
 
 const ZONES: Zone[] = [
   { name: 'Corpuri de bază', materialStepId: 'frontMaterialBase', systemsStepId: 'openingSystemsBase', pistons: false },
-  { name: 'Corpuri suspendate', materialStepId: 'frontMaterialWall', systemsStepId: 'openingSystemsWall', pistons: true },
+  { name: 'Corpuri suspendate', materialStepId: 'frontMaterialWall', systemsStepId: 'openingSystemsWall', pistons: 'UP' },
   { name: 'Insulă', materialStepId: 'frontMaterialIsland', systemsStepId: 'openingSystemsIsland', pistons: false },
 ];
 

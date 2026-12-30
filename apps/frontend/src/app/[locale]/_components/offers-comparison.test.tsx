@@ -187,6 +187,13 @@ describe('OffersComparison', () => {
     expect(container.textContent).toBe('');
   });
 
+  it('termenul trecut se spune „Expirată”, nu „Trimisă”, si pana cand serverul schimba starea ofertei', () => {
+    const lapsed = structured('s1', 1000, { version: { isExpired: true, validUntil: new Date(Date.now() - 86400000).toISOString() } });
+    wrap(<OffersComparison threads={[thread('t1', 's1', 'A'), thread('t2', 's2', 'B')]} quoteByClaim={new Map([['s1', lapsed], ['s2', structured('s2', 1200)]])} />);
+    expect(cellOf('Valabilitate', 0).textContent).toBe('Expirată');
+    expect(cellOf('Valabilitate', 1).textContent).toMatch(/^până la /);
+  });
+
   it('apare de la prima oferta, pe aceleasi rubrici, fara eticheta de cel mai mic', () => {
     const { container } = wrap(
       <OffersComparison

@@ -11,6 +11,7 @@ import {
   NO_FRONTS_NOTE,
   openingOptions,
   PISTONS_NOTE,
+  PISTONS_UP_NOTE,
   resolveMaterial,
   resolveOpening,
 } from './finish-sets';
@@ -68,6 +69,10 @@ describe('etapa 6 — lista unica de deschidere (DESIGN 2.3)', () => {
     expect(values(openingOptions('GENERAL', { pistons: true, noFronts: true }))).toEqual(['MANER', 'PUSH', 'PISTONS', 'NO_FRONTS', 'FIRM_DECIDES']);
     expect(values(openingOptions('KITCHEN_BASE'))).toEqual(['MANER', 'PUSH', 'GOLA', 'FIRM_DECIDES']);
     expect(values(openingOptions('KITCHEN_WALL'))).toEqual(['MANER', 'PUSH', 'GOLA', 'AVENTOS', 'PISTONS', 'FIRM_DECIDES']);
+    // PO 2026-12-30: la corpurile suspendate ale bucatariei usa pe pistoane doar se ridica; la comoda poate si cobori
+    const pistonsText = (list: ReturnType<typeof openingOptions>) => list.find((o) => o.value === 'PISTONS')?.labelKey;
+    expect(pistonsText(openingOptions('KITCHEN_WALL'))).toBe('common.finish.opening.PISTONS_UP.label');
+    expect(pistonsText(openingOptions('GENERAL', { pistons: true }))).toBe('common.finish.opening.PISTONS.label');
     expect(values(openingOptions('KITCHEN_ISLAND'))).toEqual(['MANER', 'PUSH', 'GOLA', 'FIRM_DECIDES']);
     // pistoanele / "fara usi" nu apar la bucatarie de baza / insula nici cu steagurile puse
     expect(values(openingOptions('KITCHEN_BASE', { pistons: true, noFronts: true }))).toEqual(['MANER', 'PUSH', 'GOLA', 'FIRM_DECIDES']);
@@ -119,14 +124,14 @@ describe('etapa 6 — rezolvarea (DESIGN 2.4)', () => {
     // PISTONS fara steag: ignorat
     expect(resolveOpening(['MANER', 'PISTONS'])).toEqual({ systems: ['MANER'], notes: [], firmDecides: false });
     // bucataria suspendata: Aventos + pistoane → un singur AVENTOS
-    expect(resolveOpening(['AVENTOS', 'PISTONS'], { pistons: true }).systems).toEqual(['AVENTOS']);
+    expect(resolveOpening(['AVENTOS', 'PISTONS'], { pistons: 'UP' })).toEqual({ systems: ['AVENTOS'], notes: [PISTONS_UP_NOTE], firmDecides: false });
     expect(resolveOpening(['NO_FRONTS'])).toEqual({ systems: [], notes: [NO_FRONTS_NOTE], firmDecides: false });
     expect(resolveOpening(['FIRM_DECIDES'])).toEqual({ systems: [], notes: [FIRM_OPENING_NOTE], firmDecides: true });
     expect(resolveOpening(['NECUNOSCUT'])).toEqual({ systems: [], notes: [], firmDecides: false });
   });
 
   it('notele sunt texte pentru firma, fara coduri interne', () => {
-    for (const note of [BODY_NOTE, INTEGRAL_MDF_NOTE, FIRM_MATERIAL_NOTE, FIRM_OPENING_NOTE, NO_FRONTS_NOTE, PISTONS_NOTE]) {
+    for (const note of [BODY_NOTE, INTEGRAL_MDF_NOTE, FIRM_MATERIAL_NOTE, FIRM_OPENING_NOTE, NO_FRONTS_NOTE, PISTONS_NOTE, PISTONS_UP_NOTE]) {
       expect(note).not.toMatch(/\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/);
     }
     expect(finishDescription([undefined, ' a ', '', 'b'])).toBe('a; b');

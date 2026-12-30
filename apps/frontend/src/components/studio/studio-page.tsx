@@ -95,6 +95,7 @@ import { SendToRequestButton } from './send-to-request';
 import { ArOnPhone, ArPiece, ArRoom } from './studio-ar';
 import { StudioChecksPanel } from './studio-checks';
 import { isDragging, useDraggedSpot, useStudioDrag } from './studio-drag';
+import { useSliderKeys } from './slider-keys';
 import { StudioFirstCard } from './studio-first-card';
 import { photoFile, roomPicture, savePhoto } from './studio-photo';
 import { StudioRecoveryNotice } from './studio-recovery';
@@ -585,6 +586,7 @@ function OpeningDimSlider({
   onValueM: (v: number) => void;
   onGestureStart?: () => void;
 }) {
+  const onSliderKey = useSliderKeys(onGestureStart);
   return (
     <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
       <span className="w-14 truncate text-right">{label}</span>
@@ -595,6 +597,7 @@ function OpeningDimSlider({
         step={1}
         value={cm(valueM)}
         onPointerDown={() => { holdStudioWritesUntilPointerUp(); onGestureStart?.(); }}
+        onKeyDown={onSliderKey}
         onChange={(e) => onValueM(Number(e.target.value) / 100)}
         className="w-24 accent-[hsl(var(--walnut))] max-sm:!h-11 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1"
       />
@@ -901,6 +904,7 @@ function RoomDimControl({
   onValueM: (v: number) => void;
   onGestureStart?: () => void;
 }) {
+  const onSliderKey = useSliderKeys(onGestureStart);
   const [draft, setDraft] = useState<string | null>(null);
   const commit = (raw: string) => {
     const v = Number(raw);
@@ -921,6 +925,7 @@ function RoomDimControl({
         step={1}
         value={cm(valueM)}
         onPointerDown={() => { holdStudioWritesUntilPointerUp(); onGestureStart?.(); }}
+        onKeyDown={onSliderKey}
         onChange={(e) => onValueM(Number(e.target.value) / 100)}
         className="h-8 min-w-0 flex-1 accent-[hsl(var(--walnut))] max-sm:!h-11"
       />

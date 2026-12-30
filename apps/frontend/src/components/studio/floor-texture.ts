@@ -117,7 +117,8 @@ export function floorTexture(color: string, pattern: FloorPattern): Texture | nu
   if (known) return known;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = PX;
-  const ctx = canvas.getContext('2d');
+  // pixelii raman in memoria obisnuita: tinuti pe placa video, s-ar pierde cu ea si podeaua s-ar intoarce neagra
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   draw(ctx, new Color(color), pattern);
   const texture = new CanvasTexture(canvas);

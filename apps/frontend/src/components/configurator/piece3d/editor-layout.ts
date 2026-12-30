@@ -8,10 +8,12 @@ import { sceneBottomAfterScroll, useStickyHeaderHeight, zonePanelScrollDelta } f
 //   phone, tablet = modelul lipit sus, partile pe file; wide, large = modelul in stanga, partile deschise in dreapta
 export type EditorLayout = 'phone' | 'tablet' | 'wide' | 'large';
 
-export function layoutFor(width: number): EditorLayout {
+// fereastra scunda = telefonul tinut pe lat: modelul lipit sus ar acoperi tot panoul, deci stau alaturi de la 520 px
+export const LOW_WINDOW_PX = 480;
+export function layoutFor(width: number, windowHeight = Infinity): EditorLayout {
   // latime necunoscuta (fara asezare in pagina, ca in teste): tot ce exista se vede
   if (!(width > 0)) return 'wide';
-  return width < 520 ? 'phone' : width < 680 ? 'tablet' : width < 900 ? 'wide' : 'large';
+  return width < 520 ? 'phone' : width < (windowHeight < LOW_WINDOW_PX ? 520 : 680) ? 'tablet' : width < 900 ? 'wide' : 'large';
 }
 export const isNarrow = (layout: EditorLayout) => layout === 'phone' || layout === 'tablet';
 
@@ -26,17 +28,20 @@ function useAttached(ref: RefObject<HTMLElement | null>): HTMLElement | null {
 
 export function useEditorLayout(root: RefObject<HTMLElement | null>): { layout: EditorLayout; width: number } {
   const [width, setWidth] = useState(0);
+  const [windowHeight, setWindowHeight] = useState(Infinity);
   const el = useAttached(root);
   useLayoutEffect(() => {
     if (!el) return;
-    const read = () => setWidth(el.clientWidth);
+    // inaltimea ferestrei se citeste cand editorul isi schimba marimea (telefonul intors), nu la fiecare schimbare a ferestrei:
+    // tastatura deschisa pe o tableta nu muta campul in care se scrie
+    const read = () => { setWidth(el.clientWidth); setWindowHeight(window.innerHeight); };
     read();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(read);
     observer.observe(el);
     return () => observer.disconnect();
   }, [el]);
-  return { layout: layoutFor(width), width };
+  return { layout: layoutFor(width, windowHeight), width };
 }
 
 // Aceeasi functie la fiecare randare, cu ce stie cea mai noua: pentru scena, care nu se redeseneaza

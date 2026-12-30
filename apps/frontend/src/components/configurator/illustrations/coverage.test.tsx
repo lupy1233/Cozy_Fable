@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { ETAPA10_FLOW_VERSION, type RoomType } from '@marketplace/shared';
+import { CURRENT_FLOW_VERSION, ETAPA10_FLOW_VERSION, FLOW_REGISTRY, type RoomType } from '@marketplace/shared';
 import { describe, expect, it } from 'vitest';
 import { getIllustration, ROOM_PICTURES } from './index';
 import { answerVisualCoverage } from './coverage';
@@ -80,6 +80,22 @@ describe('answer visual registry', () => {
     // valorile generice nu intra in harta comuna (coliziuni intre camere)
     for (const value of ['INSET', 'FRONT', 'TOP', 'CLIENT', 'FIRM', 'NARROW', 'WIDE']) expect(getIllustration('PIECES', 'x', value)).toBeNull();
   });
+  it('la nicio intrebare de azi, doua raspunsuri nu arata aceeasi imagine', () => {
+    const twins: string[] = [];
+    for (const room of Object.keys(FLOW_REGISTRY) as RoomType[]) {
+      for (const step of FLOW_REGISTRY[room][CURRENT_FLOW_VERSION[room]].steps) {
+        if (step.type !== 'single-choice' && step.type !== 'multi-choice') continue;
+        const seen = new Map<unknown, string>();
+        for (const { value } of step.options) {
+          // numele imaginii, nu componenta: fiecare raspuns are componenta lui si cand arata aceeasi poza
+          const found = getIllustration(room, step.id, value), picture = found?.displayName ?? found;
+          if (picture && seen.has(picture)) twins.push(`${room} ${step.id}: ${seen.get(picture)} = ${value}`);
+          if (picture) seen.set(picture, value);
+        }
+      }
+    }
+    expect(twins).toEqual([]);
+  });
   it('uses precise standalone concepts instead of semantically different atlas cells', () => {
     for (const [room, step, value, concept] of [
       ['LIVING', 'piecesNeeded', 'WALL_SHELVES', 'wall-shelves'], ['OFFICE', 'piecesNeeded', 'WALL_SHELVES', 'wall-shelves'],
@@ -92,7 +108,7 @@ describe('answer visual registry', () => {
   });
   it('covers every requested artwork family and keeps room layout contexts distinct', () => {
     const names = Object.values(ROOM_PICTURES).flatMap((steps) => Object.values(steps).flatMap((options) => Object.values(options).map((Picture) => Picture.displayName ?? '')));
-    expect(new Set(names.filter((name) => name.startsWith('OptionPhoto('))).size).toBe(66);
+    expect(new Set(names.filter((name) => name.startsWith('OptionPhoto('))).size).toBe(67);
     for (const [room, step, values] of [
       ['KITCHEN', 'layout', ['STRAIGHT', 'L_SHAPE', 'U_SHAPE']],
       ['KITCHEN', 'countertop', ['PAL', 'HPL', 'QUARTZ', 'GRANITE']],

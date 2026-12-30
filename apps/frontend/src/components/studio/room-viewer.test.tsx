@@ -93,4 +93,17 @@ describe('camera clientului in cifre', () => {
     expect(screen.getByTestId('room-viewer-facts')).toHaveTextContent('4,20 × 3,60 m');
     expect(screen.queryByRole('button', { name: ro.Studio.house['3d'] })).toBeNull();
   });
+
+  it('o camera salvata gresit nu le ascunde pe celelalte: fereastra spune ca lipseste una', () => {
+    const good = dto(scene), bad = { ...dto(scene, 'b'), data: { scene: { id: 'b' }, pieces: {} } } as never;
+    const { unmount } = show([bad, good]);
+    expect(screen.getByTestId('room-viewer-unreadable')).toHaveTextContent('O cameră nu s-a putut citi, deci lipsește de aici. Datele ei sunt păstrate.');
+    expect(screen.getByText('4,20 × 3,60 m, pereți de 2,60 m')).toBeInTheDocument();
+    unmount();
+    const { unmount: close } = show([good]);
+    expect(screen.queryByTestId('room-viewer-unreadable')).toBeNull();
+    close();
+    show([bad]);
+    expect(screen.getByText(ro.Configurator.config3d.furniture.invalidSavedConfig)).toBeInTheDocument();
+  });
 });

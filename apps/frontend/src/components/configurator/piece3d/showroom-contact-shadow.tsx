@@ -90,7 +90,9 @@ export function ShowroomContactShadow({
   const resources = useMemo(() => createContactShadowResources(scale, far, y, resolution, color, [lx, lz], [cx, cz]), [scale, far, y, resolution, color, lx, lz, cx, cz]);
   const dirty = useRef(true);
   const animateUntil = useRef(0);
-  const previousAnimation = useRef(animationKey);
+  // o scena cu miscare incepe cu piesele pe drum (montajul reluat la un pas de mai tarziu): umbra urmareste si intrarea aceea.
+  // Una fara miscare se deseneaza o singura data
+  const previousAnimation = useRef<string | null>(animationKey ? null : animationKey);
   useEffect(() => {
     dirty.current = true;
     invalidate();

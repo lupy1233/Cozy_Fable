@@ -30,6 +30,8 @@ export const FIRM_MATERIAL_NOTE = 'Material: clientul vrea recomandarea firmei';
 export const FIRM_OPENING_NOTE = 'Deschidere: clientul vrea recomandarea firmei';
 export const NO_FRONTS_NOTE = 'Fără uși sau sertare';
 export const PISTONS_NOTE = 'Uși rabatabile pe pistoane (în sus sau în jos)';
+// corpurile suspendate ale bucatariei: usa doar se ridica (PO 2026-12-30)
+export const PISTONS_UP_NOTE = 'Uși care se ridică, pe pistoane';
 export const FRAME_BY_FIRM_NOTE = 'Cadru: îl alege firma';
 export const FRAME_NOTES: Readonly<Record<string, string>> = {
   MIRROR_FRAMELESS: 'Ramă: fără ramă',
@@ -202,19 +204,21 @@ const OPENING_SYSTEMS: Record<OpeningSetKind, readonly ItemSystem[]> = {
 // Lista unica de deschidere (tabelul DESIGN 2.3). Bife multiple; costul ia maximul.
 // GLISANTE nu mai e deschidere (c3: devine tip de usi). PISTONS: mereu la KITCHEN_WALL,
 // la GENERAL doar cu `pistons`. NO_FRONTS doar la GENERAL cu `noFronts`. NO_FRONTS si
-// FIRM_DECIDES sunt exclusive.
+// FIRM_DECIDES sunt exclusive. La KITCHEN_WALL usa pe pistoane doar se ridica (PO 2026-12-30):
+// aceeasi valoare, cu textele ei (PISTONS_UP).
 export function openingOptions(
   kind: OpeningSetKind,
   opts: { pistons?: boolean; noFronts?: boolean } = {},
 ): ChoiceOption[] {
   const out: ChoiceOption[] = systemOptions(OPENING_SYSTEMS[kind]);
   if (kind === 'KITCHEN_WALL' || (kind === 'GENERAL' && opts.pistons)) {
+    const text = `${K}.opening.${kind === 'KITCHEN_WALL' ? 'PISTONS_UP' : 'PISTONS'}`;
     out.push({
       value: PISTONS,
-      labelKey: `${K}.opening.PISTONS.label`,
-      descriptionKey: `${K}.opening.PISTONS.description`,
+      labelKey: `${text}.label`,
+      descriptionKey: `${text}.description`,
       icon: 'arrow-up-from-line',
-      info: { titleKey: `${K}.opening.PISTONS.info.title`, bodyKey: `${K}.opening.PISTONS.info.body` },
+      info: { titleKey: `${text}.info.title`, bodyKey: `${text}.info.body` },
     });
   }
   if (kind === 'GENERAL' && opts.noFronts) {
@@ -270,8 +274,8 @@ export interface ResolvedOpening {
 const SYSTEM_VALUES = new Set<string>(ITEM_SYSTEMS);
 
 // Raspunsul unui pas de deschidere → ItemSystem[] (fara dubluri) + note. PISTONS → AVENTOS
-// + nota doar cu `pistons`; NO_FRONTS / FIRM_DECIDES → [] + nota (exclusive). Lipsa → [].
-export function resolveOpening(values: readonly string[] | undefined, opts: { pistons?: boolean } = {}): ResolvedOpening {
+// + nota doar cu `pistons` ('UP' = usa doar se ridica); NO_FRONTS / FIRM_DECIDES → [] + nota (exclusive). Lipsa → [].
+export function resolveOpening(values: readonly string[] | undefined, opts: { pistons?: boolean | 'UP' } = {}): ResolvedOpening {
   const list = Array.isArray(values) ? values : [];
   if (list.includes(FIRM_DECIDES)) return { systems: [], notes: [FIRM_OPENING_NOTE], firmDecides: true };
   if (list.includes(NO_FRONTS)) return { systems: [], notes: [NO_FRONTS_NOTE], firmDecides: false };
@@ -281,7 +285,8 @@ export function resolveOpening(values: readonly string[] | undefined, opts: { pi
     if (v === PISTONS) {
       if (!opts.pistons) continue;
       if (!systems.includes('AVENTOS')) systems.push('AVENTOS');
-      if (!notes.includes(PISTONS_NOTE)) notes.push(PISTONS_NOTE);
+      const note = opts.pistons === 'UP' ? PISTONS_UP_NOTE : PISTONS_NOTE;
+      if (!notes.includes(note)) notes.push(note);
     } else if (SYSTEM_VALUES.has(v) && !systems.includes(v as ItemSystem)) {
       systems.push(v as ItemSystem);
     }

@@ -449,6 +449,9 @@ export function ReviewStep({
   )));
   const liveAttachments = attachments.filter((attachment) => !discarded.has(attachment.id));
   const projectFiles = liveAttachments.filter((attachment) => !referencedIds.has(attachment.id));
+  // imaginea 3D facuta de formular nu e un fisier pus de client (la fel in „Fișa cererii”)
+  const made3d = new Set(rooms.flatMap((room) => snapshot3dIds(room)));
+  const ownFiles = liveAttachments.filter((attachment) => !made3d.has(attachment.id)).length;
 
   // Overlay-ul ramane vizibil si dupa succes (isSuccess), pana la redirect:
   // publish-ul face geocoding pe server si poate dura cateva secunde.
@@ -630,10 +633,10 @@ export function ReviewStep({
                         : t('review.detailsIncomplete')}
                   </span>
                 </li>
-                {liveAttachments.length > 0 && (
+                {ownFiles > 0 && (
                   <li className="flex items-start gap-2.5">
                     <ReadyMark ok />
-                    <span className="inline-block first-letter:uppercase">{t('summaryFiles.count', { n: liveAttachments.length })}</span>
+                    <span className="inline-block first-letter:uppercase">{t('summaryFiles.count', { n: ownFiles })}</span>
                   </li>
                 )}
               </ul>

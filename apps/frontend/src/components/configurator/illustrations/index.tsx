@@ -73,6 +73,8 @@ export const ROOM_PICTURES: Partial<Record<RoomType, StepMap>> = {
     layout: { ...optionPhotos({ STRAIGHT: 'kitchen-layout-straight', L_SHAPE: 'kitchen-layout-l', U_SHAPE: 'kitchen-layout-u' }), PARALLEL: IlluLayoutParallel },
     // boolean insula: vizualul pentru cardul-comutator (valoarea 'YES')
     hasIsland: showroom({ YES: 'island' }),
+    // la corpurile suspendate usa pe pistoane doar se ridica (PO 2026-12-30)
+    openingSystemsWall: optionPhotos({ PISTONS: 'front-pistons-up' }),
     cabinetZones: showroom({ BASE_UNITS: 'base-cabinet', WALL_UNITS: 'wall-cabinet', TALL_PANTRY: 'tall-pantry', ISLAND_UNITS: 'island' }),
     // v1 (FROZEN): LAMINATE / WOOD; v2: PAL / HPL / QUARTZ / GRANITE
     countertop: optionPhotos({
@@ -217,11 +219,11 @@ const COMMON_BY_VALUE: Record<string, Illustration> = {
   AVENTOS: PhotoAventos,
   // etapa 6 — valorile speciale din seturile noi (finish-sets.ts); prefixele
   // MIRROR_ / WORKTOP_ nu se ciocnesc cu valorile blatului de bucatarie
-  PISTONS: PhotoAventos,
-  MDF_INTEGRAL: PhotoMdfVopsit,
   MIRROR_FRAME_WOOD: PhotoLemnMasiv,
   MIRROR_FRAME_MDF: PhotoMdfVopsit,
   ...optionPhotos({
+    PISTONS: 'front-pistons',
+    MDF_INTEGRAL: 'material-mdf-integral',
     GLISANTE: 'sliding-doors',
     FIRM_DECIDES: 'firm-decides',
     NO_FRONTS: 'cabinet-no-fronts',

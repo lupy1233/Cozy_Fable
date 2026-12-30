@@ -152,7 +152,7 @@ export default function PieceViewer3dDialog({
                   openZones={openZones}
                   onFrontSettled={onFrontSettled}
                   onZoneClick={onZoneClick}
-                  className="h-[300px] w-full sm:h-[420px]"
+                  className="h-[min(300px,calc(92dvh-9rem))] w-full sm:h-[min(420px,calc(92dvh-9rem))]"
                 />
               </div>
               <div className="flex flex-col gap-3">

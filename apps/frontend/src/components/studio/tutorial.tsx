@@ -22,6 +22,7 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
+import { useDialogFocus } from '@/hooks/use-dialog-focus';
 import { useStudioStore } from '@/stores/studio-store';
 import { useStudioDrag } from './studio-drag';
 
@@ -205,15 +206,11 @@ function TutorialModal({
   onClose: () => void;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useDialogFocus(onClose);
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={label}

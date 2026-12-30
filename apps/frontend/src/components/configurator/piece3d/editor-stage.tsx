@@ -19,8 +19,9 @@ import type { SnapshotFn, ZoneRef } from './zone-ref';
 const HEIGHT: Record<EditorLayout, string> = {
   phone: 'h-[clamp(7.25rem,calc(100svh-28.75rem),46svh)]',
   tablet: 'h-[clamp(13rem,42svh,24rem)]',
-  wide: 'h-[clamp(20rem,calc(100svh-28.5rem),34rem)]',
-  large: 'h-[clamp(20rem,calc(100svh-29.5rem),36rem)]',
+  // telefonul tinut pe lat: tot modelul se vede intre antet si bara cu butoane
+  wide: 'h-[clamp(20rem,calc(100svh-28.5rem),34rem)] [@media(max-height:479px)]:h-[clamp(9rem,calc(100svh-9.5rem),20rem)]',
+  large: 'h-[clamp(20rem,calc(100svh-29.5rem),36rem)] [@media(max-height:479px)]:h-[clamp(9rem,calc(100svh-9.5rem),20rem)]',
 };
 
 // fara randul de parti (pat, masa, bancuta...) modelul ia si locul lui

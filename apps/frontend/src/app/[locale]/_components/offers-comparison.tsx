@@ -277,6 +277,8 @@ export function OffersComparison({
           </span>
         );
       }
+      // termenul a trecut, dar starea se schimba abia la verificarea urmatoare: aici e deja expirata, ca in capul coloanei
+      if (quote.status === 'SENT') return tq('status.EXPIRED');
       // retrasa / expirata / refuzata (DECLINED, a4): doar starea, fara insigne. SUPERSEDED = clientul a acceptat alta firma
       return quote.status === 'SUPERSEDED' ? tq('choseOther') : tq(`status.${quote.status}`);
     },

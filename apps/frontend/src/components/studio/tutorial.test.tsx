@@ -57,6 +57,29 @@ describe('turul, spus pentru ecranul din mana', () => {
   });
 });
 
+describe('fereastra de la finalul turului', () => {
+  it('ia focusul si il tine inauntru; Esc inchide turul si da focusul inapoi', () => {
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as never);
+    const onPhase = vi.fn(), outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    const { unmount } = render(
+      <NextIntlClientProvider locale="ro" messages={ro}>
+        <StudioTutorial phase="finale" onPhase={onPhase} canvasRef={createRef<HTMLDivElement>()} />
+      </NextIntlClientProvider>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    outside.focus();
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onPhase).toHaveBeenCalledWith(null);
+    unmount();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+    vi.restoreAllMocks();
+  });
+});
+
 describe('misiunea „plimba-te in jurul ei”', () => {
   it('butoanele vederii se numesc doar pe ecranele pe care se vad', () => {
     openOrbitMission();

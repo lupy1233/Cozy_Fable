@@ -1,6 +1,7 @@
 import { act, advance, createRoot, extend, type ReconcilerRoot } from '@react-three/fiber';
 import { AmbientLight, Color, DirectionalLight, HemisphereLight, Scene, Vector4 } from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ShowroomContactShadow } from './showroom-contact-shadow';
 import { RoomRig, type RoomRigProps } from './showroom-rig';
 
 /* Lumina comuna a ecranelor 3D, cu un renderer de proba in locul placii video: cand se deseneaza umbrele si unde sta lampa. */
@@ -55,6 +56,17 @@ describe('RoomRig', () => {
     await show({ cacheKey: 'b', floorKey: 'b' });
     await frames();
     expect(gl.drawn).toEqual({ shadow: 3, floor: 3 });
+  });
+
+  it('la montaj piesele intra in cadru de la prima desenare: umbra de pe podea le urmareste; fara miscare, un singur desen', async () => {
+    const drawnWith = async (animationKey?: string) => {
+      gl.drawn.floor = 0;
+      await act(async () => { root.render(<ShowroomContactShadow key={animationKey ?? ''} dirtyKey="a" scale={3} far={1} animationKey={animationKey} />); });
+      await frames(4);
+      return gl.drawn.floor;
+    };
+    expect(await drawnWith('pasul 5')).toBe(4);
+    expect(await drawnWith()).toBe(1);
   });
 
   it('alta marime a hartii de umbre (Studio, „Rapidă”) inseamna alta lampa, dar in acelasi loc', async () => {

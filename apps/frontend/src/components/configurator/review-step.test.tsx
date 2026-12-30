@@ -108,6 +108,31 @@ describe('ReviewStep — who can publish (f2)', () => {
 });
 
 // M1 + m7: poza 3D a unei camere bifate si fisierele camerelor scoase nu pleaca la firme
+describe('ReviewStep — cate fisiere a pus clientul', () => {
+  it('imaginea 3D facuta de formular nu se numara; fara fisiere puse de client randul lipseste', () => {
+    const made = '0b6ad530-3c0f-4c39-8ab1-8a4f3f5d2b6e', own = '1c7be641-4d10-4d4a-9bc2-9b5a4a6e3c7f';
+    localStorage.clear();
+    useConfiguratorStore.getState().reset();
+    hoisted.me = { data: { email: 'ana@demo.ro', role: 'CLIENT' }, isPending: false };
+    hoisted.publish.error = null;
+    useConfiguratorStore.getState().loadSnapshot({
+      ...useConfiguratorStore.getState().snapshot(),
+      startMode: 'STANDARD',
+      phase: 'review',
+      roomInstances: [{ localId: 'p', roomType: 'PIECE_DESK', flowVersion: CURRENT_FLOW_VERSION.PIECE_DESK, answers: { snapshot3d: [made] }, completed: true }],
+    });
+    const show = (...ids: string[]) => {
+      hoisted.attachments = { attachments: ids.map((id) => ({ id, filename: `${id}.png`, status: 'SAFE', mimeType: 'image/png', sizeBytes: 1000 })), isSuccess: true, isFetching: false, dataUpdatedAt: 0 };
+      return mount();
+    };
+    const view = show(made, own);
+    expect(screen.getByText('one attached file')).toBeInTheDocument();
+    view.unmount();
+    show(made);
+    expect(screen.queryByText(/attached file/)).toBeNull();
+  });
+});
+
 describe('ReviewStep — files that must not reach companies (M1, m7)', () => {
   const PNG = '0b6ad530-3c0f-4c39-8ab1-8a4f3f5d2b6e';
   const file = (id: string) => ({ id, filename: 'configurare-3d.png', status: 'SAFE' });

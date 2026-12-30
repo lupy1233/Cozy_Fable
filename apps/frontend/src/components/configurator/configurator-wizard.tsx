@@ -33,13 +33,15 @@ import { DRAFT_TOKEN_KEY, safeGet, safeRemove, safeSet } from '@/lib/session-cle
 import { cn } from '@/lib/utils';
 import { Link, useRouter } from '@/i18n/routing';
 import { CONFIGURATOR_STORAGE_KEY, isAbandonedEditSnapshot } from '@/stores/configurator-keys';
-import { snapshot3dIds } from '@/stores/snapshot3d';
+import { SNAPSHOT3D_FILE, snapshot3dIds } from '@/stores/snapshot3d';
 import { forgetConfiguratorHistory, positionOf, startConfiguratorHistory } from '@/stores/configurator-history';
 import { takeChosenRooms } from '@/stores/chosen-rooms';
 import {
   discardPendingEditSession,
+  draftGenerationId,
   EDIT_RESUME_WINDOW_MS,
   enterEditSession,
+  excludedFileIds,
   finishEditSession,
   holdEditSession,
   isStudioRoom,
@@ -204,6 +206,10 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
   const { mutateAsync: createDraftAsync } = createDraft;
   const created = useRef(false);
   const [token, setToken] = useState<string | null>(null);
+  // a cata cerere din memoria formularului e pe ciorna de pe server (vezi sendDraft)
+  const tokenGeneration = useRef(draftGenerationId());
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
   const [bootstrapFailed, setBootstrapFailed] = useState(false);
   const [creatingDraft, setCreatingDraft] = useState(false);
   // f6 / revizie m7: 429 la crearea ciornei — mesaj propriu si „Incearca din nou” blocat un minut
@@ -237,6 +243,7 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
       .then((res): string => {
         safeSet(DRAFT_TOKEN_KEY, res.draftToken);
         if (resetProgress) store.getState().reset();
+        tokenGeneration.current = draftGenerationId();
         setTokenInStore(res.draftToken);
         setToken(res.draftToken);
         // E-admin-platform-8: doar un draft NOU conteaza (reutilizarea tokenului salvat, nu)
@@ -291,6 +298,10 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
     if (!hasLocal && serverState && Array.isArray(serverState.roomInstances) && !isAbandonedEditSnapshot(serverState)) {
       store.getState().loadSnapshot(serverState);
     }
+    // poza 3D urcata chiar inainte sa se inchida pagina: nicio camera nu apuca s-o numeasca, deci ar pleca la firme drept
+    // fisier al clientului. Se arunca aici, cand se deschide ciorna; mai tarziu ar putea fi una abia urcata
+    const named = new Set(store.getState().roomInstances.flatMap((r) => snapshot3dIds(r)));
+    store.getState().discardFiles(draft.data.attachments.filter((a) => a.filename.startsWith(SNAPSHOT3D_FILE) && !named.has(a.id)).map((a) => a.id));
     // dupa hidratare stim starea reala: daca exista progres, intreaba utilizatorul
     // daca vrea sa continue de unde a ramas sau sa inceapa o cerere noua (cerinta PO)
     if (!resumeChecked.current) {
@@ -389,8 +400,8 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
   const attachmentState = useAttachmentsStateFor(
     isEdit ? { kind: 'request', id: editId ?? '' } : { kind: 'draft', token: token ?? '' },
   );
-  // b10: id-urile imaginilor 3D (answers.snapshot3d) — nu se numara la "Fișiere" in Fisa
-  const snapshotFileIds = useConfiguratorStore((s) => s.roomInstances.flatMap((r) => snapshot3dIds(r)).join(' '));
+  // b10: imaginile 3D (answers.snapshot3d) si fisierele camerelor scoase nu se numara la "Fișiere" in Fisa, ca in Sumar
+  const uncountedFileIds = useConfiguratorStore((s) => [...s.roomInstances.flatMap((r) => snapshot3dIds(r)), ...excludedFileIds(s.roomInstances, s.discardedFiles)].join(' '));
   const initialPruneDone = useRef(false);
   const lastPrunedPhase = useRef<ConfiguratorPhase | null>(null);
   useEffect(() => {
@@ -456,10 +467,19 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
       .mutateAsync({ configuratorState: store.getState().snapshot() as unknown as Record<string, unknown> })
       .catch((e: unknown) => {
         // starea de eroare o arata DraftStatus (cu "Reincearca"); 404 = ciorna nu mai e aici
-        if (e instanceof ApiError && e.status === 404) {
-          draftGoneRef.current = true;
-          setDraftGone(true);
+        if (!(e instanceof ApiError) || e.status !== 404) return;
+        // cererea a fost publicata sau inceputa din nou in alta fila, iar formularul s-a golit si aici: merge pe ciorna de acum a
+        // browserului (salvarea porneste singura odata cu ea), nu e „alt dispozitiv”
+        const current = safeGet(DRAFT_TOKEN_KEY);
+        if (draftGenerationId() !== tokenGeneration.current && current !== tokenRef.current) {
+          patchQueued.current = false;
+          tokenGeneration.current = draftGenerationId();
+          if (!current) { setToken(null); void createAnonymousDraft(false); }
+          else { setTokenInStore(current); setToken(current); }
+          return;
         }
+        draftGoneRef.current = true;
+        setDraftGone(true);
       })
       .finally(() => {
         patchInFlight.current = false;
@@ -468,7 +488,7 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
           send();
         }
       });
-  }, [store]);
+  }, [createAnonymousDraft, setTokenInStore, store]);
 
   // Sync server debounced (doar creare): backup pentru resume de pe alt device.
   useEffect(() => {
@@ -858,8 +878,8 @@ export function ConfiguratorWizard({ editId, repost = false }: { editId?: string
                     phaseOrder={phaseOrder}
                     designHelp={designHelp}
                     repost={repost}
-                    // b10: fisierele cererii, fara imaginile 3D ale pieselor
-                    filesCount={attachmentState.attachments.filter((a) => !snapshotFileIds.split(' ').includes(a.id)).length}
+                    // b10: fisierele cererii, fara imaginile 3D ale pieselor si fara cele scoase
+                    filesCount={attachmentState.attachments.filter((a) => !uncountedFileIds.split(' ').includes(a.id)).length}
                     collapsible
                   />
                 )}

@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '@/messages/en.json';
 import type { RequestDto } from '@marketplace/shared';
+import { CONFIGURATOR_STORAGE_KEY } from '@/stores/configurator-keys';
 import { discardPendingEditSession, EDIT_RESUME_WINDOW_MS, leaveEditSession, useConfiguratorStore } from '@/stores/configurator-store';
 import { buildSnapshotFromRequest, ConfiguratorWizard, startModeFromRequest } from './configurator-wizard';
 
@@ -466,6 +467,18 @@ describe('draft continued from "My requests" → "Drafts" (d5)', () => {
     expect(sessionStorage.getItem('mm_draft_continue')).toBeNull();
   });
 
+  it('an automatic 3D picture that no room names (tab closed right after the upload) is not sent as a file of the client', async () => {
+    const [kept, orphan, own] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+    const room = { localId: 'r1', roomType: 'PIECE_DESK', name: 'Birou', flowVersion: 1, answers: { snapshot3d: [kept] }, needsDesignHelp: false };
+    const attachments = [{ id: kept, filename: 'configurare-3d-piece_desk.png' }, { id: orphan, filename: 'configurare-3d-piece_desk.png' }, { id: own, filename: 'schita-mea.png' }];
+    localStorage.setItem('mm_draft_token', 'fresh');
+    sessionStorage.setItem('mm_draft_continue', '1');
+    vi.stubGlobal('fetch', vi.fn(async () => response({ ...draft, attachments, configuratorState: { ...serverState, roomInstances: [room] } })));
+    mount();
+    await waitFor(() => expect(useConfiguratorStore.getState().roomInstances).toHaveLength(1));
+    expect(useConfiguratorStore.getState().discardedFiles).toEqual([orphan]);
+  });
+
   it('without the flag the usual question stays', async () => {
     localStorage.setItem('mm_draft_token', 'fresh');
     vi.stubGlobal('fetch', vi.fn(async () => response({ ...draft, configuratorState: serverState })));
@@ -497,4 +510,31 @@ describe('draft continued from "My requests" → "Drafts" (d5)', () => {
     expect(localStorage.getItem('mm_draft_token')).toBe('old');
     expect(screen.queryByText(en.Configurator.draft.localOnly)).not.toBeInTheDocument();
   }, 10_000);
+
+  it.each([['started again', 'next'], ['published', null]] as const)('the request was %s in another tab: this one was emptied with it and goes on with the draft of today, without „another device”', async (_what, now) => {
+    localStorage.setItem('mm_draft_token', 'old');
+    const saved: [string, unknown][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      if (init?.method === 'PATCH') {
+        const token = String(url).split('/').pop()!;
+        saved.push([token, JSON.parse(String(init.body)).configuratorState.details.city]);
+        return token === 'old' ? response({ error: { code: 'DRAFT_TOKEN_INVALID', message: 'gone' } }, 404) : response(draft);
+      }
+      return init?.method === 'POST' ? response({ ...draft, draftToken: 'created' }) : response(draft);
+    }));
+    act(() => useConfiguratorStore.getState().loadSnapshot({ ...useConfiguratorStore.getState().snapshot(), phase: 'cart', startMode: 'GUIDED', roomInstances: [{ localId: 'r1', roomType: 'PIECE_DESK', name: 'Birou', flowVersion: 1, answers: {}, needsDesignHelp: false }] } as never));
+    sessionStorage.setItem('mm_draft_continue', '1');
+    mount();
+    await waitFor(() => expect(useConfiguratorStore.getState().roomInstances).toHaveLength(1));
+    // cealalta fila: ciorna veche nu mai exista, iar memoria comuna e a cererii noi (sau goala)
+    const stored = JSON.parse(localStorage.getItem(CONFIGURATOR_STORAGE_KEY)!);
+    if (now) localStorage.setItem('mm_draft_token', now); else localStorage.removeItem('mm_draft_token');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: CONFIGURATOR_STORAGE_KEY, newValue: JSON.stringify({ ...stored, state: { ...stored.state, phase: 'start', startMode: null, roomInstances: [], details: {}, updatedAt: Date.now() + 5 } }) })); });
+    act(() => useConfiguratorStore.getState().setDetails({ city: 'Cluj' }));
+    const token = now ?? 'created';
+    await waitFor(() => expect(saved.at(-1)).toEqual([token, 'Cluj']), { timeout: 6000 });
+    expect(saved.filter(([to]) => to === 'old')).toHaveLength(1);
+    expect(localStorage.getItem('mm_draft_token')).toBe(token);
+    expect(screen.queryByText(new RegExp(en.Configurator.draft.continuedElsewhere.slice(0, 30)))).not.toBeInTheDocument();
+  }, 12_000);
 });
