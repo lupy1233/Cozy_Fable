@@ -4,7 +4,7 @@ Format raspuns unic: `{ error: { code, message, details, timestamp, traceId } }`
 Codurile sunt constante in `packages/shared`; frontend mapeaza cod → mesaj localizat (ro+en), `message` doar fallback.
 
 ## Generale
-- `VALIDATION_ERROR` — body/query invalid (ValidationPipe).
+- `VALIDATION_ERROR` — body/query invalid (ValidationPipe). Corp de cerere peste 1 MB → 413, acelasi cod; corp cu peste 100 de niveluri unul in altul → 400 (2026-12-30; inainte 500).
 - `UNAUTHORIZED` — lipsa/invalid access token.
 - `FORBIDDEN` — rol/permisiune insuficienta.
 - `NOT_FOUND` — entitate inexistenta sau soft-deleted.
@@ -166,7 +166,7 @@ Codurile sunt constante in `packages/shared`; frontend mapeaza cod → mesaj loc
 - `DOCUMENT_RENDER_FAILED` (503, cod existent) — si pentru documentele PDF ale ofertarii (oferta, planul de taiere, etichetele), cand Chrome nu poate randa; esecul se raporteaza ca `quoting_document`.
 - `QUOTING_VERSION_IMMUTABLE` (409) — versiune noua pe un proiect arhivat. Versiunile nu se modifica niciodata (si baza refuza UPDATE).
 - `QUOTING_PRICE_TO_COMPLETE` (409) — OR-P (D-OR-32): `POST /quoting/projects/:id/versions/:versionNo/documents` cu `kind: offer_pdf` pentru o versiune care are produse cumparate cu „preț de completat” (fara pret, cu pret 0, inactive sau lipsa din catalog); `details: { items: [{ corpId, nume }] }`. Documentele interne (debitare, plan, etichete, necesar) se fac in continuare. OR-6 refuza la fel trimiterea catre client.
-- `QUOTING_RULES_INVALID` (400) — `PUT /quoting/rules` fara sectiuni sau cu o sectiune necunoscuta (`details: { allowed }`), ori cu valori in afara schemei (`details` = problemele zod). O ciorna peste 1 MB sau invalida → 400 `VALIDATION_ERROR`.
+- `QUOTING_RULES_INVALID` (400) — `PUT /quoting/rules` fara sectiuni sau cu o sectiune necunoscuta (`details: { allowed }`), ori cu valori in afara schemei (`details` = problemele zod); la fel `PATCH /quoting/rules/answers` (2026-12-30, docs/23 §11.4), inclusiv o cale necunoscuta la `unset` / `later`. O ciorna invalida, peste 1.000.000 de octeti sau cu peste 100 de niveluri unul in altul → 400 `VALIDATION_ERROR`; un corp de cerere peste 1 MB → 413, acelasi cod.
 - `VALIDATION_ERROR` (400, cod existent) in ofertare (review OR-3, 2026-12-10):
   - `POST /quoting/projects/:id/calculate` si `POST /quoting/projects/:id/versions`, eroare de intrare a motorului de pret: `details: { pricing: '<cod>' }`, cu codul din `PRICING_INPUT_ERROR_CODES` (packages/shared, aceeasi lista ca motorul). Cazurile pe care le poate produce o ciorna salvata:
     - `NO_SHEET_MATERIAL`: catalogul firmei nu are nicio placa pentru corpuri (firma noua, catalog gol; inainte 500). O ciorna fara corpuri se calculeaza (total 0);
@@ -197,5 +197,6 @@ Codurile sunt constante in `packages/shared`; frontend mapeaza cod → mesaj loc
 - `COMPANY_SITE_PHOTOS_DISABLED` (409) — D-E15-3: aducerea pozelor de pe site-ul firmei e oprita din Admin (`company_site_photos_enabled`). Retragerea acordului si „Nu e potrivita” merg si atunci.
 - `COMPANY_SITE_CONSENT_REQUIRED` (409) — D-E15-3: cautare ceruta fara un acord in vigoare al firmei.
 - `COMPANY_SITE_SEARCH_TOO_SOON` (409) — D-E15-3: o cautare noua la mai putin de o ora de la ultima; `details: { nextSearchAt }`.
+- `CONCURRENT_MODIFICATION` (409) la `PUT /quoting/rules` si `PATCH /quoting/rules/answers` cu `If-Match` vechi (2026-12-30, docs/23 §11.4) — antetul e `updatedAt` din `GET /quoting/rules` (`none` cat timp era `null`) si e facultativ, in afara de `PUT` cu `production` peste reguli deja salvate, unde lipsa lui da tot 409; `details: { updatedAt }` = cel de acum. Nimic nu se salveaza; pagina citeste din nou regulile si trimite raspunsul inca o data.
 - `CONCURRENT_MODIFICATION` (409) la `POST /admin/inspiration/:id/approve|reject` — corpul cere `submittedAt` (ISO 8601) vazut in lista admin; firma a modificat poza intre timp (etichete sau imagine noua rescriu `submittedAt`) → nimic nu se schimba, adminul reincarca lista.
 - Cererea directa a altei firme: lista / detaliul din marketplace si preluarea raspund `404 NOT_FOUND`, ca pentru o cerere inexistenta (fara „nu mai e disponibila”).

@@ -4218,6 +4218,32 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - **Fisele si ecranele spun in cuvinte cum se face piesa** (cererea PO din 2026-12-28, dupa ce a pus langa aplicatie o fisa care ii place): cota de taiat, cantul, cate gauri, cu ce burghiu, cat de adanc si de la ce muchie se masoara, din acelasi program ca desenul. Regulile noi (randul din spate al politelor, axul picioarelor, lucrul de mana) sunt optionale si goale la inceput: cat timp firma nu le scrie, raspunsul, programele si fisierele raman aceleasi.
 - **DECIZIE NECESARA:** alte feluri de a construi corpul, alese in Reguli (de exemplu laterale asezate pe fund, cant si la capete, adaosul frezat de masina de cantuit scazut din cota de taiat). Schimba cotele si pretul, deci nu s-au scris; vezi `docs/23` §10.
 
+### D-OR-40. Exporturile dupa regulile firmei: valori de pornire date de PO, intrebari pentru fiecare firma (2026-12-30; cererea PO din 2026-12-30; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** „make the exports based on my rules, and we will let each firm answer and modify based on their rules”. Listele de debitare, programele de gaurire, fisele si modelul 3D se fac dupa regulile de lucru date de PO; ele sunt valorile de pornire ale platformei. Fiecare firma le vede ca intrebari si schimba orice raspuns. Descrierea completa: `docs/23` §11. Inchide punctele 20 si 21 din `docs/23` §10 si completeaza D-OR-38 / D-OR-39.
+
+**Ce se schimba:**
+- **Regulile de constructie intra in motorul de pret** (D-OR-38 spunea ca productia nu atinge pretul). Un corp cu aceleasi cote costa in medie cu 0,8 % mai putin pe catalogul de proba (intre −6,1 % si +6,8 %); un corp nou porneste cu cotele firmei si cu o singura usa pana la 700, deci unul de 600 poate costa cu pana la 21 % mai putin decat cel de dinainte. Raftul nou fara usi costa cu 10–13 % mai mult, fiindca spatele lui, care se vede, e din placa corpului.
+- **Ce s-a trimis clientului nu se schimba:** pretul, placile si oferta unei versiuni inghetate raman cum au fost. Gaurile raman si ele, cand versiunea a fost inghetata cu regulile de productie ale firmei. O versiune de dinainte de 26 decembrie 2026 nu le are, deci se gaureste, ca si pana acum, dupa raspunsurile de azi ale firmei (`docs/23` §10, randul 8); un raspuns nou ii poate muta gaurile. Ciornele se calculeaza cu regulile noi de la prima deschidere.
+
+**Alegeri ale coordonatorului:**
+- Gaurile care tin de o marca de feronerie sunt doar propuse; se dau abia dupa raspunsul firmei. Restul merg de la inceput.
+- Unde documentul de reguli si mobila deja aprobata de PO difera, cota de pornire e aleasa una cate una (`docs/23` §10, randul 23): prinderile ascunse, butonii si polita fixa ca in mobila; adancimile butonilor, ale picioarelor si ale glisierei, si balamalele din mijloc ca in document.
+- Polita fixa de la dulapul mai inalt de 1500 vine din aceeasi mobila; documentul o cere doar la coloana (trei).
+- Dialectul nou de MPR e marcat neverificat: niciun fisier nu a rulat pe o masina.
+- Raspunsurile nu cer nici tabel, nici migrare: stau in `company_pricing_rules.production`. Singura migrare a lucrarii
+  (`20261230080000_catalog_role_names`) schimba doar doua nume afisate in catalog.
+
+**La lansare:**
+- Imaginea dinainte se mai poate pune doar cat timp nicio firma nu a salvat sau amanat un raspuns nou si nu a inghetat o versiune. Dupa aceea se merge doar inainte, cu o reparatie: codul vechi raspunde 400 la orice salvare a regulilor acelei firme, si la adaosuri, iar placile si gaurile unei versiuni inghetate intre timp ies altele decat cele din pretul ei, fara nicio eroare. Migrarea celor doua nume de rol nu cere nimic la intoarcere.
+- Opt cote de gaurire au limita de scris mai stransa. Ce a salvat o firma dincolo de ea se citeste la limita, fara anunt, in ciorne si in versiunile inghetate de acum inainte: pe placi de 18 mm nu se muta nicio gaura, in afara locasului de excentric scris sub 9,5 mm; pe placi mai groase, gaurile ies la limita noua.
+- Cine are pagina Reguli deschisa in timpul lansarii o reincarca inainte sa salveze.
+- `OWN_RULES_SINCE` (`apps/frontend/src/app/[locale]/quoting/_components/notices.tsx`) se pune pe ziua lansarii: de la ea se socoteste ce ciorna primeste anuntul ca s-a recalculat.
+
+**DECIZIE NECESARA:** masca laterala la nivel cu usa sau iesita 3 mm; laterala de sertar taiata la locul ramas sau doar la inaltimile din lista; cotele care difera intre document si mobila aprobata; un fisier adevarat al masinii, pentru dialectul nou; lista intreaga in `docs/23` §10.
+
+**Impact:** `docs/23` §11; `docs/04` (`company_pricing_rules.production`); ruta `PATCH /quoting/rules/answers`; `construction` in `GET /quoting/projects/:id`; pagina `/quoting/rules/how-we-work`.
+
 ### D-E15-1. Cursul EUR vine zilnic de la BNR, cu data lui (2026-12-10, PO; detaliile = alegerea coordonatorului, de confirmat de PO)
 
 **Decizie: **Cererea PO: „cursul de la euro sa fie luat zilnic de la BNR”. Serverul citeste cursul EUR din fluxul public al Bancii Nationale (`https://curs.bnr.ro/nbrfxrates.xml`) in fiecare zi la 13:15 si la 16:15, ora Romaniei, si o data la pornire. Scrie valoarea in `eur_ron_rate` si data cursului in setarea noua `eur_ron_rate_date`. Tabelul de comparare a ofertelor si PDF-ul ofertei arata „Curs BNR din <data>: 1 EUR = … lei”. Alese de coordonator, de confirmat de PO:
@@ -4308,6 +4334,14 @@ _Alegeri de coordonator (2026-12-18), varianta cea mai prudenta, **de confirmat 
 - Paginile clientului spun mereu un singur lucru de facut; dupa alegerea ofertei, pagina cererii devine pagina comenzii.
 - Culorile, literele si formele stau in `docs/design-tokens.md`; consola firmei (D-E15-7) nu se schimba.
 - **Titlurile intrebarilor din formular sunt propozitii, fara liniuta.** Inlocuieste sablonul „Material — X”, „Deschidere — X” (D-E6-37, D-E6-45, D-E12-7, D-E12-10): acum „Materialul patului”, „Materialul fronturilor la dulap”, „Cum se deschide comoda”, iar in engleza „Bed material”, „Front material for the wardrobe”, „How the dresser opens”. La fel textele: „Nu ai dat-o, o stabilești cu firma” la o inaltime optionala lasata goala, „Nu știu, vreau recomandarea firmei”. Cheile, optiunile si fluxurile inghetate nu s-au schimbat, nici ce scrie serverul in descrierea pieselor.
+
+### D-E16-2. La corpurile suspendate din bucatarie, usa pe pistoane doar se ridica (2026-12-30, PO)
+
+**Decizie (PO):** la corpurile suspendate ale bucatariei nu are sens o usa care coboara. Raspunsul „pe pistoane” arata si spune acolo doar usa care se ridica.
+
+**Ce s-a schimbat:** poza lui (un corp suspendat, cu o singura usa ridicata), textele („Se ridică, pe pistoane”) si nota pentru firma („Uși care se ridică, pe pistoane”). La comoda TV din living si dormitor raman amandoua sensurile, cu o poza de comoda joasa. Completeaza D-E6-16.
+
+**Fara versiune noua de formular:** valoarea (`PISTONS`), validarea si costul sunt aceleasi; se schimba doar cuvintele. Descrierile deja salvate in cererile publicate raman cum sunt; la o editare se scriu cu textul nou.
 
 # 9. Checklist uman: ce faci acum
 
