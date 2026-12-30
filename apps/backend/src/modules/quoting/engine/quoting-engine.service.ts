@@ -88,9 +88,9 @@ export class QuotingEngineService implements OnModuleDestroy {
     return this.run({ kind: 'cutList', draft, eng: engineData(eng), today }, companyId);
   }
 
-  /** necesarul pe furnizor, cu placile din nesting */
-  supplyNeeds(draft: QuotingDraft, eng: EngineInput, today: string, companyId: string): Promise<SupplyNeeds> {
-    return this.run({ kind: 'supplyNeeds', draft, eng: engineData(eng), today }, companyId);
+  /** necesarul pe furnizor, cu placile din nesting; `rules` = regulile de productie, din care se stie codul glisierelor */
+  supplyNeeds(draft: QuotingDraft, eng: EngineInput, today: string, companyId: string, rules?: production.ProductionRulesInput): Promise<SupplyNeeds> {
+    return this.run({ kind: 'supplyNeeds', draft, eng: engineData(eng), today, ...(rules ? { rules } : {}) }, companyId);
   }
 
   /** docs/23: modelul 3D exact al corpurilor, gaurile si planul de debitare; raspunsul nu are niciun pret */

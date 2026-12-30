@@ -2,7 +2,8 @@ import { PATH_METADATA } from '@nestjs/common/constants';
 import type { CompanyPermission } from '@marketplace/shared';
 import type { QuotingAccessKind } from '../modules/quoting/quoting-access.guard';
 
-// OR-3 — lista COMPLETA a rutelor /quoting, clasificata de mana. O ruta noua pica testul pana e trecuta aici
+// OR-3 — lista COMPLETA a rutelor din QuotingController (celelalte controllere /quoting au fiecare tabelul lor),
+// clasificata de mana. O ruta noua pica testul pana e trecuta aici
 // cu felul ei (D-OR-12: READ ramane deschisa dupa expirare) si cu permisiunea din firma (D-OR-7).
 export const QUOTING_ROUTES: Record<string, { access: QuotingAccessKind; permission: CompanyPermission }> = {
   resolvedCatalog: { access: 'READ', permission: 'QUOTING_USE' },
@@ -25,6 +26,8 @@ export const QUOTING_ROUTES: Record<string, { access: QuotingAccessKind; permiss
   discardImport: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
   rules: { access: 'READ', permission: 'QUOTING_COSTS_VIEW' },
   updateRules: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
+  // docs/23 §11: raspunsurile din ecranul intrebarilor, cu aceleasi drepturi ca salvarea regulilor
+  answerRules: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },
   templates: { access: 'READ', permission: 'QUOTING_USE' },
   // OR-4 2c: sabloanele se scriu doar cu QUOTING_CATALOG_MANAGE (paginile catalogului, regulilor si sabloanelor)
   createTemplate: { access: 'WRITE', permission: 'QUOTING_CATALOG_MANAGE' },

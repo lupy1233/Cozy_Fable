@@ -70,8 +70,8 @@ describe('QuotingController — lista rutelor (OR-3)', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, QuotingController)).toEqual([CompanyApprovedGuard, QuotingAccessGuard, CompanyPermissionGuard]);
     expect(Reflect.getMetadata(ROLES_KEY, QuotingController)).toEqual([UserRole.COMPANY_USER]);
     // pe metoda: doar limita per membru, dupa garzile clasei: calculul si inghetarea (OR-3 runda 3), salvarea ciornei si
-    // citirea proiectului (OR-4 punctul 1, runda 2)
-    const throttled = new Set(['calculate', 'estimate', 'freeze', 'updateProject', 'getProject']);
+    // citirea proiectului (OR-4 punctul 1, runda 2), raspunsurile firmei (docs/23 §11)
+    const throttled = new Set(['calculate', 'estimate', 'freeze', 'updateProject', 'getProject', 'answerRules']);
     for (const name of handlers) {
       expect([name, Reflect.getMetadata(GUARDS_METADATA, handlerOf(name))]).toEqual([name, throttled.has(name) ? [UserThrottlerGuard] : undefined]);
     }
@@ -170,6 +170,7 @@ describe('CompanyPermissionGuard pe toate rutele × toate rolurile (D-OR-7)', ()
     expect(managed('searchSupplier')).toBe(false);
     expect(managed('exportCatalog')).toBe(false);
     expect(managed('updateRules')).toBe(false);
+    expect(managed('answerRules')).toBe(false);
     expect(managed('listProjects') && managed('calculate') && managed('freeze') && managed('resolvedCatalog')).toBe(true);
   });
 
@@ -177,6 +178,7 @@ describe('CompanyPermissionGuard pe toate rutele × toate rolurile (D-OR-7)', ()
     const trusted = (name: string) => can('EMPLOYEE_TRUSTED', ROUTES[name].permission);
     expect(trusted('rules')).toBe(true);
     expect(trusted('updateRules')).toBe(false);
+    expect(trusted('answerRules')).toBe(false);
     expect(trusted('upsertSelection')).toBe(false);
   });
 

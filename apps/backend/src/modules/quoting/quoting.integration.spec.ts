@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ForbiddenException } from '@nestjs/common';
 import {
   MAX_CABINET_COUNT, MAX_CABINET_FRONTS, MAX_NESTED_PIECES, MAX_RECIPE_LINES, nestedPieceCountV2, resolveRecipes, resolvedFromSnapshot,
@@ -461,12 +463,11 @@ const url = testDatabaseUrl();
     // blocare: inainte, a doua nepotrivire dadea 409 „proiectul a fost schimbat de altcineva” desi ciorna era aceeasi
     let n = 0;
     const drifting = {
-      resolve: async (companyId: string, set: 'v1' | 'v2', tx?: unknown) => {
-        const eng = await resolver.resolve(companyId, set, tx as never);
-        return tx ? eng : { ...eng, warnings: [...(eng.warnings ?? []), `schimbat ${++n}`] };
+      // docs/23: catalogul si regulile de gaurire care se ingheata in versiune (aici neschimbate), din aceeasi citire
+      resolveWithRules: async (companyId: string, set: 'v1' | 'v2', tx?: unknown) => {
+        const { eng, rules } = await resolver.resolveWithRules(companyId, set, tx as never);
+        return { eng: tx ? eng : { ...eng, warnings: [...(eng.warnings ?? []), `schimbat ${++n}`] }, rules };
       },
-      // docs/23: regulile de gaurire care se ingheata in versiune (aici neschimbate)
-      rulesRow: (companyId: string, tx?: unknown) => resolver.rulesRow(companyId, tx as never),
     };
     const calls: { timeoutMs?: number }[] = [];
     const watching = { price: (...a: Parameters<typeof engine.price>) => { calls.push(a[4] ?? {}); return engine.price(...a); } };
@@ -548,6 +549,60 @@ const url = testDatabaseUrl();
     ]);
     const after = (await catalog.rules(owner)).sections as { advanced: { minWorkDays?: number }; document: { terms?: string } };
     expect([after.advanced.minWorkDays, after.document.terms]).toEqual([7, 'Conditii de test']);
+  });
+
+  it('docs/23 §11: doua roluri au numele noi dupa migrari; rulata iar, migrarea nu atinge un nume pus de admin', async () => {
+    const names = (db: PrismaService | Prisma.TransactionClient) => db.catalogRole.findMany({
+      where: { companyId: null, code: { in: ['DRAWER_BALL_SLIDE', 'EDGE_BAND_THIN'] } }, orderBy: { code: 'asc' }, select: { code: true, nameRo: true, nameEn: true },
+    });
+    const renamed = [
+      { code: 'DRAWER_BALL_SLIDE', nameRo: 'Glisiere pentru cutia din placă', nameEn: 'Runners for the board drawer box' },
+      { code: 'EDGE_BAND_THIN', nameRo: 'Cant pentru corp', nameEn: 'Edge band for the cabinet body' },
+    ];
+    expect(await names(prisma)).toEqual(renamed);
+    const sql = readFileSync(join(__dirname, '../../../prisma/migrations/20261230080000_catalog_role_names/migration.sql'), 'utf8');
+    const undo = new Error('undo');
+    await expect(prisma.$transaction(async (tx) => {
+      await tx.catalogRole.updateMany({ where: { companyId: null, code: 'DRAWER_BALL_SLIDE' }, data: { nameRo: 'Numele adminului', nameEn: 'DRAWER_BALL_SLIDE' } });
+      for (const statement of sql.replace(/^--.*$/gm, '').split(';').filter((s) => s.trim())) await tx.$executeRawUnsafe(statement);
+      expect(await names(tx)).toEqual([{ ...renamed[0], nameRo: 'Numele adminului' }, renamed[1]]);
+      throw undo;
+    })).rejects.toBe(undo);
+  });
+
+  it('docs/23 §11: raspunsurile salvate deodata, langa o fila veche, raman toate, chiar daca firma nu avea inca randul; fila veche nu le poate inlocui; data veche → 409, nimic scris', async () => {
+    const [f, other] = [await firm(), await firm()];
+    const owner = ctx(f, 'OWNER');
+    const row = (x: Firm = f) => prisma.companyPricingRules.findUniqueOrThrow({ where: { companyId: x.companyId } });
+    const answer = (construction: Record<string, unknown>, ifMatch?: string) => catalog.answerRules(owner, f.users.OWNER, { production: { construction } }, ifMatch);
+    const document = { ...(await catalog.rules(owner)).sections.document, terms: 'Conditii de test' };
+    await Promise.all([
+      answer({ fronts: { gapMm: 2.5 } }),
+      // fila deschisa dinaintea ecranului de intrebari (fara If-Match) salveaza alta sectiune
+      catalog.updateRules(owner, f.users.OWNER, { document }),
+      answer({ sizes: { baseH: 790 } }),
+      answer({ fronts: { oneDoorUpToMm: 500 } }),
+    ]);
+    const production = { construction: { fronts: { gapMm: 2.5, oneDoorUpToMm: 500 }, sizes: { baseH: 790 } } };
+    const first = await row();
+    expect([first.production, first.document]).toEqual([production, document]);
+    // regulile de productie ale aceleiasi file nu inlocuiesc raspunsurile
+    expect(await httpErr(catalog.updateRules(owner, f.users.OWNER, { production: { joinery: { frontMm: 45 } } }))).toMatchObject({
+      status: 409, code: 'CONCURRENT_MODIFICATION', details: { updatedAt: first.updatedAt.toISOString() },
+    });
+    expect(await row()).toEqual(first);
+    // randul nou are celelalte reguli ca dupa primul PUT al altei firme, care nu are ce versiune sa arate
+    await catalog.updateRules(ctx(other, 'OWNER'), other.users.OWNER, { document, production });
+    const rules = ({ companyId: _company, updatedByUserId: _user, createdAt: _created, updatedAt: _updated, ...rest }: Awaited<ReturnType<typeof row>>) => rest;
+    expect(rules(first)).toEqual(rules(await row(other)));
+    // doua file cu aceeasi data citita: trece una singura, cealalta afla data de acum
+    const read = `"${first.updatedAt.toISOString()}"`;
+    const tries = await Promise.allSettled([answer({ sizes: { baseH: 800 } }, read), answer({ sizes: { baseH: 810 } }, read)]);
+    expect(tries.map((t) => t.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const now = await row();
+    expect(now.production).toEqual({ ...production, construction: { ...production.construction, sizes: { baseH: tries[0].status === 'fulfilled' ? 800 : 810 } } });
+    const refused = tries.find((t) => t.status === 'rejected') as PromiseRejectedResult;
+    expect(await httpErr(Promise.reject(refused.reason))).toMatchObject({ status: 409, code: 'CONCURRENT_MODIFICATION', details: { updatedAt: now.updatedAt.toISOString() } });
   });
 
   it('sends-restrict-blocks-cascade: trimiterile urmeaza stergerea in cascada a versiunii / ofertei (nu o blocheaza)', async () => {

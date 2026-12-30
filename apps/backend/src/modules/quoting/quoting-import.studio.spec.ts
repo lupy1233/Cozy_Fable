@@ -1,6 +1,6 @@
-import { priceOfferV2, type SceneRoom } from '@marketplace/pricing';
+import { priceOfferV2, START_CONSTRUCTION, type ConstructionRules, type SceneRoom } from '@marketplace/pricing';
 import {
-  defaultPieceConfig, initialPieceConfig, normalizePieceConfig, quotingDraftSchema, studioRoomPlan,
+  MAX_STUDIO_DRAFT_BYTES, defaultPieceConfig, initialPieceConfig, normalizePieceConfig, quotingDraftSchema, studioRoomPlan,
   type Piece3dKind, type PieceConfig3d, type QuotingDraft, type RequestStudioSceneData, type StudioDraftData, type StudioOpening, type StudioPlacement, type StudioRotation,
 } from '@marketplace/shared';
 import { Prisma } from '@prisma/client';
@@ -63,11 +63,12 @@ function memoryDb() {
 }
 
 type Room = { id: string; roomType: string; answers: AnyRec };
-function harness(rooms: Room[], scenes: { name: string; data: RequestStudioSceneData }[]) {
+function harness(rooms: Room[], scenes: { name: string; data: RequestStudioSceneData }[], construction?: ConstructionRules) {
   const { db, state } = memoryDb();
   // aceleasi obiecte: ce schimba clientul in cerere se vede si prin fisa de lucru, si in tabelele cererii
   Object.assign(state, { rooms, scenes });
-  const eng = { resolved: { rules: { plinthHeightMm: 100, plinthHeightKitchenMm: 120 }, roleDefaults: {} }, items: [], catalog: goldenCatalog(), warnings: [] };
+  const rules = { plinthHeightMm: 100, plinthHeightKitchenMm: 120, construction };
+  const eng = { resolved: { rules, roleDefaults: {} }, items: [], catalog: goldenCatalog(), warnings: [] };
   const resolver = { resolve: async () => eng, rulesRow: async () => null };
   const projects = new QuotingProjectsService(db as never, resolver as never, {} as never);
   const quotes = { getClaimContext: async () => clone({ visibility: 'FULL', requestId: REQUEST, requestTitle: 'Cerere de probă', detail: { rooms, studioScenes: scenes.map((s, i) => ({ id: `rs-${i}`, ...s })) } }) };
@@ -85,7 +86,7 @@ function harness(rooms: Room[], scenes: { name: string; data: RequestStudioScene
   // starea pieselor in lista din pasul 1 si in spatiul de lucru; `kept` = camerele care raman ale firmei
   const preview = async () => { const p = await service.preview(CTX, USER, SLOT); return { pieces: status(p.pieces), kept: p.roomChanged }; };
   const sources = async () => { const p = await service.requestSources(CTX, state.projects[0].id); return { pieces: status(p.sources), kept: p.roomChanged }; };
-  return { service, state, draft, edit, run, preview, sources, undo: (batch: string) => service.undo(CTX, state.projects[0].id, batch) };
+  return { service, state, rules, draft, edit, run, preview, sources, undo: (batch: string) => service.undo(CTX, state.projects[0].id, batch) };
 }
 
 /* camera de proba: 4,2 × 3,4 m; dulapul pe peretele din spate, biroul pe dreapta, corpul suspendat pe stanga */
@@ -428,7 +429,7 @@ describe('clientul schimba camera dupa import', () => {
     // firma: alte cote, alte optiuni si semnele „de verificat” scoase
     h.edit((d) => {
       const c = (d.corpuri as AnyRec[]).find((x) => x.id === 'imp-r-dulap-corp')!;
-      Object.assign(c, { latime: 1985, inaltime: 2350, optiuni: { ...(c.optiuni as AnyRec), cornisa: true, lateralaVazutaSt: true } });
+      Object.assign(c, { latime: 1985, inaltime: 2350, optiuni: { ...(c.optiuni as AnyRec), cornisa: true, lateralaVazutaSt: true, vazutaCa: 'laterala' } });
       const { semne: _s, ...sursa } = c.sursa as AnyRec;
       void _s;
       c.sursa = sursa;
@@ -580,6 +581,59 @@ describe('anularea si camera adusa de import', () => {
   });
 });
 
+describe('o firma cu regulile ei de constructie (docs/23 §11)', () => {
+  const own: ConstructionRules = { ...START_CONSTRUCTION, sizes: { ...START_CONSTRUCTION.sizes, baseH: 790, baseD: 515 }, drawers: { ...START_CONSTRUCTION.drawers, box: 'METAL' } };
+  const unit = (id: string, kind: string, offsetMm: number, widthMm: number, more: AnyRec = {}) => ({ id, wall: 'A', level: 'BASE', kind, offsetMm, widthMm, ...more });
+  // clientul a dat cotele si usile doar la al doilea corp
+  const kitchen = (): Room => ({
+    id: 'r-buc', roomType: 'KITCHEN',
+    answers: { kitchen3d: { version: 1, walls: [{ id: 'A', lengthMm: 3000 }], units: [unit('a', 'DRAWERS', 0, 600), unit('b', 'DOORS', 600, 600, { heightMm: 800, depthMm: 600, doors: 2 }), unit('c', 'DISHWASHER', 1200, 450)] } },
+  });
+  const sizes = (cabinets: AnyRec[]) => cabinets.map((c) => [c.tip, c.latime, c.inaltime, c.adancime]);
+  const usual = (h: ReturnType<typeof harness>) => (h.draft().corpuri as AnyRec[]).map((c) => [c.usi, c.optiuni.tipSertar]);
+
+  it('pasul 1 arata cotele pe care le scrie pasul 2: ale firmei unde clientul nu le-a dat, ale lui in rest; fara regulile ei, cele de pana acum', async () => {
+    const cases: [ConstructionRules | undefined, unknown[][], unknown[][]][] = [
+      [own, [['buc_sertare', 600, 790, 515], ['buc_baza', 600, 800, 600], ['buc_front_masina_vase', 447, 787, 18]], [[0, 'tandembox'], [2, 'tandembox'], [1, 'bile']]],
+      [undefined, [['buc_sertare', 600, 742, 560], ['buc_baza', 600, 800, 600], ['buc_front_masina_vase', 446, 738, 18]], [[0, 'tandembox'], [2, 'bile'], [1, 'bile']]],
+    ];
+    for (const [construction, expected, more] of cases) {
+      const h = harness([kitchen()], [], construction);
+      expect(sizes((await h.service.preview(CTX, USER, SLOT)).pieces[0].cabinets as AnyRec[])).toEqual(expected);
+      await h.run();
+      expect(sizes(h.draft().corpuri as AnyRec[])).toEqual(expected);
+      expect(usual(h)).toEqual(more);
+    }
+  });
+
+  it('o regula schimbata dupa import nu misca nimic in proiect; piesa schimbata apoi de client vine cu regula de acum', async () => {
+    const room = kitchen();
+    const h = harness([room], [], own);
+    await h.run();
+    const before = h.draft();
+    h.rules.construction = { ...own, sizes: { ...own.sizes, baseH: 700 } };
+    expect((await h.preview()).pieces).toEqual({ 'r-buc': 'ADDED' });
+    expect(await h.run()).toMatchObject({ added: 0, updated: 0 });
+    expect(h.draft()).toEqual(before);
+    room.answers.kitchen3d.units[1].heightMm = 810;
+    expect(await h.run()).toMatchObject({ added: 0, updated: 1 });
+    expect(sizes(h.draft().corpuri as AnyRec[]).map(([, , height]) => height)).toEqual([700, 810, 697]);
+  });
+
+  it('camera din Studio: cotele desenate raman; laterala sertarului e cea a firmei', async () => {
+    const pieces = { n: { id: 'n', name: 'Noptieră', kind: 'NIGHTSTAND', config: initialPieceConfig('NIGHTSTAND'), updatedAt: 1 } };
+    const draft = { version: 3, pieces, scenes: [{ id: 's', name: 'Dormitor', room: ROOM, placements: [{ id: 'p', pieceId: 'n', x: 0, z: 0, rotation: 0 }], openings: [] }], activeSceneId: 's' };
+    const made = [];
+    for (const construction of [own, undefined]) {
+      const h = harness([], [], construction);
+      await h.service.createFromStudio(CTX, USER, draft);
+      made.push({ sizes: sizes(h.draft().corpuri as AnyRec[]), usual: usual(h) });
+    }
+    expect(made[0].sizes).toEqual(made[1].sizes);
+    expect(made.map((m) => m.usual)).toEqual([[[0, 'tandembox']], [[0, 'bile']]]);
+  });
+});
+
 describe('POST /quoting/projects/from-studio', () => {
   const studio = (): StudioDraftData => ({
     version: 3,
@@ -633,6 +687,15 @@ describe('POST /quoting/projects/from-studio', () => {
     await x.service.createFromStudio(CTX, USER, draft);
     expect(x.state.projects[0].title).toBe('Dormitor  mare \\ud83d \\\\u0000');
     expect(JSON.stringify(x.state.projects[0])).not.toMatch(/(?<!\\)(\\\\)*\\u(0000|d[89a-f])/i);
+  });
+
+  it('date prea mari sau cu mii de niveluri: refuzate inainte de orice, nimic scris', async () => {
+    const x = h();
+    const deep = JSON.parse('{"a":'.repeat(2_000) + '1' + '}'.repeat(2_000)) as unknown;
+    for (const raw of [deep, { ...studio(), nota: deep }, { ...studio(), nota: 'x'.repeat(MAX_STUDIO_DRAFT_BYTES) }]) {
+      await expect(x.service.createFromStudio(CTX, USER, raw)).rejects.toMatchObject({ response: { code: 'STUDIO_DRAFT_TOO_LARGE' }, status: 400 });
+    }
+    expect(x.state.projects).toEqual([]);
   });
 
   it('piesa lasata departe de camera intra fara loc, nu la zeci de metri', async () => {

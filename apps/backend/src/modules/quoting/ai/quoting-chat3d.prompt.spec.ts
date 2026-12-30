@@ -1,4 +1,4 @@
-import { buildEngineCatalog, buildScene, catalogRowsFromLegacy, planner3d, priceOfferV2, ratesFromLegacySettings, sampleKitchenL, sceneInputFromPriced, type EngineCatalog } from '@marketplace/pricing';
+import { buildEngineCatalog, buildScene, catalogRowsFromLegacy, planner3d, priceOfferV2, ratesFromLegacySettings, sampleKitchenL, sceneInputFromPriced, START_CONSTRUCTION, type EngineCatalog } from '@marketplace/pricing';
 import { chat3dJsonSchema, chat3dResponseSchema, quotingDraftSchema, studioFootprintsOverlap, type QuotingDraft } from '@marketplace/shared';
 import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from '@marketplace/shared';
 import { draftEdit } from '@marketplace/pricing';
@@ -15,10 +15,11 @@ const CANARY_PHONE = '0722 123 456';
 const CANARY_EMAIL = 'client.proba@example.test';
 let seq = 0;
 const newId = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
-function engine(): EngineCatalog {
+function engine(construction?: AnyRec): EngineCatalog {
   const cat = goldenCatalog();
   const rows = catalogRowsFromLegacy(cat as never, { newId });
-  return buildEngineCatalog({ supplierItems: [], ...rows, rates: ratesFromLegacySettings(cat.setari), recipeSet: 'v2' } as never);
+  const own = construction ? { sections: { ...rows.sections, production: { construction } }, withConstruction: true } : {};
+  return buildEngineCatalog({ supplierItems: [], ...rows, ...own, rates: ratesFromLegacySettings(cat.setari), recipeSet: 'v2' } as never);
 }
 const catalog = goldenCatalog();
 function sceneOf(draft: QuotingDraft): ChatScene {
@@ -71,6 +72,16 @@ describe('OR-7c — proiectul trimis la Claude', () => {
     expect(mats.blaturi.length).toBeGreaterThan(0);
     // lista e „id | nume”, fara preturi
     expect(mats.placi.every((m) => /^[^|]+ \| /.test(m))).toBe(true);
+  });
+
+  it('cotele cu care porneste firma un corp nou (docs/23 §11): doar la tipurile la care difera; fara regulile ei, contextul ramane acelasi', () => {
+    const start = START_CONSTRUCTION.sizes;
+    const own = chat3dProjectContext(draft, sceneOf(draft), engine({ sizes: { baseH: 790, wallH: 720, wallD: 320 } }), 'bucatarie-l');
+    expect(own.cotePornire).toEqual(expect.arrayContaining([`buc_baza: 600×790×${start.baseD}`, `dor_dulap: 1000×2200×${start.wardrobeD}`]));
+    expect((own.cotePornire as string[]).filter((s) => /^(buc_suspendat|mob_pat):/.test(s))).toEqual([]);
+    expect('cotePornire' in ctx).toBe(false);
+    const { cotePornire: _sizes, ...rest } = own;
+    expect(rest).toEqual(ctx);
   });
 
   it('pozitia pe perete se masoara de la capatul stang privind peretele (doi vecini lipiti: diferenta = latimea)', () => {

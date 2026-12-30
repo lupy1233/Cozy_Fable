@@ -1,7 +1,7 @@
 import { draftEdit, planner3d, type EngineCatalog } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import { maskFreeText } from '../../../common/privacy/contact-masking';
-import { aiCabinetTypeIds, aiMaterialMenu } from '../quoting-ai.mapping';
+import { aiCabinetTypeIds, aiMaterialMenu, ownStartSizes } from '../quoting-ai.mapping';
 import { rightSign, type ChatScene } from './quoting-chat3d.apply';
 
 /* OR-7c — instructiunile si datele proiectului pentru chatul AI pe 3D.
@@ -22,7 +22,7 @@ const RULES = `REGULI
 2. Folosesti DOAR id-urile din proiect (corpuri, camere, pereti) si din listele de mai jos (tipuri, materiale). Un corp il recunosti dupa nume, tip, camera si loc ("frigiderul" = coloana sau frontul de frigider, "insula" = corpul numit asa).
 3. Stanga / dreapta = privind peretele din mijlocul camerei. MUTA are un singur mod: deplasareMm (pozitiv = spre dreapta), SAU langaCorpId + latura (lipit de un corp, la stanga / dreapta lui), SAU distantaDeLaStangaMm pe pereteId (de la capatul stang al peretelui). Restul campurilor de mod raman 0 / "" / -1.
 4. Se muta doar corpurile cu "seMuta": true. Corpurile de colt raman pe peretele lor. Nu suprapune corpuri: daca locul e ocupat, muta intai vecinul sau explica in „raspuns”.
-5. REDIMENSIONEAZA: doar cotele cerute, in mm (2,4 m = 2400); restul 0. ADAUGA: tipul EXACT din lista, cotele 0 = implicitul tipului.
+5. REDIMENSIONEAZA: doar cotele cerute, in mm (2,4 m = 2400); restul 0. ADAUGA: tipul EXACT din lista, cotele 0 = cele din „cotePornire” (tip: L×H×A, ale firmei), altfel implicitul tipului.
 6. MATERIAL: rol CORP (carcasa, placi), FRONT (toate fronturile corpului, placi sau MDF), BLAT (blat); materialId EXACT din lista grupei potrivite. corpId "" = materialul proiectului (implicitul tuturor corpurilor fara material propriu).
 7. ZONE: coloanele de la stanga, compartimentele de sus in jos; coloane [] = fara zone. Doar la corpurile cu "zonePosibile": true.
 8. Daca cererea e neclara sau nu se poate face, NU ghici: operatii = [] si intrebi / explici in „raspuns”. Cel mult 12 operatii.
@@ -94,11 +94,13 @@ export function chat3dProjectContext(draft: QuotingDraft, scene: ChatScene, eng:
     };
   });
   const menu = aiMaterialMenu(eng);
+  const cotePornire = ownStartSizes(eng);
   return {
     cameraDeschisa: activeRoomId ?? '',
     camere: rooms,
     corpuri,
     ...(draft.corpuri.length > CONTEXT_MAX_CABINETS ? { corpuriNetrimise: draft.corpuri.length - CONTEXT_MAX_CABINETS } : {}),
+    ...(cotePornire.length ? { cotePornire } : {}),
     materialeProiect: { corp: draft.materiale?.palId ?? '', front: draft.materiale?.palFrontId ?? '', blat: draft.materiale?.blatId ?? '' },
     materialeFirma: {
       placi: menu.filter((m) => m.group === 'SHEET').map((m) => `${m.id} | ${m.name}`),

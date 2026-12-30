@@ -1,4 +1,4 @@
-import { CABINET_TYPES, isFurnitureShape, sheetSvg, type CutListV2 } from '@marketplace/pricing';
+import { CABINET_TYPES, isFurnitureShape, sheetSvg, type ConstructionRules, type CutListV2 } from '@marketplace/pricing';
 import { plainContactText } from '../../../common/privacy/contact-masking';
 import { DOCUMENT_FONT_CSS, DOCUMENT_FONT_FAMILY } from './document-font';
 
@@ -259,9 +259,18 @@ ${validity || terms ? `<div class="terms">${validity ? `<h3>Valabilitate</h3><p>
 
 export interface PlanDocumentInput {
   title: string; // numarul proiectului si versiunea
-  rules: { kerfMm: number; nestingMarginMm: number; minOffcutMm: number };
+  rules: { kerfMm: number; nestingMarginMm: number; minOffcutMm: number; construction?: ConstructionRules };
   list: CutListV2;
 }
+
+// ce cota scrie pe plan: cu regulile firmei, cea la care se taie, cu cantul scazut si cu ce ia masina din muchie pus la loc
+const cutSizeNote = (k?: ConstructionRules): string =>
+  k
+    ? `Cotele de tăiere sunt cele finite, minus cantul${k.bands.premillMm > 0 ? `, plus cei ${dec(k.bands.premillMm)} mm pe care mașina îi ia din fiecare muchie înainte de cant` : ''}.`
+    : 'Dimensiuni brute de tăiere (fără cantul de 2 mm).';
+// planul si etichetele ofertei pleaca din lista ei de placi: nu stiu ce piese are de corectat Productia (usile glisante, cutia altei glisiere)
+const offerOnly = (k?: ConstructionRules): string =>
+  k ? '<p class="warn">Pentru ofertă și estimare. La tăiere folosiți „Fișe de producție”: unele piese au acolo alte cote sau nu se taie încă.</p>' : '';
 
 // desenul placii din aplicatia veche: sagetile (rotit, fibra) nu sunt in fontul incorporat → text scurt / nimic (fibra e in titlu)
 const planSvg = (sheet: unknown): string => sheetSvg(sheet, { latimePx: 680 }).replace(/ \u21bb/g, " rot.").replace(/ \u2195/g, "");
@@ -270,7 +279,7 @@ export function cuttingPlanHtml(input: PlanDocumentInput): string {
   const list = input.list as unknown as AnyRec;
   const groups = Object.values(rec(list.peMaterial)).map(rec).filter((g) => g.nesting);
   let body = `<h1>Plan de tăiere — ${esc(input.title)}</h1>
-<p class="hint">Kerf ${dec(input.rules.kerfMm)} mm, margine ${dec(input.rules.nestingMarginMm)} mm pe latură; reperele cu fibră nu sunt rotite. Resturile punctate de cel puțin ${dec(input.rules.minOffcutMm)} mm sunt utilizabile. Dimensiuni brute de tăiere (fără cantul de 2 mm).</p>`;
+<p class="hint">Kerf ${dec(input.rules.kerfMm)} mm, margine ${dec(input.rules.nestingMarginMm)} mm pe latură; reperele cu fibră nu sunt rotite. Resturile punctate de cel puțin ${dec(input.rules.minOffcutMm)} mm sunt utilizabile. ${cutSizeNote(input.rules.construction)}</p>${offerOnly(input.rules.construction)}`;
   body += arr(list.avertizariDebitare).map((a) => `<div class="warn">${esc(a)}</div>`).join('');
   if (!groups.length) body += '<p>Nu există repere de așezat pe plăci.</p>';
   for (const g of groups) {
@@ -307,6 +316,7 @@ svg text { font-family: "${DOCUMENT_FONT_FAMILY}" !important; }
 export interface LabelsDocumentInput {
   title: string;
   labels: AnyRec[]; // cutLabels(list)
+  construction?: ConstructionRules;
 }
 
 export function labelsHtml(input: LabelsDocumentInput): string {
@@ -316,7 +326,7 @@ export function labelsHtml(input: LabelsDocumentInput): string {
       return `<div class="label"><b>${esc(e.corpNr)} ${esc(e.corp)}</b>${e.camera ? ` · ${esc(e.camera)}` : ''}<br>${esc(e.reper)} <span class="hint">${esc(e.nr)} · ${esc(e.id)}</span><br><span class="dims">${esc(e.dims)}</span>${dimsBrut ? ` <span class="hint">(brut ${esc(dimsBrut)})</span>` : ''}<br>${esc(e.material)} ${esc(e.grosime)} mm<br>Cant: ${esc(e.muchii || e.cant)}${e.fibra ? ' · fibră' : ''}</div>`;
     })
     .join('');
-  return page(`Etichete ${input.title}`, `<h1 class="no-print-title">Etichete repere — ${esc(input.title)} (${input.labels.length})</h1><div class="grid">${cells}</div>`, `
+  return page(`Etichete ${input.title}`, `<h1 class="no-print-title">Etichete repere — ${esc(input.title)} (${input.labels.length})</h1>${offerOnly(input.construction)}<div class="grid">${cells}</div>`, `
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
 .label { border: 1px dashed #9ca3af; padding: 5px 7px; height: 36mm; overflow: hidden; font-size: 8.5pt; line-height: 1.35; page-break-inside: avoid; }
 .label .dims { font-size: 11pt; font-weight: 600; }`);

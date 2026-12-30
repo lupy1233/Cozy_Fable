@@ -33,6 +33,9 @@ function dbBusyCode(e: unknown): string | null {
   return null;
 }
 
+// corpul cererii peste limita din main.ts: eroarea vine de la body-parser, nu e un HttpException
+const isBodyTooLarge = (e: unknown): boolean => (e as { type?: unknown } | null | undefined)?.type === 'entity.too.large';
+
 // Format unic de eroare (invarianta 3.10):
 // { error: { code, message, details, timestamp, traceId } }
 @Catch()
@@ -124,6 +127,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? rawTarget
           : '';
       this.logger.warn(`P2002 unique violation target=${target}`);
+    } else if (isBodyTooLarge(exception)) {
+      // greseala cererii, nu a serverului: fara log de eroare si fara tracker
+      status = HttpStatus.PAYLOAD_TOO_LARGE;
+      code = ERROR_CODES.VALIDATION_ERROR;
+      message = 'The request body is too large';
     } else {
       // E-admin-platform-8: ruta (pattern, nu URL brut) + primul cadru din aplicatie; trimis si in tracker
       const route = this.routeOf(req);

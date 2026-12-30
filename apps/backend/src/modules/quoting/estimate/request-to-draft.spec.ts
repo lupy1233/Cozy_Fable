@@ -1,3 +1,4 @@
+import { START_CONSTRUCTION, type ConstructionRules } from '@marketplace/pricing';
 import { defaultPieceConfig, type ImportFirmDefaults } from '@marketplace/shared';
 import { priceDraft } from '../../../test/engine-inline';
 import { REFERENCE_TODAY, referenceEngine, referenceFirmDefaults } from './reference-catalog';
@@ -150,6 +151,18 @@ describe('requestToDraft — camerele excluse si celelalte camere', () => {
     expect(p.rooms[0]).toMatchObject({ covered: true, method: 'widths' });
     expect(p.rooms[0].flags).toEqual(expect.arrayContaining(['SPLIT_900', 'NEAR_TYPE']));
     expect(volumeOf(p, 1, null).status).toBe('PARTIAL');
+  });
+
+  it('estimarea firmei porneste de la cotele ei, doar unde clientul nu le-a dat (docs/23 §11); fara regulile ei nimic nu se schimba', () => {
+    const own: ConstructionRules = { ...START_CONSTRUCTION, sizes: { ...START_CONSTRUCTION.sizes, wardrobeD: 610, dressingD: 480 }, fronts: { ...START_CONSTRUCTION.fronts, oneDoorUpToMm: 400 } };
+    const bedroom: EstimateRoomInput = { id: 'bed', roomType: 'BEDROOM', flowVersion: 1, needsDesignHelp: false, answers: { dimensions: { spaceWidth: 1.7, ceilingHeight: 2.6 } } };
+    const dressing: EstimateRoomInput = { id: 'dre', roomType: 'DRESSING', flowVersion: 5, needsDesignHelp: false, answers: { layout: 'LINEAR', dimensions: { runA: 2, wardrobeHeight: 2.3, ceilingHeight: 2.6 } } };
+    const cabs = (room: EstimateRoomInput, k?: ConstructionRules | null) => requestToDraft([room], FIRM, k).plans[0].plan.cabinets;
+    expect(cabs(bedroom, own).map((c) => [c.latime, c.adancime, c.usi])).toEqual([[850, 610, 3], [850, 610, 3]]);
+    expect(cabs(bedroom).map((c) => [c.latime, c.adancime, c.usi])).toEqual([[850, 560, 2], [850, 560, 2]]);
+    // inaltimea ceruta ramane
+    expect(cabs(dressing, own).map((c) => [c.inaltime, c.adancime])).toEqual(cabs(dressing).map(() => [2300, 480]));
+    for (const room of [bedroom, dressing]) expect(requestToDraft([room], FIRM, null)).toEqual(requestToDraft([room], FIRM));
   });
 
   it('splitWidth pastreaza suma exacta', () => {

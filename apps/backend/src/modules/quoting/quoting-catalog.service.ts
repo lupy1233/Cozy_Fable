@@ -10,6 +10,7 @@ import {
   stampOverrideCurrencies,
   type CatalogItemAttributes,
   type RecipeRow,
+  type RuleSections,
   type VariantPriceOverride,
 } from '@marketplace/pricing';
 import {
@@ -19,11 +20,11 @@ import {
   QUOTING_TEMPLATES_MAX,
   catalogSelectionInputSchema,
   companyCatalogItemInputSchema,
+  quotingRuleAnswersSchema,
   quotingRuleSectionsSchema,
   quotingTemplateInputSchema,
   quotingTemplateUpdateSchema,
   roleDefaultInputSchema,
-  type QuotingRuleSectionKey,
 } from '@marketplace/shared';
 import { Prisma, type CatalogItemGroup } from '@prisma/client';
 import { companyCan, type CompanyContext } from '../../common/company-context/company-context';
@@ -32,8 +33,9 @@ import { runTx } from '../../infra/prisma/tx';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { assertCatalogItemShape, roleDefaultProblem, roleGroups } from '../supplier-catalog/catalog-item-shape';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
-import { recipeInputOrBadRequest, zodOrBadRequest } from './quoting.helpers';
+import { parseRulesIfMatch, recipeInputOrBadRequest, zodOrBadRequest } from './quoting.helpers';
 import { cleanTemplateInput } from './quoting-templates.clean';
+import { applyAnswers, keepAnswerGroups } from './rule-answers';
 
 const json = (x: unknown) => x as Prisma.InputJsonValue;
 
@@ -409,19 +411,50 @@ export class QuotingCatalogService {
   }
 
   // PUT pe o sectiune sau pe toate; fiecare sectiune e validata cu schema zod din shared
-  async updateRules(ctx: CompanyContext, userId: string, raw: unknown) {
+  async updateRules(ctx: CompanyContext, userId: string, raw: unknown, ifMatch?: string) {
     const body = (raw ?? {}) as Record<string, unknown>;
     const keys = Object.keys(body);
     if (!keys.length || keys.some((k) => !(QUOTING_RULE_SECTION_KEYS as readonly string[]).includes(k))) {
       throw new BadRequestException({ code: ERROR_CODES.QUOTING_RULES_INVALID, message: 'Unknown rule section', details: { allowed: QUOTING_RULE_SECTION_KEYS } });
     }
+    // `production` tine raspunsurile firmei, iar aici se inlocuieste intreaga: doar cine arata ce versiune a citit are voie. O fila
+    // deschisa dinaintea ecranului de intrebari nu trimite antetul si nu cunoaste raspunsurile noi din grupele vechi
+    const replacesAnswers = keys.includes('production');
+    return this.saveRules(
+      ctx,
+      userId,
+      ifMatch,
+      (current) => ({ ...current, ...body, ...(replacesAnswers ? { production: keepAnswerGroups(body.production, current.production) } : {}) }),
+      replacesAnswers,
+    );
+  }
+
+  // docs/23 §11: ecranul intrebarilor trimite doar raspunsurile schimbate; restul regulilor raman cele din baza
+  async answerRules(ctx: CompanyContext, userId: string, raw: unknown, ifMatch?: string) {
+    const answers = zodOrBadRequest(quotingRuleAnswersSchema, raw, 'rule answers', ERROR_CODES.QUOTING_RULES_INVALID);
+    return this.saveRules(ctx, userId, ifMatch, (current) => ({ ...current, production: applyAnswers(current.production, answers) }));
+  }
+
+  // `ifMatchRequired`: fara antet se salveaza doar la o firma fara reguli (prima salvare)
+  private async saveRules(
+    ctx: CompanyContext,
+    userId: string,
+    ifMatch: string | undefined,
+    change: (current: RuleSections) => Record<string, unknown>,
+    ifMatchRequired = false,
+  ) {
+    const expected = parseRulesIfMatch(ifMatch);
     // rules-lost-update: citire + imbinare + scriere sub blocarea randului firmei, ca doua salvari pe sectiuni diferite
     // sa nu-si piarda una alteia schimbarea (ca la sabloane)
     await runTx(this.prisma, 'write', async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "companies" WHERE "id" = ${ctx.companyId} FOR UPDATE`;
-      const current = sectionsFromRow(await this.resolver.rulesRow(ctx.companyId, tx));
-      const merged = { ...current, ...body } as Record<QuotingRuleSectionKey, unknown>;
-      const sections = zodOrBadRequest(quotingRuleSectionsSchema, merged, 'rules', ERROR_CODES.QUOTING_RULES_INVALID);
+      const row = await this.resolver.rulesRow(ctx.companyId, tx);
+      const updatedAt = row?.updatedAt.toISOString() ?? null;
+      if (expected === undefined ? ifMatchRequired && row : expected !== updatedAt) {
+        const message = expected === undefined ? 'If-Match (updatedAt of the rules) is required to replace the saved production rules' : 'The rules changed since they were read';
+        throw new ConflictException({ code: ERROR_CODES.CONCURRENT_MODIFICATION, message, details: { updatedAt } });
+      }
+      const sections = zodOrBadRequest(quotingRuleSectionsSchema, change(sectionsFromRow(row)), 'rules', ERROR_CODES.QUOTING_RULES_INVALID);
       const data = {
         simple: json(sections.simple),
         advanced: json(sections.advanced),

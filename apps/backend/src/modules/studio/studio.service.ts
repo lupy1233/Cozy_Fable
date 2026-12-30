@@ -4,6 +4,7 @@ import {
   ERROR_CODES,
   MAX_STUDIO_DRAFT_BYTES,
   STUDIO_MAX_DRAFTS_PER_USER,
+  jsonBytes,
   studioDraftDataSchema,
   readStudioDraftData,
   type StudioDraftData,
@@ -92,7 +93,7 @@ export class StudioService {
 
   private validateData(raw: unknown): StudioDraftData {
     // plafon de marime INAINTE de parcurgerea zod (aparare de payload-uri mari)
-    if (Buffer.byteLength(JSON.stringify(raw ?? null), 'utf8') > MAX_STUDIO_DRAFT_BYTES) {
+    if (jsonBytes(raw) > MAX_STUDIO_DRAFT_BYTES) {
       throw new BadRequestException({
         code: ERROR_CODES.STUDIO_DRAFT_TOO_LARGE,
         message: 'Studio draft exceeds the size limit',

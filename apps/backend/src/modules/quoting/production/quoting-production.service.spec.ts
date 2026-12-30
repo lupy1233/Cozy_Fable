@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { priceSnapshot, production, resolveCatalog, sampleKitchenL, type EngineCatalog } from '@marketplace/pricing';
+import { buildEngineCatalog, catalogRowsFromLegacy, priceSnapshot, production, ratesFromLegacySettings, resolveCatalog, sampleKitchenL, type EngineCatalog } from '@marketplace/pricing';
 import type { DraftJob } from '@marketplace/pricing/dist/compute/draft-compute';
 import { ERROR_CODES, type QuotingDraft } from '@marketplace/shared';
 import { BadRequestException, NotFoundException, type INestApplication } from '@nestjs/common';
@@ -29,6 +29,12 @@ type Rec = Record<string, unknown>;
 type Catalog = Record<string, Rec[]> & { setari: Rec };
 const readCatalog = (): Catalog => JSON.parse(readFileSync(join(__dirname, '../../../../../../packages/pricing/test/fixtures/catalog.snapshot.json'), 'utf8')) as Catalog;
 const engineOf = (catalog: Catalog): EngineCatalog => ({ catalog, items: [], resolved: resolveCatalog(catalog as never, { recipeSet: 'v2' }), warnings: [] }) as unknown as EngineCatalog;
+/** docs/23 §11: ca in CatalogResolverService pentru un proiect 'v2' — acelasi catalog, cu corpurile facute dupa randul de reguli al firmei */
+function ownEngineOf(catalog: Catalog, section: unknown): EngineCatalog {
+  let id = 0;
+  const rows = catalogRowsFromLegacy(catalog as never, { newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}` });
+  return buildEngineCatalog({ supplierItems: [], ...rows, sections: { ...rows.sections, production: section ?? {} }, rates: ratesFromLegacySettings(catalog.setari), recipeSet: 'v2', withConstruction: true } as never);
+}
 /** acelasi catalog, cu fiecare pret, tarif si adaos schimbat (valori canar, usor de gasit intr-un raspuns) */
 const CANARIES = ['987.6543', '987.65', '456.7891', '456.79'];
 function repriced(catalog: Catalog): Catalog {
@@ -48,9 +54,11 @@ const MARKED = kitchen().corpuri.find((c) => c.tip === 'buc_baza')!.id;
 const widened = (d: QuotingDraft, latime: number): QuotingDraft => ({ ...d, corpuri: d.corpuri.map((c) => (c.id === MARKED ? { ...c, latime } : c)) }) as QuotingDraft;
 const widthOf = (r: { model: { cabinets: { id: string; W: number }[] } }) => r.model.cabinets.find((c) => c.id === MARKED)?.W;
 
-function harness(o: { companyRules?: unknown; catalog?: Catalog; stored?: QuotingDraft; id?: string } = {}) {
+/** `own` = proiect viu cu regulile de constructie ale firmei (§11); fara el, geometria dinainte (proiectele 'v1') */
+function harness(o: { companyRules?: unknown; catalog?: Catalog; stored?: QuotingDraft; id?: string; own?: boolean } = {}) {
   const row = { rules: o.companyRules === undefined ? null : { production: o.companyRules } };
-  const eng = engineOf(o.catalog ?? readCatalog());
+  const catalog = o.catalog ?? readCatalog();
+  const eng = engineOf(catalog);
   const project = {
     id: o.id ?? 'p1', companyId: COMPANY, number: 'OF-2026-0001', title: 'Bucătărie de probă', recipeSet: 'v2', status: 'DRAFT', deletedAt: null,
     draft: o.stored ?? kitchen(), draftRevision: 3, createdAt: new Date('2026-12-20T08:00:00Z'), updatedAt: new Date('2026-12-20T08:00:00Z'),
@@ -82,9 +90,13 @@ function harness(o: { companyRules?: unknown; catalog?: Catalog; stored?: Quotin
   // tranzactia are aceleasi tabele, dar e alt client: citirile de sub blocare trebuie sa treaca prin el
   const tx = { ...tables, $queryRaw: jest.fn(async () => [{ id: project.id }]) };
   const prisma = { ...tables, $transaction: jest.fn(async (fn: (t: unknown) => Promise<unknown>) => fn(tx)) };
+  // catalogul si randul de reguli, din aceeasi citire
+  const read = () => ({ eng: o.own ? ownEngineOf(catalog, row.rules?.production) : eng, rules: row.rules });
   const resolver = {
-    resolve: jest.fn(async (_companyId: string, _set: string, _db?: unknown) => eng),
+    resolve: jest.fn(async (_companyId: string, _set: string, _db?: unknown) => read().eng),
     rulesRow: jest.fn(async (_companyId: string, _db?: unknown) => row.rules),
+    resolveWithRules: jest.fn(async (_companyId: string, _set: string, _db?: unknown) => read()),
+    construction: jest.fn(async () => read().eng.resolved.rules.construction ?? null),
   };
   const { engine, jobs } = inlineEngineService();
   const projects = new QuotingProjectsService(prisma as never, resolver as never, engine);
@@ -239,9 +251,65 @@ describe('QuotingProductionService — versiunea inghetata (docs/23)', () => {
     expect([widthOf(before), before.rules.joinery.frontMm]).toEqual([912, 45]);
     expect(lastJob(h.jobs)).toMatchObject({ kind: 'production', today: '2026-07-22', rules: { joinery: { frontMm: 45 } } });
     // catalogul de acum al firmei nu se citeste: versiunea are fotografia ei
-    expect(h.resolver.resolve).not.toHaveBeenCalled();
+    expect([h.resolver.resolve.mock.calls, h.resolver.resolveWithRules.mock.calls]).toEqual([[], []]);
     h.row.rules = { production: { joinery: { frontMm: 100 }, hinges: { endMm: 200 } } };
     expect(JSON.stringify(await h.service.version(ctx(), 'p1', 2))).toBe(JSON.stringify(before));
+  });
+
+  /* De la docs/23 incoace, o versiune poate avea inghetat orice numar dintre capetele de mai jos, cele de pe live. Ce se poate SCRIE se
+     poate strange mai tarziu; ce e deja inghetat, nu. Amprentele sunt ale codului de pe live (9548592), pe acelasi proiect: 42 dintre
+     numere muta sau schimba gauri in el, pe celelalte 5 le tine comparatia regulilor */
+  describe('regulile inghetate la capetele limitelor de pe live raman aceleasi, cu aceleasi gauri', () => {
+    type Groups = Record<string, Rec>;
+    const LIVE: Record<string, Record<string, [number, number]>> = {
+      joinery: {
+        frontMm: [15, 200], rearMm: [10, 200], dowelDiameterMm: [5, 12], dowelFaceDepthMm: [5, 16], dowelEdgeDepthMm: [10, 40], camDiameterMm: [10, 26], camDistanceMm: [15, 60], camDepthMm: [6, 25],
+        boltEdgeDiameterMm: [5, 10], boltFaceDiameterMm: [3, 10], boltFaceDepthMm: [6, 18], confirmatFaceDiameterMm: [5, 10], confirmatEdgeDiameterMm: [3, 8], confirmatEdgeDepthMm: [20, 70], confirmatEndMm: [20, 150],
+      },
+      shelves: { extraPositions: [0, 10], diameterMm: [3, 8], depthMm: [6, 16], frontMm: [20, 150], supportOffsetMm: [0, 10], rearMm: [20, 150] },
+      hinges: {
+        cupDiameterMm: [26, 40], cupDepthMm: [8, 16], cupEdgeMm: [3, 9], endMm: [50, 250], screwDiameterMm: [1.5, 10], screwDepthMm: [5, 14], plateSetbackMm: [20, 70], plateDiameterMm: [2, 10], plateDepthMm: [6, 16],
+      },
+      sliding: { heightDeductionMm: [10, 200], trackDepthMm: [30, 150] },
+      runners: { diameterMm: [2, 8], depthMm: [6, 16] },
+      handles: { spacingMm: [16, 1200], diameterMm: [3, 8], doorEdgeMm: [15, 200], doorEndMm: [15, 600], drawerTopMm: [15, 200] },
+      rails: { diameterMm: [3, 8], depthMm: [6, 16] },
+      legs: { frontMm: [41, 300], rearMm: [41, 300], sideMm: [40, 300] },
+      hand: { countersinkMm: [8, 16], backScrewStepMm: [40, 300], wallFixFromMm: [500, 2600] },
+    };
+    // fiecare gaura care se poate cere, pornita: altfel numerele ei nu s-ar vedea nicaieri
+    const holes = { shelves: { holes: 'AROUND' }, hinges: { screwPattern: 'P48_6', plate: 'EURO32' }, runners: { ball: 'BALL_45' }, handles: { holes: 'BAR', drawer: 'TOP' }, rails: { holes: 'PINS32' }, legs: { holes: 'AXILO_PRESS' } };
+    const CAMS: Groups = { ...holes, joinery: { system: 'ECCENTRIC', dowels: 'ALL', boxJoint: 'DOWEL', grid: 'SYMMETRIC' } };
+    const SCREWS: Groups = { ...holes, joinery: { system: 'CONFIRMAT', dowels: 'NONE', boxJoint: 'CONFIRMAT', grid: 'SNAP32' } };
+    const frozenAt = (options: Groups, end: 0 | 1): Groups => {
+      const defaults = production.DEFAULT_PRODUCTION_RULES as unknown as Groups;
+      const numbers = (g: string) => Object.fromEntries(Object.entries(LIVE[g] ?? {}).map(([k, limits]) => [k, limits[end]]));
+      return Object.fromEntries([...Object.keys(defaults), 'hand'].map((g) => [g, { ...defaults[g], ...options[g], ...numbers(g) }]));
+    };
+    const project = (): QuotingDraft => {
+      const d = kitchen(), { cameraId, palCorpId, palFrontId } = d.corpuri[0];
+      const own = { cameraId, palCorpId, palFrontId, deschidere: 'maner', cantitate: 1 };
+      return { ...d, corpuri: [
+        ...d.corpuri,
+        { ...own, id: 'v1', tip: 'dor_dulap_glisant', nume: 'Glisant', latime: 1800, inaltime: 2300, adancime: 650, usi: 2, polite: 3, sertare: 0, bara: true },
+        { ...own, id: 'v2', tip: 'dor_comoda', nume: 'Comoda', latime: 1000, inaltime: 800, adancime: 450, usi: 0, polite: 0, sertare: 4 },
+      ] } as unknown as QuotingDraft;
+    };
+
+    it.each<[string, Groups, 0 | 1, string]>([
+      ['excentric, cele mai mici numere', CAMS, 0, 'E3E18DA4'],
+      ['excentric, cele mai mari numere', CAMS, 1, '6A60F362'],
+      ['eurosurub, cele mai mici numere', SCREWS, 0, 'DFD3D4F3'],
+      ['eurosurub, cele mai mari numere', SCREWS, 1, '71F02F21'],
+    ])('%s', async (_name, options, end, fingerprint) => {
+      expect(Object.values(LIVE).flatMap((group) => Object.keys(group))).toHaveLength(47);
+      const rules = frozenAt(options, end);
+      const h = harness({ stored: project() });
+      h.storeVersion(1, { production: rules });
+      const out = await h.service.version(ctx(), 'p1', 1);
+      expect(out.rules).toEqual(rules);
+      expect([out.rulesSource, out.fingerprint]).toEqual(['VERSION', fingerprint]);
+    });
   });
 
   it('versiune de dinainte de docs/23: regulile de acum ale firmei, altfel cele implicite', async () => {
@@ -278,8 +346,9 @@ describe('inghetarea tine regulile de gaurire ale firmei (docs/23)', () => {
     expect(snapshotOf(h, 1).production).toEqual({ ...DEFAULTS, joinery: { ...DEFAULTS.joinery, frontMm: 45 }, hinges: { ...DEFAULTS.hinges, cupDepthMm: null } });
     expect(snapshotOf(h, 1)).toHaveProperty('visuals');
     expect(prices(h.jobs)).toBe(1);
-    // citirea care se ingheata trece prin tranzactie, nu prin alta conexiune
-    expect(h.resolver.rulesRow).toHaveBeenLastCalledWith(COMPANY, h.tx);
+    // citirea care se ingheata trece prin tranzactie, nu prin alta conexiune; regulile nu se mai citesc a doua oara, separat de catalog
+    expect(h.resolver.resolveWithRules).toHaveBeenLastCalledWith(COMPANY, 'v2', h.tx);
+    expect(h.resolver.rulesRow).not.toHaveBeenCalled();
     for (const companyRules of [undefined, {}]) {
       const none = harness({ companyRules });
       await none.projects.freeze(ctx(), 'u1', 'p1');
@@ -302,16 +371,133 @@ describe('inghetarea tine regulile de gaurire ale firmei (docs/23)', () => {
 
   it('regulile schimbate cat se calcula: nepotrivirea se vede sub blocare, se calculeaza din nou, versiunea le are pe cele noi', async () => {
     const h = harness({ companyRules: { joinery: { frontMm: 45 } } });
-    h.resolver.rulesRow.mockImplementationOnce(async () => {
-      const read = h.row.rules;
+    h.resolver.resolveWithRules.mockImplementationOnce(async () => {
+      const before = { eng: h.eng, rules: h.row.rules };
       h.row.rules = { production: { joinery: { frontMm: 60 } } };
-      return read;
+      return before;
     });
     const v = (await h.projects.freeze(ctx(), 'u1', 'p1')) as { versionNo: number };
     expect(v.versionNo).toBe(1);
     expect(prices(h.jobs)).toBe(2);
     expect(snapshotOf(h, 1).production).toEqual(production.resolveProductionRules({ joinery: { frontMm: 60 } }));
     expect(h.versions.size).toBe(1);
+  });
+});
+
+/* docs/23 §11 — corpul facut dupa regulile de constructie ale firmei: aceleasi reguli in raspuns, in fotografie si la citirea versiunii,
+   iar o versiune facuta fara ele nu se schimba, orice raspunde firma dupa aceea. */
+describe('regulile de constructie ale firmei in productie (docs/23 §11)', () => {
+  const ANSWERS = {
+    joinery: { confirmatEdgeDepthMm: 40 },
+    hand: { countersinkMm: null },
+    construction: { fronts: { gapMm: 5 }, carcass: { railWidthMm: 100 } },
+    lists: { codes: { SIDE_LEFT: 'LAT_ST' } },
+    machine: { drills: [5, 8] },
+    later: ['band-thin'],
+  };
+  const constructionOf = (section: unknown) => ownEngineOf(readCatalog(), section).resolved.rules.construction!;
+  const rulesOf = (section: unknown) => production.resolveProductionRules(section as production.ProductionRulesInput, { construction: constructionOf(section) });
+  const snapshotOf = (h: ReturnType<typeof harness>, no: number) => h.versions.get(no)!.priceSnapshot as { rules: Rec; production: Rec };
+  const asJson = (x: unknown) => JSON.parse(JSON.stringify(x)) as Rec;
+
+  it('ciorna: raspunsul spune cum s-au facut placile, la fel pentru angajatul fara costuri; intrebarile sarite nu ies de aici', async () => {
+    const h = harness({ own: true, companyRules: ANSWERS, catalog: repriced(readCatalog()) });
+    const out = await h.service.draft(ctx(), 'p1');
+    expect(Object.keys(out).sort()).toEqual(['construction', 'fingerprint', 'model', 'plan', 'projectNumber', 'projectTitle', 'rules', 'rulesSource', 'source', 'versionNo']);
+    expect(out.construction).toEqual(constructionOf(ANSWERS));
+    expect(out.construction).toMatchObject({ fronts: { gapMm: 5 }, carcass: { railWidthMm: 100 } });
+    expect([out.rulesSource, out.rules]).toEqual(['COMPANY', rulesOf(ANSWERS)]);
+    expect(out.rules).toMatchObject({ joinery: { confirmatEdgeDepthMm: 40 }, hand: { countersinkMm: null }, lists: { codes: { SIDE_LEFT: 'LAT_ST' } }, machine: { drills: [5, 8] } });
+    const text = JSON.stringify(out);
+    expect(JSON.stringify(await h.service.draft(ctx('EMPLOYEE_MANAGED'), 'p1'))).toBe(text);
+    expect([costKeys(JSON.parse(text)), CANARIES.filter((c) => text.includes(c)), text.includes('band-thin')]).toEqual([[], [], false]);
+    expect(lastJob(h.jobs).rules).not.toHaveProperty('later');
+    // raspunsul firmei schimba placile, nu doar textul: alt rost, alte cote de front
+    const start = await harness({ own: true }).service.draft(ctx(), 'p1');
+    expect([start.rulesSource, start.construction]).toEqual(['DEFAULT', constructionOf({})]);
+    const fronts = (r: typeof out) => r.model.parts.filter((p) => p.kind === 'DOOR').map((p) => [p.length, p.width]);
+    expect(fronts(out)).not.toEqual(fronts(start));
+  });
+
+  it('inghetarea: constructia si toate regulile, cu semnul lor; ce raspunde firma dupa aceea intra doar in versiunea urmatoare', async () => {
+    const h = harness({ own: true, companyRules: ANSWERS });
+    await h.projects.freeze(ctx(), 'u1', 'p1');
+    const snap = snapshotOf(h, 1);
+    expect(snap.rules.construction).toEqual(constructionOf(ANSWERS));
+    expect(snap.production).toEqual({ ...asJson(rulesOf(ANSWERS)), frozen: true });
+    // „nu facem” ramane scris; intrebarile sarite si raspunsurile brute de constructie nu au ce cauta in versiune
+    expect([(snap.production.hand as Rec).countersinkMm, 'later' in snap.production, 'construction' in snap.production]).toEqual([null, false, false]);
+    const first = await h.service.version(ctx(), 'p1', 1);
+    expect(first).toMatchObject({ rulesSource: 'VERSION', construction: { fronts: { gapMm: 5 } }, rules: { hand: { countersinkMm: null }, lists: { codes: { SIDE_LEFT: 'LAT_ST' } } } });
+    // semnul e al fotografiei, nu o regula: nu apare in raspuns
+    expect(first.rules).not.toHaveProperty('frozen');
+    const draft = await h.service.draft(ctx(), 'p1');
+    expect([first.fingerprint, first.construction, asJson(first.rules)]).toEqual([draft.fingerprint, draft.construction, asJson(draft.rules)]);
+
+    const before = JSON.stringify(first);
+    h.row.rules = { production: { construction: { fronts: { gapMm: 2 } }, lists: { codes: { SIDE_LEFT: 'ALT' } }, hand: { countersinkMm: 10 } } };
+    expect(JSON.stringify(await h.service.version(ctx(), 'p1', 1))).toBe(before);
+    await h.projects.freeze(ctx(), 'u1', 'p1');
+    expect(await h.service.version(ctx(), 'p1', 2)).toMatchObject({ construction: { fronts: { gapMm: 2 }, carcass: { railWidthMm: 80 } }, rules: { hand: { countersinkMm: 10 }, lists: { codes: { SIDE_LEFT: 'ALT' } } } });
+    expect(JSON.stringify(await h.service.version(ctx(), 'p1', 1))).toBe(before);
+  });
+
+  it('versiunea inghetata dupa docs/23, dar inainte de §11: are regulile ei, deci ramane aceeasi pana la ultimul octet, orice raspunde firma', async () => {
+    const h = harness({ own: true });
+    h.storeVersion(1, { production: asJson(production.resolveProductionRules({ joinery: { frontMm: 45 } })) });
+    const read = async () => JSON.stringify(await h.service.version(ctx(), 'p1', 1));
+    const before = await read();
+    const jobs = h.jobs.splice(0);
+    h.row.rules = { production: ANSWERS };
+    expect(await read()).toBe(before);
+    // si motorul primeste exact aceeasi lucrare
+    expect(h.jobs).toEqual(jobs);
+    expect(JSON.parse(before)).toMatchObject({ source: 'VERSION', rulesSource: 'VERSION', rules: { joinery: { frontMm: 45 } } });
+  });
+
+  // docs/23 §2.2: fotografia ei nu are reguli de gaurire. Raspunsul o spune: source VERSION, dar rulesSource COMPANY sau DEFAULT
+  it('versiunea de dinainte de docs/23, fara reguli in ea: placile raman ale ei, dar se gaureste dupa raspunsurile de azi ale firmei', async () => {
+    const h = harness({ own: true });
+    h.storeVersion(1);
+    const read = () => h.service.version(ctx(), 'p1', 1);
+    const before = await read();
+    expect([before.source, before.rulesSource, before.rules]).toEqual(['VERSION', 'DEFAULT', production.DEFAULT_PRODUCTION_RULES]);
+    // ce tine de constructie, de lista si de masina nu ajunge la ea
+    h.row.rules = { production: { construction: ANSWERS.construction, lists: ANSWERS.lists, machine: ANSWERS.machine, later: ANSWERS.later } };
+    expect(JSON.stringify(await read())).toBe(JSON.stringify(before));
+
+    const joinery = { ...ANSWERS.joinery, frontMm: 45 };
+    h.row.rules = { production: { ...ANSWERS, joinery } };
+    const after = await read();
+    expect([after.source, after.rulesSource, after.construction, after.rules.lists, after.rules.machine]).toEqual(['VERSION', 'COMPANY', undefined, undefined, undefined]);
+    // „nu facem” (null) exista doar langa regulile de constructie: aici ramane, ca pana acum, regula lipsa
+    expect(after.rules).toEqual({ ...production.DEFAULT_PRODUCTION_RULES, joinery: { ...production.DEFAULT_PRODUCTION_RULES.joinery, ...joinery } });
+    const boards = (r: typeof after) => r.model.parts.map((p) => [p.id, p.length, p.width, p.thickness, p.cutLength, p.cutWidth, p.edges]);
+    const holes = (r: typeof after) => r.model.parts.map((p) => [p.id, p.ops]);
+    expect([boards(after), after.plan]).toEqual([boards(before), before.plan]);
+    expect(holes(after)).not.toEqual(holes(before));
+    expect(after.fingerprint).not.toBe(before.fingerprint);
+  });
+
+  it('un raspuns schimbat cat se calcula intra in versiune (calculul se reia); o intrebare sarita nu cere alt calcul', async () => {
+    const prices = (jobs: DraftJob[]) => jobs.filter((j) => j.kind === 'price').length;
+    const changedMeanwhile = async (next: Rec) => {
+      const h = harness({ own: true, companyRules: ANSWERS });
+      h.resolver.resolveWithRules.mockImplementationOnce(async () => {
+        const before = { eng: ownEngineOf(readCatalog(), h.row.rules?.production), rules: h.row.rules };
+        h.row.rules = { production: next };
+        return before;
+      });
+      await h.projects.freeze(ctx(), 'u1', 'p1');
+      return { calculations: prices(h.jobs), snap: snapshotOf(h, 1) };
+    };
+    const gap = await changedMeanwhile({ ...ANSWERS, construction: { fronts: { gapMm: 2 } } });
+    expect([gap.calculations, (gap.snap.rules.construction as Rec & { fronts: Rec }).fronts.gapMm]).toEqual([2, 2]);
+    // codul din lista de debitare nu schimba pretul, dar versiunea trebuie sa-l aiba pe cel de acum
+    const code = await changedMeanwhile({ ...ANSWERS, lists: { codes: { SIDE_LEFT: 'ALT' } } });
+    expect([code.calculations, (code.snap.production.lists as { codes: Rec }).codes.SIDE_LEFT]).toEqual([2, 'ALT']);
+    const later = await changedMeanwhile({ ...ANSWERS, later: ['band-thin', 'band-thick'] });
+    expect([later.calculations, later.snap.production]).toEqual([1, { ...asJson(rulesOf(ANSWERS)), frozen: true }]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { priceSnapshot, production, resolveCatalog, sampleKitchenL, type EngineCatalog } from '@marketplace/pricing';
+import { priceSnapshot, production, resolveCatalog, sampleKitchenL, START_CONSTRUCTION, type EngineCatalog } from '@marketplace/pricing';
 import type { DraftJob } from '@marketplace/pricing/dist/compute/draft-compute';
 import { ERROR_CODES, QUOTING_DOCUMENT_KINDS, QUOTING_LABEL_ORDERS, QUOTING_PRICED_DOCUMENT_KINDS, QUOTING_PRODUCTION_SECTIONS, type QuotingDocumentKind, type QuotingDocumentOptions } from '@marketplace/shared';
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
@@ -42,7 +42,7 @@ function harness(o: { logo?: string | null; frozen?: Rec; pdf?: () => Promise<Ui
     // versiunea are deja un document de acelasi fel: se inlocuieste, deci limita de fisiere nu se numara
     quotingDocument: { findUnique: jest.fn(async () => ({ id: 'd1' })) },
   };
-  const resolver = { resolve: jest.fn(async () => eng), rulesRow: jest.fn(async () => rules) };
+  const resolver = { resolve: jest.fn(async () => eng), rulesRow: jest.fn(async () => rules), resolveWithRules: jest.fn(async () => ({ eng, rules })) };
   const { engine, jobs } = inlineEngineService();
   const projects = new QuotingProjectsService(prisma as never, resolver as never, engine);
   const logos = { logoDataUri: jest.fn(async () => (o.logo === undefined ? LOGO : o.logo)) };
@@ -224,6 +224,16 @@ describe('documentele de productie (docs/23)', () => {
     expect(h.printed.map((p) => [p.load, p.pdf])).toEqual(
       ['8mm', '14mm'].map((m) => [{ waitUntil: 'load' }, { format: 'A4', printBackground: true, preferCSSPageSize: false, margin: { top: m, bottom: m, left: m, right: m } }]),
     );
+  });
+
+  it('planul de taiere: la o versiune facuta dupa regulile firmei scrie cota la care se taie; la una veche, nota de atunci', async () => {
+    const old = harness();
+    await old.build('cutting_plan_pdf');
+    const rules = { ...(old.version.priceSnapshot as unknown as { rules: Rec }).rules, construction: START_CONSTRUCTION };
+    const own = harness({ frozen: { rules } });
+    await own.build('cutting_plan_pdf');
+    const notes = [old, own].map((h) => ['Dimensiuni brute de tăiere (fără cantul de 2 mm).', 'Cotele de tăiere sunt cele finite, minus cantul'].filter((n) => h.printed[0].html.includes(n)));
+    expect(notes).toEqual([['Dimensiuni brute de tăiere (fără cantul de 2 mm).'], ['Cotele de tăiere sunt cele finite, minus cantul']]);
   });
 
   it('Chrome care nu termina la timp → 503 DOCUMENT_RENDER_FAILED, pagina inchisa si Chrome repornit', async () => {

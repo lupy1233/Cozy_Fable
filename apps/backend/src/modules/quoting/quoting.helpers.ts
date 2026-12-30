@@ -21,6 +21,15 @@ export function parseIfMatch(header: string | undefined): number {
   return Number(m[1]);
 }
 
+// If-Match la regulile firmei: `updatedAt` din GET /quoting/rules, cu sau fara ghilimele / W/; "none" = la citire firma nu avea reguli
+// salvate (null). Lipsa (undefined) = fara verificare, castiga ultima salvare; un PUT care inlocuieste raspunsurile (`production`) il cere.
+export function parseRulesIfMatch(header: string | undefined): string | null | undefined {
+  if (header === undefined || header === '') return undefined;
+  const m = /^(?:W\/)?"?(none|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)"?$/.exec(header.trim());
+  if (!m) throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'If-Match must be the updatedAt of the rules, or "none"' });
+  return m[1] === 'none' ? null : m[1];
+}
+
 // class-validator nu coboara in JSON: corpurile JSON se valideaza cu schemele zod din shared (ca la studio).
 export function zodOrBadRequest<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw: unknown, what: string, code: string = ERROR_CODES.VALIDATION_ERROR): T {
   const parsed = schema.safeParse(raw);

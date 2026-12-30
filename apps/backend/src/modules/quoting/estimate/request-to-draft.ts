@@ -1,4 +1,4 @@
-import { CABINET_TYPES, PER_METER_COMPOSITIONS, distributeModules, type PerMeterModule } from '@marketplace/pricing';
+import { CABINET_TYPES, PER_METER_COMPOSITIONS, distributeModules, ownCabinet, type ConstructionRules, type PerMeterModule } from '@marketplace/pricing';
 import {
   cabinetsForKitchen,
   getFlow,
@@ -99,11 +99,11 @@ const typeDef = (tip: string): TypeDef => {
   return def;
 };
 
-/** un corp din tipul lui (cotele si bucatile implicite), cu latimea data */
-function specOfType(tip: string, parte: string, latime: number, extra: Partial<ImportCabinetSpec> = {}): ImportCabinetSpec {
+/** un corp din tipul lui (cotele si bucatile implicite sau, cu `own`, cele cu care porneste firma), cu latimea data */
+function specOfType(tip: string, parte: string, latime: number, extra: Partial<ImportCabinetSpec>, own?: ConstructionRules | null): ImportCabinetSpec {
   const def = typeDef(tip);
   const imp = def.implicite ?? {};
-  return {
+  const spec: ImportCabinetSpec = {
     parte,
     tip,
     nume: def.nume ?? tip,
@@ -118,8 +118,8 @@ function specOfType(tip: string, parte: string, latime: number, extra: Partial<I
     bara: imp.bara === true,
     optiuni: {},
     semne: [],
-    ...extra,
   };
+  return { ...(own ? ownCabinet(spec, tip, own) : spec), ...extra };
 }
 
 /** latimea in module de cel mult 900 mm, cu suma exacta (primele module iau milimetrii ramasi) */
@@ -261,7 +261,7 @@ export function kitchenFromAnswers(answers: AnyRec, m: Measures): { kitchen: Kit
   }
 
   // corpurile fixe de jos: chiuveta (mereu), cuptorul, masina de vase
-  if (!place('BASE', 'SINK', SINK_MM, { doors: 2 })) flags.push('APPLIANCE_SKIPPED');
+  if (!place('BASE', 'SINK', SINK_MM)) flags.push('APPLIANCE_SKIPPED');
   if (appliances.includes('OVEN') && !place('BASE', 'OVEN', APPLIANCE_MM)) flags.push('APPLIANCE_SKIPPED');
   if (appliances.includes('DISHWASHER') && !place('BASE', 'DISHWASHER', APPLIANCE_MM)) flags.push('APPLIANCE_SKIPPED');
 
@@ -338,7 +338,7 @@ export function kitchenProposalPlan(room: EstimateRoomInput, firm: ImportFirmDef
 }
 
 /* ------------------------------------------------------------------ celelalte camere ------------------------------------------------------------------ */
-function widthsPlan(room: EstimateRoomInput, roomType: RoomType, m: Measures): { cabinets: ImportCabinetSpec[]; flags: EstimateFlag[]; roomKind: string } | null {
+function widthsPlan(room: EstimateRoomInput, roomType: RoomType, m: Measures, own?: ConstructionRules | null): { cabinets: ImportCabinetSpec[]; flags: EstimateFlag[]; roomKind: string } | null {
   const table = ROOM_WIDTHS[roomType];
   if (!table) return null;
   const flags: EstimateFlag[] = table.nearRoom ? ['NEAR_TYPE'] : [];
@@ -349,7 +349,7 @@ function widthsPlan(room: EstimateRoomInput, roomType: RoomType, m: Measures): {
       const v = m.linear.find((x) => x.id === run);
       if (!v) continue;
       fillRow(PER_METER_COMPOSITIONS.dressing.modules, Math.round(v.m * 1000)).forEach((mod, i) =>
-        cabinets.push(specOfType(mod.tip, `d:${run}:${i}`, mod.latime, heightM ? { inaltime: Math.round(heightM * 1000) } : {})),
+        cabinets.push(specOfType(mod.tip, `d:${run}:${i}`, mod.latime, heightM ? { inaltime: Math.round(heightM * 1000) } : {}, own)),
       );
     }
   }
@@ -360,7 +360,7 @@ function widthsPlan(room: EstimateRoomInput, roomType: RoomType, m: Measures): {
     const widths = target.single ? [total] : splitWidth(total);
     if (widths.length > 1) flags.push('SPLIT_900');
     if (target.near) flags.push('NEAR_TYPE');
-    widths.forEach((w, i) => cabinets.push(specOfType(target.tip, `w:${v.id}:${i}`, w, target.heightMm ? { inaltime: target.heightMm } : {})));
+    widths.forEach((w, i) => cabinets.push(specOfType(target.tip, `w:${v.id}:${i}`, w, target.heightMm ? { inaltime: target.heightMm } : {}, own)));
   }
   if (!cabinets.length) return null;
   return { cabinets, flags: uniq(flags), roomKind: table.roomKind };
@@ -386,8 +386,9 @@ function planOf(room: EstimateRoomInput, method: EstimateRoomMethod, roomKind: s
   };
 }
 
-/** Propunerea de corpuri a cererii: camerele acoperite (cu planurile lor) si cele excluse, cu motivul. */
-export function requestToDraft(rooms: readonly EstimateRoomInput[], firm: ImportFirmDefaults): RequestProposal {
+/** Propunerea de corpuri a cererii: camerele acoperite (cu planurile lor) si cele excluse, cu motivul. `own` = regulile de constructie
+ *  ale firmei, doar la estimarea ei (docs/23 §11); volumul si intervalul platformei raman pe cotele tipurilor. */
+export function requestToDraft(rooms: readonly EstimateRoomInput[], firm: ImportFirmDefaults, own?: ConstructionRules | null): RequestProposal {
   const plans: EstimateRoomPlan[] = [];
   const coverage: EstimateRoomCoverageDto[] = [];
   // ordinea camerelor e cea a cererii; id-urile camerelor sunt stabile intre versiuni
@@ -426,7 +427,7 @@ export function requestToDraft(rooms: readonly EstimateRoomInput[], firm: Import
       coverage.push({ roomId: room.id, roomType: room.roomType, covered: true, method: 'kitchenAnswers', reason: null, cabinets: k.plan.cabinets.length, flags: k.flags });
       continue;
     }
-    const w = widthsPlan(room, roomType, m);
+    const w = widthsPlan(room, roomType, m, own);
     if (!w) { coverage.push(excluded(room, 'NO_MEASURES')); continue; }
     const picked: AnyRec = { roomType: room.roomType, flowVersion: room.flowVersion, mapping: ESTIMATE_MAPPING_VERSION, linear: m.linear, values: m.values };
     const plan = planOf(room, 'widths', w.roomKind, w.cabinets, room.roomType, importFingerprint(picked));

@@ -336,17 +336,21 @@ export class QuotingDocumentsService implements OnModuleDestroy {
       case 'cutting_plan_pdf': {
         const e = eng();
         const list = await this.engine.cutList(draft, e, day, ctx.companyId);
-        const html = cuttingPlanHtml({ title, rules: { kerfMm: e.resolved.rules.kerfMm, nestingMarginMm: e.resolved.rules.nestingMarginMm, minOffcutMm: e.resolved.rules.minOffcutMm }, list });
+        const html = cuttingPlanHtml({ title, rules: { kerfMm: e.resolved.rules.kerfMm, nestingMarginMm: e.resolved.rules.nestingMarginMm, minOffcutMm: e.resolved.rules.minOffcutMm, construction: e.resolved.rules.construction }, list });
         return { bytes: await this.pdf(html), mimeType: MIME_PDF, filename };
       }
       case 'labels_pdf': {
-        const list = await this.engine.cutList(draft, eng(), day, ctx.companyId);
-        const html = labelsHtml({ title, labels: cutLabels(list) as unknown as Record<string, unknown>[] });
+        const e = eng();
+        const list = await this.engine.cutList(draft, e, day, ctx.companyId);
+        const html = labelsHtml({ title, labels: cutLabels(list) as unknown as Record<string, unknown>[], construction: e.resolved.rules.construction });
         return { bytes: await this.pdf(html, { margin: '8mm' }), mimeType: MIME_PDF, filename };
       }
       case 'supplier_needs_csv':
       case 'supplier_needs_priced_csv': {
-        const needs = await this.engine.supplyNeeds(draft, eng(), day, ctx.companyId);
+        const e = eng();
+        // regulile de productie ale versiunii: aceleasi coduri de glisiere ca pe fise (docs/23 §11)
+        const own = e.resolved.rules.construction ? await versionProductionInput(version, () => this.resolver.rulesRow(ctx.companyId)) : null;
+        const needs = await this.engine.supplyNeeds(draft, e, day, ctx.companyId, own?.rules);
         return { bytes: Buffer.from(supplierNeedsCsv(needs, { withPrices: kind === 'supplier_needs_priced_csv' }), 'utf8'), mimeType: MIME_CSV, filename };
       }
       case 'production_sheets_pdf':

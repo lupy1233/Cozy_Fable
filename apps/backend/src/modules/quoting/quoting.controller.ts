@@ -183,12 +183,35 @@ export class QuotingController {
     return this.catalog.rules(ctx);
   }
 
+  // blocare optimista pe amandoua scrierile: If-Match = `updatedAt` din GET, "none" cand era null (parseRulesIfMatch). Facultativa, cu o
+  // exceptie: PUT cu sectiunea `production` peste reguli deja salvate, care fara antet primeste 409
   @Put('rules')
   @QuotingAccess('WRITE')
   @RequireCompanyPermission('QUOTING_CATALOG_MANAGE')
   @Audit('QUOTING_RULES_UPDATED', 'company_pricing_rules')
-  async updateRules(@CurrentCompany() ctx: CompanyContext, @CurrentUser() user: AccessTokenPayload, @Body() body: Record<string, unknown>) {
-    const out = await this.catalog.updateRules(ctx, user.sub, body);
+  async updateRules(
+    @CurrentCompany() ctx: CompanyContext,
+    @CurrentUser() user: AccessTokenPayload,
+    @Headers('if-match') ifMatch: string | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const out = await this.catalog.updateRules(ctx, user.sub, body, ifMatch);
+    return { id: ctx.companyId, ...out };
+  }
+
+  // docs/23 §11: ecranul intrebarilor — doar raspunsurile schimbate, imbinate peste cele salvate
+  @Patch('rules/answers')
+  @QuotingAccess('WRITE')
+  @RequireCompanyPermission('QUOTING_CATALOG_MANAGE')
+  @QuotingMemberThrottle(quotingDraftSaveLimit)
+  @Audit('QUOTING_RULES_UPDATED', 'company_pricing_rules')
+  async answerRules(
+    @CurrentCompany() ctx: CompanyContext,
+    @CurrentUser() user: AccessTokenPayload,
+    @Headers('if-match') ifMatch: string | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const out = await this.catalog.answerRules(ctx, user.sub, body, ifMatch);
     return { id: ctx.companyId, ...out };
   }
 

@@ -1,12 +1,13 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, DEFAULT_NUMBER_PREFIX, readPlacements, salesOfferView, type EngineCatalog } from '@marketplace/pricing';
+import { DEFAULT_NUMBER_PREFIX, doorsForWidth, draftEdit, readPlacements, salesOfferView, type ConstructionRules, type EngineCatalog } from '@marketplace/pricing';
 import {
   ERROR_CODES,
   MAX_DRAFT_CABINETS,
   MAX_DRAFT_ROOMS,
   MAX_STUDIO_DRAFT_BYTES,
   cutAtCharBoundary,
+  jsonBytes,
   partPlacements,
   planForRoom,
   quotingFromStudioSchema,
@@ -24,6 +25,7 @@ import {
   type ClaimQuoteContextDto,
   type ImportCabinetSpec,
   type ImportFirmDefaults,
+  type ImportKitchenDefaults,
   type ImportPiecePlan,
   type ImportPieceStatus,
   type ImportPreviewDto,
@@ -114,14 +116,21 @@ export function importedCabinetId(roomId: string, parte: string): string {
   return cutAtCharBoundary(`imp-${roomId}-${parte}`.replace(/[^A-Za-z0-9_:-]/g, '_'), 64);
 }
 
-/** Campurile corpului: implicitele tipului (ca „Corp nou” din spatiul de lucru), peste ele ce a hotarat maparea. */
-function cabinetFields(spec: ImportCabinetSpec): AnyRec {
-  const def = (CABINET_TYPES as Record<string, { implicite?: AnyRec }>)[spec.tip];
-  if (!def) throw new Error(`unknown cabinet type ${spec.tip}`);
-  const imp = def.implicite ?? {};
-  const optiuni: AnyRec = {};
-  for (const k of Object.keys(DEFAULT_CABINET_OPTIONS)) optiuni[k] = k in imp ? imp[k] : (DEFAULT_CABINET_OPTIONS as AnyRec)[k];
-  Object.assign(optiuni, spec.optiuni);
+/** Ce pune firma la o bucatarie unde clientul nu a spus: cotele, nisa si usile unui „Corp nou” din spatiul de lucru, luate chiar din el. */
+function kitchenDefaults(own: ConstructionRules): ImportKitchenDefaults {
+  const fresh = (tip: string) => draftEdit.newCabinet(tip, '', own);
+  const base = fresh('buc_baza'), wall = fresh('buc_suspendat'), tall = fresh('buc_coloana');
+  return {
+    baseHeightMm: base.inaltime, baseDepthMm: base.adancime, wallHeightMm: wall.inaltime, wallDepthMm: wall.adancime, tallHeightMm: tall.inaltime, tallDepthMm: tall.adancime,
+    frontGapMm: own.fronts.gapMm, ovenNicheMm: Number(fresh('buc_corp_cuptor').optiuni?.nisa),
+    doorsFor: (tip, widthMm) => doorsForWidth(tip, widthMm, own) ?? 1,
+  };
+}
+
+/** Campurile corpului: optiunile unui „Corp nou” din spatiul de lucru (`own` = regulile firmei, docs/23 §11), peste ele ce a hotarat maparea. */
+function cabinetFields(spec: ImportCabinetSpec, own?: ConstructionRules | null): AnyRec {
+  if (!draftEdit.isKnownType(spec.tip)) throw new Error(`unknown cabinet type ${spec.tip}`);
+  const optiuni = { ...draftEdit.newCabinet(spec.tip, '', own).optiuni, ...spec.optiuni };
   // ce tine doar de import (sursa) sau de asezare (offsets) nu e camp al corpului
   const { parte: _p, semne: _s, pozitie: _z, culoare: _c, offsets: _f, optiuni: _o, ...fields } = spec;
   void [_p, _s, _z, _c, _f, _o];
@@ -129,10 +138,10 @@ function cabinetFields(spec: ImportCabinetSpec): AnyRec {
 }
 
 /** Corpul din ciorna, cu sursa lui (piesa cererii, lotul) si, cand piesa are loc in camera clientului, `amplasare`. */
-export function materializeCabinet(spec: ImportCabinetSpec, plan: ImportPiecePlan, cameraId: string, batchId: string, amplasare?: QuotingScenePlacement[]): DraftCabinet {
+export function materializeCabinet(spec: ImportCabinetSpec, plan: ImportPiecePlan, cameraId: string, batchId: string, amplasare?: QuotingScenePlacement[], own?: ConstructionRules | null): DraftCabinet {
   const { parte, semne, pozitie, culoare } = spec;
   return {
-    ...cabinetFields(spec),
+    ...cabinetFields(spec, own),
     id: importedCabinetId(plan.roomId, parte),
     cameraId,
     ...(amplasare?.length ? { amplasare } : {}),
@@ -231,7 +240,7 @@ export class QuotingImportService {
     }
   }
 
-  /** implicitele firmei pentru mapare: soclul din reguli, grupa articolului implicit de front si de carcasa */
+  /** implicitele firmei pentru mapare: soclul din reguli, grupa articolului implicit de front si de carcasa, cotele corpului nou */
   firmDefaults(eng: EngineCatalog): ImportFirmDefaults {
     const rules = eng.resolved.rules as unknown as { plinthHeightMm: number; plinthHeightKitchenMm: number | null };
     const groupOf = (role: string): string | null => {
@@ -240,12 +249,14 @@ export class QuotingImportService {
       return eng.items.find((it) => it.engineId === id)?.row.group ?? null;
     };
     const carcass = groupOf('CARCASS_SHEET');
+    const own = eng.resolved.rules.construction;
     return {
       plinthHeightMm: Math.round(Number(rules.plinthHeightMm) || 0),
       plinthHeightKitchenMm: rules.plinthHeightKitchenMm == null ? null : Math.round(Number(rules.plinthHeightKitchenMm)),
       // fara implicit de front motorul foloseste materialul corpului (engine.js): aceeasi grupa
       frontDefaultGroup: groupOf('FRONT_MATERIAL') ?? carcass,
       carcassDefaultGroup: carcass,
+      ...(own ? { kitchen: kitchenDefaults(own) } : {}),
     };
   }
 
@@ -440,8 +451,8 @@ export class QuotingImportService {
     const project = await this.findProject(ctx, claimSlotId);
     const recipeSet = (project?.recipeSet ?? 'v2') as 'v1' | 'v2';
     const eng = await this.resolver.resolve(ctx.companyId, recipeSet);
-    const firm = this.firmDefaults(eng);
-    const items = this.plansOf(claim, firm);
+    const own = eng.resolved.rules.construction;
+    const items = this.plansOf(claim, this.firmDefaults(eng));
     const rows = project ? await this.prisma.quotingImportSource.findMany({ where: { projectId: project.id } }) : [];
     const byKey = new Map(rows.map((r) => [r.sourceKey, r]));
     const stored = project ? this.projects.storedDraft(project) : null;
@@ -454,7 +465,7 @@ export class QuotingImportService {
     const probeBatch = 'preview';
     const probe: QuotingDraft = {
       camere: this.roomsFor(priced, []),
-      corpuri: priced.flatMap((it) => it.plan.cabinets.map((c) => materializeCabinet(c, it.plan, it.cameraId, probeBatch, it.studio?.amplasari[c.parte]))),
+      corpuri: priced.flatMap((it) => it.plan.cabinets.map((c) => materializeCabinet(c, it.plan, it.cameraId, probeBatch, it.studio?.amplasari[c.parte], own))),
       extra: [],
       ajustari: {},
       ...(stored?.materiale ? { materiale: stored.materiale } : {}),
@@ -599,7 +610,7 @@ export class QuotingImportService {
           const old = byPart.get(spec.parte);
           // cotele din camera clientului au rost doar in ea: corpul mutat de firma in alta camera ramane acolo, fara loc
           const inIt = !old?.cameraId || old.cameraId === it.cameraId;
-          const next = materializeCabinet(spec, it.plan, it.cameraId, batchId, own ? own[spec.parte] : inIt ? drawn[spec.parte] : undefined);
+          const next = materializeCabinet(spec, it.plan, it.cameraId, batchId, own ? own[spec.parte] : inIt ? drawn[spec.parte] : undefined, eng.resolved.rules.construction);
           if (!old) return next;
           // „Actualizeaza din cerere”: acelasi id si aceeasi camera, alegerile firmei raman
           const kept: AnyRec = { id: old.id, ...(old.cameraId ? { cameraId: old.cameraId } : {}) };
@@ -701,10 +712,10 @@ export class QuotingImportService {
    */
   async createFromStudio(ctx: CompanyContext, userId: string, raw: unknown): Promise<QuotingFromStudioResultDto> {
     // plafonul de marime inaintea parcurgerii zod, ca la ciornele Studio din cont
-    const text = JSON.stringify(raw ?? null);
-    if (Buffer.byteLength(text, 'utf8') > MAX_STUDIO_DRAFT_BYTES) {
+    if (jsonBytes(raw) > MAX_STUDIO_DRAFT_BYTES) {
       throw new BadRequestException({ code: ERROR_CODES.STUDIO_DRAFT_TOO_LARGE, message: 'The studio data exceeds the size limit' });
     }
+    const text = JSON.stringify(raw ?? null);
     const clean = text.replace(UNSTORABLE, '$1');
     const parsed = quotingFromStudioSchema.safeParse(clean === text ? raw : JSON.parse(clean));
     if (!parsed.success) throw new BadRequestException({ code: ERROR_CODES.STUDIO_DRAFT_INVALID, message: 'The studio data failed validation' });
@@ -713,7 +724,8 @@ export class QuotingImportService {
     const scenes = parsed.data.scenes.map((s) => ({ ...s, name: maskSceneName(s.name) }));
     return runTx(this.prisma, 'write', async (tx) => {
       await lockIdempotentOperation(tx);
-      const firm = this.firmDefaults(await this.resolver.resolve(ctx.companyId, 'v2', tx));
+      const eng = await this.resolver.resolve(ctx.companyId, 'v2', tx);
+      const firm = this.firmDefaults(eng);
       const camere: DraftRoom[] = [];
       const corpuri: DraftCabinet[] = [];
       const used: StudioScene[] = [];
@@ -729,7 +741,7 @@ export class QuotingImportService {
         usable.forEach((p, k) => {
           for (const spec of p.plan.cabinets) {
             const amplasare = p.amplasari[spec.parte];
-            corpuri.push({ ...cabinetFields(spec), id: `st${i + 1}-${k + 1}-${spec.parte}`, cameraId, ...(amplasare?.length ? { amplasare } : {}) } as DraftCabinet);
+            corpuri.push({ ...cabinetFields(spec, eng.resolved.rules.construction), id: `st${i + 1}-${k + 1}-${spec.parte}`, cameraId, ...(amplasare?.length ? { amplasare } : {}) } as DraftCabinet);
           }
         });
       });

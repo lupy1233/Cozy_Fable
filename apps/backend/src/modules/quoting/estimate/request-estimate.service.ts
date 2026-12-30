@@ -252,6 +252,7 @@ export class RequestEstimateService {
     const confidence = confidenceOf(volume);
     const eng = await this.resolver.resolve(ctx.companyId, 'v2');
     const firm = this.imports.firmDefaults(eng);
+    const own = eng.resolved.rules.construction;
 
     const covered = new Set(volume.rooms.filter((r) => r.covered).map((r) => r.roomId));
     const groups = frontGroupsOf(rooms, covered);
@@ -272,7 +273,7 @@ export class RequestEstimateService {
     try {
       // aceeasi ciorna ca pasul 1 al importului (piesele 3D, bucataria 3D sau propusa), plus camerele din latimi
       const items = this.imports.plansOf(claim, firm).filter((it) => !it.plan.problem);
-      const proposal = requestToDraft(rooms, firm);
+      const proposal = requestToDraft(rooms, firm, own);
       const widths = proposal.plans.filter((p) => p.method === 'widths');
       const base: QuotingDraft = {
         camere: [
@@ -280,8 +281,8 @@ export class RequestEstimateService {
           ...widths.map((p) => ({ id: cutAtCharBoundary(`cerere-${p.roomId}`.replace(/[^A-Za-z0-9_:-]/g, '_'), 64), tip: p.roomKind, nume: p.roomType }) as DraftRoom),
         ],
         corpuri: [
-          ...items.flatMap((it) => it.plan.cabinets.map((c) => materializeCabinet(c, it.plan, it.cameraId, ESTIMATE_BATCH))),
-          ...widths.flatMap((p) => p.plan.cabinets.map((c) => materializeCabinet(c, p.plan, cutAtCharBoundary(`cerere-${p.roomId}`.replace(/[^A-Za-z0-9_:-]/g, '_'), 64), ESTIMATE_BATCH))),
+          ...items.flatMap((it) => it.plan.cabinets.map((c) => materializeCabinet(c, it.plan, it.cameraId, ESTIMATE_BATCH, undefined, own))),
+          ...widths.flatMap((p) => p.plan.cabinets.map((c) => materializeCabinet(c, p.plan, cutAtCharBoundary(`cerere-${p.roomId}`.replace(/[^A-Za-z0-9_:-]/g, '_'), 64), ESTIMATE_BATCH, undefined, own))),
         ],
         extra: [],
         ajustari: {},

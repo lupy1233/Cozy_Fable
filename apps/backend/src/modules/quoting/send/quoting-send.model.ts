@@ -1,4 +1,4 @@
-import { CABINET_TYPES, WALL_MOUNT_DEFAULT_MM, isFurnitureShape, layoutFromResult, placeAlongWall, production, readZones, zoneCount, type CabinetLayout, type CabinetZones, type ZoneCell } from '@marketplace/pricing';
+import { CABINET_TYPES, WALL_MOUNT_DEFAULT_MM, hungLevel, isFurnitureShape, layoutFromResult, placeAlongWall, production, readPlacements, readZones, zoneCount, type CabinetLayout, type CabinetZones, type ZoneCell } from '@marketplace/pricing';
 import {
   MAX_QUOTING_SEND_DESCRIPTION,
   maskContactInfo,
@@ -303,7 +303,7 @@ export interface ElevationItem {
   layout: CabinetLayout;
   wall: boolean; // suspendat (randul de sus)
   xMm: number | null; // cota pe perete (din import / AI), daca exista
-  mountMm: number | null; // inaltimea de montaj a corpului suspendat
+  mountMm: number | null; // inaltimea de montaj a corpului suspendat (null = WALL_MOUNT_DEFAULT_MM)
 }
 export interface Elevation {
   key: string; // `<cameraId>` sau `<cameraId>~<perete>`
@@ -334,6 +334,7 @@ export function elevations(src: DetailSource): Elevation[] {
           layout = null;
         }
         const poz = rec(rec(corp.sursa).pozitie);
+        const typed = poz.inaltimeMontajMm !== undefined && Number.isFinite(Number(poz.inaltimeMontajMm)) ? Number(poz.inaltimeMontajMm) : null;
         return {
           wallKey: str(poz.perete),
           order: Number.isFinite(Number(poz.ordine)) && poz.ordine !== undefined ? Number(poz.ordine) : null,
@@ -344,7 +345,8 @@ export function elevations(src: DetailSource): Elevation[] {
                 layout,
                 wall: Boolean(r.suspendat),
                 xMm: poz.cotaMm !== undefined && Number.isFinite(Number(poz.cotaMm)) ? Number(poz.cotaMm) : null,
-                mountMm: poz.inaltimeMontajMm !== undefined && Number.isFinite(Number(poz.inaltimeMontajMm)) ? Number(poz.inaltimeMontajMm) : null,
+                // cu regulile firmei (docs/23 §11): locul din 3D inghetat in versiune (mutat de om sau coborat sub tavan), apoi cota scrisa, apoi a firmei
+                mountMm: layout.mountMm === undefined ? typed : readPlacements(corp.amplasare)?.[0]?.y ?? typed ?? layout.mountMm,
               }
             : null,
         };
@@ -368,22 +370,25 @@ export function elevations(src: DetailSource): Elevation[] {
 const COLORS = { corp: '#e9dcc6', front: '#d6bc93', sticla: '#cfe3ee', blat: '#b08a5a', pfl: '#efe7da', product: '#ded6ca' };
 const FRONT_ROLES = new Set(['DOOR', 'DRAWER_FRONT', 'APPLIANCE_FRONT', 'FILLER', 'END_PANEL']);
 
-/** SVG-ul unei vederi frontale, cu cote (latimea fiecarui corp, latimea totala, inaltimea), in mm → px. */
 /** Asezarea pe vedere: x0 (mm de la stanga) si y0 (montajul) pentru fiecare corp. */
 export function placeElevation(e: Elevation): { it: ElevationItem; x0: number; y0: number }[] {
   // asezarea: randul de jos (corpuri pe podea si coloane) si randul de sus (suspendate), de la stanga la dreapta — aceeasi
   // functie ca 3D-ul (placeAlongWall, OR-7a), ca desenul 2D si vederea 3D sa nu se contrazica
-  const mount = Math.min(...e.items.filter((it) => it.wall).map((it) => it.mountMm ?? WALL_MOUNT_DEFAULT_MM), WALL_MOUNT_DEFAULT_MM);
+  // cu regulile firmei, masca de lavoar atarna sub blat: sta intre corpurile de jos si nu coboara randul de sus
+  const levelOf = (it: ElevationItem) => (it.wall && it.layout.mountMm !== undefined && it.mountMm !== null ? hungLevel(it.mountMm, it.layout.height) : 'wall' as const);
+  const mount = Math.min(...e.items.filter((it) => it.wall && levelOf(it) === 'wall').map((it) => it.mountMm ?? WALL_MOUNT_DEFAULT_MM), WALL_MOUNT_DEFAULT_MM);
   const pos = placeAlongWall(e.items.map((it) => ({
     width: it.layout.width,
     // fara cote: o coloana mai inalta decat montajul suspendatelor ocupa si randul de sus (nu se suprapun)
     row: it.wall ? 'wall' as const : Math.max(...it.layout.panels.map((q) => q.y + q.h / 2)) > mount ? 'tall' as const : 'base' as const,
     xMm: it.xMm,
     mountMm: it.mountMm,
+    ...(it.wall ? { level: levelOf(it) } : {}),
   })));
   return e.items.map((it, i) => ({ it, x0: pos[i].x0, y0: pos[i].y0 }));
 }
 
+/** SVG-ul unei vederi frontale, cu cote (latimea fiecarui corp, latimea totala, inaltimea), in mm → px. */
 export function elevationSvg(e: Elevation, widthPx = 1400): string {
   const placed = placeElevation(e);
   const boxes = placed.map((p) => {

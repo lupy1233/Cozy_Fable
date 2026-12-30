@@ -1,6 +1,6 @@
 import { CABINET_TYPES, type EngineCatalog } from '@marketplace/pricing';
 import type { AiZoneHints } from '@marketplace/shared';
-import { aiCabinetTypeIds, aiMaterialMenu } from '../quoting-ai.mapping';
+import { aiCabinetTypeIds, aiMaterialMenu, ownStartSizes } from '../quoting-ai.mapping';
 
 /* OR-5 — instructiunile pentru Claude. Adaptate din aplicatia veche (public/schema-analiza.js: regulile de impartire pe
    camere / pereti, bucataria, coloanele, laturile vazute, increderea), la motorul v2: materialele pe zone si pe front,
@@ -57,6 +57,7 @@ const HINT_LABEL: Record<string, string> = { carcass: 'carcasele', frontLower: '
 export function aiUserText(opts: { eng: EngineCatalog; note: string; hints: AiZoneHints; context?: string; imageCount: number }): string {
   const menu = aiMaterialMenu(opts.eng);
   const lines = (group: string) => menu.filter((m) => m.group === group).map((m) => `  ${m.id} | ${m.name}`).join('\n') || '  (niciunul)';
+  const own = opts.eng.resolved.rules.construction;
   const hints = Object.entries(opts.hints).filter(([, v]) => v);
   return [
     opts.imageCount ? `Ai ${opts.imageCount} ${opts.imageCount === 1 ? 'imagine' : 'imagini'} (schita / poze).` : 'Nu ai imagini: lucrezi doar din datele cererii de mai jos.',
@@ -69,6 +70,14 @@ export function aiUserText(opts: { eng: EngineCatalog; note: string; hints: AiZo
     'Blaturi:',
     lines('WORKTOP'),
     '',
+    // docs/23 §11: altfel modelul ar scrie el cotele din lista tipurilor, iar serverul le-ar lua drept citite din schita
+    ...(own ? [
+      'COTELE CU CARE PORNESTE FIRMA (bat „implicit” din lista tipurilor; unde schita nu spune, pui tot 0):',
+      ...ownStartSizes(opts.eng).map((s) => `  ${s}`),
+      // campurile fara „nu se stie” in schema: modelul scrie mereu ceva, deci afla de aici ce ar pune firma
+      `Daca schita sau mentiunile nu spun altceva: o usa pana la latimea de ${own.fronts.oneDoorUpToMm} mm, apoi cate una la fiecare latime ca aceea; tipSertar = "${own.drawers.box === 'METAL' ? 'tandembox' : 'bile'}"; dulapurile si modulele de dressing cu soclu = "plinta".`,
+      '',
+    ] : []),
     `MENTIUNILE FIRMEI: ${opts.note.trim() || '(niciuna)'}`,
     ...(hints.length ? ['Din mentiuni s-a inteles deja (respecta-le pe zone): ' + hints.map(([k, v]) => `${HINT_LABEL[k] ?? k} = ${v}`).join('; ') + '.'] : []),
     ...(opts.context ? ['', 'DATELE CERERII (raspunsurile clientului, fara date de contact):', opts.context] : []),

@@ -11,6 +11,7 @@ import { clientIpMiddleware } from './common/http/client-ip';
 import { RedisIoAdapter } from './infra/socket/redis-io.adapter';
 import { initErrorTracking } from './infra/monitoring/error-tracking';
 import { corsOptions } from './common/http/cors-options';
+import { refuseDeepBody } from './common/http/deep-body';
 
 async function bootstrap() {
   // rawBody: webhook-ul Stripe verifica semnatura pe corpul brut (req.rawBody)
@@ -20,6 +21,7 @@ async function bootstrap() {
   });
   // Draftul include raspunsuri + scene (max 300 kB); pastram rawBody pentru Stripe.
   app.useBodyParser('json', { limit: '1mb' });
+  app.use(refuseDeepBody);
   app.useLogger(app.get(Logger));
 
   const config = app.get(ConfigService);

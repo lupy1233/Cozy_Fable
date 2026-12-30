@@ -1,8 +1,9 @@
-import { buildEngineCatalog, catalogRowsFromLegacy, ratesFromLegacySettings, type EngineCatalog } from '@marketplace/pricing';
+import { buildEngineCatalog, CABINET_TYPES, catalogRowsFromLegacy, draftEdit, ratesFromLegacySettings, type EngineCatalog } from '@marketplace/pricing';
 import { AI_RESPONSE_MAX_CHARS, aiSketchResponseSchema, quotingDraftSchema, readMaterialNote, type AiSketchResponse, type QuotingDraft } from '@marketplace/shared';
 import { GOLDEN_TODAY, goldenCatalog } from '../../test/quoting-fixtures';
 import { AI_KITCHEN_FIXTURE, aiCabinet, aiMaterial } from '../../test/quoting-ai-fixtures';
-import { aiCabinetTypeIds, aiMaterialMenu, mapAiResponse } from './quoting-ai.mapping';
+import { aiUserText } from './ai/quoting-ai.prompt';
+import { aiCabinetTypeIds, aiMaterialMenu, mapAiResponse, ownStartSizes } from './quoting-ai.mapping';
 import { priceDraft } from '../../test/engine-inline';
 
 /* OR-5 — testul de aur al problemei PO: „fronturi PAL sus, MDF jos” scris in mentiuni ajunge pe corpuri fara corecturi de
@@ -13,10 +14,11 @@ const BATCH = '00000000-0000-4000-8000-0000000000b1';
 
 let seq = 0;
 const newId = () => `00000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
-function engine(): EngineCatalog {
+function engine(construction?: AnyRec): EngineCatalog {
   const cat = goldenCatalog();
   const rows = catalogRowsFromLegacy(cat as never, { newId });
-  return buildEngineCatalog({ supplierItems: [], ...rows, rates: ratesFromLegacySettings(cat.setari), recipeSet: 'v2' } as never);
+  const own = construction ? { sections: { ...rows.sections, production: { construction } }, withConstruction: true } : {};
+  return buildEngineCatalog({ supplierItems: [], ...rows, ...own, rates: ratesFromLegacySettings(cat.setari), recipeSet: 'v2' } as never);
 }
 const eng = engine();
 const groupOf = (id: unknown) => eng.items.find((it) => it.engineId === id)?.row.group;
@@ -105,6 +107,47 @@ describe('OR-5: maparea raspunsului AI', () => {
     const draft = draftOf(r, '');
     expect((draft.corpuri[0] as AnyRec).fronts).toEqual([{ kind: 'DOOR' }, { kind: 'DOOR', materialId: expect.any(String) }]);
     expect(frontGroups(draft)['ai-0a1b2c3d4e5f-0-0-0']).toEqual(['MDF_FINISHED', 'SHEET']);
+  });
+
+  describe('cotele pe care schita nu le spune (docs/23 §11)', () => {
+    const firm = engine({ sizes: { baseH: 790, wardrobeD: 610 }, drawers: { box: 'METAL' } });
+    const { baseD } = firm.resolved.rules.construction!.sizes;
+    const size = (c: AnyRec) => [c.latime, c.inaltime, c.adancime];
+    const read = (e: EngineCatalog, over: Partial<ReturnType<typeof aiCabinet>> & { tip: string }) => {
+      const r = structuredClone(AI_KITCHEN_FIXTURE);
+      r.camere[0].pereti[0].corpuri = [aiCabinet(over)];
+      const room = mapAiResponse(aiSketchResponseSchema.parse(r), {}, e, READ, BATCH)[0];
+      // lista aratata firmei spune aceleasi cote ca ciorna
+      expect(size(room.dto.cabinets[0] as unknown as AnyRec)).toEqual(size(room.cabinets[0]));
+      return room.cabinets[0] as AnyRec;
+    };
+
+    it('sunt cele cu care porneste firma un corp nou, la fiecare tip; fara regulile ei, ale tipului', () => {
+      const own = firm.resolved.rules.construction!;
+      expect(own.sizes).toMatchObject({ baseH: 790, wardrobeD: 610 });
+      for (const tip of aiCabinetTypeIds()) {
+        expect([tip, size(read(firm, { tip }))]).toEqual([tip, size(draftEdit.newCabinet(tip, '', own))]);
+        const { dims } = (CABINET_TYPES as unknown as Record<string, { dims: AnyRec }>)[tip];
+        expect([tip, size(read(eng, { tip }))]).toEqual([tip, size(dims)]);
+      }
+    });
+
+    it('cota si usile citite din schita raman', () => {
+      const c = read(firm, { tip: 'buc_baza', latimeMm: 1200, inaltimeMm: 742, usi: 3 });
+      expect([...size(c), c.usi, (c.optiuni as AnyRec).tipSertar]).toEqual([1200, 742, baseD, 3, 'bile']);
+    });
+
+    it('modelul primeste cotele si sertarele firmei, ca sa nu le scrie el pe cele din lista tipurilor; altfel textul ramane cel de pana acum', () => {
+      const text = (e: EngineCatalog) => aiUserText({ eng: e, note: '', hints: {}, imageCount: 1 });
+      expect(ownStartSizes(eng)).toEqual([]);
+      const lines = ownStartSizes(firm);
+      expect(lines).toEqual(expect.arrayContaining([`buc_baza: 600×790×${baseD}`, 'dor_dulap: 1000×2200×610']));
+      expect(lines.filter((l) => l.startsWith('mob_pat:'))).toEqual([]);
+      const added = text(firm).split('\n').filter((l) => !text(eng).split('\n').includes(l));
+      expect(added).toEqual([expect.stringMatching(/^COTELE CU CARE PORNESTE FIRMA/), ...lines.map((l) => `  ${l}`), expect.stringContaining('tipSertar = "tandembox"')]);
+      const other = text(engine({ fronts: { oneDoorUpToMm: 650 } }));
+      for (const said of ['o usa pana la latimea de 650 mm', 'tipSertar = "bile"', 'soclu = "plinta"']) expect([said, other.includes(said)]).toEqual([said, true]);
+    });
   });
 
   it('corp cu zone (OR-Z): usile, sertarele si politele trec in zone; motorul le pune in pret', () => {

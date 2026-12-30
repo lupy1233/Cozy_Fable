@@ -1,3 +1,4 @@
+import { MAX_STUDIO_DRAFT_BYTES } from '@marketplace/shared';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { StudioService } from './studio.service';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -15,6 +16,15 @@ describe('StudioService version compatibility', () => {
   it('rejects older client writes before changing a new-format draft', async () => {
     await expect(service.update('owner', 'draft', 'Home', legacyData())).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.studioDraft.update).not.toHaveBeenCalled();
+  });
+  it('rejects data nested too deep, or over the size limit, before touching the account', async () => {
+    const nested = (levels: number) => JSON.parse('{"a":'.repeat(levels) + '1' + '}'.repeat(levels)) as unknown;
+    const tooLarge = { response: { code: 'STUDIO_DRAFT_TOO_LARGE' }, status: 400 };
+    for (const raw of [nested(101), nested(2_000), { ...legacyData(), notes: nested(50_000) }, { ...legacyData(), notes: 'x'.repeat(MAX_STUDIO_DRAFT_BYTES) }]) {
+      await expect(service.create('owner', 'Home', raw)).rejects.toMatchObject(tooLarge);
+      await expect(service.update('owner', 'draft', 'Home', raw)).rejects.toMatchObject(tooLarge);
+    }
+    for (const call of Object.values(prisma.studioDraft)) expect(call).not.toHaveBeenCalled();
   });
   it('rejects unknown future versions and retains data', async () => {
     prisma.studioDraft.findUnique.mockResolvedValue({ id: 'draft', userId: 'owner', name: 'Home', updatedAt: new Date(), data: { ...legacyData(), version: 99 } });

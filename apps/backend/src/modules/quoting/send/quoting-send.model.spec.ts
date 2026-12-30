@@ -1,5 +1,6 @@
-import { newCabinetFromType, priceOfferV2 } from '@marketplace/pricing';
+import { buildEngineCatalog, catalogRowsFromLegacy, newCabinetFromType, priceOfferV2, ratesFromLegacySettings, type EngineCatalog } from '@marketplace/pricing';
 import { GOLDEN_TODAY, goldenCatalog } from '../../../test/quoting-fixtures';
+import { sceneOf, withFrozenPlacements } from '../scene/quoting-scene.model';
 import { front2dSource, legendLines, SEND_IMAGE_SOURCES, sourceOf } from './quoting-send.images';
 import {
   buildDescription,
@@ -268,6 +269,84 @@ describe('desenele 2D: asezarea si legenda (revizie)', () => {
     expect(lines.join(' · ')).toBe(parts.join(' · '));
     const max = Math.floor((800 - 48) / (18 * 0.55));
     for (const l of lines) expect(l.length).toBeLessThanOrEqual(max);
+  });
+});
+
+describe('desenele 2D: inaltimea corpurilor suspendate (docs/23 §11)', () => {
+  const engine = (withConstruction: boolean, construction: AnyRec = {}) => {
+    let id = 0;
+    const legacy = goldenCatalog();
+    const rows = catalogRowsFromLegacy(legacy as never, { newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}` });
+    return buildEngineCatalog({ supplierItems: [], ...rows, sections: { ...rows.sections, production: { construction } }, rates: ratesFromLegacySettings(legacy.setari as never), recipeSet: 'v2', withConstruction } as never);
+  };
+  /** cotele la care stau corpurile suspendate in desenul 2D si in vederea 3D ale aceleiasi versiuni */
+  const heights = (eng: EngineCatalog, sursa?: AnyRec) => {
+    const draft = {
+      camere: [{ id: 'k', tip: 'bucatarie', nume: 'Bucătărie' }],
+      corpuri: [
+        { id: 'jos', cameraId: 'k', tip: 'buc_baza', latime: 600, inaltime: 750, adancime: 530, usi: 1, polite: 1 },
+        { id: 'sus', cameraId: 'k', tip: 'buc_suspendat', latime: 600, inaltime: 720, adancime: 320, usi: 1, polite: 1, ...(sursa ? { sursa } : {}) },
+      ],
+      extra: [], ajustari: {},
+    };
+    const result = JSON.parse(JSON.stringify(priceOfferV2(draft as never, eng.catalog as never, { today: GOLDEN_TODAY, recipeSet: 'v2', resolved: eng.resolved } as never))) as AnyRec;
+    const flat = elevations({ draft, result }).flatMap((e) => placeElevation(e)).find((p) => p.it.wall)!.y0;
+    const solid = sceneOf(draft, result)[0].items.find((i) => i.cabinetId === 'sus')!.placement.y;
+    return [flat, solid];
+  };
+
+  it('fiecare versiune dupa regulile din rezultatul ei: ale firmei sau, inainte de ele, 1450; la fel in 2D si in 3D', () => {
+    expect(heights(engine(false))).toEqual([1450, 1450]);
+    expect(heights(engine(true))).toEqual([1558, 1558]);
+    expect(heights(engine(true, { sizes: { baseH: 720 } }))).toEqual([1528, 1528]);
+  });
+  it('baia: masca de lavoar, oglinda (si cea cat peretele) si suspendatul stau in acelasi loc in 2D si in 3D', () => {
+    const eng = engine(true);
+    for (const inaltime of [700, 1999, 2000, 2150]) {
+      const corpuri = [
+        { id: 'masca', cameraId: 'k', tip: 'bai_masca_suspendata', latime: 800, inaltime: 500, adancime: 460, usi: 2, polite: 0 },
+        { id: 'baza', cameraId: 'k', tip: 'buc_baza', latime: 600, inaltime: 750, adancime: 530, usi: 1, polite: 1 },
+        { id: 'oglinda', cameraId: 'k', tip: 'bai_oglinda', latime: 500, inaltime, adancime: 150, usi: 1, polite: 2 },
+        { id: 'sus', cameraId: 'k', tip: 'buc_suspendat', latime: 600, inaltime: 720, adancime: 320, usi: 1, polite: 1 },
+      ];
+      const draft = { camere: [{ id: 'k', tip: 'baie', nume: 'Baie' }], corpuri, extra: [], ajustari: {} };
+      const result = JSON.parse(JSON.stringify(priceOfferV2(draft as never, eng.catalog as never, { today: GOLDEN_TODAY, recipeSet: 'v2', resolved: eng.resolved } as never))) as AnyRec;
+      const flat = elevations({ draft, result }).flatMap((e) => placeElevation(e)).map((p) => [Math.round(p.x0), Math.round(p.y0)]);
+      const items = sceneOf(draft, result)[0].items, left = (id: string) => { const i = items.find((it) => it.cabinetId === id)!, c = corpuri.find((x) => x.id === id)!; return [Math.round(i.placement.x - c.latime / 2), Math.round(i.placement.y)]; };
+      const solid = corpuri.map((c) => left(c.id)), from = solid[0][0] - flat[0][0];
+      expect([inaltime, flat]).toEqual([inaltime, solid.map(([x, y]) => [x - from, y])]);
+      expect([inaltime, flat[2][1]]).toEqual([inaltime, Math.max(0, 2000 - inaltime)]);
+    }
+  });
+  it('corpul prea inalt coboara sub tavan si in desenul 2D, cat in 3D-ul versiunii; cuierul de hol sta pe podea in amandoua', () => {
+    const eng = engine(true);
+    const both = (tip: string, inaltime: number, wallMm?: number, more: AnyRec = {}) => {
+      const draft = {
+        camere: [{ id: 'k', tip: 'bucatarie', nume: 'Bucătărie', ...(wallMm ? { pereti: [{ id: 'A', x0: 0, z0: 0, x1: 4000, z1: 0, heightMm: wallMm }] } : {}) }],
+        corpuri: [
+          { id: 'jos1', cameraId: 'k', tip: 'buc_baza', latime: 600, inaltime: 750, adancime: 530, usi: 1, polite: 1 },
+          { id: 'jos2', cameraId: 'k', tip: 'buc_baza', latime: 600, inaltime: 750, adancime: 530, usi: 1, polite: 1 },
+          { id: 'sus', cameraId: 'k', tip, latime: 400, inaltime, adancime: 320, usi: 1, polite: 1, ...more },
+        ],
+        extra: [], ajustari: {},
+      };
+      const result = JSON.parse(JSON.stringify(priceOfferV2(draft as never, eng.catalog as never, { today: GOLDEN_TODAY, recipeSet: 'v2', resolved: eng.resolved } as never))) as AnyRec;
+      const frozen = withFrozenPlacements(draft, result) as AnyRec;
+      const flat = elevations({ draft: frozen, result }).flatMap((e) => placeElevation(e)).find((p) => p.it.nr === 3)!, solid = sceneOf(frozen, result)[0].items.find((i) => i.cabinetId === 'sus')!.placement;
+      const first = sceneOf(frozen, result)[0].items.find((i) => i.cabinetId === 'jos1')!.placement;
+      expect([tip, inaltime, Math.round(flat.y0)]).toEqual([tip, inaltime, Math.round(solid.y)]);
+      if (!more.amplasare) expect(Math.round(flat.x0)).toBe(Math.round(solid.x - first.x + 100));
+      return Math.round(flat.y0);
+    };
+    expect([720, 1042, 1100, 1900].map((h) => both('buc_suspendat', h))).toEqual([1558, 1558, 1500, 700]);
+    expect(both('buc_suspendat', 900, 2400)).toBe(1500);
+    expect(both('hol_cuier', 1800)).toBe(0);
+    // mutat cu mana in 3D dupa ce cererea avea o inaltime scrisa: ramane unde l-a pus omul
+    expect(both('buc_suspendat', 720, undefined, { sursa: { cheie: 'x', pozitie: { perete: 'A', ordine: 1, inaltimeMontajMm: 1500 } }, amplasare: [{ x: 1400, y: 1380, z: 160, rot: 0 }] })).toBe(1380);
+  });
+  it('inaltimea scrisa de om ramane a lui', () => {
+    const sursa = { cheie: 'x', lot: 'l', parte: 'p', semne: [], pozitie: { perete: 'A', ordine: 0, inaltimeMontajMm: 1500 } };
+    for (const own of [false, true]) expect([own, heights(engine(own), sursa)]).toEqual([own, [1500, 1500]]);
   });
 });
 

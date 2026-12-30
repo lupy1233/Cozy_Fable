@@ -184,7 +184,7 @@ export class QuotingChat3dService {
     const materials = new Map(aiMaterialMenu(eng, Number.MAX_SAFE_INTEGER).map((m) => [m.id, m.group] as const));
     let applied: Awaited<ReturnType<typeof applyChat3dOps>>;
     try {
-      applied = await applyChat3dOps(draft, response.operatii, { scene: sceneOf, isUnavailable: isEngineUnavailableHttp, materials, typeIds: new Set(aiCabinetTypeIds()), activeRoomId: roomId }, (d) => this.projects.validateDraft(d));
+      applied = await applyChat3dOps(draft, response.operatii, { scene: sceneOf, isUnavailable: isEngineUnavailableHttp, materials, typeIds: new Set(aiCabinetTypeIds()), activeRoomId: roomId, own: eng.resolved.rules.construction }, (d) => this.projects.validateDraft(d));
     } catch (e) {
       // PR-1 (docs/20 §PR-1 regula 5): serverul de calcul ocupat dupa raspunsul AI e vina serverului, nu a firmei — consumul
       // se restituie (evenimentul ramane SUCCEEDED: tokenii au fost folositi), raspunsul e 503-ul piscinei

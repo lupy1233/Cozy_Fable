@@ -52,7 +52,7 @@ describe('Critical route audit wiring', () => {
     [AdminSizingController, ['updateWeights']],
     // OR-3 (D-OR-10): orice schimbare de pret, regulile firmei, versiunile inghetate
     [SupplierCatalogController, ['create', 'update', 'markChecked', 'upsertRecipe', 'applyImport']],
-    [QuotingController, ['upsertSelection', 'createItem', 'updateItem', 'applyImport', 'updateRules', 'createProject', 'removeProject', 'freeze']],
+    [QuotingController, ['upsertSelection', 'createItem', 'updateItem', 'applyImport', 'updateRules', 'answerRules', 'createProject', 'removeProject', 'freeze']],
   ] as const;
   for (const [controller, methods] of routes) {
     it(`${controller.name} has an outer audit interceptor and metadata on every listed mutation`, () => {

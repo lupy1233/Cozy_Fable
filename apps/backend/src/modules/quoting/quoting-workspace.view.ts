@@ -50,6 +50,8 @@ export interface WorkspaceCabinetLayout {
   base: number;
   depth: number;
   approximate: boolean;
+  // docs/23 §11: la cat de podea prinde firma un corp suspendat fara inaltime scrisa (lipsa = WALL_MOUNT_DEFAULT_MM)
+  mountMm?: number;
   panels: WorkspacePanel[];
   // OR-Z: zonele corpului care au intrat in pret (interiorul liber, coordonatele desenului); null = corp fara zone
   zones: WorkspaceZones | null;
@@ -193,6 +195,7 @@ export function workspaceLayout(l: CabinetLayout | null, carcassHeight?: number)
     base: Math.max(0, round2(num(l.height) - H)),
     depth: num(l.depth),
     approximate: Boolean(l.approximate),
+    ...(l.mountMm !== undefined ? { mountMm: l.mountMm } : {}),
     panels: (l.panels ?? []).map((p) => ({
       role: String(p.role),
       name: String(p.name ?? ''),

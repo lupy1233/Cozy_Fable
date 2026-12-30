@@ -18,6 +18,8 @@ const productionDto = (project: QuotingProject, r: ProductionResult, from: Pick<
   model: r.model,
   plan: r.plan,
   rules: r.rules,
+  // docs/23 §11: cum se fac placile, fara bani; lipseste la calculele fara regulile de constructie
+  ...(r.construction ? { construction: r.construction } : {}),
   fingerprint: r.fingerprint,
   ...from,
   projectNumber: project.number,
@@ -38,11 +40,8 @@ export class QuotingProductionService {
   async draft(ctx: CompanyContext, projectId: string, raw?: unknown): Promise<DraftProductionDto> {
     const project = await this.projects.requireProject(ctx, projectId);
     const { draft, usedSavedDraft } = this.projects.calculationDraft(ctx, project, raw);
-    const [eng, row] = await Promise.all([
-      this.resolver.resolve(ctx.companyId, project.recipeSet as 'v1' | 'v2'),
-      this.resolver.rulesRow(ctx.companyId),
-    ]);
-    const { rules, source } = companyProductionRules(row);
+    const { eng, rules: row } = await this.resolver.resolveWithRules(ctx.companyId, project.recipeSet as 'v1' | 'v2');
+    const { rules, source } = companyProductionRules(row, eng.resolved.rules.construction);
     const result = await this.engine.production(draft, eng, bucharestToday(), ctx.companyId, rules);
     return { ...productionDto(project, result, { source: 'DRAFT', versionNo: null, rulesSource: source }), ...(usedSavedDraft ? { usedSavedDraft: true as const } : {}) };
   }
