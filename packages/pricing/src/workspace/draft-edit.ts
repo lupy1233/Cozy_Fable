@@ -1,6 +1,8 @@
 import * as tipuri from '../legacy/tipuri-corpuri.js';
 import { FURNITURE_TYPE_DEFS } from '../v2/furniture-types';
 import { FURNITURE_SHAPES, isFurnitureShape } from '../v2/furniture-types';
+import type { ConstructionRules } from '../v2/construction';
+import { doorsForWidth, ownCabinet } from '../v2/own-cabinet';
 import type { SceneRow } from '../v2/scene3d';
 
 /* OR-4 → OR-7c — operatiile pure pe ciorna spatiului de lucru (tipurile de corp, zonele listei, corpul nou, editarea unui
@@ -71,8 +73,9 @@ export interface CabinetTypeDef {
 export const CABINET_TYPE_DEFS = { ...tipuri.TIPURI_CORPURI, ...FURNITURE_TYPE_DEFS } as unknown as Record<string, CabinetTypeDef>;
 export const ROOM_TYPE_DEFS = tipuri.CAMERE_TIPURI as unknown as { tip: string; nume: string }[];
 
-// optiunile de pozitie (tabul „Pozitie”), ca OPTIUNI_POZITIE din registrul motorului
-export const POSITION_OPTIONS = ['lateralaVazutaSt', 'lateralaVazutaDr', 'umplereSt', 'umplereDr', 'spateVazut', 'imbinare'] as const;
+// optiunile de pozitie (tabul „Pozitie”), ca OPTIUNI_POZITIE din registrul motorului, plus `vazutaCa` (docs/23 §11): masca sau
+// chiar laterala, cand corpul cere altceva decat regula firmei; lipseste din corpul nou
+export const POSITION_OPTIONS = ['lateralaVazutaSt', 'lateralaVazutaDr', 'umplereSt', 'umplereDr', 'spateVazut', 'imbinare', 'vazutaCa'] as const;
 // formele fara optiuni de pozitie (panou, front, masa si piesele fara corp — OR-P), ca optiuniPermise din registru
 const NO_POSITION_SHAPES = new Set<string>(['front', 'panou', 'masa', ...FURNITURE_SHAPES]);
 // campurile numerice ale unui corp (bucati), in afara dimensiunilor
@@ -119,15 +122,17 @@ export function newId(prefix = 'c'): string {
   return `${prefix}${rnd}${seq.toString(36)}`;
 }
 
-// ca in aplicatia veche (corpDin): dimensiunile tipului, bucatile implicite, optiunile implicite ale tipului
-export function newCabinet(tip: string, id = newId()): DraftCabinet {
+// ca in aplicatia veche (corpDin): dimensiunile tipului, bucatile implicite, optiunile implicite ale tipului. Cu regulile de
+// constructie ale firmei (`own`): cotele, usile si cutia de sertar cu care porneste ea un corp nou
+export function newCabinet(tip: string, id = newId(), own?: ConstructionRules | null): DraftCabinet {
   const def = typeDef(tip);
   const imp = def.implicite ?? {};
   const optiuni: Record<string, unknown> = {};
   for (const k of Object.keys(OPTION_DEFAULTS)) optiuni[k] = k in imp ? imp[k] : OPTION_DEFAULTS[k];
-  return {
+  const known = isKnownType(tip) ? tip : 'custom';
+  const fresh = {
     id,
-    tip: isKnownType(tip) ? tip : 'custom',
+    tip: known,
     latime: def.dims.latime,
     inaltime: def.dims.inaltime,
     adancime: def.dims.adancime,
@@ -140,6 +145,7 @@ export function newCabinet(tip: string, id = newId()): DraftCabinet {
     ...(imp.inaltimeUsi ? { inaltimeUsi: Number(imp.inaltimeUsi) } : {}),
     optiuni,
   };
+  return own ? ownCabinet(fresh, known, own) : fresh;
 }
 
 /* ------------------------------ operatiile pe ciorna ------------------------------ */
@@ -174,18 +180,21 @@ const optionDefault = (def: CabinetTypeDef, k: string): unknown => {
    doar daca tipul nou are si el campul / optiunea. Astfel „Corp baza” → „Coloana cuptor” primeste nisa de 600 mm si usile
    suprapuse ale coloanei, iar „Biblioteca” primeste inaltimea usilor de 800 mm (retype-keeps-old-type-default-options,
    retype-inaltimeusi-undefined); un corp de jos trecut pe suspendat nu mai plateste soclu si blat. */
-function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: ReadonlySet<string>): DraftCabinet {
+function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: ReadonlySet<string>, own?: ConstructionRules | null): DraftCabinet {
   const oldDef = typeDef(prev.tip);
   const def = typeDef(tip);
-  const fresh = newCabinet(tip, prev.id);
+  const fresh = newCabinet(tip, prev.id, own);
   const freshRec = fresh as unknown as Record<string, unknown>;
+  // cu regulile firmei, „implicitul tipului vechi” e si cu ce a pornit corpul la ea
+  const started = own ? (newCabinet(prev.tip, prev.id, own) as unknown as Record<string, unknown>) : null;
+  const startedOptions = (started?.optiuni ?? {}) as Record<string, unknown>;
   const allowed = new Set(allowedOptions(fresh.tip));
   const oldAllowed = new Set(allowedOptions(prev.tip));
   const had = next.optiuni ?? {};
   const explicitOptions = new Set(Object.keys(explicit.has('optiuni') ? (next.optiuni ?? {}) : {}));
   const optiuni: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(fresh.optiuni ?? {})) {
-    const changed = k in had && oldAllowed.has(k) && !same(had[k], optionDefault(oldDef, k));
+    const changed = k in had && oldAllowed.has(k) && !same(had[k], optionDefault(oldDef, k)) && !(started && same(had[k], startedOptions[k]));
     optiuni[k] = allowed.has(k) && (changed || explicitOptions.has(k)) ? had[k] : v;
   }
   const out: DraftCabinet = { ...next, tip: fresh.tip, optiuni };
@@ -200,7 +209,7 @@ function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: R
   if (def.forma !== 'produs') { delete out.montaj; delete out.oreMontaj; }
   const rec = out as unknown as Record<string, unknown>;
   const before = prev as unknown as Record<string, unknown>;
-  for (const d of DIMS) if (!explicit.has(d) && before[d] === oldDef.dims[d]) out[d] = def.dims[d];
+  for (const d of DIMS) if (!explicit.has(d) && (before[d] === oldDef.dims[d] || (started && before[d] === started[d]))) out[d] = fresh[d];
   if (!def.dims.latime2) delete out.latime2;
   else if (typeof out.latime2 !== 'number' || !out.latime2 || (!explicit.has('latime2') && out.latime2 === oldDef.dims.latime2)) out.latime2 = def.dims.latime2;
   for (const k of TYPE_FIELDS) {
@@ -213,7 +222,7 @@ function retype(prev: DraftCabinet, next: DraftCabinet, tip: string, explicit: R
     const old = before[k] === undefined ? fieldDefault(oldDef, k) : before[k];
     const meaning = fieldMeaning(def, k);
     // ramane doar ce a schimbat omul pe un camp cu acelasi inteles la ambele tipuri (8 agatatori nu devin 8 polite)
-    if (meaning !== null && meaning === fieldMeaning(oldDef, k) && !same(old, fieldDefault(oldDef, k))) continue;
+    if (meaning !== null && meaning === fieldMeaning(oldDef, k) && !same(old, fieldDefault(oldDef, k)) && !(started && same(old, started[k]))) continue;
     if (freshRec[k] === undefined) delete rec[k];
     else rec[k] = freshRec[k];
   }
@@ -261,7 +270,7 @@ export function clearFrontOverrides(c: DraftCabinet): DraftCabinet {
   return out;
 }
 
-function applyPatch(c: DraftCabinet, patch: CabinetPatch): DraftCabinet {
+function applyPatch(c: DraftCabinet, patch: CabinetPatch, own?: ConstructionRules | null): DraftCabinet {
   const { optiuni, ...rest } = patch;
   let next: DraftCabinet = { ...c, ...rest };
   if (optiuni) next.optiuni = { ...(c.optiuni ?? {}), ...optiuni };
@@ -280,26 +289,32 @@ function applyPatch(c: DraftCabinet, patch: CabinetPatch): DraftCabinet {
   const tip = typeof rest.tip === 'string' ? rest.tip : undefined;
   const explicit = new Set(Object.keys(rest));
   if (optiuni) explicit.add('optiuni');
-  return tip && tip !== c.tip ? retype(c, next, tip, explicit) : next;
+  if (tip && tip !== c.tip) return retype(c, next, tip, explicit, own);
+  // regula firmei „o usa pana la …”: cat timp numarul de usi e cel dat de latime, urmeaza latimea noua
+  if (own && typeof rest.latime === 'number' && !explicit.has('usi') && c.optiuni?.deschidere !== 'glisante') {
+    const before = doorsForWidth(c.tip, c.latime, own), after = doorsForWidth(c.tip, rest.latime, own);
+    if (before !== null && after !== null && c.usi === before) next.usi = after;
+  }
+  return next;
 }
 
-export function updateCabinet(draft: QuotingDraft, id: string, patch: CabinetPatch): QuotingDraft {
-  const corpuri = draft.corpuri.map((c) => (c.id === id ? applyPatch(c as DraftCabinet, patch) : c));
+export function updateCabinet(draft: QuotingDraft, id: string, patch: CabinetPatch, own?: ConstructionRules | null): QuotingDraft {
+  const corpuri = draft.corpuri.map((c) => (c.id === id ? applyPatch(c as DraftCabinet, patch, own) : c));
   // mutat in alta camera (selectul „Camera” din panou): camera ramasa fara corpuri urmeaza regula camerelor golite
   return { ...draft, camere: 'cameraId' in patch ? pruneEmptiedRooms(draft, corpuri) : draft.camere, corpuri };
 }
 
 // editarea in bloc: DOAR corpurile selectate se schimba (restul raman aceleasi obiecte). Optiunile se scriu doar pe
 // tipurile care le au (bulk-opening-writes-disallowed-option); un corp la care nu se aplica nimic ramane neatins.
-export function bulkUpdate(draft: QuotingDraft, ids: ReadonlySet<string>, patch: CabinetPatch): QuotingDraft {
+export function bulkUpdate(draft: QuotingDraft, ids: ReadonlySet<string>, patch: CabinetPatch, own?: ConstructionRules | null): QuotingDraft {
   if (!ids.size) return draft;
   const { optiuni, ...rest } = patch;
   const corpuri = draft.corpuri.map((c) => {
     if (!ids.has(c.id)) return c;
-    const own = optiuni ? Object.fromEntries(Object.entries(optiuni).filter(([k]) => allowedOptions(c.tip).includes(k))) : undefined;
-    const hasOwn = own && Object.keys(own).length > 0;
+    const allowed = optiuni ? Object.fromEntries(Object.entries(optiuni).filter(([k]) => allowedOptions(c.tip).includes(k))) : undefined;
+    const hasOwn = allowed && Object.keys(allowed).length > 0;
     if (!Object.keys(rest).length && !hasOwn) return c;
-    return applyPatch(c as DraftCabinet, { ...rest, ...(hasOwn ? { optiuni: own } : {}) });
+    return applyPatch(c as DraftCabinet, { ...rest, ...(hasOwn ? { optiuni: allowed } : {}) }, own);
   });
   return { ...draft, camere: 'cameraId' in rest ? pruneEmptiedRooms(draft, corpuri) : draft.camere, corpuri };
 }
@@ -403,13 +418,13 @@ export function cabinetNeedsRoomOverLimit(draft: QuotingDraft, tip: string, room
 /* adauga un corp in camera data (sau in prima camera de tipul lui; fara ea se creeaza una a tipului — runda 2 2a: un corp
    de bucatarie nu mai intra niciodata in dormitor). Prima camera a proiectului ramane doar pentru corpurile fara tip de
    camera. Peste limita de camere: nimic (id null), ciorna ramane aceeasi. */
-export function addCabinet(draft: QuotingDraft, tip: string, roomId?: string): { draft: QuotingDraft; id: string | null } {
+export function addCabinet(draft: QuotingDraft, tip: string, roomId?: string, own?: ConstructionRules | null): { draft: QuotingDraft; id: string | null } {
   const room = roomForNewCabinet(draft, tip, roomId);
   if (!room) return { draft, id: null };
   const want = typeDef(tip).camera;
   // fara nume: interfata arata numele tipului in limba paginii (hardcoded-ui-strings-and-ro-data)
   const camere = room.isNew ? [...draft.camere, { id: room.id, tip: want && want !== '*' ? want : 'bucatarie' }] : draft.camere;
-  const c = { ...newCabinet(tip), cameraId: room.id };
+  const c = { ...newCabinet(tip, undefined, own), cameraId: room.id };
   return { draft: { ...draft, camere, corpuri: [...draft.corpuri, c] }, id: c.id };
 }
 
@@ -440,8 +455,10 @@ export function enableZonesPatch(c: DraftCabinet, zones: EditZones): CabinetPatc
 }
 
 // „Fără zone”: corpul revine la bucatile implicite ale tipului (ca un corp nou), nu la o carcasa goala
-export function disableZonesPatch(c: DraftCabinet): CabinetPatch {
-  const d = newCabinet(c.tip);
+export function disableZonesPatch(c: DraftCabinet, own?: ConstructionRules | null): CabinetPatch {
+  const d = newCabinet(c.tip, undefined, own);
+  const doors = own ? doorsForWidth(c.tip, c.latime, own) : null;
+  if (doors !== null && (d.usi ?? 0) > 0) d.usi = doors;
   // nisa si usile suprapuse (golite la pornire) revin si ele la ale tipului
   return { zones: undefined, usi: d.usi, sertare: d.sertare, polite: d.polite, bara: Boolean(d.bara), inaltimeUsi: d.inaltimeUsi ?? 0, optiuni: { usiStivuite: d.optiuni?.usiStivuite ?? false, nisa: d.optiuni?.nisa ?? 0 } };
 }

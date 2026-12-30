@@ -59,7 +59,8 @@ export interface RuleSections {
   labour: LabourRules;
   installationTransport: InstallationTransportRules;
   document: DocumentRules;
-  /* gaurirea (docs/23): doar ce a schimbat firma fata de DEFAULT_PRODUCTION_RULES; motorul de pret nu o citeste */
+  /* raspunsurile firmei (docs/23 §11): cheia scrisa = raspuns dat. Pretul le citeste doar prin constructionOfSections: grupa
+     `construction` si cele cateva raspunsuri despre gaurire de care tine o placa sau o piesa cumparata */
   production: ProductionRulesInput;
 }
 

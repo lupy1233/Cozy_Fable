@@ -1,3 +1,4 @@
+import { hangingMm, ownPlaceMm } from '../v2/construction';
 import { WALL_MOUNT_DEFAULT_MM, scenePlacements, toRoom,
   type SceneCabinetInput, type ScenePlacement, type SceneRoom, type SceneRotation, type SceneRow, type SceneWallInput,
 } from '../v2/scene3d';
@@ -64,7 +65,8 @@ export interface PlannerItem {
   host?: string;
 }
 export interface PlannerWall { id: string; x0: number; z0: number; x1: number; z1: number; height: number; rot: SceneRotation; axis: 'x' | 'z' }
-export interface PlannerRoom { roomId: string; items: PlannerItem[]; walls: PlannerWall[] }
+/** `mountMm` = inaltimea la care firma prinde corpurile de deasupra blatului (lipsa = cea obisnuita) */
+export interface PlannerRoom { roomId: string; items: PlannerItem[]; walls: PlannerWall[]; mountMm?: number }
 
 type AnyRec = Record<string, unknown>;
 const rec = (v: unknown): AnyRec => (v && typeof v === 'object' && !Array.isArray(v) ? (v as AnyRec) : {});
@@ -204,14 +206,16 @@ export function plannerRoom(room: SceneRoom, cabinets: readonly SceneCabinetInpu
   for (const corp of corpById.values()) {
     const id = String(corp.id ?? '');
     if (seen.has(id) || corp.cameraId !== room.id || !Array.isArray(corp.amplasare)) continue;
-    const row = rowOfTip(String(corp.tip ?? ''));
+    const row = placedRow(String(corp.tip ?? ''));
     (corp.amplasare as ScenePlacement[]).forEach((p, copy) => {
       if (!p || typeof p !== 'object') return;
       items.push(makeItem({ index: -1, key: itemKey(id, copy), cabinetId: id, copy, row, corner: isCornerTip(String(corp.tip ?? '')), placement: p, local: draftBox(corp, row) }, Math.max(1, num(corp.cantitate, 1)), String(corp.tip ?? '')));
     });
   }
   attachHosts(items, (it) => corpById.get(it.cabinetId)?.tip === 'bir_birou');
-  const pr: PlannerRoom = { roomId: room.id, items, walls: [] };
+  /* masca de lavoar si dulapul cu oglinda au locul lor pe perete, deci nu spun nimic despre celelalte */
+  const mountMm = cabinets.find((c) => c.mountMm && ownPlaceMm(String(corpById.get(c.id)?.tip), 0) === null)?.mountMm;
+  const pr: PlannerRoom = { roomId: room.id, items, walls: [], ...(mountMm ? { mountMm } : {}) };
   pr.walls = wallsOf(room, items);
   return pr;
 }
@@ -253,6 +257,8 @@ export function attachedMoves(pr: PlannerRoom, key: string, from: ScenePlacement
 
 /** randul unui tip fara calcul (zona listei, aceeasi regula ca grupele listei) */
 export const rowOfTip = (tip: string): SceneRow => zoneOf({ tip });
+/** randul in care sta in camera: masca si oglinda suspendate sunt la „jos” in lista, dar atarna pe perete (ca in sceneInputFromPriced) */
+export const placedRow = (tip: string): SceneRow => { const row = rowOfTip(tip); return isCarcassRow(row) && rec((CABINET_TYPES as unknown as AnyRec)[tip]).suspendat === true ? 'wall' : row; };
 /** tipul de colt (forma 'colt'), ca in scena 3D: fara capete automate si ramane pe peretele lui */
 export const isCornerTip = (tip: string): boolean => rec((CABINET_TYPES as unknown as AnyRec)[tip]).forma === 'colt';
 
@@ -608,8 +614,8 @@ export function splitKey(k: string): [string, number] {
  * Locul unei bucati noi (dimensiunile din ciorna): pe peretele `preferWall` (altfel pe fiecare perete, in ordine), in primul
  * loc liber de la `fromAlong` incolo (dupa corpul ales), apoi de la capat. null = nu incape nicaieri.
  */
-export function placeNew(pr: PlannerRoom, local: Box, row: SceneRow, preferWall?: string | null, fromAlong?: number | null): ScenePlacement | null {
-  const y = row === 'wall' ? WALL_MOUNT_DEFAULT_MM : 0;
+export function placeNew(pr: PlannerRoom, local: Box, row: SceneRow, preferWall?: string | null, fromAlong?: number | null, tip = ''): ScenePlacement | null {
+  const y = row !== 'wall' ? 0 : ownPlaceMm(tip, local.maxY - local.minY) ?? (pr.mountMm ? hangingMm(pr.mountMm, local.maxY - local.minY, pr.walls.length ? Math.min(...pr.walls.map((w) => w.height)) : undefined) : WALL_MOUNT_DEFAULT_MM);
   const probe: PlannerItem = makeItem({ index: -1, key: '__new__:0', cabinetId: '__new__', copy: 0, row, corner: false, placement: { x: 0, y, z: 0, rot: 0 }, local }, 1, '');
   const walls = preferWall ? [...pr.walls.filter((w) => w.id === preferWall), ...pr.walls.filter((w) => w.id !== preferWall)] : pr.walls;
   const width = local.maxX - local.minX;
@@ -702,7 +708,7 @@ export function plannerState(scene: PlannerScene, draft: { corpuri?: unknown }, 
     if (pending.length) {
       pr = { ...pr, items: pr.items.filter((it) => !loose.has(it.cabinetId)) };
       for (const it of pending) {
-        const p = it.movable ? placeNew(pr, it.local, it.row, null, null) : null;
+        const p = it.movable ? placeNew(pr, it.local, it.row, null, null, String(corpuri.find((c) => c.id === it.cabinetId)?.tip ?? '')) : null;
         if (!p) { unplaced.add(it.key); pr = { ...pr, items: [...pr.items, it] }; continue; }
         settled.set(it.key, p);
         pr = { ...pr, items: [...pr.items, { ...it, placement: p, box: placeBox(it.local, p) }] };
@@ -741,10 +747,10 @@ export function commitSettle(draft: QuotingDraft, st: PlannerState): QuotingDraf
 export function commitAdd(draft: QuotingDraft, st: PlannerState, id: string, afterKey?: string | null): QuotingDraft | null {
   const corp = draft.corpuri.find((c) => c.id === id) as AnyRec | undefined;
   if (!corp || corp.cameraId !== st.pr.roomId) return null;
-  const row = rowOfTip(String(corp.tip ?? ''));
+  const row = placedRow(String(corp.tip ?? ''));
   const local = draftBox(corp, row);
   const near = afterKey ? alongEnd(st.pr, afterKey) : null;
-  const p = placeNew(st.pr, local, row, near?.wallId ?? null, near?.end ?? null);
+  const p = placeNew(st.pr, local, row, near?.wallId ?? null, near?.end ?? null, String(corp.tip ?? ''));
   if (!p) return null;
   const item = makeItem({ index: -1, key: itemKey(id, 0), cabinetId: id, copy: 0, row, corner: isCornerTip(String(corp.tip ?? '')), placement: p, local }, 1, String(corp.tip ?? ''));
   const after: PlannerRoom = { ...st.pr, items: [...st.pr.items, item] };

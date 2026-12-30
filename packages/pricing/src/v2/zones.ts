@@ -202,8 +202,9 @@ export function resolveCabinetZones(zones: CabinetZones, dims: { W: number; H: n
   return { ok: errors.length === 0, errors, columns };
 }
 
-/* foile unei usi pe compartiment: alese, sau 1 pana la 600 mm de front, apoi 2 */
-export function doorLeavesFor(cell: ZoneCell, frontSpanMm: number): number {
+/* foile unei usi pe compartiment: alese, sau 1 pana la 600 mm de front, apoi 2. Cu regulile de constructie ale firmei, pana la ce
+   latime merge o singura usa si rostul vin din ele */
+export function doorLeavesFor(cell: ZoneCell, frontSpanMm: number, oneLeafMaxMm = ZONE_SINGLE_LEAF_MAX_MM, gapMm = ZONE_FRONT_GAP_MM): number {
   if (cell.doorLeaves === 1 || cell.doorLeaves === 2) return cell.doorLeaves;
-  return frontSpanMm - ZONE_FRONT_GAP_MM > ZONE_SINGLE_LEAF_MAX_MM ? 2 : 1;
+  return frontSpanMm - gapMm > oneLeafMaxMm ? 2 : 1;
 }
