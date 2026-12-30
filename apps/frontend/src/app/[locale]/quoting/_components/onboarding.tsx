@@ -12,11 +12,14 @@ import { QueryState } from '@/components/ui/query-state';
 import { SkeletonPage } from '@/components/ui/skeleton';
 import { useCreateQuotingProject } from '@/hooks/use-quoting';
 import { useAdoptCommonCatalog, useOnboardingStatus, useRemoveQuotingLogo, useUploadQuotingLogo } from '@/hooks/use-quoting-onboarding';
-import { useQuotingRules, useUpdateRules } from '@/hooks/use-quoting-settings';
+import { useQuotingRules } from '@/hooks/use-quoting-settings';
 import { PER_METER_MAX_METRES, PER_METER_MIN_METRES } from '@marketplace/pricing';
 import { cn } from '@/lib/utils';
 import { ApiError } from '@/lib/api';
+import type { RuleSectionsDto } from '@/lib/quoting/types';
 import { UploadStillPendingError } from '@/lib/upload-scan';
+import { HowWeWorkCard } from '../rules/how-we-work/_components/how-we-work-card';
+import { isChangedMeanwhile, rulesOf, useRuleSections } from '../rules/how-we-work/_components/use-rule-answers';
 import { useQuotingErrorText } from './error-text';
 import type { SettingsContext } from './settings-shell';
 
@@ -142,8 +145,15 @@ function Wizard({ status, canEdit }: { status: QuotingOnboardingStatusDto; canEd
           {key === 'kitchen' && <KitchenStep {...props} />}
         </div>
       </section>
+      {key === 'kitchen' && <WorkQuestions canEdit={canEdit} />}
     </div>
   );
+}
+
+/* docs/23 §11: listele si programele ies dupa felul de lucru al firmei; ultimul pas trimite si la intrebarile lui */
+function WorkQuestions({ canEdit }: { canEdit: boolean }) {
+  const { data } = useQuotingRules();
+  return data ? <HowWeWorkCard firm={rulesOf(data)} canEdit={canEdit} /> : null;
 }
 
 interface StepProps {
@@ -197,35 +207,59 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 }
 
 /* ------------------------------ 1. datele firmei si logo-ul ------------------------------ */
+/** un pas salveaza o sectiune intreaga, cu versiunea regulilor din care a plecat: ce a schimbat intre timp un coleg nu se pierde.
+    La 409 regulile sunt deja citite din nou, deci a doua apasare porneste de la ele */
+function useSaveSection(next: () => void) {
+  const t = useTranslations('Quoting.rulesPage');
+  const errText = useQuotingErrorText();
+  const rules = useQuotingRules();
+  const update = useRuleSections();
+  const [error, setError] = useState<string | null>(null);
+  const save = (body: Partial<RuleSectionsDto>) => {
+    if (!rules.data) return;
+    setError(null);
+    update.mutate({ body, seen: rules.data }, { onSuccess: next, onError: (e) => setError(isChangedMeanwhile(e) ? t('meanwhile') : errText(e)) });
+  };
+  return { rules, saveSection: save, saving: update.isPending, error, setError };
+}
+
+/** campurile unui pas, pornite din regulile salvate. Cand regulile se citesc din nou (un coleg a salvat altceva), campul neatins ia
+    valoarea noua, iar cel scris de om ramane: altfel a doua apasare ar pune la loc toate valorile vechi */
+function useStepForm<T extends Record<string, string>>(start: T | null) {
+  const [now, setNow] = useState<{ form: T; from: T } | null>(null);
+  const read = start && JSON.stringify(start);
+  useEffect(() => {
+    if (!read) return;
+    const from = JSON.parse(read) as T;
+    setNow((old) => ({ form: old ? { ...from, ...Object.fromEntries(Object.entries(old.form).filter(([k, v]) => v !== old.from[k])) } : from, from }));
+  }, [read]);
+  const set = (key: keyof T, value: string) => setNow((old) => old && { ...old, form: { ...old.form, [key]: value } });
+  return [now?.form ?? null, set] as const;
+}
+
 function CompanyStep({ status, canEdit, next, back }: StepProps) {
   const t = useTranslations('QuotingOnboarding');
   const errText = useQuotingErrorText();
-  const rules = useQuotingRules();
-  const update = useUpdateRules();
+  const { rules, saveSection, saving, error, setError } = useSaveSection(next);
   const upload = useUploadQuotingLogo();
   const removeLogo = useRemoveQuotingLogo();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<{ phone: string; email: string; address: string; slogan: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  // propunerile: antetul salvat, altfel adresa din profilul firmei si e-mailul firmei (sau al contului)
-  useEffect(() => {
-    if (form || !rules.data) return;
-    const h = (rules.data.sections.document as { header?: Record<string, string | null> | null } | undefined)?.header ?? null;
-    // antetul salvat se arata exact cum e (un camp golit intentionat nu se repropune); propunerile doar fara antet
-    setForm(
-      h
+  // propunerile: antetul salvat, altfel adresa din profilul firmei si e-mailul firmei (sau al contului). Antetul salvat se arata exact
+  // cum e (un camp golit intentionat nu se repropune); propunerile doar fara antet
+  const h = (rules.data?.sections.document as { header?: Record<string, string | null> | null } | undefined)?.header ?? null;
+  const [form, setField] = useStepForm(
+    !rules.data
+      ? null
+      : h
         ? { phone: h.phone ?? '', email: h.email ?? '', address: h.address ?? '', slogan: h.slogan ?? '' }
         : { phone: '', email: status.proposedHeader.email ?? '', address: status.proposedHeader.address ?? '', slogan: '' },
-    );
-  }, [rules.data, form, status.proposedHeader]);
+  );
 
   const save = () => {
     if (!form || !rules.data) return;
     const clean = (v: string) => (v.trim() ? v.trim() : null);
     const document = { ...(rules.data.sections.document ?? {}), header: { phone: clean(form.phone), email: clean(form.email), address: clean(form.address), slogan: clean(form.slogan) } };
-    setError(null);
-    update.mutate({ document }, { onSuccess: next, onError: (e) => setError(errText(e)) });
+    saveSection({ document });
   };
 
   const logoError = (e: unknown): string => {
@@ -280,16 +314,16 @@ function CompanyStep({ status, canEdit, next, back }: StepProps) {
       {form && (
         <fieldset disabled={!canEdit} className="mt-4 grid grid-cols-1 gap-3 border-0 p-0 sm:grid-cols-2">
           <Field label={t('company.phone')}>
-            <Input className="h-11" value={form.phone} maxLength={40} inputMode="tel" onChange={(e) => setForm({ ...form, phone: e.target.value })} data-testid="onboarding-phone" />
+            <Input className="h-11" value={form.phone} maxLength={40} inputMode="tel" onChange={(e) => setField('phone', e.target.value)} data-testid="onboarding-phone" />
           </Field>
           <Field label={t('company.email')}>
-            <Input className="h-11" value={form.email} maxLength={254} inputMode="email" onChange={(e) => setForm({ ...form, email: e.target.value })} data-testid="onboarding-email" />
+            <Input className="h-11" value={form.email} maxLength={254} inputMode="email" onChange={(e) => setField('email', e.target.value)} data-testid="onboarding-email" />
           </Field>
           <Field label={t('company.address')}>
-            <Input className="h-11" value={form.address} maxLength={300} onChange={(e) => setForm({ ...form, address: e.target.value })} data-testid="onboarding-address" />
+            <Input className="h-11" value={form.address} maxLength={300} onChange={(e) => setField('address', e.target.value)} data-testid="onboarding-address" />
           </Field>
           <Field label={t('company.slogan')} hint={t('company.sloganHint')}>
-            <Input className="h-11" value={form.slogan} maxLength={200} onChange={(e) => setForm({ ...form, slogan: e.target.value })} data-testid="onboarding-slogan" />
+            <Input className="h-11" value={form.slogan} maxLength={200} onChange={(e) => setField('slogan', e.target.value)} data-testid="onboarding-slogan" />
           </Field>
         </fieldset>
       )}
@@ -299,7 +333,7 @@ function CompanyStep({ status, canEdit, next, back }: StepProps) {
         back={back}
         onSkip={next}
         primary={
-          <Button type="button" variant="walnut" size="lg" className="h-11" disabled={!canEdit || !form || update.isPending} onClick={save} data-testid="onboarding-save">
+          <Button type="button" variant="walnut" size="lg" className="h-11" disabled={!canEdit || !form || saving} onClick={save} data-testid="onboarding-save">
             {t('saveNext')}
             <ArrowRight className="h-4 w-4" aria-hidden />
           </Button>
@@ -373,35 +407,29 @@ function CatalogStep({ status, canEdit, next, back }: StepProps) {
 /* ------------------------------ 3. procentele ------------------------------ */
 type SimpleRules = { markup?: { base?: number; materials?: number; hardware?: number; labour?: number }; vatRate?: number; labourRateValue?: number | null; labourRateCurrency?: string } & Record<string, unknown>;
 
-function useSimpleRules() {
-  const rules = useQuotingRules();
-  const simple = (rules.data?.sections.simple ?? {}) as SimpleRules;
-  return { rules, simple };
+function useSimpleRules(next: () => void) {
+  const saved = useSaveSection(next);
+  const simple = (saved.rules.data?.sections.simple ?? {}) as SimpleRules;
+  return { ...saved, simple };
 }
 
 function MarkupsStep({ status, canEdit, next, back }: StepProps) {
   const t = useTranslations('QuotingOnboarding');
-  const errText = useQuotingErrorText();
-  const { rules, simple } = useSimpleRules();
-  const update = useUpdateRules();
-  const [form, setForm] = useState<Record<'materials' | 'hardware' | 'labour' | 'vat', string> | null>(null);
-  const [proposedShown, setProposedShown] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { rules, simple, saveSection, saving, error } = useSimpleRules(next);
   const locale = useLocale() === 'en' ? 'en' : 'ro';
-  useEffect(() => {
-    if (form || !rules.data) return;
-    // firma care si-a pus deja procentele le vede pe ale ei; altfel valorile propuse
-    const m = simple.markup ?? {};
-    const own = status.markupsSet || [m.materials, m.hardware, m.labour].some((v) => (v ?? 0) > 0);
-    const p = QUOTING_ONBOARDING_PROPOSED;
-    setProposedShown(!own);
-    setForm({
-      materials: fmt(pct(own ? (m.materials ?? 0) : p.markup), locale),
-      hardware: fmt(pct(own ? (m.hardware ?? 0) : p.markup), locale),
-      labour: fmt(pct(own ? (m.labour ?? 0) : p.markup), locale),
-      vat: fmt(pct(own || (simple.vatRate ?? 0) > 0 ? (simple.vatRate ?? 0) : p.vatRate), locale),
-    });
-  }, [rules.data, form, simple, status.markupsSet, locale]);
+  // firma care si-a pus deja procentele le vede pe ale ei; altfel valorile propuse
+  const m = simple.markup ?? {}, p = QUOTING_ONBOARDING_PROPOSED;
+  const own = status.markupsSet || [m.materials, m.hardware, m.labour].some((v) => (v ?? 0) > 0);
+  const [form, setField] = useStepForm(
+    !rules.data
+      ? null
+      : {
+          materials: fmt(pct(own ? (m.materials ?? 0) : p.markup), locale),
+          hardware: fmt(pct(own ? (m.hardware ?? 0) : p.markup), locale),
+          labour: fmt(pct(own ? (m.labour ?? 0) : p.markup), locale),
+          vat: fmt(pct(own || (simple.vatRate ?? 0) > 0 ? (simple.vatRate ?? 0) : p.vatRate), locale),
+        },
+  );
 
   const values = form ? { materials: parseNumber(form.materials), hardware: parseNumber(form.hardware), labour: parseNumber(form.labour), vat: parseNumber(form.vat) } : null;
   const bad = (k: 'materials' | 'hardware' | 'labour' | 'vat') => !!form && (values![k] === null || values![k]! > (k === 'vat' ? 100 : 1000));
@@ -409,20 +437,19 @@ function MarkupsStep({ status, canEdit, next, back }: StepProps) {
   const save = () => {
     if (invalid || !values) return;
     const markup = { base: simple.markup?.base ?? 0, materials: values.materials! / 100, hardware: values.hardware! / 100, labour: values.labour! / 100 };
-    setError(null);
-    update.mutate({ simple: { ...simple, markup, vatRate: values.vat! / 100 } }, { onSuccess: next, onError: (e) => setError(errText(e)) });
+    saveSection({ simple: { ...simple, markup, vatRate: values.vat! / 100 } });
   };
   const field = (k: 'materials' | 'hardware' | 'labour' | 'vat') => (
     <Field label={t(`markups.${k}`)} hint={bad(k) ? t(k === 'vat' ? 'markups.rangeVat' : 'markups.range') : undefined}>
       <div className="flex items-center gap-2">
-        <Input className={cn('h-11 text-right font-mono', bad(k) && 'border-crimson')} inputMode="decimal" value={form?.[k] ?? ''} aria-invalid={bad(k) || undefined} onChange={(e) => form && setForm({ ...form, [k]: e.target.value })} data-testid={`onboarding-${k}`} />
+        <Input className={cn('h-11 text-right font-mono', bad(k) && 'border-crimson')} inputMode="decimal" value={form?.[k] ?? ''} aria-invalid={bad(k) || undefined} onChange={(e) => setField(k, e.target.value)} data-testid={`onboarding-${k}`} />
         <span className="text-ui text-muted-foreground">%</span>
       </div>
     </Field>
   );
   return (
     <div data-testid="onboarding-markups">
-      {proposedShown && <p className="text-meta text-muted-foreground">{t('proposed')}</p>}
+      {form && !own && <p className="text-meta text-muted-foreground">{t('proposed')}</p>}
       <fieldset disabled={!canEdit || !form} className="mt-2 grid grid-cols-1 gap-3 border-0 p-0 sm:grid-cols-2">
         {field('materials')}
         {field('hardware')}
@@ -435,7 +462,7 @@ function MarkupsStep({ status, canEdit, next, back }: StepProps) {
         back={back}
         onSkip={next}
         primary={
-          <Button type="button" variant="walnut" size="lg" className="h-11" disabled={!canEdit || invalid || update.isPending} onClick={save} data-testid="onboarding-save">
+          <Button type="button" variant="walnut" size="lg" className="h-11" disabled={!canEdit || invalid || saving} onClick={save} data-testid="onboarding-save">
             {t('saveNext')}
             <ArrowRight className="h-4 w-4" aria-hidden />
           </Button>
@@ -448,38 +475,33 @@ function MarkupsStep({ status, canEdit, next, back }: StepProps) {
 /* ------------------------------ 4. manopera ------------------------------ */
 function LabourStep({ status, canEdit, next, back }: StepProps) {
   const t = useTranslations('QuotingOnboarding');
-  const errText = useQuotingErrorText();
-  const { rules, simple } = useSimpleRules();
-  const update = useUpdateRules();
-  const [rate, setRate] = useState<string | null>(null);
-  const [currency, setCurrency] = useState<'RON' | 'EUR'>('RON');
-  const [proposedShown, setProposedShown] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { rules, simple, saveSection, saving, error } = useSimpleRules(next);
   const locale = useLocale() === 'en' ? 'en' : 'ro';
-  useEffect(() => {
-    if (rate !== null || !rules.data) return;
-    const p = QUOTING_ONBOARDING_PROPOSED;
-    // tariful firmei = orice valoare salvata (si 0); null = fara tarif → propunerea
-    const own = typeof simple.labourRateValue === 'number';
-    setProposedShown(!own);
-    setRate(fmt(own ? (simple.labourRateValue as number) : p.labourRateValue, locale));
-    setCurrency(own && simple.labourRateCurrency === 'EUR' ? 'EUR' : 'RON');
-  }, [rules.data, rate, simple, locale]);
+  // tariful firmei = orice valoare salvata (si 0); null = fara tarif → propunerea
+  const own = typeof simple.labourRateValue === 'number';
+  const [form, setField] = useStepForm(
+    !rules.data
+      ? null
+      : {
+          rate: fmt(own ? (simple.labourRateValue as number) : QUOTING_ONBOARDING_PROPOSED.labourRateValue, locale),
+          currency: own && simple.labourRateCurrency === 'EUR' ? 'EUR' : 'RON',
+        },
+  );
+  const rate = form?.rate ?? null, currency = form?.currency === 'EUR' ? 'EUR' : 'RON';
   const value = rate === null ? null : parseNumber(rate);
   const invalid = value === null || value > 100_000;
   const save = () => {
     if (invalid) return;
-    setError(null);
-    update.mutate({ simple: { ...simple, labourRateValue: value, labourRateCurrency: currency } }, { onSuccess: next, onError: (e) => setError(errText(e)) });
+    saveSection({ simple: { ...simple, labourRateValue: value, labourRateCurrency: currency } });
   };
   return (
     <div data-testid="onboarding-labour">
-      {proposedShown && <p className="text-meta text-muted-foreground">{t('proposed')}</p>}
+      {form && !own && <p className="text-meta text-muted-foreground">{t('proposed')}</p>}
       <fieldset disabled={!canEdit || rate === null} className="mt-2 grid grid-cols-1 gap-3 border-0 p-0 sm:grid-cols-2">
         <Field label={t('labour.rate')} hint={rate !== null && invalid ? t('labour.range') : t('labour.rateHint')}>
           <div className="flex items-center gap-2">
-            <Input className={cn('h-11 text-right font-mono', rate !== null && invalid && 'border-crimson')} inputMode="decimal" value={rate ?? ''} aria-invalid={(rate !== null && invalid) || undefined} onChange={(e) => setRate(e.target.value)} data-testid="onboarding-rate" />
-            <select className="h-11 rounded-md border border-border-2 bg-surface px-2 text-ui" value={currency} onChange={(e) => setCurrency(e.target.value === 'EUR' ? 'EUR' : 'RON')} aria-label={t('labour.currency')} data-testid="onboarding-currency">
+            <Input className={cn('h-11 text-right font-mono', rate !== null && invalid && 'border-crimson')} inputMode="decimal" value={rate ?? ''} aria-invalid={(rate !== null && invalid) || undefined} onChange={(e) => setField('rate', e.target.value)} data-testid="onboarding-rate" />
+            <select className="h-11 rounded-md border border-border-2 bg-surface px-2 text-ui" value={currency} onChange={(e) => setField('currency', e.target.value)} aria-label={t('labour.currency')} data-testid="onboarding-currency">
               <option value="RON">{t('labour.perHourRon')}</option>
               <option value="EUR">{t('labour.perHourEur')}</option>
             </select>
@@ -492,7 +514,7 @@ function LabourStep({ status, canEdit, next, back }: StepProps) {
         back={back}
         onSkip={next}
         primary={
-          <Button type="button" variant="walnut" size="lg" className="h-11" disabled={!canEdit || invalid || update.isPending} onClick={save} data-testid="onboarding-save">
+          <Button type="button" variant="walnut" size="lg" className="h-11" disabled={!canEdit || invalid || saving} onClick={save} data-testid="onboarding-save">
             {t('saveNext')}
             <ArrowRight className="h-4 w-4" aria-hidden />
           </Button>

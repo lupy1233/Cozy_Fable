@@ -1,9 +1,9 @@
 'use client';
 
-import { production } from '@marketplace/pricing';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, type ReactNode } from 'react';
-import { BOARD_MM, autoValue, type QuoteJoinery, type RulePath, type Rules } from './production-rules-model';
+import { sampleSize } from '../rules/how-we-work/_components/sample-cabinet';
+import { BOARD_MM, autoValue, type QuoteJoinery, type RulePath, type Rules, type TabRules } from './production-rules-model';
 import { distinct, holesOf, placesOf, sampleCabinet, type SampleFace, type SampleHole } from './production-rules-sample';
 import { numberText } from './settings-fields';
 
@@ -90,15 +90,17 @@ function Torn({ x1, x2, y }: { x1: number; x2: number; y: number }) {
 }
 
 export interface DrawingProps {
-  rules: Rules;
-  joinery: QuoteJoinery;
+  tab: TabRules;
   active: RulePath | null;
 }
 function useDraw(active: RulePath | null) {
   const t = useTranslations('Quoting.rulesPage.production.draw');
+  const how = useTranslations('Quoting.howWeWork');
   const locale = useLocale();
   return {
     t,
+    // corpul de proba, scris ca pe pagina intrebarilor
+    size: how('size', sampleSize('base')),
     fmt: (v: number) => numberText(Math.round(v * 100) / 100, locale),
     is: (...paths: RulePath[]) => active !== null && paths.includes(active),
   };
@@ -129,51 +131,55 @@ function sectionOf(rules: Rules, joinery: QuoteJoinery, active: RulePath | null)
   // cotele diblului se vad si cand diblurile sunt doar la cutia sertarului
   if (active && DOWEL_KEYS.includes(active) && (j.dowels !== 'NONE' || active !== 'joinery.dowels')) return 'dowel';
   if (active && CAM_KEYS.includes(active)) return 'cam';
-  if (active === 'joinery.boxJoint' && j.boxJoint !== 'NONE') return j.boxJoint === 'DOWEL' ? 'dowel' : 'confirmat';
   if (j.system === 'AUTO') return joinery === 'confirmat' ? 'confirmat' : 'cam';
   return j.system === 'CONFIRMAT' ? 'confirmat' : 'cam';
 }
 
-export function JoineryDrawing({ rules, joinery, active }: DrawingProps) {
-  const { t, fmt, is } = useDraw(active);
+export function JoineryDrawing({ tab, active }: DrawingProps) {
+  const { rules, joinery, construction } = tab;
+  const { t, fmt, is, size } = useDraw(active);
   const j = rules.joinery;
   const section = sectionOf(rules, joinery, active);
   // randul de sus al desenului: conectorii imbinarii aratate (la „ca in oferta” pot fi amandoua)
   const shown: QuoteJoinery = section === 'confirmat' ? 'confirmat' : section === 'cam' ? 'demontabil' : j.system === 'AUTO' ? joinery : j.system === 'CONFIRMAT' ? 'confirmat' : 'demontabil';
-  const sample = useMemo(() => sampleCabinet('base', rules, shown), [rules, shown]);
+  const sample = useMemo(() => sampleCabinet('base', tab, shown), [tab, shown]);
   const side = sample?.side ?? null;
-  const depth = side?.w ?? 560, k = 320 / depth, x0 = 34, right = x0 + depth * k;
+  const depth = side?.w ?? 530, k = 320 / depth, x0 = 34, right = x0 + depth * k, rail = construction.carcass.railWidthMm;
   const at = (mm: number) => x0 + mm * k;
   const connectors = holesOf(side, 'CAM_BOLT_FACE', 'CONFIRMAT_FACE'), dowels = holesOf(side, 'DOWEL_FACE');
-  const height = side?.h ?? 742;
+  const height = side?.h ?? 732;
   const upper = (h: SampleHole) => h.y < height / 2;
-  const bottomRow = distinct(connectors.filter((h) => !upper(h)).map((h) => h.x));
+  // laterala poate sta pe fund: prinderile de jos se gauresc atunci in fund, nu in laterala
+  const under = construction.carcass.bottom === 'UNDER_SIDES', left = holesOf(sample?.bottom, 'CAM_BOLT_FACE', 'CONFIRMAT_FACE').filter((h) => h.x < (sample?.bottom?.w ?? 0) / 2);
+  const bottomRow = distinct(under ? left.map((h) => h.y) : connectors.filter((h) => !upper(h)).map((h) => h.x));
   const first = bottomRow[0] ?? null, last = bottomRow[bottomRow.length - 1] ?? null;
   const grid = shown === 'demontabil' && j.grid === 'SNAP32' && first !== null ? Array.from({ length: 40 }, (_, i) => first + 32 * i).filter((v) => v <= depth - 5) : [];
   const onFront = is('joinery.frontMm', 'joinery.confirmatEndMm', 'joinery.grid');
   return (
-    <Picture height={326} label={t(shown === 'confirmat' ? 'alt.confirmat' : 'alt.joinery', { front: first === null ? '–' : fmt(first), back: last === null ? '–' : fmt(depth - last), cam: fmt(j.camDistanceMm) })} caption={t('caption')}>
+    <Picture height={326} label={t(shown === 'confirmat' ? 'alt.confirmat' : 'alt.joinery', { front: first === null ? '–' : fmt(first), back: last === null ? '–' : fmt(depth - last), cam: fmt(j.camDistanceMm) })} caption={t('caption', { size })}>
       {/* laterala din interior: sus traversele, jos fundul */}
       <Label x={x0} y={14} text={t('front')} anchor="start" />
       <Label x={(x0 + right) / 2} y={14} text={t('sideInside')} />
       <Label x={right} y={14} text={t('back')} anchor="end" />
       <Board x={x0} y={22} w={right - x0} h={40} soft />
-      <Board x={at(0)} y={22} w={100 * k} h={22} dashed />
-      <Board x={at(depth - 100)} y={22} w={100 * k} h={22} dashed />
+      <Board x={at(0)} y={22} w={rail * k} h={22} dashed />
+      <Board x={at(depth - rail)} y={22} w={rail * k} h={22} dashed />
       <Label x={(x0 + right) / 2} y={38} text={t('rails')} />
       <rect x={x0 - 4} y={59} width={right - x0 + 8} height={13} fill="hsl(var(--card))" />
       <Torn x1={x0} x2={right} y={61} />
-      <Board x={x0} y={72} w={right - x0} h={46} soft />
+      <Board x={x0} y={72} w={right - x0} h={under ? 24 : 46} soft />
       <rect x={x0 - 4} y={68} width={right - x0 + 8} height={6} fill="hsl(var(--card))" />
       <Torn x1={x0} x2={right} y={73} />
-      <Board x={x0} y={96} w={right - x0} h={22} dashed />
-      <Label x={(x0 + right) / 2} y={90} text={t('bottom')} />
+      <Board x={x0} y={96} w={right - x0} h={22} dashed={!under} />
+      <Label x={(x0 + right) / 2} y={under ? 112 : 90} text={t('bottom')} />
       {dowels.map((h, i) => (
         <Hole key={`d${i}`} x={at(h.x)} y={upper(h) ? 33 : 107} r={3.4} on={is('joinery.dowels')} fill={C.wood} />
       ))}
       {connectors.map((h, i) => (
         <Hole key={`c${i}`} x={at(h.x)} y={upper(h) ? 33 : 107} r={4.6} on={is('joinery.system') || (onFront && !upper(h))} />
       ))}
+      {/* prin fund, de jos in sus, in cantul lateralei */}
+      {under && bottomRow.map((v) => <Bore key={v} x={at(v) - 2.4} y={84} w={4.8} h={34} on={is('joinery.system') || onFront} />)}
       {/* grila de 32 mm */}
       {grid.map((v) => (
         <line key={v} x1={at(v)} x2={at(v)} y1={118} y2={123} stroke={is('joinery.grid') ? C.accent : C.line} strokeWidth={is('joinery.grid') ? 1.6 : 1} />
@@ -191,7 +197,7 @@ export function JoineryDrawing({ rules, joinery, active }: DrawingProps) {
       {/* imbinarea in sectiune, la scara (3 unitati = 1 mm) */}
       <g transform="translate(0 8)">
         <Label x={x0} y={174} text={t(`section.${section}`)} anchor="start" muted={false} />
-        <JointSection rules={rules} section={section} is={is} fmt={fmt} sideText={t('side')} bottomText={t('bottomBoard')} />
+        <JointSection rules={rules} section={section} is={is} fmt={fmt} sideText={t('side')} bottomText={t(under ? 'rail' : 'bottomBoard')} />
       </g>
     </Picture>
   );
@@ -219,7 +225,7 @@ function JointSection({ rules, section, is, fmt, sideText, bottomText }: { rules
         {boards}
         <Bore x={sx} y={mid - d1 / 2} w={face - sx} h={d1} on={is('joinery.confirmatFaceDiameterMm')} />
         <Bore x={face} y={mid - d2 / 2} w={clampX(face + depth * S) - face} h={d2} on={is('joinery.confirmatEdgeDiameterMm', 'joinery.confirmatEdgeDepthMm')} />
-        <path d={`M${sx},${mid - 13} L${sx + 9},${mid - 8} L${face},${mid - 8} L${face},${mid - 5} L${sx + 141},${mid - 5} L${sx + 150},${mid} L${sx + 141},${mid + 5} L${face},${mid + 5} L${face},${mid + 8} L${sx + 9},${mid + 8} L${sx},${mid + 13} Z`} fill={C.metal} stroke={is('joinery.boxJoint') ? C.accent : C.line} strokeWidth={is('joinery.boxJoint') ? 1.8 : 0.8} />
+        <path d={`M${sx},${mid - 13} L${sx + 9},${mid - 8} L${face},${mid - 8} L${face},${mid - 5} L${sx + 141},${mid - 5} L${sx + 150},${mid} L${sx + 141},${mid + 5} L${face},${mid + 5} L${face},${mid + 8} L${sx + 9},${mid + 8} L${sx},${mid + 13} Z`} fill={C.metal} stroke={C.line} strokeWidth={0.8} />
         <Label x={sx - 6} y={mid + 4} text={`Ø${fmt(j.confirmatFaceDiameterMm)}`} on={is('joinery.confirmatFaceDiameterMm')} anchor="end" />
         <Label x={clampX(face + depth * S) + 8} y={mid + 4} text={`Ø${fmt(j.confirmatEdgeDiameterMm)}`} on={is('joinery.confirmatEdgeDiameterMm')} anchor="start" />
         <Dim axis="x" a={face} b={clampX(face + depth * S)} at={under + 18} from={under} text={fmt(depth)} on={is('joinery.confirmatEdgeDepthMm')} />
@@ -228,7 +234,7 @@ function JointSection({ rules, section, is, fmt, sideText, bottomText }: { rules
   }
   if (section === 'dowel') {
     const d = j.dowelDiameterMm * S, a = Math.min(j.dowelFaceDepthMm, BOARD_MM - 3), b = j.dowelEdgeDepthMm;
-    const on = is('joinery.dowels', 'joinery.boxJoint');
+    const on = is('joinery.dowels');
     return (
       <g>
         {boards}
@@ -268,12 +274,12 @@ function JointSection({ rules, section, is, fmt, sideText, bottomText }: { rules
 }
 
 /* ------------------------------ polite ------------------------------ */
-export function ShelvesDrawing({ rules, joinery, active }: DrawingProps) {
-  const { t, fmt, is } = useDraw(active);
-  const s = rules.shelves;
-  const sample = useMemo(() => sampleCabinet('base', rules, joinery), [rules, joinery]);
+export function ShelvesDrawing({ tab, active }: DrawingProps) {
+  const { t, fmt, is, size } = useDraw(active);
+  const s = tab.rules.shelves;
+  const sample = useMemo(() => sampleCabinet('base', tab), [tab]);
   const side = sample?.side ?? null, shelf = sample?.shelf ?? null;
-  const k = 0.52, x0 = 40, depth = side?.w ?? 560, right = x0 + depth * k;
+  const k = 0.52, x0 = 40, depth = side?.w ?? 530, right = x0 + depth * k;
   const middle = shelf?.y ?? 371, from = middle - 208, y0 = 30;
   const X = (mm: number) => x0 + mm * k, Y = (mm: number) => y0 + (mm - from) * k;
   const tall = 390 * k;
@@ -288,7 +294,7 @@ export function ShelvesDrawing({ rules, joinery, active }: DrawingProps) {
   const S = 3, dx = 96, dTop = 266, axis = dTop + 62, face = dx + BOARD_MM * S;
   const holeDepth = Math.min(s.depthMm, BOARD_MM - 3) * S, d = s.diameterMm * S, under = axis - s.supportOffsetMm * S;
   return (
-    <Picture height={370} label={t('alt.shelves', { front: front === null ? '–' : fmt(front), back: rearRow === null ? '–' : fmt(rearRow), rows: rows.length })} caption={t('caption')}>
+    <Picture height={370} label={t('alt.shelves', { front: front === null ? '–' : fmt(front), back: rearRow === null ? '–' : fmt(rearRow), rows: rows.length })} caption={t('caption', { size })}>
       <Label x={x0 - 6} y={y0 + 18} text={t('front')} anchor="end" />
       <Label x={right + 6} y={y0 + 18} text={t('back')} anchor="start" />
       <Board x={x0} y={y0} w={right - x0} h={tall} soft />
@@ -328,7 +334,7 @@ export function ShelvesDrawing({ rules, joinery, active }: DrawingProps) {
 
 /* ------------------------------ balamale ------------------------------ */
 const PATTERN = { P48_6: [48, 6], P45_95: [45, 9.5], P52_55: [52, 5.5] } as const;
-export function HingesDrawing({ rules, active }: DrawingProps) {
+export function HingesDrawing({ tab: { rules }, active }: DrawingProps) {
   const { t, fmt, is } = useDraw(active);
   const h = rules.hinges, S = 2.4;
   const centre = h.cupEdgeMm + h.cupDiameterMm / 2, cupDepth = h.cupDepthMm ?? autoValue(rules, 'hinges.cupDepthMm');
@@ -374,7 +380,7 @@ export function HingesDrawing({ rules, active }: DrawingProps) {
 
 /* ------------------------------ usi glisante ------------------------------ */
 // sectiune prin corp, vazuta din lateral: adancimea e la scara, inaltimea nu (golul e de zeci de ori mai mare decat scaderea)
-export function SlidingDrawing({ rules, active }: DrawingProps) {
+export function SlidingDrawing({ tab: { rules }, active }: DrawingProps) {
   const { t, fmt, is } = useDraw(active);
   const { heightDeductionMm: less, trackDepthMm } = rules.sliding;
   const x0 = 140, w = 210, k = w / 560, top = 54, bottom = 196, track = trackDepthMm * k;
@@ -403,12 +409,12 @@ export function SlidingDrawing({ rules, active }: DrawingProps) {
 }
 
 /* ------------------------------ glisiere ------------------------------ */
-export function RunnersDrawing({ rules, joinery, active }: DrawingProps) {
-  const { t, fmt, is } = useDraw(active);
+export function RunnersDrawing({ tab, active }: DrawingProps) {
+  const { t, fmt, is, size } = useDraw(active);
   const tf = useTranslations('Quoting.rulesPage.production.fields.runners');
-  const ball = useMemo(() => sampleCabinet('ballDrawers', rules, joinery), [rules, joinery]);
-  const metal = useMemo(() => sampleCabinet('metalDrawers', rules, joinery), [rules, joinery]);
-  const r = rules.runners, k = 320 / 560, x0 = 34;
+  const ball = useMemo(() => sampleCabinet('ballDrawers', tab), [tab]);
+  const metal = useMemo(() => sampleCabinet('metalDrawers', tab), [tab]);
+  const r = tab.rules.runners, k = 320 / (ball?.side.w ?? 530), x0 = 34;
   const row = (kind: 'ball' | 'box', y: number) => {
     const sample = kind === 'ball' ? ball : metal, option = kind === 'ball' ? r.ball : r.box, on = is(kind === 'ball' ? 'runners.ball' : 'runners.box');
     const holes = distinct(holesOf(sample?.side, 'RUNNER').map((h) => h.x)), length = sample?.runnerLength ?? 500;
@@ -429,7 +435,7 @@ export function RunnersDrawing({ rules, joinery, active }: DrawingProps) {
   };
   const drilled = r.ball !== 'TEMPLATE' || r.box !== 'TEMPLATE';
   return (
-    <Picture height={216} label={t('alt.runners')} caption={t('caption')}>
+    <Picture height={216} label={t('alt.runners')} caption={t('caption', { size })}>
       <Label x={x0 + 320} y={16} text={t('side')} anchor="end" />
       {row('ball', 16)}
       {row('box', 118)}
@@ -453,11 +459,26 @@ function Front({ face, x, y, k, on, dashed }: { face: SampleFace; x: number; y: 
     </g>
   );
 }
-export function HandlesDrawing({ rules, joinery, active }: DrawingProps) {
+// usa de dulap, intreaga: manerul se masoara de la podea
+function TallDoor({ tab, label, fmt, place }: { tab: TabRules; label: string; fmt: (v: number) => string; place: (x: number, y: number) => SampleHole }) {
+  const sample = useMemo(() => sampleCabinet('wardrobe', tab), [tab]);
+  const door = sample?.door, centre = sample?.handleAt ?? null, holes = holesOf(door, 'HANDLE').map((h) => h.y);
+  if (!door || centre === null || !holes.length) return null;
+  const k = 0.078, x = 84, floor = 236, fromTop = (Math.min(...holes) + Math.max(...holes)) / 2, under = centre - (door.h - fromTop);
+  return (
+    <g>
+      <Label x={24} y={18} text={label} anchor="start" />
+      <Front face={door} x={x} y={floor - (under + door.h) * k} k={k} on dashed={[place(door.w - 40, fromTop)]} />
+      <line x1={24} x2={x + door.w * k + 34} y1={floor} y2={floor} stroke={C.ink} strokeWidth={2} />
+      <Dim axis="y" a={floor - centre * k} b={floor} at={x - 16} from={x} text={fmt(centre)} on side="before" />
+    </g>
+  );
+}
+export function HandlesDrawing({ tab, active }: DrawingProps) {
   const { t, fmt, is } = useDraw(active);
-  const h = rules.handles, k = 0.25;
-  const base = useMemo(() => sampleCabinet('base', rules, joinery), [rules, joinery]);
-  const drawers = useMemo(() => sampleCabinet('ballDrawers', rules, joinery), [rules, joinery]);
+  const h = tab.rules.handles, k = 0.25;
+  const base = useMemo(() => sampleCabinet('base', tab), [tab]);
+  const drawers = useMemo(() => sampleCabinet('ballDrawers', tab), [tab]);
   const door = base?.door ?? null, drawer = drawers?.drawerFront ?? null;
   const dx = 24, dy = 40, fx = 222, fy = 60;
   const doorHoles = holesOf(door, 'HANDLE').sort((a, b) => a.y - b.y), drawerHoles = holesOf(drawer, 'HANDLE');
@@ -465,15 +486,17 @@ export function HandlesDrawing({ rules, joinery, active }: DrawingProps) {
   const place = (x: number, y: number): SampleHole => ({ x, y, d: 5, depth: BOARD_MM, through: true, purpose: 'HANDLE' });
   const none = h.holes === 'NONE';
   const first = doorHoles[0], last = doorHoles[doorHoles.length - 1], middle = drawerHoles[0];
+  const tall = active === 'handles.tallCentreMm';
   return (
     <Picture height={252} label={t('alt.handles', { edge: fmt(h.doorEdgeMm), end: fmt(h.doorEndMm), spacing: fmt(h.spacingMm) })} caption={none ? t('handlesNone') : t('handlesCaption', { d: fmt(h.diameterMm) })}>
-      <Label x={dx} y={18} text={t('baseDoor')} anchor="start" />
+      {tall && <TallDoor tab={tab} label={t('tallDoor')} fmt={fmt} place={place} />}
+      {!tall && <Label x={dx} y={18} text={t('baseDoor')} anchor="start" />}
       <Label x={fx} y={18} text={t('drawerFront')} anchor="start" />
-      {door && <Front face={door} x={dx} y={dy} k={k} on={on} dashed={[place(door.w - 40, 50), place(door.w - 40, 178)]} />}
+      {door && !tall && <Front face={door} x={dx} y={dy} k={k} on={on} dashed={[place(door.w - 40, 50), place(door.w - 40, 178)]} />}
       {drawer && <Front face={drawer} x={fx} y={fy} k={k} on={on || is('handles.drawer')} dashed={[place(drawer.w / 2 - 64, drawer.h / 2), place(drawer.w / 2 + 64, drawer.h / 2)]} />}
       {/* manerul mai lung decat usa din exemplu: motorul nu pune gauri, deci nici desenul */}
-      {door && !none && !first && <Label x={dx + (door.w * k) / 2} y={dy + door.h * k * 0.6} text={t('handleNoRoom')} on={is('handles.spacingMm', 'handles.doorEdgeMm', 'handles.doorEndMm', 'handles.holes')} />}
-      {door && first && (
+      {door && !tall && !none && !first && <Label x={dx + (door.w * k) / 2} y={dy + door.h * k * 0.6} text={t('handleNoRoom')} on={is('handles.spacingMm', 'handles.doorEdgeMm', 'handles.doorEndMm', 'handles.holes')} />}
+      {door && !tall && first && (
         <g>
           <Dim axis="x" a={dx + first.x * k} b={dx + door.w * k} at={dy - 10} from={dy + first.y * k} text={fmt(door.w - first.x)} on={is('handles.doorEdgeMm')} />
           <Dim axis="y" a={dy} b={dy + first.y * k} at={dx + door.w * k + 10} from={dx + door.w * k} text={fmt(first.y)} on={is('handles.doorEndMm')} />
@@ -486,10 +509,11 @@ export function HandlesDrawing({ rules, joinery, active }: DrawingProps) {
 }
 
 /* ------------------------------ bara de haine si picioarele ------------------------------ */
-export function RailsLegsDrawing({ rules, joinery, active }: DrawingProps) {
+export function RailsLegsDrawing({ tab, active }: DrawingProps) {
+  const { rules } = tab;
   const { t, fmt, is } = useDraw(active);
-  const wardrobe = useMemo(() => sampleCabinet('wardrobe', rules, joinery), [rules, joinery]);
-  const base = useMemo(() => sampleCabinet('base', rules, joinery), [rules, joinery]);
+  const wardrobe = useMemo(() => sampleCabinet('wardrobe', tab), [tab]);
+  const base = useMemo(() => sampleCabinet('base', tab), [tab]);
   const pins = holesOf(wardrobe?.side, 'RAIL'), S = 1.3;
   const rx = 24, ry = 36, rcx = rx + 70, rcy = ry + 82;
   const railMid = pins.length ? pins.reduce((s, p) => s + p.y, 0) / pins.length : 0;
@@ -497,12 +521,13 @@ export function RailsLegsDrawing({ rules, joinery, active }: DrawingProps) {
   const lx = 216, ly = 36, L = 1.02;
   const legs = holesOf(base?.bottom, 'LEG').filter((p) => p.x < 120 && p.y < 200);
   const front = legs.length ? Math.min(...legs.map((p) => p.y)) - 38 : 37;
-  const onRail = is('rails.holes', 'rails.diameterMm', 'rails.depthMm'), onLegs = is('legs.holes');
+  const onRail = is('rails.holes', 'rails.diameterMm', 'rails.depthMm'), onLegs = is('legs.holes'), onDepth = is('legs.holes', 'legs.depthMm');
   const xs = distinct(legs.map((p) => p.x)), ys = distinct(legs.map((p) => p.y));
   // talpa, orientativ: in jurul celor patru gauri; fara gauri, cam in acelasi loc
   const plate = legs.length ? { x: (xs[0]! + xs[xs.length - 1]!) / 2, y: (ys[0]! + ys[ys.length - 1]!) / 2 - front } : { x: 52, y: 70 };
-  // corpul intreg, tot de dedesubt: picioarele acolo unde le-a pus motorul
-  const plan = base?.legs ?? { W: 600, D: 560, at: [] }, { legFront, legRear, legSide } = placesOf(base);
+  // corpul intreg, tot de dedesubt: picioarele acolo unde le-a pus motorul; cota celorlalte camere se vede la dulap
+  const whole = is('legs.frontOtherMm') ? wardrobe : base;
+  const plan = whole?.legs ?? { W: 600, D: 530, at: [] }, { legFront, legRear, legSide } = placesOf(whole);
   const K = 0.25, px = 110, py = 238, pr = px + plan.W * K, pb = py + plan.D * K;
   const say = (v: number | null) => (v === null ? '–' : fmt(v));
   return (
@@ -528,14 +553,14 @@ export function RailsLegsDrawing({ rules, joinery, active }: DrawingProps) {
       ))}
       {xs.length > 1 && <Dim axis="x" a={lx + xs[0]! * L} b={lx + xs[1]! * L} at={ly + 132} from={ly + (ys[1]! - front) * L + 6} text={fmt(xs[1]! - xs[0]!)} on={onLegs} />}
       {ys.length > 1 && <Dim axis="y" a={ly + (ys[0]! - front) * L} b={ly + (ys[1]! - front) * L} at={lx + 106} from={lx + xs[1]! * L + 6} text={fmt(ys[1]! - ys[0]!)} on={onLegs} />}
-      <Label x={lx + 70} y={ly + 150} text={legs.length ? t('size', { d: fmt(legs[0]!.d), depth: fmt(legs[0]!.depth) }) : t('screwsOnly')} on={onLegs} />
+      <Label x={lx + 70} y={ly + 150} text={legs.length ? t('size', { d: fmt(legs[0]!.d), depth: fmt(legs[0]!.depth) }) : t('screwsOnly')} on={onDepth} />
 
       <Label x={(px + pr) / 2} y={py - 10} text={t('legPlan')} />
       <Board x={px} y={py} w={pr - px} h={pb - py} soft />
       {[px, pr - BOARD_MM * K].map((x) => <Board key={x} x={x} y={py} w={BOARD_MM * K} h={pb - py} />)}
       <Label x={(px + pr) / 2} y={py + 15} text={t('front')} />
       {plan.at.map((p, i) => {
-        const on = is('legs.sideMm') || is(p.y < plan.D / 2 ? 'legs.frontMm' : 'legs.rearMm');
+        const on = is('legs.sideMm') || (p.y < plan.D / 2 ? is('legs.frontMm', 'legs.frontOtherMm') : is('legs.rearMm'));
         return (
           <g key={i}>
             <circle cx={px + p.x * K} cy={py + p.y * K} r={9} fill={C.metal} stroke={on ? C.accent : C.line} strokeWidth={on ? 1.8 : 1} />
@@ -543,7 +568,7 @@ export function RailsLegsDrawing({ rules, joinery, active }: DrawingProps) {
           </g>
         );
       })}
-      {legFront !== null && <Dim axis="y" a={py} b={py + legFront * K} at={pr + 14} from={pr} text={fmt(legFront)} on={is('legs.frontMm')} />}
+      {legFront !== null && <Dim axis="y" a={py} b={py + legFront * K} at={pr + 14} from={pr} text={fmt(legFront)} on={is('legs.frontMm', 'legs.frontOtherMm')} />}
       {legRear !== null && <Dim axis="y" a={pb - legRear * K} b={pb} at={pr + 14} from={pr} text={fmt(legRear)} on={is('legs.rearMm')} />}
       {legSide !== null && <Dim axis="x" a={px} b={px + legSide * K} at={pb + 19} from={pb} text={fmt(legSide)} on={is('legs.sideMm')} />}
     </Picture>
@@ -552,9 +577,11 @@ export function RailsLegsDrawing({ rules, joinery, active }: DrawingProps) {
 
 /* ------------------------------ lucrul de mana ------------------------------ */
 // patru schite, cate una de regula. Nimic de aici nu vine din corpul de proba: sunt cuvinte pe fise, nu gauri
-export function HandDrawing({ rules, active }: DrawingProps) {
+export function HandDrawing({ tab: { rules, start }, active }: DrawingProps) {
   const { t, fmt, is } = useDraw(active);
-  const { countersinkMm: sink, backScrewStepMm: step, wallFixFromMm: wall = production.TALL_MM, worktopFromBelow: below } = rules.hand ?? {};
+  const { countersinkMm, backScrewStepMm, wallFixFromMm, worktopFromBelow: below } = rules.hand ?? {};
+  // null = firma a scris ca nu face asa: se deseneaza la fel ca regula nescrisa; corpul fara prindere de perete isi pierde coltarul
+  const sink = countersinkMm ?? undefined, step = backScrewStepMm ?? undefined, wall = wallFixFromMm ?? start.hand?.wallFixFromMm ?? 1000, fixed = wallFixFromMm !== null;
   const S = 3, hole = rules.joinery.confirmatFaceDiameterMm * S;
   // confirmatul prin laterala: teserea e un con de 45 de grade
   const sx = 62, face = sx + BOARD_MM * S, mid = 82, head = Math.max(hole, (sink ?? 0) * S), cone = (head - hole) / 2;
@@ -585,8 +612,8 @@ export function HandDrawing({ rules, active }: DrawingProps) {
       <line x1={wx} x2={wx} y1={floor - 104} y2={floor} stroke={C.ink} strokeWidth={2} />
       <line x1={wx} x2={wx + 126} y1={floor} y2={floor} stroke={C.ink} strokeWidth={2} />
       <Board x={wx + 5} y={floor - high} w={46} h={high} soft />
-      <rect x={wx} y={floor - high + 3} width={11} height={5} fill={is('hand.wallFixFromMm') ? C.accent : C.metal} stroke={C.line} strokeWidth={0.8} />
-      <Dim axis="y" a={floor - high} b={floor} at={wx + 68} from={wx + 51} text={t('from', { value: fmt(wall) })} on={is('hand.wallFixFromMm')} />
+      {fixed && <rect x={wx} y={floor - high + 3} width={11} height={5} fill={is('hand.wallFixFromMm') ? C.accent : C.metal} stroke={C.line} strokeWidth={0.8} />}
+      {fixed ? <Dim axis="y" a={floor - high} b={floor} at={wx + 68} from={wx + 51} text={t('from', { value: fmt(wall) })} on={is('hand.wallFixFromMm')} /> : <Label x={wx + 60} y={floor - high / 2} text="–" anchor="start" />}
 
       <Label x={214} y={170} text={t('worktopScrew')} on={is('hand.worktopFromBelow')} anchor="start" />
       <Board x={tx} y={ty} w={148} h={24} />
@@ -599,7 +626,7 @@ export function HandDrawing({ rules, active }: DrawingProps) {
 }
 
 /* ------------------------------ fisierele pentru masina ------------------------------ */
-export function FilesDrawing({ rules, active }: DrawingProps) {
+export function FilesDrawing({ tab: { rules }, active }: DrawingProps) {
   const { t, is } = useDraw(active);
   const short = rules.files.flipAxis === 'SHORT', cut = rules.files.programSize === 'CUT';
   const onFlip = is('files.flipAxis'), color = onFlip ? C.accent : C.ink;

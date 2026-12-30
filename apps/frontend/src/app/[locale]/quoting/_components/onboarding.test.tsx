@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { QuotingOnboardingStatusDto } from '@marketplace/shared';
 import { newFirmSections } from '@marketplace/pricing';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/lib/api';
 import type { QuotingAccessDto } from '@/lib/quoting/types';
 import en from '../../../../messages/en.json';
 import ro from '../../../../messages/ro.json';
@@ -127,6 +128,57 @@ describe('asistentul in pagina', () => {
     expect(new URLSearchParams(window.location.search).get('step')).toBe('2');
   });
 
+  it('salvarea spune versiunea din care a plecat; la un raspuns dat intre timp de un coleg textul scris ramane, iar a doua apasare trece', async () => {
+    let updatedAt = '2026-12-30T08:00:00.000Z';
+    const base = handler;
+    handler = (path, init) => {
+      if (path !== '/quoting/rules') return base(path, init);
+      if ((init?.method ?? 'GET') === 'GET') return { sections, isDefault: false, updatedAt };
+      const seen = (init!.headers as Record<string, string>)['If-Match'];
+      return seen === updatedAt ? { sections, isDefault: false, updatedAt: '2026-12-30T08:05:00.000Z' } : new ApiError('CONCURRENT_MODIFICATION', 409, 'The rules changed since they were read');
+    };
+    renderWith(<OnboardingWizard access={access()} canEdit />);
+    const phone = (await screen.findByTestId('onboarding-phone')) as HTMLInputElement;
+    fireEvent.change(phone, { target: { value: '0700 000 000' } });
+    updatedAt = '2026-12-30T08:01:00.000Z';
+    fireEvent.click(screen.getByTestId('onboarding-save'));
+    expect(await screen.findByText(ro.Quoting.rulesPage.meanwhile)).toBeInTheDocument();
+    expect(phone.value).toBe('0700 000 000');
+    fireEvent.click(screen.getByTestId('onboarding-save'));
+    await screen.findByTestId('onboarding-catalog');
+    const sent = calls.filter((c) => c.path === '/quoting/rules' && c.init?.method === 'PUT').map((c) => (c.init!.headers as Record<string, string>)['If-Match']);
+    expect(sent).toEqual(['2026-12-30T08:00:00.000Z', '2026-12-30T08:01:00.000Z']);
+  });
+
+  it.each([
+    [1, 'onboarding-phone', '0700 000 000', { document: { header: { phone: null, email: 'nou@example.test', address: 'Str. Colegului 2', slogan: null } } }, 'onboarding-address', 'Str. Colegului 2',
+      (b: Record<string, never>) => (b.document as { header: object }).header, { phone: '0700 000 000', email: 'nou@example.test', address: 'Str. Colegului 2', slogan: null }],
+    /* 21 e valoarea propusa: scrisa la fel, nu e un raspuns, deci ar castiga colegul */
+    [3, 'onboarding-vat', '11', { simple: { markup: { base: 0, materials: 0.35, hardware: 0.25, labour: 0.4 }, vatRate: 0.19 } }, 'onboarding-materials', '35',
+      (b: Record<string, never>) => { const { markup, vatRate } = b.simple as { markup: { materials: number }; vatRate: number }; return { materials: markup.materials, vatRate }; }, { materials: 0.35, vatRate: 0.11 }],
+  ] as const)('pasul %i: ce a schimbat intre timp un coleg in alt camp apare aici si nu se pierde la a doua apasare', async (step, mine, text, colleague, theirs, shown, read, stored) => {
+    let updatedAt = '2026-12-30T08:00:00.000Z', saved = sections as unknown as Record<string, unknown>;
+    const base = handler;
+    handler = (path, init) => {
+      if (path !== '/quoting/rules') return base(path, init);
+      if ((init?.method ?? 'GET') !== 'GET' && (init!.headers as Record<string, string>)['If-Match'] !== updatedAt) return new ApiError('CONCURRENT_MODIFICATION', 409, 'The rules changed since they were read');
+      return { sections: saved, isDefault: false, updatedAt };
+    };
+    window.history.replaceState(null, '', `/ro/quoting/onboarding?step=${step}`);
+    renderWith(<OnboardingWizard access={access()} canEdit />);
+    await waitFor(() => expect(screen.getByTestId(mine)).toBeEnabled());
+    fireEvent.change(screen.getByTestId(mine), { target: { value: text } });
+    for (const [key, own] of Object.entries(colleague)) saved = { ...saved, [key]: { ...(saved[key] as object), ...own } };
+    updatedAt = '2026-12-30T08:01:00.000Z';
+    fireEvent.click(screen.getByTestId('onboarding-save'));
+    expect(await screen.findByText(ro.Quoting.rulesPage.meanwhile)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId(theirs)).toHaveValue(shown));
+    expect(screen.getByTestId(mine)).toHaveValue(text);
+    fireEvent.click(screen.getByTestId('onboarding-save'));
+    await waitFor(() => expect(calls.filter((c) => c.path === '/quoting/rules' && c.init?.method === 'PUT')).toHaveLength(2));
+    expect(read(JSON.parse(String(calls.filter((c) => c.path === '/quoting/rules' && c.init?.method === 'PUT').at(-1)!.init!.body)))).toEqual(stored);
+  });
+
   it('catalogul gol: „Sari peste” e acolo, „Continua” e oprit; catalogul comun dintr-un clic arata ce s-a bifat', async () => {
     window.history.replaceState(null, '', '/ro/quoting/onboarding?step=2');
     renderWith(<OnboardingWizard access={access()} canEdit />);
@@ -230,6 +282,18 @@ describe('asistentul in pagina', () => {
     expect(await screen.findByTestId('onboarding-kitchen-no-catalog')).toBeInTheDocument();
     fireEvent.change(screen.getByTestId('onboarding-metres'), { target: { value: '0,2' } });
     expect(screen.getByTestId('onboarding-kitchen-create')).toBeDisabled();
+  });
+
+  it('ultimul pas trimite si la intrebarile despre felul de lucru; ceilalti pasi nu', async () => {
+    window.history.replaceState(null, '', '/ro/quoting/onboarding?step=5');
+    renderWith(<OnboardingWizard access={access()} canEdit />);
+    expect(await screen.findByTestId('how-we-work-open')).toHaveAttribute('href', '/quoting/rules/how-we-work');
+    expect(screen.getByRole('heading', { name: ro.Quoting.howWeWork.title })).toBeInTheDocument();
+    cleanup();
+    window.history.replaceState(null, '', '/ro/quoting/onboarding?step=4');
+    renderWith(<OnboardingWizard access={access()} canEdit />);
+    expect(await screen.findByTestId('onboarding-nav-labour')).toHaveAttribute('aria-current', 'step');
+    expect(screen.queryByTestId('how-we-work-card')).toBeNull();
   });
 
   it('cine nu administreaza catalogul vede doar nota (si nu cere starea)', async () => {

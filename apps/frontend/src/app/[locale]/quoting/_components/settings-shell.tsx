@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/query-state';
 import { SkeletonPage } from '@/components/ui/skeleton';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { useQuotingAccess } from '@/hooks/use-quoting';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import type { QuotingAccessDto } from '@/lib/quoting/types';
@@ -59,16 +60,23 @@ export function SettingsPage({
   section,
   title,
   subtitle,
+  back,
   children,
 }: {
   section: Exclude<QuotingSection, 'projects'>;
   title: string;
-  subtitle: string;
+  /** functia = alt text pentru cine doar citeste */
+  subtitle: string | ((canEdit: boolean) => string);
+  /** o pagina din interiorul sectiunii: drumul inapoi, deasupra titlului */
+  back?: { href: string; label: string };
   children: (ctx: SettingsContext) => ReactNode;
 }) {
+  const hydrated = useHydrated();
   const auth = useRequireAuth('COMPANY_USER');
   const access = useQuotingAccess(auth.status === 'ok');
-  if (auth.status === 'loading') return <SkeletonPage variant="list" />;
+  /* serverul trimite scheletul. O pagina dintr-un <Suspense> se leaga de el dupa restul consolei, cand contul poate fi deja citit: fara
+     asta ar iesi alta pagina decat cea trimisa, iar React ar arunca-o si ar desena-o din nou */
+  if (!hydrated || auth.status === 'loading') return <SkeletonPage variant="list" />;
   if (auth.status === 'wrongRole') return <RoleOnlyScreen role="COMPANY_USER" />;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -84,7 +92,7 @@ export function SettingsPage({
             (access.data.mode === 'NONE' ? (
               <NoAccessScreen />
             ) : (
-              <SettingsBody section={section} title={title} subtitle={subtitle} access={access.data}>
+              <SettingsBody section={section} title={title} subtitle={subtitle} back={back} access={access.data}>
                 {children}
               </SettingsBody>
             ))}
@@ -98,12 +106,14 @@ function SettingsBody({
   section,
   title,
   subtitle,
+  back,
   access,
   children,
 }: {
   section: Exclude<QuotingSection, 'projects'>;
   title: string;
-  subtitle: string;
+  subtitle: string | ((canEdit: boolean) => string);
+  back?: { href: string; label: string };
   access: QuotingAccessDto;
   children: (ctx: SettingsContext) => ReactNode;
 }) {
@@ -112,9 +122,10 @@ function SettingsBody({
   return (
     <>
       <QuotingNav current={section} showOnboarding={access.mode === 'FULL' && access.permissions.manageCatalog} />
-      <PageHeader title={title} subtitle={subtitle} />
+      <PageHeader title={title} subtitle={typeof subtitle === 'function' ? subtitle(canEdit) : subtitle} back={back} />
       {access.mode !== 'FULL' && <ReadOnlyBanner access={access} />}
-      {access.mode === 'FULL' && !access.permissions.manageCatalog && (
+      {/* cine nu vede costurile nu vede nici regulile: pagina spune asta, nu ca le-ar putea vedea */}
+      {access.mode === 'FULL' && !access.permissions.manageCatalog && (section !== 'rules' || access.permissions.viewCosts) && (
         <Alert tone="info" icon={<Eye />} className="py-2" data-testid="settings-view-only">
           {t('viewOnly')}
         </Alert>

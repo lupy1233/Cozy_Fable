@@ -1,7 +1,7 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { newFirmSections } from '@marketplace/pricing';
+import { newFirmSections, production as rulesOf } from '@marketplace/pricing';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,8 +11,10 @@ import en from '../../../../messages/en.json';
 import ro from '../../../../messages/ro.json';
 import { importFileToCsv } from '@/lib/quoting/catalog-file';
 import { CatalogSettings, roleCandidates } from './catalog-settings';
-import { invalidPaths, parseHinges, parseHolidays, parseNumberList, parseRecord, RulesSettings, ruleValue } from './rules-settings';
+import { StartRulesBand } from '../rules/how-we-work/_components/start-rules-band';
+import { carryOver, invalidPaths, overtaken, parseHolidays, parseNumberList, parseRecord, RulesSettings, ruleValue } from './rules-settings';
 import { fracToPercent, percentToFrac } from './settings-fields';
+import { SettingsPage } from './settings-shell';
 import { editingFrom, inputFrom, TemplatesSettings } from './templates-settings';
 
 // OR-4 2c — paginile catalogului, regulilor si sabloanelor: cine poate schimba (QUOTING_CATALOG_MANAGE + unealta activa),
@@ -33,7 +35,8 @@ vi.mock('@/lib/api', async (orig) => {
     }),
   };
 });
-vi.mock('@/i18n/routing', () => ({ Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a> }));
+vi.mock('@/lib/require-auth', () => ({ useRequireAuth: () => ({ status: 'ok' }), RoleOnlyScreen: () => null }));
+vi.mock('@/i18n/routing', () => ({ Link: ({ children, href, ...props }: { children: ReactNode; href: string }) => <a href={href} {...props}>{children}</a> }));
 
 const access = (o: { mode?: 'FULL' | 'READ_ONLY'; viewCosts?: boolean; manageCatalog?: boolean } = {}) =>
   ({
@@ -73,14 +76,12 @@ describe('conversiile si cititoarele (OR-4 2c)', () => {
     expect(fracToPercent(undefined)).toBeNull();
   });
 
-  it('listele, perechile „cheie = numar”, balamalele si zilele libere', () => {
+  it('listele, perechile „cheie = numar” si zilele libere', () => {
     expect(parseNumberList('300; 350 400')).toEqual([300, 350, 400]);
     expect(parseNumberList('300; x')).toBeUndefined();
     expect(parseRecord('buc_baza = 1,5\nsertar = 2', 100)).toEqual({ buc_baza: 1.5, sertar: 2 });
     expect(parseRecord('fara egal', 100)).toBeUndefined();
     expect(parseRecord('a = 200', 100)).toBeUndefined();
-    expect(parseHinges('900 = 2\n* = 4')).toEqual([{ maxHeightMm: 900, hinges: 2 }, { maxHeightMm: null, hinges: 4 }]);
-    expect(parseHinges('')).toBeUndefined();
     expect(parseHolidays('2027-01-01\n2027-12-25')).toEqual(['2027-01-01', '2027-12-25']);
     expect(parseHolidays('')).toBeNull();
     expect(parseHolidays('01.01.2027')).toBeUndefined();
@@ -95,19 +96,33 @@ describe('conversiile si cititoarele (OR-4 2c)', () => {
 });
 
 /* ------------------------------ regulile ------------------------------ */
+// Serverul de aici tine regulile ca cel adevarat: fiecare scriere muta `updatedAt`, iar cu alta versiune in If-Match raspunde 409 si
+// nu scrie nimic. PUT inlocuieste sectiunile primite, PATCH imbina raspunsurile.
+let server: { sections: ReturnType<typeof newFirmSections>; version: number };
+const stamp = () => (server.version ? `2026-12-30T08:00:${String(server.version).padStart(2, '0')}.000Z` : null);
+/** un coleg salveaza de pe alt calculator */
+const colleague = (change: Partial<typeof server.sections>) => { server = { sections: { ...server.sections, ...change }, version: server.version + 1 }; };
 function rulesHandler(sections = newFirmSections()) {
+  server = { sections, version: 0 };
+  const dto = () => ({ sections: structuredClone(server.sections), schemaVersion: 1, updatedAt: stamp(), isDefault: false, rates: { eurRate: 5, eurRateUpdatedAt: null } });
   handler = (path, init) => {
     const m = init?.method ?? 'GET';
     if (path === '/companies/me') return { quotingManagedSeeCosts: true, permissions: ['QUOTING_CATALOG_MANAGE'] };
-    if (path === '/quoting/rules' && m === 'GET') return { sections, schemaVersion: 1, updatedAt: null, isDefault: false, rates: { eurRate: 5, eurRateUpdatedAt: null } };
-    if (path === '/quoting/rules' && m === 'PUT') {
+    if (path === '/quoting/rules' && m === 'GET') return dto();
+    if ((path === '/quoting/rules' && m === 'PUT') || (path === '/quoting/rules/answers' && m === 'PATCH')) {
+      if (seenBy(init) !== (stamp() ?? 'none')) return new ApiError('CONCURRENT_MODIFICATION', 409, 'The rules changed since they were read', { updatedAt: stamp() });
       const body = JSON.parse(String(init!.body));
-      return { sections: { ...sections, ...body }, schemaVersion: 1, updatedAt: '2026-12-13T10:00:00Z', isDefault: false, rates: { eurRate: 5, eurRateUpdatedAt: null } };
+      colleague(m === 'PUT' ? body : { production: rulesOf.applyAnswers(server.sections.production, body) });
+      return dto();
     }
     if (path.startsWith('/quoting/catalog/recipes')) return { recipes: [], companyOverrides: [] };
     return {};
   };
 }
+const seenBy = (init?: RequestInit) => (init?.headers as Record<string, string> | undefined)?.['If-Match'];
+/** scrierile regulilor, in ordine */
+const writes = () => calls.filter((c) => c.path.startsWith('/quoting/rules') && c.init?.method).map((c) => ({ method: c.init!.method, seen: seenBy(c.init), body: JSON.parse(String(c.init!.body)) }));
+const answers = () => writes().filter((w) => w.method === 'PATCH').map((w) => w.body);
 
 describe('RulesSettings (OR-4 2c)', () => {
   it('TVA 19 → 21 %: trimite doar sectiunea „simple”, intreaga, cu fractia rotunjita; accesul si motorul se recitesc', async () => {
@@ -220,51 +235,63 @@ describe('RulesSettings (OR-4 2c)', () => {
     expect(screen.queryByTestId('rules-savebar')).toBeNull();
   });
 
-  // Productie (docs/23): fila regulilor de gaurire; sectiunea ei tine doar ce difera de implicit
+  // Productie (docs/23): fila regulilor de gaurire. Sectiunea ei tine si raspunsurile de la „Cum lucreaza firma”, deci pleaca doar
+  // cheile schimbate (PATCH /quoting/rules/answers), niciodata sectiunea intreaga
   const productionTab = () => screen.getByRole('tab', { name: ro.Quoting.rulesPage.tabs.production });
   const production = ro.Quoting.rulesPage.production;
-
-  it('Productie: la deschidere nu e nimic de salvat; o cota schimbata trimite doar sectiunea „production”, doar cu cheia ei', async () => {
-    rulesHandler();
-    renderWith(<RulesSettings access={access()} canEdit />);
-    await screen.findByTestId('rules-vat');
-    await userEvent.click(productionTab());
-    expect(screen.getByTestId('production-rules')).toBeVisible();
-    expect(screen.getByTestId('rules-save')).toBeDisabled();
-    const front = screen.getByTestId('rule-joinery.frontMm');
-    await userEvent.clear(front);
-    await userEvent.type(front, '40');
-    // scrisa la loc, nu mai e nimic de trimis
-    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
-    expect(screen.getByTestId('rules-save')).toBeDisabled();
-    await userEvent.clear(front);
-    await userEvent.type(front, '40');
-    await userEvent.click(screen.getByTestId('rules-save'));
-    await waitFor(() => expect(bodyOf('/quoting/rules', 'PUT')).toEqual({ production: { joinery: { frontMm: 40 } } }));
-    await screen.findByText(ro.Quoting.rulesPage.saved);
-    expect(screen.getByTestId('rules-save')).toBeDisabled();
-    expect(screen.getByTestId('rule-joinery.frontMm')).toHaveValue('40');
-    // imediat dupa salvare, implicitul e din nou o schimbare fata de ce e pe server
-    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
-    await userEvent.click(screen.getByTestId('rules-save'));
-    await waitFor(() => expect(bodyOf('/quoting/rules', 'PUT')).toEqual({ production: {} }));
-  }, 20_000);
-
-  it('Productie: valoarea salvata intoarsa la implicit trimite sectiunea goala; „Renunta” o aduce inapoi pe cea salvata', async () => {
-    const sections = newFirmSections();
-    sections.production = { joinery: { frontMm: 40 } };
+  const openProduction = async (sections = newFirmSections()) => {
     rulesHandler(sections);
     renderWith(<RulesSettings access={access()} canEdit />);
     await screen.findByTestId('rules-vat');
     await userEvent.click(productionTab());
-    expect(screen.getByTestId('rule-joinery.frontMm')).toHaveValue('40');
-    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
-    await userEvent.click(screen.getByTestId('rules-discard'));
-    expect(screen.getByTestId('rule-joinery.frontMm')).toHaveValue('40');
+  };
+  const type = async (testId: string, value: string) => { await userEvent.clear(screen.getByTestId(testId)); await userEvent.type(screen.getByTestId(testId), value); };
+  const press = () => userEvent.click(screen.getByTestId('rules-save'));
+
+  it('Productie: la deschidere nu e nimic de salvat; o cota schimbata trimite doar cheia ei', async () => {
+    await openProduction();
+    expect(screen.getByTestId('production-rules')).toBeVisible();
     expect(screen.getByTestId('rules-save')).toBeDisabled();
-    await userEvent.click(screen.getByTestId('rule-reset-joinery.frontMm'));
-    await userEvent.click(screen.getByTestId('rules-save'));
-    await waitFor(() => expect(bodyOf('/quoting/rules', 'PUT')).toEqual({ production: {} }));
+    await type('rule-joinery.camDistanceMm', '24');
+    // scrisa la loc, nu mai e nimic de trimis
+    await userEvent.click(screen.getByTestId('rule-reset-joinery.camDistanceMm'));
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    await type('rule-joinery.camDistanceMm', '24');
+    await press();
+    await waitFor(() => expect(answers()).toEqual([{ production: { joinery: { camDistanceMm: 24 } } }]));
+    await screen.findByText(ro.Quoting.rulesPage.saved);
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    expect(screen.getByTestId('rule-joinery.camDistanceMm')).toHaveValue('24');
+    // imediat dupa salvare, valoarea de pornire e din nou o schimbare fata de ce e pe server
+    await userEvent.click(screen.getByTestId('rule-reset-joinery.camDistanceMm'));
+    await press();
+    await waitFor(() => expect(answers()[1]).toEqual({ production: {}, unset: ['joinery.camDistanceMm'] }));
+    expect(server.sections.production).toEqual({});
+  }, 20_000);
+
+  it('Productie: „Renunta” aduce inapoi valoarea salvata', async () => {
+    const sections = newFirmSections();
+    sections.production = { joinery: { camDistanceMm: 24 } };
+    await openProduction(sections);
+    expect(screen.getByTestId('rule-joinery.camDistanceMm')).toHaveValue('24');
+    await userEvent.click(screen.getByTestId('rule-reset-joinery.camDistanceMm'));
+    await userEvent.click(screen.getByTestId('rules-discard'));
+    expect(screen.getByTestId('rule-joinery.camDistanceMm')).toHaveValue('24');
+    expect(screen.getByTestId('rules-save')).toBeDisabled();
+    expect(writes()).toEqual([]);
+  }, 20_000);
+
+  it('Productie: raspunsurile pe care fila nu le stie nu se pierd la salvare, nici cele egale cu pornirea', async () => {
+    const sections = newFirmSections(), given = {
+      construction: { fronts: { gapMm: 3 }, legs: { kitchenMm: 120 }, joints: { screw: 'EURO' } }, lists: { codes: { SIDE_LEFT: 'LAT_ST' } }, machine: { drills: [5, 8, 15] },
+      joinery: { seen: 'CUP25' }, legs: { depthMm: 10 }, later: ['hinges.endMm'],
+    };
+    sections.production = structuredClone<unknown>(given) as typeof sections.production;
+    await openProduction(sections);
+    await type('rule-joinery.camDistanceMm', '24');
+    await press();
+    await waitFor(() => expect(server.version).toBe(1));
+    expect(server.sections.production).toEqual({ ...given, joinery: { seen: 'CUP25', camDistanceMm: 24 } });
   }, 20_000);
 
   it('Productie: o cota in afara limitelor opreste salvarea si o spune pe nume, si de pe alta fila', async () => {
@@ -281,16 +308,138 @@ describe('RulesSettings (OR-4 2c)', () => {
     expect(screen.getByTestId('rules-invalid')).toHaveTextContent(production.fix.replace('{fields}', production.fields.joinery.camDistanceMm.label));
   }, 20_000);
 
-  it('Productie: „ca in oferta” spune imbinarea aleasa in „Avansat”, inca nesalvata', async () => {
+  it('Productie si preturi schimbate deodata: intai raspunsurile, apoi sectiunile, fiecare din versiunea buna; ce a trecut nu se mai trimite', async () => {
+    rulesHandler();
+    renderWith(<RulesSettings access={access()} canEdit />);
+    await screen.findByTestId('rules-vat');
+    await type('rules-vat', '19');
+    await userEvent.click(productionTab());
+    await type('rule-joinery.camDistanceMm', '24');
+    const real = handler;
+    handler = (path, init) => (init?.method === 'PUT' ? new ApiError('INTERNAL_ERROR', 500, 'boom') : real(path, init));
+    await press();
+    await screen.findByText(ro.Quoting.apiErrors.INTERNAL_ERROR);
+    handler = real;
+    await press();
+    await screen.findByText(ro.Quoting.rulesPage.saved);
+    expect(writes().map((w) => [w.method, w.seen])).toEqual([['PATCH', 'none'], ['PUT', '2026-12-30T08:00:01.000Z'], ['PUT', '2026-12-30T08:00:01.000Z']]);
+    expect(Object.keys(writes()[2]!.body)).toEqual(['simple']);
+    expect(server.sections).toMatchObject({ simple: { vatRate: 0.19 }, production: { joinery: { camDistanceMm: 24 } } });
+  }, 20_000);
+
+  it('Productie: prea multe salvari intr-un minut — textul ei, schimbarea ramane in camp, iar a doua apasare o salveaza', async () => {
+    await openProduction();
+    await type('rule-joinery.camDistanceMm', '24');
+    const real = handler;
+    handler = (path, init) => (init?.method === 'PATCH' ? new ApiError('RATE_LIMITED', 429, 'Too many requests') : real(path, init));
+    await press();
+    await screen.findByText(ro.Quoting.howWeWork.actions.tooMany);
+    expect(screen.getByTestId('rule-joinery.camDistanceMm')).toHaveValue('24');
+    handler = real;
+    await press();
+    await screen.findByText(ro.Quoting.rulesPage.saved);
+    expect(server.sections.production).toEqual({ joinery: { camDistanceMm: 24 } });
+  }, 20_000);
+
+  it('un coleg a salvat intre timp in aceeasi sectiune: nu se scrie peste el; regulile se citesc din nou, iar schimbarea de aici ramane', async () => {
     const sections = newFirmSections();
-    sections.advanced = { ...sections.advanced, joinery: 'confirmat' };
+    sections.simple = { ...sections.simple, vatRate: 0.19, labourRateValue: 120 };
     rulesHandler(sections);
     renderWith(<RulesSettings access={access()} canEdit />);
     await screen.findByTestId('rules-vat');
-    const card = () => screen.getByTestId('production-preset-AS_QUOTED').closest('label')!;
-    expect(card()).toHaveTextContent(production.quoteJoinery.confirmat);
-    await userEvent.selectOptions(screen.getByLabelText(ro.Quoting.rulesPage.f.adv.joinery), 'demontabil');
-    expect(card()).toHaveTextContent(production.quoteJoinery.demontabil);
+    await type('rules-vat', '21');
+    colleague({ simple: { ...server.sections.simple, labourRateValue: 150 }, production: { joinery: { seen: 'CUP25' }, legs: { depthMm: 10 } } });
+    await press();
+    await screen.findByText(ro.Quoting.rulesPage.meanwhile);
+    expect(server.sections.simple).toMatchObject({ vatRate: 0.19, labourRateValue: 150 });
+    // pe ecran: ce a scris colegul si ce e nesalvat aici
+    expect(screen.getByTestId('rules-labour-rate')).toHaveValue('150');
+    expect(screen.getByTestId('rules-vat')).toHaveValue('21');
+    await press();
+    await screen.findByText(ro.Quoting.rulesPage.saved);
+    expect(server.sections.simple).toMatchObject({ vatRate: 0.21, labourRateValue: 150 });
+    expect(server.sections.production).toEqual({ joinery: { seen: 'CUP25' }, legs: { depthMm: 10 } });
+  }, 20_000);
+
+  it('un coleg a raspuns intre timp la intrebari: fila veche nu le sterge', async () => {
+    await openProduction();
+    await type('rule-joinery.camDistanceMm', '24');
+    colleague({ production: { joinery: { seen: 'CUP25' }, legs: { depthMm: 10 } } });
+    await press();
+    await screen.findByText(ro.Quoting.rulesPage.meanwhile);
+    expect(screen.getByTestId('rule-joinery.camDistanceMm')).toHaveValue('24');
+    await press();
+    await screen.findByText(ro.Quoting.rulesPage.saved);
+    expect(server.sections.production).toEqual({ joinery: { seen: 'CUP25', camDistanceMm: 24 }, legs: { depthMm: 10 } });
+  }, 20_000);
+
+  it('regulile citite din nou fara salvare (reteaua a revenit): omul afla ca un coleg a schimbat chiar randul lui, nu si alt rand', async () => {
+    const sections = newFirmSections();
+    sections.simple = { ...sections.simple, vatRate: 0.19, labourRateValue: 120 };
+    rulesHandler(sections);
+    const { qc } = renderWith(<RulesSettings access={access()} canEdit />), again = () => act(() => qc.refetchQueries());
+    await screen.findByTestId('rules-vat');
+    await type('rules-vat', '21');
+    colleague({ simple: { ...server.sections.simple, labourRateValue: 150 } });
+    await again();
+    await waitFor(() => expect(screen.getByTestId('rules-labour-rate')).toHaveValue('150'));
+    expect(screen.queryByText(ro.Quoting.rulesPage.meanwhile)).toBeNull();
+    colleague({ simple: { ...server.sections.simple, vatRate: 0.25 } });
+    await again();
+    expect(await screen.findByText(ro.Quoting.rulesPage.meanwhile)).toBeInTheDocument();
+    expect(screen.getByTestId('rules-vat')).toHaveValue('21');
+    await press();
+    await screen.findByText(ro.Quoting.rulesPage.saved);
+    expect(server.sections.simple).toMatchObject({ vatRate: 0.21, labourRateValue: 150 });
+  }, 20_000);
+
+  it('acelasi rand schimbat de amandoi, in sectiuni intregi si in fila „Producție”: doar cand valorile difera', () => {
+    const at = (simple: object, production: object = {}) => ({ ...newFirmSections(), simple, production }) as never, dirty = new Set(['simple'] as const);
+    const seen = at({ vatRate: 0.19, roundingStep: 5 }, { joinery: { camDistanceMm: 24 } }), mine = at({ vatRate: 0.21, roundingStep: 5 });
+    expect(overtaken(seen, mine, at({ vatRate: 0.25, roundingStep: 5 }), dirty, null)).toBe(true);
+    expect(overtaken(seen, mine, at({ vatRate: 0.21, roundingStep: 5 }), dirty, null)).toBe(false);
+    expect(overtaken(seen, mine, at({ vatRate: 0.19, roundingStep: 10 }), dirty, null)).toBe(false);
+    const edits = { production: { joinery: { camDistanceMm: 34 } } }, unset = { production: {}, unset: ['joinery.camDistanceMm'] }, clean = new Set<never>();
+    const now = (camDistanceMm: number) => at({ vatRate: 0.19 }, { joinery: { camDistanceMm, seen: 'CUP25' } });
+    expect([overtaken(seen, seen, now(30), clean, edits), overtaken(seen, seen, now(34), clean, edits), overtaken(seen, seen, now(24), clean, edits)]).toEqual([true, false, false]);
+    expect([overtaken(seen, seen, now(30), clean, unset), overtaken(seen, seen, now(24), clean, unset)]).toEqual([true, false]);
+  });
+
+  it('schimbarile de aici peste regulile de acum: raman doar cheile schimbate, si cele golite', () => {
+    const at = (simple: object, advanced: object = {}) => ({ ...newFirmSections(), simple, advanced }) as never;
+    const seen = at({ vatRate: 0.19, roundingStep: 5, labourRateValue: 120 }), mine = at({ vatRate: 0.21, roundingStep: 5, labourRateValue: null });
+    const out = carryOver(seen, mine, at({ vatRate: 0.19, roundingStep: 10, labourRateValue: 130, labourRateCurrency: 'EUR' }, { kerfMm: 4 }), new Set(['simple']));
+    expect(out).toMatchObject({ simple: { vatRate: 0.21, roundingStep: 10, labourRateValue: null, labourRateCurrency: 'EUR' }, advanced: { kerfMm: 4 } });
+  });
+
+  it('„Avansat”: ce s-a mutat la intrebari se citeste aici, cu legatura spre intrebarea ei', async () => {
+    const sections = newFirmSections();
+    sections.advanced = { ...sections.advanced, plinthHeightKitchenMm: 150 };
+    sections.production = { construction: { fronts: { gapMm: 4 } } } as typeof sections.production;
+    rulesHandler(sections);
+    renderWith(<RulesSettings access={access()} canEdit />);
+    await userEvent.click(await screen.findByRole('tab', { name: ro.Quoting.rulesPage.tabs.advanced }));
+    const moved = screen.getByTestId('rules-moved');
+    expect(within(moved).queryByRole('textbox')).toBeNull();
+    // valoarea dupa care se lucreaza: raspunsul firmei, iar unde nu a raspuns, cea veche
+    expect(within(moved).getByTestId('moved-fronts.gapMm')).toHaveTextContent('2 mm');
+    const legs = within(moved).getByTestId('moved-legs.kitchenMm');
+    expect(legs).toHaveTextContent('150 mm');
+    expect(within(legs).getByRole('link')).toHaveAttribute('href', '/quoting/rules/how-we-work?q=legs.kitchenMm');
+  });
+
+  it('drumul spre intrebari: cu ceva nesalvat, omul hotaraste intai ce face cu schimbarile', async () => {
+    await openProduction();
+    const link = screen.getByTestId('how-we-work-open');
+    expect(link).toHaveAttribute('href', '/quoting/rules/how-we-work');
+    expect(fireEvent.click(link)).toBe(true);
+    await type('rule-joinery.camDistanceMm', '24');
+    expect(fireEvent.click(link)).toBe(false);
+    expect(await screen.findByRole('alert')).toHaveTextContent(ro.Quoting.rulesPage.leaveFirst);
+    // in alta fila a browserului se poate deschide oricum
+    expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+    await userEvent.click(screen.getByTestId('rules-discard'));
+    expect(fireEvent.click(link)).toBe(true);
   }, 20_000);
 
   it('Productie: doar citire — valorile se vad, nimic nu se schimba', async () => {
@@ -312,6 +461,86 @@ describe('RulesSettings (OR-4 2c)', () => {
     renderWith(<RulesSettings access={access({ viewCosts: false, manageCatalog: false })} canEdit={false} />);
     expect(await screen.findByTestId('rules-no-costs')).toBeInTheDocument();
     expect(calls.some((c) => c.path === '/quoting/rules')).toBe(false);
+  });
+
+  it('banda de pe pagina de productie: cate intrebari mai sunt; dispare dupa ce s-a raspuns', async () => {
+    rulesHandler();
+    const { qc } = renderWith(<StartRulesBand canRead canEdit />);
+    const band = await screen.findByTestId('start-rules-band'), open = rulesOf.questionProgress(rulesOf.firmRules({}), rulesOf.FIRST_QUESTIONS).open;
+    expect(band).toHaveTextContent(String(open));
+    expect(within(band).getByRole('link')).toHaveAttribute('href', '/quoting/rules/how-we-work');
+    colleague({ production: rulesOf.applyAnswers({}, rulesOf.agreeAll(rulesOf.firmRules({})).body) });
+    await qc.refetchQueries({ queryKey: ['quoting', 'rules'] });
+    await waitFor(() => expect(screen.queryByTestId('start-rules-band')).toBeNull());
+  });
+
+  it('banda numara si ce s-a lasat pe mai tarziu: gaurile lor lipsesc la fel; cand au ramas doar ele, duce la lista lor', async () => {
+    const all = rulesOf.agreeAll(rulesOf.firmRules({})).body, sections = newFirmSections();
+    sections.production = rulesOf.applyAnswers({}, { ...all, unset: ['hinges.screwPattern', 'construction.fronts.gapMm'], later: ['hinges.fix'] }) as typeof sections.production;
+    rulesHandler(sections);
+    const { qc } = renderWith(<StartRulesBand canRead canEdit />);
+    const link = () => within(screen.getByTestId('start-rules-band')).getByRole('link');
+    expect(await screen.findByTestId('start-rules-band')).toHaveTextContent('Răspunde la 2 întrebări');
+    expect(link()).toHaveAttribute('href', '/quoting/rules/how-we-work');
+    colleague({ production: rulesOf.applyAnswers(server.sections.production, { production: { construction: { fronts: { gapMm: 3 } } } }) as typeof sections.production });
+    await qc.refetchQueries({ queryKey: ['quoting', 'rules'] });
+    await waitFor(() => expect(screen.getByTestId('start-rules-band')).toHaveTextContent('Răspunde la o întrebare'));
+    expect(link()).toHaveAttribute('href', '/quoting/rules/how-we-work?view=changed&filter=later');
+  });
+
+  it('banda: fara drept de schimbare nu cere raspunsuri, iar fara drept de citire nu cere regulile', async () => {
+    rulesHandler();
+    renderWith(<StartRulesBand canRead canEdit={false} />);
+    expect(await screen.findByTestId('start-rules-band')).toHaveTextContent(ro.Quoting.howWeWork.band.see);
+    calls.length = 0;
+    renderWith(<StartRulesBand canRead={false} canEdit={false} />);
+    expect(calls).toEqual([]);
+  });
+
+  it('fara semnal: salvarile paginii pica pe loc, cu motivul lor, iar ce s-a scris ramane', async () => {
+    rulesHandler();
+    const real = handler;
+    handler = (path, init) => {
+      if (init?.method) return new TypeError('Failed to fetch');
+      return path.startsWith('/quoting/catalog/recipes') ? { recipes: [{ code: 'R1', appliesTo: 'buc_baza', recipeSet: 'v2', lines: [], overridden: true }], companyOverrides: [] } : real(path, init);
+    };
+    renderWith(<RulesSettings access={access()} canEdit />);
+    const vat = await screen.findByTestId('rules-vat');
+    onlineManager.setOnline(false);
+    try {
+      await type('rules-vat', '19');
+      await press();
+      await screen.findByText(ro.Quoting.errors.network);
+      expect(vat).toHaveValue('19');
+      expect(screen.getByTestId('rules-save')).toBeEnabled();
+      await userEvent.click(screen.getByTestId('rules-discard'));
+      await userEvent.click(screen.getByRole('tab', { name: ro.Quoting.rulesPage.tabs.advanced }));
+      onlineManager.setOnline(true);
+      const recipes = await screen.findByTestId('rules-recipes');
+      await userEvent.click(await within(recipes).findByTestId('recipe-open-R1'));
+      onlineManager.setOnline(false);
+      for (const name of [ro.Quoting.rulesPage.recipes.save, ro.Quoting.rulesPage.recipes.reset]) {
+        await userEvent.click(within(recipes).getByRole('button', { name }));
+        await waitFor(() => expect(within(recipes).getByRole('alert')).toHaveTextContent(ro.Quoting.errors.network));
+        expect(within(recipes).getByRole('button', { name })).toBeEnabled();
+      }
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    expect(server.version).toBe(0);
+  }, 20_000);
+
+  it('cine nu vede costurile nu afla ca „poate vedea setarile”: regulile nu i se arata; catalogul, fara preturi, da', async () => {
+    const page = (section: 'rules' | 'catalog', viewCosts: boolean) => {
+      handler = (path) => (path === '/quoting/access' ? access({ viewCosts, manageCatalog: false }) : {});
+      renderWith(<SettingsPage section={section} title="Pagina" subtitle="">{() => <p data-testid="page-body" />}</SettingsPage>);
+      return screen.findByTestId('page-body');
+    };
+    for (const [section, viewCosts, told] of [['rules', false, false], ['rules', true, true], ['catalog', false, true]] as const) {
+      await page(section, viewCosts);
+      expect(screen.queryAllByTestId('settings-view-only').length > 0, `${section} ${viewCosts}`).toBe(told);
+      cleanup();
+    }
   });
 
   it('comutatorul D-OR-26 sta pe pagina regulilor (EN)', async () => {
@@ -533,6 +762,23 @@ describe('TemplatesSettings (OR-4 2c)', () => {
     const body = bodyOf('/quoting/templates', 'POST');
     expect(body).toMatchObject({ name: 'Hol mic', roomType: 'hol' });
     expect(body.cabinets.map((c: { latime: number }) => c.latime)).toEqual([600, 800]);
+  });
+
+  it('cat nu stim cotele firmei nu se adauga un corp nou: o spune, iar dupa a doua incercare corpul porneste de la ele', async () => {
+    let down = true;
+    rulesHandler({ ...newFirmSections(), production: rulesOf.applyAnswers({}, { production: { construction: { sizes: { baseH: 790 } } } }) as never });
+    const real = handler;
+    handler = (path, init) => (path === '/quoting/templates' ? [] : path === '/quoting/rules' && down ? new ApiError('INTERNAL_ERROR', 500, 'down') : real(path, init));
+    renderWith(<TemplatesSettings access={access()} canEdit />);
+    await userEvent.click(await screen.findByTestId('template-new'));
+    expect(await screen.findByTestId('template-no-rules')).toHaveTextContent(ro.Quoting.templatesPage.rulesFailed);
+    expect(screen.getByTestId('template-add')).toBeDisabled();
+    down = false;
+    await userEvent.click(within(screen.getByTestId('template-no-rules')).getByRole('button'));
+    await waitFor(() => expect(screen.getByTestId('template-add')).toBeEnabled());
+    expect(screen.queryByTestId('template-no-rules')).toBeNull();
+    await userEvent.click(screen.getByTestId('template-add'));
+    expect(screen.getByLabelText(`${ro.Quoting.templatesPage.height} 1`)).toHaveValue('790');
   });
 
   it('o cota invalida opreste salvarea (nu pleaca in tacere ultima valoare buna)', async () => {

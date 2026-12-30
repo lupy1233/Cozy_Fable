@@ -370,8 +370,7 @@ describe('glosar: un nume, doua locuri', () => {
   });
 
   it('feroneria: legenda 3D si lista de cumparat', () => {
-    // HANGER lipseste: motorul nu pune nicaieri agatatoare, deci textele lui nu se vad
-    for (const m of [ro, en]) for (const kind of ['CONFIRMAT', 'DOWEL', 'SHELF_PIN', 'HINGE', 'RUNNER', 'HANDLE', 'RAIL', 'LIFT'] as const) expect(m.Production3d.legend.groups[kind], kind).toBe(m.Quoting.production.hardware.name[kind]);
+    for (const m of [ro, en]) for (const kind of ['CONFIRMAT', 'DOWEL', 'SHELF_PIN', 'HINGE', 'RUNNER', 'HANDLE', 'RAIL', 'LIFT', 'HANGER'] as const) expect(m.Production3d.legend.groups[kind], kind).toBe(m.Quoting.production.hardware.name[kind]);
     expect(en.Production3d.legend.title).toContain(en.Production3d.fittings.toLowerCase());
     expect(JSON.stringify(en.Production3d.legend)).not.toMatch(/fittings/i);
     // cardul gaurilor de polita: titlul si optiunile vorbesc de aceleasi gauri

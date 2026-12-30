@@ -3,23 +3,25 @@
 import { production } from '@marketplace/pricing';
 import { Check, ChevronDown, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { ActionConfirmDialog } from '../../_components/action-confirm-dialog';
+import { sampleSize } from '../rules/how-we-work/_components/sample-cabinet';
 import { FilesDrawing, HandDrawing, HandlesDrawing, HingesDrawing, JoineryDrawing, RailsLegsDrawing, RunnersDrawing, ShelvesDrawing, SlidingDrawing, type DrawingProps } from './production-rules-drawings';
-import { ChoiceRule, NumberRule, RulesProvider, SwitchRule, type RulesContext } from './production-rules-fields';
+import { AskedRule, ChoiceRule, NumberRule, RulesProvider, SwitchRule, type RulesContext } from './production-rules-fields';
 import {
-  applyPreset, autoValue, changedOnly, changedPaths, CHOICES, DEFAULTS, fullRules, groupOf, isUsed, isYesNo, PRESET_KEYS, presetOf, readRule, SECTIONS, writeRule,
-  type PresetKey, type QuoteJoinery, type RulePath, type Rules, type RulesInput, type RuleValue, type SectionPlan,
+  applyPreset, autoValue, changedPaths, CHOICES, groupOf, isUsed, isYesNo, PRESET_KEYS, presetOf, PRESETS, readRule, resetAll, SCREW_HOLE, screwHolds, SECTIONS, tabRules, writeRule,
+  type PresetKey, type RulePath, type RuleValue, type Section, type SectionPlan, type TabRules,
 } from './production-rules-model';
 import { distinct, holesOf, placesOf, sampleCabinet, sampleSideSvg, type SampleKind } from './production-rules-sample';
 import { useWidth } from './production/bits';
 import { numberText } from './settings-fields';
 
-// Productie — fila „Producție” a regulilor firmei (docs/23): unde vin gaurile in placi. Se salveaza doar ce difera de
-// implicitele motorului ({} = totul implicit), prin acelasi formular ca restul regulilor. Preturile nu se schimba.
+// Productie — fila „Producție” a regulilor firmei (docs/23): toate cotele dupa care se gauresc placile. Regulile despre cum se
+// lucreaza (prinderi, polite, picioare, sertare) se raspund la „Cum lucreaza firma”; aici li se vede raspunsul, langa cotele
+// pe care le ating. Se scrie doar cheia schimbata, in sectiunea `production` a firmei (production-rules-model.ts).
 const DRAWINGS: Record<string, ComponentType<DrawingProps>> = {
   joinery: JoineryDrawing, shelves: ShelvesDrawing, hinges: HingesDrawing, sliding: SlidingDrawing, runners: RunnersDrawing, handles: HandlesDrawing, railsLegs: RailsLegsDrawing, files: FilesDrawing, hand: HandDrawing,
 };
@@ -28,36 +30,45 @@ const MIN_FRONT_MM = 18;     // sub cota asta motorul nu pune conectorul langa m
 // memo: fila sta montata si ascunsa langa celelalte doua; o litera scrisa acolo nu mai trece prin toate campurile de aici
 export const ProductionRules = memo(function ProductionRules({
   value,
+  saved,
+  advanced,
   onChange,
   onInvalid,
+  onLeave,
   disabled,
-  joinery,
   visible = true,
 }: {
-  // sectiunea din formular (poate lipsi: {} = implicit)
+  // sectiunea `production` din formular (poate lipsi: {} = regulile de pornire)
   value: unknown;
-  // sectiunea noua, deja redusa la ce difera de implicit
-  onChange: (next: RulesInput) => void;
+  // aceeasi sectiune, asa cum e pe server
+  saved?: unknown;
+  // sectiunea veche `advanced`: valorile mutate la intrebari conteaza pana le confirma firma
+  advanced?: unknown;
+  onChange: (next: Section) => void;
   // campurile care opresc salvarea, pe nume (bara de salvare le spune si de pe alta fila)
   onInvalid?: (fields: string[]) => void;
+  // apasarea pe un drum spre alta pagina (formularul o opreste cat are schimbari nesalvate)
+  onLeave?: (e: MouseEvent) => void;
   disabled: boolean;
-  // regula „Imbinarea” din fila Avansat: ce inseamna „ca in oferta”
-  joinery: QuoteJoinery;
   // fila ascunsa ramane montata, dar nu calculeaza si nu deseneaza nimic
   visible?: boolean;
 }) {
   const t = useTranslations('Quoting.rulesPage.production');
   const locale = useLocale();
-  const rules = useMemo(() => fullRules(value), [value]);
+  const tab = useMemo(() => tabRules(value, advanced), [value, advanced]);
+  const { rules, construction } = tab;
   // doua scrieri in aceeasi clipa pornesc una de la alta, nu de la valoarea veche
-  const latest = useRef(rules);
-  latest.current = rules;
+  const latest = useRef(tab);
+  latest.current = tab;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set([SECTIONS[0]!.key]));
   const [focus, setFocus] = useState<RulePath | null>(null);
   const [hover, setHover] = useState<RulePath | null>(null);
-  const [bad, setBad] = useState<ReadonlySet<RulePath>>(new Set());
+  const [mistyped, setBad] = useState<ReadonlySet<RulePath>>(new Set());
+  // doua cote bune fiecare in parte, dar nu impreuna. Salvate asa de dinainte, doar se spune: restul paginii se poate salva
+  const loose = !screwHolds(tab), stopped = useMemo(() => loose && screwHolds(tabRules(saved, advanced)), [loose, saved, advanced]);
+  const bad = useMemo<ReadonlySet<RulePath>>(() => (stopped ? new Set([...mistyped, SCREW_HOLE]) : mistyped), [mistyped, stopped]), toFix = loose && !stopped ? new Set([...bad, SCREW_HOLE]) : bad;
   const [confirming, setConfirming] = useState(false);
-  // o varianta sau „toate implicite” reface campurile: un text gresit nu ramane sub o valoare buna
+  // o varianta sau „toate la pornire” reface campurile: un text gresit nu ramane sub o valoare buna
   const [round, setRound] = useState(0);
 
   // legaturile din verificarile productiei duc chiar la grupa buna: /quoting/rules?tab=production&group=sliding
@@ -79,13 +90,13 @@ export const ProductionRules = memo(function ProductionRules({
   }, [visible, open]);
 
   const commit = useCallback(
-    (next: Rules) => {
-      latest.current = next;
-      onChange(changedOnly(next));
+    (next: Section) => {
+      latest.current = tabRules(next, advanced);
+      onChange(next);
     },
-    [onChange],
+    [onChange, advanced],
   );
-  const write = useCallback((path: RulePath, v: RuleValue) => commit(writeRule(latest.current, path, v)), [commit]);
+  const write = useCallback((path: RulePath, v: RuleValue) => commit(writeRule(latest.current, saved, path, v)), [commit, saved]);
   const report = useCallback((path: RulePath, isBad: boolean) => {
     setBad((s) => {
       if (s.has(path) === isBad) return s;
@@ -103,9 +114,10 @@ export const ProductionRules = memo(function ProductionRules({
   }, [names, onInvalid]);
 
   const fmt = (v: number) => numberText(Math.round(v * 100) / 100, locale);
-  const joineryName = t(`quoteJoinery.${joinery}`);
+  const joineryName = t(`quoteJoinery.${tab.joinery}`);
+  const how = useTranslations('Quoting.howWeWork'), size = how('size', sampleSize('base'));
   // ce iese din calcul pentru randul politei: motorul trece la urmatorul pas de 32 mm cand polita e mai retrasa
-  const sample = useMemo(() => (visible ? sampleCabinet('base', rules, joinery) : null), [visible, rules, joinery]);
+  const sample = useMemo(() => (visible ? sampleCabinet('base', tab) : null), [visible, tab]);
   const shelfRow = useMemo(() => distinct(holesOf(sample?.side, 'SHELF_PIN').map((h) => h.x))[0] ?? null, [sample]);
   // cota ceruta de firma se foloseste unde are loc: sub camp scrie unde a ajuns pe corpul de proba
   const places = useMemo(() => Object.fromEntries(Object.entries(placesOf(sample)).map(([name, v]) => [name, v === null ? '–' : numberText(Math.round(v * 100) / 100, locale)])), [sample, locale]);
@@ -117,19 +129,21 @@ export const ProductionRules = memo(function ProductionRules({
     camAuto: fmt(autoValue(rules, 'joinery.camDepthMm')),
     cupAuto: fmt(autoValue(rules, 'hinges.cupDepthMm')),
     dowelRoom: fmt(rules.joinery.dowelFaceDepthMm + rules.joinery.dowelEdgeDepthMm),
-    tallFrom: fmt(production.TALL_MM),
+    end: fmt(construction.joints.endMm),
+    step: fmt(construction.joints.maxStepMm),
+    legBehind: fmt(production.LEG_BEHIND_PLINTH_MM),
     ...places,
   };
-  const context: RulesContext = { rules, disabled, values, write, report, setActive };
+  const context: RulesContext = { tab, disabled, values, write, report, setActive, onLeave };
   const preset = presetOf(rules);
-  const changed = changedPaths(rules).length;
+  const changed = changedPaths(tab).length;
   // fiecare desen asculta de campurile grupei lui: cursorul de scris dintr-o grupa nu opreste desenul alteia
   const activeIn = (section: SectionPlan) => [focus, hover].find((p) => p !== null && section.groups.includes(groupOf(p))) ?? null;
 
   // lamuririle care depind de valori
   const notes: Partial<Record<RulePath, ReactNode>> = {};
   const forced = rules.joinery.system === 'AUTO' ? null : rules.joinery.system === 'CONFIRMAT' ? 'confirmat' : 'demontabil';
-  if (forced && forced !== joinery) {
+  if (forced && forced !== tab.joinery) {
     // textul ramane inchis la culoare: chihlimbarul pe alb nu se citeste destul la marimea asta
     notes['joinery.system'] = (
       <span className="flex gap-2 rounded-lg bg-amber-soft px-3 py-2 text-foreground" data-testid="production-other-joinery">
@@ -143,6 +157,7 @@ export const ProductionRules = memo(function ProductionRules({
     notes['joinery.camDistanceMm'] = `${t('notes.fallbackOnly')} ${t('fields.joinery.camDistanceMm.hint')}`;
     notes['joinery.camFace'] = t('notes.fallbackOnly');
   }
+  if (loose) notes[SCREW_HOLE] = <span role="alert" className="font-medium text-crimson">{how('problems.SCREW_HOLD')}</span>;
   if (rules.joinery.frontMm < MIN_FRONT_MM) notes['joinery.frontMm'] = t('notes.frontMoved', { value: fmt(rules.joinery.frontMm + 32) });
   if (rules.handles.drawer !== 'TOP') notes['handles.drawerTopMm'] = t('notes.pullOutOnly');
 
@@ -156,10 +171,10 @@ export const ProductionRules = memo(function ProductionRules({
 
         <Presets
           current={preset}
-          joinery={joineryName}
+          values={values}
           disabled={disabled}
           onPick={(key) => {
-            commit(applyPreset(latest.current, key));
+            commit(applyPreset(latest.current, saved, key));
             setRound((n) => n + 1);
           }}
         />
@@ -168,9 +183,9 @@ export const ProductionRules = memo(function ProductionRules({
           <RuleSection
             key={section.key}
             section={section}
-            rules={rules}
-            bad={bad}
-            recap={recapOf(section, rules, t, fmt)}
+            tab={tab}
+            bad={toFix}
+            recap={recapOf(section, tab, t, fmt)}
             open={open.has(section.key)}
             onToggle={() =>
               setOpen((s) => {
@@ -181,10 +196,10 @@ export const ProductionRules = memo(function ProductionRules({
               })
             }
             field={field}
-            drawing={(Drawing) => visible && <Drawing rules={rules} joinery={joinery} active={activeIn(section)} />}
+            drawing={(Drawing) => visible && <Drawing tab={tab} active={activeIn(section)} />}
           />
         ))}
-        <ExampleSection rules={rules} joinery={joinery} />
+        <ExampleSection tab={tab} size={size} />
 
         {!disabled && (
           <div className="flex justify-end">
@@ -203,7 +218,7 @@ export const ProductionRules = memo(function ProductionRules({
           pending={false}
           error={null}
           onConfirm={() => {
-            commit(DEFAULTS);
+            commit(resetAll(latest.current, saved));
             setRound((n) => n + 1);
             setConfirming(false);
           }}
@@ -216,7 +231,9 @@ export const ProductionRules = memo(function ProductionRules({
 });
 
 /* ------------------------------ variantele gata facute ------------------------------ */
-function Presets({ current, joinery, disabled, onPick }: { current: PresetKey | null; joinery: string; disabled: boolean; onPick: (key: PresetKey) => void }) {
+/* cota din textul variantei e chiar cea pe care o scrie ea */
+const frontOf = (key: PresetKey): number => { const own: Partial<Record<RulePath, unknown>> = PRESETS[key]; return Number(own['joinery.frontMm'] ?? 0); };
+function Presets({ current, values, disabled, onPick }: { current: PresetKey | null; values: RulesContext['values']; disabled: boolean; onPick: (key: PresetKey) => void }) {
   const t = useTranslations('Quoting.rulesPage.production.presets');
   const id = useId();
   return (
@@ -251,7 +268,7 @@ function Presets({ current, joinery, disabled, onPick }: { current: PresetKey | 
                   {on && <Check className="size-3" />}
                 </span>
               </span>
-              <span className="text-meta font-normal text-muted-foreground">{t(`${key}.text`, { joinery })}</span>
+              <span className="text-meta font-normal text-muted-foreground">{t(`${key}.text`, { ...values, front: frontOf(key) })}</span>
             </label>
           );
         })}
@@ -263,7 +280,7 @@ function Presets({ current, joinery, disabled, onPick }: { current: PresetKey | 
 /* ------------------------------ o grupa de reguli ------------------------------ */
 function RuleSection({
   section,
-  rules,
+  tab,
   bad,
   recap,
   open,
@@ -272,7 +289,7 @@ function RuleSection({
   drawing,
 }: {
   section: SectionPlan;
-  rules: Rules;
+  tab: TabRules;
   bad: ReadonlySet<RulePath>;
   recap: string;
   open: boolean;
@@ -283,9 +300,10 @@ function RuleSection({
   const t = useTranslations('Quoting.rulesPage.production');
   const id = useId();
   const [more, setMore] = useState(false);
-  const main = section.main.filter((p) => isUsed(rules, p)), rest = section.more.filter((p) => isUsed(rules, p));
+  const { rules } = tab;
+  const used = (p: RulePath) => isUsed(rules, p, tab.construction.drawers.box), main = section.main.filter(used), rest = section.more.filter(used);
   // o valoare schimbata al carei camp nu conteaza acum (deci nu se vede) nu se numara: n-ai avea unde sa o cauti
-  const changed = section.groups.flatMap((g) => changedPaths(rules, g)).filter((p) => isUsed(rules, p)).length;
+  const changed = section.groups.flatMap((g) => changedPaths(tab, g)).filter(used).length;
   const wrong = [...section.main, ...section.more].some((p) => bad.has(p)), wrongMore = section.more.some((p) => bad.has(p));
   const Drawing = DRAWINGS[section.key]!;
   return (
@@ -302,6 +320,7 @@ function RuleSection({
         <div className="self-start lg:sticky lg:top-3 lg:order-2 lg:py-2">{open && drawing(Drawing)}</div>
         <div className="min-w-0 divide-y divide-border lg:order-1">
           {t.has(`about.${section.key}`) && <p className="pb-2.5 pt-1 text-ui text-muted-foreground">{t(`about.${section.key}`)}</p>}
+          {section.asked.length > 0 && <div className="divide-y divide-border">{section.asked.map((id) => <AskedRule key={id} id={id} />)}</div>}
           {main.map(field)}
           {rest.length > 0 && (
             <div>
@@ -358,7 +377,7 @@ function Card({ testId, title, recap, badge, wrong = false, open, onToggle, chil
 
 /* ------------------------------ proba pe un corp intreg ------------------------------ */
 const EXAMPLES: SampleKind[] = ['base', 'ballDrawers', 'metalDrawers'];
-function ExampleSection({ rules, joinery }: { rules: Rules; joinery: QuoteJoinery }) {
+function ExampleSection({ tab, size }: { tab: TabRules; size: string }) {
   const t = useTranslations('Quoting.rulesPage.production.example');
   const locale = useLocale();
   const name = useId();
@@ -367,8 +386,8 @@ function ExampleSection({ rules, joinery }: { rules: Rules; joinery: QuoteJoiner
   const [box, width] = useWidth<HTMLDivElement>(720);
   const partName = t('side'), boardName = t('board');
   const svg = useMemo(
-    () => (open ? sampleSideSvg(kind, rules, joinery, { widthPx: Math.max(360, width), locale: locale === 'en' ? 'en' : 'ro', partName, boardName }) : null),
-    [open, kind, rules, joinery, width, locale, partName, boardName],
+    () => (open ? sampleSideSvg(kind, tab, { widthPx: Math.max(360, width), locale: locale === 'en' ? 'en' : 'ro', partName, boardName }) : null),
+    [open, kind, tab, width, locale, partName, boardName],
   );
   return (
     <Card testId="production-example" title={t('title')} recap={t('recap')} open={open} onToggle={() => setOpen((v) => !v)}>
@@ -389,19 +408,19 @@ function ExampleSection({ rules, joinery }: { rules: Rules; joinery: QuoteJoiner
         </div>
         {/* SVG-ul vine din pachetul nostru, din date inventate; textele lui sunt cele de pe fisa tiparita */}
         <div ref={box} className="mx-auto w-full max-w-[860px] [&>svg]:h-auto [&>svg]:w-full" data-testid="production-example-drawing" {...(svg ? { dangerouslySetInnerHTML: { __html: svg } } : { children: open ? <p className="text-ui text-muted-foreground">{t('missing')}</p> : null })} />
-        <p className="text-meta text-muted-foreground">{t('note')}</p>
+        <p className="text-meta text-muted-foreground">{t('note', { size })}</p>
       </div>
     </Card>
   );
 }
 
 // randul de sub titlu: ce e ales in grupa, fara sa o deschizi
-function recapOf(section: SectionPlan, rules: Rules, t: ReturnType<typeof useTranslations>, fmt: (v: number) => string): string {
+function recapOf(section: SectionPlan, { rules, construction }: TabRules, t: ReturnType<typeof useTranslations>, fmt: (v: number) => string): string {
   const option = (path: RulePath) => t(`fields.${path}.options.${readRule(rules, path)}.label`);
   const { joinery: j, hinges, sliding, runners, handles, rails, legs, hand } = rules;
   switch (section.key) {
     case 'joinery':
-      return [option('joinery.system'), ...(j.system === 'CONFIRMAT' ? [t('recap.end', { value: fmt(j.confirmatEndMm) })] : [option('joinery.grid'), t('recap.front', { value: fmt(j.frontMm) })])].join(' · ');
+      return [option('joinery.system'), option('joinery.grid'), j.grid === 'EVEN' ? t('recap.end', { value: fmt(construction.joints.endMm) }) : j.system === 'CONFIRMAT' ? t('recap.end', { value: fmt(j.confirmatEndMm) }) : t('recap.front', { value: fmt(j.frontMm) })].join(' · ');
     case 'shelves':
       return option('shelves.holes');
     case 'hinges':
@@ -409,7 +428,7 @@ function recapOf(section: SectionPlan, rules: Rules, t: ReturnType<typeof useTra
     case 'sliding':
       return sliding.heightDeductionMm === null ? t('recap.slidingBlank') : t('recap.sliding', { value: fmt(sliding.heightDeductionMm), depth: fmt(sliding.trackDepthMm) });
     case 'runners':
-      return runners.ball === runners.box ? option('runners.ball') : [option('runners.ball'), option('runners.box')].join(' · ');
+      return runners.ball === runners.box ? option('runners.ball') : t('recap.runners', { ball: option('runners.ball'), box: option('runners.box') });
     case 'handles':
       return handles.holes === 'BAR' ? `${option('handles.holes')} · ${fmt(handles.spacingMm)} mm` : option('handles.holes');
     case 'railsLegs':
@@ -417,9 +436,9 @@ function recapOf(section: SectionPlan, rules: Rules, t: ReturnType<typeof useTra
     case 'hand': {
       const { countersinkMm, backScrewStepMm, wallFixFromMm, worktopFromBelow } = hand ?? {};
       const said = [
-        countersinkMm !== undefined && isUsed(rules, 'hand.countersinkMm') && t('recap.countersink', { d: fmt(countersinkMm) }),
-        backScrewStepMm !== undefined && t('recap.backScrews', { value: fmt(backScrewStepMm) }),
-        wallFixFromMm !== undefined && t('recap.wall', { value: fmt(wallFixFromMm) }),
+        typeof countersinkMm === 'number' && isUsed(rules, 'hand.countersinkMm') && t('recap.countersink', { d: fmt(countersinkMm) }),
+        typeof backScrewStepMm === 'number' && t('recap.backScrews', { value: fmt(backScrewStepMm) }),
+        typeof wallFixFromMm === 'number' && t('recap.wall', { value: fmt(wallFixFromMm) }),
         worktopFromBelow && t('recap.worktop'),
       ].filter(Boolean);
       return said.length ? said.join(' · ') : t('recap.noHand');

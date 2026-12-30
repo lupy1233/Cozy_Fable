@@ -1,15 +1,18 @@
 import { render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ro from '../../../../messages/ro.json';
 import { ProductionRules } from './production-rules';
 import { SECTIONS } from './production-rules-model';
 
+vi.mock('@/i18n/routing', () => ({ Link: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a> }));
+
 // docs/23: „Verificări” trimite chiar la grupa in care se rezolva o hotarare (/quoting/rules?tab=production&group=sliding).
 const show = (visible = true) => {
   const page = (on: boolean) => (
     <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
-      <ProductionRules value={{}} disabled={false} joinery="confirmat" onChange={vi.fn()} visible={on} />
+      <ProductionRules value={{}} disabled={false} onChange={vi.fn()} visible={on} />
     </NextIntlClientProvider>
   );
   const r = render(page(visible));

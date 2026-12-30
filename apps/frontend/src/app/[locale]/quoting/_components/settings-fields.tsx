@@ -57,6 +57,15 @@ export function parseNumberText(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// „12,” e un numar in curs de scriere, nu o greseala
+const parseTyped = (text: string) => parseNumberText(text.replace(/[.,]\s*$/, ''));
+// „1.500” scris ca pe hartie: punctul e al miilor doar cand cu zecimale numarul ar fi sub limita, iar intreg e intre limite
+export function parseWithin(text: string, [min, max]: readonly [number, number]): number | null {
+  const n = parseTyped(text);
+  const whole = /^\s*[1-9]\d{0,2}[.,]\d{3}\s*$/.test(text) ? parseTyped(text.replace(/[.,]/, '')) : null;
+  return n !== null && whole !== null && n < min && whole >= min && whole <= max ? whole : n;
+}
+
 // fractiile se arata ca procente: 0,25 → 25 (rotunjit, fara 25,000000000000004)
 export const fracToPercent = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100 * 10_000) / 10_000 : null);
 export const percentToFrac = (v: number): number => Math.round((v / 100) * 1_000_000) / 1_000_000;
