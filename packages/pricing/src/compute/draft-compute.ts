@@ -5,8 +5,9 @@
    incarca prin `@marketplace/pricing/dist/compute/draft-compute`. Fara Node aici: doar calcul. */
 import { cutList, cutListV2, priceOffer, priceOfferV2, supplyNeedsV2, type CutListV2 } from '../index';
 import { productionLabelsHtml, productionSheetsHtml, type ProductionDocumentInfo, type ProductionDocumentOptions } from '../production/export/documents';
-import { productionResult } from '../production/model';
-import type { ProductionRulesInput } from '../production/rules';
+import { buildProduction, productionResult } from '../production/model';
+import { runnersApart } from '../production/order-list';
+import { resolveProductionRules, type ProductionRulesInput } from '../production/rules';
 import type { ProductionResult } from '../production/types';
 import type { LegacyCatalog, ResolvedCatalog } from '../v2/types';
 
@@ -31,7 +32,7 @@ export type DraftJob =
   | { kind: 'price'; draft: DraftInput; eng: EngineData; today: string }
   | { kind: 'geometry'; draft: DraftInput; eng: EngineData; today: string }
   | { kind: 'cutList'; draft: DraftInput; eng: EngineData; today: string }
-  | { kind: 'supplyNeeds'; draft: DraftInput; eng: EngineData; today: string }
+  | { kind: 'supplyNeeds'; draft: DraftInput; eng: EngineData; today: string; rules?: ProductionRulesInput }
   | { kind: 'production'; draft: DraftInput; eng: EngineData; today: string; rules: ProductionRulesInput }
   | { kind: 'productionDocument'; document: 'sheets' | 'labels'; draft: DraftInput; eng: EngineData; today: string; rules: ProductionRulesInput; info: ProductionDocumentInfo; options?: ProductionDocumentOptions }
   | { kind: 'legacyTotals'; draft: DraftInput; catalog: AnyRec; today: string };
@@ -58,11 +59,15 @@ export function cutListForDraft(draft: DraftInput, eng: Pick<EngineData, 'catalo
   return cutListV2(c.offer(), c.catalog, c.opts);
 }
 
-/** necesarul pe furnizor, cu placile din nesting (ca pretul cu taxarea pe placi intregi) */
-export function supplyNeedsForDraft(draft: DraftInput, eng: Pick<EngineData, 'catalog' | 'resolved'>, today: string) {
+/** necesarul pe furnizor, cu placile din nesting (ca pretul cu taxarea pe placi intregi); `rules` = regulile de productie ale firmei, din
+    care se stie codul glisierelor */
+export function supplyNeedsForDraft(draft: DraftInput, eng: Pick<EngineData, 'catalog' | 'resolved'>, today: string, rules?: ProductionRulesInput) {
   const c = engineCall(draft, eng, today);
   const list = cutListV2(c.offer(), c.catalog, c.opts);
-  return supplyNeedsV2(c.offer(), c.catalog, { ...c.opts, nestedSheets: nestedSheetsOf(list) });
+  const needs = supplyNeedsV2(c.offer(), c.catalog, { ...c.opts, nestedSheets: nestedSheetsOf(list) });
+  /* la firma cu regulile ei, glisierele care nu sunt cele obisnuite au randul lor, ca pe fisele de productie */
+  const { construction } = eng.resolved.rules;
+  return construction ? runnersApart(needs, buildProduction(c.offer(), c.catalog, c.opts), rules ? resolveProductionRules(rules, { construction }) : undefined) : needs;
 }
 
 /** productia unei ciorne (docs/23): modelul 3D exact cu gauri si planul de debitare; fara niciun pret */
@@ -116,7 +121,7 @@ export function computeDraft(job: DraftJob): unknown {
     case 'cutList':
       return cutListForDraft(job.draft, job.eng, job.today);
     case 'supplyNeeds':
-      return supplyNeedsForDraft(job.draft, job.eng, job.today);
+      return supplyNeedsForDraft(job.draft, job.eng, job.today, job.rules);
     case 'production':
       return productionForDraft(job.draft, job.eng, job.today, job.rules);
     case 'productionDocument':

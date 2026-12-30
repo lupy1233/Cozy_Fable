@@ -142,6 +142,36 @@ describe('productie — planul de debitare', () => {
 
 describe('productie — desenul placii', () => {
   const model = (parts: ProductionPart[]): ProductionModel => ({ version: 1, cabinets: [], parts, materials: [BOARD], issues: [] });
+  it('niciun numar de taietura nu e ascuns sub altul; fiecare sta pe taietura lui', () => {
+    let numbers = 0;
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const parts = kitchen(seed, 8, seed % 2 === 0), plan = run(parts);
+      for (const sheet of plan.sheets) for (const widthPx of [900, 1000]) {
+        const svg = cutSheetSvg(model(parts), plan, sheet, { theme: 'print', widthPx, showCuts: true }), marks = [...svg.slice(svg.indexOf('<g data-cuts="1"')).matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+        numbers += marks.length;
+        marks.forEach(([x, y, r], i) => marks.slice(i + 1).forEach(([x2, y2, r2]) => expect(Math.hypot(x - x2, y - y2), `sirul ${seed}, numarul ${i + 1}`).toBeGreaterThan(r + r2)));
+      }
+    }
+    expect(numbers).toBeGreaterThan(300);
+  });
+  it('pe fasiile inguste numerele nu acopera codurile pieselor si nu se acopera intre ele', () => {
+    /* 180 de panouri de sertar de 60–110 mm pe o placa: cercul intreg nu incape intre doua coduri. Un numar poate atinge un cod
+       cu cel mult doi pixeli din cei 718 ai foii tiparite */
+    const parts = [62, 74, 88, 96, 110].flatMap((w, i) => [150, 210, 330].map((l, j) => part(l, w, 9 + i + j, false))), plan = run(parts);
+    let numbers = 0, aside = 0, less = 0;
+    for (const sheet of plan.sheets) {
+      const svg = cutSheetSvg(model(parts), plan, sheet, { theme: 'print', widthPx: 718, showCuts: true }), px = (sheet.length * 1.06) / 718;
+      const [pieces, cuts] = [svg.slice(0, svg.indexOf('<g data-cuts="1"')), svg.slice(svg.indexOf('<g data-cuts="1"'))];
+      const marks = [...cuts.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+      const codes = [...pieces.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*font-weight="600"( transform="rotate[^"]*")?>([^<]*)</g)].map((m) => { const f = Number(m[3]), half = (m[5].length * f * 0.5) / 2, tall = f * 0.34; return { x: Number(m[1]), y: Number(m[2]), w: m[4] ? tall : half, h: m[4] ? half : tall }; });
+      numbers += marks.length; aside += (cuts.match(/data-to=/g) ?? []).length; less += marks.filter(([, , r]) => r < 7.9 * px).length;
+      marks.forEach(([x, y, r], i) => {
+        marks.slice(i + 1).forEach(([x2, y2, r2]) => expect(Math.hypot(x - x2, y - y2), `numarul ${i + 1}`).toBeGreaterThan(r + r2 - 0.2));
+        for (const t of codes) expect(Math.hypot(Math.max(0, Math.abs(t.x - x) - t.w), Math.max(0, Math.abs(t.y - y) - t.h)), `numarul ${i + 1}`).toBeGreaterThan(r - 2 * px);
+      });
+    }
+    expect([numbers > 100, aside > 5, less > 5]).toEqual([true, true, true]);
+  });
   it('are fiecare piesa cu codul ei, resturile si taieturile, fara text strain neprotejat', () => {
     const parts = kitchen(7, 6, true);
     parts[0].name = 'Laterală <b>"x"</b> & y';

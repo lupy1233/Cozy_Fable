@@ -4,8 +4,10 @@
    Se scriu doar chei din descrierea HOMAG din 2006, gasite si in programe reale de productie; o gaura = un macro.
    Randurile se termina cu CR LF: fara CR, woodWOP deschide fara nicio eroare o placa straina.
    EXPERIMENTAL: niciun fisier scris aici nu a fost deschis in woodWOP si nu a rulat pe o masina.
+   Doua profiluri: STANDARD (cel obisnuit) si WEEKE (dupa regulile masinii firmei, la sfarsitul fisierului).
 
    Tot aici stau numerele, textul ASCII si randurile pentru operator, comune tuturor fisierelor de masina. */
+import { START_MACHINE_RULES, type MachineRules } from '../export-rules';
 import type { CncProgram, ProgramGroove, SideDrill, TableEdge, VerticalDrill } from '../programs';
 
 export interface CncMeta { partName: string; material: string; quantity: number; project?: string; comment?: string }
@@ -78,8 +80,12 @@ export function grooveEnds(r: GrooveRun, out: number, back: number): GrooveRun {
 export interface MprProfile {
   /* numarul panzei cu care se taie canalul (cheia T_); null = o alege woodWOP */
   grooveTool: string | null;
+  /* cum scrie programele masina firmei; WEEKE e neverificat pe masina */
+  dialect: MachineRules['dialect'];
+  /* doar la WEEKE: cu cat trece burghiul de placa la gaurile strapunse */
+  throughMm: number;
 }
-export const DEFAULT_MPR_PROFILE: MprProfile = { grooveTool: null };
+export const DEFAULT_MPR_PROFILE: MprProfile = { grooveTool: null, dialect: 'STANDARD', throughMm: START_MACHINE_RULES.throughMm };
 
 /* BM = incotro MERGE burghiul: „XP” intra prin muchia din stanga */
 const DIRECTION: Record<TableEdge, string> = { LEFT: 'XP', RIGHT: 'XM', BOTTOM: 'YP', TOP: 'YM' };
@@ -107,6 +113,7 @@ function grooveMacro(g: ProgramGroove, program: CncProgram, profile: MprProfile)
 
 export function mprProgram(program: CncProgram, meta: CncMeta, profile: Partial<MprProfile> = {}): string {
   const p: MprProfile = { ...DEFAULT_MPR_PROFILE, ...profile };
+  if (p.dialect === 'WEEKE') return weekeProgram(program, p);
   const { lx, ly, lz } = program;
   const size = [lx, ly, lz].map((v) => Number(num(v)).toFixed(6)), lines = operatorLines(program, meta);
   const blocks: string[][] = [
@@ -117,8 +124,10 @@ export function mprProgram(program: CncProgram, meta: CncMeta, profile: Partial<
     ...program.sideDrills.map(sideMacro),
     ...program.grooves.map((g) => grooveMacro(g, program, p)),
   ];
-  return blocks.map((b) => b.join(CRLF)).join(CRLF + CRLF) + CRLF + '!' + CRLF;
+  return mprText(blocks);
 }
+/* un rand gol intre blocuri, „!” la sfarsit */
+const mprText = (blocks: readonly string[][]): string => blocks.map((b) => b.join(CRLF)).join(CRLF + CRLF) + CRLF + '!' + CRLF;
 
 /* ce trebuie sa stie omul despre fisierul acesta (nu despre format in general) */
 export function mprWarnings(program: CncProgram, _profile: Partial<MprProfile> = {}): string[] {
@@ -129,4 +138,33 @@ export function mprWarnings(program: CncProgram, _profile: Partial<MprProfile> =
   if (runs.some((r) => !r.openStart || !r.openEnd)) out.push('Canalul care se oprește în placă nu are adâncimea întreagă la capete; terminați capetele cu mâna sau cu freza.');
   if (runs.some((r) => !r.alongX)) out.push('Canalul merge pe lățimea plăcii; multe centre taie cu discul numai pe lungime.');
   return out;
+}
+
+/* ------------------------------ profilul WEEKE ------------------------------
+   Dupa regulile masinii firmei (docs/23 §11): placa scrisa cu variabilele l, w, t; gaurile din capatul din DREAPTA masurate de la el,
+   in sistemul 01 (originea dreapta jos, X spre stanga), deci tot „XP” si niciodata „XM”; gaura strapunsa trece de placa; gaurile fetei
+   de jos (`below`) se dau de dedesubt, in acelasi program. Cheile sunt din descrierea HOMAG din 2006, regulile sunt ale firmei; fara
+   niciun program-mostra de la ea: NEVERIFICAT PE MASINA. Canalul de pe fata de jos nu se scrie (cnc.ts opreste piesa). */
+const WEEKE_DIRECTION: Record<TableEdge, string> = { ...DIRECTION, RIGHT: 'XP' };
+function weekeVertical(h: VerticalDrill, lz: number, throughMm: number): string[] {
+  return ['<102 \\BohrVert\\', ...pairs({
+    XA: num(h.x), YA: num(h.y), BM: h.through ? 'LSL' : h.below ? 'LSU' : 'LS', TI: num(h.through ? lz + throughMm : h.depth), DU: num(h.d), AN: '1', MI: '0', AB: '0', WI: '0', S_: '2', KO: '00',
+  })];
+}
+function weekeSide(h: SideDrill, lx: number): string[] {
+  const right = h.edge === 'RIGHT';
+  return ['<103 \\BohrHoriz\\', ...pairs({
+    XA: num(right ? lx - h.x : h.x), YA: num(h.y), ZA: num(h.z), DU: num(h.d), TI: num(h.depth), BM: WEEKE_DIRECTION[h.edge], AN: '1', AB: '0', KO: right ? '01' : '00',
+  })];
+}
+function weekeProgram(program: CncProgram, p: MprProfile): string {
+  const { lx, ly, lz } = program, size = [lx, ly, lz].map((v) => Number(num(v)).toFixed(6));
+  return mprText([
+    ['[H', ...pairs({ VERSION: '4.0 Alpha', INCH: '0', OP: '0', FM: '1', FW: '700', MAT: 'WEEKE', VIEW: 'NOMIRROR' }), `_BSX=${size[0]}`, `_BSY=${size[1]}`, `_BSZ=${size[2]}`],
+    ['[001', `l="${num(lx)}"`, 'KM="Lungimea pe X"', `w="${num(ly)}"`, 'KM="Latimea pe Y"', `t="${num(lz)}"`, 'KM="Grosimea"'],
+    ['<100 \\WerkStck\\', ...pairs({ LA: 'l', BR: 'w', DI: 't', FNX: '0', FNY: '0', AX: '0', AY: '0' })],
+    ...program.drills.map((h) => weekeVertical(h, lz, p.throughMm)),
+    ...program.sideDrills.map((h) => weekeSide(h, lx)),
+    ...program.grooves.map((g) => grooveMacro(g, program, p)),
+  ]);
 }

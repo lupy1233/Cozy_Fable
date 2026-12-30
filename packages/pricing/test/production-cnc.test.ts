@@ -22,6 +22,7 @@ import { programsFor, type CncProgram, type SideDrill, type TableEdge } from '..
 import type { ProductionRulesInput } from '../src/production/rules';
 import type { EdgeBands, EdgeId, FaceId, MachiningOp, ProductionPart } from '../src/production/types';
 import { AZI, clona, corpDin } from './harness.mjs';
+import { ownBody } from './own-bodies';
 
 const crlf = (s: string): string => s.replace(/^\n/, '').replace(/\r?\n/g, '\r\n');
 
@@ -888,6 +889,23 @@ describe('fisiere de masina — corpuri intregi refacute doar din fisiere', () =
     });
   }
 
+  it('polita fixa cu Rafix: locasul deschis e in fiecare fisier, chiar la locul lui, si programul nu e oprit', () => {
+    const r = ownBody('zones'), shelves = r.model.parts.filter((p) => p.kind === 'FIXED_SHELF');
+    let opened = 0;
+    for (const v of VARIANTS) for (const part of shelves) for (const program of programsFor(part, r.rules.files)) {
+      const file = v.read(v.write(program, { ...META, partName: part.name }));
+      expect(fromFile(part, program, file, false).map(placeKey).sort(), `${v.name} ${part.id}`).toEqual(fromPart(part, false).map(placeKey).sort());
+      opened += program.drills.filter((h) => h.open).length;
+    }
+    /* doua polite, cate doua locasuri la fiecare capat */
+    expect(opened).toBe(8 * VARIANTS.length);
+    for (const programSize of ['FINISHED', 'CUT'] as const) expect(shelves.flatMap((p) => programsFor(p, { ...r.rules.files, programSize }).flatMap(programProblems)), programSize).toEqual([]);
+    /* in DXF cercul iese din conturul placii: se spune, ca desenul sa nu fie asezat dupa margini */
+    const [program] = programsFor(shelves[0], r.rules.files);
+    expect(cncFile('DXF', program, META).warnings[0]).toBe('Un locaș deschis iese cu 0.5 mm din placă: așezați desenul după stratul plăcii, nu după marginile desenului.');
+    expect(cncFile('DXF', PANEL, META).warnings.join(' ')).not.toContain('locaș deschis');
+  });
+
   it('verificarea chiar prinde o placa oglindita', () => {
     const mirror = (k: 0 | 1) => (f: ReadFile): ReadFile => ({
       ...f, bores: f.bores.map((b) => ({ ...b, mouth: b.mouth.map((c, i) => (i === k ? f.size[k] - c : c)) as V3, dir: b.dir.map((c, i) => (i === k ? 0 - c : c)) as V3 })),
@@ -1108,5 +1126,14 @@ describe('fisiere de masina — lista formatelor', () => {
       'Gaura Ø8 din muchie, de la 100 × 520 are o adâncime imposibilă.', 'Un canal are cote imposibile.', 'Un canal nu e paralel cu muchiile plăcii: fișierele presupun că este.',
     ]);
     expect(cncFile('DXF', bad, META).warnings[0]).toMatch(/iese din conturul/);
+  });
+
+  it('locasul deschis trece de o singura latura, cu centrul pe placa; orice altceva ramane oprit', () => {
+    const at = (over: Partial<CncProgram['drills'][number]>) => programProblems({ ...PANEL, drills: [{ x: 9.5, y: 100, d: 20, depth: 15, through: false, purpose: 'RAFIX_HOUSING', open: true, ...over }] });
+    for (const over of [{}, { x: 554.5 }, { x: 100, y: 9.5 }, { x: 100, y: 510.5 }, { x: 40, open: undefined }]) expect(at(over), JSON.stringify(over)).toEqual([]);
+    /* fara semnul lui, la colt (doua laturi), cu centrul pe muchie sau in afara placii */
+    for (const over of [{ open: undefined }, { y: 8 }, { x: 554.5, y: 515 }, { x: 0 }, { x: -3 }, { x: 565 }]) expect(at(over), JSON.stringify(over)).toEqual([expect.stringMatching(/iese din conturul plăcii/)]);
+    /* celelalte verificari raman */
+    expect(at({ depth: 17 })).toEqual([expect.stringMatching(/lasă mai puțin de 2 mm/)]);
   });
 });

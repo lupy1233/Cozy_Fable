@@ -3,6 +3,7 @@
    export/work-texts.ts, aceleasi pe hartie si pe ecran.
    Nicio cota nu se masoara din nou: toate vin din programul placii (holeTable), acelasi din fisierele masinii si din desen. */
 import { holeTable, mirrorPairOf, type HoleRow, type HoleTableFace } from './export/drawing';
+import { isOwn } from './export/drawing-texts';
 import { holeLines, type HoleLine } from './hole-lines';
 import { faceSides, programsFor, type CncProgram, type TableEdge, type WorldSide } from './programs';
 import type { ProductionRules } from './rules';
@@ -11,7 +12,7 @@ import type { EdgeBand, EdgeId, HolePurpose, ProductionModel, ProductionPart } f
 /* ------------------------------ gaurile unei placi ------------------------------ */
 export const WORK_NOTES = [
   'STOP_COLLAR',      // gaura infundata care lasa cel mult 6 mm de placa
-  'TRY_ON_SCRAP',     // cupele si burghiele de cel putin 26 mm
+  'TRY_ON_SCRAP',     // cupele si burghiele de cel putin 26 mm (20 la piesele facute dupa regulile firmei: carcasele Ø20 si Ø25)
   'ONLY_THIS_PART',   // perechea in oglinda nu are gauri cu rostul acesta
   'SCRAP_UNDER',      // strapunsa
   'KEEP_SQUARE',      // in muchie
@@ -27,7 +28,7 @@ export type HeadFace = 'UP' | 'DOWN' | 'BOTH';
 export type WorkNote =
   | { kind: 'STOP_COLLAR'; /** cata placa ramane sub gaura, mm */ left: number }
   | { kind: 'ONLY_THIS_PART'; /** codul perechii in oglinda */ pair: string }
-  | { kind: 'COUNTERSINK'; d: number; head: HeadFace }
+  | { kind: 'COUNTERSINK'; d: number; head: HeadFace; /** eurosurub, nu confirmat (vezi WorkStep.own) */ own?: true }
   | { kind: 'TRY_ON_SCRAP' | 'SCRAP_UNDER' | 'KEEP_SQUARE' };
 
 /** un rand din tabelul gaurilor unui desen, gata de spus in cuvinte */
@@ -37,6 +38,12 @@ export interface WorkStep {
   purpose: HolePurpose; count: number; d: number; depth: number; through: boolean;
   /** de unde se da gaura pe desen; `edge` = ce muchie a corpului e aceea (doar la gaurile din muchie) */
   face: HoleTableFace; edge: WorldSide | null;
+  /** piesa facuta dupa regulile firmei: alte cuvinte (eurosurub, diblul cupei) */
+  own?: true;
+  /** locasul iese prin capatul placii */
+  open?: true;
+  /** masina care da ambele fete dintr-o trecere: gaura e pe fata de dedesubt */
+  below?: true;
   lines: HoleLine[];
   /** X se masoara de la muchia din stanga a desenului, Y de la cea de jos: ce muchii sunt in corp; null = exemplarele piesei
       stau diferit, deci muchia nu are un nume adevarat pentru toate */
@@ -48,6 +55,7 @@ export interface WorkStep {
 
 export const STOP_COLLAR_MM = 6;
 export const TRY_ON_SCRAP_MM = 26;
+const OWN_TRY_ON_SCRAP_MM = 20;
 const EDGE_OF: Partial<Record<HoleTableFace, TableEdge>> = { STANGA: 'LEFT', DREAPTA: 'RIGHT', MUCHIE_JOS: 'BOTTOM', MUCHIE_SUS: 'TOP' };
 const tidy = (x: number): number => Math.round(x * 100) / 100;
 
@@ -71,21 +79,23 @@ type WorkRules = Pick<ProductionRules, 'files' | 'hand'>;
 
 /** randurile unui program, in ordinea tabelului de pe desen */
 export function programWork(part: ProductionPart, program: CncProgram, model: Pick<ProductionModel, 'parts'>, rules: Pick<WorkRules, 'hand'>): WorkStep[] {
-  const at = tableSides(part, program), pair = mirrorPairOf(model, part), countersink = rules.hand?.countersinkMm;
+  const at = tableSides(part, program), pair = mirrorPairOf(model, part), countersink = rules.hand?.countersinkMm, own = isOwn(part);
+  const opens = (row: HoleRow): boolean => part.ops.some((o) => o.kind === 'HOLE' && !!o.open && o.purpose === row.purpose);
   const notesOf = (row: HoleRow): WorkNote[] => {
     const notes: WorkNote[] = [], left = tidy(program.lz - row.depth), inEdge = row.face !== 'SUS';
     if (!inEdge && !row.through && left <= STOP_COLLAR_MM) notes.push({ kind: 'STOP_COLLAR', left });
-    if (row.purpose === 'HINGE_CUP' || row.d >= TRY_ON_SCRAP_MM) notes.push({ kind: 'TRY_ON_SCRAP' });
+    if (row.purpose === 'HINGE_CUP' || row.d >= (own ? OWN_TRY_ON_SCRAP_MM : TRY_ON_SCRAP_MM)) notes.push({ kind: 'TRY_ON_SCRAP' });
     if (pair && !pair.ops.some((o) => o.kind === 'HOLE' && o.purpose === row.purpose)) notes.push({ kind: 'ONLY_THIS_PART', pair: pair.id });
     if (row.through) notes.push({ kind: 'SCRAP_UNDER' });
     if (inEdge) notes.push({ kind: 'KEEP_SQUARE' });
-    if (countersink !== undefined && row.purpose === 'CONFIRMAT_FACE') notes.push({ kind: 'COUNTERSINK', d: countersink, head: headFace(part, program) });
+    if (typeof countersink === 'number' && row.purpose === 'CONFIRMAT_FACE') notes.push({ kind: 'COUNTERSINK', d: countersink, head: headFace(part, program), ...(own ? { own: true as const } : {}) });
     return notes;
   };
   return holeTable(program).map((row): WorkStep => {
     const edge = EDGE_OF[row.face], lines = holeLines(row);
     return {
       program: program.name, side: program.side, mark: row.mark, purpose: row.purpose, count: row.points.length, d: row.d, depth: row.depth, through: row.through,
+      ...(own ? { own: true as const } : {}), ...(opens(row) ? { open: true as const } : {}), ...(row.below ? { below: true as const } : {}),
       face: row.face, edge: edge ? at[edge] ?? null : null, lines, left: at.LEFT ?? null, bottom: at.BOTTOM ?? null,
       heights: edge ? [...new Set(lines.flatMap((l) => l.at))].sort((a, b) => a - b).map((mm) => ({ mm, middle: Math.abs(mm - program.lz / 2) < 0.05 })) : [],
       notes: notesOf(row),
@@ -118,7 +128,7 @@ export function bandWords(part: Pick<ProductionPart, 'edges' | 'frames' | 'lengt
 
 /* ------------------------------ burghiele ------------------------------ */
 /** un burghiu de pregatit: cate gauri face in tot proiectul (cu toate bucatile), cat de adanc si pentru ce */
-export interface DrillBit { d: number; where: 'FACE' | 'EDGE'; through: boolean; /** cea mai adanca, mm; la strapunse: placa cea mai groasa */ depth: number; holes: number; purposes: HolePurpose[] }
+export interface DrillBit { d: number; where: 'FACE' | 'EDGE'; through: boolean; /** cea mai adanca, mm; la strapunse: placa cea mai groasa */ depth: number; holes: number; purposes: HolePurpose[]; /** face gauri in piese facute dupa regulile firmei: alte cuvinte */ own?: true }
 
 /** burghiele proiectului, din programe: suma gaurilor lor e numarul de gauri de pe prima fisa */
 export function drillBits(model: Pick<ProductionModel, 'parts'>, files?: ProductionRules['files']): DrillBit[] {
@@ -127,7 +137,7 @@ export function drillBits(model: Pick<ProductionModel, 'parts'>, files?: Product
   const rowsOf = (part: ProductionPart): HoleRow[] => { try { return programsFor(part, files).flatMap(holeTable); } catch { return []; } };
   for (const part of model.parts) for (const row of rowsOf(part)) {
     const where = row.face === 'SUS' ? 'FACE' : 'EDGE', key = `${where}|${row.d}|${row.through}`, bit = bits.get(key), holes = row.points.length * part.quantity;
-    if (!bit) bits.set(key, { d: row.d, where, through: row.through, depth: row.depth, holes, purposes: [row.purpose] });
+    if (!bit) bits.set(key, { d: row.d, where, through: row.through, depth: row.depth, holes, purposes: [row.purpose], ...(isOwn(part) ? { own: true as const } : {}) });
     else { bit.depth = Math.max(bit.depth, row.depth); bit.holes += holes; if (!bit.purposes.includes(row.purpose)) bit.purposes.push(row.purpose); }
   }
   return [...bits.values()].sort((a, b) => Number(a.where === 'EDGE') - Number(b.where === 'EDGE') || a.d - b.d || Number(a.through) - Number(b.through));

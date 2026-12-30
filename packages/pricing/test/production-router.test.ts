@@ -8,6 +8,7 @@ import { productionResult } from '../src/production/model';
 import { routerFiles } from '../src/production/export/sheet-dxf';
 import type { CutPlacement, HoleOp, ProductionPart, ProductionResult } from '../src/production/types';
 import { AZI } from './harness.mjs';
+import { ownBody } from './own-bodies';
 import { sampleOffer } from './production-fixtures';
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog.snapshot.json'), 'utf8'));
@@ -156,6 +157,29 @@ describe('productie — placa intreaga pentru router', () => {
     expect(warnings.some((w) => w.startsWith('Găurile din muchii nu sunt'))).toBe(true);
     const double = result.model.parts.filter((p) => ['A', 'B'].every((f) => p.ops.some((o) => o.face === f && !(o.kind === 'HOLE' && o.through))));
     expect(warnings.some((w) => w.startsWith('Mai au găuri și pe fața a doua'))).toBe(double.length > 0);
+  });
+  it('polita fixa cu Rafix are locasurile ei deschise, fara sa fie numita ca problema; nu ating piesa vecina', () => {
+    const r = ownBody('zones'), kerf = r.plan.settings.kerfMm, { files, warnings } = routerFiles(r.model, r.plan, { flipAxis: r.rules.files.flipAxis });
+    expect(warnings.join(' ')).not.toMatch(/iese din conturul/);
+    let pockets = 0;
+    for (const f of files) {
+      const shapes = readDxf(f.content), panels = shapes.filter((s) => s.layer.startsWith('PANEL')).map(box);
+      for (const c of shapes.filter((s) => s.kind === 'CIRCLE' && near(s.radius, 10) && /_P15_F1$/.test(s.layer))) {
+        const [x, y] = c.points[0], own = panels.filter((p) => x > p.x && x < p.x + p.l && y > p.y && y < p.y + p.w);
+        expect(own, `${f.name} ${x} × ${y}`).toHaveLength(1);
+        const past = [own[0].x - x, own[0].y - y, x - own[0].x - own[0].l, y - own[0].y - own[0].w].map((d) => d + 10).filter((d) => d > 0.01);
+        expect(past, `${f.name} ${x} × ${y}`).toHaveLength(1);
+        expect(past[0]).toBeCloseTo(0.5, 2);
+        expect(past[0]).toBeLessThan(kerf / 2);
+        pockets += f.repeat;
+      }
+    }
+    expect(pockets).toBe(r.model.parts.flatMap((p) => p.ops.filter((o) => o.kind === 'HOLE' && o.open).map(() => p.quantity)).reduce((s, n) => s + n, 0));
+  });
+  it('masina care da ambele fete dintr-o trecere nu are programul „_2”: restul gaurilor se fac dupa fisa', () => {
+    const r = ownBody('all'), said = (insideDown?: boolean) => routerFiles(r.model, r.plan, { insideDown }).warnings.find((w) => /fața a doua/.test(w)) ?? '';
+    expect(said()).toMatch(/cu programul „_2” al piesei\.$/);
+    expect(said(r.rules.files.insideDown)).toBe(said().replace('cu programul „_2” al piesei', 'după fișa piesei'));
   });
   it('piesa cu o eroare are doar conturul', () => {
     const id = result.plan.materials[0].sheets[0].pieces.find((p) => (parts.get(p.partId)?.ops.length ?? 0) > 4)!.partId;

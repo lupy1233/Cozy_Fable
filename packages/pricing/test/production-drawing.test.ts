@@ -312,12 +312,18 @@ describe('productie — desenul piesei', () => {
     expect(partDrawingSvg(side('LEFT'), programsFor(side('LEFT'))[0])).not.toMatch(/fibra|data-grain/);
   });
 
-  it('numele intreg al piesei se vede si pe desenul ingust; unul prea lung se taie cu „…”', () => {
+  it('numele intreg al piesei se vede si pe desenul ingust: unul prea lung trece pe randul urmator, fara „…”', () => {
     const p = { ...side('LEFT'), name: 'Despărțitor orizontal' }, [program] = programsFor(p);
     for (const widthPx of [360, 900]) expect(byTag(parseXml(partDrawingSvg(p, program, { widthPx })), 'text')[0].text).toBe('C1-01 · Despărțitor orizontal');
-    const long = byTag(parseXml(partDrawingSvg({ ...p, name: 'Laterală '.repeat(20) }, program, { widthPx: 360 })), 'text');
-    expect(long[0].text).toMatch(/^C1-01 · Laterală .*…$/);
-    expect(long[1].text).toBe('Fața interioară în sus');
+    /* prin ce difera doua piese se scrie la capatul numelui: acolo nu are voie sa lipseasca nimic */
+    const name = 'Laterală sertar tandembox, partea din stânga (sertarul 3)', svg = parseXml(partDrawingSvg({ ...p, name }, program, { widthPx: 360 }));
+    const long = byTag(svg, 'text'), rows = long.slice(0, long.findIndex((x) => x.text === 'Fața interioară în sus'));
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.map((x) => x.text).join(' ')).toBe(`C1-01 · ${name}`);
+    /* randurile nu se ating intre ele, iar caseta cu fata de sus vine sub ultimul */
+    const ys = [...rows, long[rows.length]].map((x) => Number(x.attrs.y));
+    for (let i = 1; i < ys.length; i += 1) expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(18);
+    for (const x of rows) expect(textWidth(x.text, 16)).toBeLessThanOrEqual(360 - 2 * 12);
   });
 
   it('numarul de bucati sta intreg pe un rand, la orice material; un nume fara spatii ramane in desen', () => {

@@ -9,9 +9,11 @@ import type { ProductionRules } from './rules';
 import type { AxisDir, EdgeBands, EdgeId, FaceId, HoleOp, HolePurpose, GrooveOp, PartFrame, ProductionPart } from './types';
 
 export type TableEdge = 'LEFT' | 'RIGHT' | 'BOTTOM' | 'TOP';
-export interface VerticalDrill { x: number; y: number; d: number; depth: number; through: boolean; purpose: HolePurpose; jointId?: string }
+/* `below` = gaurita de dedesubt (masina care face ambele fete dintr-o trecere); adancimea se masoara de la fata de jos.
+   `open` = locas care iese intentionat prin capatul placii (Rafix la polita fixa): centrul lui e pe placa */
+export interface VerticalDrill { x: number; y: number; d: number; depth: number; through: boolean; purpose: HolePurpose; jointId?: string; below?: true; open?: true }
 export interface SideDrill { edge: TableEdge; x: number; y: number; z: number; d: number; depth: number; purpose: HolePurpose; jointId?: string }
-export interface ProgramGroove { x0: number; y0: number; x1: number; y1: number; width: number; depth: number; purpose: GrooveOp['purpose'] }
+export interface ProgramGroove { x0: number; y0: number; x1: number; y1: number; width: number; depth: number; purpose: GrooveOp['purpose']; below?: true }
 
 export interface CncProgram {
   partId: string;
@@ -35,10 +37,13 @@ export interface CncProgram {
 export interface ProgramOptions {
   flipAxis?: ProductionRules['files']['flipAxis'];
   programSize?: ProductionRules['files']['programSize'];
+  /* piesa sta cu fata dinauntru in jos si se gaureste pe ambele fete dintr-o trecere: un singur program (regulile masinii firmei) */
+  insideDown?: boolean;
 }
 
 const BAND_MM = 2;                              // doar cantul gros schimba cota de taiere, ca in lista de debitare
-const bandOf = (e: EdgeBands, k: EdgeId): number => (e[k] === '2' ? BAND_MM : 0);
+/* cu cat e placa taiata mai mica pe o muchie; cu regulile firmei o spune piesa (grosimea cantului minus frezarea) */
+const bandOf = (part: Pick<ProductionPart, 'edges' | 'trims'>, k: EdgeId): number => part.trims?.[k] ?? (part.edges[k] === '2' ? BAND_MM : 0);
 
 /* trecerea (u, v) → (x, y) pentru fata de sus data; pastreaza orientarea (nu oglindeste) */
 interface Placement { rotated: boolean; up: 'A' | 'B'; mirrorX: boolean; mirrorY: boolean }
@@ -64,7 +69,7 @@ function edgesFor(p: Placement): Record<TableEdge, EdgeId> {
   return e;
 }
 
-type ProgramPart = Pick<ProductionPart, 'id' | 'length' | 'width' | 'cutLength' | 'cutWidth' | 'thickness' | 'edges' | 'ops'>;
+type ProgramPart = Pick<ProductionPart, 'id' | 'length' | 'width' | 'cutLength' | 'cutWidth' | 'thickness' | 'edges' | 'ops' | 'program' | 'trims'>;
 
 /* programele unei piese: niciunul (fara prelucrari), unul, sau doua cand ambele fete au gauri infundate / canale */
 export function programsFor(part: ProgramPart, options: ProgramOptions = {}): CncProgram[] {
@@ -72,7 +77,7 @@ export function programsFor(part: ProgramPart, options: ProgramOptions = {}): Cn
   const flip = options.flipAxis ?? 'SHORT';
   const cut = options.programSize === 'CUT';
   /* gaurire inainte de cant: placa e mai mica, iar originea se muta cu cantul de pe muchiile L1 / W1 */
-  const du = cut ? bandOf(part.edges, 'W1') : 0, dv = cut ? bandOf(part.edges, 'L1') : 0;
+  const du = cut ? bandOf(part, 'W1') : 0, dv = cut ? bandOf(part, 'L1') : 0;
   const L = cut ? part.cutLength : part.length, W = cut ? part.cutWidth : part.width, T = part.thickness;
   const rotated = W > L;
 
@@ -80,10 +85,11 @@ export function programsFor(part: ProgramPart, options: ProgramOptions = {}): Cn
   const a = onFace('A').length, b = onFace('B').length;
   /* fata cu prelucrari infundate se da in sus; cand sunt pe ambele, intai cea cu mai multe (la egalitate, A) */
   const first: 'A' | 'B' = b > a ? 'B' : 'A';
-  const faces: ('A' | 'B')[] = a > 0 && b > 0 ? [first, first === 'A' ? 'B' : 'A'] : [first];
+  const oneGo = !!options.insideDown;
+  const faces: ('A' | 'B')[] = oneGo ? ['B'] : a > 0 && b > 0 ? [first, first === 'A' ? 'B' : 'A'] : [first];
 
   return faces.map((up, i) => {
-    const place = placementFor(rotated, up, flip);
+    const place = placementFor(rotated, up, oneGo ? 'SHORT' : flip), below = oneGo ? { below: true as const } : {};
     const edges = edgesFor(place);
     const edgeAt = (id: FaceId): TableEdge => (Object.keys(edges) as TableEdge[]).find((k) => edges[k] === id) as TableEdge;
     const at = (u: number, v: number): [number, number] => {
@@ -91,25 +97,25 @@ export function programsFor(part: ProgramPart, options: ProgramOptions = {}): Cn
       return [clean(x), clean(y)];
     };
     const program: CncProgram = {
-      partId: part.id, name: i === 0 ? part.id : `${part.id}_2`, side: (i + 1) as 1 | 2, sides: faces.length as 1 | 2, faceUp: up,
+      partId: part.id, name: i === 0 ? part.program ?? part.id : `${part.program ?? part.id}_2`, side: (i + 1) as 1 | 2, sides: faces.length as 1 | 2, faceUp: up,
       lx: rotated ? W : L, ly: rotated ? L : W, lz: T, rotated, flip: faces.length > 1 ? flip : null, edges, drills: [], sideDrills: [], grooves: [],
     };
     for (const o of part.ops) {
       if (o.kind === 'GROOVE') {
-        if (o.face !== up) continue;
+        if (o.face !== up && !oneGo) continue;
         const [x0, y0] = at(o.u0, o.v0), [x1, y1] = at(o.u1, o.v1);
-        program.grooves.push({ x0, y0, x1, y1, width: o.width, depth: o.depth, purpose: o.purpose });
+        program.grooves.push({ x0, y0, x1, y1, width: o.width, depth: o.depth, purpose: o.purpose, ...(o.face === up ? {} : below) });
         continue;
       }
       if (o.face === 'A' || o.face === 'B') {
         /* gaurile de trecere se fac o singura data, in primul program */
-        if (o.through ? i > 0 : o.face !== up) continue;
+        if (o.through ? i > 0 : o.face !== up && !oneGo) continue;
         const [x, y] = at(o.p, o.q);
-        program.drills.push({ x, y, d: o.d, depth: o.through ? T : clean(o.depth), through: !!o.through, purpose: o.purpose, ...(o.jointId ? { jointId: o.jointId } : {}) });
+        program.drills.push({ x, y, d: o.d, depth: o.through ? T : clean(o.depth), through: !!o.through, purpose: o.purpose, ...(o.jointId ? { jointId: o.jointId } : {}), ...(o.through || o.face === up ? {} : below), ...(o.open ? { open: true as const } : {}) });
         continue;
       }
       if (i > 0) continue;
-      program.sideDrills.push(sideDrill(o, up, T, edgeAt(o.face), at, L, W, du, dv, cut ? bandOf(part.edges, o.face) : 0));
+      program.sideDrills.push(sideDrill(o, up, T, edgeAt(o.face), at, L, W, du, dv, cut ? bandOf(part, o.face) : 0));
     }
     const order = (x: { x: number; y: number }, y: { x: number; y: number }) => x.x - y.x || x.y - y.y;
     program.drills.sort((x, y) => x.d - y.d || order(x, y));

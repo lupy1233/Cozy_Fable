@@ -274,6 +274,54 @@ describe('bucataria 3D (D-OR-33)', () => {
     expect(cs.find((c) => c.parte === 'u:k8')!.sertare).toBe(4);
     expect(cs.find((c) => c.parte === 'u:k9')!.usi).toBe(2);
   });
+  it('cotele si usile nespuse de client: ale platformei sau, la o firma cu regulile ei (docs/23 §11), ale ei; ce a cerut clientul ramane', () => {
+    const firm: ImportFirmDefaults = {
+      ...FIRM,
+      kitchen: {
+        baseHeightMm: 750, baseDepthMm: 530, wallHeightMm: 700, wallDepthMm: 330, tallHeightMm: 2200, tallDepthMm: 570, frontGapMm: 3, ovenNicheMm: 585,
+        doorsFor: (type, widthMm) => (type === 'buc_chiuveta' ? 2 : Math.ceil(widthMm / 450)),
+      },
+    };
+    type Unit = Kitchen3d['units'][number];
+    const cabinets = (level: Unit['level'], kind: Unit['kind'], widthMm: number, f: ImportFirmDefaults, more: Partial<Unit> = {}) =>
+      cabinetsForKitchen({ version: 1, walls: [{ id: 'A', lengthMm: 6000 }], units: [{ id: 'u', wall: 'A', level, kind, offsetMm: 0, widthMm, ...more }] }, {}, f);
+    const sizes = (...of: Parameters<typeof cabinets>) => cabinets(...of).map((c) => [c.latime, c.inaltime, c.adancime, c.usi]);
+    const corner = { corner: { otherWall: 'B', armMm: 900 } };
+    const table: [Unit['level'], Unit['kind'], number, Partial<Unit>, number[][], number[][]][] = [
+      ['BASE', 'DOORS', 450, {}, [[450, 742, 560, 1]], [[450, 750, 530, 1]]],
+      ['BASE', 'DOORS', 600, {}, [[600, 742, 560, 1]], [[600, 750, 530, 2]]],
+      ['BASE', 'DOORS', 1400, {}, [[1400, 742, 560, 2]], [[1400, 750, 530, 4]]],
+      ['BASE', 'SINK', 800, {}, [[800, 742, 560, 2]], [[800, 750, 530, 2]]],
+      ['BASE', 'SINK', 1400, {}, [[1400, 742, 560, 2]], [[1400, 750, 530, 2]]],
+      ['BASE', 'DRAWERS', 600, {}, [[600, 742, 560, 0]], [[600, 750, 530, 0]]],
+      ['BASE', 'OPEN', 300, {}, [[300, 742, 560, 0]], [[300, 750, 530, 0]]],
+      ['BASE', 'OVEN', 600, {}, [[600, 742, 560, 0]], [[600, 750, 530, 0]]],
+      ['BASE', 'CORNER', 900, corner, [[900, 742, 560, 2]], [[900, 750, 530, 2]]],
+      // fronturile de electrocasnice: latimea si, la firma cu regulile ei, inaltimea nisei fara rostul dintre fronturi, pe linia usilor de langa
+      ['BASE', 'DISHWASHER', 450, {}, [[446, 738, 18, 1]], [[447, 747, 18, 1]]],
+      ['WALL', 'DOORS', 800, {}, [[800, 720, 320, 2]], [[800, 700, 330, 2]]],
+      ['WALL', 'OPEN', 300, {}, [[300, 720, 320, 0]], [[300, 700, 330, 0]]],
+      ['WALL', 'FLAP', 600, {}, [[600, 360, 320, 1]], [[600, 360, 330, 1]]],
+      ['WALL', 'HOOD', 600, {}, [[600, 360, 320, 1]], [[600, 360, 330, 1]]],
+      ['TALL', 'PANTRY', 600, {}, [[600, 2140, 560, 2]], [[600, 2200, 570, 2]]],
+      ['TALL', 'OVEN', 600, {}, [[600, 2140, 560, 2]], [[600, 2200, 570, 2]]],
+      ['TALL', 'FRIDGE', 600, {}, [[600, 2140, 560, 1], [596, 1780, 18, 2]], [[600, 2200, 570, 1], [597, 1777, 18, 2]]],
+      // umplerea e inalta cat corpurile de langa ea
+      ['BASE', 'FILLER', 50, {}, [[50, 742, 18, 0]], [[50, 750, 18, 0]]],
+      ['WALL', 'FILLER', 50, {}, [[50, 720, 18, 0]], [[50, 700, 18, 0]]],
+      ['TALL', 'FILLER', 50, {}, [[50, 2140, 18, 0]], [[50, 2200, 18, 0]]],
+    ];
+    const niches = (f: ImportFirmDefaults) => (['OVEN', 'FRIDGE'] as const).map((kind) => cabinets('TALL', kind, 600, f)[0].optiuni.nisa);
+    expect([niches(FIRM), niches(firm)]).toEqual([[600, 1780], [585, 1780]]);
+    for (const [level, kind, width, more, platform, own] of table) {
+      expect([level, kind, width, sizes(level, kind, width, FIRM, more), sizes(level, kind, width, firm, more)]).toEqual([level, kind, width, platform, own]);
+      const asked = { ...more, heightMm: 801, depthMm: 402, doors: 3 };
+      // un front nu are adancimea corpului, iar cel al frigiderului nici inaltimea coloanei
+      const [main] = sizes(level, kind, width, firm, asked);
+      expect([level, kind, main[1], main[2]]).toEqual([level, kind, 801, kind === 'DISHWASHER' ? 18 : 402]);
+      if (kind === 'DOORS' || kind === 'SINK' || kind === 'PANTRY') expect([level, kind, main[3]]).toEqual([level, kind, 3]);
+    }
+  });
   it('planForRoom pe camera KITCHEN cu kitchen3d → sursa „kitchen3d”, determinista, ciorna valida', () => {
     const r = { id: 'buc-1', roomType: 'KITCHEN', answers: { kitchen3d: SAMPLE_KITCHEN, frontMaterialBase: 'PAL' } };
     const p = planForRoom(r, FIRM)!;

@@ -39,7 +39,7 @@ describe('productie — usi glisante intre fund si capac', () => {
     expect(support(r)).toBe('PARTIAL');
     expect(issue(r, 'SLIDING_DOOR_SIZE').map((i) => [i.severity, i.partId, i.params])).toEqual([['ERROR', doors[0].id, { opening: 2164 }]]);
     expect([...blockedParts(r.model)]).toEqual([doors[0].id]);
-    expect(issue(r, 'SLIDING_DOOR_SIZE')[0].message).toMatch(/2164 mm, cât tot golul.*fișa sistemului.*Reguli, fila Producție/);
+    expect(issue(r, 'SLIDING_DOOR_SIZE')[0].message).toMatch(/2164 mm, cât tot golul.*fișa sistemului cât se scade din înălțime și scrieți în Reguli, fila Producție/);
     /* planul de debitare e hartia de langa fierastrau: spune pe fiecare placa cu usa ca nu se taie inca */
     const stop = `<b>Nu tăiați încă ${doors[0].id}:</b> piesa are o eroare; vedeți „De verificat”.`, sheets = productionSheetsHtml(r, INFO);
     const withDoor = r.plan.materials.flatMap((m) => m.sheets).filter((s) => s.pieces.some((p) => p.partId === doors[0].id)).length;

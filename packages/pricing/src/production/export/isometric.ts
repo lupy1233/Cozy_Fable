@@ -7,7 +7,7 @@ import { axisIndex, axisVector, boxOf, type Box3 } from '../geometry';
 import type { AssemblyStep } from '../steps';
 import type { HardwareItem, ProductionCabinet, ProductionModel, ProductionPart, Vec3 } from '../types';
 import { drawingPalette, FRONT_KINDS, lineAt, mm, px, spreadLabels, SVG_FONT, svgText, textAt, textWidth, wrapText, type DrawingPalette, type DrawingTheme } from './drawing';
-import { DRAWING_TEXTS, type DrawingLocale } from './drawing-texts';
+import { DRAWING_TEXTS, isOwn, type DrawingLocale } from './drawing-texts';
 
 type Axis = 0 | 1 | 2;
 const AXES: Axis[] = [0, 1, 2];
@@ -16,6 +16,11 @@ const COS30 = 0.8660254037844386;
 type Point = [number, number];
 /* X spre dreapta-jos, Z spre stanga-jos, Y in sus (y-ul ecranului creste in jos) */
 export const project = (p: Vec3): Point => [(p[0] - p[2]) * COS30, (p[0] + p[2]) / 2 - p[1]];
+/* privit din stanga: toate socotelile se fac pe corpul oglindit, cu privitorul tot la (1, 1, 1), iar imaginea se intoarce la loc */
+const projectBack = (p: Vec3): Point => { const [x, y] = project(p); return [-x, y]; };
+const flipped = (p: Vec3): Vec3 => [-p[0], p[1], p[2]];
+const flippedBox = (b: Box3): Box3 => ({ min: [-b.max[0], b.min[1], b.min[2]], max: [-b.min[0], b.max[1], b.max[2]] });
+const flippedItem = (h: HardwareItem): HardwareItem => ({ ...h, position: flipped(h.position), dir: h.dir === '+X' ? '-X' : h.dir === '-X' ? '+X' : h.dir });
 
 const gap = (a: Box3, b: Box3, i: Axis): number => b.min[i] - a.max[i];      // pozitiv: b e dupa a pe axa i
 /* se suprapun pe ecran? conturul e un hexagon cu laturile paralele cu axele proiectate */
@@ -138,6 +143,9 @@ export function cabinetSolids(model: ProductionModel, cabinetId: string, hideFro
   return model.parts.filter((p) => p.cabinetId === c.id && !(hideFronts && FRONT_KINDS.includes(p.kind)))
     .flatMap((part) => part.frames.map((f, frame) => ({ part, frame, box: boxOf({ frame: f, length: part.length, width: part.width, thickness: part.thickness }) })));
 }
+/* corpul de colt are bratul in dreapta, deci din dreapta nu i s-ar vedea nici politele, nici usile, nici manerul. Fara regulile firmei
+   desenul ramane cel de pana acum */
+const fromLeft = (cabinet: ProductionCabinet, solids: Solid[]): boolean => cabinet.shape === 'colt' && solids.some((s) => isOwn(s.part));
 const move = (b: Box3, d: Vec3): Box3 => ({ min: [b.min[0] + d[0], b.min[1] + d[1], b.min[2] + d[2]], max: [b.max[0] + d[0], b.max[1] + d[1], b.max[2] + d[2]] });
 /* numarul din balon = ultimele cifre din codul piesei („C1-05” → 05) */
 export function partNumber(id: string): string {
@@ -195,14 +203,14 @@ const crosses = (a: Point, b: Point, c: Point, d: Point): boolean => {
 
 export function cabinetIsometricSvg(model: ProductionModel, cabinetId: string, options: IsometricOptions = {}): string {
   const theme = options.theme ?? 'screen', c = drawingPalette(theme), shade = shades(c, theme), labels = options.labels ?? true;
-  const cabinet = cabinetOf(model, cabinetId), solids = cabinetSolids(model, cabinetId, options.hideFronts);
+  const cabinet = cabinetOf(model, cabinetId), solids = cabinetSolids(model, cabinetId, options.hideFronts), left3 = fromLeft(cabinet, solids), eye = left3 ? projectBack : project;
   const W = Math.max(240, Math.round(options.widthPx ?? 640)), offsets = explodeOffsets(solids.map((s) => s.box), options.explode ?? 0);
-  const boxes = solids.map((s, i) => move(s.box, offsets[i]));
+  const boxes = solids.map((s, i) => move(s.box, offsets[i])).map((b) => (left3 ? flippedBox(b) : b));
   const words = DRAWING_TEXTS[options.locale ?? 'ro'], title = words.isoTitle(cabinet.no, options.cabinetName ?? cabinet.name, !!options.explode);
   const open = (h: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h}" width="${W}" height="${h}" role="img" aria-label="${svgText(title)}" font-family="${SVG_FONT}" data-cabinet="${svgText(cabinet.no)}">`;
   if (!boxes.length) return `${open(40)}${textAt(W / 2, 20, words.noParts, 11, { fill: c.muted, anchor: 'middle' })}</svg>`;
 
-  const corners = boxes.flatMap((b) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => project([n & 1 ? b.max[0] : b.min[0], n & 2 ? b.max[1] : b.min[1], n & 4 ? b.max[2] : b.min[2]])));
+  const corners = boxes.flatMap((b) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => eye([n & 1 ? b.max[0] : b.min[0], n & 2 ? b.max[1] : b.min[1], n & 4 ? b.max[2] : b.min[2]])));
   const x0 = Math.min(...corners.map((p) => p[0])), x1 = Math.max(...corners.map((p) => p[0])), y0 = Math.min(...corners.map((p) => p[1])), y1 = Math.max(...corners.map((p) => p[1]));
   const margin = labels ? 58 : PAD, scale = Math.min((W - 2 * margin) / Math.max(1, x1 - x0), (options.maxHeightPx ?? W) / Math.max(1, y1 - y0));
 
@@ -211,7 +219,7 @@ export function cabinetIsometricSvg(model: ProductionModel, cabinetId: string, o
   solids.forEach((s, i) => { const g = groups.get(s.part.id); if (g) g.list.push({ box: boxes[i], at: i }); else groups.set(s.part.id, { part: s.part, list: [{ box: boxes[i], at: i }] }); });
   const found = labels ? [...groups.values()].map((g) => ({ ...g, anchor: anchorOf(g.list, boxes, scale) })) : [];
   const unseen = found.filter((g) => !g.anchor), step = 2 * BALLOON + 5;
-  const middle = ((x0 + x1) / 2), seen = found.flatMap((g) => (g.anchor ? [{ part: g.part, count: g.part.frames.length, s: project(g.anchor.p) }] : []));
+  const middle = ((x0 + x1) / 2), seen = found.flatMap((g) => (g.anchor ? [{ part: g.part, count: g.part.frames.length, s: eye(g.anchor.p) }] : []));
   const sides = [seen.filter((g) => g.s[0] < middle), seen.filter((g) => g.s[0] >= middle)];
   for (const [from, to] of [[0, 1], [1, 0]]) {
     /* o parte prea plina trece din baloane dincolo: intai cele mai apropiate de mijloc */
@@ -223,7 +231,7 @@ export function cabinetIsometricSvg(model: ProductionModel, cabinetId: string, o
   const drawn = (y1 - y0) * scale, tall = Math.max(drawn, (Math.max(sides[0].length, sides[1].length) - 1) * step + 2 * BALLOON);
   const top = PAD + (tall - drawn) / 2, left = W / 2 - middle * scale;
   const at = (p: Point): Point => [left + p[0] * scale, top + (p[1] - y0) * scale];
-  const at3 = (p: Vec3): string => { const [x, y] = at(project(p)); return `${px(x)} ${px(y)}`; };
+  const at3 = (p: Vec3): string => { const [x, y] = at(eye(p)); return `${px(x)} ${px(y)}`; };
 
   const out: string[] = [];
   for (const { box: { min: a, max: b }, of } of paintOrder(boxes)) {
@@ -235,9 +243,9 @@ export function cabinetIsometricSvg(model: ProductionModel, cabinetId: string, o
   }
   /* muchiile vizibile; cele suprapuse pe ecran se trag o singura data */
   const rows = new Map<string, { axis: Axis; across: number; list: Interval[] }>();
-  const unit: Point[] = AXES.map((i) => { const p: Vec3 = [0, 0, 0]; p[i] = 1; return project(p); });
+  const unit: Point[] = AXES.map((i) => { const p: Vec3 = [0, 0, 0]; p[i] = 1; return eye(p); });
   for (const e of visibleEdges(boxes)) {
-    const u = unit[e.axis], p = project(e.from), q = project(e.to), along = (r: Point) => r[0] * u[0] + r[1] * u[1], across = p[0] * -u[1] + p[1] * u[0];
+    const u = unit[e.axis], p = eye(e.from), q = eye(e.to), along = (r: Point) => r[0] * u[0] + r[1] * u[1], across = p[0] * -u[1] + p[1] * u[0];
     const key = `${e.axis}:${Math.round(across * 10)}`, row = rows.get(key) ?? { axis: e.axis, across, list: [] };
     row.list.push([along(p), along(q)]);
     rows.set(key, row);
@@ -283,17 +291,18 @@ const STEP_LOOK = { old: { top: '#fff', front: '#f4f2ee', right: '#e4e0d9', line
 
 /** cate un desen mic pentru fiecare pas, toate la aceeasi scara: corpul creste pe loc. `pictures[i]` tine de `steps[i]` */
 export function assemblyStepSvgs(model: ProductionModel, cabinetId: string, steps: readonly AssemblyStep[], options: { widthPx?: number; heightPx?: number } = {}): string[] {
-  const cabinet = cabinetOf(model, cabinetId), solids = cabinetSolids(model, cabinetId), boxes = solids.map((s) => s.box);
+  const cabinet = cabinetOf(model, cabinetId), solids = cabinetSolids(model, cabinetId), left3 = fromLeft(cabinet, solids), eye = left3 ? projectBack : project;
+  const boxes = solids.map((s) => (left3 ? flippedBox(s.box) : s.box)), hardware = left3 ? cabinet.hardware.map(flippedItem) : cabinet.hardware;
   if (!boxes.length) return steps.map(() => '');
   const W = options.widthPx ?? 230, H = options.heightPx ?? 170;
   const at = new Map(solids.map((s, i) => [`${s.part.id}|${s.frame}`, i])), byKey = new Map(solids.map((s, i) => [s.part.boardKeys[s.frame], i]));
-  const legs = cabinet.hardware.flatMap((h, i) => (h.kind === 'LEG' ? [{ i, from: h.position, to: [h.position[0], h.position[1] - (h.size ?? 0), h.position[2]] as Vec3 }] : []));
-  const corners = [...boxes.flatMap((b) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => project([n & 1 ? b.max[0] : b.min[0], n & 2 ? b.max[1] : b.min[1], n & 4 ? b.max[2] : b.min[2]]))), ...legs.map((l) => project(l.to))];
+  const legs = hardware.flatMap((h, i) => (h.kind === 'LEG' ? [{ i, from: h.position, to: [h.position[0], h.position[1] - (h.size ?? 0), h.position[2]] as Vec3 }] : []));
+  const corners = [...boxes.flatMap((b) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => eye([n & 1 ? b.max[0] : b.min[0], n & 2 ? b.max[1] : b.min[1], n & 4 ? b.max[2] : b.min[2]]))), ...legs.map((l) => eye(l.to))];
   const x0 = Math.min(...corners.map((p) => p[0])), x1 = Math.max(...corners.map((p) => p[0])), y0 = Math.min(...corners.map((p) => p[1])), y1 = Math.max(...corners.map((p) => p[1]));
   const scale = Math.min((W - 2 * PAD) / Math.max(1, x1 - x0), (H - 2 * PAD) / Math.max(1, y1 - y0)), left = W / 2 - ((x0 + x1) / 2) * scale, top = H / 2 - ((y0 + y1) / 2) * scale;
-  const xy = (p: Vec3): string => { const [x, y] = project(p); return `${px(Math.round((left + x * scale) * 10) / 10)} ${px(Math.round((top + y * scale) * 10) / 10)}`; };
+  const xy = (p: Vec3): string => { const [x, y] = eye(p); return `${px(Math.round((left + x * scale) * 10) / 10)} ${px(Math.round((top + y * scale) * 10) / 10)}`; };
   /* bara de haine intra in ordinea de umplere ca o placa subtire: altfel s-ar vedea prin laterala din dreapta */
-  const rails = cabinet.hardware.flatMap((h, i): { i: number; box: Box3 }[] => {
+  const rails = hardware.flatMap((h, i): { i: number; box: Box3 }[] => {
     if (h.kind !== 'RAIL') return [];
     const [x, y, z] = h.position, half = (h.size ?? 0) / 2;
     return [{ i, box: { min: [x - half, y - 12, z - 12], max: [x + half, y + 12, z + 12] } }];
@@ -310,7 +319,7 @@ export function assemblyStepSvgs(model: ProductionModel, cabinetId: string, step
     const fresh = new Set(step.hardwareItems), now = new Set(step.boards.map((b) => at.get(`${b.partId}|${b.frame}`)).filter((i): i is number => i !== undefined));
     const carrier = (h: HardwareItem): number | undefined => (h.boardKey === undefined ? undefined : byKey.get(h.boardKey));
     /* pasul care pune doar feronerie in placi nemontate inca le arata pe acelea */
-    if (!now.size) for (const i of fresh) { const c = carrier(cabinet.hardware[i]); if (c !== undefined && !placed.has(c)) now.add(c); }
+    if (!now.size) for (const i of fresh) { const c = carrier(hardware[i]); if (c !== undefined && !placed.has(c)) now.add(c); }
     for (const i of fresh) done.add(i);
     const seen = (i: number) => placed.has(i) || now.has(i), all = boxes.filter((_, i) => seen(i)), { old, now: hot } = STEP_LOOK;
     const line = (a: Vec3, b: Vec3, stroke: string, width: number) => `<path d="M${xy(a)}L${xy(b)}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
@@ -323,7 +332,7 @@ export function assemblyStepSvgs(model: ProductionModel, cabinetId: string, step
     }
     /* feroneria pasului: bare pentru manere si glisiere, puncte pentru restul; doar ce se vede din partea asta */
     for (const i of fresh) {
-      const h = cabinet.hardware[i], d = axisVector(h.dir), p: Vec3 = [h.position[0] - d[0], h.position[1] - d[1], h.position[2] - d[2]];
+      const h = hardware[i], d = axisVector(h.dir), p: Vec3 = [h.position[0] - d[0], h.position[1] - d[1], h.position[2] - d[2]];
       if (h.kind === 'LEG' || h.kind === 'DOWEL' || h.kind === 'RAIL') continue;
       const long = h.kind === 'RUNNER' ? 2 : h.kind === 'HANDLE' ? axisIndex(h.dir) : null;
       if (!isVisible(h.kind === 'HANDLE' ? [h.position[0], h.position[1], h.position[2] + 1] : p, all)) continue;
@@ -368,12 +377,21 @@ export function cabinetFrontSvg(model: ProductionModel, cabinetId: string, optio
     const points: Point[] = d.hinge === 'LEFT' ? [[b, t], [a, my], [b, u]] : d.hinge === 'RIGHT' ? [[a, t], [b, my], [a, u]] : [[a, u], [mx, t], [b, u]];
     out.push(`<path data-door="${d.index}" data-hinge="${d.hinge}" d="M${points.map(([x, y]) => `${px(x)} ${px(y)}`).join('L')}" fill="none" stroke="${c.muted}" stroke-width="0.9" stroke-dasharray="6 3"/>`);
   }
+  /* la corpul facut dupa regulile firmei manerele se deseneaza la locul lor din model, cel scris la feronerie; altfel, un semn sus pe sertar */
+  const own = solids.some((s) => isOwn(s.part)), grips = !own ? [] : cabinet.hardware.filter((h) => h.kind === 'HANDLE').map((h) => {
+    const half = Math.max(30, h.size ?? 0) / 2, upright = axisIndex(h.dir) === 1, [x, y] = h.position;
+    return { x1: X(upright ? x : x - half), y1: Y(upright ? y + half : y), x2: X(upright ? x : x + half), y2: Y(upright ? y - half : y) };
+  });
+  for (const g of grips) out.push(`<line data-handle="" x1="${px(g.x1)}" y1="${px(g.y1)}" x2="${px(g.x2)}" y2="${px(g.y2)}" stroke="${c.ink}" stroke-width="2.2" stroke-linecap="round"/>`);
   for (const { part, box: { min: a, max: b } } of solids) {
     if (!FRONT_KINDS.includes(part.kind)) continue;
     const l = X(a[0]), r = X(b[0]), t = Y(b[1]), h = (b[1] - a[1]) * scale, drawer = part.kind === 'DRAWER_FRONT' || part.kind === 'PULLOUT_FRONT';
-    if (drawer) out.push(`<line data-drawer="${svgText(part.id)}" x1="${px(l + (r - l) * 0.35)}" y1="${px(t + h * 0.2)}" x2="${px(l + (r - l) * 0.65)}" y2="${px(t + h * 0.2)}" stroke="${c.ink}" stroke-width="2.2" stroke-linecap="round"/>`);
+    if (drawer && !own) out.push(`<line data-drawer="${svgText(part.id)}" x1="${px(l + (r - l) * 0.35)}" y1="${px(t + h * 0.2)}" x2="${px(l + (r - l) * 0.65)}" y2="${px(t + h * 0.2)}" stroke="${c.ink}" stroke-width="2.2" stroke-linecap="round"/>`);
     const id = partNumber(part.id);
-    if (labels && r - l > textWidth(id, 10) + 6 && h > 12) out.push(textAt(drawer ? l + (r - l) * 0.86 : (l + r) / 2, t + h / 2, id, 10, { fill: c.ink, anchor: 'middle', bold: true }));
+    const wide = textWidth(id, 10), x = drawer ? l + (r - l) * 0.86 : (l + r) / 2;
+    /* pe un sertar ingust numarul ar sta peste maner: coboara sub el */
+    const over = grips.some((g) => g.x1 - 3 < x + wide / 2 && g.x2 + 3 > x - wide / 2 && g.y1 - 6 < t + h / 2 && g.y2 + 6 > t + h / 2), y = over ? t + h * 0.78 : t + h / 2;
+    if (labels && r - l > wide + 6 && h > (over ? 34 : 12)) out.push(textAt(x, y, id, 10, { fill: c.ink, anchor: 'middle', bold: true }));
   }
 
   /* cotele: latimea jos, carcasa si soclul in dreapta, inaltimea de la podea in stanga */

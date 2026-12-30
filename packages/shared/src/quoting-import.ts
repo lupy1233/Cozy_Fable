@@ -161,12 +161,32 @@ export type Kitchen3dUnit = z.infer<typeof kitchen3dUnitSchema>;
 // ---------------------------------------------------------------------------------------------------------------------
 // Intrarile si iesirile maparii
 // ---------------------------------------------------------------------------------------------------------------------
+/** Ce pune maparea la o bucatarie unde clientul nu a dat cota sau numarul de usi. */
+export interface ImportKitchenDefaults {
+  baseHeightMm: number;
+  baseDepthMm: number;
+  wallHeightMm: number;
+  wallDepthMm: number;
+  tallHeightMm: number;
+  tallDepthMm: number;
+  frontGapMm: number;
+  ovenNicheMm: number;
+  /** usile unui corp nou; regula firmei sta doar in motorul de pret, deci vine ca functie */
+  doorsFor: (type: string, widthMm: number) => number;
+}
+const PLATFORM_KITCHEN: ImportKitchenDefaults = {
+  baseHeightMm: 742, baseDepthMm: 560, wallHeightMm: 720, wallDepthMm: 320, tallHeightMm: 2140, tallDepthMm: 560, frontGapMm: 4, ovenNicheMm: 600,
+  doorsFor: (_type, widthMm) => (widthMm > 600 ? 2 : 1),
+};
+
 /** Grupa catalogului (CATALOG_ITEM_GROUPS) in care e articolul implicit al firmei; null = fara implicit. */
 export interface ImportFirmDefaults {
   plinthHeightMm: number;
   plinthHeightKitchenMm: number | null;
   frontDefaultGroup: string | null;
   carcassDefaultGroup: string | null;
+  /** cotele cu care porneste firma un corp nou (docs/23 §11); lipsa = ale platformei, ca la estimarea cererii */
+  kitchen?: ImportKitchenDefaults;
 }
 
 /** O camera a cererii, cum o vede membrul pe fisa de lucru. */
@@ -615,6 +635,7 @@ export function cabinetsForPiece(kind: Piece3dKind, config: PieceConfig3d, answe
 // ---------------------------------------------------------------------------------------------------------------------
 export function cabinetsForKitchen(kitchen: Kitchen3d, answers: Record<string, unknown>, firm: ImportFirmDefaults): ImportCabinetSpec[] {
   const plinth = firm.plinthHeightKitchenMm ?? firm.plinthHeightMm;
+  const start = firm.kitchen ?? PLATFORM_KITCHEN;
   const handle = kitchen.frontStyle === 'HANDLE';
   const deschidere = handle ? 'balamale' : 'push';
   // fronturile de sus au materialul lor doar daca clientul a ales „separat”; coloanele urmeaza fronturile de jos
@@ -632,40 +653,40 @@ export function cabinetsForKitchen(kitchen: Kitchen3d, answers: Record<string, u
     const dims = (def: { h: number; d: number }) => ({ latime: u.widthMm, inaltime: u.heightMm ?? def.h, adancime: u.depthMm ?? def.d });
     const mat = u.level === 'WALL' ? matWall : matBase;
     const fronts = (extra: ImportFlagCode[] = []) => uniq([...semne, ...mat, ...(handle ? (['handle'] as ImportFlagCode[]) : []), ...extra]);
-    const doors = u.doors ?? (u.widthMm > 600 ? 2 : 1);
+    const doors = (type: string) => u.doors ?? start.doorsFor(type, u.widthMm);
     if (u.kind === 'FILLER') {
-      out.push({ ...base, parte: `u:${u.id}`, tip: 'panou_umplere', nume: 'Umplere', ...dims({ h: u.level === 'WALL' ? 720 : u.level === 'TALL' ? 2140 : 742, d: 18 }), optiuni: {}, semne: fronts() });
+      out.push({ ...base, parte: `u:${u.id}`, tip: 'panou_umplere', nume: 'Umplere', ...dims({ h: u.level === 'WALL' ? start.wallHeightMm : u.level === 'TALL' ? start.tallHeightMm : start.baseHeightMm, d: 18 }), optiuni: {}, semne: fronts() });
       continue;
     }
     if (u.level === 'BASE') {
       const soclu = { soclu: 'plinta' };
-      const d = { h: 742, d: 560 };
-      if (u.kind === 'DOORS') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_baza', nume: 'Corp bază cu uși', ...dims(d), usi: doors, polite: u.shelves ?? 1, optiuni: { ...soclu, deschidere }, semne: fronts() });
+      const d = { h: start.baseHeightMm, d: start.baseDepthMm };
+      if (u.kind === 'DOORS') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_baza', nume: 'Corp bază cu uși', ...dims(d), usi: doors('buc_baza'), polite: u.shelves ?? 1, optiuni: { ...soclu, deschidere }, semne: fronts() });
       else if (u.kind === 'DRAWERS') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_sertare', nume: 'Corp bază cu sertare', ...dims(d), sertare: u.drawers ?? 3, optiuni: { ...soclu, deschidere }, semne: fronts() });
       else if (u.kind === 'OPEN') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_baza', nume: 'Corp bază deschis', ...dims(d), polite: u.shelves ?? 1, optiuni: { ...soclu, deschidere: 'fara' }, semne: uniq([...semne]) });
-      else if (u.kind === 'SINK') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_chiuveta', nume: 'Corp chiuvetă', ...dims(d), usi: doors, optiuni: { ...soclu, deschidere }, semne: fronts() });
+      else if (u.kind === 'SINK') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_chiuveta', nume: 'Corp chiuvetă', ...dims(d), usi: doors('buc_chiuveta'), optiuni: { ...soclu, deschidere }, semne: fronts() });
       else if (u.kind === 'CORNER') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_colt', nume: 'Corp de colț', ...dims(d), latime2: u.corner!.armMm, usi: 2, polite: u.shelves ?? 1, optiuni: { ...soclu, deschidere }, semne: fronts() });
       else if (u.kind === 'OVEN') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_corp_cuptor', nume: 'Corp cuptor', ...dims(d), sertare: 1, optiuni: { ...soclu, deschidere }, semne: fronts(['appliance']) });
-      else if (u.kind === 'DISHWASHER') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_front_masina_vase', nume: 'Front mașină de vase', latime: Math.max(1, u.widthMm - 4), inaltime: u.heightMm ?? 738, adancime: 18, usi: 1, optiuni: { deschidere }, semne: fronts(['appliance']) });
+      else if (u.kind === 'DISHWASHER') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_front_masina_vase', nume: 'Front mașină de vase', latime: Math.max(1, u.widthMm - start.frontGapMm), inaltime: u.heightMm ?? start.baseHeightMm - start.frontGapMm, adancime: 18, usi: 1, optiuni: { deschidere }, semne: fronts(['appliance']) });
       continue;
     }
     if (u.level === 'WALL') {
-      const d = { h: 720, d: 320 };
+      const d = { h: start.wallHeightMm, d: start.wallDepthMm };
       const soclu = { soclu: 'fara' };
-      if (u.kind === 'DOORS') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_suspendat', nume: 'Corp suspendat cu uși', ...dims(d), usi: doors, polite: u.shelves ?? 2, optiuni: { ...soclu, deschidere }, semne: fronts() });
+      if (u.kind === 'DOORS') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_suspendat', nume: 'Corp suspendat cu uși', ...dims(d), usi: doors('buc_suspendat'), polite: u.shelves ?? 2, optiuni: { ...soclu, deschidere }, semne: fronts() });
       else if (u.kind === 'OPEN') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_suspendat', nume: 'Corp suspendat deschis', ...dims(d), polite: u.shelves ?? 2, optiuni: { ...soclu, deschidere: 'fara' }, semne: uniq([...semne]) });
-      else if (u.kind === 'FLAP') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_suspendat_clapeta', nume: 'Corp suspendat cu clapetă', ...dims({ h: 360, d: 320 }), usi: 1, polite: u.shelves ?? 0, optiuni: { ...soclu, deschidere }, semne: fronts() });
-      else if (u.kind === 'HOOD') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_hota', nume: 'Corp hotă', ...dims({ h: 360, d: 320 }), usi: 1, optiuni: { ...soclu, deschidere }, semne: fronts(['appliance']) });
+      else if (u.kind === 'FLAP') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_suspendat_clapeta', nume: 'Corp suspendat cu clapetă', ...dims({ h: 360, d: start.wallDepthMm }), usi: 1, polite: u.shelves ?? 0, optiuni: { ...soclu, deschidere }, semne: fronts() });
+      else if (u.kind === 'HOOD') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_hota', nume: 'Corp hotă', ...dims({ h: 360, d: start.wallDepthMm }), usi: 1, optiuni: { ...soclu, deschidere }, semne: fronts(['appliance']) });
       continue;
     }
     // TALL
-    const d = { h: 2140, d: 560 };
+    const d = { h: start.tallHeightMm, d: start.tallDepthMm };
     const soclu = { soclu: 'plinta' };
-    if (u.kind === 'PANTRY') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_coloana', nume: 'Coloană', ...dims(d), usi: u.doors ?? 2, polite: u.shelves ?? 4, optiuni: { ...soclu, deschidere }, semne: fronts() });
-    else if (u.kind === 'OVEN') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_coloana', nume: 'Coloană cuptor', ...dims(d), usi: 2, polite: u.shelves ?? 2, optiuni: { ...soclu, deschidere, nisa: 600 }, semne: fronts(['appliance']) });
+    if (u.kind === 'PANTRY') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_coloana', nume: 'Coloană', ...dims(d), usi: u.doors ?? 2, polite: u.shelves ?? 4, optiuni: { ...soclu, deschidere, /* nu e coloana de cuptor; fara regulile firmei raman numerele estimarii */ ...(firm.kitchen ? { nisa: 0 } : {}) }, semne: fronts() });
+    else if (u.kind === 'OVEN') out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_coloana', nume: 'Coloană cuptor', ...dims(d), usi: 2, polite: u.shelves ?? 2, optiuni: { ...soclu, deschidere, nisa: start.ovenNicheMm }, semne: fronts(['appliance']) });
     else if (u.kind === 'FRIDGE') {
       out.push({ ...base, parte: `u:${u.id}`, tip: 'buc_coloana_frigider', nume: 'Coloană frigider', ...dims(d), usi: 1, optiuni: { ...soclu, deschidere, nisa: 1780 }, semne: fronts(['appliance']) });
-      out.push({ ...base, parte: `u:${u.id}:front`, tip: 'buc_front_frigider', nume: 'Front frigider', latime: Math.max(1, u.widthMm - 4), inaltime: 1780, adancime: 18, usi: 2, optiuni: { deschidere }, semne: fronts(['appliance']) });
+      out.push({ ...base, parte: `u:${u.id}:front`, tip: 'buc_front_frigider', nume: 'Front frigider', latime: Math.max(1, u.widthMm - start.frontGapMm), inaltime: firm.kitchen ? 1780 - start.frontGapMm : 1780, adancime: 18, usi: 2, optiuni: { deschidere }, semne: fronts(['appliance']) });
     }
   }
   // inaltimea totala nu e data: corpurile de jos / coloanele au carcasa data direct (fara soclu); semnul pentru soclu nu se pune

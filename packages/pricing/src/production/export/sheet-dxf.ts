@@ -17,6 +17,8 @@ export interface RouterOptions {
   /* diametrul frezei care taie conturul = distanta dintre piese; planul se reface cu ea. Lipsa = planul de debitare, neschimbat */
   cutterMm?: number;
   flipAxis?: ProgramOptions['flipAxis'];
+  /* masina firmei da ambele fete dintr-o trecere: piesa are un singur program, deci nu exista „_2” */
+  insideDown?: ProgramOptions['insideDown'];
   dxf?: DxfInput;
 }
 export interface RouterFile { name: string; content: string; materialId: string; sheet: number; repeat: number; pieces: number }
@@ -107,7 +109,7 @@ export function routerFiles(model: ProductionModel, plan: CutPlan, options: Rout
   if (bare.length) warnings.push(`Doar conturul, fără găuri (piese cu erori): ${list(bare)}.`);
   if (used.materials.some((m) => m.unplaced.length)) warnings.push(`Nu încap pe placă: ${list(new Set(used.materials.flatMap((m) => m.unplaced.map((u) => u.partId))))}.`);
   if (sides.size) warnings.push(`Găurile din muchii nu sunt în aceste fișiere (${sides.size} ${sides.size === 1 ? 'reper' : 'repere'}): se fac după tăiere, cu programul piesei sau cu șablonul.`);
-  if (second.size) warnings.push(`Mai au găuri și pe fața a doua: ${list(second)}. Se fac după întoarcere, cu programul „_2” al piesei.`);
+  if (second.size) warnings.push(`Mai au găuri și pe fața a doua: ${list(second)}. Se fac după întoarcere, ${options.insideDown ? 'după fișa piesei' : 'cu programul „_2” al piesei'}.`);
   warnings.push(`Între piese sunt ${num(cutter, 1)} mm: taie conturul pe exterior, cu o freză de cel mult atât.`);
   return { files, plan: used, warnings };
 }

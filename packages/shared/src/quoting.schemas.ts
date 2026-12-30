@@ -167,34 +167,200 @@ export const documentRulesSchema = z
   })
   .strict();
 
-/* Productie (docs/23): regulile de gaurire ale firmei. Toate campurile sunt optionale: ce lipseste ia valoarea implicita din
-   @marketplace/pricing (DEFAULT_PRODUCTION_RULES), deci {} = toate implicite. Limitele si optiunile sunt aceleasi cu
-   PRODUCTION_RULE_LIMITS / listele de acolo (testul production-rules.spec.ts din backend le compara). Nu schimba pretul. */
+/* Productie (docs/23): regulile de gaurire ale firmei si, din §11, felul in care isi face corpurile (`construction`), lista de
+   debitare si masina ei. Toate campurile sunt optionale: cheia prezenta = raspunsul firmei, ce lipseste ia valoarea din
+   @marketplace/pricing, deci {} = nimic raspuns. Limitele, optiunile si modelele codurilor sunt aceleasi cu cele de acolo
+   (testul production-rules.spec.ts din backend le compara). */
 const between = (min: number, max: number) => z.number().finite().min(min).max(max);
+const topPlace = z.enum(['OVER_SIDES', 'BETWEEN_SIDES']);
+const plinthBoard = z.enum(['FRONT', 'BODY', 'PVC']);
+const bandPlace = z.enum(['NONE', 'FRONT', 'FRONT_ENDS', 'ALL']);
+const constructionRulesSchema = z
+  .object({
+    carcass: z
+      .object({
+        bottom: z.enum(['UNDER_SIDES', 'BETWEEN_SIDES']),
+        seenSide: z.enum(['COVERS_BOTTOM', 'ON_BOTTOM']),
+        liftTop: topPlace,
+        lowTop: topPlace,
+        railWidthMm: between(60, 200),
+        backShortMm: between(0, 20),
+        middleFromMm: between(500, 3_000),
+        sinkBack: z.boolean(),
+        ovenBack: z.boolean(),
+      })
+      .partial()
+      .strict(),
+    shelves: z
+      .object({
+        frontMm: between(0, 100),
+        rearMm: between(0, 50),
+        sideMm: between(0, 6),
+        maxSpanMm: between(300, 1_500),
+        maxSpanKitchenMm: between(300, 1_500),
+        maxSpanBooksMm: between(300, 1_500),
+        fixedColumn: z.number().int().min(2).max(6),
+        fixedTall: z.number().int().min(0).max(4),
+      })
+      .partial()
+      .strict(),
+    fronts: z.object({ gapMm: between(1, 10), oneDoorUpToMm: between(300, 1_200), maxDoorWidthMm: between(300, 1_300), maxDoorHeightMm: between(1_000, 2_800) }).partial().strict(),
+    hinges: z
+      .object({ byHeight: z.array(z.object({ maxHeightMm: between(200, 3_000).nullable(), hinges: z.number().int().min(1).max(10) }).strict()).min(1).max(8) })
+      .partial()
+      .strict(),
+    joints: z.object({ screw: z.enum(['EURO', 'CAM']), endMm: between(20, 150), maxStepMm: between(100, 1_200), railEndMm: between(10, 60) }).partial().strict(),
+    drawers: z
+      .object({
+        box: z.enum(['HIDDEN', 'BALL', 'METAL']),
+        sideHeightsMm: z.array(between(40, 500)).min(1).max(8),
+        lengthsMm: z.array(between(200, 800)).min(1).max(12),
+        clearanceMm: between(0, 100),
+        playMm: between(5, 60),
+        rowMm: between(15, 120),
+        belowRowMm: between(0, 60),
+        bottomLiftMm: between(0, 30),
+        topFreeMm: between(0, 50),
+        maxWidthMm: between(400, 1_600),
+      })
+      .partial()
+      .strict(),
+    legs: z.object({ kitchenMm: between(30, 250), otherMm: between(30, 250), fourUpToMm: between(400, 2_000) }).partial().strict(),
+    plinth: z
+      .object({
+        kitchen: plinthBoard,
+        other: plinthBoard,
+        shortMm: between(0, 20),
+        setbackKitchenMm: between(0, 150),
+        setbackOtherMm: between(0, 150),
+        returns: z.boolean(),
+        maxWoodMm: between(1_000, 5_600),
+        maxPlainMm: between(1_000, 5_600),
+      })
+      .partial()
+      .strict(),
+    panels: z.object({ seenSide: z.enum(['PANEL', 'SIDE']), overFrontMm: between(0, 50), toFloor: z.boolean(), fillerExtraMm: between(0, 100) }).partial().strict(),
+    bands: z
+      .object({
+        thinMm: between(0.3, 1.5),
+        thickMm: between(0.8, 3),
+        premillMm: between(0, 3),
+        side: bandPlace,
+        bottom: bandPlace,
+        topOver: bandPlace,
+        top: bandPlace,
+        rail: bandPlace,
+        shelf: bandPlace,
+        divider: bandPlace,
+        plinth: bandPlace,
+        panel: bandPlace,
+        filler: bandPlace,
+        drawerBox: bandPlace,
+      })
+      .partial()
+      .strict(),
+    sizes: z
+      .object({
+        baseH: between(500, 1_000),
+        baseD: between(300, 900),
+        wallH: between(250, 1_400),
+        wallD: between(150, 700),
+        tallD: between(300, 900),
+        wardrobeD: between(300, 900),
+        slidingD: between(400, 900),
+        dressingD: between(250, 900),
+        bathD: between(200, 700),
+        shelvesD: between(150, 600),
+      })
+      .partial()
+      .strict(),
+  })
+  .partial()
+  .strict();
+
+/* codurile ajung in fisiere citite de alte programe: litere mari, cifre si cateva semne, fara diacritice; in codul unei piese, si cate
+   un spatiu intre cuvinte */
+const partCode = z.string().regex(/^(?=.{1,24}$)[A-Z][A-Z0-9_]*(?: [A-Z0-9_]+)*$/);
+const bandCode = z.string().regex(/^[A-Z0-9][A-Z0-9_./-]{0,23}$/);
+const PART_CODE_KEYS = [
+  'SIDE_LEFT', 'SIDE_RIGHT', 'BOTTOM', 'RAIL_FRONT', 'RAIL_BACK', 'TOP_BETWEEN', 'TOP_OVER', 'SHELF_LOOSE', 'SHELF_FIXED', 'DIVIDER',
+  'DOOR_LEFT', 'DOOR_RIGHT', 'DOOR_LIFT', 'DOOR_SLIDING', 'FRONT_DRAWER', 'FRONT_APPLIANCE', 'BOX_SIDE_LEFT', 'BOX_SIDE_RIGHT', 'BOX_FRONT', 'BOX_BACK', 'BOX_BOTTOM',
+  'PLINTH', 'PANEL_LEFT', 'PANEL_RIGHT', 'FILLER_LEFT', 'FILLER_RIGHT', 'BACK_THIN', 'BACK_BOARD', 'OTHER',
+] as const;
+const listRulesSchema = z
+  .object({
+    format: z.enum(['SHEET14', 'STANDARD']),
+    codes: z.object(Object.fromEntries(PART_CODE_KEYS.map((k) => [k, partCode])) as Record<(typeof PART_CODE_KEYS)[number], typeof partCode>).partial().strict(),
+    bandThin: bandCode,
+    bandThick: bandCode,
+    bandDouble: bandCode,
+    backTexture: bandCode,
+    programName: z.enum(['CODE', 'PART']),
+    extraSheetsPct: between(0, 100),
+    extraBandPct: between(0, 100),
+  })
+  .partial()
+  .strict();
+const drillList = z.array(between(1, 60)).min(1).max(24);
+const machineRulesSchema = z
+  .object({
+    dialect: z.enum(['STANDARD', 'WEEKE']),
+    onePass: z.boolean(),
+    insideDown: z.boolean(),
+    throughMm: between(0, 10),
+    edgeDepthMm: between(10, 80),
+    drills: drillList,
+    edgeDrills: drillList,
+    minLengthMm: between(0, 500),
+    minWidthMm: between(0, 500),
+    maxLengthMm: between(500, 6_000),
+    maxWidthMm: between(300, 3_000),
+    maxThicknessMm: between(10, 100),
+    cutLengthMm: between(0, 500),
+    cutWidthMm: between(0, 500),
+    bandLengthMm: between(0, 500),
+    bandWidthMm: between(0, 500),
+  })
+  .partial()
+  .strict();
+
+/* intrebarile sarite cu „Nu stiu acum”: id-uri, nu lista celor de azi — o intrebare scoasa mai tarziu nu are voie sa blocheze salvarea */
+export const QUOTING_LATER_QUESTIONS_MAX = 120;
+const laterQuestionsSchema = z.array(z.string().regex(/^[a-z][A-Za-z0-9.-]{1,60}$/)).max(QUOTING_LATER_QUESTIONS_MAX);
+
 export const productionRulesSchema = z
   .object({
     joinery: z
       .object({
         system: z.enum(['AUTO', 'ECCENTRIC', 'CONFIRMAT']),
-        grid: z.enum(['SNAP32', 'SYMMETRIC']),
+        grid: z.enum(['SNAP32', 'SYMMETRIC', 'EVEN']),
         frontMm: between(15, 200),
         rearMm: between(10, 200),
         dowels: z.enum(['NONE', 'RAILS', 'ALL']),
         dowelDiameterMm: between(5, 12),
-        dowelFaceDepthMm: between(5, 16),
+        dowelFaceDepthMm: between(5, 15),
         dowelEdgeDepthMm: between(10, 40),
         camDiameterMm: between(10, 26),
         camDistanceMm: between(15, 60),
-        camDepthMm: between(6, 25).nullable(),
+        camDepthMm: between(9.5, 20).nullable(),
         camFace: z.enum(['HIDDEN', 'INSIDE']),
         boltEdgeDiameterMm: between(5, 10),
         boltFaceDiameterMm: between(3, 10),
-        boltFaceDepthMm: between(6, 18),
+        boltFaceDepthMm: between(6, 15),
         confirmatFaceDiameterMm: between(5, 10),
         confirmatEdgeDiameterMm: between(3, 8),
-        confirmatEdgeDepthMm: between(20, 70),
+        confirmatEdgeDepthMm: between(33, 70),
         confirmatEndMm: between(20, 150),
-        boxJoint: z.enum(['NONE', 'CONFIRMAT', 'DOWEL']),
+        boxJoint: z.enum(['NONE', 'CONFIRMAT', 'DOWEL', 'MINIFIX']),
+        seen: z.enum(['SAME', 'CUP25']),
+        seenDepthMm: between(8, 16),
+        seenOffsetMm: between(7.5, 10),
+        seenScrewDepthMm: between(15, 60),
+        fixedShelf: z.enum(['SAME', 'RAFIX20']),
+        rafixDepthMm: between(10, 15),
+        rafixDistanceMm: between(8, 9.6),
+        boxCamDistanceMm: between(15, 60),
+        boxCamDepthMm: between(9.5, 16),
       })
       .partial()
       .strict(),
@@ -203,7 +369,7 @@ export const productionRulesSchema = z
         holes: z.enum(['AROUND', 'ROWS', 'EXACT', 'NONE']),
         extraPositions: z.number().int().min(0).max(10),
         diameterMm: between(3, 8),
-        depthMm: between(6, 16),
+        depthMm: between(6, 15),
         frontMm: between(20, 150),
         supportOffsetMm: between(0, 10),
         rearMm: between(20, 150),
@@ -222,7 +388,7 @@ export const productionRulesSchema = z
         plate: z.enum(['EURO32', 'NONE']),
         plateSetbackMm: between(20, 70),
         plateDiameterMm: between(2, 10),
-        plateDepthMm: between(6, 16),
+        plateDepthMm: between(6, 15),
       })
       .partial()
       .strict(),
@@ -232,7 +398,7 @@ export const productionRulesSchema = z
         ball: z.enum(['TEMPLATE', 'BALL_45', 'MATRIX_UM_A30', 'TANDEM_560H']),
         box: z.enum(['TEMPLATE', 'MATRIX_BOX_S35', 'MATRIX_BOX_P35', 'TANDEMBOX_30', 'LEGRABOX_40']),
         diameterMm: between(2, 8),
-        depthMm: between(6, 16),
+        depthMm: between(1, 15),
       })
       .partial()
       .strict(),
@@ -245,21 +411,60 @@ export const productionRulesSchema = z
         doorEndMm: between(15, 600),
         drawer: z.enum(['CENTRE', 'TOP']),
         drawerTopMm: between(15, 200),
+        tallCentreMm: between(700, 1_500),
       })
       .partial()
       .strict(),
-    rails: z.object({ holes: z.enum(['NONE', 'PINS32']), diameterMm: between(3, 8), depthMm: between(6, 16) }).partial().strict(),
-    legs: z.object({ holes: z.enum(['NONE', 'AXILO_PRESS']), frontMm: between(41, 300), rearMm: between(41, 300), sideMm: between(40, 300) }).partial().strict(),
-    files: z.object({ flipAxis: z.enum(['SHORT', 'LONG']), programSize: z.enum(['FINISHED', 'CUT']) }).partial().strict(),
-    // lucrul de mana: doar cuvinte pe fise si la montaj, nimic in programele masinilor; „nu” = campul lipseste
-    hand: z
-      .object({ countersinkMm: between(8, 16), backScrewStepMm: between(40, 300), wallFixFromMm: between(500, 2_600), worktopFromBelow: z.literal(true) })
+    rails: z.object({ holes: z.enum(['NONE', 'PINS32']), diameterMm: between(3, 8), depthMm: between(6, 15) }).partial().strict(),
+    legs: z
+      .object({
+        holes: z.enum(['NONE', 'AXILO_PRESS']),
+        frontMm: between(41, 300),
+        frontOtherMm: between(41, 300),
+        rearMm: between(41, 300),
+        sideMm: between(40, 300),
+        depthMm: between(6, 13),
+      })
       .partial()
       .strict(),
+    files: z.object({ flipAxis: z.enum(['SHORT', 'LONG']), programSize: z.enum(['FINISHED', 'CUT']) }).partial().strict(),
+    // lucrul de mana: doar cuvinte pe fise si la montaj, nimic in programele masinilor; null = „nu facem”, lipsa = fara raspuns
+    hand: z
+      .object({
+        countersinkMm: between(8, 16).nullable(),
+        backScrewStepMm: between(40, 300).nullable(),
+        wallFixFromMm: between(500, 2_600).nullable(),
+        worktopFromBelow: z.literal(true).nullable(),
+      })
+      .partial()
+      .strict(),
+    construction: constructionRulesSchema,
+    lists: listRulesSchema,
+    machine: machineRulesSchema,
+    later: laterQuestionsSchema,
   })
   .partial()
   .strict();
 export type ProductionRulesSectionInput = z.infer<typeof productionRulesSchema>;
+
+/* Datele noastre au sub 10 niveluri. Mii de obiecte unul in altul, oricat de putini octeti ar avea, umplu stiva: la peste 1.700 pica
+   scrierea ca text, iar o ciorna cu 1.400 s-ar salva si n-ar mai putea fi copiata niciodata pentru calculul pretului */
+const MAX_JSON_LEVELS = 100;
+const deeperThan = (levels: number, v: unknown): boolean => typeof v === 'object' && v !== null && (levels === 0 || Object.values(v).some((x) => deeperThan(levels - 1, x)));
+/** are mai multe niveluri decat orice date ale noastre; serverul refuza asa ceva imediat dupa ce citeste cererea */
+export const jsonTooDeep = (v: unknown): boolean => deeperThan(MAX_JSON_LEVELS, v);
+/** octetii unei valori din cerere, scrisa ca JSON; Infinity = are prea multe niveluri. Se verifica inaintea oricarei parcurgeri */
+export const jsonBytes = (v: unknown): number => (jsonTooDeep(v) ? Infinity : new TextEncoder().encode(JSON.stringify(v) ?? '').length);
+
+/* marimea sectiunii se verifica inaintea campurilor: un corp urias nu se mai parcurge. O sectiune cu toate raspunsurile e mult sub limita */
+export const QUOTING_PRODUCTION_RULES_MAX_BYTES = 64 * 1024;
+const productionSectionSchema = z
+  .unknown()
+  .superRefine((v, ctx) => {
+    if (jsonBytes(v) <= QUOTING_PRODUCTION_RULES_MAX_BYTES) return;
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `The production rules exceed ${QUOTING_PRODUCTION_RULES_MAX_BYTES} bytes`, fatal: true });
+  })
+  .pipe(productionRulesSchema);
 
 export const quotingRuleSectionsSchema = z
   .object({
@@ -268,7 +473,7 @@ export const quotingRuleSectionsSchema = z
     labour: labourRulesSchema,
     installationTransport: installationTransportRulesSchema,
     document: documentRulesSchema,
-    production: productionRulesSchema,
+    production: productionSectionSchema,
   })
   .strict();
 export type QuotingRuleSectionsInput = z.infer<typeof quotingRuleSectionsSchema>;
@@ -276,6 +481,28 @@ export type QuotingRuleSectionsInput = z.infer<typeof quotingRuleSectionsSchema>
 /* PUT pe o singura sectiune (pagina „Preturi si procente” trimite doar `simple`) */
 export const QUOTING_RULE_SECTION_KEYS = ['simple', 'advanced', 'labour', 'installationTransport', 'document', 'production'] as const;
 export type QuotingRuleSectionKey = (typeof QUOTING_RULE_SECTION_KEYS)[number];
+
+/* calea unei reguli din sectiunea `production`, cu grupa ei: „hand.countersinkMm”, „construction.fronts.gapMm” */
+function isProductionRulePath(path: string): boolean {
+  const keys = path.split('.');
+  let at: z.ZodTypeAny = productionRulesSchema;
+  for (const key of keys) {
+    if (!(at instanceof z.ZodObject) || !Object.prototype.hasOwnProperty.call(at.shape, key)) return false;
+    const next = (at.shape as Record<string, z.ZodTypeAny>)[key];
+    at = next instanceof z.ZodOptional ? (next.unwrap() as z.ZodTypeAny) : next;
+  }
+  return keys.length > 1;
+}
+/* PATCH /quoting/rules/answers, ecranul intrebarilor: `production` se imbina cheie cu cheie peste ce e salvat (listele se
+   inlocuiesc intregi), `unset` sterge raspunsuri dupa cale, `later` = lista intreaga a intrebarilor lasate pe mai tarziu */
+export const quotingRuleAnswersSchema = z
+  .object({
+    production: productionSectionSchema,
+    unset: z.array(z.string().max(80).refine(isProductionRulePath, 'Unknown rule path')).max(400).optional(),
+    later: laterQuestionsSchema.optional(),
+  })
+  .strict();
+export type QuotingRuleAnswersInput = z.infer<typeof quotingRuleAnswersSchema>;
 
 /* ------------------------------ catalogul (§3.2–3.6) ------------------------------ */
 /* moneda fiecarui pret se pastreaza langa el (OR-3 runda 2); lipsa = o completeaza serverul cu moneda in care e scris */

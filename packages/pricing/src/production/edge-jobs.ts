@@ -1,9 +1,10 @@
-/* Productie: lista pentru masina de cantuit (docs/23). Un rand de lucru = un fel de cant pe un material: intai cantul de 2 mm,
-   apoi cel de 0,4. In el, piesele la fel (acelasi nume, aceeasi cota, acelasi cant pe aceleasi laturi) stau pe un singur rand.
+/* Productie: lista pentru masina de cantuit (docs/23). Un rand de lucru = un fel de cant pe un material: intai cantul gros (clasa '2'),
+   apoi cel subtire ('0.4'); grosimea lui adevarata, cand firma are regulile ei de constructie, e in `bandMm`. In el, piesele la fel (acelasi nume, aceeasi cota, acelasi cant pe aceleasi laturi) stau pe un singur rand.
    Placa e descrisa exact ca pe eticheta ei: cum sta pe masa cu fata numita in sus, deci lista, eticheta si desenul de gaurire
    nu se pot contrazice. Metrii sunt neti: fara pierderi, fara capete. Functii pure, nimic nu se schimba in model. */
+import type { ConstructionRules } from '../v2/construction';
 import { edgeWords, faceUpLabel } from './export/drawing';
-import type { DrawingLocale } from './export/drawing-texts';
+import { bandSize, type DrawingLocale } from './export/drawing-texts';
 import { firstPlacement, programPartEdges, type TableEdge } from './programs';
 import type { ProductionRules } from './rules';
 import type { BoardKind, EdgeBand, ProductionModel, ProductionPart } from './types';
@@ -25,7 +26,9 @@ export interface EdgePicture {
   up: string;                                    // „fața interioară”: fata care e in sus (se spune „… în sus”)
 }
 /* o latura cu cant, cu lungimea ei scrisa: la piesele aproape patrate desenul singur nu ajunge */
-export interface EdgeSide { at: TableEdge; mm: number; band: Band; word: string | null }
+export interface EdgeSide { at: TableEdge; mm: number; band: Band; word: string | null; /** grosimea adevarata, doar cu regulile de constructie ale firmei */ bandMm?: number }
+/* fara regulile firmei campul lipseste: clasa cantului e chiar grosimea lui */
+const thickness = (band: Band, construction?: ConstructionRules | null): { bandMm?: number } => (construction ? { bandMm: bandSize(band, true, construction) as number } : {});
 
 /** desenul cantului unei piese, acelasi cu cel de pe eticheta */
 export function edgePicture(part: ProductionPart, files: ProductionRules['files'], drilled = true, locale: DrawingLocale = 'ro'): EdgePicture {
@@ -35,10 +38,10 @@ export function edgePicture(part: ProductionPart, files: ProductionRules['files'
   };
 }
 /** laturile cu cant ale desenului, cea mai lunga intai */
-export function edgeSides(picture: EdgePicture): EdgeSide[] {
+export function edgeSides(picture: EdgePicture, construction?: ConstructionRules | null): EdgeSide[] {
   return TABLE.flatMap((at): EdgeSide[] => {
     const band = picture.bands[at];
-    return band ? [{ at, mm: at === 'BOTTOM' || at === 'TOP' ? picture.lx : picture.ly, band, word: picture.words[at] ?? null }] : [];
+    return band ? [{ at, mm: at === 'BOTTOM' || at === 'TOP' ? picture.lx : picture.ly, band, word: picture.words[at] ?? null, ...thickness(band, construction) }] : [];
   }).sort((a, b) => b.mm - a.mm);
 }
 
@@ -48,6 +51,7 @@ export interface EdgeTotal {
   materialCode: string;
   thickness: number;
   band: Band;
+  bandMm?: number;             // grosimea adevarata a cantului; doar cu regulile de constructie ale firmei
   metres: number;              // neti, pe cota finita
   edges: number;               // laturi de cantuit, cu tot cu bucatile
   pieces: number;
@@ -70,8 +74,8 @@ export interface EdgeJob extends EdgeTotal { rows: EdgeRow[] }
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/* piesele cu cant, adunate pe (material, grosime, cant): intai 2 mm, apoi in ordinea materialelor din proiect */
-function groups(model: Pick<ProductionModel, 'parts' | 'materials'>): { total: EdgeTotal; parts: ProductionPart[] }[] {
+/* piesele cu cant, adunate pe (material, grosime, cant): intai cel gros, apoi in ordinea materialelor din proiect */
+function groups(model: Pick<ProductionModel, 'parts' | 'materials'>, construction?: ConstructionRules | null): { total: EdgeTotal; parts: ProductionPart[] }[] {
   const rank = new Map(model.materials.map((m, i) => [m.id, i])), out = new Map<string, { total: EdgeTotal; parts: ProductionPart[]; mm: number }>();
   for (const p of model.parts) {
     for (const band of ['2', '0.4'] as const) {
@@ -80,7 +84,7 @@ function groups(model: Pick<ProductionModel, 'parts' | 'materials'>): { total: E
       const key = JSON.stringify([p.materialId, p.materialName, p.thickness, band]);
       let g = out.get(key);
       if (!g) {
-        g = { parts: [], mm: 0, total: { materialId: p.materialId, materialName: p.materialName, materialCode: p.materialCode, thickness: p.thickness, band, metres: 0, edges: 0, pieces: 0, codes: 0, shortest: { mm: Infinity, partId: p.id }, narrowest: { mm: Infinity, partId: p.id } } };
+        g = { parts: [], mm: 0, total: { materialId: p.materialId, materialName: p.materialName, materialCode: p.materialCode, thickness: p.thickness, band, ...thickness(band, construction), metres: 0, edges: 0, pieces: 0, codes: 0, shortest: { mm: Infinity, partId: p.id }, narrowest: { mm: Infinity, partId: p.id } } };
         out.set(key, g);
       }
       const t = g.total;
@@ -100,12 +104,12 @@ function groups(model: Pick<ProductionModel, 'parts' | 'materials'>): { total: E
 }
 
 /** cati metri de cant, pe material, grosime si fel de cant (pentru comanda) */
-export const edgeTotals = (model: Pick<ProductionModel, 'parts' | 'materials'>): EdgeTotal[] => groups(model).map((g) => g.total);
+export const edgeTotals = (model: Pick<ProductionModel, 'parts' | 'materials'>, construction?: ConstructionRules | null): EdgeTotal[] => groups(model, construction).map((g) => g.total);
 
 /** lista de lucru la masina de cantuit; randurile sunt in ordinea latimii, ca piesele la fel de late sa vina una dupa alta */
-export function edgeJobs(model: ProductionModel, files: ProductionRules['files'], locale: DrawingLocale = 'ro'): EdgeJob[] {
+export function edgeJobs(model: ProductionModel, files: ProductionRules['files'], locale: DrawingLocale = 'ro', construction?: ConstructionRules | null): EdgeJob[] {
   const wrong = blockedParts(model);
-  return groups(model).map(({ total, parts }) => {
+  return groups(model, construction).map(({ total, parts }) => {
     const rows = new Map<string, EdgeRow>();
     for (const p of parts) {
       const full = edgePicture(p, files, !wrong.has(p.id), locale);
@@ -114,7 +118,7 @@ export function edgeJobs(model: ProductionModel, files: ProductionRules['files']
       const key = JSON.stringify([p.name, p.kind, p.length, p.width, p.cutLength, p.cutWidth, TABLE.map((e) => [picture.bands[e], picture.words[e] ?? '']), picture.lx, picture.up]);
       let row = rows.get(key);
       if (!row) {
-        const sides = edgeSides(picture);
+        const sides = edgeSides(picture, construction);
         row = { name: p.name, kind: p.kind, length: p.length, width: p.width, cutLength: p.cutLength, cutWidth: p.cutWidth, parts: [], quantity: 0, sides: sides.filter((s) => s.band === total.band), others: sides.filter((s) => s.band !== total.band), picture };
         rows.set(key, row);
       }

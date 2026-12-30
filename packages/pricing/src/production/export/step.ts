@@ -3,15 +3,17 @@
    un ansamblu cu cate o instanta pentru fiecare cadru din part.frames, in sistemul corpului din types.ts (X dreapta, Y in
    sus, Z spre fata). Milimetri.
 
-   Solidul se face fara operatii booleene, din trei reguli care dau mereu o suprafata inchisa:
+   Solidul se face fara operatii booleene, din patru reguli care dau mereu o suprafata inchisa:
    1. canalele sunt cutii paralele cu axele, scazute pe celule (cellsOf); fetele plane ies din celulele vecine;
    2. gaurile pe acelasi ax se unesc intr-un singur locas in trepte (zencuire + trecere, gauri de pe fete opuse);
    3. doua locasuri cu axe diferite nu se ating. Exceptia normala e canalul boltului care intra in locasul excentricului: se
       scrie intersectia exacta a cilindrilor. Cand nu se poate curat, canalul se opreste cu 0,2 mm inainte, iar abaterea se
-      spune (stepNotes, antetul fisierului, descrierea piesei). Programul de gaurire pastreaza adancimea reala. */
+      spune (stepNotes, antetul fisierului, descrierea piesei). Programul de gaurire pastreaza adancimea reala;
+   4. locasul deschis (Rafix la polita fixa) trece de o singura latura: cercurile lui raman arcuri, iar muchia comuna a fetei si
+      a laturii se rupe in dreptul deschizaturii. */
 import { axisIndex, axisSign, axisVector, boxOf, clean, cross, faceNormal, facePointLocal, type Box3 } from '../geometry';
 import type {
-  AxisDir, BoardKind, BoardMat, FaceId, GrooveOp, HoleOp, PartFrame, ProductionCabinet, ProductionModel, ProductionPart, Vec3,
+  AxisDir, BoardKind, BoardMat, FaceId, GrooveOp, HoleOp, MachiningOp, PartFrame, ProductionCabinet, ProductionModel, ProductionPart, Vec3,
 } from '../types';
 
 export interface StepOptions {
@@ -24,7 +26,7 @@ export interface StepOptions {
 }
 
 /* ce nu s-a putut desena intocmai */
-export type StepNoteReason = 'MEETS_HOLE' | 'MEETS_GROOVE' | 'TOUCHES_BORDER' | 'SLANTED_GROOVE' | 'BAD_GROOVE' | 'BAD_SIZE' | 'SOLID_CHECK';
+export type StepNoteReason = 'MEETS_HOLE' | 'MEETS_GROOVE' | 'TOUCHES_BORDER' | 'OPEN_TANGENT' | 'SLANTED_GROOVE' | 'BAD_GROOVE' | 'BAD_SIZE' | 'SOLID_CHECK';
 export interface StepNote {
   partId: string;
   op: number;                                  // indicele prelucrarii in part.ops
@@ -172,7 +174,8 @@ interface Drill {
   fromLow: boolean;                            // burghiul intra dinspre cota 0
   gone: [number, number];                      // cat e gol pe toata raza ei: lo…hi, iar la canalul unit si prin locas, pana la varf
 }
-interface Bore { axis: Axis; c: Vec3; drills: Drill[]; seams: AxisDir[]; join?: { target: Bore; radius: number; curve: Vec3[] } }
+/* open = latura prin care iese locasul deschis; are o singura gaura si nu se uneste cu altele */
+interface Bore { axis: Axis; c: Vec3; drills: Drill[]; seams: AxisDir[]; join?: { target: Bore; radius: number; curve: Vec3[] }; open?: AxisDir }
 interface Piece { lo: number; hi: number; r: number; drill: Drill }
 interface Chain { pieces: Piece[]; openLo: boolean; openHi: boolean }
 interface SolidPlan { size: Vec3; cells: Cells; bores: Bore[]; notes: StepNote[] }
@@ -190,6 +193,17 @@ function drillOf(o: HoleOp, op: number, size: Vec3): Drill {
 const tipOf = (d: Drill): number => (d.fromLow ? d.hi : d.lo);
 const withTip = (d: Drill, tip: number): Drill => { const lo = d.fromLow ? d.lo : tip, hi = d.fromLow ? tip : d.hi; return { ...d, lo, hi, gone: [lo, hi] }; };
 
+/* latura prin care iese locasul deschis, sau de ce nu se poate desena; nimic = gaura sta toata pe placa. De margine are voie sa treaca doar
+   un locas din fata, cu fund, printr-o singura latura si cu centrul pe placa. Cel care doar o atinge (Ø20 la 10 mm de capat, un raspuns
+   permis) e o gaura buna, dar cilindrul tangent la capat nu face un solid */
+function openSide(d: Drill, o: MachiningOp, size: Vec3): { open?: AxisDir; refused?: StepNoteReason } {
+  const past = around(d.axis).flatMap((a) => [{ side: dirOf(a, -1), left: d.c[a] }, { side: dirOf(a, 1), left: size[a] - d.c[a] }]).filter((x) => x.left - d.r < CLEAR_MM);
+  if (!past.length) return {};
+  const [{ side, left }] = past, allowed = o.kind === 'HOLE' && o.open && d.axis === 2 && past.length === 1 && d.hi - d.lo < size[2] && left > CLEAR_MM;
+  if (!allowed) return { refused: 'TOUCHES_BORDER' };
+  return d.r - left > CLEAR_MM ? { open: side } : { refused: 'OPEN_TANGENT' };
+}
+
 /* placa in dreptul gaurii, pe celula k a axei ei: 1 = plina, 0 = goala (canal sau afara), -1 = amestecata */
 function stateAt(g: Cells, axis: Axis, c: Vec3, r: number, k: number): 1 | 0 | -1 {
   if (k < 0 || k >= g.n[axis]) return 0;
@@ -204,8 +218,9 @@ function stateAt(g: Cells, axis: Axis, c: Vec3, r: number, k: number): 1 | 0 | -
   }
   return full && empty ? -1 : full ? 1 : 0;
 }
-const meetsGroove = (g: Cells, d: Drill, gap: number): boolean =>
-  g.at[d.axis].slice(1).some((top, k) => g.at[d.axis][k] < d.hi + gap && top > d.lo - gap && stateAt(g, d.axis, d.c, d.r, k) < 0);
+/* locasul deschis cere placa plina de jur imprejur: gura lui rupe chiar muchia placii, nu pe cea a unui canal */
+const meetsGroove = (g: Cells, d: Drill, gap: number, open = false): boolean =>
+  g.at[d.axis].slice(1).some((top, k) => g.at[d.axis][k] < d.hi + gap && top > d.lo - gap && stateAt(g, d.axis, d.c, d.r, k) < (open ? 1 : 0));
 
 /* doi cilindri mai aproape de gap (pentru axe perpendiculare: test exact pe cilindrii ingrosati cu gap) */
 function tooClose(x: Drill, y: Drill, gap: number): boolean {
@@ -245,7 +260,7 @@ function chainsOf(g: Cells, bore: Bore): Chain[] {
 
 /* canalul d intra curat in locasul target? Da: prin peretele cilindric, pe toata latimea, cu varful in gol */
 function joinWith(g: Cells, d: Drill, target: Bore): { target: Bore; radius: number; reach: number; over: boolean } | null {
-  if (target.axis === d.axis || target.join) return null;
+  if (target.axis === d.axis || target.join || target.open) return null;
   const side = (3 - d.axis - target.axis) as Axis, s = d.fromLow ? 1 : -1, z = d.c[target.axis];
   const wall = chainsOf(g, target).flatMap((c) => c.pieces).find((p) => p.lo + CLEAR_MM <= z - d.r && z + d.r <= p.hi - CLEAR_MM);
   const wide = Math.abs(d.c[side] - target.c[side]) + d.r;
@@ -291,7 +306,8 @@ function joinCurve(d: Drill, target: Bore, radius: number): Vec3[] | null {
 
 const FACE_TEXT: Record<FaceId, string> = { A: 'fața A', B: 'fața B', L1: 'muchia L1', L2: 'muchia L2', W1: 'muchia W1', W2: 'muchia W2' };
 const REASON_TEXT: Record<StepNoteReason, string> = {
-  MEETS_HOLE: 'întâlnește altă gaură', MEETS_GROOVE: 'întâlnește un canal', TOUCHES_BORDER: 'atinge marginea plăcii', SLANTED_GROOVE: 'canalul e oblic',
+  MEETS_HOLE: 'întâlnește altă gaură', MEETS_GROOVE: 'întâlnește un canal', TOUCHES_BORDER: 'atinge marginea plăcii',
+  OPEN_TANGENT: 'locașul abia atinge capătul plăcii, iar un solid nu poate arăta asta; gaura este în programul de găurire și în fișa piesei', SLANTED_GROOVE: 'canalul e oblic',
   BAD_GROOVE: 'canalul nu taie placa sau o împarte în două', BAD_SIZE: 'cote greșite', SOLID_CHECK: 'solidul nu s-ar închide',
 };
 
@@ -329,12 +345,13 @@ function planSolid(part: ProductionPart, options: StepOptions): SolidPlan {
 
   for (const drill of drills) {
     let d = drill;
-    if (around(d.axis).some((a) => d.c[a] - d.r < CLEAR_MM || size[a] - d.c[a] - d.r < CLEAR_MM)) { note(d.op, 'SKIPPED', 'TOUCHES_BORDER'); continue; }
+    const { open, refused } = openSide(d, part.ops[d.op], size);
+    if (refused) { note(d.op, 'SKIPPED', refused); continue; }
     const coaxial = bores.filter((b) => b.axis === d.axis && around(d.axis).every((a) => Math.abs(b.c[a] - d.c[a]) <= COAXIAL_MM));
     /* aceeasi gaura data de doua ori sau cuprinsa in alta de pe acelasi ax: locul ei e deja gol */
     if (coaxial.some((b) => b.drills.some((x) => x.r + CLEAR_MM > d.r && x.gone[0] < d.lo + CLEAR_MM && x.gone[1] > d.hi - CLEAR_MM))) continue;
     /* locasurile de pe acelasi ax cu care se atinge devin unul singur (cel mult unul poate avea deja canale unite cu el) */
-    const same = coaxial.filter((b) => !b.join && b.drills.some((x) => x.lo < d.hi + CLEAR_MM && d.lo < x.hi + CLEAR_MM))
+    const same = coaxial.filter((b) => !open && !b.open && !b.join && b.drills.some((x) => x.lo < d.hi + CLEAR_MM && d.lo < x.hi + CLEAR_MM))
       .sort((x, y) => y.seams.length - x.seams.length).filter((b, i) => i === 0 || !b.seams.length);
     const others = bores.filter((b) => !same.includes(b)), mine = same.flatMap((b) => b.drills);
     const tip = tipOf(d), { r } = d;
@@ -343,13 +360,13 @@ function planSolid(part: ProductionPart, options: StepOptions): SolidPlan {
     d.c = same[0]?.c ?? d.c;
     const keep = (x: Drill): void => {
       const [first, ...rest] = same;
-      if (!first) { bores.push({ axis: d.axis, c: d.c, drills: [x], seams: [] }); return; }
+      if (!first) { bores.push({ axis: d.axis, c: d.c, drills: [x], seams: [], ...(open ? { open } : {}) }); return; }
       first.drills.push(x, ...rest.flatMap((b) => b.drills));
       for (const b of rest) bores.splice(bores.indexOf(b), 1);
     };
 
     const free = (x: Drill, gap: number, except?: Bore) =>
-      !meetsGroove(cells, x, gap) && others.every((b) => b === except || b.drills.every((y) => !tooClose(x, y, gap)));
+      !meetsGroove(cells, x, gap, !!open) && others.every((b) => b === except || b.drills.every((y) => !tooClose(x, y, gap)));
     if (free(d, CLEAR_MM)) { keep(d); continue; }
     const joined = !same.length && others.some((b) => {
       const j = joinWith(cells, d, b), short = j && withTip(d, j.reach);
@@ -372,7 +389,7 @@ function planSolid(part: ProductionPart, options: StepOptions): SolidPlan {
       const m = (good + bad) / 2;
       if (free(toDepth(m), CLEAR_MM) && free(toDepth(m + STOP_MM), 0)) good = m; else bad = m;
     }
-    const depth = Math.floor(good * 100 + 1e-6) / 100, reason = meetsGroove(cells, d, CLEAR_MM) ? 'MEETS_GROOVE' : 'MEETS_HOLE';
+    const depth = Math.floor(good * 100 + 1e-6) / 100, reason = meetsGroove(cells, d, CLEAR_MM, !!open) ? 'MEETS_GROOVE' : 'MEETS_HOLE';
     if (depth < MIN_DEPTH_MM) { note(d.op, 'SKIPPED', reason); continue; }
     note(d.op, 'SHORTENED', reason, depth);
     keep(toDepth(depth));
@@ -393,6 +410,17 @@ type Surface =
 interface Face { name: string; surface: Surface; loops: Use[][] }                  // prima bucla = conturul
 interface Solid { edges: Edge[]; faces: Face[] }
 
+/* locasul deschis, taiat de planul laturii: din cercurile lui raman arcurile dinspre placa. ends(z) = capetele arcului de la cota z,
+   in sensul in care il parcurge cercul (trigonometric in jurul +Z) */
+interface Pocket { bore: Bore; drill: Drill; side: Axis; plane: number; along: Axis; mouth: number; floor: number; ends: (z: number) => [Vec3, Vec3] }
+function pocketOf(bore: Bore, size: Vec3): Pocket {
+  const open = bore.open as AxisDir, [drill] = bore.drills, side = axisIndex(open), turn = cross('+Z', open), along = axisIndex(turn);
+  const plane = axisSign(open) > 0 ? size[side] : 0, half = axisSign(turn) * Math.sqrt(drill.r ** 2 - (plane - bore.c[side]) ** 2);
+  const at = (z: number, by: number): Vec3 => { const p: Vec3 = [0, 0, z]; p[side] = plane; p[along] = q3(bore.c[along] + by); return p; };
+  const [mouth, floor] = drill.fromLow ? [drill.lo, drill.hi] : [drill.hi, drill.lo];
+  return { bore, drill, side, plane, along, mouth, floor, ends: (z) => [at(z, half), at(z, -half)] };
+}
+
 /* Cercurile merg trigonometric in jurul axei gaurii (+), cu varful pe directia ref. Fata cilindrica le foloseste asa: cercul
    de sus (cota mare) inainte, cel de jos invers; fetele plane vecine, pe dos. Conturul lasa mereu fata in stanga, vazut
    dinspre normala ei. */
@@ -409,15 +437,47 @@ function buildSolid(size: Vec3, cells: Cells, bores: Bore[]): Solid | null {
     const axis = AXES.find((x) => p[x] !== q[x]) as Axis, forward = q[axis] > p[axis], [from, to] = forward ? [p, q] : [q, p];
     return { edge: edge(`L ${keyOf(from)} ${keyOf(to)}`, () => ({ from, to, curve: { kind: 'LINE', axis } })), forward };
   };
+  const pockets = bores.filter((b) => b.open).map((b) => pocketOf(b, size));
+  /* ref spre afara: arcul nu trece peste cusatura cercului */
+  const arc = ({ bore, drill, ends }: Pocket, z: number): number => {
+    const [from, to] = ends(z);
+    return edge(`A ${keyOf(from)} ${keyOf(to)} ${drill.r}`, () => ({ from, to, curve: { kind: 'CIRCLE', c: [bore.c[0], bore.c[1], z], axis: 2, r: drill.r, ref: bore.open as AxisDir } }));
+  };
+  /* o muchie a placii; unde iese un locas deschis, fata pe care e gura ia arcul lui, iar latura conturul deschizaturii */
+  const border = (f: PlaneFace, p: Vec3, q: Vec3): Use[] => {
+    const axis = AXES.find((x) => p[x] !== q[x]) as Axis, up = q[axis] > p[axis];
+    const here = pockets.filter((k) => k.along === axis && p[2] === k.mouth && p[k.side] === k.plane && (k.bore.c[axis] > p[axis]) === up && (k.bore.c[axis] < q[axis]) === up)
+      .sort((x, y) => (x.bore.c[axis] - y.bore.c[axis]) * (up ? 1 : -1));
+    let at = p;
+    const out = here.flatMap((k): Use[] => {
+      const [a, b] = k.ends(k.mouth), forward = b[axis] > a[axis] === up, [near, far] = forward ? [a, b] : [b, a], before = line(at, near);
+      at = far;
+      if (f.axis === 2) return [before, { edge: arc(k, k.mouth), forward }];
+      const deep = (v: Vec3): Vec3 => [v[0], v[1], k.floor];
+      return [before, line(near, deep(near)), line(deep(near), deep(far)), line(deep(far), far)];
+    });
+    return [...out, line(at, q)];
+  };
   const boardFace = (f: PlaneFace): string => (f.at === (f.sign > 0 ? size[f.axis] : 0) ? [['W1', 'W2'], ['L1', 'L2'], ['B', 'A']][f.axis][f.sign > 0 ? 1 : 0] : 'GROOVE');
   const faces: Face[] = planes.map((f) => ({
     name: boardFace(f),
     surface: { kind: 'PLANE', at: f.loops[0][0], normal: dirOf(f.axis, f.sign), ref: dirOf(around(f.axis)[0], 1) },
-    loops: f.loops.map((loop) => loop.map((p, i) => line(p, loop[(i + 1) % loop.length]))),
+    loops: f.loops.map((loop) => loop.flatMap((p, i) => border(f, p, loop[(i + 1) % loop.length]))),
   }));
+
+  for (const k of pockets) {
+    const { bore, drill: d } = k, ref = bore.open as AxisDir, high = arc(k, d.hi), low = arc(k, d.lo), [a1, b1] = k.ends(d.hi), [a0, b0] = k.ends(d.lo);
+    const at = (z: number): Vec3 => [bore.c[0], bore.c[1], z];
+    faces.push({ name: d.label, surface: { kind: 'CYLINDER', at: at(d.lo), axis: 2, r: d.r, ref }, loops: [[{ edge: high, forward: true }, line(b1, b0), { edge: low, forward: false }, line(a0, a1)]] });
+    faces.push({
+      name: '', surface: { kind: 'PLANE', at: at(k.floor), normal: dirOf(2, d.fromLow ? -1 : 1), ref },
+      loops: [d.fromLow ? [{ edge: high, forward: false }, line(a1, b1)] : [{ edge: low, forward: true }, line(b0, a0)]],
+    });
+  }
 
   const walls: { bore: Bore; piece: Piece; face: Face }[] = [];
   for (const bore of bores) {
+    if (bore.open) continue;
     const { axis } = bore, ref = refOf(bore), up = axisVector(ref);
     const at = (s: number): Vec3 => { const p: Vec3 = [bore.c[0], bore.c[1], bore.c[2]]; p[axis] = s; return p; };
     const circle = (s: number, r: number): number => edge(`C ${axis} ${keyOf(at(s))} ${r}`, () => {

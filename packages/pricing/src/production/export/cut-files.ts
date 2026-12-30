@@ -2,12 +2,17 @@
 
    Doua feluri de cote, care nu se amesteca NICIODATA intr-un fisier fara sa se spuna:
      FINISHED = cota finita, cu cantul inclus (asa cer furnizorii romani; ei scad cantul)
-     CUT      = cota de taiere, ca in lista de debitare: fara cantul de 2 mm (cantul de 0,4 nu se scade)
+     CUT      = cota de taiere, ca in lista de debitare: fara cantul de 2 mm (cantul de 0,4 nu se scade); la firma cu regulile ei de
+                constructie, fara cat spun ele
    Daca scade si firma, si furnizorul, piesa iese prea mica si nu mai are reparatie.
 
    Fisierul pentru oameni (Excel romanesc): „;”, BOM, zecimale cu virgula, diacritice. Fisierele pentru programe: doar ASCII,
    zecimale cu punct, fara ghilimele (separatorul se scoate din texte). Celulele care ar fi citite ca formule primesc un apostrof. */
+import { bandMm, type ConstructionRules } from '../../v2/construction';
 import { boxOf, clean } from '../geometry';
+import type { ProductionRules } from '../rules';
+import { blockedParts } from '../validate';
+import { programBarcode } from './cnc';
 import { trimEndChars } from './zip';
 import type { CutPlacement, CutPlan, CutSheet, EdgeBand, EdgeBands, ProductionCabinet, ProductionModel, ProductionPart } from '../types';
 
@@ -34,6 +39,14 @@ export interface CutListLine {
   fromSheet: boolean;          // false = nu se taie din placa (MDF vopsit, sticla): se comanda
   /* piesele din rand care NU se taie la cota din lista, cu ce trebuie facut (CUT_SIZE_ISSUES) */
   notes: { text: string; parts: string[] }[];
+  /* piesele din rand oprite de o eroare care nu tine de cota (doua gauri care se ating), la firma cu regulile ei; lipsa = niciuna */
+  stopped?: string[];
+  /* piesele din rand prea mici pentru cantuitoarea firmei; lipsa = niciuna. Cota din lista ramane buna. `bandCheck` = sub limita pusa
+     de noi: firma nu a spus-o pe a ei */
+  bandFirst?: string[];
+  bandCheck?: string[];
+  /* piesele din rand ale corpurilor cu nisa de aparat, la firma cu regulile ei: cotele nisei sunt scrise de mana; lipsa = niciuna */
+  provisional?: string[];
 }
 
 /* ------------------------------ piesele care se taie la alta cota decat cea din lista ------------------------------
@@ -49,6 +62,7 @@ interface CutWarning {
 }
 /* planul are piesa la cota din lista: una mai mare nu se poate taia din locul ei */
 const bigger = (yes: boolean): string => (yes ? '. E mai mare decât în plan: îi trebuie alt loc pe placă' : '');
+const BETWEEN_SIDES: ReadonlySet<string> = new Set(['BOX_FRONT', 'BOX_BACK', 'BOX_BOTTOM']);
 const metalBox = (p: ProductionPart): boolean => (p.kind === 'BOX_BOTTOM' || p.kind === 'BOX_BACK') && p.name.includes('tandembox');
 /* sinele usilor glisante stau in fata carcasei: ating doar placile din spatele usilor */
 function inTracks(p: ProductionPart, depth: number, c: ProductionCabinet | undefined): boolean {
@@ -60,6 +74,7 @@ function inTracks(p: ProductionPart, depth: number, c: ProductionCabinet | undef
   });
 }
 const same = (a: number, b: number): boolean => Math.abs(a - b) <= 1;
+const tooDeep = (box: string, body: string): string => `Nu se taie la cota din listă: cutia de ${box} mm nu încape în corpul de ${body} mm; alegeți întâi o glisieră mai scurtă`;
 export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
   SLIDING_SHELF_DEPTH: {
     touches: (p, n, c) => p.kind === 'SHELF' && inTracks(p, n('doors'), c),
@@ -83,9 +98,10 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
       + (Math.max(...v('heights').split(',').map(Number)) > p.width ? `. Peste ${p.width} mm nu are loc în plan: îi trebuie alt loc pe placă` : '')),
   },
   RUNNER_BOX_WIDTH: {
-    /* exact: doua coloane pot fi mai late una decat alta si cu 1 mm */
-    touches: (p, n) => (p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK') && !metalBox(p) && p.length === n('box'),
-    text: (v, p, n) => `Se taie la ${v('need')} mm lungime finită, nu la cota din listă: așa cere glisiera${bigger(n('need') > p.length)}`,
+    /* exact: doua coloane pot fi mai late una decat alta si cu 1 mm. La cutia pe glisiere ascunse a firmei fata, spatele si fundul stau intre
+       laterale, deci cota lor e cea a cutiei fara ele */
+    touches: (p, n, c) => !metalBox(p) && (c?.boxKind === 'HIDDEN' ? BETWEEN_SIDES.has(p.kind) && Math.abs(p.length + 2 * n('t') - n('box')) < 0.05 : (p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK') && p.length === n('box')),
+    text: (v, p, n) => { const need = p.length === n('box') ? n('need') : Math.round((n('need') - 2 * n('t')) * 10) / 10; return `Se taie la ${String(need).replace('.', ',')} mm lungime finită, nu la cota din listă: așa cere glisiera${bigger(need > p.length)}`; },
   },
   RUNNER_BOX_DEPTH: {
     touches: (p, n) => p.kind === 'BOX_SIDE' && same(p.length + 2 * p.thickness, n('box')),
@@ -97,7 +113,7 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
   },
   DRAWER_BOX_DEEP: {
     touches: (p, n) => (p.kind === 'BOX_SIDE' ? same(p.length + 2 * p.thickness, Number.isNaN(n('quoted')) ? n('box') : n('quoted')) : p.kind === 'BOX_BOTTOM' && !metalBox(p) && same(p.width, n('box'))),
-    text: (v) => `Nu se taie la cota din listă: cutia de ${v('box')} mm nu încape în corpul de ${v('depth')} mm; alegeți întâi o glisieră mai scurtă`,
+    text: (v) => tooDeep(v('box'), v('depth')),
   },
   DRAWER_BOX_TIGHT: {
     touches: (p, n) => (p.kind === 'BOX_SIDE' || p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK') && !metalBox(p) && same(p.width, n('box')),
@@ -111,6 +127,10 @@ export const CUT_SIZE_ISSUES: Readonly<Record<string, CutWarning>> = {
     also: { touches: (p) => p.kind.startsWith('BOX_'), text: 'Nu se taie încă: sertarul nu încape în spatele ușilor glisante, corpul trebuie schimbat' },
   },
   PART_NO_SIZE: { touches: () => false, text: () => 'Nu se poate tăia: verificați cotele corpului' },
+  /* doar la corpul facut dupa regulile firmei: cutia e mai lunga decat corpul, prea inalta pentru frontul ei sau pentru placa de deasupra */
+  DRAWER_BLOCKED: { touches: () => false, text: (v) => (v('reason') === 'DEEP' ? tooDeep(v('box'), v('body')) : `Nu se taie la cota din listă: când iese sertarul, placa se lovește de „${v('b')}” (${v('mm')} mm). Faceți cutia mai joasă sau schimbați fronturile`) },
+  /* cutia pe glisiere ascunse are cotele glisierei Matrix UM; glisiera aleasa cere laterale mai subtiri si mai scurte, deci alta cutie */
+  RUNNER_OTHER_BOX: { touches: (p) => p.kind.startsWith('BOX_') && !metalBox(p), text: () => 'Nu se taie la cota din listă: cutia e făcută pentru Matrix UM, iar glisiera din regulile firmei cere alta; hotărâți întâi glisiera' },
 };
 
 /** codurile avertizarilor de mai sus: pagina le imparte pe grupe, iar un test tine cele doua liste la pas */
@@ -134,6 +154,18 @@ export function cutSizeNotes(model: Pick<ProductionModel, 'cabinets' | 'parts' |
   return out;
 }
 
+/* piesa mai mica decat ia cantuitoarea firmei: cota din lista e buna, dar nu se taie direct la ea. Nu intra la „alta cota”: se scrie doar
+   la observatii. Avertizarea exista numai cu regulile masinilor firmei */
+const BAND_FIRST = 'Se cantuiește pe o bucată mai mare, apoi se taie la cotă', BAND_CHECK = 'Dacă mașina de cant nu ia piesa: cantul se pune pe o bucată mai mare, care se taie apoi la cotă';
+/* cota ei e buna, dar ce se schimba ca sa dispara eroarea o poate schimba si pe ea: foaia cu 14 coloane nici nu ii da rand */
+const STOPPED = 'Nu se taie încă: piesa are o eroare de corectat';
+/* corpul aparatului ramane provizoriu pana se verifica nisa: aceleasi cuvinte pe fise si in lista */
+export const NICHE_CHECK = 'verificați nișa pe fișa aparatului înainte de tăiere';
+/** nisa libera a aparatului, latime × inaltime, mm; null = corp fara aparat */
+export const nicheSize = ({ W, G, niche }: Pick<ProductionCabinet, 'W' | 'G' | 'niche'>): { w: number; h: number } | null => (niche ? { w: W - 2 * G, h: niche.y1 - niche.y0 } : null);
+const bandSmall = (model: Pick<ProductionModel, 'issues'>): ReadonlyMap<string, 'bandFirst' | 'bandCheck'> =>
+  new Map(model.issues.flatMap((i) => (i.code === 'PART_BAND_SMALL' && i.partId ? [[i.partId, i.params?.reason === 'ASSUMED' ? 'bandCheck' : 'bandFirst'] as const] : [])));
+
 /* ------------------------------ gruparea ------------------------------ */
 const BAND_RANK: Record<EdgeBand, number> = { '': 0, '0.4': 1, '2': 2 };
 /* placa e la fel pe ambele fete, deci se poate intoarce peste orice latura: L1 ↔ L2 si W1 ↔ W2, separat.
@@ -151,7 +183,8 @@ const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 export function cutLines(model: ProductionModel): CutListLine[] {
   const rank = new Map(model.materials.map((m, i) => [m.id, i]));
   const sheets = new Map(model.materials.map((m) => [m.id, m.sheet !== null]));
-  const other = cutSizeNotes(model);
+  const other = cutSizeNotes(model), small = bandSmall(model), waiting = new Set(model.cabinets.flatMap((c) => (c.niche ? [c.id] : [])));
+  const held = model.parts.some((p) => p.codeKey !== undefined) ? blockedParts(model) : new Set<string>();
   const groups = new Map<string, CutListLine & { first: number }>();
   model.parts.forEach((p, first) => {
     const edges = canonicalEdges(p.edges);
@@ -171,6 +204,10 @@ export function cutLines(model: ProductionModel): CutListLine[] {
       const n = g.notes.find((x) => x.text === text);
       if (n) n.parts.push(p.id); else g.notes.push({ text, parts: [p.id] });
     }
+    if (held.has(p.id) && !other.has(p.id)) (g.stopped ??= []).push(p.id);
+    const band = small.get(p.id);
+    if (band) (g[band] ??= []).push(p.id);
+    if (waiting.has(p.cabinetId)) (g.provisional ??= []).push(p.id);
     if (!g.cabinetNos.includes(p.cabinetNo)) g.cabinetNos.push(p.cabinetNo);
     g.quantity += p.quantity;
   });
@@ -257,7 +294,11 @@ export interface CutFileOptions {
   title?: string;
   /* Cut Rite PNX / PTX: cotele scrise „742.0”, ca in exemplele producatorului */
   oneDecimal?: boolean;
+  /* regulile de constructie ale firmei: cantul are grosimea lor. Lipsa = 0,4 si 2 mm */
+  construction?: ConstructionRules | null;
 }
+/* grosimea cantului, cum se scrie in fisiere */
+const bandNumber = (e: EdgeBand, construction?: ConstructionRules | null): string => (e === '' || !construction ? e : dot(bandMm(e, construction)));
 const sizeOf = (l: CutListLine, size: SizeBasis): [number, number] => (size === 'FINISHED' ? [l.length, l.width] : [l.cutLength, l.cutWidth]);
 const pick = (lines: CutListLine[], options: CutFileOptions): CutListLine[] => (options.materialId === undefined ? lines : lines.filter((l) => l.materialId === options.materialId));
 const onlySheets = (lines: CutListLine[]): CutListLine[] => lines.filter((l) => l.fromSheet);
@@ -265,7 +306,7 @@ const onlySheets = (lines: CutListLine[]): CutListLine[] => lines.filter((l) => 
 /* observatia e a tuturor pieselor din rand sau doar a unora: atunci le numeste */
 const remarks = (l: CutListLine): string => [
   ...(l.fromSheet ? [] : ['Nu se taie din placă: se comandă']),
-  ...l.notes.map((n) => (n.parts.length === l.parts.length ? n.text : `${n.parts.join(', ')}: ${n.text}`)),
+  ...[...l.notes, ...(l.stopped ? [{ text: STOPPED, parts: l.stopped }] : []), ...(l.bandFirst ? [{ text: BAND_FIRST, parts: l.bandFirst }] : []), ...(l.bandCheck ? [{ text: BAND_CHECK, parts: l.bandCheck }] : []), ...(l.provisional ? [{ text: `Corp provizoriu: ${NICHE_CHECK}`, parts: l.provisional }] : [])].map((n) => (n.parts.length === l.parts.length ? n.text : `${n.parts.join(', ')}: ${n.text}`)),
 ].join('. ');
 
 /* lista pentru furnizor (Excel romanesc) */
@@ -275,7 +316,7 @@ export function supplierCsv(lines: CutListLine[], options: CutFileOptions = {}):
     'Nr.', 'Cod', 'Denumire piesă', 'Material', 'Cod material', 'Grosime (mm)', `Lungime ${which} (mm)`, `Lățime ${which} (mm)`, 'Bucăți', 'Fibră (DA = nu se rotește)',
     'Cant față, pe lungime (mm)', 'Cant spate, pe lungime (mm)', 'Cant stânga, pe lățime (mm)', 'Cant dreapta, pe lățime (mm)', 'Corpuri', 'Piese', 'Observații',
   ];
-  const band = (e: EdgeBand) => (e === '' ? '' : e.replace('.', ','));
+  const band = (e: EdgeBand) => bandNumber(e, options.construction).replace('.', ',');
   const rows = pick(lines, options).map((l) => {
     const [length, width] = sizeOf(l, size);
     return [
@@ -290,7 +331,7 @@ export function supplierCsv(lines: CutListLine[], options: CutFileOptions = {}):
 /* CutList Optimizer (cutlistoptimizer.com): coloanele se recunosc dupa nume. Left / Right = muchiile lungi, Bottom / Top = cele scurte */
 export function cutListOptimizerCsv(lines: CutListLine[], options: CutFileOptions = {}): string {
   const size = options.size ?? 'CUT', list = onlySheets(pick(lines, options)), names = materialNames(list, ',');
-  const band = (e: EdgeBand) => (e === '' ? '' : `ABS ${e}`);
+  const band = (e: EdgeBand) => (e === '' ? '' : `ABS ${bandNumber(e, options.construction)}`);
   const rows = list.map((l) => {
     const [length, width] = sizeOf(l, size);
     return [
@@ -316,12 +357,12 @@ export function optiCutCsv(lines: CutListLine[], options: CutFileOptions = {}): 
    Are ambele cote; EdgeChangeDim = N, ca programul sa nu mai scada o data cantul. T / B = muchiile lungi, L / R = cele scurte */
 export function optimikCsv(lines: CutListLine[], options: CutFileOptions = {}): string {
   const size = options.size ?? 'FINISHED', list = onlySheets(pick(lines, options)), names = materialNames(list, ';'), codes = materialCodes(list);
-  const name = (e: EdgeBand) => (e === '' ? '' : `ABS ${e}`);
+  const thick = (e: EdgeBand) => bandNumber(e, options.construction), name = (e: EdgeBand) => (e === '' ? '' : `ABS ${thick(e)}`);
   const rows = list.map((l) => {
     const [length, width] = sizeOf(l, size), e = l.edges, key = materialKey(l);
     return [
       l.code, plainCell(l.name, ';'), dot(l.quantity, 0), dot(length), dot(width), dot(l.thickness), dot(l.cutLength), dot(l.cutWidth), l.grain ? 'Y' : 'N',
-      codes.get(key) as string, names.get(key) as string, name(e.L2), name(e.W2), name(e.L1), name(e.W1), e.L2, e.W2, e.L1, e.W1, 'N',
+      codes.get(key) as string, names.get(key) as string, name(e.L2), name(e.W2), name(e.L1), name(e.W1), thick(e.L2), thick(e.W2), thick(e.L1), thick(e.W1), 'N',
     ].join(';');
   });
   return file([
@@ -356,6 +397,9 @@ export interface PtxOptions {
   /* randul MAIN (toata placa) inaintea taieturilor, ca in exemplul din ghid */
   mainRecord?: boolean;
   oneDecimal?: boolean;
+  construction?: ConstructionRules | null;
+  /* cu regulile listei firmei, programul de gaurire al piesei are numele fisierului lui. Lipsa = codul piesei */
+  rules?: Pick<ProductionRules, 'files' | 'lists' | 'machine'>;
 }
 interface PtxNode { phase: number; size: number; repeat: number; part: number; waste: boolean; children: PtxNode[] }
 interface TenthPiece { x0: number; x1: number; y0: number; y1: number; part: number }
@@ -447,11 +491,13 @@ export function ptxForPlan(model: ProductionModel, plan: CutPlan, options: PtxOp
   });
   /* datele de eticheta: cota finita, cantul (jos, sus = muchiile lungi; stanga, dreapta = cele scurte), programul de gaurire */
   const cabinets = new Map(model.cabinets.map((c) => [c.id, c]));
+  const { rules } = options, blocked = rules?.lists ? new Set([...blockedParts(model), ...(options.construction ? cutSizeNotes(model).keys() : [])]) : null;
+  const drilling = (p: ProductionPart): string => (rules && blocked ? programBarcode(p, rules, blocked) : p.ops.length ? p.id : '');
   used.forEach((p, i) => {
-    const band = (e: EdgeBand) => (e === '' ? '' : `ABS_${e.replace('.', '')}`), c = cabinets.get(p.cabinetId);
+    const band = (e: EdgeBand) => (e === '' ? '' : `ABS_${bandNumber(e, options.construction).replace('.', '')}`), c = cabinets.get(p.cabinetId);
     rows.push([
       'PARTS_INF', 1, i + 1, text(`${p.name} ${p.id}`, 100), 1, d(tenths(p.length)), d(tenths(p.width)), job, band(p.edges.L1), band(p.edges.L2), band(p.edges.W1), band(p.edges.W2),
-      '', '', '', '', '', '', '', '', p.ops.length ? p.id : '', p.cabinetNo, text(c?.name ?? '', 100), c ? d(tenths(c.W)) : '', c ? d(tenths(c.H)) : '', c ? d(tenths(c.D)) : '', '', text(c?.roomName ?? '', 100), p.id,
+      '', '', '', '', '', '', '', '', drilling(p), p.cabinetNo, text(c?.name ?? '', 100), c ? d(tenths(c.W)) : '', c ? d(tenths(c.H)) : '', c ? d(tenths(c.D)) : '', '', text(c?.roomName ?? '', 100), p.id,
     ]);
   });
   /* cate un rand de placa pentru fiecare format */

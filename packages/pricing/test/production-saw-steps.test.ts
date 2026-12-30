@@ -31,7 +31,14 @@ function must(ok: boolean, what: string): void { if (!ok) throw new Error(what);
 /* numerele de pe desen: cercul fiecarui numar sta pe linia taieturii lui */
 function drawnNumbers(svg: string): { x: number; y: number; r: number; k: number }[] {
   const cuts = svg.slice(svg.indexOf('<g data-cuts="1"'));
-  return [...cuts.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"[^>]*\/><text[^>]*>(\d+)<\/text>/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), r: Number(m[3]), k: Number(m[4]) }));
+  /* numarul care nu are loc pe taietura lui sta alaturi: linia lui porneste de pe taietura si ajunge in cerc */
+  const beside = new Map([...cuts.matchAll(/<path data-to="(\d+)" d="M([-\d.]+) ([-\d.]+)L([-\d.]+) ([-\d.]+)"/g)].map((m) => [Number(m[1]), m.slice(2).map(Number)]));
+  return [...cuts.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"[^>]*\/><text[^>]*>(\d+)<\/text>/g)].map((m) => {
+    const [x, y, r, k] = m.slice(1).map(Number), line = beside.get(k);
+    if (!line) return { x, y, r, k };
+    must(line[2] === x && line[3] === y && Math.hypot(line[0] - x, line[1] - y) <= 24 * r + 0.3, `linia numarului ${k} nu ajunge la el`);
+    return { x: line[0], y: line[1], r, k };
+  });
 }
 
 interface Tally { sheets: number; cuts: number; pieces: number; offcuts: number; plainEnd: number; freed: number; beyond: number; bare: number }
@@ -112,7 +119,9 @@ function checkNumbers(svg: string, sheet: CutSheet, steps: SawStep[]): void {
     const s = steps.find((x) => x.number === m.k);
     must(!!s, `numarul ${m.k} nu e la niciun pas`);
     const { at, from, to } = s!.cut, onX = s!.axis === 'X';
-    must(onX ? Math.abs(m.y - (sheet.width - at)) <= 0.11 && Math.abs(m.x - from) <= m.r * 1.2 + 0.2 : Math.abs(m.x - at) <= 0.11 && Math.abs(m.y - (sheet.width - from)) <= m.r * 1.2 + 0.2, `numarul ${m.k} e desenat la alta taietura`);
+    /* sta la inceputul taieturii; cand acolo e alt numar, aluneca de-a lungul ei, dar ramane pe ea (sau linia lui porneste de pe ea) */
+    const along = onX ? m.x - from : sheet.width - m.y - from, off = onX ? m.y - (sheet.width - at) : m.x - at;
+    must(Math.abs(off) <= 0.11 && along >= -m.r * 0.2 - 0.2 && along <= Math.max(to - from, m.r * 1.2) + 0.2, `numarul ${m.k} e desenat la alta taietura`);
     must(to > from, 'taietura goala');
   });
 }
