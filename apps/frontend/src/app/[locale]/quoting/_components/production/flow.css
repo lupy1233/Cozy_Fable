@@ -91,6 +91,11 @@
 .adm-pr[data-size='S'] .adm-pr-sh-tabs > button { flex-direction: column; gap: 3px; min-width: 0; min-height: 55px; padding: 0; font-size: 11px; font-weight: 600; line-height: 13px; border-top: 2px solid transparent; border-bottom: 0; }
 .adm-pr[data-size='S'] .adm-pr-sh-tabs > button[aria-selected='true'] { color: var(--adm-action); border-color: var(--adm-action); }
 .adm-pr[data-size='S'] .adm-pr-sh-tabs svg { display: block; }
+/* telefon: banda cu regulile de pornire sta la flux, la verificari si la fisiere; la taiat, la gaurit si la 3D locul e al desenului.
+   Ca regulile sunt altele de acum o spune pagina proiectului, din care se deschide Productia: aici anuntul ar lua jumatate de ecran.
+   Cutia in care nu mai ramane nimic la vedere nu lasa o banda goala */
+.adm-pr[data-size='S'] :is(.adm-pr-newrules, .adm-pr-notices:not(:has(> :not(.adm-pr-newrules)))),
+.adm-pr[data-size='S']:is([data-tab='cutting'], [data-tab='drilling'], [data-tab='cabinets']) :is(.adm-pr-start, .adm-pr-notices:not(:has(> :not(.adm-pr-newrules, .adm-pr-start)))) { display: none; }
 
 /* ------------------------------ corpul paginii ------------------------------ */
 .adm-pr-sh-panel { position: relative; flex: 1; min-height: 0; }
@@ -305,8 +310,13 @@
 .adm-pr[data-size='S'] .adm-pr-ck-row { grid-template-columns: 18px minmax(0, 1fr); gap: 8px 10px; }
 .adm-pr[data-size='S'] .adm-pr-ck-row > .adm-pr-ck-places { grid-column: 2; justify-content: flex-start; max-width: none; }
 .adm-pr[data-size='S'] .adm-pr-ck-row > .adm-pr-ck-do { grid-column: 1 / -1; }
+/* mai multe randuri sub acelasi fel: pe telefon, textul pe toata latimea, iar corpurile si butonul lui dedesubt */
+.adm-pr[data-size='S'] .adm-pr-ck-sub { grid-template-columns: minmax(0, 1fr); }
+.adm-pr[data-size='S'] .adm-pr-ck-sub > .adm-pr-ck-do { grid-column: 1; }
+.adm-pr[data-size='S'] .adm-pr-ck-sub .adm-pr-ck-places { justify-content: flex-start; max-width: none; }
 .adm-pr[data-size='S'] .adm-pr-ck-do > .adm-btn { min-height: 48px; font-size: 15px; }
 .adm-pr[data-size='S'] .adm-pr-ck-do > .adm-link { justify-content: flex-start; padding-left: 28px; text-align: left; }
+.adm-pr[data-size='S'] .adm-pr-ck-sub > .adm-pr-ck-do > .adm-link { padding-left: 0; }
 .adm-pr[data-size='S'] .adm-pr-ck-rest { gap: 16px; padding: 0 6px; }
 
 /* ------------------------------ regulile inghetate, drumul inapoi ------------------------------ */

@@ -66,9 +66,11 @@ export function PartDetail({
   const mm = useMm();
   const where = useWhere();
   const tell = useProgramTell();
-  const programs = index.programsOf(part.id);
+  // piesa care se taie la alta cota decat in plan: intai ce e de facut (avertizarea e a corpului), nu desenul placii din plan
+  const held = index.held(part.id);
+  const programs = held ? [] : index.programsOf(part.id);
   const program = programs[side - 1] ?? programs[0] ?? null;
-  const issues = index.issuesOfPart(part.id).filter((i) => i.severity !== 'INFO');
+  const issues = [...new Set([...index.issuesOfPart(part.id), ...(held ? index.cutIssues(part.id) : [])])].filter((i) => i.severity !== 'INFO');
   const rows = large && program ? production.holeTable(program) : [];
   const work = rows.length > 0 && program ? production.programWork(part, program, index.dto.model, index.dto.rules) : [];
   const told = tell(work);
@@ -119,8 +121,8 @@ export function PartDetail({
         </ul>
       )}
 
-      {!program && <p className="adm-pr-pl-quiet" data-testid="part-no-program">{t('drawing.noProgram')}</p>}
-      {part.frames.length > 0 || program ? (
+      {!program && (!held || part.ops.length > 0) && <p className="adm-pr-pl-quiet" data-testid="part-no-program">{t(held ? 'drawing.held' : 'drawing.noProgram')}</p>}
+      {!held && (part.frames.length > 0 || program) ? (
         <PartDrawing index={index} part={part} program={program} highlight={highlight} onPick={program ? onHighlight : undefined} maxBoardPx={large ? LARGE_BOARD_PX() : SMALL_BOARD_PX()} className={large ? 'adm-pr-pl-drawn' : undefined} />
       ) : null}
 
@@ -167,15 +169,15 @@ export function PartDetail({
                             e.stopPropagation();
                             pick();
                           }}
-                          aria-label={t('drilling.table.show', { mark: r.mark, purpose: t(`purposes.${r.purpose}`) })}
+                          aria-label={t('drilling.table.show', { mark: r.mark, purpose: x.purpose(r, part) })}
                           data-testid={`hole-row-${r.mark}`}
                         >
                           {r.mark}
                         </button>
                       </td>
                       <td>
-                        {t(`purposes.${r.purpose}`)}
-                        <span>{(program && where(part, program, r.face)) ?? t('drilling.faces.SUS')}</span>
+                        {x.purpose(r, part)}
+                        <span>{(program && where(part, program, r.face)) ?? t(r.below ? 'drilling.below' : 'drilling.faces.SUS')}</span>
                       </td>
                       <td data-num>{mm(r.d)}</td>
                       <td data-num>{r.through ? t('drilling.table.through') : mm(r.depth)}</td>

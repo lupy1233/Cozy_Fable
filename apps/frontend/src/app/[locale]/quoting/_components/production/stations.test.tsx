@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ComponentType, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { production } from '@marketplace/pricing';
+import { OWN_CABINETS, ownProduction } from '@/lib/quoting/own-production-fixture';
 import { MONEY, sampleProduction } from '@/lib/quoting/production-fixture';
 import { productionIndex } from '@/lib/quoting/production-model';
 import en from '../../../../../messages/en.json';
@@ -120,7 +121,42 @@ describe('Cumpără materiale', () => {
     expect(screen.getByTestId('order-ready')).toHaveTextContent(/Sticlă de probă 4.*C1-06.*700 × 296/);
     expect(screen.getByTestId('order-hardware')).toHaveTextContent(/Picior.*4 bucăți/);
     expect(screen.getByText(T.order.notShopping, { selector: 'p' })).toBeInTheDocument();
-    expect(screen.getByTestId('order-two')).toHaveTextContent('Aici plăcile sunt numărate din planul de debitare. Necesarul pe furnizor le numără ca în ofertă și poate cere mai multe.');
+    expect(screen.getByTestId('order-two')).toHaveTextContent('Aici plăcile sunt numărate din planul de debitare, plus rezerva scrisă la fiecare. Necesarul pe furnizor le numără ca în ofertă, fără rezerva de aici, deci numerele pot fi diferite.');
+  });
+
+  it('firma cu regulile ei: ce nu are cod se cere separat, pe ecran, pe hartie si in textul copiat', async () => {
+    const chest = { ...OWN_CABINETS[2], latime: 900 };
+    show(StationOrder, ownProduction({ runners: { ball: 'MATRIX_UM_A30' } }, {}, [chest]));
+    const told = ['cod lipsă: cere furnizorului glisieră pentru sarcină mare', 'Bucșă pentru front de sertar, Ø20 × 11,5 mm', T.order.notShoppingOwn, T.order.askApart];
+    const card = screen.getByRole('heading', { name: T.order.hardware }).closest('section')!;
+    await userEvent.click(screen.getByTestId('order-copy'));
+    for (const text of told) expect([text, card.textContent!.includes(text), paper('order-paper').includes(text), copied.text.includes(text)]).toEqual([text, true, true, true]);
+    expect(copied.text).toMatch(/- Bucșă pentru front de sertar, Ø20 × 11,5 mm, cod lipsă: cere-l furnizorului: 6 bucăți/);
+    // plinta din placa nu e la furnizor, deci fraza veche nu mai are voie sa apara
+    expect([card.textContent!, paper('order-paper'), copied.text].some((x) => x.includes(T.order.notShopping))).toBe(false);
+    // un cod bun nu cere nimic in plus
+    expect(within(card).queryByText(/433\.03/)).toBeNull();
+  });
+
+  it('adaosul de cant urmeaza regulile sursei aratate; cel ales de om ramane', async () => {
+    const chest = { ...OWN_CABINETS[2], latime: 900 }, of = (extraBandPct: number) => productionIndex(ownProduction({ lists: { extraBandPct } }, {}, [chest]));
+    const qc = new QueryClient();
+    const page = (index: ReturnType<typeof of>) => (
+      <QueryClientProvider client={qc}>
+        <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
+          <StationOrder index={index} onOpenPart={() => {}} onBack={() => {}} onOpenTab={() => {}} projectId="p1" source="draft" />
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(of(20)));
+    const picked = () => within(screen.getByTestId('order-allowance')).getAllByRole('radio').filter((r) => (r as HTMLInputElement).checked || r.getAttribute('aria-checked') === 'true').map((r) => r.textContent || (r as HTMLInputElement).getAttribute('aria-label'));
+    const chosen = () => picked().join().replace(/\s/g, '');
+    expect(chosen()).toContain('20%');
+    rerender(page(of(10)));
+    expect(chosen()).toContain('10%');
+    await userEvent.click(within(screen.getByTestId('order-allowance')).getByRole('radio', { name: /^15\s%$/ }));
+    rerender(page(of(20)));
+    expect(chosen()).toContain('15%');
   });
 
   it('placile nu acopera piesele taiate altfel: numarul lor si drumul spre fiecare', async () => {
@@ -210,6 +246,22 @@ describe('Cantuiește', () => {
     expect(Math.abs(long(band[0]) - Math.min(w, h) - 2)).toBeLessThan(0.01);
     expect(Math.min(w, h)).toBeLessThan(Math.max(w, h));
     expect(svg.getAttribute('aria-label')).toMatch(/^322/);
+  });
+
+  it('cantul subtire: la masina care nu frezeaza muchia piesa iese mai mare, iar pagina o spune; cu frezare are cota finita', async () => {
+    const told = async (construction: object) => {
+      show(StationEdge, ownProduction({ construction }, {}, [OWN_CABINETS[0]]));
+      await userEvent.click(within(screen.getByTestId('edge-jobs')).getAllByRole('radio').at(-1)!);
+      const text = screen.getByTestId('edge-facts').textContent!;
+      cleanup();
+      return text;
+    };
+    const larger = 'nu e scăzut la tăiere', exact = 'piesa are cota finită';
+    expect(await told({ bands: { thinMm: 0.4, premillMm: 0 } })).toContain(larger);
+    for (const bands of [{ thinMm: 1, premillMm: 0 }, { thinMm: 1, premillMm: 1 }, { thinMm: 0.4, premillMm: 1 }]) {
+      const text = await told({ bands });
+      expect([bands, text.includes(exact), text.includes(larger)]).toEqual([bands, true, false]);
+    }
   });
 
   it('hartia are toate felurile de cant, fiecare pe foaia lui; fara cant nu e nimic de tiparit', () => {

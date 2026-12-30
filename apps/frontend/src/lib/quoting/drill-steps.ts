@@ -24,8 +24,8 @@ export function drillSteps(programs: readonly Program[]): DrillStep[] {
   });
 }
 
-/** pasii unei piese. O piesa cu erori nu primeste niciun pas: nimeni nu e pus sa o gaureasca */
-export const drillStepsOf = (index: ProductionIndex, partId: string): DrillStep[] => (index.blockers(partId).length ? [] : drillSteps(index.programsOf(partId)));
+/** pasii unei piese. O piesa cu erori sau cu alta cota de taiere nu primeste niciun pas: nimeni nu e pus sa o gaureasca */
+export const drillStepsOf = (index: ProductionIndex, partId: string): DrillStep[] => (index.blockers(partId).length || index.held(partId) ? [] : drillSteps(index.programsOf(partId)));
 
 /* ------------------------------ cotele unei grupe ------------------------------ */
 // mutate in pachet (production/hole-lines.ts): fisele tiparite spun aceleasi cote, cu aceleasi functii

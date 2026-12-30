@@ -19,7 +19,7 @@ import {
 } from '@/lib/quoting/planner';
 import { workspaceSceneInput, workspaceVisuals } from '@/lib/quoting/scene-3d';
 import type { QuotingCatalogItem, WorkspaceCabinetView } from '@/lib/quoting/types';
-import { CABINET_TYPE_DEFS, addCabinet, roomAccepts, zoneOf } from '@/lib/quoting/workspace-model';
+import { CABINET_TYPE_DEFS, addCabinet, roomAccepts, zoneOf, type OwnRules } from '@/lib/quoting/workspace-model';
 import { PlannerChat } from './planner-chat';
 import { useCabinetTypeName } from './type-names';
 
@@ -52,9 +52,11 @@ export interface PlannerViewProps {
   onExit: () => void;
   /** OR-7c: proiectul (pentru chatul AI pe 3D); fara el chatul nu apare */
   projectId?: string;
+  /** regulile firmei, pentru corpul adaugat aici */
+  own?: OwnRules;
 }
 
-export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history, onUndo, onRedo, activeId, onOpenCabinet, onExit, projectId }: PlannerViewProps) {
+export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history, onUndo, onRedo, activeId, onOpenCabinet, onExit, projectId, own }: PlannerViewProps) {
   const t = useTranslations('Planner3d');
   const ts = useTranslations('Scene3d');
   const typeName = useCabinetTypeName();
@@ -176,7 +178,7 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
     let id: string | null = null;
     let placed = false;
     edit((d) => {
-      const out = addCabinet(d, addTip, room.id);
+      const out = addCabinet(d, addTip, room.id, own);
       if (!out.id) return d;
       id = out.id;
       const s2 = plannerState(scene, out.draft, room.id);

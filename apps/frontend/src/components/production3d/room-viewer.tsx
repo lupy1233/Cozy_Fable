@@ -6,7 +6,7 @@ import { Component, useCallback, useRef, useState, type ReactNode } from 'react'
 import { reportClientError } from '@/lib/monitoring';
 import type { RoomCanvasProps } from './room-canvas';
 import './room.css';
-import { useOwnContext, useWebGl } from './webgl';
+import { probeWebGl, useOwnContext, useWebGl } from './webgl';
 
 export type { RoomPicture } from './room-canvas';
 
@@ -81,7 +81,8 @@ export function RoomViewer({ label, quiet = false, onShown, ...props }: RoomView
             <Canvas key={stage.run} {...props} arrive={!quiet} onShown={seen} onContext={onContext} />
           </div>
         )}
-        {stage.lost && !quiet && <Failed onRetry={restart} />}
+        {/* cat browserul refuza inca 3D-ul, mesajul ramane: altfel ar fi o fereastra goala */}
+        {stage.lost && !quiet && <Failed onRetry={() => { if (probeWebGl()) restart(); }} />}
       </Boundary>
     </div>
   );

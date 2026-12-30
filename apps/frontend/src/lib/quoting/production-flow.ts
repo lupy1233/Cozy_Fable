@@ -1,7 +1,7 @@
 import { production } from '@marketplace/pricing';
 import type { ProductionStation } from '@/stores/quoting-workspace-store';
 import { programPlan, type ProgramPlan } from './production-files';
-import { boardNo, cabinetChoices, cabinetRooms, doorPlace, issueGroups, pieceCount, RULE_ISSUES, type Cabinet, type Issue, type IssueGroup, type Part, type ProductionIndex } from './production-model';
+import { boardNo, cabinetChoices, cabinetRooms, doorPlace, isAssumed, issueGroups, pieceCount, RULE_ISSUES, type Cabinet, type Issue, type IssueGroup, type Part, type ProductionIndex } from './production-model';
 
 // docs/23 — fluxul de lucru: ce e de hotarat inainte de taiere, cele sapte statii si ce fapte arata fiecare. Totul iese din
 // raspunsul de productie (nimic salvat, nicio bifa): aceeasi intrare, aceeasi pagina. Functii pure, testate separat.
@@ -25,14 +25,18 @@ function once<T>(make: (index: ProductionIndex) => T): (index: ProductionIndex) 
 export type WarnGroup = 'decide' | 'size' | 'cut' | 'drill' | 'done' | 'fit';
 export const WARN_GROUPS: readonly WarnGroup[] = ['decide', 'size', 'cut', 'drill', 'done', 'fit'];
 export const ISSUE_GROUPS: Readonly<Record<WarnGroup, readonly string[]>> = {
-  decide: ['BOX_SYSTEM_TEMPLATE', 'SLIDING_DIVIDER_DEPTH', 'DRAWER_BOX_DEEP', 'DRAWER_BOX_TIGHT', 'RUNNER_BOX_SIDES'],
+  decide: ['BOX_SYSTEM_TEMPLATE', 'SLIDING_DIVIDER_DEPTH', 'DRAWER_BOX_DEEP', 'DRAWER_BOX_TIGHT', 'RUNNER_BOX_SIDES', 'RUNNER_OTHER_BOX'],
   size: ['BOX_SYSTEM_SIZES', 'BOX_SYSTEM_BOARDS', 'RUNNER_BOX_WIDTH', 'RUNNER_BOX_DEPTH', 'SLIDING_SHELF_DEPTH'],
   cut: [
     // primul: usa fara placa la balamale e o greseala de constructie, nu un amanunt (constatarea F19 a tamplarului)
-    'HINGE_NO_PANEL', 'BOARDS_OVERLAP', 'CORNER_INVALID', 'NICHE_AT_BOTTOM', 'NICHE_AT_TOP', 'NICHE_WITH_DRAWERS', 'SHELVES_NO_ROOM', 'SHORT_DIVIDER', 'SLIDING_TRACK_SUPPORT',
-    'DRAWER_BOX_JOINT_SIZE', 'HINGE_THIN_DOOR', 'RUNNER_NO_ROOM',
+    'HINGE_NO_PANEL', 'DISHWASHER_PLACE', 'FRIDGE_FRONTS', 'TALL_TO_RAISE', 'TALLER_THAN_ROOM', 'BOARDS_OVERLAP', 'CORNER_INVALID', 'NICHE_AT_BOTTOM', 'NICHE_AT_TOP', 'NICHE_WITH_DRAWERS', 'SHELVES_NO_ROOM', 'SHORT_DIVIDER', 'SLIDING_TRACK_SUPPORT',
+    'DRAWER_BOX_JOINT_SIZE', 'RUNNER_ARTICLE_MISMATCH', 'RUNNER_CODE_MISSING', 'HINGE_THIN_DOOR', 'RUNNER_NO_ROOM', 'PART_BAND_SMALL',
   ],
-  drill: ['HANDLE_NO_ROOM', 'HINGE_OVERLAY', 'HINGES_DIFFER', 'HOLES_CLOSE', 'RUNNER_LENGTH', 'SHELF_PIN_NO_ROOM'],
+  drill: [
+    'HANDLE_NO_ROOM', 'HINGE_OVERLAY', 'HINGES_DIFFER', 'HOLES_CLOSE', 'HOLE_DEPTH_CUT', 'RUNNER_LENGTH', 'SHELF_PIN_NO_ROOM',
+    // ce nu incape in masina firmei sau pentru ce nu are burghiu
+    'PART_DRILL_SMALL', 'PART_DRILL_BIG', 'DRILL_BIT_MISSING', 'EDGE_BIT_MISSING', 'EDGE_HOLE_DEEP',
+  ],
   done: ['DRAWER_BOTTOM_SIZE', 'CORNER_DOORS_CUT', 'CORNER_PLINTH_CUT', 'SLIDING_DOOR_CUT'],
   // LEG_MOVED si SHELF_ROW_MOVED sunt stiri: firma a cerut o cota, iar aici piciorul sau suportul sta in alt loc
   fit: ['HINGE_NO_ROOM', 'JOINT_NO_ROOM', 'LEG_NO_ROOM', 'LEG_MOVED', 'RAIL_NO_ROOM', 'SHELF_ON_HINGE', 'SHELF_ROW_MOVED', 'SHELF_UNSUPPORTED', 'THIN_BOARD_JOINT'],
@@ -98,7 +102,7 @@ export type Topic = 'sliding' | 'drawers' | 'holes' | 'part';
 export function topicOf(code: string): Topic {
   if (code.startsWith('SLIDING_')) return 'sliding';
   if (/^(BOX_|RUNNER_|DRAWER_)/.test(code)) return 'drawers';
-  if (/^(HOLE|JOINT_|HINGE)/.test(code)) return 'holes';
+  if (/^(HOLE|JOINT_|HINGE|CONFIRMAT_)/.test(code)) return 'holes';
   return 'part';
 }
 export type IssueRow = IssueGroup['rows'][number];
@@ -156,14 +160,24 @@ export const decisionsOf = once((index): Decisions => {
 export type RuleGroupKey = 'joinery' | 'shelves' | 'hinges' | 'sliding' | 'runners' | 'handles' | 'railsLegs' | 'files';
 export type Fix =
   /** o regula a firmei; `advanced` = o regula a pretului, deci schimba si oferta */
-  | { at: 'rules'; tab: 'production' | 'advanced'; group: RuleGroupKey | null; word: 'size' | 'system' | 'rule' }
+  | { at: 'rules'; tab: 'production' | 'advanced'; group: RuleGroupKey | null; word: 'size' | 'system' | 'rule' | 'answer'; question?: string }
   /** partea balamalelor, chiar in pagina asta */
   | { at: 'hinges' }
   /** corpul, in spatiul de lucru */
   | { at: 'project' };
 
 const RULE_GROUP: Readonly<Record<string, RuleGroupKey>> = {
-  BOX_SYSTEM_TEMPLATE: 'runners', DRAWER_BOX_JOINT: 'joinery', RUNNER_TEMPLATE: 'runners', HANDLE_TEMPLATE: 'handles', HANDLE_NO_ROOM: 'handles', SLIDING_DOOR_SIZE: 'sliding', HINGE_SCREW_TEMPLATE: 'hinges',
+  BOX_SYSTEM_TEMPLATE: 'runners', DRAWER_BOX_JOINT: 'joinery', RUNNER_TEMPLATE: 'runners', HANDLE_TEMPLATE: 'handles', HANDLE_NO_ROOM: 'handles', SLIDING_DOOR_SIZE: 'sliding', HINGE_SCREW_TEMPLATE: 'hinges', LEG_TEMPLATE: 'railsLegs', SEEN_JOINT_OPEN: 'joinery', RUNNER_ARTICLE_MISMATCH: 'runners',
+  CONFIRMAT_LOOSE: 'joinery', RUNNER_OTHER_BOX: 'runners',
+};
+/** mesajele care pleaca daca firma raspunde la o anume intrebare din „Cum lucrează firma”: butonul duce chiar la ea */
+export const ISSUE_QUESTION: Readonly<Record<string, string>> = {
+  DRAWER_BOX_JOINT: 'drawers.boxJoint', RUNNER_TEMPLATE: 'drawers.runnerHoles', HINGE_SCREW_TEMPLATE: 'hinges.fix', LEG_TEMPLATE: 'legs.holes', SEEN_JOINT_OPEN: 'joints.visible', RUNNER_ARTICLE_MISMATCH: 'drawers.kind',
+  CONFIRMAT_LOOSE: 'joints.euroHoles', RUNNER_OTHER_BOX: 'drawers.runner', RUNNER_BOX_WIDTH: 'drawers.boxSizes',
+};
+/** limitele masinii pe care firma nu le-a spus inca */
+export const MACHINE_QUESTION: Readonly<Record<string, string>> = {
+  PART_BAND_SMALL: 'machine.minPartMm', PART_DRILL_SMALL: 'machine.minPartMm', PART_DRILL_BIG: 'machine.maxDrillMm', DRILL_BIT_MISSING: 'machine.bits', EDGE_BIT_MISSING: 'machine.bits', EDGE_HOLE_DEEP: 'machine.depths',
 };
 const PURPOSE_GROUP: Readonly<Partial<Record<production.HolePurpose, RuleGroupKey>>> = {
   SHELF_PIN: 'shelves', HINGE_CUP: 'hinges', HINGE_SCREW: 'hinges', HINGE_PLATE: 'hinges', RUNNER: 'runners', HANDLE: 'handles', RAIL: 'railsLegs', LEG: 'railsLegs',
@@ -177,6 +191,10 @@ function groupOfHole(index: ProductionIndex, issue: Issue): RuleGroupKey {
 
 export function fixOf(index: ProductionIndex, issue: Issue): Fix {
   if (issue.code === 'SLIDING_DIVIDER_DEPTH') return { at: 'rules', tab: 'advanced', group: null, word: 'rule' };
+  const unsaid = isAssumed(issue) ? MACHINE_QUESTION[issue.code] : undefined;
+  if (unsaid) return { at: 'rules', tab: 'production', group: null, word: 'answer', question: unsaid };
+  const question = index.dto.construction ? ISSUE_QUESTION[issue.code] : undefined;
+  if (question) return { at: 'rules', tab: 'production', group: RULE_GROUP[issue.code] ?? null, word: 'answer', question };
   if (RULE_ISSUES.has(issue.code)) {
     const word = issue.code === 'SLIDING_DOOR_SIZE' ? 'size' : issue.code === 'BOX_SYSTEM_TEMPLATE' ? 'system' : 'rule';
     return { at: 'rules', tab: 'production', group: RULE_GROUP[issue.code] ?? groupOfHole(index, issue), word };
@@ -187,16 +205,17 @@ export function fixOf(index: ProductionIndex, issue: Issue): Fix {
   }
   return { at: 'project' };
 }
-export const rulesHref = (fix: Extract<Fix, { at: 'rules' }>): string => `/quoting/rules?tab=${fix.tab}${fix.group ? `&group=${fix.group}` : ''}`;
+export const rulesHref = (fix: Extract<Fix, { at: 'rules' }>): string =>
+  fix.question ? `/quoting/rules/how-we-work?q=${fix.question}` : `/quoting/rules?tab=${fix.tab}${fix.group ? `&group=${fix.group}` : ''}`;
 
 /* ------------------------------ statiile ------------------------------ */
 export const programsOnce = once((index): ProgramPlan => programPlan(index));
 
 /** corpurile inalte se prind de perete, ca sa nu se rastoarne: aceeasi regula ca in pasii montajului (steps.ts, FIX_TO_WALL),
-    cu inaltimea de la podea; firma poate cere alta. Fronturile singure si produsele cumparate sunt CUT_ONLY, deci nu intra;
+    cu inaltimea de la podea; firma poate cere alta, iar dupa regulile ei de constructie (`own`) orice corp din camera copilului. Fronturile singure si produsele cumparate sunt CUT_ONLY, deci nu intra;
     nici biroul, care are cadrul lui */
-export const isTall = (c: Cabinet, { hand }: Pick<production.ProductionRules, 'hand'>): boolean =>
-  !c.suspended && c.support !== 'CUT_ONLY' && c.shape !== 'masa' && c.H + c.plinth >= (hand?.wallFixFromMm ?? production.TALL_MM);
+export const isTall = (c: Cabinet, { hand }: Pick<production.ProductionRules, 'hand'>, own = false): boolean =>
+  c.support !== 'CUT_ONLY' && c.shape !== 'masa' && production.fixedToWall(c, hand, own);
 
 const EDGES = ['L1', 'L2', 'W1', 'W2'] as const;
 /** ce scrie pe fiecare statie; sumele de comandat si de cantuit sunt cele din motor (orderList, edgeTotals) */
@@ -235,7 +254,7 @@ export const flowFacts = once((index): FlowFacts => {
     byHand: count(model.cabinets.filter((c) => c.support !== 'FULL' && index.stateOf(c.id) !== 'BOUGHT')),
     rooms: cabinetRooms(index, '', false).length,
     wall: count(model.cabinets.filter((c) => c.suspended)),
-    tall: count(model.cabinets.filter((c) => isTall(c, index.dto.rules))),
+    tall: count(model.cabinets.filter((c) => isTall(c, index.dto.rules, !!index.dto.construction))),
   };
 });
 

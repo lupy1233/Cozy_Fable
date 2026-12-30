@@ -74,9 +74,11 @@ export function useCompanyDashboardStats(enabled = true) {
 function useCompanyMutation<TInput, TResult extends CompanyDto = CompanyDto>(
   fn: (input: TInput) => Promise<TResult>,
   alsoInvalidate: readonly (readonly string[])[] = [],
+  networkMode?: 'always',
 ) {
   const qc = useQueryClient();
   return useMutation({
+    ...(networkMode ? { networkMode } : {}),
     mutationFn: fn,
     onSuccess: (company) => {
       qc.setQueryData(MY_COMPANY_KEY, company);
@@ -220,8 +222,11 @@ export function useUpdateOfferPermissions() {
 // OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” — dupa salvare, Ofertare isi reciteste permisiunile
 export function useUpdateQuotingSettings() {
   const qc = useQueryClient();
-  const m = useCompanyMutation((input: QuotingSettingsUpdateInput) =>
-    api<CompanyDto>('/companies/me/quoting-settings', { method: 'PUT', body: JSON.stringify(input) }),
+  /* se salveaza la bifare, fara buton: fara semnal cererea pica pe loc si o spune, altfel comutatorul ar ramane oprit pana revine reteaua */
+  const m = useCompanyMutation(
+    (input: QuotingSettingsUpdateInput) => api<CompanyDto>('/companies/me/quoting-settings', { method: 'PUT', body: JSON.stringify(input) }),
+    [],
+    'always',
   );
   return {
     ...m,

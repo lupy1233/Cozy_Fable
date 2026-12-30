@@ -1,5 +1,5 @@
 import {
-  buildScene, CABINET_TYPES, isFurnitureShape, readPlacements, readPozitie, sceneInputFromPriced,
+  buildScene, CABINET_TYPES, isFurnitureShape, readPlacements, readPozitie, sceneInputFromPriced, typeMountMm,
   type SceneCabinetInput, type ScenePanelInput, type SceneRoom, type SceneRoomInput, type SceneRow, type SceneViewRoom,
 } from '@marketplace/pricing';
 import { secondWallWidth, type Cabinet, type ProductionIndex } from './production-model';
@@ -32,6 +32,7 @@ function fromSizes(corp: Rec, c: Cabinet, index: ProductionIndex): SceneCabinetI
   return {
     id: c.id, name: cabinetName(corp), roomId: typeof corp.cameraId === 'string' ? corp.cameraId : '', quantity: c.quantity, row: rowOf(c), corner: c.shape === 'colt',
     layout: { width: c.W, height, depth: c.D, panels: [box(0, 0, c.W, c.D), ...(arm > c.D ? [box((c.W - c.D) / 2, (arm - c.D) / 2, c.D, arm)] : [])] },
+    ...(index.dto.construction ? { mountMm: typeMountMm(c.type, c.H, index.dto.construction) } : {}),
     pozitie: readPozitie(rec(corp.sursa).pozitie),
     amplasare: readPlacements(corp.amplasare),
   };

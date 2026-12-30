@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, LayoutGr
 import { useTranslations } from 'next-intl';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArButton } from '@/components/production3d/ar-button';
-import { CabinetViewer } from '@/components/production3d/cabinet-viewer';
+import { CabinetViewer, type StepMemory } from '@/components/production3d/cabinet-viewer';
 import { cabinetRooms, holeCounts, type Cabinet, type Part, type ProductionIndex } from '@/lib/quoting/production-model';
 import { useQuotingWorkspace } from '@/stores/quoting-workspace-store';
 import { Btn, IconBtn } from '../../../admin/_ui';
@@ -80,6 +80,7 @@ export function CabinetsTab(props: CabinetsTabProps) {
     if (assembling) setPlace({ step: undefined });
   }, [own, cabinet.id, assembling, setPlace]);
   const leaveSteps = () => {
+    atStep.current = null;
     setPlace({ step: undefined, tab: 'flow' });
     onDetail(false);
     requestAnimationFrame(() => (document.querySelector<HTMLElement>('[data-testid="flow-station-assemble"]') ?? document.querySelector<HTMLElement>('#production-panel-tab-flow'))?.focus());
@@ -89,14 +90,25 @@ export function CabinetsTab(props: CabinetsTabProps) {
   const choose = useCallback((id: string) => { setOwn(id); setUi((u) => ({ ...u, picked: true, copy: 0, isolate: false })); onCabinet(id); }, [onCabinet]);
   const pick = useCallback((id: string) => { setOwn(id); onCabinet(id); }, [onCabinet]);
   const openCabinet = useCallback((id: string) => { choose(id); onDetail(true); }, [choose, onDetail]);
+  /* pasul la care e montajul: ramane cat timp corpul e deschis, si cand tableta se intoarce si pagina se aseaza altfel */
+  const atStep = useRef<StepMemory['current']>(null);
   const openRoom = () => {
+    atStep.current = null;
     if (part) onPart(null);
     setUi((u) => ({ ...u, room: null, isolate: false, picked: u.picked || detail }));
     setBySelf(false);
     setInRoom(true);
     onDetail(false);
   };
-  const back = () => onDetail(false);
+  const back = () => { atStep.current = null; onDetail(false); };
+
+  /* tableta intoarsa in picioare cu un corp deschis ramane la corpul acela, nu la lista */
+  const last = useRef({ phone, shown });
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = { phone, shown };
+    if (phone && !was.phone && was.shown === 'cabinet' && shown === 'list' && tab === 'cabinets') onDetail(true);
+  }, [phone, shown, tab, onDetail]);
 
   /* telefon: cele trei pagini au acelasi loc de derulat; corpul si camera se deschid mereu de sus, la fel si montajul pornit din flux */
   useLayoutEffect(() => {
@@ -118,7 +130,7 @@ export function CabinetsTab(props: CabinetsTabProps) {
 
   const state = index.stateOf(cabinet.id);
   const stateWord = `${t(`state.${state}`)}. ${t(`stateHint.${state}`)}`;
-  const size3 = `${x.cabinetSize(index, cabinet)} mm${cabinet.quantity > 1 ? ` · ${t('list.quantity', { n: cabinet.quantity })}` : ''}`;
+  const size3 = `${x.cabinetSize(index, cabinet)} mm${cabinet.quantity > 1 ? ` · ${t('list.quantity', { n: cabinet.quantity })}` : ''}${cabinet.niche ? ` · ${t('list.provisional')}` : ''}`;
   const heading = (
     <h2 className="adm-pr-cb-name">
       <b>{cabinet.no}</b> <span>{x.cabinetName(cabinet)}</span>
@@ -129,6 +141,7 @@ export function CabinetsTab(props: CabinetsTabProps) {
       model={index.dto.model}
       cabinetId={cabinet.id}
       rules={index.dto.rules}
+      construction={index.dto.construction}
       visuals={visuals}
       selectedPartId={part?.id ?? null}
       onSelectPart={onPart}
@@ -136,6 +149,7 @@ export function CabinetsTab(props: CabinetsTabProps) {
       className="h-full min-h-0 w-full rounded-none border-0"
       startStep={assembling && own === cabinet.id ? step.n : null}
       onStepsClose={assembling ? leaveSteps : undefined}
+      stepMemory={atStep}
     />
   );
   const partDetail = part && <PartDetail index={index} part={part} side={side} onSide={onSide} highlight={highlight} onHighlight={onHighlight} onOpenLarge={() => onOpenDrilling(part.id)} />;
@@ -369,6 +383,7 @@ function CabinetNavigator({ index, current, onChoose, pictures = false, focused 
                         <small>
                           {x.cabinetSize(index, c, true)}
                           {c.quantity > 1 ? ` · ${t('list.quantity', { n: c.quantity })}` : ''}
+                          {c.niche ? ` · ${t('list.provisional')}` : ''}
                         </small>
                       </span>
                       <StateIcon state={state} label={t(`state.${state}`)} />
@@ -515,7 +530,7 @@ function PartsTable({ index, cabinet, selected, onSelect }: { index: ProductionI
                   <span>{x.size(p.length, p.width)}</span>
                   {cut && <small>{cut}</small>}
                 </td>
-                <td><EdgeIcon edges={p.edges} label={x.edges(p.edges)} index={index} part={p} /></td>
+                <td><EdgeIcon edges={p.edges} label={x.edges(p.edges, index.dto.construction)} index={index} part={p} /></td>
                 <td data-num>
                   <span className="adm-pr-cb-holes">
                     <PartMark index={index} part={p} />
@@ -568,7 +583,7 @@ function PartRow({ index, part, selected, onSelect }: { index: ProductionIndex; 
       </span>
       <span className="adm-pr-cb-two">
         {part.quantity > 1 && <b>× {part.quantity}</b>}
-        <EdgeIcon edges={part.edges} label={x.edges(part.edges)} index={index} part={part} />
+        <EdgeIcon edges={part.edges} label={x.edges(part.edges, index.dto.construction)} index={index} part={part} />
       </span>
       <span className="adm-pr-cb-two" title={t('holes')}>
         <span>{holes.total || '—'}</span>

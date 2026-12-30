@@ -47,6 +47,7 @@ export function workspaceSceneInput(
         approximate: v.layout.approximate,
         panels: markMirrors(corp.tip, v.layout.panels.map((p) => ({ role: p.role, mat: p.kind, materialId: p.materialId, x: p.x, y: p.y, z: p.z, w: p.w, h: p.h, d: p.d }))),
       },
+      ...(v.layout.mountMm !== undefined ? { mountMm: v.layout.mountMm } : {}),
       pozitie: readPozitie(rec(corp.sursa).pozitie),
       amplasare: readPlacements(corp.amplasare),
     });

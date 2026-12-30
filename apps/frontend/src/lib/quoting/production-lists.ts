@@ -42,7 +42,7 @@ export function deliveryRooms(index: ProductionIndex): DeliveryRoom[] {
       count: countOf(cabinets),
       wall: own.filter((c) => c.suspended),
       hangers: own.filter((c) => c.suspended && told(c, 'HANGER_TEMPLATE')),
-      tall: own.filter((c) => isTall(c, index.dto.rules)),
+      tall: own.filter((c) => isTall(c, index.dto.rules, !!index.dto.construction)),
       loose: own.filter((c) => c.support === 'CUT_ONLY' && !FREE_STANDING.has(c.shape)),
       lift: own.filter((c) => told(c, 'LIFT_TEMPLATE')),
       bought,
@@ -54,7 +54,7 @@ export function deliveryRooms(index: ProductionIndex): DeliveryRoom[] {
 export const looseStrips = (index: ProductionIndex): Part[] => index.dto.model.parts.filter((p) => !index.cabinets.has(p.cabinetId));
 
 /** feronerie fara gauri in program: se pune dupa sablonul ei */
-export const templateHardware = (index: ProductionIndex): HardwareRow[] => production.hardwareTotals(index.dto.model).filter((h) => !h.drilled);
+export const templateHardware = (index: ProductionIndex): HardwareRow[] => production.hardwareTotals(index.dto.model, index.dto.rules).filter((h) => !h.drilled);
 
 export interface CollectList {
   cabinet: Cabinet;
@@ -63,6 +63,10 @@ export interface CollectList {
   pieces: number;
   /** tot pentru un singur corp */
   hardware: HardwareRow[];
+  /** ce nu e in model si nu are cod (bucsele fronturilor); la firma fara regulile ei, gol */
+  fittings: production.OrderFitting[];
+  /** locul barei si al manerelor fara gauri in program, la corpul facut dupa regulile firmei */
+  placed: production.PlacedHardware[];
   /** ce nu e in program: sabloane, ajustari la montaj */
   byHand: Issue[];
 }
@@ -70,12 +74,14 @@ export interface CollectList {
 export function collectList(index: ProductionIndex, cabinetId: string): CollectList | null {
   const cabinet = index.cabinets.get(cabinetId);
   if (!cabinet) return null;
-  const boards = index.partsOf(cabinetId).map((part) => ({ part, count: part.perCabinet }));
+  const boards = index.partsOf(cabinetId).map((part) => ({ part, count: part.perCabinet })), one = { parts: index.dto.model.parts, cabinets: [{ ...cabinet, quantity: 1 }] };
   return {
     cabinet,
     boards,
     pieces: boards.reduce((s, b) => s + b.count, 0),
-    hardware: production.hardwareTotals({ cabinets: [{ ...cabinet, quantity: 1 }] }),
+    hardware: production.hardwareTotals(one, index.dto.rules),
+    fittings: production.looseFittings(one),
+    placed: production.hardwarePlaces(cabinet, one.parts, index.dto.rules),
     byHand: index.issuesOf(cabinetId).filter((i) => i.severity === 'INFO'),
   };
 }

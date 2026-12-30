@@ -1,6 +1,6 @@
 'use client';
 
-import { production } from '@marketplace/pricing';
+import { bandMm, production, type ConstructionRules } from '@marketplace/pricing';
 import { CircleCheck, CircleX, Package, Scissors, Snowflake, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -23,6 +23,8 @@ export interface Highlight {
 /* ------------------------------ textele ------------------------------ */
 const NAMED_BY_ENGINE = new Set<string>(['FURNITURE']);
 const PART_NAMES = new Set(['a', 'b', 'board', 'name']);
+/* avertizarile care spun si despre ce gauri e vorba */
+const HOLE_NAMES: Record<string, readonly string[]> = { HOLES_COLLIDE: ['a', 'b'], HOLE_DEPTH_CUT: ['hole'] };
 
 export interface ProductionText {
   /** limba desenelor din pachetul de productie: aceeasi cu a paginii */
@@ -43,7 +45,10 @@ export interface ProductionText {
   /** „ușa de sus (C20-13)”: usa dupa locul si codul ei, nu dupa un numar pe care omul nu il vede nicaieri */
   doorName: (c: Cabinet, door: number) => string;
   issue: (i: Issue, index: ProductionIndex) => string;
-  edges: (e: production.EdgeBands) => string;
+  /** `construction` = regulile firmei: grosimea cantului e a ei, nu cea din felul lui */
+  edges: (e: production.EdgeBands, construction?: ConstructionRules | null) => string;
+  /** pentru ce e gaura; la piesele facute dupa regulile firmei, cu numele ei: „euroșurub 7 × 50, față” */
+  purpose: (hole: { purpose: production.HolePurpose; d: number }, part: Pick<Part, 'codeKey'>) => string;
   /** „10× suport poliță, 4× bolț excentric” */
   holes: (ops: readonly production.MachiningOp[]) => string;
 }
@@ -90,7 +95,10 @@ export function useProductionText(): ProductionText {
       // textul avertizarii in limba paginii; parametrii lipsa nu strica fraza, un cod nou primeste textul motorului. In
       // `issues` stau doar codurile motorului; ce afla pagina singura (piesa care nu incape pe placa) are textul in `pageIssues`
       issue: (i, index) => {
-        const key = t.has(`issues.${i.code}`) ? `issues.${i.code}` : `pageIssues.${i.code}`;
+        const own = index.dto.construction ? `ownIssues.${i.code}` : '';
+        // acelasi cod cu mai multe motive: fraza motivului lui
+        const why = i.params?.reason === undefined ? '' : `issueReasons.${i.code}.${i.params.reason}`;
+        const key = why && t.has(why) ? why : own && t.has(own) ? own : t.has(`issues.${i.code}`) ? `issues.${i.code}` : `pageIssues.${i.code}`;
         if (!t.has(key)) return local(i.message);
         const value = (name: string): string => {
           const v = i.params?.[name];
@@ -101,15 +109,21 @@ export function useProductionText(): ProductionText {
             const { code, place } = placeOfDoor(owner, Number(v) - 1);
             if (code) return place ? t('door.shortAt', { place, code }) : t('door.shortOnly', { code });
           }
-          // numele de piesa vin din motor, in romana: in engleza se spune felul placii
+          // numele vin din motor, in romana: in engleza se spune felul gaurii („hinge cup”) sau al placii
+          const hole = locale === 'en' && HOLE_NAMES[i.code]?.includes(name) ? production.holeOfName(String(v)) : undefined;
+          if (hole) return t(`purposes.${hole}`).split(',')[0];
           const kind = locale === 'en' && typeof v === 'string' && PART_NAMES.has(name) ? index.kindOfName(v) : undefined;
           return kind && t.has(`kinds.${kind}`) ? t(`kinds.${kind}`) : local(v);
         };
         return String(t.raw(key)).replace(/\{(\w+)\}/g, (_, name: string) => value(name));
       },
-      edges: (e) => {
-        const list = (['L1', 'L2', 'W1', 'W2'] as const).filter((k) => e[k] !== '').map((k) => t('parts.edge', { edge: k, mm: num(Number(e[k])) }));
+      edges: (e, construction) => {
+        const list = (['L1', 'L2', 'W1', 'W2'] as const).filter((k) => e[k] !== '').map((k) => t('parts.edge', { edge: k, mm: num(bandMm(e[k], construction)) }));
         return list.length ? list.join(', ') : t('parts.noEdges');
+      },
+      purpose: ({ purpose, d }, part) => {
+        const own = production.isOwn(part) && (purpose !== 'HINGE_SCREW' || production.isCupDowel(purpose, d, true)) ? `ownPurposes.${purpose}` : '';
+        return own && t.has(own) ? t(own) : t(`purposes.${purpose}`);
       },
       holes: (ops) => {
         const n = new Map<string, number>();
@@ -141,10 +155,10 @@ export function StateIcon({ state, label, className }: { state: CabinetState; la
   );
 }
 
-// starea unei piese: oprita de o eroare, cu avertizari, sau nimic de spus
+// starea unei piese: oprita de o eroare, cu avertizari (si cele ale corpului, cand ii ating cota), sau nimic de spus
 export function partState(index: ProductionIndex, part: Part): 'ERROR' | 'WARN' | null {
   if (index.blockers(part.id).length) return 'ERROR';
-  return index.issuesOfPart(part.id).some((i) => i.severity === 'WARN') ? 'WARN' : null;
+  return index.held(part.id) || index.issuesOfPart(part.id).some((i) => i.severity === 'WARN') ? 'WARN' : null;
 }
 
 /* ------------------------------ regulile inghetate ------------------------------ */
@@ -165,10 +179,13 @@ export function FrozenRules({ index, onDraft, className, primary = false }: { in
   );
 }
 
+/** grosimea cantului, in mm: cea din regulile firmei, altfel cea scrisa in piesa (2 sau 0,4) */
+export const bandOf = (b: { band: string; bandMm?: number }): number => b.bandMm ?? Number(b.band);
+
 /* ------------------------------ cantul, ca desen mic ------------------------------ */
 // Cu `index` si `part`, desenul e cel de pe eticheta: placa cum sta pe masa, cu proportia ei (scurt / lung intre 0,3 si 0,9,
 // altfel o fasie ar fi o linie). Fara ele se deseneaza dupa numele laturilor, cu lungimea mereu pe orizontala.
-// Gros = 2 mm, subtire = 0,4 mm
+// Linia groasa = cantul gros, cea subtire = cantul subtire; grosimile adevarate sunt in regulile firmei (bandOf)
 export function EdgeIcon({ edges, label, index, part }: { edges: production.EdgeBands; label: string; index?: ProductionIndex; part?: Part }) {
   const own = index && part ? production.edgePicture(part, index.dto.rules.files, !index.blockers(part.id).length) : null;
   const ratio = own ? Math.min(0.9, Math.max(0.3, Math.min(own.lx, own.ly) / Math.max(own.lx, own.ly))) : 0.5;
@@ -249,6 +266,7 @@ export function PartDrawing({
         locale,
         ...(locale === 'ro' ? {} : { partName: partName(part) }),
         pairId: production.mirrorPairOf(index.dto.model, part)?.id,
+        construction: index.dto.construction,
         ...(jointId || purpose ? { highlight: { ...(jointId ? { jointId } : {}), ...(purpose ? { purpose } : {}) } } : {}),
       });
     } catch {

@@ -28,10 +28,10 @@ test('first generated batch loads at card and compact sizes', async ({ page }, i
   await contactSheet(page, info, ['kitchen-layout-straight', 'kitchen-layout-l', 'kitchen-layout-u', 'dressing-layout-linear', 'sliding-doors', 'countertop-pal', 'countertop-hpl', 'countertop-quartz', 'countertop-granite'], 'first-batch-card-and-compact');
 });
 
-test('all 66 standalone concepts load at card and compact sizes', async ({ page }, info) => {
+test('all 67 standalone concepts load at card and compact sizes', async ({ page }, info) => {
   test.setTimeout(120_000);
   const names = Object.values(ROOM_PICTURES).flatMap((steps) => Object.values(steps).flatMap((options) => Object.values(options).map((Picture) => Picture.displayName ?? '')));
   const concepts = [...new Set(names.filter((name) => name.startsWith('OptionPhoto(')).map((name) => name.slice('OptionPhoto('.length, -1)))].sort();
-  expect(concepts).toHaveLength(66);
+  expect(concepts).toHaveLength(67);
   await contactSheet(page, info, concepts, 'option-artwork-contact-sheet');
 });

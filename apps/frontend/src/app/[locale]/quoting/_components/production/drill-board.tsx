@@ -85,7 +85,7 @@ export function DrillBoard({ part, program, step, rows, words, big = false }: { 
   const drillHole = (r: HoleRow, p: HoleRow['points'][number], key: number, state: 'now' | 'done' | 'next') => {
     const least = leastOf(r, state);
     const cls = `adm-pr-pl-hole adm-pr-pl-${state}`;
-    if (r.face === 'SUS') return <circle key={key} cx={X(p.x)} cy={Y(p.y)} r={Math.max(least, (r.d / 2) * k)} className={cls} />;
+    if (r.face === 'SUS') return <circle key={key} cx={X(p.x)} cy={Y(p.y)} r={Math.max(least, (r.d / 2) * k)} className={cls} strokeDasharray={r.below ? '3 2' : undefined} />;
     const long = Math.max(9, r.depth * k);
     const wide = Math.max(least * 1.33, r.d * k);
     const at = { STANGA: [left, Y(p.y) - wide / 2, long, wide], DREAPTA: [right - long, Y(p.y) - wide / 2, long, wide], MUCHIE_JOS: [X(p.x) - wide / 2, bottom - long, wide, long], MUCHIE_SUS: [X(p.x) - wide / 2, top, wide, long] }[r.face];

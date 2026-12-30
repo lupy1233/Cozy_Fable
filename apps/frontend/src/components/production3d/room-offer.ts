@@ -22,6 +22,12 @@ function bottomsOf(body: readonly Panel[]): Box[] {
   const flat = body.filter((p) => !p.f && thin(p) === 1), low = Math.min(...flat.map((p) => p.b[1]));
   return flat.filter((p) => p.b[1] - low < 1).map(boxOf).sort((a, b) => area(b) - area(a));
 }
+/* placa plintei din fata, pe axa fronturilor: cea mai apropiata de ele */
+function plinthOf(body: readonly Panel[], n: number): Panel | null {
+  const low = bottomsOf(body)[0]?.min[1] ?? 0, front = body.find((p) => p.f && thin(p) === n);
+  const all = body.filter((p) => { const b = boxOf(p); return !p.f && thin(p) === n && b.min[1] < 5 && b.max[1] < low + 30; });
+  return front ? all.sort((p, q) => Math.abs(p.b[n] - front.b[n]) - Math.abs(q.b[n] - front.b[n]))[0] ?? null : null;
+}
 function byItem(panels: readonly Panel[]): Map<number, Panel[]> {
   const out = new Map<number, Panel[]>();
   for (const p of panels) { const list = out.get(p.i); if (list) list.push(p); else out.set(p.i, [p]); }
@@ -70,12 +76,12 @@ export function settleRoom(room: SceneViewRoom, materials: readonly SceneViewMat
   for (const body of bodies) settleCorner(body)?.forEach((to, from) => changed.set(from, to));
   const rows = bodies.map((body) => {
     const shell = body.filter((p) => !p.f).map(boxOf);
-    return { shell: shell.length ? joinBoxes(shell) : null, fronts: body.filter((p) => p.f).map((p) => changed.get(p) ?? p).map((p) => ({ box: boxOf(p), n: thin(p) })) };
+    return { shell: shell.length ? joinBoxes(shell) : null, base: bottomsOf(body)[0]?.min[1] ?? null, fronts: body.filter((p) => p.f).map((p) => changed.get(p) ?? p).map((p) => ({ box: boxOf(p), n: thin(p) })) };
   });
   frontMoves(rows).forEach((to, k) => {
     if (!to) return;
     const { move } = to;
-    moves.set(ids[k], to);
+    moves.set(ids[k], { ...to, by: ids[to.by] });
     for (const p of groups.get(ids[k])!) changed.set(p, { ...p, b: [p.b[0] + move[0], p.b[1] + move[1], p.b[2] + move[2], p.b[3], p.b[4], p.b[5]] });
   });
   return { room: changed.size ? { ...room, panels: room.panels.map((p) => changed.get(p) ?? p) } : room, moves };
@@ -134,8 +140,16 @@ export function fromOffer({ room, moves }: SettledRoom, materials: readonly Scen
     /* plinta din calcul tine locul soclului; corpul prins pe perete nu are nevoie de el, oricat de jos ar sta */
     const low = bottoms[0]?.min[1] ?? 0, plinth = body.some((p) => { const b = boxOf(p); return b.min[1] < 5 && b.max[1] < low + 30; });
     if (hull && bottoms.length && !plinth && !item.hung) context.push(...neutralBase(cabinet, bottoms.map((b) => toEdge(b, hull)), faces.map((p) => ({ box: boxOf(p), n: thin(p) }))));
-    const seat = moves.get(i)?.seat;
-    if (seat) context.push(...neutralBase(cabinet, [seat], faces.map((p) => ({ box: boxOf(p), n: thin(p) }))));
+    const to = moves.get(i), seat = to?.seat;
+    if (to && seat) {
+      /* plinta vecinului merge mai departe pe sub front; unde vecinul nu are plinta, soclul neutru */
+      const n = thin(faces[0]), side = n === 0 ? 2 : 0, next = plinthOf(room.panels.filter((p) => p.i === to.by), n);
+      if (next) {
+        const b: Panel['b'] = [...next.b];
+        b[side] = (seat.min[side] + seat.max[side]) / 2; b[side + 3] = seat.max[side] - seat.min[side];
+        context.push(boardOf({ ...next, b }, cabinet, String(materials[next.m] ? next.m : 0), order.get(next)!, 0, null));
+      } else context.push(...neutralBase(cabinet, [seat], faces.map((p) => ({ box: boxOf(p), n: thin(p) }))));
+    }
   }
   markJoints(boards);
   return { cabinets, boards, context, fittings: [], looks, walls: room.walls, bounds: room.bounds };

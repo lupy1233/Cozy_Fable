@@ -3,7 +3,7 @@
 import { ArrowLeft, Box, ChevronDown, CircleCheck, CircleX, ClipboardCheck, Drill, Factory, FolderDown, LayoutPanelLeft, RefreshCw, Search, TriangleAlert, Waypoints, WifiOff, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { QuotingDraft } from '@marketplace/shared';
 import { Button } from '@/components/ui/button';
 import { BELOW_LG, useMediaQuery } from '@/components/ui/use-media-query';
@@ -326,6 +326,14 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
   const [codeExplained, setCodeExplained] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
 
+  // telefon tinut pe lat: se deruleaza toata pagina, deci o fila, o statie sau un corp nou se deschide de sus, nu de la inaltimea
+  // la care ramasese pagina dinainte. Drumurile inapoi isi pun apoi focusul, deci si locul, pe randul de unde s-a plecat
+  const panel = useRef<HTMLDivElement>(null);
+  const flowing = low && narrow, opened = [tab, place.station, cabinetDetail, drillingDetail].join();
+  useLayoutEffect(() => {
+    if (flowing && panel.current && panel.current.getBoundingClientRect().top < 0) panel.current.scrollIntoView?.({ block: 'start' });
+  }, [flowing, opened]);
+
   const stale = !!dto && !current;
   // ce s-a hotarat intre doua calcule se spune o data; urmatorul calcul fara nimic rezolvat sterge vorba
   const [solved, setSolved] = useState<string | null>(null);
@@ -389,6 +397,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
       aria-busy={busy || undefined}
       data-testid="production-view"
       data-size={size}
+      data-tab={tab}
       data-finder={(size === 'S' && finderShown) || undefined}
       data-stale={stale || undefined}
       data-low={low ? (narrow ? 'flow' : 'fixed') : undefined}
@@ -504,7 +513,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
           )}
 
           {/* ecran scund: pe telefon fila are inaltimea ei si se deruleaza toata pagina; pe un ecran lat, trei coloane de 560 px */}
-          <div role="tabpanel" id={PANEL_ID} aria-labelledby={`${PANEL_ID}-tab-${tab}`} className="adm-pr-sh-panel" data-covered={(size !== 'S' && !!finder.open) || undefined}>
+          <div ref={panel} role="tabpanel" id={PANEL_ID} aria-labelledby={`${PANEL_ID}-tab-${tab}`} className="adm-pr-sh-panel" data-covered={(size !== 'S' && !!finder.open) || undefined}>
             {size !== 'S' && partScreen}
             <TabBody active={tab === 'flow'} mounted={visited.has('flow')}>
               <FlowTab
@@ -576,7 +585,7 @@ export function ProductionView({ projectId, userId, projectNumber, projectTitle,
               />
             </TabBody>
             <TabBody active={tab === 'files'} mounted={visited.has('files')} title={t('tabs.files')}>
-              <FilesTab index={index} current={filesOff === null} why={filesOff} projectId={projectId} source={source} onSource={setSource} readOnly={readOnly} draftSaved={draftSaved} visuals={visuals} cabinetId={cabinet.id} onShow={showPlace} onOpenChecks={() => openTab('checks')} />
+              <FilesTab index={index} current={filesOff === null} why={filesOff} projectId={projectId} source={source} onSource={setSource} readOnly={readOnly} draftSaved={draftSaved} visuals={visuals} cabinetId={cabinet.id} onShow={showPlace} onOpenChecks={() => openTab('checks')} canEditRules={canEditRules} />
             </TabBody>
           </div>
           {size === 'S' && finderShown && (

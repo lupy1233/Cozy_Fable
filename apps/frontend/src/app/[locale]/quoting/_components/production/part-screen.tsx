@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { sheetsOfPart } from '@/lib/quoting/production-flow';
 import type { Part, ProductionIndex } from '@/lib/quoting/production-model';
 import { Btn } from '../../../admin/_ui';
-import { PartDrawing, Segmented, useProductionText } from './bits';
+import { bandOf, PartDrawing, Segmented, useProductionText } from './bits';
 import type { PageSize } from './flow-tab';
 import type { OpenPart } from './part-search';
 import { useWhere } from './player-parts';
@@ -154,13 +154,13 @@ export function PartScreen({ index, open, size, stale, bar, onMove, onSide, onSh
           <Block title={t('part.edge')}>
             {sides.length === 4 && sides.every((s) => s.band === sides[0].band) ? (
               <ul className="adm-pr-pt-edges">
-                <li data-thick={sides[0].band === '2' || undefined}>{t('part.edgeAll', { band: x.mm(Number(sides[0].band)) })}</li>
+                <li data-thick={sides[0].band === '2' || undefined}>{t('part.edgeAll', { band: x.mm(bandOf(sides[0])) })}</li>
               </ul>
             ) : sides.length ? (
               <ul className="adm-pr-pt-edges">
                 {sides.map((s) => (
                   <li key={s.at} data-thick={s.band === '2' || undefined}>
-                    {s.word ? t('part.edgeOnWord', { band: x.mm(Number(s.band)), length: x.mm(s.mm), word: s.word.toLocaleLowerCase(x.locale) }) : t('part.edgeOn', { band: x.mm(Number(s.band)), length: x.mm(s.mm) })}
+                    {s.word ? t('part.edgeOnWord', { band: x.mm(bandOf(s)), length: x.mm(s.mm), word: s.word.toLocaleLowerCase(x.locale) }) : t('part.edgeOn', { band: x.mm(bandOf(s)), length: x.mm(s.mm) })}
                   </li>
                 ))}
               </ul>
@@ -169,7 +169,7 @@ export function PartScreen({ index, open, size, stale, bar, onMove, onSide, onSh
             )}
           </Block>
 
-          {!blocked && (
+          {!blocked && !index.held(part.id) && (
             <Block title={t('part.holes')} side={programs.length > 1 && (
               <Segmented label={t('drawing.program')} value={program?.side ?? 1} options={programs.map((p) => ({ value: p.side, label: t('drawing.side', { n: p.side }) }))} onChange={(v) => onSide(v as 1 | 2)} testId="part-screen-side" />
             )}>
@@ -185,9 +185,10 @@ export function PartScreen({ index, open, size, stale, bar, onMove, onSide, onSh
                           <td>Ø{x.mm(r.d)}</td>
                           <td>{r.through ? t('part.through') : t('part.depth', { mm: x.mm(r.depth) })}</td>
                           <td>
-                            {t(`purposes.${r.purpose}`)}
+                            {x.purpose(r, part)}
                             {/* muchia se spune pe numele ei: „stânga mesei” e adesea muchia DREAPTA a piesei */}
                             {program && r.face !== 'SUS' && <small>{where(part, program, r.face)}</small>}
+                            {r.below && <small>{t('drilling.below')}</small>}
                           </td>
                         </tr>
                       ))}
@@ -252,8 +253,8 @@ export function PartScreen({ index, open, size, stale, bar, onMove, onSide, onSh
                 {t('checks.do.board')}
               </Btn>
             )}
-            {/* desenul mare e pentru gaurit: o piesa oprita nu il ofera de aici */}
-            {program && !blocked && (
+            {/* desenul mare e pentru gaurit: o piesa oprita sau cu alta cota de taiere nu il ofera de aici */}
+            {program && !blocked && !index.held(part.id) && (
               <Btn onClick={() => onDrawing(part.id, program.side)} data-testid="part-screen-drawing">
                 <Maximize2 size={18} aria-hidden />
                 {t('part.drawing')}
@@ -272,7 +273,7 @@ function factsOf(index: ProductionIndex, part: Part, locale: production.DrawingL
   const own = new Set(part.ops.flatMap((o) => (o.kind === 'HOLE' && o.jointId ? [o.jointId] : [])));
   return {
     picture,
-    sides: production.edgeSides(picture),
+    sides: production.edgeSides(picture, index.dto.construction),
     pair: production.mirrorPairOf(index.dto.model, part),
     joins: index.partsOf(part.cabinetId).filter((p) => p.id !== part.id && p.ops.some((o) => o.kind === 'HOLE' && !!o.jointId && own.has(o.jointId))),
     boards: sheetsOfPart(index, part.id),

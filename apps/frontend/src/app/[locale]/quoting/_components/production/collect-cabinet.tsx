@@ -1,10 +1,11 @@
 'use client';
 
+import { production } from '@marketplace/pricing';
 import { Box, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { collectList, type CollectList } from '@/lib/quoting/production-lists';
+import { collectList, type CollectList, type HardwareRow } from '@/lib/quoting/production-lists';
 import type { Cabinet, ProductionIndex } from '@/lib/quoting/production-model';
 import { Btn, IconBtn, SelectInput } from '../../../admin/_ui';
 import { useProductionText } from './bits';
@@ -128,7 +129,7 @@ export function CollectCabinet({
           </section>
           <section className="adm-pr-st-card" aria-labelledby="collect-hardware">
             <h3 id="collect-hardware">{t('collect.hardware')}</h3>
-            {list.hardware.length > 0 && <HardwareList rows={list.hardware} showTemplate testId="collect-hardware-list" />}
+            {list.hardware.length > 0 && <HardwareList rows={list.hardware} fittings={list.fittings} own={!!index.dto.construction} showTemplate placeOf={(h) => production.placeOfRow(list.cabinet, list.placed, h, x.locale)} testId="collect-hardware-list" />}
             <p className="adm-pr-st-quiet">{t(list.hardware.length ? 'collect.hardwareNote' : 'collect.hardwareNone')}</p>
           </section>
         </div>
@@ -148,8 +149,10 @@ export function CollectCabinet({
 function CollectPaper({ index, list }: { index: ProductionIndex; list: CollectList }) {
   const t = useTranslations('Quoting.production');
   const x = useProductionText();
-  const hw = useHardwareText();
+  const hw = useHardwareText(!!index.dto.construction);
   const c = list.cabinet;
+  /* unde se pune ce nu are gauri in program: locul masurat, iar cand nu il are, dupa sablon */
+  const where = (h: HardwareRow) => (h.drilled ? '' : production.placeOfRow(c, list.placed, h, x.locale) || t('hardware.byTemplate'));
   const columns = [
     { label: '✓', width: 6, align: 'center' as const },
     { label: t('parts.code'), width: 9.5 },
@@ -193,9 +196,18 @@ function CollectPaper({ index, list }: { index: ProductionIndex; list: CollectLi
         {list.hardware.map((h) => (
           <tr key={hw.line(h) + h.drilled}>
             {tick}
-            <td colSpan={3}>{[hw.line(h), h.drilled ? '' : t('hardware.byTemplate')].filter(Boolean).join(', ')}</td>
+            <td colSpan={3}>{[hw.line(h), where(h)].filter(Boolean).join(', ')}</td>
             <td colSpan={2} data-align="right">
               <b>{hw.count(h)}</b>
+            </td>
+          </tr>
+        ))}
+        {list.fittings.map((f) => (
+          <tr key={f.kind}>
+            {tick}
+            <td colSpan={3}>{hw.fittingLine(f)}</td>
+            <td colSpan={2} data-align="right">
+              <b>{t('part.pieces', { n: f.count })}</b>
             </td>
           </tr>
         ))}

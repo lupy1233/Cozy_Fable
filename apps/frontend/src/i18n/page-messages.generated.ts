@@ -287,6 +287,7 @@ export const PAGE_MESSAGES = {
     'Notifications',
     'Production3d.ar',
     'Quoting.logout',
+    'Scene3d',
     'Studio',
   ],
   unsubscribe: [

@@ -1,8 +1,8 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { WebGLExtensions } from 'three/src/renderers/webgl/WebGLExtensions.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { probeWebGl, useOwnContext } from './webgl';
+import { probeWebGl, useOwnContext, useWebGl } from './webgl';
 
 /* Productie — corpul si camera isi schimba locul in pagina: a doua scena porneste abia dupa ce prima si-a inchis contextul grafic. */
 
@@ -31,6 +31,28 @@ describe('are browserul placa video?', () => {
     expect(new Set(asked)).toEqual(new Set(['webgl2']));
     HTMLCanvasElement.prototype.getContext = vi.fn(() => { throw new Error('oprit'); }) as never;
     expect(probeWebGl()).toBe(false);
+  });
+});
+
+describe('browserul e intrebat la fiecare vedere noua', () => {
+  it('dupa ce placa video a cazut de mai multe ori, vederea deschisa atunci afla ca nu se poate, iar cea deschisa mai tarziu ca se poate din nou', () => {
+    let works = true;
+    const ask = vi.fn(() => (works ? { getExtension: () => ({ loseContext: lose }) } : null));
+    HTMLCanvasElement.prototype.getContext = ask as never;
+    vi.setSystemTime(0); vi.advanceTimersByTime(5000);
+    const first = renderHook(() => useWebGl()), together = renderHook(() => useWebGl());
+    /* doua vederi aparute deodata: o singura proba */
+    expect([first.result.current, together.result.current, ask.mock.calls.length]).toEqual([true, true, 1]);
+    works = false;
+    act(() => { vi.advanceTimersByTime(2000); });
+    const during = renderHook(() => useWebGl());
+    expect(during.result.current).toBe(false);
+    /* raspunsul unei vederi deja in pagina nu se schimba sub ea: caderea o spune vederea insasi */
+    first.rerender();
+    expect(first.result.current).toBe(true);
+    works = true;
+    act(() => { vi.advanceTimersByTime(120_000); });
+    expect(renderHook(() => useWebGl()).result.current).toBe(true);
   });
 });
 

@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { toast } from '@/components/ui/toaster';
 import { openPendingTab, useGenerateDocument } from '@/hooks/use-quoting-documents';
 import type { ProductionSource } from '@/hooks/use-quoting-production';
+import { ownCutFormat } from '@/lib/quoting/production-files';
 import type { ProductionIndex } from '@/lib/quoting/production-model';
 import { Btn, CheckField } from '../../../admin/_ui';
 import { useQuotingErrorText } from '../error-text';
@@ -109,7 +110,8 @@ function Papers({ index, projectId, source }: { index: ProductionIndex; projectI
             <Choose value={labels.order} onChange={(v) => setLabels((l) => ({ ...l, order: v as QuotingLabelOrder }))} label={t('order')} testId="files-labels-order">
               {QUOTING_LABEL_ORDERS.map((o) => (
                 <option key={o} value={o}>
-                  {t(`orders.${o}`)}
+                  {/* la firma cu foaia ei, „lista de debitare” e alta: ordinea aceasta ramane a listei cu P001 */}
+                  {o === 'SUPPLIER' && ownCutFormat(index) ? t('supplierList') : t(`orders.${o}`)}
                 </option>
               ))}
             </Choose>

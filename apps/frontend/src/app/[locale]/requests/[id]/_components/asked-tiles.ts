@@ -19,7 +19,7 @@ export const PHONE_TILES = 6;
 export const MAX_TILES = 10;
 
 // intrebarile cu poze, in ordinea in care spun ce mobila e; materialul fronturilor vine mereu al doilea
-const STEPS: Partial<Record<RoomType, readonly string[]>> = {
+export const ASKED_STEPS: Partial<Record<RoomType, readonly string[]>> = {
   KITCHEN: ['layout', 'hasIsland', 'countertop', 'wallCabinets', 'appliances'],
   DRESSING: ['layout', 'doorType', 'interiorModules'],
   PANTRY: ['wallsUsed', 'storageStyle'],
@@ -39,7 +39,7 @@ const chosen = (step: QuestionStep, answer: unknown): string[] =>
   answer === true ? ['YES'] : typeof answer === 'string' ? [answer] : Array.isArray(answer) ? answer.filter((v): v is string => typeof v === 'string') : [];
 
 export function askedTiles(room: Pick<RequestRoomDto, 'roomType' | 'flowVersion' | 'answers' | 'needsDesignHelp'>, t: Translate): AskedTile[] {
-  const ids = STEPS[room.roomType];
+  const ids = ASKED_STEPS[room.roomType];
   if (!ids || !room.answers || room.needsDesignHelp) return [];
   const answers = room.answers as AnswerMap;
   const version = room.flowVersion ?? 1;

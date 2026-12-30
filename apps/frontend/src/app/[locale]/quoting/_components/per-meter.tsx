@@ -22,6 +22,7 @@ import {
 } from '@/lib/quoting/per-meter-estimate';
 import type { LocalEngine } from '@/lib/quoting/price-local';
 import { templateFits } from '@/lib/quoting/series-templates';
+import type { OwnRules } from '@/lib/quoting/workspace-model';
 import { plainWarning } from '@/lib/quoting/warnings';
 import { useQuotingErrorText } from './error-text';
 import { useQuotingFormat } from './format';
@@ -40,6 +41,7 @@ export function PerMeterButton({
   onInsert,
   stalePriceDays,
   canEditCatalog = false,
+  own,
 }: {
   draft: QuotingDraft;
   readOnly: boolean;
@@ -51,6 +53,8 @@ export function PerMeterButton({
   // pragul preturilor vechi (catalogul firmei) si cine il poate actualiza: textul avertizarii, ca la proiect
   stalePriceDays?: number;
   canEditCatalog?: boolean;
+  // regulile de constructie ale firmei: corpurile estimarii pornesc de la cotele ei
+  own?: OwnRules;
 }) {
   const t = useTranslations('Quoting.perMeter');
   const tq = useTranslations('Quoting');
@@ -116,7 +120,7 @@ export function PerMeterButton({
       return;
     }
     const metres = parseMetres(metresText);
-    const composed = composeEstimate(roomType, metres ?? Number.NaN);
+    const composed = composeEstimate(roomType, metres ?? Number.NaN, own);
     if (!composed.ok) {
       setResult(null);
       setError(t(`errors.${composed.error}`, { min: dec.format(PER_METER_MIN_METRES), max: dec.format(PER_METER_MAX_METRES) }));

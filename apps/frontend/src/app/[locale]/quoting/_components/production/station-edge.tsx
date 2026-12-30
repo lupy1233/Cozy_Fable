@@ -1,11 +1,11 @@
 'use client';
 
-import { production, type SceneVisuals } from '@marketplace/pricing';
+import { edgeCut, production, type SceneVisuals } from '@marketplace/pricing';
 import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ProductionIndex } from '@/lib/quoting/production-model';
 import { Btn } from '../../../admin/_ui';
-import { useProductionText } from './bits';
+import { bandOf, useProductionText } from './bits';
 import { decorOf } from './flow-pictures';
 import { PrintCodes, PrintPage, PrintSheet, PrintTick } from './print-page';
 import { CodeChips, NO_VISUALS, pending, PrintButton, StationFrame, useWhyNot } from './station-frame';
@@ -19,6 +19,8 @@ import { Roll } from './station-order';
 const PAGE = 150;
 type Job = production.EdgeJob;
 type Row = production.EdgeRow;
+/* cantul e socotit la taiere? Cel subtire, la o masina care nu frezeaza muchia, nu e: piesa iese cu el mai mare */
+const taken = (job: Job, { dto }: ProductionIndex): boolean => !!dto.construction?.bands.premillMm || edgeCut(job.band, dto.construction) !== 0;
 // un cod sau o cota nu se rupe pe doua randuri
 const whole = (text: ReactNode) => <span className="adm-pr-st-whole">{text}</span>;
 const keyOf = (j: Pick<Job, 'band' | 'materialId' | 'materialName' | 'thickness'>): string => [j.band, j.materialId, j.materialName, j.thickness].join('|');
@@ -30,7 +32,7 @@ export function StationEdge(props: StationProps) {
   const page = useRef<HTMLDivElement>(null);
   const off = useWhyNot(props) !== null;
   const files = index.dto.rules.files;
-  const jobs = useMemo(() => production.edgeJobs(index.dto.model, files, x.locale), [index, files, x.locale]);
+  const jobs = useMemo(() => production.edgeJobs(index.dto.model, files, x.locale, index.dto.construction), [index, files, x.locale]);
   const [chosen, setChosen] = useState<string | null>(null);
   const [shown, setShown] = useState(PAGE);
   // cantul ales poate disparea dupa o recalculare
@@ -57,7 +59,8 @@ export function StationEdge(props: StationProps) {
           <aside className="adm-pr-st-col adm-pr-st-sticky">
             <JobChoice jobs={jobs} current={job} visuals={visuals} onChoose={choose} />
             <section className="adm-pr-st-card adm-pr-st-facts" aria-label={t('edge.know')} data-testid="edge-facts">
-              <p>{t(job.band === '2' ? 'edge.thick' : 'edge.thin', { band: x.num(Number(job.band)) })}</p>
+              <p>{t(taken(job, index) ? 'edge.thick' : 'edge.thin', { band: x.num(bandOf(job)) })}</p>
+              {!!index.dto.construction?.bands.premillMm && <p>{t('edge.premill', { mm: x.num(index.dto.construction.bands.premillMm) })}</p>}
               <p>{t(files.programSize === 'CUT' ? 'edge.cut' : 'edge.finished')}</p>
               <p>{t('edge.picture')}</p>
               <p>
@@ -69,7 +72,7 @@ export function StationEdge(props: StationProps) {
           <section className="adm-pr-st-card adm-pr-st-list" aria-labelledby="edge-job" data-testid="edge-list">
             <header className="adm-pr-st-cardhead">
               <h3 id="edge-job">
-                {t('edge.band', { band: x.num(Number(job.band)) })} <span>{t('edge.for', { material: job.materialName })}</span>
+                {t('edge.band', { band: x.num(bandOf(job)) })} <span>{t('edge.for', { material: job.materialName })}</span>
               </h3>
               <p>{[metres(job.metres), t('flow.pieces', { n: job.pieces })].join(' · ')}</p>
             </header>
@@ -115,7 +118,7 @@ function JobChoice({ jobs, current, visuals, onChoose }: { jobs: readonly Job[];
         <button key={keyOf(j)} type="button" role="radio" aria-checked={j === current} tabIndex={j === current ? 0 : -1} onClick={() => onChoose(j)} onKeyDown={(e) => onKeyDown(e, i)}>
           <Roll band={j.band} color={decorOf(visuals, j.materialId)} />
           <span>
-            <b>{t('edge.band', { band: x.num(Number(j.band)) })}</b>
+            <b>{t('edge.band', { band: x.num(bandOf(j)) })}</b>
             <span>{t('edge.for', { material: j.materialName })}</span>
             <small>{[t('order.metres', { m: x.num(j.metres) }), t('flow.pieces', { n: j.pieces })].join(' · ')}</small>
           </span>
@@ -223,7 +226,7 @@ function EdgePaper({ job, index }: { job: Job; index: ProductionIndex }) {
     <PrintSheet
       index={index}
       station={t('flow.station.edge')}
-      heading={`${t('edge.band', { band: x.num(Number(job.band)) })} ${t('edge.for', { material: job.materialName })}`}
+      heading={`${t('edge.band', { band: x.num(bandOf(job)) })} ${t('edge.for', { material: job.materialName })}`}
       facts={[t('order.metres', { m: x.num(job.metres) }), t('flow.edges', { n: job.edges }), t('flow.pieces', { n: job.pieces }), t(files.programSize === 'CUT' ? 'edge.cut' : 'edge.finished')]}
       columns={[
         { label: '✓', width: 6, align: 'center' },
@@ -265,7 +268,7 @@ function EdgePaper({ job, index }: { job: Job; index: ProductionIndex }) {
               ) : (
                 r.sides.map((s) => <div key={s.at}>{sideText(x, s)}</div>)
               )}
-              {r.others.length > 0 && <small>{t('edge.also', { band: x.num(Number(r.others[0].band)), list: r.others.map((s) => sideText(x, s)).join(', ') })}</small>}
+              {r.others.length > 0 && <small>{t('edge.also', { band: x.num(bandOf(r.others[0])), list: r.others.map((s) => sideText(x, s)).join(', ') })}</small>}
             </td>
             <td data-align="right">
               <b>{r.quantity}</b>

@@ -13,6 +13,7 @@ export const SIZE_FIELDS: Partial<Record<Group, readonly SizeField[]>> = {
   SHEET: ['widthMm', 'heightMm', 'thicknessMm'],
   MDF_FINISHED: ['thicknessMm'],
   WORKTOP: ['sheetLengthMm'],
+  EDGE_BAND: ['thicknessMm'],
 };
 export type SizeField = 'widthMm' | 'heightMm' | 'thicknessMm' | 'sheetLengthMm';
 export const COLOR_GROUPS: readonly Group[] = ['SHEET', 'MDF_FINISHED', 'WORKTOP', 'EDGE_BAND'];

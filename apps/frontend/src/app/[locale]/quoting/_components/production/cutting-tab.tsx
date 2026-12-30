@@ -239,7 +239,7 @@ export function CuttingTab({ index, stale, part, onPart, onShow3d, onOpenFiles, 
       {stats(selected).join(' · ')}
     </span>
   );
-  const sizes = <p className="adm-pr-pl-quiet">{t('sizes')}</p>;
+  const sizes = <p className="adm-pr-pl-quiet">{t(index.dto.construction ? 'ownSizes' : 'sizes')}</p>;
 
   if (narrow) {
     return (

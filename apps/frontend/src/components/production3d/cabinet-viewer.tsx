@@ -1,6 +1,6 @@
 'use client';
 
-import type { production, SceneVisuals } from '@marketplace/pricing';
+import type { ConstructionRules, production, SceneVisuals } from '@marketplace/pricing';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
@@ -21,6 +21,8 @@ export interface CabinetViewerProps {
   cabinetId: string;
   /** regulile cu care s-a facut modelul: din ele vin sfaturile firmei la „Montaj”; lipsa = cele obisnuite */
   rules?: Pick<production.ProductionRules, 'hand'>;
+  /** regulile de constructie ale firmei (ProductionResult.construction): din ele vin cateva cote de la „Montaj”; lipsa = fara ele */
+  construction?: ConstructionRules | null;
   /** aspectul materialelor din catalog (workspaceVisuals); lipsa = culori neutre pe fel de material */
   visuals?: SceneVisuals;
   selectedPartId: string | null;
@@ -32,9 +34,14 @@ export interface CabinetViewerProps {
   startStep?: number | null;
   /** montajul s-a inchis din butoanele lui; lipsa = focusul se intoarce pe „Montaj” */
   onStepsClose?: () => void;
+  /** pasul la care e montajul, tinut de pagina: cand asezarea ei se schimba (tableta intoarsa) si corpul se deseneaza din nou, montajul
+      continua de acolo */
+  stepMemory?: StepMemory;
   /** poza si masuratorile scenei (pagina de dezvoltare) */
   onApi?: (api: ViewerApi) => void;
 }
+
+export interface StepMemory { current: { cabinetId: string; n: number } | null }
 
 function ViewerSkeleton() {
   const t = useTranslations('Production3d');

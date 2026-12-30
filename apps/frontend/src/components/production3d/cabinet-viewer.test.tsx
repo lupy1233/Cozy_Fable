@@ -35,7 +35,7 @@ const cabinet = (no: string) => model.cabinets.find((c) => c.no === no)!;
 const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 let webgl: unknown = {};
 
-type Extra = Pick<CabinetViewerProps, 'rules' | 'startStep' | 'onStepsClose'>;
+type Extra = Pick<CabinetViewerProps, 'rules' | 'startStep' | 'onStepsClose' | 'stepMemory'>;
 async function open(o: { no?: string; locale?: 'ro' | 'en'; selected?: string | null; boxWidth?: number; extra?: Extra } = {}) {
   const { CabinetViewer } = await import('./cabinet-viewer');
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => o.boxWidth ?? 1100 });
@@ -398,7 +398,7 @@ describe('Montajul pas cu pas', { timeout: 40_000 }, () => {
     const { show } = await open({ no: 'C2', extra: { rules: { hand } } });
     fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
     back();
-    expect(now()).toHaveTextContent('Pune șuruburile spatelui din 120 în 120 mm.');
+    expect(now()).toHaveTextContent('Pune șuruburile spatelui (de exemplu 2,5 × 25) din 120 în 120 mm.');
     show(null, cabinet('C2').id, model, { rules: {} });
     expect(step().step.kind).toBe('BACK');
     expect(now()).not.toHaveTextContent('Pune șuruburile spatelui');
@@ -441,6 +441,27 @@ describe('Montajul pas cu pas', { timeout: 40_000 }, () => {
     expect(scene().steps).toBeNull();
     show(null, cabinet('C2').id, model, { startStep: 0 });
     expect(scene().steps!.index).toBe(0);
+  });
+
+  it('tableta intoarsa: corpul se deseneaza din nou, iar montajul continua de la pasul lui; inchis, sau la alt corp, nu', async () => {
+    const stepMemory: NonNullable<Extra['stepMemory']> = { current: null }, next = () => fireEvent.click(screen.getByRole('button', { name: 'Pasul următor' }));
+    const again = async (no: string, extra: Extra = {}) => { cleanup(); return open({ no, extra: { stepMemory, ...extra } }); };
+    await open({ no: 'C2', extra: { stepMemory } });
+    expect(stepMemory.current).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    next(); next();
+    expect(stepMemory.current).toEqual({ cabinetId: cabinet('C2').id, n: 2 });
+    await again('C2');
+    expect(scene().steps!.index).toBe(2);
+    /* si cand montajul a fost pornit din flux, de la primul pas */
+    await again('C2', { startStep: 0 });
+    expect(scene().steps!.index).toBe(2);
+    await again('C15');
+    expect([scene().steps, stepMemory.current]).toEqual([null, null]);
+    await again('C2', { startStep: 0 });
+    expect(scene().steps!.index).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Închide montajul' }));
+    expect(stepMemory.current).toBeNull();
   });
 
   it('„Arată singur”: pas dupa pas pana la ultimul, se opreste la orice atingere si nu se citeste cu voce fiecare pas', async () => {

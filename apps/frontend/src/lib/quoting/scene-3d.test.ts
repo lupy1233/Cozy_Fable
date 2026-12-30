@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ENGINE_VERSION, buildScene, newCabinetFromType, sampleKitchenL, sceneInputFromPriced, sceneView, sceneVisuals } from '@marketplace/pricing';
+import { ENGINE_VERSION, buildEngineCatalog, buildScene, catalogRowsFromLegacy, newCabinetFromType, newFirmSections, sampleKitchenL, sceneInputFromPriced, sceneView, sceneVisuals } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import baseCatalog from '../../../../../packages/pricing/test/fixtures/catalog.snapshot.json';
 import { pricingFromTotals, priceDraftLocal, type LocalEngine } from './price-local';
-import { cabinetName, workspaceScene } from './scene-3d';
+import { cabinetName, workspaceScene, workspaceSceneInput } from './scene-3d';
 import type { QuotingCatalogItem } from './types';
 
 /* OR-7a: 3D-ul din spatiul de lucru = aceeasi scena ca cea trimisa clientului (aceeasi asezare, aceleasi piese, aceleasi
@@ -47,6 +47,18 @@ describe('OR-7a — scena 3D din spatiul de lucru', () => {
     /* usile dulapului cu oglinda se vad ca oglinda, nu ca vitrina */
     const mirrored = new Set(scene.rooms[0].panels.filter((p) => scene.materials[p.m].mirrorGlass).map((p) => scene.rooms[0].items[p.i].name));
     expect([...mirrored]).toEqual(['bai_oglinda']);
+  });
+
+  it('firma cu regulile ei: corpul suspendat fara inaltime scrisa atarna la nivelul ei, ca pe server; cel cu inaltime scrisa ramane acolo', () => {
+    const rows = catalogRowsFromLegacy(baseCatalog as never, { newId: (id) => id });
+    const own = buildEngineCatalog({ supplierItems: [], selections: rows.selections, companyItems: rows.companyItems, roleDefaults: rows.roleDefaults, sections: newFirmSections(), rates: { eurRate: 5, eurRateUpdatedAt: null }, recipeSet: 'v2', withConstruction: true });
+    const hung = (id: string, over: object = {}) => ({ ...newCabinetFromType('buc_suspendat', id, 'c'), ...over });
+    const room = { camere: [{ id: 'c', nume: 'Bucătărie', tip: 'bucatarie' }], corpuri: [hung('a'), hung('b', { sursa: { pozitie: { perete: 'A', ordine: 1, inaltimeMontajMm: 1400 } } })] } as unknown as QuotingDraft;
+    const priced = priceDraftLocal(room, { ...eng, catalog: own.catalog, resolved: own.resolved }), mine = workspaceSceneInput(room, pricingFromTotals(priced, 'local', ENGINE_VERSION, 'k').cabinets), server = sceneInputFromPriced(room, priced as never, cabinetName);
+    expect(mine.cabinets.map((c) => c.mountMm)).toEqual([1558, 1558]);
+    const heights = (input: typeof mine) => buildScene(input.rooms, input.cabinets).flatMap((r) => r.items.map((it) => [it.cabinetId, it.placement.y]));
+    expect(heights(mine)).toEqual(heights(server));
+    expect(Object.fromEntries(heights(mine))).toEqual({ a: 1558, b: 1400 });
   });
 
   it('culoarea, luciul si fibra din catalog; restul primeste culoarea neutra a categoriei', () => {

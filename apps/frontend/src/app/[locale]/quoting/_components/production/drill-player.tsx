@@ -125,7 +125,7 @@ export function DrillPlayer({ index, queue, part, stale, place, onPlace, onPart,
           </div>
           <div className="adm-pr-pl-aside">
             <DrillCard index={index} part={part} step={step} work={work} tell={told} at={at} of={steps.length} />
-            {!big && steps.length > 2 && <StepList steps={steps} at={at} onJump={(n) => go(n)} />}
+            {!big && steps.length > 2 && <StepList part={part} steps={steps} at={at} onJump={(n) => go(n)} />}
           </div>
         </>
       ) : (
@@ -300,8 +300,8 @@ function DrillCard({ index, part, step, work, tell, at, of }: { index: Productio
         <>
           <p className="adm-pr-pl-what">
             <b className="adm-pr-pl-mark">{step.row.mark}</b>
-            <span>{t(`purposes.${step.row.purpose}`)}</span>
-            {!edge && <span className="adm-badge">{t('drilling.faces.SUS')}</span>}
+            <span>{x.purpose(step.row, part)}</span>
+            {!edge && <span className="adm-badge">{t(step.row.below ? 'drilling.below' : 'drilling.faces.SUS')}</span>}
           </p>
           {edge && (
             <p className="adm-pr-pl-where" data-testid="drill-where">
@@ -369,8 +369,9 @@ function DrillCard({ index, part, step, work, tell, at, of }: { index: Productio
 }
 
 /** toti pasii placii, pe scurt: unde e omul si cat mai are. Doar pe ecran lat */
-function StepList({ steps, at, onJump }: { steps: readonly DrillStep[]; at: number; onJump: (at: number) => void }) {
+function StepList({ part, steps, at, onJump }: { part: Part; steps: readonly DrillStep[]; at: number; onJump: (at: number) => void }) {
   const t = useTranslations('Quoting.production');
+  const x = useProductionText();
   const mm = useMm();
   const list = useRef<HTMLOListElement>(null);
   // sub un card lung raman la vedere putine randuri: cel de acum e mereu printre ele. Se misca doar lista, niciodata pagina
@@ -386,7 +387,7 @@ function StepList({ steps, at, onJump }: { steps: readonly DrillStep[]; at: numb
           <button type="button" className="adm-pr-pl-jump" aria-current={i === at ? 'step' : undefined} onClick={() => onJump(i)}>
             <b>{i + 1}</b>
             <span>
-              {s.kind === 'PLACE' ? t(s.turn ? (s.turn === 'LONG' ? 'drill.turnLong' : 'drill.turnShort') : 'drill.place') : s.kind === 'HOLES' ? `${s.row.mark} · Ø${mm(s.row.d)} · ${t(`purposes.${s.row.purpose}`)}` : t('drill.groove')}
+              {s.kind === 'PLACE' ? t(s.turn ? (s.turn === 'LONG' ? 'drill.turnLong' : 'drill.turnShort') : 'drill.place') : s.kind === 'HOLES' ? `${s.row.mark} · Ø${mm(s.row.d)} · ${x.purpose(s.row, part)}` : t('drill.groove')}
             </span>
             {s.kind === 'HOLES' && <em>{t('drill.count', { n: s.row.points.length })}</em>}
           </button>
@@ -396,11 +397,11 @@ function StepList({ steps, at, onJump }: { steps: readonly DrillStep[]; at: numb
   );
 }
 
-/** piesa cu erori (niciun pas, doar motivul) sau fara gauri */
+/** piesa cu erori sau cu alta cota de taiere (niciun pas, doar motivul), ori fara gauri */
 function NoSteps({ index, part }: { index: ProductionIndex; part: Part }) {
   const t = useTranslations('Quoting.production');
   const x = useProductionText();
-  const why = index.blockers(part.id);
+  const held = index.held(part.id), why = held ? index.cutIssues(part.id) : index.blockers(part.id);
   if (!why.length) {
     return (
       <div className="adm-pr-pl-card adm-pr-pl-alone" data-testid="drill-card" data-kind="NONE">
@@ -412,7 +413,7 @@ function NoSteps({ index, part }: { index: ProductionIndex; part: Part }) {
     <div className="adm-pr-pl-card adm-pr-pl-alone adm-pr-pl-stop adm-pr-pl-error" data-testid="drill-card" data-kind="STOP">
       <p className="adm-pr-pl-do">
         <CircleX aria-hidden />
-        {t('drill.blocked', { code: part.id })}
+        {held && !part.ops.length ? t('part.otherwise') : t('drill.blocked', { code: part.id })}
       </p>
       <ul className="adm-pr-pl-why">
         {why.map((issue, k) => (

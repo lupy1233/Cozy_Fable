@@ -4,7 +4,8 @@ import type { production } from '@marketplace/pricing';
 import { ChevronDown, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { CUT_FORMATS, type CutFormat, type FileRun, type MadeFile, type SizeBasis } from '@/lib/quoting/production-files';
+import { cutFormats, ownCutFormat, type CutFormat, type FileRun, type MadeFile, type SizeBasis } from '@/lib/quoting/production-files';
+import type { ProductionIndex } from '@/lib/quoting/production-model';
 import { Badge, SelectInput } from '../../../admin/_ui';
 import { Segmented } from './bits';
 
@@ -29,6 +30,12 @@ export function useFormatText() {
     label: (kind: 'cncLabels' | 'cncMachines' | 'cutLabels', id: string, own: string) => (t.has(`${kind}.${id}`) ? t(`${kind}.${id}`) : own),
     note: (kind: 'cncNotes' | 'cutNotes', id: string, own: string) => (t.has(`${kind}.${id}`) ? t(`${kind}.${id}`) : own),
   };
+}
+
+/** cota scrisa in fisier. „Fara cantul de 2 mm” e adevarat doar fara regulile firmei: cu ele se scade cat spun ele */
+export function useSizeText(index: ProductionIndex) {
+  const t = useTranslations('Quoting.production.files.cut');
+  return (size: SizeBasis): string => (size === 'CUT' && index.dto.construction ? t('ownCUT') : t(size));
 }
 
 export function FileGroup({ id, title, hint, Icon, state, folding, wide = false, children }: { id: string; title: string; hint: string; Icon: LucideIcon; state: FileState; folding: Folding; wide?: boolean; children: ReactNode }) {
@@ -109,26 +116,29 @@ export function Fold({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-export function CutChoice({ format, size, onFormat, onSize, testId }: { format: CutFormat; size: SizeBasis; onFormat: (id: string) => void; onSize: (size: SizeBasis) => void; testId: string }) {
+export function CutChoice({ index, format, size, onFormat, onSize, testId }: { index: ProductionIndex; format: CutFormat; size: SizeBasis; onFormat: (id: string) => void; onSize: (size: SizeBasis) => void; testId: string }) {
   const t = useTranslations('Quoting.production.files');
   const { label } = useFormatText();
+  const sizeText = useSizeText(index);
+  // formatul cerut de firma in regulile ei e primul si se vede ca e al ei
+  const own = ownCutFormat(index);
   return (
     <>
       <Labelled label={t('format')}>
         <Choose value={format.id} onChange={onFormat} label={t('format')} testId={`${testId}-format`}>
-          {CUT_FORMATS.map((f) => (
+          {cutFormats(index).map((f) => (
             <option key={f.id} value={f.id}>
-              {label('cutLabels', f.id, f.label)}
+              {f.id === own ? t('recommended', { name: label('cutLabels', f.id, f.label) }) : label('cutLabels', f.id, f.label)}
             </option>
           ))}
         </Choose>
       </Labelled>
       <Labelled label={t('cut.sizeLabel')}>
         {format.sizes.length > 1 ? (
-          <Segmented label={t('cut.sizeLabel')} value={size} options={format.sizes.map((s: production.SizeBasis) => ({ value: s, label: t(`cut.${s}`) }))} onChange={onSize} testId={`${testId}-size`} stack />
+          <Segmented label={t('cut.sizeLabel')} value={size} options={format.sizes.map((s: production.SizeBasis) => ({ value: s, label: sizeText(s) }))} onChange={onSize} testId={`${testId}-size`} stack />
         ) : (
           <span className="adm-pr-ff-only" data-testid={`${testId}-size`}>
-            {t(`cut.${size}`)}
+            {sizeText(size)}
           </span>
         )}
       </Labelled>

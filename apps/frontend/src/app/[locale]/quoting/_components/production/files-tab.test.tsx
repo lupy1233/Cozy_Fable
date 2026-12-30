@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { production } from '@marketplace/pricing';
 import { STOPPED, cutProject } from '@/lib/quoting/cut-fixture';
-import { CUT_FORMATS, saveFileChoices } from '@/lib/quoting/production-files';
+import { OWN_CABINETS, ownProduction, SAID_SMALL } from '@/lib/quoting/own-production-fixture';
+import { CUT_FORMATS, readFileChoices, saveFileChoices } from '@/lib/quoting/production-files';
 import { MONEY, sampleProduction } from '@/lib/quoting/production-fixture';
 import { productionIndex } from '@/lib/quoting/production-model';
 import en from '../../../../../messages/en.json';
@@ -376,5 +377,305 @@ describe('in engleza', () => {
       expect(text().match(RO)?.[0], f.id).toBeUndefined();
       expect(screen.queryAllByText(MONEY), f.id).toEqual([]);
     }
+  });
+});
+
+// docs/23 §11: ce vede in plus firma cu regulile ei de constructie; fara ele pagina ramane cea de pana acum
+describe('la firma cu regulile ei', () => {
+  const blobText = (blob: Blob): Promise<string> => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsText(blob);
+  });
+  const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+  const WHITE = 'PAL alb de probă 18 mm';
+  const download = async (n: number) => {
+    await userEvent.click(screen.getByTestId('files-cut-download'));
+    await waitFor(() => expect(saved.files).toHaveLength(n));
+    return saved.files[n - 1];
+  };
+
+  it('foaia .xls e prima, recomandata si aleasa; o alegere dinainte de reguli nu trece peste raspunsul firmei', async () => {
+    saveFileChoices({ cut: 'opticut', size: 'FINISHED' });
+    show(ownProduction());
+    const select = screen.getByTestId('files-cut-format') as HTMLSelectElement;
+    expect(select).toHaveValue('sheet14-xls');
+    expect([...select.options].slice(0, 3).map((o) => o.textContent)).toEqual([`${T.cutLabels['sheet14-xls']}, recomandat`, T.cutLabels['sheet14-csv'], T.cutLabels['supplier-csv']]);
+    expect(select.options).toHaveLength(2 + CUT_FORMATS.length);
+    expect(screen.getByTestId('files-cut-size')).toHaveTextContent(new RegExp(`^${T.cut.ownCUT}$`));
+    expect(screen.getByTestId('files-pack')).toHaveTextContent(`${T.cutLabels['sheet14-xls']} · ${T.cut.ownCUT}`);
+    const file = await download(1);
+    expect([file.name, file.blob.type]).toEqual(['OF-0007_AB12CD34_lista-debitare_14-coloane_cote-de-taiere.xls', 'application/vnd.ms-excel']);
+    // alt format se poate alege oricand si se tine minte separat
+    await userEvent.selectOptions(select, 'optimik');
+    expect(readFileChoices()).toMatchObject({ cut: 'opticut', ownCut: 'optimik' });
+    expect(screen.queryByTestId('files-boards')).toBeNull();
+  });
+
+  it('codul placii se corecteaza pe pagina, ajunge in fisier si se tine minte; un cod gresit ramane nescris', async () => {
+    const { unmount } = show(ownProduction());
+    expect(screen.getAllByTestId('files-board')).toHaveLength(3);
+    expect(screen.getByTestId('files-boards-unknown')).toHaveTextContent('La o placă nu știm codul: în listă e acum numele materialului.');
+    expect(within(screen.getByTestId('files-cut')).getByText('1 de verificat')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'sheet14-csv');
+    expect(field(WHITE)).toHaveValue('PAL_ALB_DE_PROBA_18_MM');
+    await userEvent.clear(field(WHITE));
+    await userEvent.type(field(WHITE), 'w1000, st9{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent(T.sheet.invalid);
+    expect(await blobText((await download(1)).blob)).toContain(',PAL_ALB_DE_PROBA_18_MM,');
+    await userEvent.clear(field(WHITE));
+    await userEvent.type(field(WHITE), 'w1000_st9{Enter}');
+    expect(field(WHITE)).toHaveValue('W1000_ST9');
+    expect(screen.queryByTestId('files-boards-unknown')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    const text = await blobText((await download(2)).blob);
+    expect(text).toContain(',W1000_ST9,');
+    expect(text).not.toContain('PAL_ALB');
+    unmount();
+    show(ownProduction());
+    expect(field(WHITE)).toHaveValue('W1000_ST9');
+    await userEvent.click(screen.getByTestId('files-board-reset'));
+    expect(field(WHITE)).toHaveValue('PAL_ALB_DE_PROBA_18_MM');
+    // butonul apasat a disparut: focusul e pe placa lui, nu pierdut in pagina
+    expect(document.activeElement).toContainElement(field(WHITE));
+    expect(document.activeElement).not.toBe(document.body);
+    // numele poate fi chiar codul folosit de firma: atunci il confirma, fara sa-l scrie din nou
+    await userEvent.click(screen.getByTestId('files-board-keep'));
+    expect(screen.queryByTestId('files-boards-unknown')).toBeNull();
+    expect(field(WHITE)).toHaveValue('PAL_ALB_DE_PROBA_18_MM');
+    // campul golit = codul citit de aplicatie
+    await userEvent.clear(field(WHITE));
+    await userEvent.tab();
+    expect(field(WHITE)).toHaveValue('PAL_ALB_DE_PROBA_18_MM');
+    expect(screen.getByTestId('files-boards-unknown')).toBeInTheDocument();
+  });
+
+  it('ce nu are loc in foaie se spune langa buton, cu randul si codul piesei', async () => {
+    const dto = ownProduction({ machine: { bandLengthMm: 200 } });
+    dto.model.parts.find((p) => p.id === 'C3-01')!.thickness = 36;
+    show(dto);
+    const note = '3 piese sunt prea mici pentru mașina de cant. Cota din listă e bună, dar cantul se pune pe o bucată mai mare, care se taie apoi la cotă: 2 LEG_F (C2-04), 2 LEG_S (C2-05), 2 PLINTA (C2-08).';
+    expect(screen.getByTestId('files-cut-band-first')).toHaveTextContent(note);
+    const doubled = screen.getByTestId('files-sheet-note');
+    expect(doubled).toHaveTextContent('1 piesă nu are rând în listă: placa de 36 mm se lipește din două. Adaug-o de mână, cu adaosul pe care îl lași la lipire.');
+    await userEvent.click(within(doubled).getByRole('button', { name: /C3-01/ }));
+    expect(opened).toEqual(['corp-3 C3-01']);
+    // lista pentru furnizor o spune pe randul piesei, deci nu se repeta aici
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'supplier-csv');
+    expect(screen.queryByTestId('files-cut-band-first')).toBeNull();
+    // celelalte formate nu au coloana de observatii: se spune tot aici, cu codul piesei
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'optimik');
+    expect(screen.getByTestId('files-cut-band-first')).toHaveTextContent('la cotă: C2-04, C2-05, C2-08.');
+  });
+
+  it('piesa mica fata de limita pusa de noi: pagina cere verificarea, nu spune ca masina firmei nu o ia', () => {
+    const dto = ownProduction({ machine: { bandLengthMm: 200 } });
+    for (const i of dto.model.issues) if (i.code === 'PART_BAND_SMALL' && i.partId !== 'C2-08') i.params = { ...i.params, reason: 'ASSUMED' };
+    show(dto);
+    expect(screen.getByTestId('files-cut-band-ask')).toHaveTextContent('2 piese sunt mici: verifică dacă mașina ta de cant le ia. Dacă nu, cantul se pune pe o bucată mai mare, care se taie apoi la cotă: 2 LEG_F (C2-04), 2 LEG_S (C2-05).');
+    expect(screen.getByTestId('files-cut-band-first')).toHaveTextContent('1 piesă e prea mică pentru mașina de cant.');
+  });
+
+  it('corpul cu aparat e provizoriu: se spune langa buton la formatele fara observatii, si pe pagina de trimis', async () => {
+    const drawers = OWN_CABINETS[2] as { optiuni: object }, oven = { ...drawers, tip: 'buc_corp_cuptor', sertare: 1, optiuni: { ...drawers.optiuni, nisa: 590 } };
+    const { unmount } = show(ownProduction({}, {}, [OWN_CABINETS[0]!, oven]));
+    const said = 'Corpul C2 e provizoriu: verifică nișa pe fișa aparatului înainte de tăiere.';
+    expect(screen.getByTestId('files-cut-provisional')).toHaveTextContent(said);
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'optimik');
+    expect(screen.getByTestId('files-cut-provisional')).toHaveTextContent(said);
+    // lista pentru furnizor o spune pe randul fiecarei piese
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'supplier-csv');
+    expect(screen.queryByTestId('files-cut-provisional')).toBeNull();
+    await userEvent.selectOptions(screen.getByTestId('files-cut-format'), 'optimik');
+    await userEvent.click(screen.getByTestId('files-outside'));
+    expect(screen.getByTestId('files-cut-provisional')).toHaveTextContent(said);
+    unmount();
+    // doua corpuri, in engleza; fara aparat, nimic
+    const two = show(ownProduction({}, {}, [oven, oven]), {}, 'en');
+    expect(screen.getByTestId('files-cut-provisional')).toHaveTextContent('Cabinets C1, C2 are provisional: check the niche on the appliance data sheet before cutting.');
+    two.unmount();
+    show(ownProduction());
+    expect(screen.queryByTestId('files-cut-provisional')).toBeNull();
+  });
+
+  it('programele: numele explicat pe o piesa adevarata, dialectul spus omeneste, piesele de gaurit de mana cu motivul', async () => {
+    show(ownProduction({ machine: SAID_SMALL }));
+    expect(screen.getByTestId('files-cnc-names')).toHaveTextContent('PL_ST0101 = Laterală, stânga, corpul 1, piesa 1.');
+    const dialect = screen.getByTestId('files-cnc-dialect');
+    expect(dialect).toHaveTextContent('găurile din capătul din dreapta au XM, iar gaura străpunsă are exact grosimea plăcii, fără cei 2 mm în plus din regulile firmei.');
+    // trimite la intrebarea si la pagina cu numele lor
+    for (const own of [ro, en]) for (const name of [own.Quoting.howWeWork.title, own.Quoting.howWeWork.q.machine.dialect.short]) expect(own.Quoting.production.files.cnc.dialectSTANDARD).toMatch(new RegExp(`[„“]${name}”`));
+    const left = screen.getByTestId('files-cnc-left');
+    expect(left).toHaveTextContent('2 piese rămân fără fișier');
+    expect(left).toHaveTextContent('Piesa de 144 × 80 mm e mai mică decât primește mașina de găurit (150 × 60 mm): se găurește de mână.');
+    expect(left).toHaveTextContent(T.cnc.leftMachine);
+    // nicio piesa nu are erori, deci fraza despre ele lipseste
+    expect(left).not.toHaveTextContent(T.cnc.leftHint);
+    // la celelalte formate, cat trece gaura de placa vine din regula: nu se scrie inca o data pe pagina
+    await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), 'CIX');
+    expect(screen.queryByTestId('files-cnc-dialect')).toBeNull();
+    expect(screen.queryByTestId('files-cnc-through')).toBeNull();
+    expect(screen.getByTestId('files-cnc-through-rule')).toHaveTextContent('Gaura străpunsă trece cu 2 mm de placă, după regulile firmei.');
+  });
+
+  it('cine poate schimba regulile are drumul direct la intrebarea despre programe', () => {
+    show(ownProduction(), { canEditRules: true });
+    expect(within(screen.getByTestId('files-cnc-dialect')).getByRole('link', { name: T.cnc.dialectLink })).toHaveAttribute('href', '/quoting/rules/how-we-work?q=machine.dialect');
+    cleanup();
+    show(ownProduction());
+    expect(within(screen.getByTestId('files-cnc-dialect')).queryByRole('link')).toBeNull();
+    cleanup();
+    /* o versiune are regulile ei: raspunsul de azi nu ii schimba programele, deci pagina spune ca trebuie una noua */
+    const draft = ownProduction();
+    show({ ...draft, source: 'VERSION', versionNo: 1, rulesSource: 'VERSION' }, { canEditRules: true });
+    expect(screen.getByTestId('files-cnc-dialect')).toHaveTextContent(T.cnc.dialectFrozen);
+    cleanup();
+    show({ ...draft, source: 'VERSION', versionNo: 1, rulesSource: 'COMPANY' }, { canEditRules: true });
+    expect(screen.getByTestId('files-cnc-dialect')).not.toHaveTextContent(T.cnc.dialectFrozen);
+  });
+
+  it('programele cu variabile sunt numite neverificate; formatele care nu pot scrie gauri de dedesubt spun ce e de ales', async () => {
+    show(ownProduction({ machine: { dialect: 'WEEKE', ...SAID_SMALL } }));
+    expect(screen.getByTestId('files-cnc-dialect')).toHaveTextContent(/^Neverificat pe mașină: /);
+    expect(screen.getByTestId('files-cnc-ready')).toHaveTextContent('15 programe pentru 15 bucăți');
+    await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), 'KDT');
+    expect(screen.getByTestId('files-cnc-ready')).toHaveTextContent('9 programe pentru 9 bucăți');
+    expect(screen.getByTestId('files-cnc-left')).toHaveTextContent('formatul acesta nu poate scrie găuri de dedesubt: alege MPR.');
+  });
+
+  it('cand masina nu ia nicio piesa, pagina si pachetul spun motivul, nu ca lipsesc gaurile', () => {
+    show(ownProduction({ machine: { maxLengthMm: 500, maxWidthMm: 300, ...SAID_SMALL } }));
+    expect(screen.getByTestId('files-cnc-ready')).toHaveTextContent(T.cnc.stopped);
+    expect(screen.getByTestId('files-cnc-download')).toBeDisabled();
+    expect(screen.getByTestId('files-pack')).toHaveTextContent(T.pack.skip.STOPPED);
+  });
+
+  it('debitarea in alta parte: randurile foii, cotele fara „2 mm”, placile cu rezerva firmei, etichetele pe corpuri', async () => {
+    const dto = ownProduction({}, { versionNo: 4 });
+    show(dto);
+    await userEvent.click(screen.getByTestId('files-outside'));
+    const rows = screen.getAllByTestId('outside-row');
+    expect(rows[0]).toHaveTextContent(/^1 PL_STLaterală.*732 × 530/);
+    expect(new Set(rows.flatMap((r) => within(r).getAllByRole('button').map((b) => b.textContent))).size).toBe(dto.model.parts.length > 40 ? 40 : dto.model.parts.length);
+    const text = screen.getByTestId('outside-message').textContent!;
+    expect(text).toContain(T.outside.ownCUT);
+    expect(text).toContain('numărul corpului și codul din coloana PANOU (de exemplu 1 PL_ST)');
+    // aceleasi numere ca la „Cumpără materiale”
+    const boards = production.orderList(dto.model, dto.plan, dto.rules, dto.construction).sheets;
+    expect(boards.every((m) => m.withExtra === m.sheets + 1)).toBe(true);
+    for (const m of boards) expect(text).toContain(`${m.name}: ${m.sheets + 1} plăci (${m.sheets} din plan, 1 de rezervă)`);
+    expect(text).not.toMatch(/2 mm|P001/);
+    expect(screen.getByTestId('outside-receive')).toHaveTextContent(T.outside.receiveSheet);
+    expect(screen.getByTestId('outside-paper')).toHaveTextContent('2 LEG_F');
+    await userEvent.click(screen.getByTestId('outside-labels'));
+    await waitFor(() => expect(calls).toEqual([{ path: '/quoting/projects/p1/versions/4/documents', body: { kind: 'production_labels_pdf' } }]));
+    // celelalte formate raman cu codurile lor, dar tot fara „2 mm”
+    await userEvent.selectOptions(screen.getByTestId('outside-cut-format'), 'optimik');
+    await userEvent.click(within(screen.getByTestId('outside-cut-size')).getByRole('radio', { name: T.cut.FINISHED }));
+    expect(screen.getByTestId('outside-message')).toHaveTextContent(T.outside.ownBoth);
+    expect(screen.getByTestId('outside-message')).toHaveTextContent('P001, P002');
+    expect(screen.getAllByTestId('outside-row')[0]).toHaveTextContent(/^P001/);
+  });
+
+  it('cote finite la alta firma: mesajul spune cat se scade pe fiecare cant, dupa freza masinii, nu „scădeți cantul”', async () => {
+    const send = async (own: Parameters<typeof ownProduction>[0]) => {
+      const dto = ownProduction(own);
+      show(dto);
+      await userEvent.click(screen.getByTestId('files-outside'));
+      await userEvent.selectOptions(screen.getByTestId('outside-cut-format'), 'supplier-csv');
+      await userEvent.click(within(screen.getByTestId('outside-cut-size')).getByRole('radio', { name: T.cut.FINISHED }));
+      const text = screen.getByTestId('outside-message').textContent!;
+      cleanup();
+      return { dto, text };
+    };
+    const { dto, text } = await send({});
+    expect(text).toContain('Dacă doar tăiați: pe fiecare muchie cu cant de 2 mm scădeți 1 mm; pe fiecare muchie cu cant de 1 mm nu scădeți nimic.');
+    // cine asculta mesajul ajunge chiar la cotele de taiere ale aplicatiei
+    const off = { '': 0, '0.4': 0, 2: 1 } as Record<string, number>;
+    for (const p of dto.model.parts.filter((q) => q.cutLength)) expect([p.length - off[p.edges.W1] - off[p.edges.W2], p.width - off[p.edges.L1] - off[p.edges.L2]], p.id).toEqual([p.cutLength, p.cutWidth]);
+    // freza ia mai mult decat pune cantul subtire: placa se taie mai mare
+    expect((await send({ construction: { bands: { thinMm: 0.4 } } })).text).toContain('pe fiecare muchie cu cant de 0,4 mm adăugați 0,6 mm');
+  });
+
+  it('pe pagina de trimis se spun si acolo piesele fara rand, placile fara cod si piesele de cantuit intai', async () => {
+    const dto = ownProduction({ machine: { bandLengthMm: 200 } });
+    dto.model.parts.find((p) => p.id === 'C3-01')!.thickness = 36;
+    show(dto);
+    await userEvent.click(screen.getByTestId('files-outside'));
+    expect(screen.getByTestId('outside-unknown')).toHaveTextContent('La o placă nu știm codul din coloana TEXTURA: în listă e numele materialului. Codul se scrie pe pagina „Fișiere”, la „Listă de debitare”.');
+    // locul unde se scrie are chiar numele acestea, in amandoua limbile
+    for (const own of [ro, en]) for (const name of [own.Quoting.production.tabs.files, own.Quoting.production.files.cut.title]) expect(own.Quoting.production.files.sheet.unknownOutside).toMatch(new RegExp(`[„“]${name}”`));
+    expect(screen.getByTestId('files-sheet-note')).toHaveTextContent('1 piesă nu are rând în listă');
+    expect(screen.getAllByTestId('outside-row').some((r) => r.textContent!.includes('C3-01'))).toBe(false);
+    expect(screen.getByTestId('files-cut-band-first')).toHaveTextContent('2 LEG_F (C2-04)');
+    await userEvent.selectOptions(screen.getByTestId('outside-cut-format'), 'optimik');
+    for (const id of ['outside-unknown', 'files-sheet-note']) expect(screen.queryByTestId(id), id).toBeNull();
+  });
+
+  it('piesele cu erori si cele cu alta cota nu au rand in foaie: pagina le spune, mesajul catre cine taie nu le numeste', async () => {
+    const dto = ownProduction();
+    const stop = (partId: string): production.ProductionIssue => ({ code: 'HOLE_OUTSIDE', severity: 'ERROR', cabinetId: 'corp-3', cabinetNo: 'C3', partId, params: { d: 5, board: 'Laterală' }, message: '…' });
+    const pieces = (...ids: string[]) => ids.reduce((n, id) => n + dto.model.parts.find((p) => p.id === id)!.quantity, 0);
+    dto.model.issues = [stop('C3-14'), stop('C3-13'), stop('C3-01'), { code: 'BOX_SYSTEM_SIZES', severity: 'WARN', cabinetId: 'corp-3', cabinetNo: 'C3', partId: 'C3-18', params: {}, message: '…' }];
+    show(dto);
+    expect(pieces('C3-01', 'C3-13', 'C3-14')).toBe(4);
+    const said = () => screen.getAllByTestId('files-sheet-note').map((n) => [n.dataset.code, n.textContent!.split('.')[0]]);
+    expect(Object.fromEntries(said())).toEqual({ STOPPED: '4 piese au erori, deci nu au rând în listă', OTHER_SIZE: '1 piesă nu se taie la cota calculată, deci nu are rând în listă' });
+    expect(screen.getByTestId('files-pack-blocked')).toHaveTextContent('4 piese au erori: nu au rând în listă și nici fișier pentru mașină (C3-01, C3-13, C3-14).');
+    // o singura data: cele doua randuri obisnuite („sunt in lista”, „alta cota decat in lista”) nu sunt adevarate aici
+    for (const id of ['files-cut-errors', 'files-cut-other-sizes']) expect(screen.queryByTestId(id), id).toBeNull();
+    await userEvent.click(screen.getByTestId('files-outside'));
+    expect(said()).toHaveLength(2);
+    const rows = screen.getAllByTestId('outside-row').map((r) => r.textContent!);
+    for (const id of ['C3-01', 'C3-13', 'C3-14', 'C3-18']) expect(rows.some((r) => r.includes(id)), id).toBe(false);
+    expect(screen.getByTestId('outside-message')).not.toHaveTextContent('Nu tăiați încă');
+    // la celelalte liste piesele sunt in fisier, deci se numesc, cu cate bucati din rand
+    await userEvent.selectOptions(screen.getByTestId('outside-cut-format'), 'supplier-csv');
+    expect(screen.getByTestId('outside-message')).toHaveTextContent(/Nu tăiați încă: P\d{3} \(\d+ din \d+\)/);
+  });
+
+  it('cand nicio piesa nu are rand, lista nu se descarca', () => {
+    const dto = ownProduction();
+    dto.model.issues = [{ code: 'JOINT_BROKEN', severity: 'ERROR', message: '…' }];
+    show(dto);
+    expect(screen.getByTestId('files-cut-blocked')).toHaveTextContent(T.cut.noRows);
+    expect(screen.getByTestId('files-cut-download')).toBeDisabled();
+    expect(screen.getByTestId('files-sheet-note').dataset.code).toBe('STOPPED');
+  });
+
+  it('ordinea etichetelor numeste lista cu P001 pe numele ei', () => {
+    show(ownProduction({}, { versionNo: 4 }));
+    expect([...(screen.getByTestId('files-labels-order') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual([T.print.orders.CABINETS, T.print.orders.SAW, T.print.supplierList]);
+  });
+
+  it('in engleza nu ramane niciun cuvant romanesc, cu toate observatiile pe ecran', async () => {
+    const RO = /Quoting\.|Laterală|Poliță|Ușă|bucăți|plăci|Placa|Piesa|Tipăre|Descarc|Ciornă|CIORNĂ|Codul|SPATE|FAȚĂ|lei|€|undefined/;
+    const dto = ownProduction({ machine: { dialect: 'WEEKE', bandLengthMm: 200 } }, { versionNo: 4 });
+    dto.model.parts.find((p) => p.id === 'C3-01')!.thickness = 36;
+    dto.model.parts.find((p) => p.id === 'C3-02')!.cutLength = 0;
+    dto.model.materials.push({ ...dto.model.materials.find((m) => m.id === 'spate')!, id: 'negru', name: 'HDF negru 3 mm' });
+    Object.assign(dto.model.parts.find((p) => p.id === 'C3-20')!, { materialId: 'negru', materialName: 'HDF negru 3 mm' });
+    show(dto, {}, 'en');
+    expect(screen.getAllByTestId('files-sheet-note').map((n) => n.dataset.code).sort()).toEqual(['DOUBLED', 'NO_SIZE', 'SAME_TEXTURE']);
+    const text = () => dto.model.materials.map((m) => m.name).reduce((s, own) => s.replaceAll(own, ''), document.body.textContent!);
+    for (const id of ['MPR', 'CIX', 'KDT', 'DXF']) {
+      await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), id);
+      expect(text().match(RO)?.[0], id).toBeUndefined();
+    }
+    await userEvent.click(screen.getByTestId('files-outside'));
+    for (const id of ['sheet14-xls', 'sheet14-csv', 'optimik']) {
+      await userEvent.selectOptions(screen.getByTestId('outside-cut-format'), id);
+      expect(text().match(RO)?.[0], id).toBeUndefined();
+      expect(screen.queryAllByText(MONEY), id).toEqual([]);
+    }
+  });
+
+  it('fara regulile firmei nu apare nimic din toate astea', () => {
+    show(sampleProduction({ versionNo: 4 }));
+    for (const id of ['files-boards', 'files-sheet-note', 'files-cut-band-first', 'files-cnc-names', 'files-cnc-dialect', 'files-cnc-through-rule']) expect(screen.queryByTestId(id), id).toBeNull();
+    expect([...(screen.getByTestId('files-cut-format') as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(CUT_FORMATS.map((f) => T.cutLabels[f.id]));
+    expect([...(screen.getByTestId('files-labels-order') as HTMLSelectElement).options].map((o) => o.textContent)).toContain(T.print.orders.SUPPLIER);
+    expect(OWN_CABINETS).toHaveLength(3);
   });
 });

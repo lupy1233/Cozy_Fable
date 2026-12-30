@@ -1,13 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { production } from '@marketplace/pricing';
+import { production, resolveConstruction } from '@marketplace/pricing';
 import { describe, expect, it } from 'vitest';
 import { sampleModel } from '@/components/production3d/sample-model';
 import en from '@/messages/en.json';
 import ro from '@/messages/ro.json';
 import { SECTIONS } from '@/app/[locale]/quoting/_components/production-rules-model';
+import { questionHref } from '@/app/[locale]/quoting/rules/how-we-work/_components/use-place';
 import { sampleProduction } from './production-fixture';
-import { currentStation, decisionsOf, fixOf, flowFacts, ISSUE_GROUPS, isDecision, isTall, partsOfIssue, rulesHref, sheetsOfPart, solvedSince, stationsOf, topicOf, WARN_GROUPS } from './production-flow';
+import { currentStation, decisionsOf, fixOf, flowFacts, ISSUE_GROUPS, isDecision, ISSUE_QUESTION, MACHINE_QUESTION, isTall, partsOfIssue, rulesHref, sheetsOfPart, solvedSince, stationsOf, topicOf, WARN_GROUPS, type WarnGroup } from './production-flow';
 import { cutProject } from './cut-fixture';
 import { boardNo, productionIndex, RULE_ISSUES, type Issue, type ProductionIndex } from './production-model';
 
@@ -268,14 +269,17 @@ describe('felul fiecarui mesaj', () => {
   const texts = ro.Quoting.production.issues as Record<string, string>;
   const roTitles = ro.Quoting.production.issueTitles as Record<string, string>;
   const enTitles = en.Quoting.production.issueTitles as Record<string, string>;
-  // ce gravitate are fiecare cod se citeste din sursa motorului (un cod nou, neclasificat, cade aici)
-  const engine = ['validate.ts', 'assembly.ts', 'joinery.ts', 'hardware.ts', 'model.ts', 'machining.ts'].map((f) => readFileSync(join(__dirname, '../../../../../packages/pricing/src/production', f), 'utf8')).join('\n');
+  // ce gravitate are fiecare cod se citeste din sursa motorului, din orice fisier (un cod nou, neclasificat, cade aici)
+  const folder = join(__dirname, '../../../../../packages/pricing/src/production');
+  const engine = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(join(folder, f), 'utf8')).join('\n');
   const severityOf = new Map<string, string>();
   for (const m of engine.matchAll(/^\s+([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+): \{ severity: '(ERROR|WARN|INFO)'/gm)) severityOf.set(m[1], m[2]);
   for (const m of engine.matchAll(/code: '([A-Z][A-Z0-9_]+)',\s*severity: '(ERROR|WARN|INFO)'/g)) severityOf.set(m[1], m[2]);
+  // tabelul scurt din assembly.ts: COD: 'WARN'
+  for (const m of engine.matchAll(/\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+): '(ERROR|WARN|INFO)'/g)) severityOf.set(m[1], m[2]);
   const grouped = WARN_GROUPS.flatMap((g) => ISSUE_GROUPS[g]);
-  // singurele stiri (INFO) cu titlu si grupa: firma a cerut o cota, iar motorul a ales alt loc
-  const moved = ['LEG_MOVED', 'SHELF_ROW_MOVED'];
+  // singurele stiri (INFO) cu titlu si grupa: firma a cerut o cota, iar motorul a ales alta
+  const moved: Record<string, WarnGroup> = { LEG_MOVED: 'fit', SHELF_ROW_MOVED: 'fit', HOLE_DEPTH_CUT: 'drill' };
 
   it('fiecare avertizare e intr-o singura grupa si are titlu scurt; erorile au titlu si nu sunt in nicio grupa', () => {
     expect(new Set(grouped).size).toBe(grouped.length);
@@ -290,12 +294,13 @@ describe('felul fiecarui mesaj', () => {
     }
     for (const [code, severity] of severityOf) {
       if (severity === 'ERROR') expect(errors, code).toContain(code);
-      else if (severity === 'WARN' || moved.includes(code)) expect(grouped, code).toContain(code);
+      else if (severity === 'WARN' || moved[code]) expect(grouped, code).toContain(code);
       else expect(roTitles[code], code).toBeUndefined();
-      if (moved.includes(code)) expect([severity, ISSUE_GROUPS.fit.includes(code)], code).toEqual(['INFO', true]);
+      if (moved[code]) expect([severity, ISSUE_GROUPS[moved[code]].includes(code)], code).toEqual(['INFO', true]);
     }
-    expect(severityOf.size).toBeGreaterThan(20);
-    expect(moved.filter((c) => !severityOf.has(c))).toEqual([]);
+    expect(severityOf.size).toBeGreaterThan(60);
+    expect(severityOf.get('SHELVES_NO_ROOM')).toBe('WARN');
+    expect(Object.keys(moved).filter((c) => !severityOf.has(c))).toEqual([]);
   });
 
   it('„de hotarat” + „altfel decat in plan” = avertizarile de cota ale motorului', () => {
@@ -325,8 +330,31 @@ describe('felul fiecarui mesaj', () => {
     expect(fixOf(index, { code: 'HOLE_TOO_DEEP', severity: 'ERROR', cabinetId: 'cab-C1', partId: 'C1-04', params: { d: 35, depth: 13 }, message: '' })).toMatchObject({ group: 'hinges' });
   });
 
+  it('cu regulile firmei, butonul duce chiar la intrebarea care rezolva mesajul; intrebarea exista', () => {
+    const dto = sampleProduction();
+    const before = Object.keys(ISSUE_QUESTION).map((code) => fixOf(productionIndex(dto), warn(code)));
+    // latimea cutiei: fara regulile firmei se corecteaza in proiect, ca pana acum
+    expect(Object.keys(ISSUE_QUESTION).filter((code) => !RULE_ISSUES.has(code))).toEqual(['RUNNER_BOX_WIDTH']);
+    dto.construction = resolveConstruction();
+    for (const [i, [code, id]] of Object.entries(ISSUE_QUESTION).entries()) {
+      if (RULE_ISSUES.has(code)) expect(rulesHref(before[i] as never), code).toMatch(/^\/quoting\/rules\?tab=production&group=\w+$/);
+      else expect(before[i], code).toEqual({ at: 'project' });
+      expect(rulesHref(fixOf(productionIndex(dto), warn(code)) as never), code).toBe(questionHref(id));
+      expect(production.questionById(id)?.id, code).toBe(id);
+    }
+  });
+
+  it('limita masinii pusa de noi trimite la intrebarea despre masina; cea spusa de firma nu are ce raspuns sa ceara', () => {
+    const index = productionIndex(sampleProduction());
+    for (const [code, id] of Object.entries(MACHINE_QUESTION)) {
+      expect(rulesHref(fixOf(index, warn(code, { params: { reason: 'ASSUMED' } })) as never), code).toBe(questionHref(id));
+      expect(production.questionById(id)?.id, code).toBe(id);
+      expect(fixOf(index, warn(code)), code).toEqual({ at: 'project' });
+    }
+  });
+
   it('subiectul unui cod necunoscut nu lipseste', () => {
-    expect(['SLIDING_DRAWERS', 'RUNNER_BOX_SIDES', 'HINGE_BROKEN', 'HOLES_COLLIDE', 'JOINT_BROKEN', 'PART_NO_SIZE', 'CEVA_NOU'].map(topicOf)).toEqual(['sliding', 'drawers', 'holes', 'holes', 'holes', 'part', 'part']);
+    expect(['SLIDING_DRAWERS', 'RUNNER_BOX_SIDES', 'HINGE_BROKEN', 'HOLES_COLLIDE', 'JOINT_BROKEN', 'CONFIRMAT_LOOSE', 'PART_NO_SIZE', 'CEVA_NOU'].map(topicOf)).toEqual(['sliding', 'drawers', 'holes', 'holes', 'holes', 'holes', 'part', 'part']);
   });
 });
 

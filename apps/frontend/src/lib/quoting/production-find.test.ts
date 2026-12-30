@@ -1,6 +1,7 @@
 import { production } from '@marketplace/pricing';
 import { describe, expect, it } from 'vitest';
 import { sampleModel } from '@/components/production3d/sample-model';
+import { ownIndex } from './own-production-fixture';
 import { findByCode, findInProduction, type Found } from './production-find';
 import { sampleProduction } from './production-fixture';
 import { cabinetRooms, productionIndex, type Part } from './production-model';
@@ -71,5 +72,55 @@ describe('cautarea dupa cod', () => {
     expect(rooms('C9-01')).toEqual([]);
     expect(rooms('suspendat')).toEqual(['C2']);
     expect(rooms('c1')).toEqual(['C1']);
+  });
+});
+
+// docs/23 §11: la firma cu regulile ei, codul de bare e numele programului (PL_ST0101 = laterala stanga, corpul 1, piesa 1)
+describe('numele programului scanat', () => {
+  const own = ownIndex();
+  const nameIn = (p: Part) => p.name;
+
+  it('„Caută un corp” intelege si numele programului: arata corpul piesei', () => {
+    const rooms = (text: string) => cabinetRooms(own, text, false).flatMap((g) => g.cabinets.map((c) => c.no));
+    for (const text of ['PL_ST0201', 'pl_st0201', '*PL_ST0201*', 'PL_ST0201_2']) expect(rooms(text), text).toEqual(['C2']);
+    expect(rooms('PL_ST9901')).toEqual([]);
+  });
+
+  it('gaseste chiar piesa lui, si cand cititorul scrie altfel semnele', () => {
+    const programs = own.dto.model.parts.flatMap((p) => own.programsOf(p.id).map((g) => ({ p, g })));
+    expect(programs.map(({ g }) => g.name).slice(0, 3)).toEqual(['PL_ST0101', 'PL_DR0102', 'FNA__0103']);
+    for (const { p, g } of programs) for (const text of [g.name, g.name.toLowerCase(), g.name.replace(/_/g, '?'), g.name.replace(/_/g, '-'), ` *${g.name}*\n`]) expect(findByCode(own, text), text).toEqual(part(p.id, g.side));
+    // codul de pe fisa merge ca inainte
+    expect(findByCode(own, 'C1-01')).toEqual(part('C1-01'));
+    expect(findByCode(own, '2-7')).toEqual(part('C2-07'));
+  });
+
+  it('un nume din alt calcul nu deschide nimic, nici cand numerele se potrivesc', () => {
+    for (const text of ['PL_DR0101', 'PL_ST0102', 'PL_ST9901', 'PL_ST0101_2', 'UA_DR0107', 'FNA_0103', 'PL_ST01011']) expect(findByCode(own, text), text).toBeNull();
+    for (const text of ['PL_DR0101', 'PL_ST9901', 'PL_ST0101_2']) {
+      const r = findInProduction(own, text, nameIn);
+      expect([r.code, r.exact, r.more], text).toEqual([true, null, []]);
+    }
+    // un nume inceput arata piesele care incep asa, dar nu alege niciuna
+    const started = findInProduction(own, 'pl_st0', nameIn);
+    expect([started.code, started.exact]).toEqual([true, null]);
+    expect(started.more).toEqual(['C1-01', 'C2-01', 'C3-01'].map((id) => part(id)));
+  });
+
+  it('fata a doua are programul ei, cand masina intoarce placa', () => {
+    const turned = ownIndex();
+    turned.dto.model.parts.find((p) => p.id === 'C1-01')!.ops.push({ kind: 'HOLE', face: 'B', p: 300, q: 200, d: 5, depth: 10, purpose: 'OTHER' });
+    expect(turned.programsOf('C1-01').map((g) => g.name)).toEqual(['PL_ST0101', 'PL_ST0101_2']);
+    expect([findByCode(turned, 'PL_ST0101'), findByCode(turned, 'PL_ST0101_2')]).toEqual([part('C1-01', 1), part('C1-01', 2)]);
+  });
+
+  it('codul din coloana PANOU se cauta ca un cuvant; „polita c2” ramane tot cuvinte', () => {
+    const found = (text: string) => findInProduction(own, text, nameIn);
+    expect(found('PL_ST').more).toEqual(['C1-01', 'C2-01', 'C3-01'].map((id) => part(id)));
+    expect(found('fs_02').more).toEqual([part('C3-07')]);
+    expect(found('PM_BP_50_5G32').more).toEqual(['C1-06', 'C2-06'].map((id) => part(id)));
+    expect(found('polita c2')).toMatchObject({ code: false, more: [part('C2-06')] });
+    // fara regulile firmei numele acestea nu exista: textul ramane ce era
+    expect(findInProduction(index, 'PL_ST0101', nameIn)).toEqual({ code: false, exact: null, more: [] });
   });
 });

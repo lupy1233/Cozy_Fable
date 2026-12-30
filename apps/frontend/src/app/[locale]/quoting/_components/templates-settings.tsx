@@ -1,5 +1,6 @@
 'use client';
 
+import { constructionOfSections } from '@marketplace/pricing';
 import { cutAtCharBoundary } from '@marketplace/shared';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -14,9 +15,10 @@ import { Select } from '@/components/ui/select';
 import { SkeletonList } from '@/components/ui/skeleton';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useQuotingTemplates } from '@/hooks/use-quoting';
-import { useArchiveTemplate, useCreateTemplate, useUpdateTemplate } from '@/hooks/use-quoting-settings';
+import { useArchiveTemplate, useCreateTemplate, useQuotingRules, useUpdateTemplate } from '@/hooks/use-quoting-settings';
 import {
   parseSeries,
+  seriesCabinet,
   TEMPLATE_CABINETS_MAX,
   TEMPLATE_NAME_MAX,
   TEMPLATE_ROOM_BOOL_OPTIONS,
@@ -192,6 +194,9 @@ function TemplateEditor({ initial, onClose }: { initial: Editing; onClose: () =>
   const errText = useQuotingErrorText();
   const create = useCreateTemplate();
   const update = useUpdateTemplate();
+  // docs/23 §11: corpul adaugat in sablon porneste, ca in proiect, de la cotele firmei
+  const rules = useQuotingRules();
+  const own = useMemo(() => (rules.data ? constructionOfSections(rules.data.sections) : null), [rules.data]);
   const [e, setE] = useState<Editing>(initial);
   const [addType, setAddType] = useState('buc_baza');
   const [series, setSeries] = useState('');
@@ -222,9 +227,9 @@ function TemplateEditor({ initial, onClose }: { initial: Editing; onClose: () =>
       widths = parsed.widths;
     }
     const fresh = (widths.length ? widths : [null]).map((w) => {
-      const c = newCabinet(addType) as unknown as Record<string, unknown>;
+      const c = (w ? seriesCabinet(addType, w, own) : newCabinet(addType, undefined, own)) as unknown as Record<string, unknown>;
       const { cameraId: _cam, ...rest } = c;
-      return w ? { ...rest, latime: w } : rest;
+      return rest;
     });
     if (e.cabinets.length + fresh.length > TEMPLATE_CABINETS_MAX) {
       setError(t('tooMany', { max: TEMPLATE_CABINETS_MAX }));
@@ -368,11 +373,17 @@ function TemplateEditor({ initial, onClose }: { initial: Editing; onClose: () =>
             {t('series')}
             <Input value={series} onChange={(ev) => setSeries(ev.target.value)} placeholder="600 600 800" className="h-8 w-48" data-testid="template-series" />
           </label>
-          <Button type="button" size="sm" variant="outline" onClick={addCabinets} data-testid="template-add">
+          <Button type="button" size="sm" variant="outline" onClick={addCabinets} disabled={!rules.data} data-testid="template-add">
             <Plus /> {t('add')}
           </Button>
           <span className="text-meta text-muted-foreground">{t('seriesHint')}</span>
         </div>
+        {/* un corp nou porneste de la cotele firmei: cat nu le stim nu se adauga, altfel ar primi in tacere alte cote */}
+        {!rules.data && rules.error && (
+          <Alert tone="amber" className="items-center py-2" action={<Button type="button" size="sm" variant="outline" disabled={rules.isFetching} onClick={() => void rules.refetch()}>{t('rulesRetry')}</Button>} data-testid="template-no-rules">
+            {t('rulesFailed')}
+          </Alert>
+        )}
 
         {error && (
           <p role="alert" className="text-ui text-crimson" data-testid="template-error">

@@ -46,11 +46,17 @@ export interface ProductionIndex {
   /** piesele care se taie la alta cota decat cea din lista, cu ce scrie la „Observații” */
   otherSizes: Map<string, string[]>;
   cutMark: (partId: string) => CutMark | null;
+  /** la firma cu regulile ei: piesa se taie la alta cota decat in plan, deci nu are inca program si nici desen de gaurit
+      (gaurile masurate pe placa din plan ar iesi gresite) */
+  held: (partId: string) => boolean;
   /** de ce nu se taie asa: erorile piesei si avertizarile care ii ating cota (gol = se taie cum e desenata) */
   cutIssues: (partId: string) => Issue[];
   /** piesele care nu incap pe placa materialului lor: lipsesc din planul de debitare, iar motorul nu scrie nimic despre ele. Nu sunt mereu
       mai mari decat ea: din placa se taie marginea, iar piesa cu fibra nu se intoarce */
   tooBig: Issue[];
+  /** corpurile cu aparat, la firma cu regulile ei: nisa e scrisa de mana, deci raman provizorii pana o verifica omul pe fisa
+      aparatului. Motorul o spune doar pe hartie; pe pagina e o avertizare ca oricare alta */
+  provisional: Issue[];
   totals: ProductionTotals;
 }
 
@@ -107,6 +113,10 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
   );
   // se spune si pe pagina piesei, unde duce apasarea pe codul ei
   for (const i of tooBig) push(issuesByPart, i.partId!, i);
+  const provisional = model.cabinets.flatMap((c): Issue[] => {
+    const niche = production.nicheSize(c);
+    return niche ? [{ code: 'NICHE_UNCHECKED', severity: 'WARN', cabinetId: c.id, cabinetNo: c.no, params: { ...niche }, message: `Corp provizoriu: ${production.NICHE_CHECK}. Aici nișa are ${niche.w} × ${niche.h} mm.` }] : [];
+  });
   const programs = new Map<string, Program[]>();
   const programsOf = (partId: string): Program[] => {
     const known = programs.get(partId);
@@ -129,7 +139,7 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
     if (!byCabinet.has(cabinetId)) return 'BOUGHT';
     const c = cabinets.get(cabinetId);
     if (c?.support === 'CUT_ONLY') return 'CUT_ONLY';
-    if (c?.support === 'PARTIAL' || list.some((i) => i.severity === 'WARN') || tooBig.some((i) => i.cabinetId === cabinetId)) return 'WARN';
+    if (c?.support === 'PARTIAL' || c?.niche || list.some((i) => i.severity === 'WARN') || tooBig.some((i) => i.cabinetId === cabinetId)) return 'WARN';
     return 'READY';
   };
   const kinds = new Map(model.parts.map((p) => [p.name, p.kind]));
@@ -162,18 +172,20 @@ export function productionIndex(dto: production.ProductionDto): ProductionIndex 
     kindOfName: (name) => kinds.get(name),
     otherSizes,
     cutMark: (id) => (blocked.has(id) ? 'ERROR' : otherSizes.has(id) ? 'WARN' : null),
+    held: (id) => !!dto.construction && otherSizes.has(id),
     cutIssues: (id) => {
       const part = parts.get(id);
       return part ? [...new Set([...blockers(id), ...sizeIssuesOf(part)])] : EMPTY_ISSUES;
     },
     tooBig,
+    provisional,
     totals: {
       cabinets: model.cabinets.reduce((s, c) => s + c.quantity, 0),
       pieces: pieceCount(model.parts),
       holes: model.parts.reduce((s, p) => s + holeCounts(p).total * p.quantity, 0),
       boards: plan.materials.length ? boards : null,
       errors: model.issues.filter((i) => i.severity === 'ERROR').length,
-      warnings: model.issues.filter((i) => i.severity === 'WARN').length + tooBig.length,
+      warnings: model.issues.filter((i) => i.severity === 'WARN').length + tooBig.length + provisional.length,
     },
   };
 }
@@ -232,8 +244,12 @@ export function doorPlace(c: Cabinet, door: number): DoorPlace {
 /* ------------------------------ regulile inghetate ------------------------------ */
 /** avertizarile care se rezolva dintr-o regula: textul lor trimite omul la „Reguli” (testul le compara cu textele) */
 export const RULE_ISSUES: ReadonlySet<string> = new Set([
-  'BOX_SYSTEM_TEMPLATE', 'DRAWER_BOX_JOINT', 'RUNNER_TEMPLATE', 'HANDLE_TEMPLATE', 'HOLE_TOO_DEEP', 'SLIDING_DOOR_SIZE', 'SLIDING_DIVIDER_DEPTH', 'HANDLE_NO_ROOM', 'HINGE_SCREW_TEMPLATE',
+  'BOX_SYSTEM_TEMPLATE', 'DRAWER_BOX_JOINT', 'RUNNER_TEMPLATE', 'HANDLE_TEMPLATE', 'HOLE_TOO_DEEP', 'SLIDING_DOOR_SIZE', 'SLIDING_DIVIDER_DEPTH', 'HANDLE_NO_ROOM', 'HINGE_SCREW_TEMPLATE', 'LEG_TEMPLATE', 'SEEN_JOINT_OPEN', 'RUNNER_ARTICLE_MISMATCH', 'CONFIRMAT_LOOSE', 'RUNNER_OTHER_BOX',
 ]);
+/** limita e pusa de noi, nu spusa de firma: fisierul se da, iar raspunsul ei la intrebarea despre masina scoate atentionarea */
+export const isAssumed = (issue: Pick<Issue, 'params'>): boolean => issue.params?.reason === 'ASSUMED';
+/** mesajul pleaca daca firma schimba o regula sau raspunde la o intrebare */
+export const asksRules = (issue: Issue): boolean => RULE_ISSUES.has(issue.code) || isAssumed(issue);
 /** versiunea are regulile inghetate in ea si ceva de reparat: o regula schimbata acum nu mai ajunge la ea, trebuie o versiune
     noua. O versiune veche, fara reguli in ea, se calculeaza cu cele de azi ale firmei: acolo nu e nevoie */
 export function rulesAreStuck(index: ProductionIndex): boolean {
@@ -264,11 +280,14 @@ const PART_CODE = /^c?0*(\d+)\s*[-. ]\s*\d+(?:_[12])?$/;
 export function cabinetRooms(index: ProductionIndex, search: string, onlyProblems: boolean, nameOf: (c: Cabinet) => string = (c) => c.name): RoomGroup[] {
   const wanted = plainText(search.trim());
   const owner = PART_CODE.exec(wanted)?.[1];
+  // „PL_ST0101”, scris sau citit de pe eticheta: numele programului, la firma cu regulile ei
+  const program = wanted.replace(/^\*+|\*+$/g, '').replace(/_[12]$/, '');
+  const named = program ? index.dto.model.parts.find((p) => p.program && plainText(p.program) === program)?.cabinetId : undefined;
   const groups: RoomGroup[] = [];
   for (const c of index.dto.model.cabinets) {
     const state = index.stateOf(c.id);
     if (onlyProblems && state !== 'ERROR' && state !== 'WARN') continue;
-    if (owner ? plainText(c.no) !== `c${owner}` : wanted && !plainText(`${c.no} ${nameOf(c)} ${c.roomName}`).includes(wanted)) continue;
+    if (named ? c.id !== named : owner ? plainText(c.no) !== `c${owner}` : wanted && !plainText(`${c.no} ${nameOf(c)} ${c.roomName}`).includes(wanted)) continue;
     const key = c.roomId ?? '';
     let g = groups.find((x) => x.key === key);
     if (!g) {

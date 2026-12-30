@@ -142,10 +142,14 @@
 .adm-pr-cb-title > .adm-pr-cb-name { font-size: 17px; line-height: 23px; }
 .adm-pr-cb-title > p { display: flex; align-items: center; gap: 6px; overflow: hidden; font-size: 13px; font-variant-numeric: tabular-nums; line-height: 18px; color: var(--adm-sub); white-space: nowrap; }
 .adm-pr-cb-page > .adm-pr-cb-view { height: 48dvh; min-height: 300px; border-bottom: 1px solid var(--adm-line); }
-/* montajul are si textul pasului sub imagine: vederea creste, ca imaginea sa ramana mare */
-.adm-pr-cb-page > .adm-pr-cb-view:has(.p3-steps) { height: clamp(400px, 100dvh - 244px, 640px); }
+/* montajul are si textul pasului sub imagine: vederea ia tot ce ramane sub randul corpului (55 px), oricate mesaje ar fi deasupra paginii,
+   ca imaginea sa fie si mare, si intreaga */
+.adm-pr-cb-page > .adm-pr-cb-view:has(.p3-steps) { height: clamp(400px, 100% - 55px, 640px); }
 /* coltul pe stanga are deasupra si randul lui, de care e nevoie tocmai la montaj: imaginea ii face loc */
-.adm-pr-cb-page > .adm-pr-rm-corner + .adm-pr-cb-view:has(.p3-steps) { height: clamp(400px, 100dvh - 320px, 640px); }
+.adm-pr-cb-page > .adm-pr-rm-corner + .adm-pr-cb-view:has(.p3-steps) { height: clamp(400px, 100% - 131px, 640px); }
+/* telefon scund: bara cu uneltele (57 px) urca sub randul corpului, iar locul ei il ia imaginea */
+@media (max-height: 759.98px) { .adm-pr-cb-page > .adm-pr-cb-view:has(.p3-steps) { height: clamp(400px, 100% + 2px, 640px); } }
+.adm-pr[data-low='flow'] .adm-pr-cb-page > .adm-pr-cb-view:has(.p3-steps) { height: 400px; }
 .adm-pr-cb-page > .adm-pr-cb-ar { display: flex; width: calc(100% - 24px); min-height: 54px; margin: 12px 12px 4px; }
 
 /* imaginea camerei, capatul listei de pe telefon */

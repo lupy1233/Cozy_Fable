@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CABINET_TYPES, priceCabinetV2 } from '@marketplace/pricing';
+import { CABINET_TYPES, priceCabinetV2, resolveConstruction } from '@marketplace/pricing';
 import { cabinetZonesSchema } from '@marketplace/shared';
+import { ownProduction } from './own-production-fixture';
 import { addSeries, templateCabinetForSave } from './series-templates';
 import { newCabinet, updateCabinet, type DraftCabinet } from './workspace-model';
 import {
@@ -353,5 +354,15 @@ describe('OR-Z: pornirea zonelor = piesele de azi', () => {
     const z = zonesFromCabinet(tall, 18);
     expect(z.columns[0].cells.find((x) => x.type === 'DOOR')?.heightMm).toBe(1800 - 18);
     expect(resolveDraftZones({ ...tall, zones: z }, 18)?.ok).toBe(true);
+  });
+  it('la firma cu regulile ei, coloanele de pornire sunt compartimentele calculate de motor', () => {
+    const own = resolveConstruction(), widths = [600, 900, 936, 950, 999, 1000, 1500, 1836, 1860, 1900, 1980, 1990, 2400];
+    const rows = widths.map((latime) => ({ ...newCabinet('custom', 'x', own), latime, inaltime: 750, adancime: 560, usi: 0, polite: 1, sertare: 0, bara: false }));
+    const { model } = ownProduction({}, {}, rows.map(({ id: _id, ...c }) => ({ ...c, optiuni: { subBlat: true } })));
+    const engine = model.cabinets.map((c) => 1 + model.parts.filter((p) => p.cabinetId === c.id && p.kind === 'DIVIDER').reduce((n, p) => n + p.quantity, 0));
+    expect(rows.map((c) => zonesFromCabinet(c, 18, own).columns.length)).toEqual(engine);
+    // regula ei nu e cea de dinainte: intre 936 si 1000 mm nu mai vine perete despartitor
+    expect(engine.slice(0, 6)).toEqual([1, 1, 1, 1, 1, 2]);
+    expect(zonesFromCabinet(rows[3], 18).columns).toHaveLength(2);
   });
 });

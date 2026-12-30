@@ -16,6 +16,7 @@ import type { SceneLook } from './cabinet-scene';
 import type { ViewPreset } from './camera';
 import type { CabinetViewerProps } from './cabinet-viewer';
 import { chip } from './chip';
+import { underBox } from './drawer-sides';
 import { legendFor, type GroupId, type LegendEntry } from './legend';
 import { LegendIcon } from './legend-icon';
 import type { ColorMode } from './materials';
@@ -25,6 +26,7 @@ import { ViewerBoundary, ViewerFailed, ViewerMessage } from './viewer-boundary';
 import ViewerCanvas, { type HoverInfo, type SectionState, type ViewerApi, type ViewState } from './viewer-canvas';
 import { usePartName } from './part-name';
 import { buildViewerModel, type ViewerModel } from './viewer-model';
+import { probeWebGl } from './webgl';
 import './production3d.css';
 import './range.css';
 
@@ -41,8 +43,9 @@ const NOTHING: ReadonlySet<GroupId> = new Set();
 /* „Arata singur”: cat sta un pas pe ecran, mai mult cand sunt mai multe placi de pus */
 const stepTime = (boards: number) => Math.min(4000, 1200 + 250 * boards);
 
-/** `onClose` = legenda se poate strange (cand nu are loc mereu langa corp) */
-function Legend({ entries, hidden, onToggle, onAll, onClose }: { entries: LegendEntry[]; hidden: ReadonlySet<GroupId>; onToggle: (id: GroupId) => void; onAll: () => void; onClose?: () => void }) {
+/** `onClose` = legenda se poate strange (cand nu are loc mereu langa corp); `own` = corp facut dupa regulile firmei, cu numele ei; `under` =
+    sertarele lui stau pe glisiere ascunse */
+function Legend({ entries, own, under, hidden, onToggle, onAll, onClose }: { entries: LegendEntry[]; own: boolean; under: boolean; hidden: ReadonlySet<GroupId>; onToggle: (id: GroupId) => void; onAll: () => void; onClose?: () => void }) {
   const t = useTranslations('Production3d.legend');
   return (
     <section aria-label={t('title')} data-testid="production3d-legend" className="p3-legend">
@@ -62,7 +65,7 @@ function Legend({ entries, hidden, onToggle, onAll, onClose }: { entries: Legend
               <button type="button" aria-pressed={on} onClick={() => onToggle(e.id)} title={t(on ? 'hide' : 'show')} data-testid={`production3d-legend-${e.id}`}>
                 <LegendIcon group={e.id} color={e.color} />
                 <span>
-                  <b>{t(`groups.${e.id}`)}</b>
+                  <b>{own && e.id === 'CONFIRMAT' ? t('own.CONFIRMAT') : under && e.id === 'RUNNER' ? t('own.RUNNER') : t(`groups.${e.id}`)}</b>
                   <small>{counts}{e.indicative > 0 && <> · <i>{t('indicative')}</i></>}</small>
                 </span>
               </button>
@@ -98,7 +101,7 @@ export default function ViewerPanel(props: ViewerPanelProps) {
 interface OwnState { id: string; explode: number; open: Record<string, number>; section: SectionState | null; isolate: boolean; /** pasul montajului; null = oprit */ step: number | null; /** pasii merg singuri */ playing: boolean; view: ViewState }
 const freshState = (id: string): OwnState => ({ id, explode: 0, open: {}, section: null, isolate: false, step: null, playing: false, view: { preset: 'corner', nonce: 0 } });
 
-function CabinetPanel({ viewer, model, rules, visuals, selectedPartId, onSelectPart, highlight = null, startStep = null, onStepsClose, onApi }: ViewerPanelProps & { viewer: ViewerModel }) {
+function CabinetPanel({ viewer, model, rules, construction, visuals, selectedPartId, onSelectPart, highlight = null, startStep = null, onStepsClose, stepMemory, onApi }: ViewerPanelProps & { viewer: ViewerModel }) {
   const t = useTranslations('Production3d'), locale = useLocale(), partName = usePartName();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const stepsButton = useRef<HTMLButtonElement>(null);
@@ -106,7 +109,8 @@ function CabinetPanel({ viewer, model, rules, visuals, selectedPartId, onSelectP
   const [size, setSize] = useState<'compact' | 'medium' | 'wide'>('wide');
   const [mode, setMode] = useState<ColorMode>('MATERIAL');
   const cabinetId = viewer.cabinet.id;
-  const [state, setState] = useState<OwnState>(() => freshState(cabinetId));
+  const [resumed] = useState(() => (stepMemory?.current?.cabinetId === cabinetId ? stepMemory.current.n : null));
+  const [state, setState] = useState<OwnState>(() => ({ ...freshState(cabinetId), step: resumed }));
   const own = useMemo(() => (state.id === cabinetId ? state : freshState(cabinetId)), [state, cabinetId]);
   const patch = useCallback((change: (s: OwnState) => Partial<OwnState>) => setState((s) => { const now = s.id === cabinetId ? s : freshState(cabinetId); return { ...now, ...change(now) }; }), [cabinetId]);
   const { explode, open: openSet, section, isolate, view, playing } = own;
@@ -132,12 +136,14 @@ function CabinetPanel({ viewer, model, rules, visuals, selectedPartId, onSelectP
   /* montajul pas cu pas: usile, desfacerea, sectiunea, cotele si izolarea se opresc cat tine, dar starea lor ramane; la iesire
      corpul e cum era */
   const stepping = own.step !== null;
-  const views = useMemo(() => (stepping ? stepViews(viewer, production.assemblySteps(model, cabinetId, rules)) : null), [stepping, viewer, model, rules, cabinetId]);
+  const views = useMemo(() => (stepping ? stepViews(viewer, production.assemblySteps(model, cabinetId, rules, construction)) : null), [stepping, viewer, model, rules, construction, cabinetId]);
   const stepIndex = Math.min(own.step ?? 0, Math.max(0, (views?.length ?? 1) - 1));
   const steps = useMemo(() => (views?.length ? { views, index: stepIndex } : null), [views, stepIndex]);
   const closed = useMemo(() => viewer.motions.map(() => 0), [viewer]);
   const alone = isolate && !!selected && !steps;
   const legend = useMemo(() => legendFor(viewer), [viewer]);
+  /* placile facute dupa regulile de constructie ale firmei isi stiu felul din lista ei */
+  const made = useMemo(() => viewer.parts.some((p) => p.codeKey !== undefined), [viewer]), under = useMemo(() => viewer.hardware.some((h) => underBox(h, viewer.boards) !== null), [viewer]);
   const open = useMemo(() => viewer.motions.map((m) => openSet[m.key] ?? 0), [viewer, openSet]);
   const anyOpen = open.some((x) => x > 0);
   const look = useMemo<SceneLook>(() => ({ mode, visuals, selectedPartId: selected, hoveredPartId: hover?.partId ?? null, isolate: alone, hidden }), [mode, visuals, selected, hover?.partId, alone, hidden]);
@@ -170,13 +176,14 @@ function CabinetPanel({ viewer, model, rules, visuals, selectedPartId, onSelectP
   }, [patch, onStepsClose]);
   const toggleSteps = () => { if (stepping) closeSteps(); else patch(() => ({ step: 0, playing: false })); };
   /* pornit din alta pagina: o data la fiecare corp, ca omul sa il poata inchide si aici */
-  const startedFor = useRef<string | null>(null);
+  const startedFor = useRef<string | null>(resumed === null ? null : cabinetId);
   useEffect(() => {
     if (startStep === null) { startedFor.current = null; return; }
     if (startedFor.current === cabinetId) return;
     startedFor.current = cabinetId;
     patch(() => ({ step: startStep, playing: false }));
   }, [startStep, cabinetId, patch]);
+  useEffect(() => { if (stepMemory) stepMemory.current = stepping ? { cabinetId, n: stepIndex } : null; }, [stepMemory, stepping, cabinetId, stepIndex]);
   const play = () => patch((s) => (s.playing ? { playing: false } : { playing: true, ...(steps && steps.index >= steps.views.length - 1 ? { step: 0 } : {}) }));
   useEffect(() => {
     if (!playing || !steps) return;
@@ -308,7 +315,7 @@ function CabinetPanel({ viewer, model, rules, visuals, selectedPartId, onSelectP
         </div>
         </ViewerBoundary>
         <div ref={layer} className="production3d-labels pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
-        {stage.lost && <ViewerFailed onRetry={restart} />}
+        {stage.lost && <ViewerFailed onRetry={() => { if (probeWebGl()) restart(); }} />}
         {part && hover && (
           <div className="p3-tip" style={{ left: Math.max(4, hover.x + 14), top: Math.max(4, hover.y + 14) }} data-testid="production3d-tooltip">
             <p>{part.id} · {partName(part)}</p>
@@ -326,7 +333,7 @@ function CabinetPanel({ viewer, model, rules, visuals, selectedPartId, onSelectP
         {showLegend && !legendShown && (
           <button type="button" className="p3-btn p3-pill p3-legend-open" onClick={() => foldLegend(true)} data-testid="production3d-legend-open">{t('fittings')} <b>{legend.length}</b></button>
         )}
-        {legendShown && <Legend entries={legend} hidden={hidden} onToggle={toggleGroup} onAll={() => setHidden(NOTHING)} onClose={folds ? () => foldLegend(false) : undefined} />}
+        {legendShown && <Legend entries={legend} own={made} under={under} hidden={hidden} onToggle={toggleGroup} onAll={() => setHidden(NOTHING)} onClose={folds ? () => foldLegend(false) : undefined} />}
       </div>
 
       {section && !steps && (
@@ -340,7 +347,7 @@ function CabinetPanel({ viewer, model, rules, visuals, selectedPartId, onSelectP
       )}
 
       {/* bara de jos: deschiderea si desfacerea sunt mereu la vedere; la montaj, in locul lor sta pasul */}
-      {steps ? <StepBar no={viewer.cabinet.no} tall={viewer.cabinet.H + viewer.cabinet.plinth >= production.TALL_MM} formatMm={formatMm} views={steps.views} index={steps.index} compact={compact} playing={playing} onPlay={play} onGo={(step) => patch(() => ({ step, playing: false }))} onClose={closeSteps} /> : (
+      {steps ? <StepBar no={viewer.cabinet.no} own={made} under={under} tall={viewer.cabinet.H + viewer.cabinet.plinth >= production.TALL_MM} formatMm={formatMm} views={steps.views} index={steps.index} compact={compact} playing={playing} onPlay={play} onGo={(step) => patch(() => ({ step, playing: false }))} onClose={closeSteps} /> : (
       <div className="p3-foot">
         {viewer.motions.length > 0 && (
           <button type="button" className={chip(anyOpen, compact)} aria-pressed={anyOpen} onClick={toggleAll} title={t('openHint')} data-testid="production3d-open"><OpenIcon aria-hidden /><span>{t(anyOpen ? 'closeAll' : 'openAll')}</span></button>

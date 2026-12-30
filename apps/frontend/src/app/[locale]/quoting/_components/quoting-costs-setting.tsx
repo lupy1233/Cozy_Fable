@@ -6,6 +6,7 @@ import { useId } from 'react';
 import { Card } from '@/components/ui/card';
 import { useUpdateQuotingSettings } from '@/hooks/use-company';
 import { apiErrorKey } from '@/lib/error-messages';
+import { useQuotingErrorText } from './error-text';
 
 // OR-4 2b (D-OR-26, PO 2026-12-12): „angajatii obisnuiti vad costurile” in Ofertare, pornita implicit. O schimba doar
 // proprietarul si managerul; catalogul, regulile si procentele raman oricum doar la ei. Se salveaza la bifare.
@@ -13,7 +14,7 @@ export function QuotingCostsSetting({ company, canManage }: { company: CompanyDt
   const t = useTranslations('Company');
   const update = useUpdateQuotingSettings();
   const hintId = useId();
-  const saveError = update.error ? apiErrorKey(update.error) : null;
+  const saveError = update.error ? apiErrorKey(update.error) : null, failure = useQuotingErrorText();
   const checked = update.isPending && update.variables ? update.variables.managedSeeCosts : company.quotingManagedSeeCosts;
 
   return (
@@ -35,7 +36,8 @@ export function QuotingCostsSetting({ company, canManage }: { company: CompanyDt
       </p>
       {saveError && (
         <p role="alert" className="text-sm text-crimson">
-          {t.has(saveError.key) ? t(saveError.key) : t('apiErrors.INTERNAL_ERROR')}
+          {/* cererea nu a plecat (fara semnal): textul despre retea, ca pe celelalte pagini */}
+          {update.error instanceof TypeError ? failure(update.error) : t.has(saveError.key) ? t(saveError.key) : t('apiErrors.INTERNAL_ERROR')}
         </p>
       )}
       {update.isSuccess && !update.isPending && (

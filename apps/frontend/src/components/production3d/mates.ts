@@ -33,6 +33,21 @@ export function boresOf(model: Pick<ViewerModel, 'boards'>): BoreAt[] {
 }
 
 const EDGE_OF: Partial<Record<production.HolePurpose, production.HolePurpose>> = { CAM_BOLT_FACE: 'CAM_BOLT_EDGE', DOWEL_FACE: 'DOWEL_EDGE', CONFIRMAT_FACE: 'CONFIRMAT_EDGE' };
+/* prinderile la care gaura din placa vecina nu sta gura la gura cu locasul: la cea care se desface surubul intra langa mijlocul carcasei,
+   la Rafix boltul intra prin capatul politei. Tolerantele acopera cotele permise in reguli */
+const POCKET_OF: Partial<Record<production.HolePurpose, production.HolePurpose>> = { SEEN_SCREW: 'SEEN_CUP', RAFIX_BOLT: 'RAFIX_HOUSING' };
+const REACH_MM = 45;
+const distance = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** gaura de felul cerut cea mai apropiata de un punct, pe alta placa decat `not` */
+export function nearestBore(bores: readonly BoreAt[], purpose: production.HolePurpose, at: Vec3, not?: ViewerBoard): BoreAt | null {
+  let best: BoreAt | null = null, reach = REACH_MM;
+  for (const b of bores) {
+    if (b.hole.purpose !== purpose || b.board === not) continue;
+    const d = distance(b.mouth, at);
+    if (d <= reach) { best = b; reach = d; }
+  }
+  return best;
+}
 /* locul in care gaura din fata intalneste muchia: la confirmat, partea cealalta a placii */
 const contactOf = (b: BoreAt): Vec3 => (b.hole.purpose === 'CONFIRMAT_FACE' ? b.bottom : b.mouth);
 
@@ -40,6 +55,9 @@ export function matesOf(model: ViewerModel, bores = boresOf(model)): Mate[] {
   const out: Mate[] = [];
   const anchor = (board: ViewerBoard, p: Vec3): Anchor => ({ board: board.index, local: worldToLocalMetres(board.frame, p) });
   for (const face of bores) {
+    /* linia leaga cele doua placi pe axul surubului (al boltului), nu de la mijlocul locasului */
+    const pocket = POCKET_OF[face.hole.purpose], cup = pocket ? nearestBore(bores, pocket, face.mouth, face.board) : null;
+    if (cup) out.push({ a: anchor(cup.board, face.mouth), b: anchor(face.board, face.mouth) });
     const want = EDGE_OF[face.hole.purpose];
     if (!want) continue;
     const at = contactOf(face), edge = bores.find((b) => b.hole.purpose === want && b.board !== face.board && near(b.mouth, at));
@@ -65,6 +83,10 @@ export function highlighted(bores: readonly BoreAt[], want: { partId: string; jo
   const own = bores.filter((b) => b.board.part.id === want.partId && (want.jointId === undefined || b.hole.jointId === want.jointId) && (want.purpose === undefined || b.hole.purpose === want.purpose));
   if (want.jointId === undefined) return own;
   /* perechile: aceeasi prindere pe placa vecina, la fiecare exemplar; balamaua se leaga prin id (cupa nu atinge placuta) */
-  const mates = bores.filter((b) => !own.includes(b) && ((b.hole.jointId === want.jointId && b.board.instance === 0) || own.some((o) => near(contactOf(o), contactOf(b)))));
+  const paired = (o: BoreAt, b: BoreAt) => {
+    const [bolt, cup] = POCKET_OF[o.hole.purpose] === b.hole.purpose ? [o, b] : POCKET_OF[b.hole.purpose] === o.hole.purpose ? [b, o] : [];
+    return !!bolt && !!cup && nearestBore(bores, cup.hole.purpose, bolt.mouth, bolt.board) === cup;
+  };
+  const mates = bores.filter((b) => !own.includes(b) && ((b.hole.jointId === want.jointId && b.board.instance === 0) || own.some((o) => near(contactOf(o), contactOf(b)) || paired(o, b))));
   return want.purpose === undefined ? [...own, ...mates] : own;
 }

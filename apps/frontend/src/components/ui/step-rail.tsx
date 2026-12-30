@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 // StepRail — drumul unui formular: o bara pe pas (salvie = facut, nuc = acum, gri = urmeaza), cuvintele in cerneala.
@@ -13,8 +13,8 @@ export interface RailStep {
 }
 
 const BAR: Record<StepState, string> = { done: 'bg-sage', now: 'bg-walnut', next: 'bg-border-2' };
-// toti pasii au aceeasi inaltime (tinta de 44px), deci barele raman pe o linie
-const ROW = 'flex min-h-11 flex-col gap-2 pt-1.5 sm:justify-center sm:pt-0';
+// barele raman pe o linie si cand numele unui pas trece pe al doilea rand: cuvintele cresc in jos, nu in jurul mijlocului
+const ROW = 'flex min-h-11 flex-col gap-2 pt-1.5 sm:pt-[7px]';
 const WORDS: Record<StepState, string> = {
   done: 'text-ink-2',
   now: 'font-semibold text-foreground',
@@ -48,7 +48,9 @@ export function StepRail({ label, steps, onSelect, selectLabel, position, compac
       <div className="relative">
         <ol
           aria-label={label}
-          className="grid auto-cols-fr grid-flow-col gap-1.5 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-[repeat(auto-fit,minmax(min(140px,100%),1fr))] sm:gap-3"
+          // toti pasii pe un singur rand, oricat de lat e ecranul: pe doua randuri, pasul 6 pare un drum separat
+          style={{ '--steps': steps.length } as CSSProperties}
+          className="grid auto-cols-fr grid-flow-col gap-1.5 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-[repeat(var(--steps),minmax(0,1fr))] sm:gap-3"
         >
           {steps.map((step, i) => {
             const content = (

@@ -31,6 +31,12 @@ describe('formularul catalogului comun', () => {
     expect(ok(buildItem(fill(f, { confirmed: true }), null, 'ro')).priceStatus).toBe('CONFIRMED');
   });
 
+  it('la cant se scrie doar grosimea: pretul se compara cu cantul pentru care se taie', () => {
+    const band = newForm(role('EDGE_BAND_THIN', 'EDGE_BAND', 'ML'));
+    expect(ok(buildItem(fill(band, { thicknessMm: '0,4', widthMm: '22' }), null, 'ro')).attributes).toEqual({ thicknessMm: 0.4 });
+    expect(ok(buildItem(fill(band), null, 'ro')).attributes).toEqual({});
+  });
+
   it('corpul si frontul primesc si MDF finisat, la m²; balamaua nu', () => {
     expect(groupsOf(SHEET)).toEqual(['SHEET', 'MDF_FINISHED']);
     expect(groupsOf(HINGE)).toEqual(['HARDWARE']);

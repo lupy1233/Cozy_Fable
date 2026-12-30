@@ -7,8 +7,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { boardTone, boardWoodOffset } from '@/components/configurator/piece3d/showroom-wood';
 import type { BoardStage, StepView } from './assembly-view';
 import { createBoardGeometry, M, type BoardGeometry } from './board-geometry';
-import { drawerSides } from './drawer-sides';
-import { hardwareBasis, hardwareGeometry, shapesOf, type HardwareShape } from './hardware-geometry';
+import { drawerSides, underBox } from './drawer-sides';
+import { hardwareBasis, hardwareGeometry, pairedReach, shapesOf, underBasis, type HardwareShape } from './hardware-geometry';
 import { GROUP_COLORS, groupOfHardware, groupOfPurpose, type GroupId } from './legend';
 import {
   boardLook, createBoardMaterial, createBoreMaterial, createHardwareMaterial, DoubleSide, FrontSide, partTint, setSurface, twinBoardMaterial, type BoardMaterial, type BoreMaterial, type ColorMode,
@@ -163,21 +163,21 @@ export class CabinetScene {
 
   /* ------------------------------ feroneria ------------------------------ */
   private buildHardware(): void {
-    const { model } = this, groups = new Map<string, { shape: HardwareShape; item: production.HardwareItem; list: Batch['items'] }>();
+    const { model } = this, groups = new Map<string, { shape: HardwareShape; item: production.HardwareItem; variant?: string; list: Batch['items'] }>();
     for (const hw of model.hardware) {
-      const board = hw.board >= 0 ? model.boards[hw.board] : null, base = hardwareBasis(hw, board);
-      for (const shape of shapesOf(hw.item.kind)) {
-        const key = [shape, Math.round(hw.item.size ?? 0), hw.item.variant ?? '', hw.item.drilled === false ? 0 : 1].join('|');
+      const board = hw.board >= 0 ? model.boards[hw.board] : null, under = underBox(hw, model.boards), base = under ? underBasis(hw) : hardwareBasis(hw, board, this.boreList), variant = under ?? pairedReach(hw, this.boreList) ?? hw.item.variant;
+      for (const shape of shapesOf(hw.item.kind, !!under)) {
+        const key = [shape, Math.round(hw.item.size ?? 0), variant ?? '', hw.item.drilled === false ? 0 : 1].join('|');
         let g = groups.get(key);
-        if (!g) { g = { shape, item: hw.item, list: [] }; groups.set(key, g); }
-        g.list.push({ hw, base, carrier: shape === 'RUNNER_IN' ? this.boxSideOf(hw) : hw.board });
+        if (!g) { g = { shape, item: hw.item, variant, list: [] }; groups.set(key, g); }
+        g.list.push({ hw, base, carrier: shape === 'RUNNER_IN' || shape === 'UNDER_IN' ? this.boxSideOf(hw) : hw.board });
       }
       if (hw.item.kind === 'HINGE') {
         const plate = model.hardware.find((x) => x.item.kind === 'HINGE_PLATE' && x.item.jointId === hw.item.jointId);
         if (plate && plate.board >= 0 && hw.board >= 0) this.links.push({ plate: plate.board, cup: hw.board, plateBase: hardwareBasis(plate, model.boards[plate.board]), cupBase: base });
       }
     }
-    for (const { shape, item, list } of groups.values()) this.addBatch(shape, item, list, hardwareGeometry(shape, item.size ?? 0, item.variant));
+    for (const { shape, item, variant, list } of groups.values()) this.addBatch(shape, item, list, hardwareGeometry(shape, item.size ?? 0, variant));
     this.buildDrawerSides();
     if (this.links.length) {
       const first = model.hardware.find((h) => h.item.kind === 'HINGE')!;

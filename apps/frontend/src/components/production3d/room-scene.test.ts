@@ -158,6 +158,22 @@ describe('camera intreaga — din oferta clientului', () => {
     fronts.forEach((a, i) => { expect(a.min[1]).toBeGreaterThan(100); fronts.forEach((b, j) => { if (j > i) expect(inside(a, b)).toBeLessThan(a.item === b.item ? 18 : 2); }); });
   });
 
+  it('la firma cu regulile ei plinta e o placa de pe podea: frontul fara corp sta tot la nivelul fundului, iar plinta merge pe sub el', () => {
+    const at = (ordine: number) => ({ sursa: { pozitie: { perete: 'A', ordine } } });
+    const units = [{ id: 'stanga', tip: 'buc_baza', ...at(0) }, { id: 'masina', tip: 'buc_front_masina_vase', ...at(1) }, { id: 'dreapta', tip: 'buc_baza', ...at(2) }, { id: 'coloana', tip: 'buc_coloana', ...at(3) }, { id: 'frigider', tip: 'buc_front_frigider', ...at(4) }];
+    const { model: mine, rooms: [room], view: sent } = sampleUnits(units, { camera: 'bucatarie', own: true });
+    const drawn = { client: seen(sent), productie: fromProduction(mine, room, SAMPLE_VISUALS) }, i = (m: RoomModel, id: string) => m.cabinets.findIndex((c) => (m === drawn.client ? c.name === id : c.id === id));
+    for (const [where, m] of Object.entries(drawn)) {
+      const front = (id: string) => m.boards.filter((b) => b.cabinet === i(m, id) && b.front).map(boardBox), low = (id: string) => Math.min(...front(id).map((b) => b.min[1])), face = (id: string) => Math.max(...front(id).map((b) => b.max[2]));
+      /* fundul vecinului e la 100: usile lui si frontul masinii incep de acolo, nu de pe podea, si sunt in acelasi plan */
+      expect([where, low('stanga') > 100, Math.abs(low('masina') - low('stanga')) <= 2, Math.abs(low('frigider') - low('coloana')) <= 2, Math.abs(face('masina') - face('stanga')) < 1]).toEqual([where, true, true, true, true]);
+    }
+    /* la client, plinta vecinului se vede si sub masina: aceeasi placa, pana la corpul din dreapta */
+    const under = drawn.client.context.filter((b) => b.cabinet === i(drawn.client, 'masina')).map((b) => ({ look: b.look, box: boardBox(b) })), left = drawn.client.boards.filter((b) => b.cabinet === i(drawn.client, 'stanga') && !b.front).map((b) => ({ look: b.look, box: boardBox(b) })).filter((b) => b.box.min[1] < 5)[0];
+    expect(under).toHaveLength(1);
+    expect([under[0].look, near([under[0].box.min[1], under[0].box.max[1], under[0].box.max[2]], [left.box.min[1], left.box.max[1], left.box.max[2]])]).toEqual([left.look, true]);
+  });
+
   it('marimile spuse clientului sunt cele din productie; unde nu se pot spune sigur, lipsesc', () => {
     let told = 0;
     for (const [r, room] of rooms.entries()) {

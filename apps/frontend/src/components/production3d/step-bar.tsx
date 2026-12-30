@@ -25,6 +25,10 @@ export interface StepBarProps {
   no: string;
   /** corp inalt; firma poate cere prinderea de perete si la unul mai scund, iar atunci nu i se spune „Corp inalt” */
   tall: boolean;
+  /** corp facut dupa regulile de constructie ale firmei: confirmatul se numeste eurosurub 7 × 50 */
+  own?: boolean;
+  /** sertarele lui din placa stau pe glisiere ascunse */
+  under?: boolean;
   formatMm: (v: number) => string;
   views: readonly StepView[];
   index: number;
@@ -36,26 +40,30 @@ export interface StepBarProps {
   onClose: () => void;
 }
 
+/** celelalte cote ale unei note, una dupa alta: la colt, plinta din profil are cate o bucata pe brat */
+const cutsOf = (params: Record<string, number> | undefined, formatMm: (v: number) => string): string => Object.entries(params ?? {}).flatMap(([key, v]) => (key === 'mm' ? [] : [formatMm(v)])).join(' + ');
+
 /* Productie — bara montajului pas cu pas: inainte / inapoi, „Arata singur”, numele pasului, piesele si feroneria lui, ce trebuie stiut */
-export function StepBar({ no, tall, formatMm, views, index, compact, playing, onPlay, onGo, onClose }: StepBarProps) {
+export function StepBar({ no, tall, own = false, under = false, formatMm, views, index, compact, playing, onPlay, onGo, onClose }: StepBarProps) {
   const t = useTranslations('Production3d.steps'), id = useId();
   const bar = useRef<HTMLDivElement>(null), next = useRef<HTMLButtonElement>(null);
   /* sagetile merg din prima: butonul „Pasul urmator” primeste focusul la intrare */
   useEffect(() => { next.current?.focus({ preventScroll: true }); }, []);
-  /* pe un telefon scund bara ar incepe sub marginea ecranului: pagina se deruleaza doar cat sa se vada toata */
-  useEffect(() => { if (compact) bar.current?.scrollIntoView?.({ block: 'nearest' }); }, [compact]);
+  /* pe un telefon scund sau tinut pe lat bara ar incepe sub marginea ecranului: pagina se deruleaza doar cat sa se vada toata */
+  useEffect(() => { bar.current?.scrollIntoView?.({ block: 'nearest' }); }, [compact]);
   const go = (to: number) => { if (to >= 0 && to < views.length) onGo(to); };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
     e.preventDefault();
     go(index + (e.key === 'ArrowRight' ? 1 : -1));
   };
+  const fitting = (kind: production.HardwareKind, count: number) => (own && kind === 'CONFIRMAT' ? t('own.hardware.CONFIRMAT', { count }) : under && kind === 'RUNNER' ? t('own.hardware.RUNNER', { count }) : t(`hardware.${kind}`, { count }));
   const texts = views.map(({ step, pieces, boards }, i) => ({
     count: t('count', { n: i + 1, total: views.length }),
     title: t(`titles.${step.title}`),
     /* glisierele se cumpara si se pun perechi */
-    parts: [pieces.length ? t('pieces', { count: boards, list: pieces.join(', ') }) : '', step.hardware.map((h) => t(`hardware.${h.kind}`, { count: h.kind === 'RUNNER' ? Math.ceil(h.count / 2) : h.count })).join(', ')].filter(Boolean).join(' · '),
-    notes: (compact ? production.heaviestNotes(step.notes, PHONE_NOTES) : step.notes).map((n) => t(`notes.${n}`, { mm: formatMm(step.params?.[n]?.mm ?? 0), tall: tall ? 'yes' : 'no' })).join(' '),
+    parts: [pieces.length ? t('pieces', { count: boards, list: pieces.join(', ') }) : '', step.hardware.map((h) => fitting(h.kind, h.kind === 'RUNNER' ? Math.ceil(h.count / 2) : h.count)).join(', ')].filter(Boolean).join(' · '),
+    notes: (compact ? production.heaviestNotes(step.notes, PHONE_NOTES) : step.notes).map((n) => t(`notes.${n}`, { mm: formatMm(step.params?.[n]?.mm ?? 0), cut: cutsOf(step.params?.[n], formatMm), tall: tall ? 'yes' : 'no' })).join(' '),
   }));
   const now = texts[index], first = index === 0, last = index === views.length - 1;
   /* la capete butonul ramane cu focus (nu „disabled”), altfel sagetile n-ar mai merge */

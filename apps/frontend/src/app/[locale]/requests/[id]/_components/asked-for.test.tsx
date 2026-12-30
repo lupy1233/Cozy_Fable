@@ -1,10 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { defaultPieceConfig, getFlow, type RequestRoomDto } from '@marketplace/shared';
+import { defaultPieceConfig, getFlow, type RequestRoomDto, type RoomType } from '@marketplace/shared';
 import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
+import { getIllustration } from '@/components/configurator/illustrations';
+import { flowStepsById } from '@/components/configurator/summary-rows';
 import ro from '@/messages/ro.json';
 import { AskedFor } from './asked-for';
-import { askedTiles, MAX_TILES, PHONE_TILES } from './asked-tiles';
+import { ASKED_STEPS, askedTiles, MAX_TILES, PHONE_TILES } from './asked-tiles';
 
 vi.mock('@/components/configurator/piece3d/dynamic', () => ({ PieceViewer3dDialog: () => null }));
 
@@ -46,6 +48,19 @@ describe('askedTiles', () => {
     expect(tiles).toHaveLength(MAX_TILES);
     expect(tiles.slice(0, 3).map((x) => x.key)).toEqual(['layout:L_SHAPE', 'frontMaterialBase:MDF_VOPSIT', 'hasIsland']);
     expect(new Set(tiles.map((x) => x.key)).size).toBe(tiles.length);
+  });
+
+  it('fiecare intrebare din lista e in formularul de azi si are poze: una redenumita acolo ar disparea de aici fara veste', () => {
+    const pictured = (Object.keys(ASKED_STEPS) as RoomType[]).flatMap((type) => {
+      const steps = flowStepsById(type, getFlow(type).version);
+      return ASKED_STEPS[type]!.map((id) => {
+        const step = steps.get(id);
+        const values = step?.type === 'boolean' ? ['YES'] : step && 'options' in step ? step.options.map((o) => o.value) : [];
+        return [type, id, values.some((v) => getIllustration(type, id, v))];
+      });
+    });
+    expect(pictured.length).toBeGreaterThan(25);
+    expect(pictured.filter(([, , has]) => !has)).toEqual([]);
   });
 
   it('„hotărăște firma”, „fără” si „nu” nu sunt poze', () => {

@@ -1,4 +1,4 @@
-import { draftEdit, isFurnitureShape } from '@marketplace/pricing';
+import { draftEdit, isFurnitureShape, type ConstructionRules } from '@marketplace/pricing';
 import { MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS, uniqueCabinetIds, type QuotingDraft } from '@marketplace/shared';
 import type { CabinetZone, MaterialKind, QuotingCatalogItem, WorkspaceCabinetLayout, WorkspaceCabinetView } from './types';
 
@@ -22,6 +22,8 @@ export type DraftCabinet = QuotingDraft['corpuri'][number] & {
 export type CabinetTypeDef = draftEdit.CabinetTypeDef;
 export type CabinetPatch = Partial<Omit<DraftCabinet, 'id' | 'optiuni'>> & { optiuni?: Record<string, unknown> };
 export type RoomOrigin = draftEdit.RoomOrigin;
+// regulile de constructie ale firmei (docs/23 §11), pentru corpul nou: cotele, usile, cutia de sertar. null = ale platformei de dinainte
+export type OwnRules = ConstructionRules | null | undefined;
 export type Zone = CabinetZone;
 
 export const {
@@ -30,15 +32,15 @@ export const {
 } = draftEdit;
 export const zoneOf = draftEdit.zoneOf as (c: Pick<DraftCabinet, 'tip'>) => Zone;
 export const zoneOfCabinet = (c: DraftCabinet, view: WorkspaceCabinetView | undefined): Zone => view?.zone ?? zoneOf(c);
-export const newCabinet = draftEdit.newCabinet as (tip: string, id?: string) => DraftCabinet;
+export const newCabinet = draftEdit.newCabinet as (tip: string, id?: string, own?: OwnRules) => DraftCabinet;
 export const clearFrontOverrides = draftEdit.clearFrontOverrides as unknown as (c: DraftCabinet) => DraftCabinet;
-export const updateCabinet = draftEdit.updateCabinet as unknown as (draft: QuotingDraft, id: string, patch: CabinetPatch) => QuotingDraft;
-export const bulkUpdate = draftEdit.bulkUpdate as unknown as (draft: QuotingDraft, ids: ReadonlySet<string>, patch: CabinetPatch) => QuotingDraft;
+export const updateCabinet = draftEdit.updateCabinet as unknown as (draft: QuotingDraft, id: string, patch: CabinetPatch, own?: OwnRules) => QuotingDraft;
+export const bulkUpdate = draftEdit.bulkUpdate as unknown as (draft: QuotingDraft, ids: ReadonlySet<string>, patch: CabinetPatch, own?: OwnRules) => QuotingDraft;
 export const disposableRoom = draftEdit.disposableRoom as unknown as (room: QuotingDraft['camere'][number]) => boolean;
 export const removeCabinets = draftEdit.removeCabinets as unknown as (draft: QuotingDraft, ids: ReadonlySet<string>) => QuotingDraft;
 export const preferredRoom = draftEdit.preferredRoom as unknown as (draft: QuotingDraft, tip: string, activeId: string | null | undefined) => string | undefined;
 export const cabinetNeedsRoomOverLimit = draftEdit.cabinetNeedsRoomOverLimit as unknown as (draft: QuotingDraft, tip: string, roomId?: string) => boolean;
-export const addCabinet = draftEdit.addCabinet as unknown as (draft: QuotingDraft, tip: string, roomId?: string) => { draft: QuotingDraft; id: string | null };
+export const addCabinet = draftEdit.addCabinet as unknown as (draft: QuotingDraft, tip: string, roomId?: string, own?: OwnRules) => { draft: QuotingDraft; id: string | null };
 export const duplicateCabinet = draftEdit.duplicateCabinet as unknown as (draft: QuotingDraft, id: string) => { draft: QuotingDraft; id: string | null };
 
 // rezultatele calculului pe corp, pentru ciorna afisata: un corp al carui tip s-a schimbat de la calcul ia zona dupa

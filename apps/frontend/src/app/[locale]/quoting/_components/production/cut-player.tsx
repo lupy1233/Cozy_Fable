@@ -11,7 +11,7 @@ import { findByCode } from '@/lib/quoting/production-find';
 import { cn } from '@/lib/utils';
 import type { ProductionStep } from '@/stores/quoting-workspace-store';
 import { SelectInput } from '../../../admin/_ui';
-import { moveFocus, useProductionText } from './bits';
+import { bandOf, moveFocus, useProductionText } from './bits';
 import { BoardThumb, CutBoard } from './cut-board';
 import { MachineMode, askFullScreen } from './machine-mode';
 import { Coded, DraftLine, KeysDialog, PlayerBar, STILL, onPlayerKey, useAutoplay, useMm, useNextFocus, useSwipe, useWide, type PlayerMove } from './player-parts';
@@ -471,11 +471,11 @@ export function useBands(index: ProductionIndex): (part: Part) => string[] {
   const { locale } = useProductionText();
   const mm = useMm();
   return (part) => {
-    const sides = production.edgeSides(production.edgePicture(part, index.dto.rules.files, !index.blockers(part.id).length, locale));
+    const sides = production.edgeSides(production.edgePicture(part, index.dto.rules.files, !index.blockers(part.id).length, locale), index.dto.construction);
     return [...new Set(sides.map((s) => s.band))].map((band) => {
       const own = sides.filter((s) => s.band === band);
-      if (own.length === 4) return t('bandAll', { mm: mm(Number(band)) });
-      return t('band', { mm: mm(Number(band)), list: own.map((s) => (s.word ? `${s.word} (${mm(s.mm)} mm)` : t('bandSide', { mm: mm(s.mm) }))).join(', ') });
+      if (own.length === 4) return t('bandAll', { mm: mm(bandOf(own[0])) });
+      return t('band', { mm: mm(bandOf(own[0])), list: own.map((s) => (s.word ? `${s.word} (${mm(s.mm)} mm)` : t('bandSide', { mm: mm(s.mm) }))).join(', ') });
     });
   };
 }

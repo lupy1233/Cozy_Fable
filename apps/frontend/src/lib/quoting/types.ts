@@ -1,3 +1,4 @@
+import type { ConstructionRules } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 
 // OR-4 — tipurile raspunsurilor /quoting folosite de spatiul de lucru (oglinda backendului, fara costuri unde nu e cazul).
@@ -38,6 +39,8 @@ export interface QuotingProjectSummary {
 
 export interface QuotingProjectDto extends QuotingProjectSummary {
   draft: QuotingDraft;
+  // docs/23 §11: regulile de constructie ale firmei, pentru corpul nou (fara preturi, deci le vede oricine editeaza)
+  construction?: ConstructionRules | null;
 }
 
 export interface QuotingProjectList {
@@ -128,6 +131,8 @@ export interface WorkspaceCabinetLayout {
   base: number;
   depth: number;
   approximate: boolean;
+  // docs/23 §11: la cat de podea prinde firma un corp suspendat fara inaltime scrisa (lipsa = cea obisnuita)
+  mountMm?: number;
   panels: WorkspacePanel[];
   // OR-Z: zonele care au intrat in pret (interiorul liber, coordonatele desenului); null = corp fara zone
   zones?: WorkspaceZones | null;

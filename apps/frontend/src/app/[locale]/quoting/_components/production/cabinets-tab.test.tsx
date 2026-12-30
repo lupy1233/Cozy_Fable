@@ -55,7 +55,13 @@ const no = (id: string) => draftIndex.cabinets.get(id)!.no;
 const room = () => three.room as RoomViewerProps;
 const viewer = () => three.cabinet as CabinetViewerProps;
 
-const outside = { jump: (_id: string) => {} };
+const outside = { jump: (_id: string) => {}, turn: (_size: PageSize) => {} };
+/* tableta intoarsa: aceeasi pagina, alta asezare */
+function Tablet({ size: first }: { size: PageSize }) {
+  const [size, setSize] = useState(first);
+  outside.turn = setSize;
+  return <Page size={size} />;
+}
 function Page({ size, version = null, over }: { size: PageSize; version?: number | null; over?: Partial<CabinetsTabProps> }) {
   const index = version === null ? draftIndex : indexOf(version);
   const [held] = useState(index);
@@ -446,7 +452,10 @@ describe('Corpuri: ce vine din alta fila', { timeout: 30_000 }, () => {
     expect(viewer().startStep).toBe(0);
     await user().click(screen.getAllByTestId('production-cabinet')[3]);
     expect(viewer()).toMatchObject({ cabinetId: inKitchen[3], startStep: 0 });
+    // montajul inchis la pasul 3 se uita: data viitoare incepe de la primul pas
+    viewer().stepMemory!.current = { cabinetId: inKitchen[3], n: 2 };
     act(() => viewer().onStepsClose!());
+    expect(viewer().stepMemory!.current).toBeNull();
     expect(useQuotingWorkspace.getState().productionPlace).toMatchObject({ tab: 'flow' });
     expect(useQuotingWorkspace.getState().productionPlace.step).toBeUndefined();
     expect(viewer()).toMatchObject({ startStep: null, onStepsClose: undefined });
@@ -462,6 +471,37 @@ describe('Corpuri: ce vine din alta fila', { timeout: 30_000 }, () => {
     assemble();
     expect(viewer().startStep).toBe(0);
     expect(page().scrollTop).toBe(0);
+  });
+
+  it('tableta intoarsa in picioare ramane la corpul deschis si la pasul montajului lui, si inapoi; „Înapoi” si camera uita pasul', async () => {
+    asked();
+    show(<Tablet size="M" />);
+    const step = { cabinetId: 'k-a2', n: 4 };
+    viewer().stepMemory!.current = step;
+    act(() => outside.turn('S'));
+    expect(within(screen.getByTestId('production-cabinet-detail')).getByTestId('cabinet-viewer')).toHaveAttribute('data-cabinet', 'k-a2');
+    expect(viewer().stepMemory!.current).toEqual(step);
+    act(() => outside.turn('M'));
+    expect(screen.getByTestId('cabinet-viewer')).toBeInTheDocument();
+    expect(viewer().stepMemory!.current).toEqual(step);
+    act(() => outside.turn('S'));
+    await user().click(screen.getByTestId('production-list-back'));
+    expect(screen.queryByTestId('cabinet-viewer')).toBeNull();
+    expect(viewer().stepMemory!.current).toBeNull();
+    cleanup();
+
+    show(<Tablet size="M" />);
+    viewer().stepMemory!.current = step;
+    await wholeRoom();
+    expect(viewer().stepMemory!.current).toBeNull();
+    /* cine privea camera ramane in camera, iar o fila ascunsa nu deschide nimic */
+    act(() => outside.turn('S'));
+    expect(document.querySelector('.adm-pr-cb-page')).toHaveAttribute('data-view', 'room');
+    cleanup();
+    act(() => useQuotingWorkspace.setState({ productionPlace: { ...PRODUCTION_START, tab: 'checks', cabinetId: 'k-a2' } }));
+    show(<Tablet size="M" />);
+    act(() => outside.turn('S'));
+    expect(document.querySelector('.adm-pr-cb-page')).toHaveAttribute('data-view', 'list');
   });
 
   it('alt calcul sau un corp cerut din alta fila nu pornesc montajul', async () => {

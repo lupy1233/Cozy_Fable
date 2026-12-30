@@ -1,5 +1,5 @@
 import { production } from '@marketplace/pricing';
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { useState, type ReactNode } from 'react';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sampleModel } from '@/components/production3d/sample-model';
 import { boardPlan, boardsOf, type CutCard } from '@/lib/quoting/cut-cards';
 import { STOPPED, cutProject, twoInOneCut } from '@/lib/quoting/cut-fixture';
+import { ownProduction } from '@/lib/quoting/own-production-fixture';
 import { sampleProduction } from '@/lib/quoting/production-fixture';
 import { productionIndex, type ProductionIndex } from '@/lib/quoting/production-model';
 import { PRODUCTION_START, useQuotingWorkspace } from '@/stores/quoting-workspace-store';
@@ -733,6 +734,52 @@ describe('gaurirea pe rand', () => {
     expect(card().textContent).toContain('iese din placa');
     expect(screen.queryByTestId('drill-bit')).toBeNull();
     expect(screen.queryByTestId('drill-board')).toBeNull();
+  });
+
+  it('piesa care se taie la alta cota decat in plan, la firma cu regulile ei: fara desen, fara gauri si fara pasi, cu motivul la vedere', async () => {
+    const other = (dto: production.ProductionDto) => {
+      const cabinet = dto.model.cabinets[1];
+      dto.model.issues.push({ code: 'RUNNER_OTHER_BOX', severity: 'WARN', cabinetId: cabinet.id, cabinetNo: cabinet.no, message: 'Glisiera cere altă cutie.' });
+      const part = dto.model.parts.find((p) => p.cabinetId === cabinet.id && p.ops.length)!;
+      part.kind = 'BOX_FRONT';
+      return { index: productionIndex(dto), id: part.id };
+    };
+    const own = other(ownProduction());
+    show({ index: own.index, tab: 'drill' });
+    const row = document.querySelector(`[data-testid="drilling-row"][data-part="${own.id}"]`) as HTMLElement;
+    expect(row).toHaveTextContent('Piesa are avertizări');
+    await userEvent.click(within(row).getByTestId('drilling-open'));
+    const detail = screen.getByTestId('part-detail');
+    expect(detail.dataset.part).toBe(own.id);
+    expect(within(detail).getByTestId('part-issues')).toHaveTextContent('Cutia pe glisiere ascunse');
+    expect(within(detail).getByTestId('part-no-program')).toHaveTextContent('Nu are încă desen de găurit: se taie la altă cotă decât în plan.');
+    expect([detail.querySelector('svg[role="img"]'), within(detail).queryByTestId('hole-table')]).toEqual([null, null]);
+    await step('drill');
+    expect(screen.getByTestId('drill-card')).toHaveAttribute('data-kind', 'STOP');
+    expect(screen.getByTestId('drill-card')).toHaveTextContent(`Nu găuri încă ${own.id}`);
+    // fara regulile firmei, piesa isi pastreaza pasii si desenul, ca pana acum
+    cleanup();
+    const old = other(sampleProduction());
+    show({ index: old.index, tab: 'drill' });
+    await userEvent.click(within(document.querySelector(`[data-testid="drilling-row"][data-part="${old.id}"]`) as HTMLElement).getByTestId('drilling-open'));
+    expect(screen.getByTestId('drill-card')).toHaveAttribute('data-kind', 'PLACE');
+    await userEvent.click(within(screen.getByTestId('drilling-view')).getByRole('radio', { name: 'Tot desenul' }));
+    expect(within(screen.getByTestId('part-detail')).getByTestId('hole-table')).toBeInTheDocument();
+  });
+
+  it('piesa cu alta cota si fara gauri: scrie ce e de facut, nu ca „se taie și se cantuiește”, si nu arata cota din plan', async () => {
+    const dto = ownProduction(), cabinet = dto.model.cabinets[1], part = dto.model.parts.find((p) => p.cabinetId === cabinet.id && p.ops.length)!;
+    dto.model.issues.push({ code: 'RUNNER_OTHER_BOX', severity: 'WARN', cabinetId: cabinet.id, cabinetNo: cabinet.no, message: 'Glisiera cere altă cutie.' });
+    Object.assign(part, { kind: 'BOX_FRONT', ops: [] });
+    show({ index: productionIndex(dto), tab: 'drill' });
+    await userEvent.click(screen.getByTestId('drilling-only-holes'));
+    await userEvent.click(within(document.querySelector(`[data-testid="drilling-row"][data-part="${part.id}"]`) as HTMLElement).getByTestId('drilling-open'));
+    const detail = screen.getByTestId('part-detail');
+    expect(within(detail).getByTestId('part-issues')).toHaveTextContent('Cutia pe glisiere ascunse');
+    expect([within(detail).queryByTestId('part-no-program'), detail.querySelector('svg[role="img"]')]).toEqual([null, null]);
+    await step('drill');
+    expect(card()).toHaveTextContent('Nu tăia piesa ca în plan');
+    expect(card()).toHaveTextContent('Cutia pe glisiere ascunse');
   });
 
   it('pe telefon: lista, piesa, inapoi; vederea aleasa ramane la piesa urmatoare', async () => {

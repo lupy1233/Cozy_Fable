@@ -289,6 +289,7 @@ describe('toate sabloanele motorului (R9)', () => {
     'Zona de uși are doar 120 mm (minim 150) — măriți zona de fronturi sau reduceți nișa. Ușile NU au fost incluse în preț.',
     'Zona de uși are doar 240 mm (minim 150 pe ușă, sunt 2 suprapuse) — măriți zona de fronturi sau reduceți nișa. Ușile NU au fost incluse în preț.',
     'Sertare prea joase (100 mm fiecare, minim 150 mm pentru tandembox) — reduceți numărul de sertare; sertarele NU au fost incluse în preț.',
+    'Sertare prea joase (100 mm fiecare, minim 158 mm pentru cutia pe glisiere ascunse) — reduceți numărul de sertare; sertarele NU au fost incluse în preț.',
     'Există repere cu dimensiuni ≤ 0 mm — verificați dimensiunile corpului; reperele invalide nu au fost adunate la preț.',
     'PFL/HDF-ul de spate nu are preț valid în catalog.',
     'Prețul fronturilor de sticlă (Catalog → Parametri) lipsește — s-a folosit 482.92 RON/m².',
@@ -318,8 +319,13 @@ describe('toate sabloanele motorului (R9)', () => {
     'Clapeta din coloana 1, compartimentul 1 stă în spatele ușilor glisante — clapeta NU a fost inclusă în preț.',
     'Sertare prea joase (90 mm fiecare, minim 165 mm pentru cutie PAL de 150 mm; coloana 1, compartimentul 2) — sertarele NU au fost incluse în preț.',
     'Sertare prea joase (90 mm fiecare, minim 100 mm pentru tandembox; coloana 1, compartimentul 2) — sertarele NU au fost incluse în preț.',
+    'Sertare prea joase (90 mm fiecare, minim 158 mm pentru cutia pe glisiere ascunse; coloana 1, compartimentul 2) — sertarele NU au fost incluse în preț.',
     'Ușa din coloana 1, compartimentul 1 are doar 120 mm (minim 150) — ușa NU a fost inclusă în preț.',
     'Coloana 2 e prea îngustă pentru 2 uși — ușile NU au fost incluse în preț.',
+    // docs/23 §11: sertarul de sub cuptor, dupa regulile firmei
+    'Sertarul de sub cuptor are doar 74 mm loc pentru cutie, iar cutia pe glisiere ascunse cere minim 90 mm — plăcile cutiei NU au fost incluse în preț; glisiera din preț e cea obișnuită și trebuie înlocuită.',
+    'Cele 2 sertare de sub cuptor au doar 60 mm loc pentru cutie, iar cutia pe glisiere ascunse cere minim 90 mm — plăcile cutiei NU au fost incluse în preț; glisiera din preț e cea obișnuită și trebuie înlocuită.',
+    'Sertar prea jos (50 mm, minim 134 mm pentru cutia pe glisiere cu bile) — măriți locul lui sau alegeți alt fel de cutie; sertarul NU a fost inclus în preț.',
   ];
   const advice = [
     // OR-P: masa rotunda (placa si cantul pe dreptunghiul blatului)
@@ -375,6 +381,17 @@ describe('toate sabloanele motorului (R9)', () => {
     'Ușa comună (coloana 1, compartimentul 2) nu are ușă deasupra — s-a pus ușă proprie.',
     'Clapetă mai înaltă de 500 mm (coloana 1, compartimentul 1) — folosiți pistoane mai puternice sau sistem cu braț.',
     'Sertare foarte înalte (480 mm; coloana 1, compartimentul 1) — verificați dacă nu lipsesc polițe sau uși.',
+    // docs/23 §11: limitele din regulile firmei (sfaturi; pretul ramane calculat)
+    'Uși mai înalte de 2700 mm — ușa din PAL se poate îndoi; împărțiți-o în două sau puneți tijă de îndreptare.',
+    'Sertare mai late de 1000 mm — împărțiți-le în două sau puneți glisiere pentru sarcini mari.',
+    'Polițe late de 764 mm — peste 700 mm se încovoaie; puneți un perete despărțitor, o placă mai groasă sau un sprijin la mijloc.',
+    'Sertare prea joase (120 mm fiecare, minim 158 mm pentru cutia pe glisiere ascunse) — reduceți numărul de sertare.',
+    'Latura văzută nu se poate face din placa ușilor: „MDF X” nu e PAL de 18 mm — s-a pus o mască separată, din același material.',
+    'Ușa de sub cuptor nu se poate opri la nivelul corpurilor de jos (750 mm): deasupra cuptorului ar rămâne 131 mm de ușă, minim 150 — ușile s-au împărțit egal.',
+    'Ușa de sub cuptor nu se poate opri la nivelul corpurilor de jos (750 mm): sub cuptor ar rămâne 90 mm de ușă, minim 150 — ușile s-au împărțit egal.',
+    'Sertar prea jos (120 mm, minim 134 mm pentru cutia pe glisiere cu bile) — măriți locul lui sau alegeți alt fel de cutie.',
+    'Traversele de sub blat au 160 mm, nu 200 mm: într-un corp adânc de 320 mm, două mai late s-ar suprapune.',
+    'Raftul nu are uși, deci spatele lui subțire rămâne la vedere — alegeți „Spate la vedere”, ca să fie din placa corpului.',
   ];
   it.each(price)('schimba pretul: %s', (w) => expect(affectsPrice(w)).toBe(true));
   it.each(advice)('sfat, nu schimba pretul: %s', (w) => expect(affectsPrice(w)).toBe(false));

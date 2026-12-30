@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuotingDraft } from '@marketplace/shared';
 import { ApiError } from '@/lib/api';
+import { ownProduction } from '@/lib/quoting/own-production-fixture';
 import { MONEY, sampleProduction } from '@/lib/quoting/production-fixture';
 import type { CabinetViewerProps } from '@/components/production3d/cabinet-viewer';
 import { afterCatalogChange } from '@/hooks/use-quoting-settings';
@@ -836,6 +837,15 @@ describe('fișierele se fac doar cu regulile de acum', () => {
     for (const id of ['files-cut-other-sizes', 'files-router-other-sizes']) expect(screen.getByTestId(id).textContent, id).toBe('2 piese se taie la alte cote decât în listă. Vezi „Verificări”.');
     await userEvent.click(within(screen.getByTestId('files-cut-other-sizes')).getByRole('button', { name: '„Verificări”' }));
     expect(screen.getByRole('tab', { name: 'Verificări' })).toHaveAttribute('aria-selected', 'true');
+  });
+  it('la firma cu regulile ei, piesele acestea nu sunt in placile pentru freza CNC, si pagina o spune', async () => {
+    const dto = { ...withOtherSizes(), construction: ownProduction().construction };
+    const base = handler;
+    handler = (path, method, body) => (path.endsWith(`${P}/production`) ? dto : base(path, method, body));
+    show();
+    await screen.findByTestId('production-totals');
+    await openTab('Fișiere');
+    expect(screen.getByTestId('files-router-other-sizes').textContent).toBe('2 piese nu sunt în desene: se taie la altă cotă decât în plan. Vezi „Verificări”.');
   });
 });
 

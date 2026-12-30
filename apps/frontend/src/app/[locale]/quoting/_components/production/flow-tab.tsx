@@ -266,7 +266,7 @@ function CurrentStation({ station: s, index, size, stale, visuals, freeze, again
         )}
       </>
     );
-    why = index.dto.versionNo !== null && <p className="adm-pr-fl-quiet">{t('flow.frozen', { n: index.dto.versionNo })}</p>;
+    why = index.dto.versionNo !== null && <p className="adm-pr-fl-quiet">{t(index.dto.rulesSource === 'VERSION' ? 'flow.frozen' : 'flow.frozenBoards', { n: index.dto.versionNo })}</p>;
     actions = (
       <Btn variant="primary" onClick={() => onStation(s.id)} data-testid="flow-main">
         {again ? t('flow.do.continue', { what: text.name(s.id) }) : text.action(s.id)}

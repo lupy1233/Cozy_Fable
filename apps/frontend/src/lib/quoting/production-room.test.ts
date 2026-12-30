@@ -3,6 +3,7 @@ import { ENGINE_VERSION, buildScene, production, sampleKitchenL, sceneInputFromP
 import type { QuotingDraft } from '@marketplace/shared';
 import { boardBox, spreadRoom } from '@/components/production3d/room-boards';
 import { fromProduction } from '@/components/production3d/room-production';
+import { ownIndex } from './own-production-fixture';
 import baseCatalog from '../../../../../packages/pricing/test/fixtures/catalog.snapshot.json';
 import { pricingFromTotals, priceDraftLocal, type LocalEngine } from './price-local';
 import { productionIndex, type ProductionIndex } from './production-model';
@@ -61,6 +62,13 @@ describe('camera intreaga: unde sta fiecare corp', () => {
     });
     /* un singur corp fara desen nu le muta pe celelalte */
     expect(places(draftRooms(index, draft as never, views.map((v) => (v.cabinetId === 'k-a2' ? { ...v, layout: null } : v))))).toEqual(places(reference));
+  });
+
+  it('firma cu regulile ei, fara desenul corpurilor: corpul suspendat atarna la nivelul firmei, nu la cel obisnuit', () => {
+    const hung = { tip: 'buc_suspendat', latime: 600, inaltime: 720, adancime: 320, usi: 1, polite: 2, sertare: 0, palId: 'alb', palFrontId: 'alb', optiuni: { soclu: 'fara' } };
+    const own = ownIndex({}, {}, [hung]), room = { camere: [{ id: 'camera', tip: 'bucatarie', nume: 'Bucătărie' }], corpuri: [{ ...hung, id: 'corp-1', cameraId: 'camera', cantitate: 1 }] };
+    expect(draftRooms(own, room, []).flatMap((r) => r.items.map((it) => it.placement.y))).toEqual([1558]);
+    expect(draftRooms({ ...own, dto: { ...own.dto, construction: undefined } } as ProductionIndex, room, []).flatMap((r) => r.items.map((it) => it.placement.y))).toEqual([1450]);
   });
 
   it('„orientativ” e doar despre loc: coltul pus la capatul peretelui nu e, cel fara loc sigur e', () => {

@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { production } from '@marketplace/pricing';
+import { production, resolveConstruction } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import { NextIntlClientProvider } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CabinetViewerProps } from '@/components/production3d/cabinet-viewer';
+import { ownProduction } from '@/lib/quoting/own-production-fixture';
 import { MONEY, sampleProduction } from '@/lib/quoting/production-fixture';
 import type { Issue } from '@/lib/quoting/production-model';
 import { PRODUCTION_START, useQuotingWorkspace, type ProductionPlace } from '@/stores/quoting-workspace-store';
@@ -203,6 +204,20 @@ describe('fila „Flux”', () => {
     expect(screen.getByTestId('flow-station-drill')).toHaveAttribute('data-state', 'PART');
   });
 
+  it('versiune inghetata inainte de regulile de gaurire: placile raman, gaurile urmeaza regulile de azi, si pagina o spune', async () => {
+    const base = answer;
+    let rulesSource: Dto['rulesSource'] = 'COMPANY';
+    answer = (path) => (/versions\/2\/production$/.test(path) ? { ...frozen(2), rulesSource } : base(path));
+    const line = () => screen.getByTestId('flow-station-order').textContent!;
+    await show({}, { source: 2 });
+    expect(line()).toContain('Versiunea 2: plăcile sunt înghețate, dar găurile se fac după regulile de azi ale firmei.');
+    expect(line()).not.toContain('nu se mai schimbă');
+    cleanup();
+    rulesSource = 'VERSION';
+    await show({}, { source: 2 });
+    expect(line()).toContain('Versiunea 2 e înghețată: foile și fișierele din ea nu se mai schimbă.');
+  });
+
   it('„Taie” numara bucatile de pe placi, ca planul; fara plan nu scrie „0 piese”', async () => {
     await show();
     const row = () => screen.getByTestId('flow-station-cut').textContent!;
@@ -271,6 +286,28 @@ describe('fila „Flux”', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'Flux' }));
     await userEvent.click(screen.getByTestId('flow-station-cut'));
     expect(place().step).toEqual(kept);
+  });
+
+  it.each([['pe lat', /max-width|max-height/, 1], ['drept', /max-width/, 0]] as const)('telefon tinut %s: o pagina noua se deschide de sus doar cand se deruleaza toata pagina', async (_, asked, times) => {
+    window.matchMedia = ((query: string) => ({ ...wide(query), matches: asked.test(query), media: query })) as typeof window.matchMedia;
+    const into = vi.fn(), before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = into;
+    try {
+      await show();
+      const panel = document.querySelector('.adm-pr-sh-panel')!;
+      const moved = () => into.mock.calls.filter((c, i) => into.mock.contexts[i] === panel && c[0]?.block === 'start').length;
+      // fila e deja la vedere: nu se misca nimic
+      await userEvent.click(screen.getByRole('tab', { name: 'Verificări' }));
+      expect(moved()).toBe(0);
+      // omul a coborat in flux pana la „Montează”: corpul se deschide de sus, nu de la jumatatea listei lui de piese
+      await userEvent.click(screen.getByRole('tab', { name: 'Flux' }));
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({ top: -700 } as DOMRect);
+      await userEvent.click(screen.getByTestId('flow-station-assemble'));
+      expect(moved()).toBe(times);
+      expect(screen.getByTestId('production-view')).toHaveAttribute('data-tab', 'cabinets');
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
   });
 
   it('regula „întâi găurirea” schimba locul cantului cu al gauririi', async () => {
@@ -475,6 +512,22 @@ describe('„Caută piesa după cod” si ecranul „O piesă”', () => {
     expect(within(part).queryByRole('table')).toBeNull();
   });
 
+  it('o piesa care se taie la alta cota, la firma cu regulile ei: spune ce e de facut si nu trimite la un desen de gaurit care nu exista', async () => {
+    const held = () => {
+      const dto = ownProduction(), cabinet = dto.model.cabinets[1], part = dto.model.parts.find((p) => p.cabinetId === cabinet.id && p.ops.length)!;
+      dto.model.issues.push({ code: 'RUNNER_OTHER_BOX', severity: 'WARN', cabinetId: cabinet.id, cabinetNo: cabinet.no, message: 'Glisiera cere altă cutie.' });
+      part.kind = 'BOX_FRONT';
+      return { dto, id: part.id };
+    };
+    draftAnswer = () => held().dto;
+    await show();
+    await search(`${held().id}{Enter}`);
+    const part = screen.getByTestId('part-screen');
+    expect(within(part).getByTestId('part-screen-stop').textContent).toContain('Nu tăia piesa ca în plan');
+    expect([within(part).queryByTestId('part-screen-cut'), within(part).queryByTestId('part-screen-drawing'), within(part).queryByRole('table')]).toEqual([null, null, null]);
+    expect(part.textContent).not.toContain('apoi găurirea');
+  });
+
   it('inainte si inapoi merg prin piesele corpului; tasta Esc inchide intai lista, apoi piesa, nu pagina', async () => {
     const onExit = vi.fn();
     await show({ onExit });
@@ -648,6 +701,25 @@ describe('„Caută piesa după cod” si ecranul „O piesă”', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Închide piesa' }));
     expect(screen.queryByTestId('find-sheet')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('production-find-open')).toHaveFocus());
+  });
+});
+
+describe('„De știut”: gaurile care lipsesc pana raspunde firma', () => {
+  it('randul are drumul spre intrebarea lui; celelalte randuri si versiunile inghetate, nu', async () => {
+    const legs: Issue = { code: 'LEG_TEMPLATE', severity: 'INFO', cabinetId: 'cab-C1', cabinetNo: 'C1', message: '…' };
+    const other: Issue = { code: 'NICHE_AT_TOP', severity: 'INFO', cabinetId: 'cab-C1', cabinetNo: 'C1', message: '…' };
+    draftAnswer = () => withIssues([legs, other], { construction: resolveConstruction() });
+    await show({}, { tab: 'checks' });
+    await userEvent.click(screen.getByTestId('checks-info-toggle'));
+    const links = within(screen.getByTestId('checks-INFO')).getAllByTestId('check-fix');
+    expect(links.map((a) => [a.closest('[data-testid="check-row"]')!.getAttribute('data-code'), a.getAttribute('href')])).toEqual([['LEG_TEMPLATE', expect.stringContaining('/quoting/rules/how-we-work?q=legs.holes')]]);
+    expect(links[0]).toHaveTextContent(T.checks.do.answer);
+    cleanup();
+    const base = answer;
+    answer = (path) => (/versions\/2\/production$/.test(path) ? { ...frozen(2, [legs]), construction: resolveConstruction() } : base(path));
+    await show({}, { source: 2, tab: 'checks' });
+    await userEvent.click(screen.getByTestId('checks-info-toggle'));
+    expect(within(screen.getByTestId('checks-INFO')).queryByTestId('check-fix')).toBeNull();
   });
 });
 

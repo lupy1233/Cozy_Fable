@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useState, useSyncExternalStore, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 /* Productie — placa video a browserului: daca exista, si un singur context viu in pagina. */
 
@@ -15,11 +15,21 @@ export function probeWebGl(): boolean {
     return false;
   }
 }
-let webgl: boolean | null = null;
-const hasWebGl = (): boolean => (webgl ??= probeWebGl());
+/* Dupa mai multe caderi ale placii video browserul refuza o vreme orice vedere noua, apoi o da iar: fiecare vedere intreaba cand
+   apare in pagina. Cele care apar deodata (cartonasele cu oferte) folosesc acelasi raspuns: o proba costa cateva milisecunde */
+const ANSWER_MS = 1000;
+let answer: { at: number; yes: boolean } | null = null;
+const hasWebGl = (): boolean => {
+  const now = performance.now();
+  if (!answer || now - answer.at > ANSWER_MS) answer = { at: now, yes: probeWebGl() };
+  return answer.yes;
+};
 const never = () => () => {};
-/** null = inca nu se stie (pe server si la prima randare) */
-export const useWebGl = (): boolean | null => useSyncExternalStore<boolean | null>(never, hasWebGl, () => null);
+/** null = inca nu se stie (pe server si la prima randare); raspunsul nu se schimba cat vederea sta in pagina */
+export function useWebGl(): boolean | null {
+  const asked = useRef<boolean | null>(null);
+  return useSyncExternalStore<boolean | null>(never, () => (asked.current ??= hasWebGl()), () => null);
+}
 
 /* React Three Fiber inchide contextul unei scene abia la jumatate de secunda dupa ce ea a iesit din pagina. Doua vederi 3D care
    se schimba intre ele (corpul si camera) ar tine o clipa doua contexte, adica de doua ori memoria, exact pe telefon. Cine pleaca

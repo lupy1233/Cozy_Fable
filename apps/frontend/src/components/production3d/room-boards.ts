@@ -203,9 +203,16 @@ export function neutralBase(cabinet: number, bottoms: readonly Box[], fronts: re
 }
 
 /* ------------------------------ fronturile fara corp ------------------------------ */
-export interface FrontRow { /** cutia placilor de corp; null = randul are doar fronturi */ shell: Box | null; fronts: readonly { box: Box; n: number }[] }
-/** mutarea randului si, cand vecinul e langa el (nu in spate), locul pe care il tine: de aici soclul merge mai departe pe sub front */
-export interface FrontMove { move: Vec3; seat: Box | null }
+export interface FrontRow {
+  /** cutia placilor de corp; null = randul are doar fronturi */
+  shell: Box | null;
+  /** la ce inaltime incepe fundul corpului: plinta si panoul care merge pana la podea sunt tot placi ale lui, deci cutia nu o spune */
+  base: number | null;
+  fronts: readonly { box: Box; n: number }[];
+}
+/** mutarea randului, vecinul dupa care s-a facut si, cand vecinul e langa el (nu in spate), locul pe care il tine: de aici soclul merge
+ *  mai departe pe sub front */
+export interface FrontMove { move: Vec3; seat: Box | null; by: number }
 const middle = (b: Box, i: number) => (b.min[i] + b.max[i]) / 2;
 /** Frontul masinii de vase sau al frigiderului e un rand separat, fara corp: asezarea il lasa pe podea, cu 18 mm mai in spate.
  *  Intr-o bucatarie montata sta in rand cu fronturile vecine, la inaltimea soclului lor. */
@@ -216,17 +223,18 @@ export function frontMoves(rows: readonly FrontRow[]): (FrontMove | null)[] {
     const box = joinBoxes(row.fronts.map((f) => f.box)), side = own.n === 0 ? 2 : 0;
     if (Math.abs(box.min[1]) > 5) return null;
     let best: (FrontMove & { far: number }) | null = null;
-    for (const [j, { shell, fronts }] of rows.entries()) {
+    for (const [j, { shell, base, fronts }] of rows.entries()) {
       const front = fronts.find((f) => f.n === own.n);
-      if (i === j || !shell || !front || shell.min[1] < BASE_MIN || shell.min[1] > BASE_MAX) continue;
+      if (i === j || !shell || base === null || !front || base < BASE_MIN || base > BASE_MAX) continue;
       const far = Math.max(shell.min[side] - box.max[side], box.min[side] - shell.max[side]), depth = middle(front.box, own.n) - middle(own.box, own.n);
       if (far > 30 || Math.abs(depth) > 40 || (best && best.far <= far)) continue;
-      const move: Vec3 = [0, shell.min[1] + 2 - box.min[1], 0], seat: Box = { min: [...shell.min], max: [...shell.max] };
+      const move: Vec3 = [0, base + 2 - box.min[1], 0], seat: Box = { min: [...shell.min], max: [...shell.max] };
       move[own.n] = depth;
+      seat.min[1] = base;
       seat.min[side] = box.min[side] - 2;
       seat.max[side] = box.max[side] + 2;
-      best = { far, move, seat: far > -5 ? seat : null };
+      best = { far, move, seat: far > -5 ? seat : null, by: j };
     }
-    return best && { move: best.move, seat: best.seat };
+    return best && { move: best.move, seat: best.seat, by: best.by };
   });
 }

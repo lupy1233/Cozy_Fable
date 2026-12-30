@@ -1,23 +1,27 @@
 'use client';
 
-import type { SceneVisuals } from '@marketplace/pricing';
+import { production, type SceneVisuals } from '@marketplace/pricing';
 import { Box, Copy, Download, Drill, FileDown, Grid2x2, LayoutPanelLeft, TriangleAlert, Truck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from '@/components/ui/toaster';
 import { useProjectVersions } from '@/hooks/use-quoting-documents';
 import type { ProductionSource } from '@/hooks/use-quoting-production';
+import { Link } from '@/i18n/routing';
 import { copyText } from '@/lib/clipboard';
 import { saveBlob } from '@/lib/download';
 import { reportClientError } from '@/lib/monitoring';
 import {
   CNC_FORMATS,
   CUTTER_LIMITS,
-  CUT_FORMATS,
   DEFAULT_CUTTER_MM,
   PACK_PARTS,
   THROUGH_LIMITS,
+  boardCodes,
+  chosenCut,
+  cutChoice,
   cutListFile,
+  handDrilled,
   hasCutPlan,
   isSizeError,
   isStopped,
@@ -25,11 +29,13 @@ import {
   machineMissing,
   packageBundle,
   packParts,
+  partNumbers,
   programBundle,
   programPlan,
   readFileChoices,
   routerBundle,
   saveFileChoices,
+  sheetList,
   solidCabinets,
   stepCabinetFile,
   stepCabinetsZip,
@@ -41,6 +47,7 @@ import {
 } from '@/lib/quoting/production-files';
 import { pieceCount, type ProductionIndex } from '@/lib/quoting/production-model';
 import { Btn } from '../../../admin/_ui';
+import { questionHref } from '../../rules/how-we-work/_components/use-place';
 import { NumField } from '../fields';
 import { useProductionText, useWidth } from './bits';
 import { useFreeze } from './calc-sheet';
@@ -48,6 +55,7 @@ import { Choose, CutChoice, FileGroup, Fold, Labelled, Warn, useFormatText, type
 import { OutsideCutting } from './files-outside';
 import { PackCard } from './files-pack';
 import { PrintGroup } from './files-print';
+import { BandFirst, BoardCodeFields, Provisional, SheetNotes, unknownBoards } from './files-sheet';
 import { CodeChips, pending, StationNotice } from './station-frame';
 import './stations.css';
 
@@ -83,9 +91,11 @@ export interface FilesTabProps {
   cabinetId: string;
   onShow: (cabinetId: string | undefined, partId: string | undefined) => void;
   onOpenChecks: () => void;
+  /** poate raspunde la „Cum lucreaza firma”: atunci pagina are drumul direct la intrebarea despre programele MPR */
+  canEditRules?: boolean;
 }
 
-export function FilesTab({ index, current, why, projectId, source, onSource, readOnly, draftSaved, visuals, cabinetId, onShow, onOpenChecks }: FilesTabProps) {
+export function FilesTab({ index, current, why, projectId, source, onSource, readOnly, draftSaved, visuals, cabinetId, onShow, onOpenChecks, canEditRules = false }: FilesTabProps) {
   const t = useTranslations('Quoting.production.files');
   const x = useProductionText();
   const { label, note } = useFormatText();
@@ -120,9 +130,15 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
   const cnc = CNC_FORMATS.find((f) => f.id === choices.cnc) ?? CNC_FORMATS[0];
   const machine = useMemo(() => machineChoices(choices), [choices]);
   const chooseMachine = machineMissing(cnc.id, machine);
-  const cut = CUT_FORMATS.find((f) => f.id === choices.cut) ?? CUT_FORMATS[0];
+  const cut = chosenCut(index, choices);
   const size: SizeBasis = cut.sizes.find((s) => s === choices.size) ?? cut.size;
-  const plan = useMemo(() => programPlan(index), [index]);
+  // foaia firmei, cu codurile placilor corectate pe pagina; la celelalte formate nu exista
+  const codes = useMemo(() => boardCodes(choices), [choices]);
+  const sheet = useMemo(() => (production.isSheet14(cut.id) ? sheetList(index, codes) : null), [index, codes, cut.id]);
+  const plan = useMemo(() => programPlan(index, cnc.id), [index, cnc.id]);
+  // masina din regulile firmei; null = firma nu are regulile ei, iar fisierele sunt cele obisnuite
+  const ownMachine = index.dto.rules.machine ?? null;
+  const named = plan.ready.find((r) => r.part.program)?.part;
   const cutter = typeof choices.cutter === 'number' && choices.cutter >= CUTTER_LIMITS.min && choices.cutter <= CUTTER_LIMITS.max ? choices.cutter : DEFAULT_CUTTER_MM;
   const colors = useMemo(() => Object.fromEntries(Object.entries(visuals).flatMap(([id, v]) => (v?.color ? [[id, v.color] as const] : []))), [visuals]);
   const solid = useMemo(() => solidCabinets(index), [index]);
@@ -144,9 +160,9 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
       {text}
     </button>
   );
-  const otherSizesNote = (n: number, testId: string) => n > 0 && <Warn testId={testId}>{t.rich('otherSizes', { n, link: toChecks })}</Warn>;
-  const cutBlocked = !cut.needsPlan ? null : !hasCutPlan(index) ? t('cut.needsPlan') : blockedPieces ? t('cut.planBlocked', { n: blockedPieces }) : null;
-  const pack: PackChoice = useMemo(() => ({ parts: packParts(choices), cut: cut.id, size, cnc: cnc.id, machine, colors }), [choices, cut, size, cnc, machine, colors]);
+  const otherSizesNote = (n: number, testId: string, text: 'otherSizes' | 'router.otherSizes' = 'otherSizes') => n > 0 && <Warn testId={testId}>{t.rich(text, { n, link: toChecks })}</Warn>;
+  const cutBlocked = sheet && !sheet.rows.length ? t('cut.noRows') : !cut.needsPlan ? null : !hasCutPlan(index) ? t('cut.needsPlan') : blockedPieces ? t('cut.planBlocked', { n: blockedPieces }) : null;
+  const pack: PackChoice = useMemo(() => ({ parts: packParts(choices), cut: cut.id, size, cnc: cnc.id, machine, colors, codes }), [choices, cut, size, cnc, machine, colors, codes]);
 
   // cererea gata scrisa pentru „3D Builds”: doar numarul si cotele corpurilor, fara nume (corpul sau camera pot avea numele clientului)
   const copyRequest = async () => {
@@ -200,8 +216,8 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
         </div>
       ),
   };
-  const downloadCut = () => run('cut', () => cutListFile(index, cut.id, size));
-  const chooseCut = { format: cut, size, onFormat: (v: string) => choose({ cut: v }), onSize: (v: SizeBasis) => choose({ size: v }) };
+  const downloadCut = () => run('cut', () => cutListFile(index, cut.id, size, codes));
+  const chooseCut = { format: cut, size, onFormat: (v: string) => choose(cutChoice(index, v)), onSize: (v: SizeBasis) => choose({ size: v }) };
   const ready: FileState = { tone: 'green', text: t('ready') };
   // randul strans nu spune „gata” cand fisierul are piese cu erori sau cu alta cota
   const toCheck = (n: number): FileState => (n ? { tone: 'orange', text: t('toCheck', { n }) } : ready);
@@ -227,6 +243,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
           notice={notice}
           current={current}
           main={main}
+          sheet={sheet}
           cutBlocked={cutBlocked}
           jobs={jobs}
           projectId={projectId}
@@ -270,23 +287,28 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
             />
             <div className="adm-pr-ff-groups">
               {/* a) lista de debitare */}
-              <FileGroup id="cut" title={t('cut.title')} hint={t('cut.hint')} Icon={LayoutPanelLeft} state={cutBlocked ? { tone: 'orange', text: hasCutPlan(index) ? t('blocked') : t('wait') } : toCheck(pieceCount(marked))} folding={folding}>
+              <FileGroup id="cut" title={t('cut.title')} hint={t('cut.hint')} Icon={LayoutPanelLeft} state={cutBlocked ? { tone: 'orange', text: hasCutPlan(index) ? t('blocked') : t('wait') } : toCheck(pieceCount(marked) + (sheet ? unknownBoards(sheet) : 0))} folding={folding}>
                 <div className="adm-pr-ff-form">
-                  <CutChoice {...chooseCut} testId="files-cut" />
+                  <CutChoice index={index} {...chooseCut} testId="files-cut" />
                 </div>
+                {sheet && <BoardCodeFields sheet={sheet} codes={codes} onCodes={(own) => choose({ boardCodes: own })} />}
                 {cutBlocked && <Warn testId="files-cut-blocked">{cutBlocked}</Warn>}
-                {!cut.needsPlan && blockedPieces > 0 && (
+                {/* din foaia firmei lipsesc piesele cu erori si cele cu alta cota: le spune SheetNotes */}
+                {!cut.needsPlan && !sheet && blockedPieces > 0 && (
                   <Warn testId="files-cut-errors" bad>
                     {t.rich('cut.withErrors', { n: blockedPieces, link: toChecks })}
                   </Warn>
                 )}
-                {!cutBlocked && otherSizesNote(otherSizes.list, 'files-cut-other-sizes')}
-                {!cutBlocked && marked.length > 0 && (
+                {!cutBlocked && !sheet && otherSizesNote(otherSizes.list, 'files-cut-other-sizes')}
+                {!cutBlocked && !sheet && marked.length > 0 && (
                   <div className="adm-pr-ff-codes">
                     <CodeChips index={index} parts={marked.slice(0, CODES_SHOWN)} onOpenPart={openPart} />
                     {marked.length > CODES_SHOWN && <span>{t('moreLeft', { n: marked.length - CODES_SHOWN })}</span>}
                   </div>
                 )}
+                {sheet && <SheetNotes index={index} sheet={sheet} onOpenPart={openPart} />}
+                {!cutBlocked && <BandFirst index={index} format={cut.id} sheet={sheet} />}
+                {!cutBlocked && <Provisional index={index} format={cut.id} />}
                 <Actions>
                   {jobs.progress('cut') || (
                     <Btn disabled={!current || busy || !!cutBlocked} onClick={downloadCut} data-testid="files-cut-download">
@@ -342,18 +364,43 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
                       </Labelled>
                     </>
                   )}
-                  {takesThroughExtra(cnc.id) && (
+                  {/* cu regulile firmei, cat trece gaura de placa se schimba doar acolo: altfel pagina si regula ar spune doua cote */}
+                  {takesThroughExtra(cnc.id) && !ownMachine && (
                     <Labelled label={t('cnc.through')} narrow>
                       <NumField value={machine.throughExtra ?? 0} onCommit={(v) => choose({ throughExtra: v })} min={THROUGH_LIMITS.min} max={THROUGH_LIMITS.max} step={0.5} ariaLabel={t('cnc.through')} testId="files-cnc-through" wrapperClassName="adm-pr-ff-num" />
                     </Labelled>
                   )}
                 </div>
-                <p data-testid="files-cnc-ready">{plan.programs ? t('cnc.ready', { programs: plan.programs, pieces: plan.pieces }) : t('cnc.none')}</p>
+                <p data-testid="files-cnc-ready">{plan.programs ? t('cnc.ready', { programs: plan.programs, pieces: plan.pieces }) : t(handDrilled(plan) ? 'cnc.stopped' : 'cnc.none')}</p>
+                {named && (
+                  <p className="adm-pr-ff-note" data-testid="files-cnc-names">
+                    {t('cnc.names', { program: named.program ?? '', part: [x.partName(named), x.partSide(named)].filter(Boolean).join(', '), cabinet: String(partNumbers(named).cabinet), piece: String(partNumbers(named).piece) })}
+                  </p>
+                )}
+                {ownMachine && takesThroughExtra(cnc.id) && (
+                  <p className="adm-pr-ff-note" data-testid="files-cnc-through-rule">
+                    {t('cnc.throughRule', { mm: ownMachine.throughMm })}
+                  </p>
+                )}
+                {ownMachine && cnc.id === 'MPR' && (
+                  <Warn testId="files-cnc-dialect">
+                    {ownMachine.dialect === 'WEEKE' ? t('cnc.dialectWEEKE') : t('cnc.dialectSTANDARD', { mm: ownMachine.throughMm })}{' '}
+                    {canEditRules && (
+                      <>
+                        {/* fisierele unei versiuni ies dupa regulile inghetate in ea: raspunsul de azi intra abia intr-una noua */}
+                        {index.dto.rulesSource === 'VERSION' && <>{t('cnc.dialectFrozen')} </>}
+                        <Link href={questionHref('machine.dialect')} className="adm-pr-ff-link">
+                          {t('cnc.dialectLink')}
+                        </Link>
+                      </>
+                    )}
+                  </Warn>
+                )}
                 {!!notes?.cnc && <Warn testId="files-cnc-warnings">{t('cnc.warnings', { n: notes.cnc })}</Warn>}
                 {plan.left.length > 0 && (
                   <div className="adm-pr-ff-left" data-testid="files-cnc-left">
                     <p>
-                      <b>{t('cnc.left', { n: pieceCount(plan.left.map((l) => l.part)) })}</b> <span>{t('cnc.leftHint')}</span>
+                      <b>{t('cnc.left', { n: pieceCount(plan.left.map((l) => l.part)) })}</b> <span>{[plan.left.some((l) => !l.stops.length) ? t('cnc.leftHint') : '', handDrilled(plan) ? t('cnc.leftMachine') : ''].filter(Boolean).join(' ')}</span>
                     </p>
                     <ul>
                       {(allLeft ? plan.left : plan.left.slice(0, LEFT_SHOWN)).map((l) => (
@@ -364,7 +411,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
                             </button>
                             {l.part.quantity > 1 && ` × ${l.part.quantity}`}
                           </span>
-                          <span>{[...l.issues.map((i) => x.issue(i, index)), ...l.problems].join(' ')}</span>
+                          <span>{[...l.issues.map((i) => x.issue(i, index)), ...l.stops.map((s) => x.issue({ ...s, severity: 'WARN' }, index)), ...l.problems].join(' ')}</span>
                         </li>
                       ))}
                     </ul>
@@ -395,6 +442,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
                   )}
                 </Actions>
                 <Fold title={t('first')}>
+                  {ownMachine && <p>{t('cnc.scrap')}</p>}
                   <p>
                     {t('cnc.machine', { machine: label('cncMachines', cnc.id, cnc.machine) })}. {t('experimentalNote')}
                   </p>
@@ -403,7 +451,7 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
               </FileGroup>
 
               {/* c) placa intreaga pentru router */}
-              <FileGroup id="router" title={t('router.title')} hint={t('router.hint')} Icon={Grid2x2} state={hasCutPlan(index) ? missing(blockedPieces, otherSizes.router) : { tone: 'silver', text: t('none') }} folding={folding}>
+              <FileGroup id="router" title={t('router.title')} hint={t('router.hint')} Icon={Grid2x2} state={!hasCutPlan(index) ? { tone: 'silver', text: t('none') } : index.dto.construction ? missing(blockedPieces + otherSizes.router) : missing(blockedPieces, otherSizes.router)} folding={folding}>
                 <div className="adm-pr-ff-form">
                   <Labelled label={t('router.cutter')} narrow>
                     <NumField value={cutter} onCommit={(v) => choose({ cutter: v })} min={CUTTER_LIMITS.min} max={CUTTER_LIMITS.max} step={0.5} ariaLabel={t('router.cutter')} testId="files-router-cutter" wrapperClassName="adm-pr-ff-num" />
@@ -423,7 +471,8 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
                     ))}
                   </ul>
                 )}
-                {hasCutPlan(index) && otherSizesNote(otherSizes.router, 'files-router-other-sizes')}
+                {/* la firma cu regulile ei, piesele acestea nu sunt in desene */}
+                {hasCutPlan(index) && otherSizesNote(otherSizes.router, 'files-router-other-sizes', index.dto.construction ? 'router.otherSizes' : 'otherSizes')}
                 <Actions>
                   {jobs.progress('router') || (
                     <Btn

@@ -11,7 +11,7 @@ import { flowFacts } from '@/lib/quoting/production-flow';
 import type { ProductionIndex } from '@/lib/quoting/production-model';
 import { Btn } from '../../../admin/_ui';
 import { useQuotingErrorText } from '../error-text';
-import { Segmented, useProductionText } from './bits';
+import { bandOf, Segmented, useProductionText } from './bits';
 import { FreezeButton } from './calc-sheet';
 import { decorOf } from './flow-pictures';
 import { HardwareList, useHardwareText } from './hardware-list';
@@ -35,18 +35,25 @@ export function StationOrder(props: StationProps) {
   const { index, onOpenPart, projectId, source, freeze, stale, visuals = NO_VISUALS } = props;
   const t = useTranslations('Quoting.production');
   const x = useProductionText();
-  const hw = useHardwareText();
+  const hw = useHardwareText(!!index.dto.construction);
   const page = useRef<HTMLDivElement>(null);
   const off = useWhyNot(props) !== null;
-  const list = useMemo(() => production.orderList(index.dto.model, index.dto.plan), [index]);
+  const list = useMemo(() => production.orderList(index.dto.model, index.dto.plan, index.dto.rules, index.dto.construction), [index]);
   const others = list.otherSizes;
   const [reserve, setReserve] = useState<Reserve>({});
-  const [allowance, setAllowance] = useState<number>(0);
-  const extra = (m: Sheets) => reserve[m.materialId] ?? 0;
+  // cu regulile firmei, rezerva si adaosul pornesc de la ce comanda ea de obicei; omul le poate schimba pentru proiectul asta
+  const usual = (list.extra?.bandPct ?? 0) / 100;
+  // null = cat scrie in regulile sursei aratate (ciorna sau o versiune); ce alege omul ramane si dupa ce schimba sursa
+  const [chosen, setChosen] = useState<number | null>(null);
+  const allowance = chosen ?? usual;
+  const extra = (m: Sheets) => reserve[m.materialId] ?? Math.max(0, (m.withExtra ?? m.sheets) - m.sheets);
   const total = (m: Sheets) => m.sheets + extra(m);
-  const withAllowance = (metres: number) => metres * (1 + allowance);
-  const facts = flowFacts(index);
-  const bandName = (b: production.EdgeTotal) => t('order.bandOf', { band: x.num(Number(b.band)), material: b.materialName });
+  const withAllowance = (b: production.OrderBand) => (allowance === usual && b.withExtra !== undefined ? b.withExtra : b.metres * (1 + allowance));
+  const facts = flowFacts(index), fittings = list.fittings ?? [];
+  // ce nu are articol sau nu e in pret si bucsele nu sunt nici in „Necesarul pe furnizor”; plinta taiata din placa, nici ea.
+  // Glisierele fara cod sunt acolo, pe randul lor (runnersApart)
+  const notShopping = [t(index.dto.construction ? 'order.notShoppingOwn' : 'order.notShopping'), fittings.length || list.hardware.some((h) => h.missing || h.notPriced) ? t('order.askApart') : ''].filter(Boolean).join(' ');
+  const bandName = (b: production.OrderBand) => [t('order.bandOf', { band: x.num(bandOf(b)), material: b.materialName }), b.code ? t('order.bandCode', { code: b.code }) : ''].filter(Boolean).join(', ');
   const boards = (n: number) => t('counts.boards', { n });
   // piesele care nu incap pe placa nu sunt in numarul placilor: se spune oriunde e scris numarul (ecran, hartie, text)
   const unplaced = (m: Sheets) => (m.unplaced.length ? t('order.unplaced', { list: m.unplaced.map((u) => (u.count > 1 ? `${u.partId} × ${u.count}` : u.partId)).join(', ') }) : '');
@@ -60,11 +67,11 @@ export function StationOrder(props: StationProps) {
       ...(index.dto.versionNo === null ? [t('print.draft')] : []),
       ...part(t('order.boards'), list.sheets.map((m) => `${m.name}, ${x.size(m.length, m.width)} mm: ${boards(total(m))}${extra(m) ? ` (${t('order.with', { plan: m.sheets, n: extra(m) })})` : ''}${unplaced(m) ? `. ${unplaced(m)}` : ''}`)),
       ...(others.pieces ? [t('order.notCounted', { n: others.pieces })] : []),
-      ...part(`${t('order.band')} (${allowance ? t('order.withAllowance', { p: x.percent(allowance) }) : t('order.noAllowance')})`, list.bands.map((b) => `${bandName(b)}: ${t('order.metres', { m: x.num(withAllowance(b.metres)) })}`)),
+      ...part(`${t('order.band')} (${allowance ? t('order.withAllowance', { p: x.percent(allowance) }) : t('order.noAllowance')})`, list.bands.map((b) => `${bandName(b)}: ${t('order.metres', { m: x.num(withAllowance(b)) })}`)),
       ...part(t('order.ready'), list.ready.flatMap((r) => r.lines.map((l) => `${r.name}: ${x.partName({ name: l.name, kind: index.parts.get(l.parts[0].id)?.kind ?? 'FURNITURE' })}, ${x.size(l.length, l.width)} mm, ${t('part.pieces', { n: l.quantity })}`))),
-      ...part(t('order.hardware'), list.hardware.map((h) => `${hw.line(h)}: ${hw.count(h)}`)),
+      ...part(t('order.hardware'), [...list.hardware.map((h) => `${hw.line(h)}: ${hw.count(h)}`), ...fittings.map((f) => `${hw.fittingLine(f)}: ${t('part.pieces', { n: f.count })}`)]),
       '',
-      t('order.notShopping'),
+      notShopping,
     ].join('\n');
   };
   const copy = async () => {
@@ -77,7 +84,7 @@ export function StationOrder(props: StationProps) {
       {...props}
       ref={page}
       station="order"
-      facts={[facts.boards === null ? null : boards(facts.boards), facts.edge.edges ? t('flow.band', { m: x.num(facts.edge.metres, 0) }) : null, facts.readyMade ? t('flow.readyMade', { n: facts.readyMade }) : null]}
+      facts={[facts.boards === null ? null : t('flow.fromPlan', { boards: boards(facts.boards) }), facts.edge.edges ? t('flow.band', { m: x.num(facts.edge.metres, 0) }) : null, facts.readyMade ? t('flow.readyMade', { n: facts.readyMade }) : null]}
       actions={
         <>
           <Btn disabled={off} onClick={() => void copy()} data-testid="order-copy">
@@ -117,7 +124,7 @@ export function StationOrder(props: StationProps) {
               {list.bands.length > 0 && (
                 <div className="adm-pr-st-allow">
                   <span aria-hidden>{t('order.allowance')}</span>
-                  <Segmented label={t('order.allowance')} value={allowance} options={ALLOWANCES.map((a) => ({ value: a as number, label: x.percent(a) }))} onChange={setAllowance} testId="order-allowance" />
+                  <Segmented label={t('order.allowance')} value={allowance} options={[...new Set<number>([...ALLOWANCES, usual, allowance])].sort((a, b) => a - b).map((a) => ({ value: a, label: x.percent(a) }))} onChange={setChosen} testId="order-allowance" />
                 </div>
               )}
             </header>
@@ -128,12 +135,12 @@ export function StationOrder(props: StationProps) {
                     <li key={[b.band, b.materialId, b.materialName, b.thickness].join()}>
                       <Roll band={b.band} color={decorOf(visuals, b.materialId)} />
                       <span>
-                        <b>{t('edge.band', { band: x.num(Number(b.band)) })}</b>
+                        <b>{t('edge.band', { band: x.num(bandOf(b)) })}</b>
                         <span>{t('edge.for', { material: b.materialName })}</span>
-                        <small>{[t('flow.edges', { n: b.edges }), t('flow.pieces', { n: b.pieces }), allowance ? t('order.net', { m: x.num(b.metres) }) : null].filter(Boolean).join(' · ')}</small>
+                        <small>{[b.code ? t('order.bandCode', { code: b.code }) : null, t('flow.edges', { n: b.edges }), t('flow.pieces', { n: b.pieces }), allowance ? t('order.net', { m: x.num(b.metres) }) : null].filter(Boolean).join(' · ')}</small>
                       </span>
                       <span className="adm-pr-st-big">
-                        <b>{x.num(withAllowance(b.metres))}</b> m
+                        <b>{x.num(withAllowance(b))}</b> m
                       </span>
                     </li>
                   ))}
@@ -176,9 +183,9 @@ export function StationOrder(props: StationProps) {
 
           <section className="adm-pr-st-card" aria-labelledby="order-hardware">
             <h3 id="order-hardware">{t('order.hardware')}</h3>
-            <p className="adm-pr-st-quiet">{t(list.hardware.length ? 'order.notShopping' : 'order.hardwareNone')}</p>
+            <p className="adm-pr-st-quiet">{list.hardware.length ? notShopping : t('order.hardwareNone')}</p>
             <div data-wide="">
-              <HardwareList rows={list.hardware} testId="order-hardware" />
+              <HardwareList rows={list.hardware} fittings={fittings} own={!!index.dto.construction} testId="order-hardware" />
             </div>
           </section>
         </div>
@@ -239,7 +246,7 @@ export function StationOrder(props: StationProps) {
               )}
               {list.bands.length > 0 && <PrintPart title={t('order.band')} note={allowance ? t('order.withAllowance', { p: x.percent(allowance) }) : t('order.noAllowance')} span={4} />}
               {list.bands.map((b) => (
-                <PaperRow key={[b.band, b.materialId, b.materialName, b.thickness].join()} name={bandName(b)} detail={[t('flow.edges', { n: b.edges }), t('flow.pieces', { n: b.pieces })]} count={t('order.metres', { m: x.num(withAllowance(b.metres)) })} small={allowance ? t('order.net', { m: x.num(b.metres) }) : null} />
+                <PaperRow key={[b.band, b.materialId, b.materialName, b.thickness].join()} name={bandName(b)} detail={[t('flow.edges', { n: b.edges }), t('flow.pieces', { n: b.pieces })]} count={t('order.metres', { m: x.num(withAllowance(b)) })} small={allowance ? t('order.net', { m: x.num(b.metres) }) : null} />
               ))}
               {list.ready.length > 0 && <PrintPart title={t('order.ready')} note={t('order.readyHint')} span={4} />}
               {list.ready.flatMap((r) =>
@@ -252,9 +259,12 @@ export function StationOrder(props: StationProps) {
                   />
                 )),
               )}
-              {list.hardware.length > 0 && <PrintPart title={t('order.hardware')} note={t('order.notShopping')} span={4} />}
+              {list.hardware.length > 0 && <PrintPart title={t('order.hardware')} note={notShopping} span={4} />}
               {list.hardware.map((h) => (
                 <PaperRow key={hw.line(h) + h.drilled} name={hw.line(h)} detail={[h.cabinets.length > 8 ? '' : h.cabinets.map((c) => c.no).join(', ')]} count={hw.count(h)} />
+              ))}
+              {fittings.map((f) => (
+                <PaperRow key={f.kind} name={hw.fittingLine(f)} detail={[f.cabinets.length > 8 ? '' : f.cabinets.map((c) => c.no).join(', ')]} count={t('part.pieces', { n: f.count })} />
               ))}
             </tbody>
           </PrintSheet>

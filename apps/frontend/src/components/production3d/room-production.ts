@@ -80,8 +80,8 @@ export function fromProduction(model: production.ProductionModel, room: SceneRoo
   /* frontul fara corp (masina de vase, frigider) vine in rand cu vecinii lui; soclul il primeste doar daca il are si vecinul (vezi mai jos) */
   const own = (k: number) => boards.slice(built[k].first, built[k + 1]?.first);
   frontMoves(cabinets.map((_, k) => {
-    const list = own(k), shell = list.filter((b) => !b.front).map(boardBox);
-    return { shell: shell.length ? joinBoxes(shell) : null, fronts: list.filter((b) => b.front).map((b) => ({ box: boardBox(b), n: axisIndex(b.n) })) };
+    const list = own(k), shell = list.filter((b) => !b.front).map(boardBox), bottoms = list.filter((_, i) => built[k].viewer.boards[i].part.kind === 'BOTTOM').map((b) => boardBox(b).min[1]);
+    return { shell: shell.length ? joinBoxes(shell) : null, base: bottoms.length ? Math.min(...bottoms) : null, fronts: list.filter((b) => b.front).map((b) => ({ box: boardBox(b), n: axisIndex(b.n) })) };
   })).forEach((to, k) => {
     if (!to) return;
     const { move } = to, c = cabinets[k], add3 = (v: Vec3): Vec3 => [v[0] + move[0], v[1] + move[1], v[2] + move[2]];

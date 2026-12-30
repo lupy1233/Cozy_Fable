@@ -37,7 +37,7 @@ describe('sfaturile montajului', () => {
   it('fiecare e o singura propozitie, cu cota ei cu tot, in ambele limbi', () => {
     for (const [locale, messages] of [['ro', ro], ['en', en]] as const) {
       const t = createTranslator({ locale, messages, namespace: 'Production3d.steps', onError: (e) => { throw e; } });
-      for (const note of production.ASSEMBLY_NOTES) for (const is of ['yes', 'no']) expect(t(`notes.${note}`, { mm: '125', tall: is })).toMatch(/^[^.{}!]+\.$/);
+      for (const note of production.ASSEMBLY_NOTES) for (const is of ['yes', 'no']) expect(t(`notes.${note}`, { mm: '125', cut: '600', tall: is })).toMatch(/^(?:[^.{}!]|(?<=\d)\.(?=\d))+\.$/);
       for (const note of ['FEET_HEIGHT', 'BACK_SCREW_STEP', 'COUNTERSINK'] as const) expect(t(`notes.${note}`, { mm: '125', tall: 'no' })).toContain('125');
     }
   });
@@ -46,7 +46,7 @@ describe('sfaturile montajului', () => {
     expect(textOf(base, 'FEET')).toContain(`Reglează toate picioarele la ${base.plinth} mm.`);
     expect(textOf(base, 'FEET', { locale: 'en' })).toContain(`Set all the legs to ${base.plinth} mm.`);
     expect(textOf(base, 'BACK')).not.toContain('Pune șuruburile spatelui');
-    expect(textOf(base, 'BACK', { hand: HAND })).toContain('Pune șuruburile spatelui din 100 în 100 mm.');
+    expect(textOf(base, 'BACK', { hand: HAND })).toContain('Pune șuruburile spatelui (de exemplu 2,5 × 25) din 100 în 100 mm.');
     const screwed = model.cabinets.find((c) => stepsOf(c, HAND).some((s) => s.notes.includes('COUNTERSINK')))!;
     const kind = stepsOf(screwed, HAND).find((s) => s.notes.includes('COUNTERSINK'))!.kind;
     expect(textOf(screwed, kind)).not.toContain('Teșește');
@@ -88,14 +88,15 @@ describe('sfaturile montajului', () => {
     expect(left).toBeGreaterThan(0);
   });
 
-  it('pe telefon, la deschidere pagina se deruleaza cat sa se vada toata bara; pe ecran lat nu se misca', () => {
+  it('la deschidere pagina se deruleaza doar cat sa se vada toata bara, si pe telefonul tinut pe lat, unde bara nu e cea ingusta', () => {
     const into = vi.fn();
     Element.prototype.scrollIntoView = into;
-    show(base);
-    expect(into).not.toHaveBeenCalled();
-    cleanup();
-    show(base, { compact: true });
-    expect(into).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
-    expect(into.mock.contexts[0]).toBe(screen.getByTestId('production3d-steps-bar'));
+    for (const compact of [false, true]) {
+      into.mockClear();
+      show(base, { compact });
+      expect(into).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
+      expect(into.mock.contexts[0]).toBe(screen.getByTestId('production3d-steps-bar'));
+      cleanup();
+    }
   });
 });

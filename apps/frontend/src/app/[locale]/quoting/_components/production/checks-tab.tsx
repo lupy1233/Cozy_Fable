@@ -4,7 +4,7 @@ import { ChevronDown, CircleCheck, CircleX, ExternalLink, Info, TriangleAlert } 
 import { useTranslations } from 'next-intl';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { decisionsOf, fixOf, ISSUE_GROUPS, issueGroupOf, partsOfIssue, rulesHref, WARN_GROUPS, type Decision, type IssueRow } from '@/lib/quoting/production-flow';
-import { issueGroups, rulesAreStuck, type Issue, type ProductionIndex } from '@/lib/quoting/production-model';
+import { asksRules, isAssumed, issueGroups, rulesAreStuck, type Issue, type ProductionIndex } from '@/lib/quoting/production-model';
 import { cn } from '@/lib/utils';
 import { Btn, BtnLink, Empty } from '../../../admin/_ui';
 import { FrozenRules, useProductionText } from './bits';
@@ -48,7 +48,7 @@ export function ChecksTab(props: ChecksProps) {
   const { index, size, onDraft, solved } = props;
   const t = useTranslations('Quoting.production');
   const title = useId();
-  const groups = useMemo(() => issueGroups(index.dto.model.issues), [index]);
+  const groups = useMemo(() => issueGroups([...index.dto.model.issues, ...index.provisional]), [index]);
   const open = decisionsOf(index);
   const [infoOpen, setInfoOpen] = useState(false);
   const infoId = useId();
@@ -156,7 +156,7 @@ export function ChecksTab(props: ChecksProps) {
             </h3>
             <ul id={infoId} hidden={!infoOpen}>
               {info.map(({ code, row }, i) => (
-                <CheckRow key={`${code}-${i}`} index={index} code={code} rows={[row]} onShow={props.onShow} calm />
+                <CheckRow key={`${code}-${i}`} index={index} code={code} rows={[row]} onShow={props.onShow} calm action={() => !frozen && asksRules(row.issue) && <FixAction {...props} issue={row.issue} frozen={false} link />} />
               ))}
             </ul>
           </section>
@@ -203,7 +203,8 @@ function CheckRow({ index, code, rows, onShow, action, calm = false }: { index: 
   const x = useProductionText();
   const { severity } = rows[0].issue;
   const { icon: Icon, color } = LOOK[severity];
-  const title = t.has(`issueTitles.${code}`) ? <b>{t(`issueTitles.${code}`)}</b> : null;
+  // limita pusa de noi nu e o greseala a piesei: titlul trimite la masina, nu spune ca piesa nu incape
+  const title = rows.every((r) => isAssumed(r.issue)) ? <b>{t('checks.yourMachine')}</b> : t.has(`issueTitles.${code}`) ? <b>{t(`issueTitles.${code}`)}</b> : null;
   const line = (row: IssueRow, own: ReactNode) => {
     const todo = action?.(row);
     return (
