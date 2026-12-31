@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## „Inapoi” dupa o legatura catre o sectiune — 2026-12-31
+- **Defectul** (vechi): dupa o legatura simpla din pagina (`<a href="#…">`: etichetele din „Portofel” si „Firma mea”, cuprinsul Termenilor si al Politicii, camerele unei cereri, Firmele partenere, Admin → Setari) si trecerea pe alta pagina, prima apasare pe „Inapoi” schimba doar adresa. Browserul pune in istoric o intrare fara starea routerului, iar pe o astfel de intrare Next nu face nimic.
+- **Reparatia**, una pentru toate: `lib/section-link-history.tsx`, montata in layout-ul `[locale]`, tine minte la apasare starea paginii de pe ecran si o scrie pe intrarea sectiunii. Legaturile raman simple, deci derularea si focusul sunt tot ale browserului. O sectiune apasata cat se incarca alta pagina nu o opreste si nu ii ia adresa. O intrare ramasa fara stare din alta pagina se incarca de la inceput, in loc sa ramana pe ecran pagina gresita.
+- **Tabele atinse**: niciunul. **Migrari**: niciuna.
+- **Teste**: `section-link-history.test.tsx` si, prin browser, `e2e/back-after-section.spec.ts` (calculator si telefon).
+
 ## Planul de taiere si fisele, calculate mult mai repede — 2026-12-31
 - **De ce**: aproape tot timpul paginii „Productie” se ducea in cautarea planului de taiere, iar cautarea se reia la fiecare deschidere a paginii si la fiecare document (fise, etichete).
 - **Cautarea** (`production/optimizer.ts`): rucsacul din inima ei completa un tabel cu fiecare milimetru al placii, desi se poate ajunge doar la cateva lungimi. Acum tine numai starile care mai pot da un raspuns mai bun; la fel la inaltimea fasiilor. Ordinea pieselor dupa valoare se face o data pe incercare, nu la fiecare fasie, iar in buclele rucsacului nu se mai aloca memorie.

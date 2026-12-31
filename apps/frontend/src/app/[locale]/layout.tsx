@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { PageMessages } from '@/i18n/page-messages';
 import { routing } from '@/i18n/routing';
 import { Providers } from '@/lib/providers';
+import { SectionLinkHistory } from '@/lib/section-link-history';
 import { SESSION_HINT_COOKIE, parseSessionHint } from '@/lib/session-hint';
 import { SessionHintProvider } from '@/lib/session-hint-context';
 import { CookieConsent } from './_components/cookie-consent';
@@ -95,6 +96,8 @@ export default async function LocaleLayout({
               <LegalAcceptanceGate />
               {/* 2026-12-04: bannerul si setarile de cookie-uri; uneltele pornesc doar cu acord */}
               <CookieConsent />
+              {/* „Inapoi” dupa o legatura din pagina (#sectiune) */}
+              <SectionLinkHistory />
             </SessionHintProvider>
           </Providers>
         </PageMessages>
