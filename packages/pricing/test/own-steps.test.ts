@@ -9,6 +9,7 @@ import {
 import { HARDWARE_KINDS, type ProductionResult } from '../src/production/types';
 import { ANSWERS, base, chest, ownBody, partOf, SEEN, wall, wardrobe } from './own-bodies';
 import { ownProject } from './own-construction';
+import { pageText } from './page-text';
 import { corp, project } from './production-fixtures';
 
 const stepsOf = (r: ProductionResult, i = 0): AssemblyStep[] => assemblySteps(r.model, r.model.cabinets[i].id, r.rules, r.construction);
@@ -20,8 +21,8 @@ const joins = (s: AssemblyStep): string[] => (s.joins ?? []).map((j) => `${j.cou
 const OLD_ONLY: AssemblyNote[] = ['SCREWS_FLUSH', 'COUNTERSINK', 'PLINTH_AFTER_FEET', 'END_PANELS_LAST', 'DOWELS_GLUE'];
 
 const INFO = { projectNumber: 'OF-2026-0001', versionNo: 1, day: '2026-12-25', companyName: 'Firma de probă' };
-const paper = (r: ProductionResult): string => productionSheetsHtml(r, INFO, ['CABINETS']).split('<section').filter((s) => s.includes('Montajul pas cu pas</h2>')).join('')
-  .replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<\/(?:h\d|p|div)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ');
+const paper = (r: ProductionResult): string =>
+  pageText(productionSheetsHtml(r, INFO, ['CABINETS']).split('<section').filter((s) => s.includes('Montajul pas cu pas</h2>')).join(''), (tag) => (/^<\/(?:h\d|p|div)>$/.test(tag) ? '\n' : ''), { drawings: false }).replace(/&nbsp;/g, ' ');
 
 describe('corpul 600 × 530 × 750, cu lateralele pe fund', () => {
   it('fundul se prinde de jos in sus, traversele intre laterale; 12 eurosuruburi, niciun diblu, deci nimic despre adeziv', () => {

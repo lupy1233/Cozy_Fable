@@ -10,8 +10,9 @@ const GESTURES = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 const POP_WINDOW_MS = 2000;
 let lastPopAt = -POP_WINDOW_MS;
 if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => {
-    lastPopAt = performance.now();
+  // si o apasare pe o legatura din pagina (#orders) da popstate, dar fara starea routerului: aceea nu e „Inapoi”
+  window.addEventListener('popstate', (e) => {
+    if (e.state) lastPopAt = performance.now();
   });
 }
 

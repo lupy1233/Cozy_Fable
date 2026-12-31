@@ -584,7 +584,7 @@ describe('pachetul de productie', () => {
     const T = ro.Quoting.production;
     const readMe = (await unzip((await packageBundle(productionIndex(sampleProduction()), choice(), { date: DATE })).blob)).get('CITESTE.txt')!;
     // in arhiva, „Listă pentru furnizor (Excel)” e un format al listei de debitare: nu are feronerie, blaturi si plinta
-    expect(readMe).toMatch(new RegExp(`^- 1-debitare: lista de debitare, ${T.files.cutLabels['supplier-csv'].replace(/[()]/g, '\\$&')}, `, 'm'));
+    expect(readMe).toMatch(new RegExp(`^- 1-debitare: lista de debitare, ${T.files.cutLabels['supplier-csv'].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}, `, 'm'));
     expect(readMe).not.toMatch(/lista pentru furnizori/i);
     expect(readMe).toMatch(/^\d\. Cumpărați materialele: lista se face din fila „Flux”, la „Cumpără materiale”\.\r?$/m);
     const missing = readMe.split('CE NU ESTE ÎN ARHIVĂ')[1];

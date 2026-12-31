@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## Reparatii dupa verificarile GitHub ale cererii de unire — 2026-12-31
+- **Deschiderea la o sectiune** (`/marketplace/wallet#ai-messages`, `/company#…`): o legatura din pagina apasata cu mai putin de 2 s inainte era luata drept „Inapoi”, deci pagina nu mai cobora la sectiune. Browserul da `popstate` si pentru ea, dar fara starea routerului; acum conteaza doar cel cu stare. Testul vechi trecea doar pe un calculator mai lent decat fereastra de 2 s; cele doua teste noi pica pe codul vechi oriunde.
+- **Semnale CodeQL**: locul tipurilor care nu tin de blat (`v2/construction.ts`) se cauta intr-un `Map`, deci un nume de tip venit din ciorna nu mai poate nimeri o metoda a obiectului. Celelalte cinci erau in teste: textul paginilor tiparite se citeste cu `test/page-text.ts`, eticheta cu eticheta.
+- **Tabele atinse**: niciunul. **Migrari**: niciuna.
+
 ## Dependinte: `ws` si `js-yaml` — 2026-12-31
 - **De ce**: cinci alerte HIGH publicate pe 30 si 31 decembrie opresc auditul din CI.
 - `ws` 8.23.1 → 8.23.4 (GHSA-w7p6-25gg-jppr, GHSA-rx28-c24h-x234, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w; ultimele doua sunt reparate abia in 8.23.4), prin `socket.io` → `engine.io`; `js-yaml` 4.3.2 → 4.3.3 si 3.15.2 → 3.15.3 (GHSA-2xrw-5p2q-h55j), doar in uneltele de dezvoltare. Override-urile din `package.json` sunt ridicate, iar in `pnpm-lock.yaml` nu se schimba altceva.

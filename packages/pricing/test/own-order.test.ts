@@ -12,12 +12,13 @@ import { HARDWARE_KINDS, type DrawerSlot, type HolePurpose, type ProductionResul
 import { ANSWERS, base, chest, ownBody, SEEN, seenBase, SIDE_BOX, wall, wardrobeRail, type OwnBody } from './own-bodies';
 import { AZI } from './harness.mjs';
 import { catalog, edges, ownProject, ownResolved } from './own-construction';
+import { pageText } from './page-text';
 import { corp, project } from './production-fixtures';
 
 const INFO = { projectNumber: 'OF-2026-0001', versionNo: 1, day: '2026-12-25', companyName: 'Firma de probă' };
 const list = (r: ProductionResult): OrderList => orderList(r.model, r.plan, r.rules, r.construction);
 const pieces = (r: ProductionResult, purpose: HolePurpose): number => r.model.parts.reduce((n, p) => n + p.quantity * p.ops.filter((o) => o.kind === 'HOLE' && o.purpose === purpose).length, 0);
-const cell = (html: string, title: string): string[][] => [...(html.split(`<h3>${title}</h3>`)[1] ?? '').split('</table>')[0].matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((x) => x[1].replace(/<[^>]+>/g, '')));
+const cell = (html: string, title: string): string[][] => [...(html.split(`<h3>${title}</h3>`)[1] ?? '').split('</table>')[0].matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/g)].map((x) => pageText(x[1])));
 
 describe('ce se cumpara si se pune de mana', () => {
   it('coltarele de suspendare: o pereche la fiecare corp agatat, dupa sablon; cand pretul nu le are, se spune', () => {

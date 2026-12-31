@@ -20,12 +20,13 @@ import type { HolePurpose, ProductionPart, ProductionResult } from '../src/produ
 import { drillBits, workSteps } from '../src/production/work';
 import { ANSWERS, base, chest, ovenBase, ownBody, partOf, SEEN, seenBase, SIDE_BOX, wardrobe, type OwnBody, wall } from './own-bodies';
 import { catalog, ownProject } from './own-construction';
+import { pageText } from './page-text';
 import { corp, project } from './production-fixtures';
 
 type AnyRec = Record<string, any>;
 const LOCALES: DrawingLocale[] = ['ro', 'en'];
 const INFO = { projectNumber: 'OF-2026-0001', versionNo: 1, day: '2026-12-25', companyName: 'Firma de probă' };
-const plain = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<\/(?:td|th)>/g, ' ¦ ').replace(/<\/(?:tr|h\d|p|div)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+const plain = (html: string): string => pageText(html, (tag) => (/^<\/t[dh]>$/.test(tag) ? ' ¦ ' : /^<\/(?:tr|h\d|p|div)>$/.test(tag) ? '\n' : '')).replace(/&nbsp;/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 const texts = (svg: string): string => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).join(' | ');
 const draw = (r: ProductionResult, id: string, options: DrawingOptions = {}, i = 0): string => { const p = partOf(r, id); return partDrawingSvg(p, programsFor(p, r.rules.files)[i] ?? null, { construction: r.construction, ...options }); };
 /* titlurile randurilor de sub desenele unei piese */

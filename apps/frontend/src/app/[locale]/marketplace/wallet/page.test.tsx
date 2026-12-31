@@ -413,6 +413,12 @@ describe('Portofel: legatura /marketplace/wallet#ai-messages', () => {
     expect(screen.getByRole('heading', { name: T.title })).toHaveFocus();
   });
 
+  it('dupa o legatura din pagina apasata chiar inainte (popstate fara starea routerului), la fel: aceea nu e „Inapoi”', async () => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    open();
+    await waitFor(() => expect(scrolled).toContain('ai-messages'));
+  });
+
   it('omul a inceput sa deruleze intre timp: pagina nu ii mai fuge de sub deget', async () => {
     const { arrive, client } = late();
     await waitFor(() => expect(client.isFetching()).toBe(1));
@@ -424,7 +430,7 @@ describe('Portofel: legatura /marketplace/wallet#ai-messages', () => {
 
   it('la „Inapoi” pozitia ramane cea pusa de browser', async () => {
     router.onBack = () => void open();
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { __NA: true } }));
     router.onBack = () => {};
     await section();
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));

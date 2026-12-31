@@ -21,7 +21,8 @@ const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'cat
 const INFO: ProductionDocumentInfo = { projectNumber: 'OF-0001 <script>alert(1)</script>', versionNo: 2, day: '2026-12-25', companyName: 'Firma <b>de probă</b>' };
 const inFont = (c: number) => c <= 0xff || (c >= 0x100 && c <= 0x2ff) || (c >= 0x1e00 && c <= 0x1eff) || (c >= 0x2000 && c <= 0x206f) || [0x20ac, 0x2122, 0x2191, 0x2193, 0x2212, 0x2215].includes(c);
 /* marcaj strain sau valori lipsa; bani (un document de productie nu are preturi) */
-const BROKEN = /<script|<b>de probă|undefined|NaN|\[object|Infinity/, MONEY = /\blei\b|\bRON\b|TVA|preț/i;
+const FOREIGN = /<script|<b>de probă/i, BROKEN = /undefined|NaN|\[object|Infinity/, MONEY = /\blei\b|\bRON\b|TVA|preț/i;
+const wrong = (html: string) => html.match(FOREIGN) ?? html.match(BROKEN) ?? html.match(MONEY);
 const mm = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
 const total = (r: ProductionResult) => r.model.parts.reduce((s, p) => s + p.quantity, 0);
 
@@ -168,7 +169,7 @@ describe('productie — etichetele, in ordinea aleasa', () => {
     const all: LabelOptions[] = LABEL_ORDERS.map((order) => ({ order, cutSize: true, barcodeOnAll: true }));
     for (const [, r] of both()) for (const o of all) {
       const html = productionLabelsHtml(r, INFO, o);
-      expect(html.match(BROKEN) ?? html.match(MONEY)).toBeNull();
+      expect(wrong(html)).toBeNull();
       expect([...new Set(html)].filter((c) => !inFont(c.codePointAt(0) as number))).toEqual([]);
       for (const tag of ['div', 'span', 'b', 'svg', 'text']) expect(html.split(new RegExp(`<${tag}[ >]`)).length, tag).toBe(html.split(`</${tag}>`).length);
     }
@@ -218,7 +219,7 @@ describe('productie — fisele, pe statii', () => {
       const route = /<div class="route">(.*?)<\/div>/.exec(first)![1];
       expect(route.replace(/<[^>]+>/g, '|').split('|').filter(Boolean)).toEqual(finished ? ['1 Debitare', '2 Cant', '3 Găurire', '4 Montaj'] : ['1 Debitare', '2 Găurire', '3 Cant', '4 Montaj']);
       expect(/<span class="now">\d ([^<]+)</.exec(route)?.[1] ?? null).toBe(stations[x]);
-      expect(html.match(BROKEN) ?? html.match(MONEY)).toBeNull();
+      expect(wrong(html)).toBeNull();
       expect([...new Set(html)].filter((c) => !inFont(c.codePointAt(0) as number))).toEqual([]);
       for (const tag of ['div', 'section', 'table', 'span', 'b', 'p', 'td', 'tr']) expect(html.split(new RegExp(`<${tag}[ >]`)).length, tag).toBe(html.split(`</${tag}>`).length);
     }
