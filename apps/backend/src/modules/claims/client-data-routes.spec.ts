@@ -42,10 +42,14 @@ import { CompanyBrandedFormController } from '../branded-forms/branded-forms.con
 type ClientDataClass = 'NO_CLIENT_DATA' | 'PRE_CLAIM_MASKED' | 'GRACE_GATED' | 'ALWAYS_MASKED' | 'AFTER_ACCEPTANCE' | 'ACTION';
 
 const ROUTES: Record<string, Record<string, ClientDataClass>> = {
-  BillingController: { wallet: 'NO_CLIENT_DATA', creditHistory: 'ALWAYS_MASKED', subscription: 'NO_CLIENT_DATA', entitlementsForCompany: 'NO_CLIENT_DATA' },
+  BillingController: {
+    wallet: 'NO_CLIENT_DATA', creditHistory: 'ALWAYS_MASKED', subscription: 'NO_CLIENT_DATA', entitlementsForCompany: 'NO_CLIENT_DATA',
+    // D-OR-41: soldul de mesaje AI si miscarile lui (cel mult numele unui coleg)
+    aiMessagesSummary: 'NO_CLIENT_DATA', aiMessagesHistory: 'NO_CLIENT_DATA',
+  },
   PaymentsController: {
     packages: 'NO_CLIENT_DATA', plans: 'NO_CLIENT_DATA', paymentInstructions: 'NO_CLIENT_DATA',
-    orders: 'NO_CLIENT_DATA', buyCredits: 'NO_CLIENT_DATA', buySubscription: 'NO_CLIENT_DATA', checkout: 'NO_CLIENT_DATA',
+    orders: 'NO_CLIENT_DATA', buyCredits: 'NO_CLIENT_DATA', buyAiMessages: 'NO_CLIENT_DATA', buySubscription: 'NO_CLIENT_DATA', checkout: 'NO_CLIENT_DATA',
     invoice: 'NO_CLIENT_DATA', proforma: 'NO_CLIENT_DATA', markPaid: 'NO_CLIENT_DATA', cancelOrder: 'NO_CLIENT_DATA',
   },
   CompanyChatController: {

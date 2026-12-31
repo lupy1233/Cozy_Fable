@@ -8,6 +8,7 @@ import { OutboxService } from '../outbox/outbox.service';
 import { CreditsService } from './credits.service';
 import { PaymentsService } from './payments.service';
 import { SubscriptionsService } from './subscriptions.service';
+import { aiMessagesFor } from '../../test/ai-messages';
 import { testDatabaseUrl } from '../../test/db-guard';
 
 jest.mock('../../infra/monitoring/error-tracking', () => ({ captureServerException: jest.fn() }));
@@ -52,6 +53,7 @@ const LATENCY_MS = 150;
       { log: jest.fn() } as never,
       new OutboxService(db, events as never),
       readiness as never,
+      aiMessagesFor(db),
     );
   };
   const service = build(slow);

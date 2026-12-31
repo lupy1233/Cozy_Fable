@@ -7,6 +7,7 @@ import { withDeletedRecords } from '../../infra/prisma/soft-delete';
 import { formatBucharestDate } from '../../infra/calendar/bucharest-format';
 import { PaymentsService } from './payments.service';
 import { BillingReadinessService } from './billing-readiness.service';
+import { byOrderType } from './order-kind';
 import type { SellerSnapshot } from './billing-readiness';
 import { SettingsService } from '../../common/settings/settings.service';
 import { SETTING_BANK_TRANSFER_EXPIRY_DAYS, transferExpiresAt } from './bank-transfer.constants';
@@ -33,6 +34,7 @@ export type InvoiceOrder = Pick<
   MockBillingOrder,
   | 'orderType'
   | 'credits'
+  | 'aiMessages'
   | 'baseAmountRon'
   | 'vatRate'
   | 'vatAmountRon'
@@ -51,14 +53,17 @@ export type InvoiceOrder = Pick<
 // E-company-19: abonamentul include perioada facturata; comenzile vechi (fara perioada) nu o afiseaza.
 export function invoiceDescription(
   order: Pick<MockBillingOrder, 'orderType' | 'credits'> &
-    Partial<Pick<MockBillingOrder, 'servicePeriodStart' | 'servicePeriodEnd'>>,
+    Partial<Pick<MockBillingOrder, 'aiMessages' | 'servicePeriodStart' | 'servicePeriodEnd'>>,
   tier: string | null = null, // codul planului (E-admin-platform-58)
 ): string {
-  if (order.orderType === 'CREDIT_PACKAGE') return `Pachet ${order.credits} credite marketplace`;
   const base = `Abonament marketplace ${tier ?? ''} — ${order.credits ?? 0} credite incluse`.replace(/\s+/g, ' ');
   const start = order.servicePeriodStart;
   const end = order.servicePeriodEnd;
-  return start && end ? `${base}, perioada ${formatBucharestDate(start)} – ${formatBucharestDate(end)}` : base;
+  return byOrderType(order.orderType, {
+    SUBSCRIPTION: start && end ? `${base}, perioada ${formatBucharestDate(start)} – ${formatBucharestDate(end)}` : base,
+    CREDIT_PACKAGE: `Pachet ${order.credits} credite marketplace`,
+    AI_MESSAGE_PACKAGE: `Mesaje AI pentru Ofertare, pachet de ${order.aiMessages}`,
+  });
 }
 
 // E-admin-platform-4 — cumparatorul inghetat la confirmare (buyer_snapshot); comenzile vechi
@@ -236,7 +241,7 @@ export function buildInvoiceHtml(order: InvoiceOrder, buyer: InvoiceBuyer | null
 
 export type ProformaOrder = Pick<
   MockBillingOrder,
-  'id' | 'createdAt' | 'orderType' | 'credits' | 'baseAmountRon' | 'vatRate' | 'vatAmountRon' | 'totalRon'
+  'id' | 'createdAt' | 'orderType' | 'credits' | 'aiMessages' | 'baseAmountRon' | 'vatRate' | 'vatAmountRon' | 'totalRon'
 >;
 
 // E-company-24 — factura proforma pentru plata prin transfer bancar. NU e document fiscal: nu

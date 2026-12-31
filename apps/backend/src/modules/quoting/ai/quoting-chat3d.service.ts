@@ -20,7 +20,7 @@ import type { CompanyContext } from '../../../common/company-context/company-con
 import { maskFreeText } from '../../../common/privacy/contact-masking';
 import { SettingsService } from '../../../common/settings/settings.service';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
-import { EntitlementsService } from '../../entitlements/entitlements.service';
+import { AiMessagesService, type AiUseReservation } from '../../ai-messages/ai-messages.service';
 import { CatalogResolverService } from '../catalog-resolver.service';
 import { aiCabinetTypeIds, aiMaterialMenu } from '../quoting-ai.mapping';
 import { QuotingProjectsService, draftForViewer } from '../quoting-projects.service';
@@ -35,12 +35,13 @@ import { chat3dProjectContext, chat3dSystemPrompt, chat3dUserText } from './quot
       politica de confidentialitate actualizata);
    2. ciorna trimisa se citeste ca la /calculate (cine nu vede costurile primeste extra / montajul stocate) si se calculeaza
       o data INAINTE de consum: o ciorna pe care motorul o refuza nu costa un mesaj;
-   3. consum atomic din AI_3D_CHAT (INSERT … ON CONFLICT … WHERE used_count < limit): la limita = 403 PLAN_LIMIT_REACHED,
-      fara apel la Claude, si un eveniment REFUSED_LIMIT;
+   3. consum atomic din AI_3D_CHAT (INSERT … ON CONFLICT … WHERE used_count < limit), iar la limita din mesajele cumparate
+      (D-OR-41); daca nici ele nu ajung = 403 PLAN_LIMIT_REACHED, fara apel la Claude, si un eveniment REFUSED_LIMIT;
    4. apelul la Claude, in afara oricarei tranzactii; esecul furnizorului (indisponibil, refuz, raspuns taiat, raspuns care
       nu trece schema) → restituirea O SINGURA DATA + eveniment FAILED + 503 AI_PROVIDER_UNAVAILABLE;
-   5. raspuns valid → eveniment SUCCEEDED (doar id-uri, tokenii si durata), apoi operatiile se aplica pe server prin
-      functiile planificatorului; o operatie care nu se poate aplica → nimic aplicat, cu motivul (mesajul ramane numarat).
+   5. raspuns valid → operatiile se aplica pe server prin functiile planificatorului; o operatie care nu se poate aplica →
+      nimic aplicat, cu motivul (mesajul ramane numarat). Evenimentul SUCCEEDED (doar id-uri, tokenii si durata) se scrie la
+      urma, cand raspunsul e gata de trimis: dupa el stie verificarea orara ce mesaje cumparate da inapoi (D-OR-41).
    Nimic nu se salveaza: ciorna noua se intoarce interfetei, care o pune printr-o editare (un pas de anulare); textul trimis
    si raspunsul brut nu se pastreaza. */
 
@@ -60,7 +61,8 @@ export class QuotingChat3dService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
-    private readonly entitlements: EntitlementsService,
+    // D-OR-41: limita lunara a planului, apoi mesajele cumparate
+    private readonly aiMessages: AiMessagesService,
     private readonly resolver: CatalogResolverService,
     private readonly projects: QuotingProjectsService,
     @Inject(QUOTING_AI_CLIENT) private readonly client: QuotingAiClient,
@@ -69,8 +71,7 @@ export class QuotingChat3dService {
   ) {}
 
   async usage(ctx: CompanyContext): Promise<Chat3dUsageDto> {
-    const u = await this.entitlements.usage(ctx.companyId, CHAT3D_FEATURE);
-    return { enabled: u.enabled, limit: u.limit, used: u.used, periodStart: u.periodStart, configured: this.client.configured() };
+    return { ...(await this.aiMessages.usage(ctx.companyId, CHAT3D_FEATURE)), configured: this.client.configured() };
   }
 
   private async model(): Promise<string> {
@@ -120,10 +121,11 @@ export class QuotingChat3dService {
     const scene = await sceneOf(draft);
     const model = await this.model();
 
-    // 3. consumul atomic
-    let reserved;
+    // 3. consumul atomic; id-ul mesajului leaga miscarea de mesaje cumparate de evenimentul ei
+    const id = randomUUID();
+    let reserved: AiUseReservation;
     try {
-      reserved = await this.entitlements.consume(ctx.companyId, CHAT3D_FEATURE);
+      reserved = await this.aiMessages.reserve(ctx.companyId, CHAT3D_FEATURE, id);
     } catch (e) {
       if (e instanceof ForbiddenException && (e.getResponse() as AnyRec)?.code === ERROR_CODES.PLAN_LIMIT_REACHED) {
         await this.event({ companyId: ctx.companyId, userId, projectId, model, status: 'REFUSED_LIMIT' });
@@ -138,10 +140,10 @@ export class QuotingChat3dService {
     const fail = async (reason: string, tokens?: { inputTokens: number; outputTokens: number }) => {
       if (!failedLogged) {
         failedLogged = true;
-        await this.event({ companyId: ctx.companyId, userId, projectId, model: servedModel, status: 'FAILED', ...tokens, durationMs: Date.now() - started }).catch(() => undefined);
+        await this.event({ id, companyId: ctx.companyId, userId, projectId, model: servedModel, status: 'FAILED', ...tokens, durationMs: Date.now() - started }).catch(() => undefined);
       }
       if (!refunded) {
-        const refund = () => this.entitlements.refund(ctx.companyId, CHAT3D_FEATURE, reserved.periodStart);
+        const refund = () => this.aiMessages.refund(reserved);
         await refund().catch(refund);
         refunded = true;
       }
@@ -175,27 +177,28 @@ export class QuotingChat3dService {
       response = valid.data;
     } catch (e) {
       if (e instanceof HttpException) throw e;
-      throw await fail(e instanceof QuotingAiProviderError && e.reason === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'UNAVAILABLE', tokens);
+      throw await fail(e instanceof QuotingAiProviderError ? e.reason : 'UNAVAILABLE', tokens);
     }
 
-    // 5. raspunsul AI e numarat; operatiile se aplica pe server, toate sau niciuna
-    const id = randomUUID();
-    await this.event({ id, companyId: ctx.companyId, userId, projectId, model: servedModel, status: 'SUCCEEDED', ...tokens, durationMs: Date.now() - started });
+    // 5. raspunsul AI a venit; operatiile se aplica pe server, toate sau niciuna. Evenimentul SUCCEEDED se scrie abia cand raspunsul e
+    // gata de trimis: mesajele cumparate ale unei folosiri fara el se dau inapoi firmei (AiMessagesService.refundLost, D-OR-41)
+    const durationMs = Date.now() - started;
+    const succeeded = () => this.event({ id, companyId: ctx.companyId, userId, projectId, model: servedModel, status: 'SUCCEEDED', ...tokens, durationMs });
     const materials = new Map(aiMaterialMenu(eng, Number.MAX_SAFE_INTEGER).map((m) => [m.id, m.group] as const));
     let applied: Awaited<ReturnType<typeof applyChat3dOps>>;
     try {
       applied = await applyChat3dOps(draft, response.operatii, { scene: sceneOf, isUnavailable: isEngineUnavailableHttp, materials, typeIds: new Set(aiCabinetTypeIds()), activeRoomId: roomId, own: eng.resolved.rules.construction }, (d) => this.projects.validateDraft(d));
     } catch (e) {
       // PR-1 (docs/20 §PR-1 regula 5): serverul de calcul ocupat dupa raspunsul AI e vina serverului, nu a firmei — consumul
-      // se restituie (evenimentul ramane SUCCEEDED: tokenii au fost folositi), raspunsul e 503-ul piscinei
-      if (isEngineUnavailableHttp(e)) {
-        const refund = () => this.entitlements.refund(ctx.companyId, CHAT3D_FEATURE, reserved.periodStart);
-        // o baza de date care pica de doua ori nu schimba raspunsul: clientul primeste tot 503-ul piscinei
-        await refund().catch(refund).catch(() => undefined);
-      }
+      // se restituie (evenimentul ramane SUCCEEDED: tokenii au fost folositi), raspunsul e 503-ul piscinei. La fel orice alta eroare de
+      // aici: o operatie refuzata nu ajunge in catch, deci firma ar ramane fara raspuns pe un mesaj platit
+      const refund = () => this.aiMessages.refund(reserved);
+      // o baza de date care pica de doua ori nu schimba raspunsul; fara eveniment, mesajele cumparate le da inapoi verificarea orara
+      await refund().catch(refund).then(succeeded).catch(() => undefined);
       throw e;
     }
     const usage = await this.usage(ctx);
+    await succeeded();
     const reply = maskFreeText(response.raspuns).trim();
     if (!applied.ok) {
       return { id, reply, status: 'REFUSED', ops: [], refusal: { index: applied.index, op: applied.op, reason: applied.reason, cabinetId: applied.cabinetId }, draft: null, usage };

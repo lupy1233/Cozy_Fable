@@ -332,6 +332,8 @@ enum ExecutionStage {
 enum BillingOrderType {
   SUBSCRIPTION
   CREDIT_PACKAGE
+  // D-OR-41: pachet de mesaje AI (migrarea 20261230200000 adauga doar valoarea)
+  AI_MESSAGE_PACKAGE
 
   @@map("billing_order_type")
 }
@@ -543,6 +545,9 @@ model Company {
   quotingTemplates    QuotingTemplate[]
   featureUsage        CompanyFeatureUsage[]
   aiUsageEvents       AiUsageEvent[]
+  // D-OR-41: mesajele AI cumparate (soldul si registrul)
+  aiWallet            CompanyAiWallet?
+  aiMessageTransactions AiMessageTransaction[]
   // PL-3: formularul de cerere cu brandul firmei (unul pe firma) si cererile primite prin el
   brandedForm         CompanyBrandedForm?
   directRequests      Request[] @relation("RequestDirectCompany")
@@ -1774,8 +1779,50 @@ model CreditPackage {
   @@map("credit_packages")
 }
 
-// docs/04 §5.1/§5.3 + 4.16/4.17 + 3.7 — comanda de facturare (abonament/pachet credite).
-// La confirmare se emite factura (serie + numar secvential) + grant credite / activare abonament.
+// D-OR-41 (PO 2026-12-30): pachetele de mesaje AI puse in vanzare din Admin; pornesc oprite.
+model AiMessagePackage {
+  id       String  @id @default(uuid())
+  messages Int
+  priceRon Int     @map("price_ron")
+  isActive Boolean @default(false) @map("is_active")
+
+  @@map("ai_message_packages")
+}
+
+// D-OR-41: soldul de mesaje AI cumparate al firmei, folosit dupa limita lunara a planului.
+model CompanyAiWallet {
+  companyId String   @id @map("company_id")
+  // CHECK ("balance" >= 0) traieste DOAR in SQL (migrarea 20261230200100), ca la company_credit_wallets.
+  balance   Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("company_ai_wallets")
+}
+
+// D-OR-41: registrul soldului: balance = PURCHASE - USE + REFUND (verificat zilnic de LedgerCheckService).
+// order_id unic = o comanda da mesajele o singura data; (usage_id, type) unic = o folosire se scade si se restituie cel mult
+// o data. usage_id = id-ul din ai_usage_events (fara FK: evenimentul se scrie dupa raspunsul AI).
+model AiMessageTransaction {
+  id         String                   @id @default(uuid())
+  companyId  String                   @map("company_id")
+  type       AiMessageTransactionType
+  amount     Int
+  featureKey String?                  @map("feature_key")
+  orderId    String?                  @unique @map("order_id")
+  usageId    String?                  @map("usage_id")
+  createdAt  DateTime                 @default(now()) @map("created_at") @db.Timestamptz()
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([usageId, type])
+  @@index([companyId, createdAt])
+  @@map("ai_message_transactions")
+}
+
+// docs/04 §5.1/§5.3 + 4.16/4.17 + 3.7 — comanda de facturare (abonament/pachet credite/pachet de mesaje AI).
+// La confirmare se emite factura (serie + numar secvential) + grant credite / activare abonament / mesaje AI.
 model MockBillingOrder {
   id              String             @id @default(uuid())
   companyId       String             @map("company_id")
@@ -1784,6 +1831,9 @@ model MockBillingOrder {
   planId          String?            @map("plan_id")
   creditPackageId String?            @map("credit_package_id")
   credits         Int?
+  // D-OR-41: comanda AI_MESSAGE_PACKAGE — pachetul ales si cate mesaje are, copiate la comanda (nu in `credits`)
+  aiMessagePackageId String?         @map("ai_message_package_id")
+  aiMessages      Int?               @map("ai_messages")
   baseAmountRon   Decimal            @map("base_amount_ron") @db.Decimal(12, 2)
   vatRate         Decimal            @map("vat_rate") @db.Decimal(5, 2)
   vatAmountRon    Decimal            @map("vat_amount_ron") @db.Decimal(12, 2)
@@ -1965,6 +2015,15 @@ enum QuotingProjectStatus {
   ARCHIVED
 
   @@map("quoting_project_status")
+}
+
+// D-OR-41: miscarile soldului de mesaje AI cumparate
+enum AiMessageTransactionType {
+  PURCHASE
+  USE
+  REFUND
+
+  @@map("ai_message_transaction_type")
 }
 
 enum AiUsageStatus {

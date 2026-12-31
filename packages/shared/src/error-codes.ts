@@ -214,6 +214,10 @@ export const ERROR_CODES = {
   // h2 (2026-11-13) - cumparare de credite fara abonament activ (403); creditele se pot
   // folosi doar cu abonament, deci pachetele sunt oprite pana la reactivare
   CREDITS_REQUIRE_ACTIVE_SUBSCRIPTION: 'CREDITS_REQUIRE_ACTIVE_SUBSCRIPTION',
+  // D-OR-41 - pachet de mesaje AI scos din vanzare (409) / mesajele nu s-ar putea folosi acum (409;
+  // details.reason = AI_MESSAGES_BLOCK_REASONS), deci nu primim bani pe ele
+  AI_MESSAGE_PACKAGE_INACTIVE: 'AI_MESSAGE_PACKAGE_INACTIVE',
+  AI_MESSAGES_NOT_AVAILABLE: 'AI_MESSAGES_NOT_AVAILABLE',
   // f2 (2026-11-13) - publicarea unei cereri dintr-un cont care nu e de client (firma / admin) (403)
   REQUEST_PUBLISH_CLIENT_ONLY: 'REQUEST_PUBLISH_CLIENT_ONLY',
   // a4 (2026-11-13) - refuz pe o oferta care nu mai e SENT (acceptata / retrasa / expirata /
@@ -243,7 +247,8 @@ export const ERROR_CODES = {
   QUOTING_PRICE_TO_COMPLETE: 'QUOTING_PRICE_TO_COMPLETE',
   // regulile firmei nu trec validarea (400; details = problemele pe sectiune)
   QUOTING_RULES_INVALID: 'QUOTING_RULES_INVALID',
-  // limita lunara a unei chei contorizate atinsa (403; details.feature, details.limit, details.used)
+  // limita lunara a unei chei contorizate atinsa (403; details.feature, details.limit, details.periodStart); D-OR-41: si
+  // mesajele cumparate nu ajung (details.packBalance, details.packPerUse)
   PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
   // articol de catalog inexistent / arhivat / al altei firme (404)
   CATALOG_ITEM_NOT_FOUND: 'CATALOG_ITEM_NOT_FOUND',
@@ -252,7 +257,7 @@ export const ERROR_CODES = {
   // D-OR-10: lotul previzualizat nu mai corespunde catalogului (alt import / o editare intre timp) (409)
   CATALOG_IMPORT_STALE: 'CATALOG_IMPORT_STALE',
   // OR-5: furnizorul AI nu raspunde / nu e configurat / raspunsul nu trece schema; citirea se restituie (503;
-  // details.reason = NOT_CONFIGURED | UNAVAILABLE | REFUSED | TRUNCATED | INVALID_RESPONSE)
+  // details.reason = NOT_CONFIGURED | UNAVAILABLE | TIMEOUT | REFUSED | TRUNCATED | INVALID_RESPONSE)
   AI_PROVIDER_UNAVAILABLE: 'AI_PROVIDER_UNAVAILABLE',
   // OR-5: propunerea AI trimisa la „Adauga” nu are semnatura buna, e expirata sau nu e a firmei / proiectului (400)
   QUOTING_AI_PROPOSAL_INVALID: 'QUOTING_AI_PROPOSAL_INVALID',

@@ -29,7 +29,7 @@ describe('Critical route audit wiring', () => {
     [ClientClarificationController, ['answer']],
     [QuotesController, ['create', 'revise', 'extra', 'reoffer', 'extend', 'withdraw', 'endNegotiation', 'rejectChange', 'invite']],
     [ClientQuotesController, ['requestChange', 'accept', 'respondInvite', 'requestExtension']],
-    [PaymentsController, ['buyCredits', 'buySubscription', 'checkout', 'markPaid', 'cancelOrder']], // E-company-24: markPaid; h3 (etapa 9): cancelOrder
+    [PaymentsController, ['buyCredits', 'buySubscription', 'buyAiMessages', 'checkout', 'markPaid', 'cancelOrder']], // E-company-24: markPaid; h3 (etapa 9): cancelOrder; D-OR-41: buyAiMessages
     [InspirationAdminController, ['create', 'update', 'remove', 'confirmImage', 'completeImage']],
     [CompanyDeliveryController, ['deliver']],
     [ClientFulfillmentController, ['confirm', 'review']],
@@ -41,7 +41,7 @@ describe('Critical route audit wiring', () => {
     // E-admin-platform-1
     [AdminController, ['sendTestEmail', 'blockUser', 'unblockUser']],
     // E-admin-platform-58: POST /admin/plans (+ PATCH existent)
-    [AdminController, ['createPlan', 'updatePlan']],
+    [AdminController, ['createPlan', 'updatePlan', 'updateAiMessagePackage']], // D-OR-41: pachetele de mesaje AI
     // E-admin-platform-2
     [LegalController, ['accept']],
     // E-admin-platform-4

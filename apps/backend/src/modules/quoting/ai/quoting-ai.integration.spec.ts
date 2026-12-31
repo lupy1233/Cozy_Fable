@@ -21,6 +21,7 @@ import { AI_KITCHEN_FIXTURE, aiCabinet, aiMaterial } from '../../../test/quoting
 import { GOLDEN_TODAY, syntheticExports } from '../../../test/quoting-fixtures';
 import { AuditInterceptor } from '../../audit/audit.interceptor';
 import { AuditService } from '../../audit/audit.service';
+import { AiMessagesService } from '../../ai-messages/ai-messages.service';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
 import { QuotesService } from '../../quotes/quotes.service';
 import { UploadsService } from '../../uploads/uploads.service';
@@ -215,6 +216,7 @@ const ok = (resp: unknown): Promise<QuotingAiResult> => Promise.resolve({ json: 
         { provide: QUOTING_AI_CLIENT, useValue: claude },
         SettingsService,
         EntitlementsService,
+        AiMessagesService,
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
@@ -437,6 +439,26 @@ const ok = (resp: unknown): Promise<QuotingAiResult> => Promise.resolve({ json: 
       expect(((r.json?.error as Record<string, unknown>)?.details as Record<string, unknown>)?.reason).toBe(reason);
       expect((await usage(f.users.OWNER)).used).toBe(0);
       expect(await prisma.aiUsageEvent.count({ where: { companyId: f.companyId, status: 'FAILED' } })).toBe(1);
+    });
+
+    // D-OR-41: dupa limita lunii o citire ia trei mesaje cumparate (setarea din Admin), iar la esec le pune inapoi
+    it('mesajele cumparate: citirea ia trei, esecul le da inapoi, cu doua ramase nu mai porneste', async () => {
+      const f = await firm(0);
+      const req = await kitchenRequest(f);
+      await prisma.companyAiWallet.create({ data: { companyId: f.companyId, balance: 5 } });
+      claude.next.push(() => Promise.reject(new QuotingAiProviderError('UNAVAILABLE', 529)));
+      expect((await propose(req.slotId, req.roomId, f.users.OWNER)).status).toBe(503);
+      expect((await usage(f.users.OWNER)).pack).toEqual({ balance: 5, perUse: 3, canBuy: false });
+      const good = await propose(req.slotId, req.roomId, f.users.OWNER);
+      const p = good.json as unknown as QuotingAiProposalDto;
+      expect([good.status, p.usage]).toEqual([201, expect.objectContaining({ enabled: true, limit: 0, used: 0, pack: { balance: 2, perUse: 3, canBuy: false } })]);
+      const moves = await prisma.aiMessageTransaction.findMany({ where: { companyId: f.companyId }, orderBy: { createdAt: 'asc' } });
+      expect(moves.map((t) => [t.type, t.amount])).toEqual([['USE', 3], ['REFUND', 3], ['USE', 3]]);
+      expect(moves[2].usageId).toBe(p.readId);
+      const calls = claude.calls.length;
+      const refused = await propose(req.slotId, req.roomId, f.users.OWNER);
+      expect([refused.status, (refused.json?.error as Record<string, unknown>)?.details]).toEqual([403, expect.objectContaining({ packBalance: 2, packPerUse: 3 })]);
+      expect(claude.calls.length).toBe(calls);
     });
 
     it('propunerea care nu ar fi o ciorna valida: 503 INVALID_RESPONSE, citirea restituita (nu se numara o citire nefolosibila)', async () => {

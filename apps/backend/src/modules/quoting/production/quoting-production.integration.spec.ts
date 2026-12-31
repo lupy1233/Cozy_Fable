@@ -266,13 +266,13 @@ const url = testDatabaseUrl();
     expect(stored.production).toEqual({ ...production.resolveProductionRules(own as never, { construction }), frozen: true });
     const version = (who: string) => http('GET', `/projects/${id}/versions/${versionNo}/production`, who);
     const first = await version(f.users.OWNER);
-    expect(first.json).toMatchObject({ rulesSource: 'VERSION', rules: { construction: { fronts: { gapMm: 2.5 } }, lists: { bandThin: 'CANT_04' } } });
+    expect(first.json).toMatchObject({ rulesSource: 'VERSION', construction: { fronts: { gapMm: 2.5 } }, rules: { lists: { bandThin: 'CANT_04' } } });
     expect([costKeys(first.json), Object.keys((first.json as Dto).rules).filter((k) => ['later', 'frozen'].includes(k))]).toEqual([[], []]);
 
     // regula schimbata dupa: doar ciorna; versiunea ramane litera cu litera, pentru orice membru
     expect((await answer({ construction: { fronts: { gapMm: 4 } } })).status).toBe(200);
     for (const who of [f.users.OWNER, f.users.EMPLOYEE_MANAGED]) expect((await version(who)).text).toBe(first.text);
-    expect((await live(id)).json).toMatchObject({ rulesSource: 'COMPANY', rules: { construction: { fronts: { gapMm: 4 }, drawers: { box: 'METAL' } } } });
+    expect((await live(id)).json).toMatchObject({ rulesSource: 'COMPANY', construction: { fronts: { gapMm: 4 }, drawers: { box: 'METAL' } } });
 
     // cine schimba si ce se refuza
     const kept = (await prisma.companyPricingRules.findUniqueOrThrow({ where: { companyId: f.companyId } })).production;

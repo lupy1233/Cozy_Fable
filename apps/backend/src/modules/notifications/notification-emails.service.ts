@@ -9,6 +9,7 @@ import { supportLineHtml } from '../../infra/mail/mail-footer';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { BillingDocumentsService, type BillingEmailExtras } from '../billing/billing-documents.service';
 import { BILLING_MANAGER_ROLES, billingManagerIds } from '../billing/billing-recipients';
+import { orderNouns } from '../billing/order-kind';
 import { CLAIM_COMPANY_EMAIL_EVENTS, claimCompanyEmailRecipients } from './notification-rules';
 
 // Emailuri pentru evenimentele de domeniu (Q4 + L1 audit 2026-08-23). Trimise din worker-ul
@@ -799,20 +800,20 @@ export class NotificationEmailsService {
           payload.invoiceSeries && payload.invoiceNumber
             ? `${esc(payload.invoiceSeries)}-${esc(payload.invoiceNumber)}`
             : '';
-        const isSubscription = payload.orderType === 'SUBSCRIPTION';
+        const noun = orderNouns(payload.orderType);
         // copia pentru contabil (fara cont, recipientId gol) nu trimite spre portofel
         const inWallet = recipientId !== '';
         return {
           subject: ro ? `Plata a fost confirmată` : `Your payment was confirmed`,
           intro: ro
-            ? `Plata pentru ${isSubscription ? 'abonament' : 'pachetul de credite'} a fost confirmată${
+            ? `Plata pentru ${noun.ro} a fost confirmată${
                 invoice
                   ? extras?.attachment
                     ? `, iar factura <strong>${invoice}</strong> este atașată acestui email${inWallet ? ' (o găsești și în portofel)' : ''}`
                     : `, iar factura <strong>${invoice}</strong> este disponibilă în portofel`
                   : ''
               }.`
-            : `Your ${isSubscription ? 'subscription' : 'credit package'} payment was confirmed${
+            : `Your ${noun.en} payment was confirmed${
                 invoice
                   ? extras?.attachment
                     ? ` and invoice <strong>${invoice}</strong> is attached to this email${inWallet ? " (you'll also find it in your wallet)" : ''}`
@@ -827,10 +828,8 @@ export class NotificationEmailsService {
       case 'payment.transfer_instructions':
       case 'payment.transfer_reminder': {
         const ref = esc(extras?.orderRef ?? '');
-        const isSubscription = (extras?.orderType ?? payload.orderType) === 'SUBSCRIPTION';
-        const what = ro
-          ? isSubscription ? 'abonament' : 'pachet de credite'
-          : isSubscription ? 'subscription' : 'credit package';
+        const noun = orderNouns(extras?.orderType ?? payload.orderType);
+        const what = ro ? noun.roPlain : noun.en;
         const t = extras?.transfer;
         const details = t
           ? ro
@@ -845,8 +844,8 @@ export class NotificationEmailsService {
             : '<br/><br/>The proforma invoice is attached.'
           : '';
         const activate = ro
-          ? ' Activăm creditele sau abonamentul după ce confirmăm încasarea.'
-          : " We'll activate the credits or subscription once we confirm the payment.";
+          ? ` Activăm ${noun.givesRo} după ce confirmăm încasarea.`
+          : ` We'll activate ${noun.givesEn} once we confirm the payment.`;
         if (type === 'payment.transfer_instructions') {
           return {
             subject: ro

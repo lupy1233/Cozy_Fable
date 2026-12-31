@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AiPackUsageDto } from './ai-messages';
 import { cutAtCharBoundary, FURNITURE_BED_BASES, FURNITURE_BED_STORAGES, FURNITURE_BENCH_STYLES, FURNITURE_TABLE_SHAPES, QUOTING_ZONE_FILLS, QUOTING_ZONE_TYPES } from './quoting.schemas';
 import { AI_SOURCE_KEY_RE, type ImportFlagCode } from './quoting-import';
 
@@ -544,6 +545,8 @@ export interface QuotingAiUsageDto {
   configured: boolean;
   /** D-OR-13: pozele clientului pot pleca la AI (comutatorul din Admin) */
   clientPhotosEnabled: boolean;
+  /** D-OR-41: mesajele cumparate, folosite dupa limita lunii */
+  pack: AiPackUsageDto;
 }
 
 export interface QuotingSketchDto {

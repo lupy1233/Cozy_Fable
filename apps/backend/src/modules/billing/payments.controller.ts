@@ -34,7 +34,7 @@ import { PaymentsService } from './payments.service';
 import { InvoicePdfService } from './invoice-pdf.service';
 import { StripeService } from './stripe.service';
 import { SubscriptionsService } from './subscriptions.service';
-import { PurchaseCreditsDto, PurchaseSubscriptionDto } from './dto/payment.dto';
+import { PurchaseAiMessagesDto, PurchaseCreditsDto, PurchaseSubscriptionDto } from './dto/payment.dto';
 import { UpdateEInvoiceDto } from './dto/update-e-invoice.dto';
 import { BillingReadyGuard } from './billing-ready.guard';
 import { BankTransferService } from './bank-transfer.service';
@@ -90,6 +90,20 @@ export class PaymentsController {
     @Body() dto: PurchaseCreditsDto,
   ) {
     return this.payments.purchaseCredits(ctx.companyId, user.sub, dto);
+  }
+
+  // D-OR-41: pachet de mesaje AI — aceleasi garzi si aceeasi idempotenta ca la credite
+  @Post('ai-messages/purchase')
+  @Audit('AI_MESSAGES_PURCHASE_REQUESTED', 'mock_billing_order')
+  @UseGuards(CompanyManagerGuard, BillingReadyGuard)
+  @Idempotent({ transactional: true })
+  @UseInterceptors(IdempotencyInterceptor)
+  buyAiMessages(
+    @CurrentUser() user: AccessTokenPayload,
+    @CurrentCompany() ctx: CompanyContext,
+    @Body() dto: PurchaseAiMessagesDto,
+  ) {
+    return this.payments.purchaseAiMessages(ctx.companyId, user.sub, dto);
   }
 
   @Post('subscription/purchase')

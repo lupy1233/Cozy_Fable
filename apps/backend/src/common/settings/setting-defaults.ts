@@ -1,4 +1,4 @@
-import { CLAIM_COST_DEFAULTS, QUOTING_AI_DEFAULT_MODEL } from '@marketplace/shared';
+import { AI_SKETCH_READ_MESSAGES_DEFAULT, CLAIM_COST_DEFAULTS, QUOTING_AI_DEFAULT_MODEL } from '@marketplace/shared';
 
 // Valori implicite pentru cheile system_settings citite si de enforcement si de pagina publica
 // "Reguli pentru firme" (E-company-9). O singura sursa: fallback-ul din cod nu poate diverge de cel afisat.
@@ -42,6 +42,8 @@ export const SETTING_DEFAULTS = {
   // OR-5 (D-OR-8 / D-OR-13): modelul Claude si pozele clientului la AI (OPRIT implicit, pana la Politica actualizata)
   quoting_ai_model: QUOTING_AI_DEFAULT_MODEL,
   quoting_ai_client_photos_enabled: false,
+  // D-OR-41: cate mesaje AI cumparate ia o citire de schita (un mesaj in chatul 3D ia mereu unul)
+  ai_sketch_read_messages: AI_SKETCH_READ_MESSAGES_DEFAULT,
   // D-E15-3 (PO 2026-12-18): pozele de pe site-urile firmelor — OPRIT pana sunt actualizati Termenii pentru firme
   company_site_photos_enabled: false,
   // f6-1 (PO 2026-11-13): ciornele neatinse se sterg — vizitatori (fara cont) / clienti cu cont; minim 1

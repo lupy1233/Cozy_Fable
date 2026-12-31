@@ -24,6 +24,7 @@ import { LedgerCheckService, type LedgerCheckReport } from '../billing/ledger-ch
 import {
   AdminUsersQueryDto,
   CreatePlanDto,
+  UpdateAiMessagePackageDto,
   UpdateCreditPackageDto,
   UpdatePenaltyRuleDto,
   UpdatePlanDto,
@@ -137,6 +138,18 @@ export class AdminController {
   @Audit('CREDIT_PACKAGE_UPDATED', 'credit_package')
   updateCreditPackage(@Param('id') id: string, @Body() dto: UpdateCreditPackageDto) {
     return this.admin.updateCreditPackage(id, dto);
+  }
+
+  // D-OR-41: pachetele de mesaje AI; pornesc oprite, aici se pun in vanzare
+  @Get('ai-message-packages')
+  aiMessagePackages() {
+    return this.admin.getAiMessagePackages();
+  }
+
+  @Patch('ai-message-packages/:id')
+  @Audit('AI_MESSAGE_PACKAGE_UPDATED', 'ai_message_package')
+  updateAiMessagePackage(@Param('id') id: string, @Body() dto: UpdateAiMessagePackageDto) {
+    return this.admin.updateAiMessagePackage(id, dto);
   }
 
   @Get('plans')

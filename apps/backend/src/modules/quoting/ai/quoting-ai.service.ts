@@ -43,7 +43,7 @@ import { EventBusService } from '../../../infra/event-bus/event-bus.service';
 import { PrismaService } from '../../../infra/prisma/prisma.service';
 import { runTx } from '../../../infra/prisma/tx';
 import { StorageService } from '../../../infra/storage/storage.service';
-import { EntitlementsService } from '../../entitlements/entitlements.service';
+import { AiMessagesService, type AiUseReservation } from '../../ai-messages/ai-messages.service';
 import { UploadsService } from '../../uploads/uploads.service';
 import { CatalogResolverService } from '../catalog-resolver.service';
 import { aiCabinetTypeIds, mapAiResponse, type AiMappedRoom } from '../quoting-ai.mapping';
@@ -58,11 +58,12 @@ import { aiSystemPrompt, aiUserText } from './quoting-ai.prompt';
 /* OR-5 (D-OR-8, D-OR-13, D-OR-31…33; docs/19 §3.11, §3.12, §6) — citirea schitei si propunerea din cerere.
    Ordinea unei citiri (§3.11):
    1. cheia platformei si modelul (din Admin) trebuie sa existe — altfel 503 FARA consum;
-   2. consum atomic din AI_SKETCH_READS (INSERT … ON CONFLICT … WHERE used_count < limit): la limita = 403
-      PLAN_LIMIT_REACHED, fara apel la Claude, si un eveniment REFUSED_LIMIT;
+   2. consum atomic din AI_SKETCH_READS (INSERT … ON CONFLICT … WHERE used_count < limit), iar la limita din mesajele cumparate
+      (D-OR-41, AiMessagesService.reserve); daca nici ele nu ajung = 403 PLAN_LIMIT_REACHED, fara apel la Claude, si un
+      eveniment REFUSED_LIMIT;
    3. apelul la Claude, in afara oricarei tranzactii;
    4. orice esec dupa consum (furnizorul, refuzul, raspunsul taiat, raspunsul care nu trece schema, o imagine care nu se
-      poate citi) → restituirea O SINGURA DATA, pe luna rezervata, + eveniment FAILED + 503 AI_PROVIDER_UNAVAILABLE;
+      poate citi) → restituirea O SINGURA DATA, de unde s-a luat, + eveniment FAILED + 503 AI_PROVIDER_UNAVAILABLE;
    5. succes → eveniment SUCCEEDED (doar id-uri, tokenii si durata) si propunerea semnata.
    Date personale: la Claude pleaca schitele firmei si mentiunile ei (mascate); din cerere doar raspunsurile din formular
    (lista alba, textele mascate, fara contacte / adresa); pozele clientului DOAR cu comutatorul din Admin pornit (D-OR-13).
@@ -169,7 +170,8 @@ export class QuotingAiService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly settings: SettingsService,
-    private readonly entitlements: EntitlementsService,
+    // D-OR-41: limita lunara a planului, apoi mesajele cumparate
+    private readonly aiMessages: AiMessagesService,
     private readonly resolver: CatalogResolverService,
     private readonly projects: QuotingProjectsService,
     private readonly imports: QuotingImportService,
@@ -184,12 +186,8 @@ export class QuotingAiService {
   /* ------------------------------------------------------------------ contorul ------------------------------------------------------------------ */
 
   async usage(ctx: CompanyContext): Promise<QuotingAiUsageDto> {
-    const u = await this.entitlements.usage(ctx.companyId, FEATURE);
     return {
-      enabled: u.enabled,
-      limit: u.limit,
-      used: u.used,
-      periodStart: u.periodStart,
+      ...(await this.aiMessages.usage(ctx.companyId, FEATURE)),
       configured: this.client.configured(),
       clientPhotosEnabled: await this.settings.getBool(QUOTING_AI_SETTING_KEYS.clientPhotos, false),
     };
@@ -310,10 +308,11 @@ export class QuotingAiService {
     if (!this.client.configured()) throw providerDown('NOT_CONFIGURED');
     const model = await this.model();
 
-    // 2. consumul atomic (corect si la apeluri simultane: INSERT … ON CONFLICT … WHERE used_count < limit)
-    let reserved;
+    // 2. consumul atomic (corect si la apeluri simultane); id-ul citirii leaga miscarea de mesaje cumparate de evenimentul ei
+    const readId = randomUUID();
+    let reserved: AiUseReservation;
     try {
-      reserved = await this.entitlements.consume(ctx.companyId, FEATURE);
+      reserved = await this.aiMessages.reserve(ctx.companyId, FEATURE, readId);
     } catch (e) {
       if (e instanceof ForbiddenException && (e.getResponse() as AnyRec)?.code === ERROR_CODES.PLAN_LIMIT_REACHED) {
         await this.event({ companyId: ctx.companyId, userId, target, attachmentIds: opts.attachmentIds, model, status: 'REFUSED_LIMIT' });
@@ -321,7 +320,6 @@ export class QuotingAiService {
       throw e;
     }
 
-    const readId = randomUUID();
     const started = Date.now();
     // modelul care a raspuns (dupa un fallback de pe server poate fi altul decat cel din Admin)
     let servedModel = model;
@@ -330,11 +328,11 @@ export class QuotingAiService {
     const fail = async (reason: string, tokens?: { inputTokens: number; outputTokens: number }) => {
       if (!failedLogged) {
         failedLogged = true;
-        await this.event({ companyId: ctx.companyId, userId, target, attachmentIds: opts.attachmentIds, model: servedModel, status: 'FAILED', ...tokens, durationMs: Date.now() - started }).catch(() => undefined);
+        await this.event({ id: readId, companyId: ctx.companyId, userId, target, attachmentIds: opts.attachmentIds, model: servedModel, status: 'FAILED', ...tokens, durationMs: Date.now() - started }).catch(() => undefined);
       }
       // „nu s-a numarat” doar dupa ce restituirea a reusit; o a doua incercare, apoi eroarea urca (500, fara mesajul mincinos)
       if (!refunded) {
-        const refund = () => this.entitlements.refund(ctx.companyId, FEATURE, reserved.periodStart);
+        const refund = () => this.aiMessages.refund(reserved);
         await refund().catch(refund);
         refunded = true;
       }
@@ -380,19 +378,20 @@ export class QuotingAiService {
       }
     } catch (e) {
       if (e instanceof HttpException) throw e;
-      throw await fail(e instanceof QuotingAiProviderError ? (e.reason === 'NOT_CONFIGURED' ? 'NOT_CONFIGURED' : 'UNAVAILABLE') : 'UNAVAILABLE', tokens);
+      throw await fail(e instanceof QuotingAiProviderError ? e.reason : 'UNAVAILABLE', tokens);
     }
 
-    // 5. succesul: evenimentul (doar id-uri, tokeni, durata) e si dovada pentru „Adauga”
-    await this.event({ id: readId, companyId: ctx.companyId, userId, target, attachmentIds: opts.attachmentIds, model: servedModel, status: 'SUCCEEDED', ...tokens, durationMs: Date.now() - started });
-    await this.events
-      .publish('quoting.ai_read.completed', { companyId: ctx.companyId, readId, projectId: target.projectId, actorUserId: userId }, [userId])
-      .catch(() => undefined);
-
+    const durationMs = Date.now() - started;
     const issuedAt = Date.now();
     const targetKey = target.projectId && !target.claimSlotId ? `project:${target.projectId}` : `claim:${target.claimSlotId}`;
     const { rooms: roomDtos, totalSale } = await this.priced(ctx.companyId, rooms, eng, target.materiale);
     const usage = await this.usage(ctx);
+    // 5. succesul, cand propunerea e gata de trimis: evenimentul (doar id-uri, tokeni, durata) e si dovada pentru „Adauga”. Mesajele
+    // cumparate ale unei citiri fara el se dau inapoi firmei (AiMessagesService.refundLost, D-OR-41)
+    await this.event({ id: readId, companyId: ctx.companyId, userId, target, attachmentIds: opts.attachmentIds, model: servedModel, status: 'SUCCEEDED', ...tokens, durationMs });
+    await this.events
+      .publish('quoting.ai_read.completed', { companyId: ctx.companyId, readId, projectId: target.projectId, actorUserId: userId }, [userId])
+      .catch(() => undefined);
     return {
       readId,
       issuedAt,

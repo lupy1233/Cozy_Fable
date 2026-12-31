@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { OutboxModule } from '../outbox/outbox.module';
 import { EntitlementsModule } from '../entitlements/entitlements.module';
+import { AiMessagesModule } from '../ai-messages/ai-messages.module';
 import { BillingController } from './billing.controller';
 import {
   AdminPaymentsController,
@@ -29,7 +30,8 @@ import { IdempotencyInterceptor } from '../../common/idempotency/idempotency.int
 import { activeOnlyProviders } from '../../config/deployment-mode';
 
 @Module({
-  imports: [AuthModule, OutboxModule, EntitlementsModule],
+  // D-OR-41: AiMessagesModule = soldul de mesaje AI, livrat la confirmarea platii
+  imports: [AuthModule, OutboxModule, EntitlementsModule, AiMessagesModule],
   controllers: [
     BillingController,
     PaymentsController,

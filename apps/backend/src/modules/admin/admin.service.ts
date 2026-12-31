@@ -8,6 +8,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AI_MESSAGE_SETTING_KEYS,
+  AI_SKETCH_READ_MESSAGES_MAX,
   CLAIM_CONTACT_REVEAL_POLICIES,
   CLAIM_COST_SETTING_KEYS,
   CLIENT_PRICE_RANGE_SETTING_KEY,
@@ -26,6 +28,7 @@ import {
   SETTING_COMPANY_LOCATIONS_MAX,
   SETTING_MARKETPLACE_DISTANCE_DISPLAY,
   SETTING_PRE_CLAIM_CONTACT_TEXT_POLICY,
+  type AdminAiMessagePackageDto,
   type AdminCreditPackageDto,
   type AdminKpiDto,
   type AdminPlanDto,
@@ -41,6 +44,7 @@ import {
   type UpdatePenaltyRuleInput,
   type UpdatePlanInput,
   type UpdateThresholdInput,
+  type UpdateAiMessagePackageInput,
   type UpsertCreditPackageInput,
   QUOTING_AI_MODELS,
   COMPANY_SITE_PHOTOS_SETTING_KEY,
@@ -162,6 +166,8 @@ const SETTING_VALUE_RULES: Partial<Record<string, (value: string) => boolean>> =
   // OR-5 (D-OR-8): modelul Claude al citirii de schite; D-OR-13: pozele clientului la AI (oprit pana la Politica actualizata)
   [QUOTING_AI_SETTING_KEYS.model]: (v) => (QUOTING_AI_MODELS as readonly string[]).includes(v),
   [QUOTING_AI_SETTING_KEYS.clientPhotos]: (v) => v === 'true' || v === 'false',
+  // D-OR-41: cate mesaje cumparate ia o citire de schita
+  [AI_MESSAGE_SETTING_KEYS.perSketchRead]: (v) => /^[1-9]\d?$/.test(v) && Number(v) <= AI_SKETCH_READ_MESSAGES_MAX,
   // D-E15-3: pozele de pe site-urile firmelor (oprit pana sunt actualizati Termenii pentru firme)
   [COMPANY_SITE_PHOTOS_SETTING_KEY]: (v) => v === 'true' || v === 'false',
   // PO 2026-12-10: cursul vine zilnic de la BNR; scris de mana ramane doar un numar plauzibil
@@ -573,6 +579,21 @@ export class AdminService {
       data: { credits: dto.credits, priceRon: dto.priceRon, isActive: dto.isActive },
     });
     return { id: p.id, credits: p.credits, priceRon: p.priceRon, isActive: p.isActive };
+  }
+
+  // D-OR-41: pachetele de mesaje AI. O comanda copiaza marimea si pretul, deci o schimbare aici nu atinge comenzile date.
+  async getAiMessagePackages(): Promise<AdminAiMessagePackageDto[]> {
+    return this.prisma.aiMessagePackage.findMany({ orderBy: [{ messages: 'asc' }, { id: 'asc' }], select: { id: true, messages: true, priceRon: true, isActive: true } });
+  }
+
+  async updateAiMessagePackage(id: string, dto: UpdateAiMessagePackageInput): Promise<AdminAiMessagePackageDto> {
+    const exists = await this.prisma.aiMessagePackage.findUnique({ where: { id }, select: { id: true } });
+    if (!exists) throw new NotFoundException({ code: ERROR_CODES.NOT_FOUND, message: 'Package not found' });
+    return this.prisma.aiMessagePackage.update({
+      where: { id },
+      data: { messages: dto.messages, priceRon: dto.priceRon, isActive: dto.isActive },
+      select: { id: true, messages: true, priceRon: true, isActive: true },
+    });
   }
 
   // E-admin-platform-58: planurile sunt date — cod unic (identitate, imuabil), nume RO/EN,

@@ -3,6 +3,7 @@ import { BillingReadinessService } from './billing-readiness.service';
 import { SELLER_SEED_PLACEHOLDERS, SELLER_SETTING_KEYS } from './billing-readiness';
 import type { PrismaService } from '../../infra/prisma/prisma.service';
 import type { StripeService } from './stripe.service';
+import type { ConfigService } from '@nestjs/config';
 
 // E-admin-platform-4 — nicio factura cu datele de exemplu din seed / CUI sau IBAN invalid.
 
@@ -32,10 +33,11 @@ function makePrisma(values: Record<string, string>) {
   return prisma;
 }
 
-function build(values: Record<string, string>, mode: 'live' | 'test' | null = null) {
+function build(values: Record<string, string>, mode: 'live' | 'test' | null = null, aiKey?: string) {
   const prisma = makePrisma(values);
   const stripe = { mode: jest.fn(() => mode) } as unknown as StripeService;
-  return { prisma, service: new BillingReadinessService(prisma as PrismaService, stripe) };
+  const config = { get: (key: string) => (key === 'ANTHROPIC_API_KEY' ? aiKey : undefined) } as unknown as ConfigService;
+  return { prisma, service: new BillingReadinessService(prisma as PrismaService, stripe, config) };
 }
 
 describe('BillingReadinessService', () => {
@@ -83,10 +85,17 @@ describe('BillingReadinessService', () => {
 
   it('getReadinessDto: modul Stripe + facturile de raportat', async () => {
     const { service, prisma } = build(VALID, 'test');
-    await expect(service.getReadinessDto()).resolves.toEqual({ ready: true, problems: [], stripeMode: 'test', eInvoicePendingCount: 2 });
+    await expect(service.getReadinessDto()).resolves.toEqual({ ready: true, problems: [], stripeMode: 'test', eInvoicePendingCount: 2, aiConfigured: false });
     expect(prisma.mockBillingOrder.count).toHaveBeenCalledWith({
       where: expect.objectContaining({ status: 'CONFIRMED', testMode: false, invoiceNumber: { not: null } }),
     });
+  });
+
+  // D-OR-41: Admin afla daca firmele pot vedea pachetele de mesaje; cheia insasi nu iese din server
+  it('getReadinessDto: spune daca AI-ul platformei e pornit, fara cheie in raspuns', async () => {
+    const dto = await build(VALID, null, 'cheie-de-proba').service.getReadinessDto();
+    expect(dto.aiConfigured).toBe(true);
+    expect(JSON.stringify(dto)).not.toContain('cheie-de-proba');
   });
 
   it('updateSeller respinge IBAN-ul din seed (PLACEHOLDER) si un CUI invalid (400), fara scriere', async () => {

@@ -275,6 +275,20 @@ describe('selectia destinatarilor (sendForEvent)', () => {
     expect(mail2.send.mock.calls[0][2]).toContain('/ro/requests/r1/offers');
   });
 
+  it('payment.confirmed numeste ce s-a platit, pentru fiecare fel de comanda (D-OR-41)', async () => {
+    for (const [orderType, ro, en] of [
+      ['SUBSCRIPTION', 'Plata pentru abonament a fost confirmată', 'Your subscription payment was confirmed'],
+      ['CREDIT_PACKAGE', 'Plata pentru pachetul de credite a fost confirmată', 'Your credit package payment was confirmed'],
+      ['AI_MESSAGE_PACKAGE', 'Plata pentru pachetul de mesaje AI a fost confirmată', 'Your AI message pack payment was confirmed'],
+    ]) {
+      for (const [languagePreference, text] of [['RO', ro], ['EN', en]]) {
+        const { service, mail } = makeService([{ id: 'm1', email: 'firma@demo.ro', name: 'Ana', languagePreference }], ['m1']);
+        await service.sendForEvent('payment.confirmed', ['m1'], { companyId: 'c1', orderType });
+        expect(mail.send.mock.calls[0][2]).toContain(text);
+      }
+    }
+  });
+
   it('company.suspended: data suspendarii in Europe/Bucharest (23:30 UTC = ziua urmatoare)', async () => {
     const member = { id: 'm1', email: 'firma@demo.ro', name: 'Ana', languagePreference: 'RO' };
     const { service, mail } = makeService([member]);

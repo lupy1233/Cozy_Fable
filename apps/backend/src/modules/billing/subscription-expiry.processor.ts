@@ -9,6 +9,7 @@ import { QUEUE_SUBSCRIPTION_EXPIRY } from '../../infra/queues/queues.module';
 import { daysLeftOf } from './subscriptions.service';
 import { billingManagerIds } from './billing-recipients';
 import { BankTransferService } from './bank-transfer.service';
+import { AiMessagesService } from '../ai-messages/ai-messages.service';
 
 // L1 (audit 2026-08-23): abonamentul expira "prin surprindere" — firma descoperea ecranul
 // de blocaj abia cand incerca sa intre in marketplace. Job zilnic (07:00 UTC ≈ 09-10 ora
@@ -27,6 +28,7 @@ export class SubscriptionExpiryProcessor extends WorkerHost implements OnModuleI
     private readonly prisma: PrismaService,
     private readonly outbox: OutboxService,
     private readonly bankTransfer: BankTransferService,
+    private readonly aiMessages: AiMessagesService,
     @InjectQueue(QUEUE_SUBSCRIPTION_EXPIRY) private readonly queue: Queue,
   ) {
     super();
@@ -59,6 +61,9 @@ export class SubscriptionExpiryProcessor extends WorkerHost implements OnModuleI
       if (r.reminded > 0 || r.cancelled > 0) {
         this.logger.log(`bank transfer sweep: reminded=${r.reminded} cancelled=${r.cancelled}`);
       }
+      // D-OR-41: tot orar, mesajele AI cumparate scazute la o folosire care nu s-a mai terminat se dau inapoi
+      const lost = await this.aiMessages.refundLost();
+      if (lost > 0) this.logger.warn(`AI messages: ${lost} unfinished uses refunded`);
       return;
     }
     const now = new Date();

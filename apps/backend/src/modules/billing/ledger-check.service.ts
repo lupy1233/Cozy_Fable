@@ -18,6 +18,13 @@ export interface LedgerWalletMismatch {
   ledgerReserved: number;
 }
 
+// D-OR-41: soldul de mesaje AI cumparate fata de registrul lui
+export interface AiWalletMismatch {
+  companyId: string;
+  balance: number;
+  ledgerBalance: number;
+}
+
 export interface LedgerSlotRef {
   claimSlotId: string;
   status: string;
@@ -32,7 +39,8 @@ export interface LedgerCheckReport {
   walletMismatches: LedgerWalletMismatch[];
   unsettledTerminalSlots: LedgerSlotRef[];
   openSlotsWithSettlement: LedgerSlotRef[];
-  totals: { walletMismatches: number; unsettledTerminalSlots: number; openSlotsWithSettlement: number };
+  aiWalletMismatches: AiWalletMismatch[];
+  totals: { walletMismatches: number; unsettledTerminalSlots: number; openSlotsWithSettlement: number; aiWalletMismatches: number };
 }
 
 interface WalletRow {
@@ -65,7 +73,8 @@ export function bucharestDate(now: Date): string {
 //  - portofel: reserved == RESERVE - REFUND - CONSUME (toate firmele);
 //              balance == GRANT - RESERVE + REFUND (firmele non-demo);
 //  - sloturi: terminal cu RESERVE dar fara REFUND/CONSUME (rezervare vie pe slot inchis);
-//             deschis (ACTIVE/OFFER_SENT) cu REFUND/CONSUME (decontat prea devreme).
+//             deschis (ACTIVE/OFFER_SENT) cu REFUND/CONSUME (decontat prea devreme);
+//  - mesajele AI cumparate (D-OR-41): soldul == PURCHASE - USE + REFUND, si pentru o firma cu miscari dar fara sold.
 @Injectable()
 export class LedgerCheckService {
   private readonly logger = new Logger(LedgerCheckService.name);
@@ -118,6 +127,21 @@ export class LedgerCheckService {
       ORDER BY s.id
     `);
 
+    const aiWallets = await this.prisma.$queryRaw<{ company_id: string; balance: number; ledger_balance: number }[]>(Prisma.sql`
+      WITH ledger AS (
+        SELECT company_id, SUM(CASE WHEN type = 'USE' THEN -amount ELSE amount END)::int AS expected
+        FROM ai_message_transactions
+        GROUP BY company_id
+      )
+      SELECT COALESCE(w.company_id, l.company_id) AS company_id,
+        COALESCE(w.balance, 0)::int AS balance,
+        COALESCE(l.expected, 0)::int AS ledger_balance
+      FROM company_ai_wallets w
+      FULL JOIN ledger l ON l.company_id = w.company_id
+      WHERE COALESCE(w.balance, 0) <> COALESCE(l.expected, 0)
+      ORDER BY 1
+    `);
+
     const mismatches: LedgerWalletMismatch[] = [];
     let demoBalanceSkipped = 0;
     for (const w of wallets) {
@@ -144,10 +168,12 @@ export class LedgerCheckService {
       walletMismatches: mismatches.slice(0, LIST_CAP),
       unsettledTerminalSlots: unsettled.slice(0, LIST_CAP).map(toRef),
       openSlotsWithSettlement: openSettled.slice(0, LIST_CAP).map(toRef),
+      aiWalletMismatches: aiWallets.slice(0, LIST_CAP).map((w) => ({ companyId: w.company_id, balance: Number(w.balance), ledgerBalance: Number(w.ledger_balance) })),
       totals: {
         walletMismatches: mismatches.length,
         unsettledTerminalSlots: unsettled.length,
         openSlotsWithSettlement: openSettled.length,
+        aiWalletMismatches: aiWallets.length,
       },
     };
   }
@@ -157,7 +183,7 @@ export class LedgerCheckService {
   async runAndAlert(now: Date): Promise<LedgerCheckReport> {
     const report = await this.check(now);
     const { totals } = report;
-    const bad = totals.walletMismatches + totals.unsettledTerminalSlots + totals.openSlotsWithSettlement;
+    const bad = totals.walletMismatches + totals.unsettledTerminalSlots + totals.openSlotsWithSettlement + totals.aiWalletMismatches;
     if (bad === 0) {
       this.logger.log(
         `ledger-check OK (wallets=${report.walletsChecked}, demoBalanceSkipped=${report.demoBalanceSkipped})`,
@@ -177,6 +203,7 @@ export class LedgerCheckService {
           walletMismatches: totals.walletMismatches,
           unsettledTerminalSlots: totals.unsettledTerminalSlots,
           openSlotsWithSettlement: totals.openSlotsWithSettlement,
+          aiWalletMismatches: totals.aiWalletMismatches,
         },
         admins.map((a) => a.id),
       );

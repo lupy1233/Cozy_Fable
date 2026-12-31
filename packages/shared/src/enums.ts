@@ -58,7 +58,8 @@ export const REVIEW_DISPUTE_STATUSES = ['OPEN', 'RESOLVED', 'DISMISSED'] as cons
 export const EXECUTION_STAGES = ['MEASUREMENTS', 'CONTRACT', 'PRODUCTION', 'INSTALLATION'] as const;
 export type ExecutionStage = (typeof EXECUTION_STAGES)[number];
 
-export const BILLING_ORDER_TYPES = ['SUBSCRIPTION', 'CREDIT_PACKAGE'] as const;
+export const BILLING_ORDER_TYPES = ['SUBSCRIPTION', 'CREDIT_PACKAGE', 'AI_MESSAGE_PACKAGE'] as const;
+export type BillingOrderType = (typeof BILLING_ORDER_TYPES)[number];
 
 export const BILLING_ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'CANCELLED'] as const;
 export type BillingOrderStatus = (typeof BILLING_ORDER_STATUSES)[number];

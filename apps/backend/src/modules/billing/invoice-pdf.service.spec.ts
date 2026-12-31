@@ -37,6 +37,7 @@ function order(over: Partial<InvoiceOrder> = {}): InvoiceOrder {
   return {
     orderType: 'CREDIT_PACKAGE',
     credits: 10,
+    aiMessages: null,
     baseAmountRon: new Prisma.Decimal('100.00'),
     vatRate: new Prisma.Decimal('21.00'),
     vatAmountRon: new Prisma.Decimal('21.00'),
@@ -124,6 +125,8 @@ describe('invoiceDescription / invoiceFileName / helpers', () => {
     expect(invoiceDescription(old, 'GOLD')).toBe('Abonament marketplace GOLD — 30 credite incluse');
     expect(invoiceDescription(old, null)).toBe('Abonament marketplace — 30 credite incluse');
     expect(invoiceDescription({ orderType: 'CREDIT_PACKAGE', credits: 50 })).toBe('Pachet 50 credite marketplace');
+    // D-OR-41: nu „Abonament”, cum iesea orice comanda care nu era de credite
+    expect(invoiceDescription({ orderType: 'AI_MESSAGE_PACKAGE', credits: null, aiMessages: 150 })).toBe('Mesaje AI pentru Ofertare, pachet de 150');
   });
 
   it('(h) numele fisierului factura-{serie}-{numar}.pdf, seria curatata', () => {
@@ -236,6 +239,7 @@ describe('E-company-24 — buildProformaHtml', () => {
     createdAt: new Date('2026-03-01T23:30:00Z'),
     orderType: 'CREDIT_PACKAGE' as const,
     credits: 10,
+    aiMessages: null,
     baseAmountRon: new Prisma.Decimal('100.00'),
     vatRate: new Prisma.Decimal('21.00'),
     vatAmountRon: new Prisma.Decimal('21.00'),
