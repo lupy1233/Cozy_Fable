@@ -45,11 +45,22 @@ export function drawingPalette(theme: DrawingTheme): DrawingPalette {
 export const SVG_FONT = 'Inter, Arial, Helvetica, sans-serif';
 
 /* latimea unui text, acoperitor: fontul adevarat nu se stie aici */
-export function textWidth(text: string, size: number): number {
-  let w = 0;
-  for (const c of text) w += c >= '0' && c <= '9' ? 0.62 : " .,;:'!|()[]/-·ilIjtfr".includes(c) ? 0.36 : 'mwMW@%—'.includes(c) ? 0.92 : c === c.toLowerCase() ? 0.58 : 0.74;
-  return w * size;
+const charWidth = (c: string): number => (c >= '0' && c <= '9' ? 0.62 : " .,;:'!|()[]/-·ilIjtfr".includes(c) ? 0.36 : 'mwMW@%—'.includes(c) ? 0.92 : c === c.toLowerCase() ? 0.58 : 0.74);
+/* literele obisnuite (cu diacritice), socotite o singura data */
+const CHAR_WIDTHS = Float64Array.from({ length: 0x250 }, (_, i) => charWidth(String.fromCharCode(i)));
+/* adauga la `sum` latimile literelor din text, una cate una */
+function addWidths(sum: number, text: string): number {
+  let w = sum;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x250) { w += CHAR_WIDTHS[code]; continue; }
+    const c = String.fromCodePoint(text.codePointAt(i) as number);
+    w += charWidth(c);
+    i += c.length - 1;
+  }
+  return w;
 }
+export const textWidth = (text: string, size: number): number => addWidths(0, text) * size;
 export function fitText(text: string, size: number, max: number): string {
   if (textWidth(text, size) <= max) return text;
   const chars = [...text];
@@ -60,16 +71,18 @@ export function fitText(text: string, size: number, max: number): string {
 export function wrapText(text: string, size: number, max: number, tail = ''): string[] {
   const rows: string[] = [], words = text.split(' ');
   words[words.length - 1] += tail;
-  let row = '';
+  let row = '', wide = 0;                    // `wide` = latimea randului, inainte de marimea literei
   for (const word of words) {
-    if (row && textWidth(`${row} ${word}`, size) > max) { rows.push(row); row = word; } else row = row ? `${row} ${word}` : word;
-    while (textWidth(row, size) > max) {
+    const longer = row ? addWidths(wide, ` ${word}`) : 0;
+    if (row && longer * size <= max) { row = `${row} ${word}`; wide = longer; } else { if (row) rows.push(row); row = word; wide = addWidths(0, word); }
+    while (wide * size > max) {
       const chars = [...row];
       let n = 1;
-      while (textWidth(chars.slice(0, n + 1).join(''), size) <= max) n += 1;
+      while (n < chars.length && textWidth(chars.slice(0, n + 1).join(''), size) <= max) n += 1;
       if (n < 2) break;
       rows.push(chars.slice(0, n).join(''));
       row = chars.slice(n).join('');
+      wide = addWidths(0, row);
     }
   }
   return row ? [...rows, row] : rows;

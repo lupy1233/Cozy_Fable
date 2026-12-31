@@ -35,6 +35,25 @@ type AnyRec = Record<string, unknown>;
 
 export const EMPTY_DRAFT: QuotingDraft = { camere: [], corpuri: [], extra: [], ajustari: {} };
 const INT4_MAX = 2_147_483_647;
+/* lista versiunilor: doar coloanele pe care le arata. Ciorna, preturile si rezultatul inghetate (sute de KB pe versiune) raman in baza */
+const VERSION_ROW = {
+  id: true,
+  projectId: true,
+  versionNo: true,
+  engineVersion: true,
+  currency: true,
+  eurRonRate: true,
+  eurRonRateDate: true,
+  createdByUserId: true,
+  createdAt: true,
+  productsTotal: true,
+  netTotal: true,
+  vatTotal: true,
+  finalTotal: true,
+  costTotal: true,
+  labourModePriced: true,
+} satisfies Prisma.QuotingProjectVersionSelect;
+type VersionRow = Prisma.QuotingProjectVersionGetPayload<{ select: typeof VERSION_ROW }>;
 const round2 = (n: unknown) => {
   const x = Number(n);
   return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0;
@@ -227,8 +246,8 @@ export class QuotingProjectsService {
     };
   }
 
-  versionDto(v: QuotingProjectVersion, viewCosts: boolean, detail: boolean) {
-    const base = {
+  versionRowDto(v: VersionRow, viewCosts: boolean) {
+    return {
       id: v.id,
       projectId: v.projectId,
       versionNo: v.versionNo,
@@ -247,10 +266,12 @@ export class QuotingProjectsService {
       },
       ...(viewCosts ? { labourModePriced: v.labourModePriced } : {}),
     };
-    if (!detail) return base;
+  }
+
+  versionDto(v: QuotingProjectVersion, viewCosts: boolean) {
     const data = v.data as unknown as QuotingDraft;
     return {
-      ...base,
+      ...this.versionRowDto(v, viewCosts),
       data: draftForViewer(data, viewCosts),
       result: viewCosts ? v.result : salesOfferView(v.result as AnyRec),
       ...(viewCosts ? { priceSnapshot: v.priceSnapshot } : {}),
@@ -531,7 +552,7 @@ export class QuotingProjectsService {
             createdByUserId: userId,
           },
         });
-        const dto = this.versionDto(v, viewCosts, true);
+        const dto = this.versionDto(v, viewCosts);
         if (getIdempotentOperation()?.transactional) await saveIdempotentResult(tx, dto);
         return dto;
       });
@@ -543,9 +564,9 @@ export class QuotingProjectsService {
 
   async listVersions(ctx: CompanyContext, id: string) {
     await this.requireProject(ctx, id);
-    const rows = await this.prisma.quotingProjectVersion.findMany({ where: { projectId: id }, orderBy: { versionNo: 'desc' } });
+    const rows = await this.prisma.quotingProjectVersion.findMany({ where: { projectId: id }, orderBy: { versionNo: 'desc' }, select: VERSION_ROW });
     const viewCosts = this.viewCosts(ctx);
-    return rows.map((v) => this.versionDto(v, viewCosts, false));
+    return rows.map((v) => this.versionRowDto(v, viewCosts));
   }
 
   // versiunea unui proiect al firmei; proiectul altei firme si versiunea inexistenta raspund la fel (404)
@@ -560,7 +581,7 @@ export class QuotingProjectsService {
 
   async getVersion(ctx: CompanyContext, id: string, versionNo: number) {
     const { version } = await this.requireVersion(ctx, id, versionNo);
-    return this.versionDto(version, this.viewCosts(ctx), true);
+    return this.versionDto(version, this.viewCosts(ctx));
   }
 
   // D-OR-12: proiectul ramane exportabil si dupa expirarea abonamentului (cu aceleasi reguli de vizibilitate)
@@ -572,7 +593,7 @@ export class QuotingProjectsService {
       exportedAt: new Date().toISOString(),
       engineVersion: ENGINE_VERSION,
       project: this.projectDto(p, viewCosts),
-      versions: versions.map((v) => this.versionDto(v, viewCosts, true)),
+      versions: versions.map((v) => this.versionDto(v, viewCosts)),
     };
   }
 }

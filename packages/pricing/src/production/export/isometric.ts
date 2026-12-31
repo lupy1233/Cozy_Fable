@@ -81,7 +81,9 @@ function hiddenInterval(start: Vec3, axis: Axis, box: Box3): Interval | null {
 }
 /* punctul se vede daca raza spre privitor nu intra in nicio placa */
 export function isVisible(p: Vec3, boxes: Box3[]): boolean {
-  return !boxes.some((b) => Math.max(0, ...AXES.map((i) => b.min[i] - p[i])) + THIN < Math.min(...AXES.map((i) => b.max[i] - p[i])) - THIN);
+  const [x, y, z] = p;
+  for (const { min, max } of boxes) if (Math.max(0, min[0] - x, min[1] - y, min[2] - z) + THIN < Math.min(max[0] - x, max[1] - y, max[2] - z) - THIN) return false;
+  return true;
 }
 export interface VisibleEdge { axis: Axis; from: Vec3; to: Vec3; of: number }
 /* partile vizibile ale tuturor muchiilor, exact */
@@ -183,14 +185,21 @@ function anchorOf(solids: { box: Box3; at: number }[], all: Box3[], scale: numbe
   for (const { box } of solids) for (const axis of AXES) {
     const j = ((axis + 1) % 3) as Axis, k = ((axis + 2) % 3) as Axis, N = 9;
     const at = (a: number, b: number): Vec3 => { const p: Vec3 = [...box.max]; p[j] = box.min[j] + ((a + 0.5) / N) * (box.max[j] - box.min[j]); p[k] = box.min[k] + ((b + 0.5) / N) * (box.max[k] - box.min[k]); return p; };
+    /* doar placile care pot sta in fata macar a unui punct de pe fata asta */
+    const low: Vec3 = [...box.min], high = box.max;
+    low[axis] = high[axis];
+    const near = all.filter(({ min, max }) => AXES.every((i) => max[i] > low[i] && AXES.every((n) => min[i] - max[n] < high[i] - low[n])));
     const grid: { p: Vec3; s: Point; seen: boolean }[] = [];
-    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const p = at(a, b); grid.push({ p, s: project(p), seen: isVisible(p, all) }); }
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const p = at(a, b); grid.push({ p, s: project(p), seen: isVisible(p, near) }); }
     const covered = grid.filter((g) => !g.seen);
     if (covered.length === grid.length) continue;
     for (const g of grid) {
       if (!g.seen) continue;
       const rim = Math.min(g.p[j] - box.min[j], box.max[j] - g.p[j], g.p[k] - box.min[k], box.max[k] - g.p[k]) * COS30;
-      const room = Math.min(rim, ...covered.map((o) => Math.hypot(o.s[0] - g.s[0], o.s[1] - g.s[1]) / 2)) * scale;
+      if (best && rim * scale <= best.room + 0.01) continue;
+      let clear = rim;
+      for (const o of covered) clear = Math.min(clear, Math.hypot(o.s[0] - g.s[0], o.s[1] - g.s[1]) / 2);
+      const room = clear * scale;
       if (!best || room > best.room + 0.01) best = { p: g.p, room };
     }
   }

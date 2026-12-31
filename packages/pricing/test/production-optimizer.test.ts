@@ -1,5 +1,6 @@
 /* Productie: planul de debitare. Verificatorul de aici nu stie nimic despre optimizator: ia placile, face taieturile una cate
    una pe dreptunghiuri adevarate si cere sa iasa exact piesele, fiecare o data, cu fibra pe lungimea placii. */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -120,6 +121,22 @@ describe('productie — planul de debitare', () => {
     expect(JSON.stringify(run(parts))).toBe(JSON.stringify(run(clona(parts))));
     expect(optimizeCutting(parts, [glass, BOARD]).materials.map((m) => m.materialId)).toEqual(['pal']);
     expect(optimizeCutting([], [BOARD]).materials).toEqual([]);
+  });
+
+  /* foile si etichetele tiparite dintr-o versiune inghetata se potrivesc doar cu planul de atunci: orice schimbare a lui se vede aici.
+     Valorile sunt ale cautarii de pe site din 26 decembrie 2026, dinainte de rucsacul rapid */
+  const FIXED: [string, CutSettings, [number, number, number, boolean][]][] = [
+    ['bucatarie', DEFAULT_CUT_SETTINGS, [[720, 560, 14, true], [564, 560, 7, true], [564, 100, 14, false], [502, 120, 24, false], [720, 320, 12, true], [764, 320, 6, true], [2070, 560, 2, true], [562, 530, 9, false], [716, 596, 11, true], [140, 596, 8, true]]],
+    ['fasii inguste', { kerfMm: 3.2, marginMm: 10, minOffcutMm: 250 }, Array.from({ length: 14 }, (_, i) => [260 + ((i * 337) % 1700), 48 + ((i * 29) % 80), 3 + (i % 7), i % 2 === 0])],
+    ['piese la fel', DEFAULT_CUT_SETTINGS, [[900, 670, 90, true]]],
+    ['cote amestecate', DEFAULT_CUT_SETTINGS, Array.from({ length: 60 }, (_, i) => [180 + ((i * 397) % 1900), 70 + ((i * 211) % 780), 1 + (i % 4), i % 3 === 0])],
+    ['multe tipuri', DEFAULT_CUT_SETTINGS, Array.from({ length: 300 }, (_, i) => [150 + ((i * 613) % 2100), 60 + ((i * 271) % 700), 1, i % 2 === 0])],
+  ];
+  it('planurile de pana acum raman aceleasi, octet cu octet', () => {
+    const print = (settings: CutSettings, rows: [number, number, number, boolean][]) => createHash('sha256').update(JSON.stringify(run(rows.map(([l, w, q, grain], i) => ({ ...part(l, w, q, grain), id: `P${i + 1}` })), settings))).digest('hex').slice(0, 16);
+    expect(FIXED.map(([name, settings, rows]) => [name, print(settings, rows)])).toEqual([
+      ['bucatarie', '4cf4ec28b49739cd'], ['fasii inguste', '03651e3741402d42'], ['piese la fel', '15f52a8109a5e5a3'], ['cote amestecate', '6fda748436b07e63'], ['multe tipuri', '9673dbbda24ca1ee'],
+    ]);
   });
 
   it('proiectul de proba: aceleasi bucati ca lista de debitare, cel mult cate placi da planul vechi, si iese in fisierul de fierastrau', () => {
