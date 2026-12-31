@@ -267,6 +267,7 @@ export function PartDrawing({
         ...(locale === 'ro' ? {} : { partName: partName(part) }),
         pairId: production.mirrorPairOf(index.dto.model, part)?.id,
         construction: index.dto.construction,
+        files: index.dto.rules.files,
         ...(jointId || purpose ? { highlight: { ...(jointId ? { jointId } : {}), ...(purpose ? { purpose } : {}) } } : {}),
       });
     } catch {

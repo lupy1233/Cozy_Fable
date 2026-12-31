@@ -136,6 +136,25 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
   const codes = useMemo(() => boardCodes(choices), [choices]);
   const sheet = useMemo(() => (production.isSheet14(cut.id) ? sheetList(index, codes) : null), [index, codes, cut.id]);
   const plan = useMemo(() => programPlan(index, cnc.id), [index, cnc.id]);
+  /* oprite doar pentru ca formatul nu scrie fata de jos: motivul e acelasi la toate, deci se spune o data, cu raspunsul care il rezolva */
+  const turned = plan.left.filter((l) => !l.issues.length && !l.problems.length && l.stops.length > 0 && l.stops.every((s) => s.code === 'BELOW_FORMAT'));
+  const others = plan.left.filter((l) => !turned.includes(l));
+  /* piesele care primesc program cu gauri date de dedesubt: masina care nu le poate da trebuie sa o afle inainte de descarcare */
+  const under = useMemo(() => {
+    if (cnc.id !== 'MPR' || !index.dto.rules.files.onePass) return 0;
+    const without = new Set(plan.left.map((l) => l.part.id));
+    return pieceCount(index.dto.model.parts.filter((p) => !without.has(p.id) && index.programsOf(p.id).some((g) => g.drills.some((h) => h.below))));
+  }, [index, cnc.id, plan]);
+  /* raspunsul care schimba fisierele: o versiune are regulile ei, deci intra abia intr-una noua */
+  const toQuestion = (id: string) =>
+    canEditRules && (
+      <>
+        {index.dto.rulesSource === 'VERSION' && <>{t('cnc.dialectFrozen')} </>}
+        <Link href={questionHref(id)} className="adm-pr-ff-link">
+          {t('cnc.dialectLink')}
+        </Link>
+      </>
+    );
   // masina din regulile firmei; null = firma nu are regulile ei, iar fisierele sunt cele obisnuite
   const ownMachine = index.dto.rules.machine ?? null;
   const named = plan.ready.find((r) => r.part.program)?.part;
@@ -384,26 +403,27 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
                 )}
                 {ownMachine && cnc.id === 'MPR' && (
                   <Warn testId="files-cnc-dialect">
-                    {ownMachine.dialect === 'WEEKE' ? t('cnc.dialectWEEKE') : t('cnc.dialectSTANDARD', { mm: ownMachine.throughMm })}{' '}
-                    {canEditRules && (
-                      <>
-                        {/* fisierele unei versiuni ies dupa regulile inghetate in ea: raspunsul de azi intra abia intr-una noua */}
-                        {index.dto.rulesSource === 'VERSION' && <>{t('cnc.dialectFrozen')} </>}
-                        <Link href={questionHref('machine.dialect')} className="adm-pr-ff-link">
-                          {t('cnc.dialectLink')}
-                        </Link>
-                      </>
-                    )}
+                    {ownMachine.dialect === 'WEEKE' ? t('cnc.dialectWEEKE') : t('cnc.dialectSTANDARD', { mm: ownMachine.throughMm })} {toQuestion('machine.dialect')}
+                  </Warn>
+                )}
+                {under > 0 && (
+                  <Warn testId="files-cnc-under">
+                    {t('cnc.under', { n: under })} {toQuestion('machine.passes')}
                   </Warn>
                 )}
                 {!!notes?.cnc && <Warn testId="files-cnc-warnings">{t('cnc.warnings', { n: notes.cnc })}</Warn>}
                 {plan.left.length > 0 && (
                   <div className="adm-pr-ff-left" data-testid="files-cnc-left">
                     <p>
-                      <b>{t('cnc.left', { n: pieceCount(plan.left.map((l) => l.part)) })}</b> <span>{[plan.left.some((l) => !l.stops.length) ? t('cnc.leftHint') : '', handDrilled(plan) ? t('cnc.leftMachine') : ''].filter(Boolean).join(' ')}</span>
+                      <b>{t('cnc.left', { n: pieceCount(plan.left.map((l) => l.part)) })}</b> <span>{[plan.left.some((l) => !l.stops.length) ? t('cnc.leftHint') : '', handDrilled({ left: others }) ? t('cnc.leftMachine') : ''].filter(Boolean).join(' ')}</span>
                     </p>
+                    {turned.length > 0 && (
+                      <Warn testId="files-cnc-below">
+                        {t('cnc.below', { n: pieceCount(turned.map((l) => l.part)) })} {toQuestion('machine.passes')}
+                      </Warn>
+                    )}
                     <ul>
-                      {(allLeft ? plan.left : plan.left.slice(0, LEFT_SHOWN)).map((l) => (
+                      {(allLeft ? others : others.slice(0, LEFT_SHOWN)).map((l) => (
                         <li key={l.part.id}>
                           <span>
                             <button type="button" className="adm-pr-ff-link" onClick={() => onShow(l.part.cabinetId, l.part.id)}>
@@ -415,9 +435,9 @@ export function FilesTab({ index, current, why, projectId, source, onSource, rea
                         </li>
                       ))}
                     </ul>
-                    {plan.left.length > LEFT_SHOWN && (
+                    {others.length > LEFT_SHOWN && (
                       <button type="button" onClick={() => setAllLeft((v) => !v)} aria-expanded={allLeft} className="adm-pr-ff-link">
-                        {allLeft ? t('lessLeft') : t('moreLeft', { n: plan.left.length - LEFT_SHOWN })}
+                        {allLeft ? t('lessLeft') : t('moreLeft', { n: others.length - LEFT_SHOWN })}
                       </button>
                     )}
                   </div>

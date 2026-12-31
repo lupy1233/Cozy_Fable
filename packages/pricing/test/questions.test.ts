@@ -127,9 +127,9 @@ describe('ce arata o intrebare', () => {
     expect(changedFields(firm, q('legs.otherMm')).map((f) => f.path)).toEqual(['construction.legs.otherMm']);
     expect(shownValue(firm, 'runners.ball')).toBe('TEMPLATE');
     expect(askedQuestions(firm).map((x) => x.id)).not.toContain('drawers.runnerHoles');
-    /* ambele fete dintr-o trecere conteaza doar la programele cu variabile */
-    expect(askedQuestions(fresh).map((x) => x.id)).not.toContain('machine.passes');
-    expect(askedQuestions(firmRules({ machine: { dialect: 'WEEKE' } })).map((x) => x.id)).toContain('machine.passes');
+    /* ambele fete dintr-o trecere conteaza doar la programele pentru Weeke si Excitech, cele de pornire */
+    expect(askedQuestions(fresh).map((x) => x.id)).toContain('machine.passes');
+    expect(askedQuestions(firmRules({ machine: { dialect: 'STANDARD' } })).map((x) => x.id)).not.toContain('machine.passes');
     /* pe grila de 32, aleasa in fila cu toate cotele, locul primei prinderi e deja raspuns, iar numarul lor e fix */
     const grid = firmRules({ joinery: { grid: 'SNAP32' } });
     expect(askedQuestions(grid).filter((x) => ['joints.endMm', 'joints.maxStepMm'].includes(x.id)).map((x) => [x.id, questionState(grid, x)])).toEqual([['joints.endMm', 'ANSWERED']]);

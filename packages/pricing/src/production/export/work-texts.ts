@@ -28,7 +28,7 @@ interface WorkTexts {
   purposes: Record<HolePurpose, [one: string, more: string] | null>;
   /* cuvintele pieselor facute dupa regulile firmei */
   own: Partial<Record<HolePurpose, [one: string, more: string]>>; cupDowel: [one: string, more: string]; ownBits: Partial<Record<HolePurpose, string>>; cupDowelBits: string;
-  open: (n: number) => string; below: string;                    // locasul care iese prin capat; gaura de pe fata de dedesubt
+  open: (n: number) => string; below: string;                    // locasul care iese prin capat; gaura de pe fata dinspre masa
   edge: Record<WorldSide, string>;                               // muchia din corp: „muchia din FAȚĂ”
   drawingEdge: Record<'LEFT' | 'RIGHT' | 'BOTTOM' | 'TOP', string>;   // muchia fara nume in corp: „muchia din stânga a desenului”
   inEdge: (edge: string) => string;
@@ -65,7 +65,7 @@ const RO: WorkTexts = {
   },
   own: { CONFIRMAT_FACE: ['pentru euroșurubul 7 × 50', 'pentru euroșuruburile 7 × 50'], CONFIRMAT_EDGE: ['pentru euroșurubul 7 × 50', 'pentru euroșuruburile 7 × 50'] },
   cupDowel: ['pentru diblul cupei', 'pentru diblurile cupelor'], ownBits: { CONFIRMAT_FACE: 'euroșuruburi 7 × 50', CONFIRMAT_EDGE: 'euroșuruburi 7 × 50' }, cupDowelBits: 'diblurile cupelor',
-  open: (n) => (n === 1 ? 'deschisă spre capătul plăcii' : 'deschise spre capătul plăcii'), below: 'pe fața de dedesubt',
+  open: (n) => (n === 1 ? 'deschisă spre capătul plăcii' : 'deschise spre capătul plăcii'), below: 'pe fața dinspre masă',
   edge: { FRONT: 'muchia din FAȚĂ', BACK: 'muchia din SPATE', TOP: 'muchia de SUS', BOTTOM: 'muchia de JOS', LEFT: 'muchia din STÂNGA', RIGHT: 'muchia din DREAPTA' },
   drawingEdge: { LEFT: 'muchia din stânga desenului', RIGHT: 'muchia din dreapta desenului', BOTTOM: 'muchia de jos a desenului', TOP: 'muchia de sus a desenului' },
   inEdge: (edge) => `în ${edge}`,
@@ -114,7 +114,7 @@ const EN: WorkTexts = {
   },
   own: { CONFIRMAT_FACE: ['for the 7 × 50 confirmat screw', 'for the 7 × 50 confirmat screws'], CONFIRMAT_EDGE: ['for the 7 × 50 confirmat screw', 'for the 7 × 50 confirmat screws'] },
   cupDowel: ['for the hinge cup dowel', 'for the hinge cup dowels'], ownBits: { CONFIRMAT_FACE: '7 × 50 confirmat screws', CONFIRMAT_EDGE: '7 × 50 confirmat screws' }, cupDowelBits: 'hinge cup dowels',
-  open: () => 'open at the end of the panel', below: 'on the lower face',
+  open: () => 'open at the end of the panel', below: 'on the face towards the table',
   edge: { FRONT: 'the FRONT edge', BACK: 'the BACK edge', TOP: 'the TOP edge', BOTTOM: 'the BOTTOM edge', LEFT: 'the LEFT edge', RIGHT: 'the RIGHT edge' },
   drawingEdge: { LEFT: 'the left edge of the drawing', RIGHT: 'the right edge of the drawing', BOTTOM: 'the bottom edge of the drawing', TOP: 'the top edge of the drawing' },
   inEdge: (edge) => `in ${edge}`,

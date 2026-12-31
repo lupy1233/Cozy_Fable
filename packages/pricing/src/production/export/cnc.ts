@@ -99,7 +99,7 @@ const STOP_TEXTS: Record<ProgramStopCode, (p: Record<string, string>) => string>
   EDGE_DRILL_MISSING: (p) => `Mașina nu are burghiu de Ø${p.d} mm pentru muchia plăcii: piesa se găurește de mână.`,
   EDGE_TOO_DEEP: (p) => `Găurile din muchie au ${p.depth} mm, iar mașina ajunge la ${p.limit} mm: piesa se găurește de mână.`,
   GROOVE_BELOW: () => 'Canalul vine pe fața de jos, iar pentru el nu avem un program sigur: canalul și găurile piesei se fac separat.',
-  BELOW_FORMAT: () => 'Piesa stă cu fața interioară în jos, cum spun regulile mașinii, iar formatul acesta nu poate scrie găuri de dedesubt: alegeți MPR.',
+  BELOW_FORMAT: () => 'Piesa are găuri pe fața de jos, iar formatul acesta nu le poate scrie: alegeți MPR sau, în regulile firmei, răspundeți „Nu” la „Ambele fețe dintr-o trecere”.',
   SIZE_UNSETTLED: () => 'Piesa se taie la altă cotă decât în plan, deci programul nu i s-ar potrivi: rezolvați întâi avertizarea corpului, apoi descărcați din nou.',
 };
 const stop = (code: ProgramStopCode, params: Record<string, string> = {}): ProgramStop => ({ code, params, message: STOP_TEXTS[code](params) });
@@ -112,7 +112,6 @@ export const sizeStop = (): ProgramStop => stop('SIZE_UNSETTLED');
 export function machineStops(program: CncProgram, machine: MachineRules | null | undefined): ProgramStop[] {
   const out: ProgramStop[] = [], EPS = 0.05, { lx, ly, lz } = program, size = `${num(lx, 1)} × ${num(ly, 1)}`;
   if (machine) {
-    /* latura lunga sta mereu pe X, deci lx ≥ ly */
     if (machineSays(machine, lx < machine.minLengthMm - EPS && 'minLengthMm', ly < machine.minWidthMm - EPS && 'minWidthMm')) out.push(stop('PART_SMALL', { size, limit: `${num(machine.minLengthMm, 1)} × ${num(machine.minWidthMm, 1)}` }));
     if (machineSays(machine, lx > machine.maxLengthMm + EPS && 'maxLengthMm', ly > machine.maxWidthMm + EPS && 'maxWidthMm')) out.push(stop('PART_BIG', { size, limit: `${num(machine.maxLengthMm, 1)} × ${num(machine.maxWidthMm, 1)}` }));
     if (machineSays(machine, lz > machine.maxThicknessMm + EPS && 'maxThicknessMm')) out.push(stop('PART_THICK', { size: num(lz, 1), limit: num(machine.maxThicknessMm, 1) }));

@@ -500,12 +500,13 @@ describe('la firma cu regulile ei', () => {
   });
 
   it('programele: numele explicat pe o piesa adevarata, dialectul spus omeneste, piesele de gaurit de mana cu motivul', async () => {
-    show(ownProduction({ machine: SAID_SMALL }));
+    show(ownProduction({ machine: { dialect: 'STANDARD', ...SAID_SMALL } }));
     expect(screen.getByTestId('files-cnc-names')).toHaveTextContent('PL_ST0101 = Laterală, stânga, corpul 1, piesa 1.');
     const dialect = screen.getByTestId('files-cnc-dialect');
     expect(dialect).toHaveTextContent('găurile din capătul din dreapta au XM, iar gaura străpunsă are exact grosimea plăcii, fără cei 2 mm în plus din regulile firmei.');
     // trimite la intrebarea si la pagina cu numele lor
-    for (const own of [ro, en]) for (const name of [own.Quoting.howWeWork.title, own.Quoting.howWeWork.q.machine.dialect.short]) expect(own.Quoting.production.files.cnc.dialectSTANDARD).toMatch(new RegExp(`[„“]${name}”`));
+    for (const own of [ro, en]) for (const name of [own.Quoting.howWeWork.title, own.Quoting.howWeWork.q.machine.dialect.short]) for (const kind of ['dialectSTANDARD', 'dialectWEEKE'] as const) expect(own.Quoting.production.files.cnc[kind]).toMatch(new RegExp(`[„“]${name}”`));
+    for (const own of [ro, en]) for (const name of [own.Quoting.howWeWork.title, own.Quoting.howWeWork.q.machine.passes.short]) expect(own.Quoting.production.issues.BELOW_FORMAT).toMatch(new RegExp(`[„“]${name}”`));
     const left = screen.getByTestId('files-cnc-left');
     expect(left).toHaveTextContent('2 piese rămân fără fișier');
     expect(left).toHaveTextContent('Piesa de 144 × 80 mm e mai mică decât primește mașina de găurit (150 × 60 mm): se găurește de mână.');
@@ -517,6 +518,18 @@ describe('la firma cu regulile ei', () => {
     expect(screen.queryByTestId('files-cnc-dialect')).toBeNull();
     expect(screen.queryByTestId('files-cnc-through')).toBeNull();
     expect(screen.getByTestId('files-cnc-through-rule')).toHaveTextContent('Gaura străpunsă trece cu 2 mm de placă, după regulile firmei.');
+  });
+
+  it('raspunsul care da fisiere si la celelalte formate: cu el nu mai ramane nicio piesa pe dinafara, iar drumul la intrebare e langa motiv', async () => {
+    const LEGS = { legs: { holes: 'AXILO_PRESS' } };
+    show(ownProduction(LEGS), { canEditRules: true });
+    await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), 'KDT');
+    expect(within(screen.getByTestId('files-cnc-below')).getByRole('link', { name: T.cnc.dialectLink })).toHaveAttribute('href', '/quoting/rules/how-we-work?q=machine.passes');
+    cleanup();
+    show(ownProduction({ ...LEGS, machine: { onePass: false } }));
+    expect(screen.queryByTestId('files-cnc-under')).toBeNull();
+    await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), 'KDT');
+    expect(screen.queryByTestId('files-cnc-below')).toBeNull();
   });
 
   it('cine poate schimba regulile are drumul direct la intrebarea despre programe', () => {
@@ -535,13 +548,22 @@ describe('la firma cu regulile ei', () => {
     expect(screen.getByTestId('files-cnc-dialect')).not.toHaveTextContent(T.cnc.dialectFrozen);
   });
 
-  it('programele cu variabile sunt numite neverificate; formatele care nu pot scrie gauri de dedesubt spun ce e de ales', async () => {
-    show(ownProduction({ machine: { dialect: 'WEEKE', ...SAID_SMALL } }));
-    expect(screen.getByTestId('files-cnc-dialect')).toHaveTextContent(/^Neverificat pe mașină: /);
+  it('la pornire, forma programelor de pe Weeke si Excitech, neprobate pe o masina; formatele care nu pot scrie gauri de dedesubt spun ce e de ales', async () => {
+    show(ownProduction({ machine: SAID_SMALL, legs: { holes: 'AXILO_PRESS' } }));
+    expect(screen.getByTestId('files-cnc-dialect')).toHaveTextContent(/^Programele au forma celor de pe Weeke și Excitech, dar nu au rulat încă pe o mașină/);
     expect(screen.getByTestId('files-cnc-ready')).toHaveTextContent('15 programe pentru 15 bucăți');
+    /* gaurile de dedesubt se spun inainte de descarcare, pentru masina care nu le poate da */
+    expect(screen.getByTestId('files-cnc-under')).toHaveTextContent('3 piese au găuri pe fața de jos, scrise în același program. Dacă mașina ta nu găurește de dedesubt, răspunde „Nu” la „Ambele fețe dintr-o trecere”.');
     await userEvent.selectOptions(screen.getByTestId('files-cnc-format'), 'KDT');
-    expect(screen.getByTestId('files-cnc-ready')).toHaveTextContent('9 programe pentru 9 bucăți');
-    expect(screen.getByTestId('files-cnc-left')).toHaveTextContent('formatul acesta nu poate scrie găuri de dedesubt: alege MPR.');
+    expect(screen.queryByTestId('files-cnc-under')).toBeNull();
+    /* doar cele trei funduri au gauri pe ambele fete */
+    expect(screen.getByTestId('files-cnc-ready')).toHaveTextContent('12 programe pentru 12 bucăți');
+    /* acelasi motiv la toate trei: o singura fraza, iar traversele prea mici raman in lista lor */
+    expect(screen.getByTestId('files-cnc-left')).toHaveTextContent('5 piese rămân fără fișier');
+    expect(screen.getByTestId('files-cnc-below')).toHaveTextContent('3 piese au găuri pe fața de jos, iar formatul acesta nu le poate scrie. Răspunde „Nu” la „Ambele fețe dintr-o trecere”: placa se întoarce, iar piesele primesc fișier. Până atunci nu le scana codul la mașină: fișierul lipsește.');
+    expect(screen.getByTestId('files-cnc-left')).not.toHaveTextContent('C1-03');
+    expect(screen.getByTestId('files-cnc-left')).toHaveTextContent('C2-04');
+    expect(within(screen.getByTestId('files-cnc-below')).queryByRole('link')).toBeNull();
   });
 
   it('cand masina nu ia nicio piesa, pagina si pachetul spun motivul, nu ca lipsesc gaurile', () => {

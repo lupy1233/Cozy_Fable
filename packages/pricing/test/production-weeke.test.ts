@@ -1,23 +1,25 @@
 /* Profilul WEEKE al programelor MPR, limitele masinii si numele programelor (docs/23 §11). Textul e citit inapoi cu un cititor scris dupa
-   descrierea formatului (sistemele 00…03, LS / LSL / LSU / LSLU, XP / XM / YP / YM), nu dupa program; gaurile citite sunt duse in corp si
-   comparate cu ce cere piesa si cu patru corpuri socotite separat de cod. Nu avem niciun fisier-mostra: formatul ramane neverificat pe masina. */
+   descrierea formatului (sistemele 00…03, LS / LSL, XP / XM / YP / YM, 131 = de dedesubt), nu dupa program; gaurile citite sunt duse in corp
+   si comparate cu ce cere piesa si cu patru corpuri socotite separat de cod. Forma textului e cea a unor programe adevarate de pe o masina cu
+   sase fete, comparate in afara depozitului (docs/23 §11); piesele de aici sunt inventate. Niciun fisier de aici nu a rulat pe o masina. */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as tipuri from '../src/legacy/tipuri-corpuri.js';
 import { CNC_FORMATS, cncFile, formatStops, machineStops, programBarcode, programFileName, programProblems, type CncOptions } from '../src/production/export/cnc';
+import { partDrawingSvg } from '../src/production/export/drawing';
 import { mprProgram } from '../src/production/export/mpr';
 import { START_MACHINE_RULES, type MachineRules } from '../src/production/export-rules';
 import { buildProduction, productionResult } from '../src/production/model';
-import { programsFor, type CncProgram } from '../src/production/programs';
+import { faceSides, firstPlacement, programsFor, type CncProgram, type SideDrill, type TableEdge } from '../src/production/programs';
 import { resolveProductionRules, SUGGESTED_PRODUCTION_RULES, type ProductionRules, type ProductionRulesInput } from '../src/production/rules';
 import type { AxisDir, EdgeId, ProductionPart, ProductionResult, Vec3 } from '../src/production/types';
 import { blockedParts } from '../src/production/validate';
 import { constructionOfSections } from '../src/v2/construction';
 import { ownCabinet } from '../src/v2/own-cabinet';
 import { AZI, aplicaVarianta, clona, corpDin } from './harness.mjs';
-import { ownBody } from './own-bodies';
+import { ANSWERS, ONE_PASS, TURNED, chest, ownBody, zones } from './own-bodies';
 import { catalog, ownProject, ownResolved } from './own-construction';
 import { corp, sampleOffer } from './production-fixtures';
 
@@ -29,12 +31,13 @@ const BRANDS = { ...clona(SUGGESTED_PRODUCTION_RULES), runners: { ball: 'MATRIX_
 
 /* ------------------------------ cititorul ------------------------------ */
 interface Bore { mouth: Vec3; dir: Vec3; d: number; depth: number; through: boolean }
-interface ReadProgram { header: Record<string, string>; heads: string[]; size: Vec3; bores: Bore[]; sides: { KO: string | undefined; BM: string }[] }
+interface ReadProgram { header: Record<string, string>; heads: string[]; size: Vec3; bores: Bore[]; sides: { KO: string | undefined; BM: string }[]; vertical: { id: string; BM: string | undefined }[] }
 const plus = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + k * b[0], a[1] + k * b[1], a[2] + k * b[2]];
 
 function readMpr(text: string): ReadProgram {
   if (!text.endsWith('\r\n!\r\n') || /[^\r]\n|\r[^\n]/.test(text) || /[^\x20-\x7e\r\n]/.test(text)) throw new Error('fisier stricat: capete de rand, sfarsit sau semne');
-  const blocks = text.slice(0, -5).split('\r\n\r\n').map((block) => {
+  /* intre operatii pot fi mai multe randuri goale; „[K” incepe lista sistemelor de coordonate, iar primul lor bloc vine fara rand gol */
+  const blocks = text.slice(0, -5).replace(/\[K\r\n</g, '[K\r\n\r\n<').split(/(?:\r\n){2,}/).map((block) => {
     const [head, ...lines] = block.split('\r\n');
     return { head, keys: lines.map((line) => { const m = /^([A-Za-z_]\w*)=("?)([^"]*)\2$/.exec(line); if (!m) throw new Error(`rand necitit: ${line}`); return [m[1], m[3]] as const; }) };
   });
@@ -47,14 +50,21 @@ function readMpr(text: string): ReadProgram {
   const [L, B, D] = [value(board.LA), value(board.BR), value(board.DI)];
   /* sistemele fixe: unde e originea si incotro merg X si Y; Z = 0 pe masa, in sus */
   const systems: Record<string, { o: [number, number]; x: 1 | -1; y: 1 | -1 }> = { '00': { o: [0, 0], x: 1, y: 1 }, '01': { o: [L, 0], x: -1, y: 1 }, '02': { o: [L, B], x: -1, y: -1 }, '03': { o: [0, B], x: 1, y: -1 } };
-  const bores = macros.filter((m) => m.id === '102' || m.id === '103').map(({ id, v }): Bore => {
-    if (v.AN !== '1' || Number(v.AB) !== 0) throw new Error('siruri de gauri: cititorul nu le stie');
+  const operations = ['00', '100', '101', '102', '103', '109', '131'];
+  for (const m of macros) if (!operations.includes(m.id.replace(/\D/g, ''))) throw new Error(`operatie necunoscuta: ${m.id}`);
+  const bores = macros.filter((m) => m.id === '102' || m.id === '103' || m.id === '131').map(({ id, v }): Bore => {
+    if (id !== '131' && v.AN !== '1') throw new Error('siruri de gauri: cititorul nu le stie');
     const s = systems[v.KO ?? '00'], x = s.o[0] + s.x * value(v.XA), y = s.o[1] + s.y * value(v.YA), d = value(v.DU), depth = value(v.TI);
+    /* 131 = de dedesubt, in acelasi program */
+    if (id === '131') {
+      if (depth > D - 2) throw new Error(`gaura de dedesubt prea adanca: ${depth}`);
+      return { mouth: [x, y, 0], dir: [0, 0, 1], d, depth, through: false };
+    }
     if (id === '102') {
-      const through = v.BM === 'LSL' || v.BM === 'LSLU', up = v.BM === 'LSU' || v.BM === 'LSLU';
-      if (!through && !up && v.BM !== 'LS') throw new Error(`BM necunoscut: ${v.BM}`);
+      const through = v.BM === 'LSL';
+      if (!through && v.BM !== 'LS') throw new Error(`BM necunoscut: ${v.BM}`);
       if (through ? depth < D : depth > D - 2) throw new Error(`adancime nepotrivita cu ${v.BM}: ${depth}`);
-      return { mouth: [x, y, up ? 0 : D], dir: [0, 0, up ? 1 : -1], d, depth: through ? D : depth, through };
+      return { mouth: [x, y, D], dir: [0, 0, -1], d, depth: through ? D : depth, through };
     }
     const own = ({ XP: [1, 0], XM: [-1, 0], YP: [0, 1], YM: [0, -1] } as Record<string, [number, number]>)[v.BM], dir: Vec3 = [own[0] * s.x, own[1] * s.y, 0], mouth: Vec3 = [x, y, value(v.ZA)];
     /* gura e pe muchia prin care intra burghiul, iar burghiul merge spre placa */
@@ -62,7 +72,10 @@ function readMpr(text: string): ReadProgram {
     if (Math.abs(from) > 1e-6) throw new Error(`gaura din muchie nu porneste de pe muchie: ${v.BM} la ${x} × ${y}`);
     return { mouth, dir, d, depth, through: false };
   });
-  return { header: Object.fromEntries(blocks[0].keys), heads: blocks.map((b) => b.head), size: [L, B, D], bores, sides: macros.filter((m) => m.id === '103').map(({ v }) => ({ KO: v.KO, BM: v.BM })) };
+  return {
+    header: Object.fromEntries(blocks[0].keys), heads: blocks.map((b) => b.head), size: [L, B, D], bores,
+    sides: macros.filter((m) => m.id === '103').map(({ v }) => ({ KO: v.KO, BM: v.BM })), vertical: macros.filter((m) => m.id === '102' || m.id === '131').map(({ id, v }) => ({ id, BM: v.BM })),
+  };
 }
 
 /* ------------------------------ de pe masa in corp ------------------------------ */
@@ -120,30 +133,54 @@ function holesFromFiles(r: ProductionResult, options: CncOptions, expected: stri
 const STANDARD_TEXT = [104, 'dabb55a9f1240955e952d6375823f1ccdfcbf67ce292d968b04d4efc1473532c'];
 describe('programul WEEKE, textul', () => {
   const r = ownProject([cabinet(cabinets[0])], { ...BRANDS, ...WEEKE_RULES }), byCode = (code: string) => r.model.parts.find((p) => p.codeKey === code) as ProductionPart;
+  /* randurile care se repeta la fiecare gaura */
+  const tail = (kat: string, name: string, ko: string) => ['HP="0"', 'SP="0"', 'YVE="0"', 'WW=""', 'ASG="2"', `KAT="${kat}"`, `MNM="${name}"`, 'ORI=""', 'MX="0"', 'MY="0"', 'MZ="0"', 'MXF="1"', 'MYF="1"', 'MZF="1"', 'SYA="0"', 'SYV="0"', `KO="${ko}"`];
+  const side = (x: string, y: string, bm: string, ko: string) => ['<103 \\BohrHoriz\\', 'MI="0"', `XA="${x}"`, `YA="${y}"`, 'ZA="9"', 'DU="4.5"', 'TI="33"', 'ANA="20"', `BM="${bm}"`, 'AN="1"', 'AB="32"', 'BM2="STD"', 'ZT="0"', 'RM="0"', 'VW="0"', ...tail('Horizontalbohren', 'Eurosurub 7 x 50, in muchie', ko), '', ''];
+  const front = (l: string, w: string) => [
+    '[H', 'VERSION="4.0 Alpha"', 'WW="6.0.18"', 'HP="1"', 'IN="0"', 'GX="1"', 'BFS="1"', 'GY="0"', 'GXY="0"', 'UP="0"', 'FM="1"', 'FW="200"', 'ZS="20"', 'HS="0"', 'OP="1"', 'MAT="WEEKE"', 'DN="STANDARD"', 'INCH="0"', 'VIEW="NOMIRROR"', 'ANZ="1"', 'BES="0"', 'ENT="0"',
+    `_BSX=${l}`, `_BSY=${w}`, '_BSZ=18', '_FNX=0.000000', '_FNY=0.000000', '_RNX=0.000000', '_RNY=0.000000', '_RNZ=0.000000', `_RX=${l}`, `_RY=${w}`, '',
+    '[001', `l="${l}"`, 'KM="length"', `w="${w}"`, 'KM="width"', 't="18"', 'KM="thickness"', '',
+    '[K', '<00 \\Koordinatensystem\\', 'NR="A4"', 'XP="0"', 'XF="1.0"', 'YP="0"', 'YF="1.0"', 'ZP="0"', 'ZF="1.0"', 'D1="0"', 'KI="90"', 'D2="0"', 'MI="0"', '',
+    '<100 \\WerkStck\\', 'LA="l"', 'BR="w"', 'DI="t"', 'FNX="0"', 'FNY="0"', 'AX="0"', 'AY="0"', '', '',
+  ];
   it('traversa din fata, tot fisierul: capatul din stanga in sistemul 00, cel din dreapta in 01', () => {
     const [made, ...more] = filesOf(byCode('RAIL_FRONT'), r.rules, WEEKE);
     expect(more).toEqual([]);
-    const side = (x: string, y: string, ko: string) => ['<103 \\BohrHoriz\\', `XA="${x}"`, `YA="${y}"`, 'ZA="9"', 'DU="4.5"', 'TI="33"', 'BM="XP"', 'AN="1"', 'AB="0"', `KO="${ko}"`, ''];
-    expect(made.text.split('\r\n')).toEqual([
-      '[H', 'VERSION="4.0 Alpha"', 'INCH="0"', 'OP="0"', 'FM="1"', 'FW="700"', 'MAT="WEEKE"', 'VIEW="NOMIRROR"', '_BSX=564.000000', '_BSY=80.000000', '_BSZ=18.000000', '',
-      '[001', 'l="564"', 'KM="Lungimea pe X"', 'w="80"', 'KM="Latimea pe Y"', 't="18"', 'KM="Grosimea"', '',
-      '<100 \\WerkStck\\', 'LA="l"', 'BR="w"', 'DI="t"', 'FNX="0"', 'FNY="0"', 'AX="0"', 'AY="0"', '',
-      ...side('0', '20', '00'), ...side('0', '60', '00'), ...side('0', '20', '01'), ...side('0', '60', '01').slice(0, -1), '!', '',
+    expect(made.text.split('\r\n')).toEqual([...front('564', '80'), ...side('0', '20', 'XP', '00'), ...side('0', '60', 'XP', '00'), ...side('0', '20', 'XP', '01'), ...side('0', '60', 'XP', '01'), '!', '']);
+  });
+  it('o placa cu gauri in toate partile: ordinea operatiilor, coltul fiecarei muchii, gaurile de dedesubt la sfarsit', () => {
+    const hole = (edge: SideDrill['edge'], x: number, y: number): SideDrill => ({ edge, x, y, z: 9, d: 4.5, depth: 33, purpose: 'CONFIRMAT_EDGE' });
+    const p = board({
+      lx: 700, ly: 400, faceUp: 'A', drills: [{ ...DRILL, x: 60, y: 30, d: 10, depth: 11, purpose: 'LEG', below: true }, { ...DRILL, x: 100.25, y: 37, purpose: 'HINGE_PLATE' }, { ...DRILL, x: 9, y: 50, d: 8, depth: 18, through: true, purpose: 'CONFIRMAT_FACE' }],
+      sideDrills: [hole('TOP', 90, 400), hole('RIGHT', 700, 70), hole('BOTTOM', 110, 0), hole('LEFT', 0, 80)],
+    });
+    const top = (x: string, y: string, bm: string, ti: string, du: string, name: string) => ['<102 \\BohrVert\\', `XA="${x}"`, `YA="${y}"`, `BM="${bm}"`, `TI="${ti}"`, `DU="${du}"`, 'AN="1"', 'MI="0"', 'S_="2"', 'AB="32"', 'WI="0"', 'ZT="0"', 'RM="0"', 'VW="0"', ...tail('Bohren vertikal', name, '00'), '', ''];
+    expect(cncFile('MPR', p, META, WEEKE).content.split('\r\n')).toEqual([
+      ...front('700', '400'), ...top('100.25', '37', 'LS', '13', '5', 'Placuta balamalei'), ...top('9', '50', 'LSL', '20', '8', 'Eurosurub 7 x 50, trecere'),
+      ...side('0', '80', 'XP', '00'), ...side('110', '0', 'YP', '00'), ...side('0', '70', 'XP', '01'), ...side('90', '0', 'YP', '03'),
+      '<131 \\UfluBohr\\', 'XA="60"', 'YA="30"', 'DU="10"', 'WI="90"', 'TI="11"', 'AB="32"', 'F_="STANDARD"', ...tail('BohrenUnten', 'Picior', '00'), '', '', '!', '',
     ]);
   });
-  it('gaura strapunsa trece cu 2 de placa, cele de pe fata dinauntru se dau de dedesubt', () => {
-    const { program, text } = filesOf(byCode('SIDE_LEFT'), r.rules, WEEKE)[0];
-    expect([program.name, program.faceUp, program.sides]).toEqual(['PL_ST0101', 'B', 1]);
-    expect(text.match(/BM="LSL"\r\nTI="20"\r\nDU="8"/g)).toHaveLength(4);
-    expect(text.match(/BM="LSU"\r\nTI="13"\r\nDU="5"/g)).toHaveLength(14);
-    expect(text).not.toMatch(/BM="LS"/);
-    expect(cncFile('MPR', program, META, { mpr: { dialect: 'WEEKE', throughMm: 3.5 } }).content).toContain('TI="21.5"');
+  it('programul vede placa dinspre interior: gaurile de pe laterala se dau de sus, cu fata corpului jos si stanga in oglinda fata de dreapta', () => {
+    const [left, right] = (['SIDE_LEFT', 'SIDE_RIGHT'] as const).map((code) => filesOf(byCode(code), r.rules, WEEKE)[0]);
+    expect([left, right].map(({ program }) => [program.name, program.faceUp, program.sides, program.edges.BOTTOM])).toEqual([['PL_ST0101', 'A', 1, 'L1'], ['PL_DR0102', 'A', 1, 'L1']]);
+    expect(left.text.match(/BM="LSL"\r\nTI="20"\r\nDU="8"/g)).toHaveLength(4);
+    expect(left.text.match(/BM="LS"\r\nTI="13"\r\nDU="5"/g)).toHaveLength(14);
+    expect(left.text + right.text).not.toMatch(/<131|LSU|BM="[XY]M"/);
+    /* capatul de jos al lateralei din stanga e in dreapta mesei, al celei din dreapta in stanga; placutele balamalei, la 37 de fata */
+    expect([left, right].map(({ file }) => [...new Set(file.sides.map((s) => s.KO))])).toEqual([['01'], ['00']]);
+    const plates = left.program.drills.filter((h) => h.purpose === 'HINGE_PLATE');
+    expect(plates.length).toBeGreaterThan(0);
+    expect(new Set(plates.map((h) => h.y))).toEqual(new Set([37]));
+    const pins = (p: CncProgram, mirror: boolean) => p.drills.filter((h) => h.purpose === 'SHELF_PIN').map((h) => `${mirror ? p.lx - h.x : h.x}/${h.y}`).sort();
+    expect(pins(left.program, true)).toEqual(pins(right.program, false));
+    expect(cncFile('MPR', left.program, META, { mpr: { dialect: 'WEEKE', throughMm: 3.5 } }).content).toContain('TI="21.5"');
   });
-  it('fara intoarcere doar cand masina face ambele fete; altfel fata cu gauri infundate sta in sus, cu LS', () => {
+  it('fara intoarcere doar cand masina face ambele fete; altfel fiecare fata cu gauri infundate are programul ei', () => {
     const two = ownProject([cabinet(cabinets[0])], { ...BRANDS, machine: { dialect: 'WEEKE', onePass: false } }), text = filesOf(two.model.parts[0], two.rules, WEEKE).map((f) => f.text).join('');
-    expect(two.rules.files.insideDown).toBeUndefined();
+    expect([two.rules.files.onePass, r.rules.files.onePass]).toEqual([undefined, true]);
     expect(text).toMatch(/BM="LS"/);
-    expect(text).not.toMatch(/LSU/);
+    expect(text).not.toMatch(/<131/);
   });
   it('dialectul obisnuit nu se schimba: acelasi text, octet cu octet, ca inainte de profil', () => {
     const plain = productionResult(sampleOffer(), clona(catalog), { azi: AZI }), hash = createHash('sha256');
@@ -158,8 +195,8 @@ describe('programul WEEKE, textul', () => {
 });
 
 const VARIANTS: [string, AnyRec, CncOptions][] = [
-  ['obisnuit', {}, {}],
-  ['WEEKE, o trecere', WEEKE_RULES, WEEKE],
+  ['obisnuit', { machine: { dialect: 'STANDARD' } }, {}],
+  ['de pornire: WEEKE, o trecere', {}, WEEKE],
   ['WEEKE, cu intoarcere', { machine: { dialect: 'WEEKE', onePass: false } }, WEEKE],
   ['WEEKE, peste latura lunga', { machine: { dialect: 'WEEKE', onePass: false }, files: { flipAxis: 'LONG' } }, WEEKE],
 ];
@@ -190,10 +227,16 @@ describe('cititorul prinde greselile care strica placa', () => {
   it('XM scris in sistemul 01 ar iesi din placa', () => {
     expect(() => readMpr(filesOf(r.model.parts.find((p) => p.codeKey === 'RAIL_FRONT') as ProductionPart, r.rules, WEEKE)[0].text.replaceAll('BM="XP"', 'BM="XM"'))).toThrow(/nu porneste de pe muchie/);
   });
-  it('placa oglindita, gaurile date de sus in loc de dedesubt', () => {
+  it('placa oglindita, placa cu cealalta fata in sus', () => {
     const mirror = text.replace(/YA="([\d.]+)"/g, (_m, y: string) => `YA="${530 - Number(y)}"`);
     expect(keys(fromFile(part, program, readMpr(mirror)))).not.toEqual(right);
-    expect(keys(fromFile(part, program, readMpr(text.replaceAll('BM="LSU"', 'BM="LS"'))))).not.toEqual(right);
+    expect(keys(fromFile(part, { ...program, faceUp: 'B' }, readMpr(text)))).not.toEqual(right);
+  });
+  it('muchia de sus fara KO="03": gaura ar porni din cealalta muchie', () => {
+    const rail = r.model.parts.find((p) => p.codeKey === 'RAIL_FRONT') as ProductionPart, [own] = programsFor(rail, r.rules.files);
+    const turned = cncFile('MPR', { ...own, sideDrills: [{ edge: 'TOP', x: 100, y: own.ly, z: 9, d: 4.5, depth: 33, purpose: 'CONFIRMAT_EDGE' }] }, META, WEEKE).content;
+    expect(readMpr(turned).bores[0]).toMatchObject({ mouth: [100, own.ly, 9], dir: [0, -1, 0] });
+    expect(readMpr(turned.replace('KO="03"', 'KO="00"')).bores[0].mouth[1]).toBe(0);
   });
 });
 
@@ -204,7 +247,7 @@ describe('toate cele 1032 de corpuri din setul de aur', () => {
     const cat = catalogs[c.varianta], offer = { camere: [{ id: 'cam', nume: 'Camera', tip: /^buc_/.test(c.tip) ? 'bucatarie' : 'dormitor' }], corpuri: [{ ...(corpDin(tipuri, c.tip, clona(c.supra), cat) as AnyRec), id: 'k1', cameraId: 'cam' }], extra: [], ajustari: {} };
     return buildProduction(offer, clona(cat), { azi: AZI, resolved: own[c.varianta] }, section as ProductionRulesInput).parts;
   };
-  it('din text, aceleasi gauri in corp ca pe piesa; niciun XM; un singur program pe piesa', () => {
+  it('din text, aceleasi gauri in corp ca pe piesa; niciun XM sau YM; un singur program pe piesa, vazut dinspre interior (fata si spatele cutiei, din exterior)', () => {
     const section = { ...BRANDS, ...WEEKE_RULES, sliding: { heightDeductionMm: 40 } }, own = Object.fromEntries(Object.entries(catalogs).map(([k, cat]) => [k, ownResolved(section, cat)]));
     const rules = resolveProductionRules(section as ProductionRulesInput, { construction: own.baza.rules.construction }), wrong: string[] = [];
     let programs = 0, holes = 0;
@@ -215,7 +258,8 @@ describe('toate cele 1032 de corpuri din setul de aur', () => {
         if (program.grooves.some((x) => x.below)) continue;                 // canalul de dedesubt nu primeste fisier: e in alt test
         const text = cncFile('MPR', program, META, WEEKE).content, file = readMpr(text);
         programs++; holes += file.bores.length;
-        if (/BM="XM"/.test(text) || file.sides.some((s) => (s.KO !== '00' && s.KO !== '01') || (s.KO === '01' && s.BM !== 'XP'))) wrong.push(`${c.id} ${part.id}: sens`);
+        if (file.sides.some((s) => !['00 XP', '00 YP', '01 XP', '03 YP'].includes(`${s.KO} ${s.BM}`)) || file.vertical.some((h) => !['102 LS', '102 LSL', '131 undefined'].includes(`${h.id} ${h.BM}`))) wrong.push(`${c.id} ${part.id}: sens`);
+        if (program.faceUp !== (['BOX_FRONT', 'BOX_BACK'].includes(part.kind) ? 'B' : 'A')) wrong.push(`${c.id} ${part.id}: alta fata sus`);
         if (keys(fromFile(part, program, file)).join() !== keys(fromPart(part)).join()) wrong.push(`${c.id} ${part.id}: alte gauri`);
       }
     }
@@ -249,6 +293,79 @@ describe('feroneria aleasa de firma: Ø25, Rafix, Minifix la cutie, Axilo', () =
   });
 });
 
+/* ------------------------------ cum sta placa pe masa ------------------------------ */
+describe('ambele fete dintr-o trecere: placa sta ca in programele adevarate, ca omul sa o puna la fel', () => {
+  /* incotro priveste, in corp, muchia de pe fiecare latura a mesei: intai cea dinspre operator (y = 0), apoi cea din stanga (x = 0) */
+  const lies = (part: ProductionPart, files: ProductionRules['files']): string[] => {
+    const [p] = programsFor(part, files), world = faceSides(part.frames[0]);
+    return (['BOTTOM', 'LEFT'] as TableEdge[]).map((e) => world[p.edges[e]]);
+  };
+  const low = (over: AnyRec = {}): AnyRec => corp('buc_suspendat', { latime: 600, inaltime: 360, adancime: 560, usi: 1, polite: 0, ...over });
+  /* doua coloane joase: montantul dintre ele e mai lat decat inalt */
+  const lowZones = (): AnyRec => ({ ...zones(), inaltime: 400, adancime: 560, zones: { columns: [
+    { width: null, cells: [{ type: 'DOOR', fill: 'SHELVES', count: 0 }] }, { width: null, cells: [{ type: 'DOOR', fill: 'SHELVES', count: 0 }] },
+  ] } });
+  const made = (section: AnyRec) => {
+    const r = ownProject([low(), corp('buc_suspendat', { latime: 600, inaltime: 720, adancime: 320, usi: 1, polite: 1 }), chest(), lowZones()], section);
+    const of = (cabinet: number, kind: string, position?: string) => r.model.parts.find((p) => p.cabinetNo === `C${cabinet}` && p.kind === kind && (!position || p.position === position) && p.ops.length > 0) as ProductionPart;
+    return { r, of, lie: (cabinet: number, kind: string, position?: string) => lies(of(cabinet, kind, position), r.rules.files) };
+  };
+
+  it('laterala inalta, laterala joasa, montantul jos, peretii cutiei de sertar si frontul ei', () => {
+    const { r, of, lie } = made(ONE_PASS);
+    /* mai inalta decat adanca: muchia din fata spre operator; capatul de sus in stanga la cea din stanga, cel de jos la cea din dreapta */
+    expect([lie(2, 'SIDE', 'LEFT'), lie(2, 'SIDE', 'RIGHT')]).toEqual([['FRONT', 'TOP'], ['FRONT', 'BOTTOM']]);
+    /* mai joasa decat adanca: spatele in stanga, deci muchia din fata in dreapta */
+    expect(of(1, 'SIDE').width).toBeGreaterThan(of(1, 'SIDE').length);
+    expect([lie(1, 'SIDE', 'LEFT'), lie(1, 'SIDE', 'RIGHT')]).toEqual([['TOP', 'BACK'], ['BOTTOM', 'BACK']]);
+    /* montantul mai lat decat inalt nu se roteste: latura scurta pe X */
+    const divider = of(4, 'DIVIDER'), [upright] = programsFor(divider, r.rules.files);
+    expect(divider.width).toBeGreaterThan(divider.length);
+    expect([upright.lx, upright.ly, lie(4, 'DIVIDER')]).toEqual([divider.length, divider.width, ['FRONT', 'TOP']]);
+    /* cutia: muchia de jos spre operator, nu cea de sus, cu cant; fata si spatele ei, vazute din exterior, cu locasurile excentricelor in sus */
+    for (const [kind, up] of [['BOX_SIDE', 'A'], ['BOX_FRONT', 'B'], ['BOX_BACK', 'B']]) {
+      const [p] = programsFor(of(3, kind), r.rules.files);
+      expect([kind, lie(3, kind)[0], of(3, kind).edges.L1 !== '', p.edges.TOP, p.faceUp, p.drills.filter((h) => h.purpose === 'CAM' && h.below)]).toEqual([kind, 'BOTTOM', true, 'L1', up, []]);
+    }
+    expect([lie(3, 'BOX_SIDE', 'LEFT'), lie(3, 'BOX_SIDE', 'RIGHT')]).toEqual([['BOTTOM', 'FRONT'], ['BOTTOM', 'BACK']]);
+    /* placa intoarsa cu jumatate de tura ramane aceeasi placa: gaurile citite din fisier sunt la locul lor in corp */
+    for (const part of r.model.parts) for (const { program, file } of filesOf(part, r.rules, WEEKE)) expect(keys(fromFile(part, program, file)), part.id).toEqual(keys(fromPart(part)));
+  });
+  it('eticheta si lista de cantuit descriu aceeasi asezare ca programul; o piesa fara gauri sta ca surorile ei', () => {
+    const { r, of } = made(ONE_PASS);
+    for (const part of [of(1, 'SIDE'), of(4, 'DIVIDER'), of(3, 'BOX_SIDE'), of(3, 'BOX_FRONT'), of(3, 'BOX_BACK')]) {
+      const { faceUp, edges } = programsFor(part, r.rules.files)[0];
+      expect(firstPlacement(part, r.rules.files), part.id).toMatchObject({ faceUp, edges });
+      expect(firstPlacement({ ...part, ops: [] }, r.rules.files), part.id).toEqual({ faceUp, edges });
+    }
+  });
+  it('desenul unei piese fara gauri sta la fel ca al surorii ei gaurite', () => {
+    const { r, of } = made(ONE_PASS);
+    for (const part of [of(1, 'SIDE'), of(4, 'DIVIDER'), of(3, 'BOX_SIDE'), of(3, 'BOX_FRONT')]) {
+      const blank = { ...part, ops: [] }, [program] = programsFor(part, r.rules.files);
+      expect(partDrawingSvg(blank, null, { files: r.rules.files }), part.id).toBe(partDrawingSvg(blank, { ...program, drills: [], sideDrills: [], grooves: [] }));
+    }
+  });
+  it('frontul de sertar: muchia de jos spre operator, nu cea de sus', () => {
+    const { of, lie } = made({ ...ONE_PASS, handles: { holes: 'BAR', spacingMm: 160 } }), front = of(3, 'DRAWER_FRONT');
+    expect(front.width).toBeGreaterThan(front.length);
+    expect(lie(3, 'DRAWER_FRONT')).toEqual(['BOTTOM', 'RIGHT']);
+  });
+  it('masina la care placa se intoarce: asezarea de pana acum, cu cantul cutiei spre operator', () => {
+    const { r, of, lie } = made(TURNED);
+    expect([lie(1, 'SIDE', 'LEFT'), lie(1, 'SIDE', 'RIGHT')].map(([, left]) => left)).toEqual(['FRONT', 'FRONT']);
+    expect(programsFor(of(3, 'BOX_SIDE'), r.rules.files).every((p) => [p.edges.BOTTOM, p.edges.TOP].includes('L1'))).toBe(true);
+    const [upright] = programsFor(of(4, 'DIVIDER'), r.rules.files);
+    expect(upright.lx).toBeGreaterThan(upright.ly);
+  });
+  it('montantul mai scurt decat ia masina pe X se roteste, ca sa nu ramana fara fisier', () => {
+    const { r, of } = made({ ...ANSWERS, machine: { ...START_MACHINE_RULES, minLengthMm: 400 } }), divider = of(4, 'DIVIDER'), [upright] = programsFor(divider, r.rules.files);
+    expect(divider.length).toBeLessThan(400);
+    expect([upright.lx, upright.ly, firstPlacement(divider, r.rules.files).edges]).toEqual([divider.width, divider.length, upright.edges]);
+    expect(machineStops(upright, r.rules.machine)).toEqual([]);
+  });
+});
+
 /* ------------------------------ limitele masinii ------------------------------ */
 const DRILL = { x: 100, y: 50, d: 5, depth: 13, through: false, purpose: 'SHELF_PIN' as const };
 const SIDE = { edge: 'LEFT' as const, x: 0, y: 50, z: 9, d: 4.5, depth: 33, purpose: 'CONFIRMAT_EDGE' as const };
@@ -273,11 +390,11 @@ describe('ce nu primeste program, dupa masina firmei', () => {
     expect(face.message).toContain('Ø2.5, Ø7 mm');
     expect(codes({ sideDrills: [{ ...SIDE, depth: 38 }] }, { edgeDepthMm: 38 })).toEqual([]);
   });
-  it('gaura de dedesubt: doar MPR cu dialectul WEEKE o scrie, celelalte formate refuza', () => {
+  it('gaura de dedesubt: doar MPR cu dialectul WEEKE o scrie, celelalte formate refuza si spun ce raspuns o rezolva', () => {
     const p = board({ drills: [DRILL, { ...DRILL, y: 200, below: true }] });
-    expect(cncFile('MPR', p, META, WEEKE).content).toMatch(/BM="LSU"/);
+    expect(readMpr(cncFile('MPR', p, META, WEEKE).content).vertical.map((h) => h.id)).toEqual(['102', '131']);
     for (const f of CNC_FORMATS) {
-      expect(() => cncFile(f.id, p, META, f.id === 'MPR' ? { mpr: { dialect: 'STANDARD' } } : { ...WEEKE, xxl: { origin: 'FRONT', zSign: 1 } }), f.id).toThrow(/găuri de dedesubt: alegeți MPR/);
+      expect(() => cncFile(f.id, p, META, f.id === 'MPR' ? { mpr: { dialect: 'STANDARD' } } : { ...WEEKE, xxl: { origin: 'FRONT', zSign: 1 } }), f.id).toThrow(/^Piesa are găuri pe fața de jos, iar formatul acesta nu le poate scrie: alegeți MPR sau, în regulile firmei, răspundeți „Nu” la „Ambele fețe dintr-o trecere”/);
       expect(formatStops(p, f.id).map((s) => s.code), f.id).toEqual(['BELOW_FORMAT']);
       expect(formatStops(board(), f.id), f.id).toEqual([]);
     }
@@ -308,7 +425,7 @@ describe('codul de bare din lista = numele fisierului', () => {
   });
   it('fiecare fisier are codul lui, pe un proiect cu mai multe corpuri', () => {
     const r = ownProject([...cabinets.map(cabinet), corp('buc_baza', { latime: 180, inaltime: 750, adancime: 530, usi: 1, polite: 1 })], { ...BRANDS, machine: { minLengthMm: 150, minWidthMm: 60 } }), blocked = blockedParts(r.model);
-    const made = r.model.parts.flatMap((part) => { const c = programBarcode(part, r.rules, blocked); return c ? [[c, `${c}.mpr`, cncFile('MPR', programsFor(part, r.rules.files)[0], META).name]] : []; });
+    const made = r.model.parts.flatMap((part) => { const c = programBarcode(part, r.rules, blocked); return c ? [[c, `${c}.mpr`, cncFile('MPR', programsFor(part, r.rules.files)[0], META, WEEKE).name]] : []; });
     expect(made.map(([, want]) => want)).toEqual(made.map(([, , name]) => name));
     expect(new Set(made.map(([c]) => c)).size).toBe(made.length);
     /* corpul de 180: traversele au 144, sub cat prinde masina */

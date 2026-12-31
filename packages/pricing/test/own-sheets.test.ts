@@ -214,33 +214,46 @@ describe('grosimea cantului', () => {
   });
 });
 
+describe('cum se citeste coloana de cant', () => {
+  it('la corpul cu clapeta se spune si muchia ei', () => {
+    const said = (r: ProductionResult) => plain(productionSheetsHtml(r, INFO)).match(/jos e muchia din față \([^)]*\)/g);
+    expect(said(ownProject([corp('buc_suspendat_clapeta')], ANSWERS))).toEqual(['jos e muchia din față (la uși, cea cu balamale; la clapetă, cea din dreapta; la cutii, cea de sus)']);
+    expect(said(ownProject([base()], ANSWERS))).toEqual(['jos e muchia din față (la uși, cea cu balamale; la cutii, cea de sus)']);
+    expect(said(project([corp('buc_suspendat_clapeta')]))).toEqual(['jos e muchia din față (la uși, cea cu balamale)']);
+  });
+});
+
 describe('masina care da ambele fete dintr-o trecere', () => {
-  it('un singur program, cu fata interioara in jos; gaurile de dedesubt au randul lor, cerc intrerupt si o spun', () => {
-    const r = ownBody('onePass'), part = partOf(r, 'C1-01'), programs = programsFor(part, r.rules.files), rows = holeTable(programs[0]);
-    expect([programs.length, programs[0].faceUp, programs[0].name]).toEqual([1, 'B', part.program]);
+  it('un singur program, vazut dinspre interior; gaurile de dedesubt au randul lor, cerc intrerupt si o spun', () => {
+    /* fundul: prinderile lateralelor sus, gaurile picioarelor dedesubt */
+    const r = ownBody('onePass'), part = partOf(r, 'C1-03'), programs = programsFor(part, r.rules.files), rows = holeTable(programs[0]);
+    expect([programs.length, programs[0].faceUp, programs[0].name]).toEqual([1, 'A', part.program]);
+    for (const p of r.model.parts) for (const own of programsFor(p, r.rules.files)) expect([p.id, own.faceUp, own.sides]).toEqual([p.id, 'A', 1]);
     const under = rows.filter((x) => x.below);
     expect(under.length).toBeGreaterThan(0);
     expect(under.every((x) => x.face === 'SUS' && !x.through)).toBe(true);
     /* cate gauri sunt date de dedesubt in program, atatea sunt si in randurile lor */
     expect(under.reduce((n, x) => n + x.points.length, 0)).toBe(programs[0].drills.filter((d) => d.below).length);
-    const ro = draw(r, 'C1-01'), en = draw(r, 'C1-01', { locale: 'en' });
-    expect(texts(ro)).toContain('Fața exterioară în sus');
+    const ro = draw(r, 'C1-03'), en = draw(r, 'C1-03', { locale: 'en' });
+    expect(texts(ro)).toContain('Fața interioară în sus');
     expect(texts(ro)).toContain('Placa nu se întoarce: mașina dă găurile din ambele fețe dintr-o trecere.');
     expect(texts(en)).toContain('Do not turn the panel: the machine drills both faces in one go.');
-    expect([texts(ro).includes('de dedesubt'), texts(en).includes('from below')]).toEqual([true, true]);
+    expect([texts(ro).includes(', pe fața dinspre masă, '), texts(en).includes(', on the face towards the table, ')]).toEqual([true, true]);
+    expect([texts(ro).includes('de dedesubt'), texts(en).includes('from below')]).toEqual([false, false]);
     expect(ro.split('stroke-dasharray="2 1.6"').length - 1).toBeGreaterThanOrEqual(programs[0].drills.filter((d) => d.below).length);
-    expect(titles(r, 'C1-01').filter((t) => t.includes(', pe fața de dedesubt'))).toHaveLength(under.length);
-    expect(titles(r, 'C1-01', 'en').filter((t) => t.includes(', on the lower face'))).toHaveLength(under.length);
+    expect(titles(r, 'C1-03').filter((t) => t.includes(', pe fața dinspre masă'))).toHaveLength(under.length);
+    expect(titles(r, 'C1-03', 'en').filter((t) => t.includes(', on the face towards the table'))).toHaveLength(under.length);
   });
   it('eticheta si fisa spun aceeasi fata, iar nimeni nu e trimis sa intoarca placa', () => {
     const r = ownBody('onePass'), text = plain(productionSheetsHtml(r, INFO));
-    expect(plain(labelsOf(r).get('C1-01')!)).toContain('fața exterioară în sus');
+    expect(plain(labelsOf(r).get('C1-01')!)).toContain('fața interioară în sus');
     expect(text).toContain('Verificați cotele și ce față stă în sus');
-    expect(text).toContain('placa nu se întoarce: stă cu fața interioară în jos');
+    expect(text).toContain('placa nu se întoarce: programul o vede dinspre interiorul corpului, iar mașina dă găurile din ambele fețe dintr-o trecere; altfel, răspundeți „Nu” la „Ambele fețe dintr-o trecere”');
+    expect(plain(productionSheetsHtml(ownBody('all'), INFO))).toContain('dinspre interiorul corpului (fața și spatele cutiei de sertar, din exterior), iar mașina');
     expect(text).not.toMatch(/întoarceți placa|Partea 1 din 2|sensul în care se întoarce/);
   });
   it('cu masina care intoarce placa, textele raman cele cu doua parti', () => {
-    const r = ownBody('seen'), text = plain(productionSheetsHtml(r, INFO));
+    const r = ownBody('turned'), text = plain(productionSheetsHtml(r, INFO));
     expect(text).toContain('sensul în care se întoarce placa');
     expect(text).not.toContain('de dedesubt:');
     expect(r.model.parts.flatMap((p) => programsFor(p, r.rules.files)).flatMap(holeTable).some((x) => x.below)).toBe(false);

@@ -4,7 +4,7 @@
 
    Functii pure: aceleasi date dau acelasi text. Numele sunt scrise de oameni, deci orice text trece prin svgText. */
 import { clean } from '../geometry';
-import { faceSides, programPartEdges, programsFor, type CncProgram, type SideDrill, type TableEdge, type VerticalDrill, type WorldSide } from '../programs';
+import { faceSides, programPartEdges, programsFor, type CncProgram, type ProgramOptions, type SideDrill, type TableEdge, type VerticalDrill, type WorldSide } from '../programs';
 import type { ConstructionRules } from '../../v2/construction';
 import { bandSize, DRAWING_TEXTS, drawingNumber, isOwn, purposeWord, type DrawingLocale, type DrawingTexts } from './drawing-texts';
 import { HOLE_PURPOSES, type BoardKind, type EdgeBand, type HolePurpose, type ProductionModel, type ProductionPart } from '../types';
@@ -274,17 +274,19 @@ export interface DrawingOptions {
   partName?: string;           // numele piesei in limba paginii
   /* regulile de constructie ale firmei: de aici vine grosimea adevarata a cantului (ProductionResult.construction) */
   construction?: ConstructionRules | null;
+  /* cum sta placa la masina firmei; conteaza doar la piesa fara program, ca desenul ei sa stea ca eticheta */
+  files?: Pick<ProgramOptions, 'onePass' | 'minLengthMm'>;
 }
 interface Box { x: number; y: number; w: number; h: number }
 const hits = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const PAD = 12;
 
 /* fara program (piesa fara gauri): aceeasi asezare ca la programsFor. Daca piesa are totusi gauri, se deseneaza partea 1 a ei */
-function programOf(part: ProductionPart, program: CncProgram | null): CncProgram {
+function programOf(part: ProductionPart, program: CncProgram | null, files: DrawingOptions['files']): CncProgram {
   if (program) return program;
-  const own = programsFor(part);
+  const lying: ProgramOptions = { onePass: files?.onePass, minLengthMm: files?.minLengthMm }, own = programsFor(part, lying);
   if (own.length) return own[0];
-  const [blank] = programsFor({ ...part, ops: [{ kind: 'HOLE', face: 'A', p: 0, q: 0, d: 1, depth: 1, purpose: 'OTHER' }] });
+  const [blank] = programsFor({ ...part, ops: [{ kind: 'HOLE', face: 'A', p: 0, q: 0, d: 1, depth: 1, purpose: 'OTHER' }] }, lying);
   return { ...blank, drills: [], sideDrills: [], grooves: [] };
 }
 
@@ -315,7 +317,7 @@ export function partDrawingSvg(part: ProductionPart, program: CncProgram | null,
   const bandWord = (b: Exclude<EdgeBand, ''>): string => { const size = bandSize(b, own, options.construction); return size === null ? t.bandKind[b] : t.band(n(size)); };
   const c = drawingPalette(options.theme ?? 'screen');
   const W = Math.max(360, Math.round(options.widthPx ?? 900));
-  const p = programOf(part, program), lx = Math.max(1, p.lx), ly = Math.max(1, p.ly);
+  const p = programOf(part, program, options.files), lx = Math.max(1, p.lx), ly = Math.max(1, p.ly);
   const rows = holeTable(p), markOf = new Map<string, HoleRow>();
   for (const h of [...p.drills, ...p.sideDrills]) {
     const key = holeKey(h);

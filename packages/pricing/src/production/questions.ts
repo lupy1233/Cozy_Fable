@@ -97,7 +97,7 @@ function fieldOf(path: RuleKey): QuestionField {
   if (root === 'machine') {
     if (key === 'drills' || key === 'edgeDrills') return { path, kind: 'NUMBERS', unit: 'MM', limits: DRILL_LIST.limits, max: DRILL_LIST.max };
     if (key === 'dialect') return choice(MACHINE_DIALECTS);
-    return key === 'onePass' || key === 'insideDown' ? yesNo : number(MACHINE_LIMITS[key as keyof typeof MACHINE_LIMITS]);
+    return key === 'onePass' ? yesNo : number(MACHINE_LIMITS[key as keyof typeof MACHINE_LIMITS]);
   }
   if (root === 'lists') {
     if (key === 'format') return choice(LIST_FORMATS);
@@ -254,10 +254,7 @@ const ROWS: readonly Row[] = [
   { id: 'machine.bits', chapter: 'machine', paths: ['machine.drills', 'machine.edgeDrills'], certainty: 'sure', samples: [], outputs: ['CHECKS', 'DRILL', 'SHEETS'] },
   { id: 'machine.depths', chapter: 'machine', paths: ['machine.throughMm', 'machine.edgeDepthMm'], certainty: 'sure', samples: [], outputs: [...holes, 'CHECKS'] },
   { id: 'machine.dialect', chapter: 'machine', paths: ['machine.dialect'], certainty: 'confirm', samples: [], outputs: ['DRILL', 'SHEETS'] },
-  {
-    id: 'machine.passes', chapter: 'machine', paths: ['machine.onePass', 'machine.insideDown'], certainty: 'confirm', samples: [], outputs: ['DRILL', 'SHEETS'], when: on('machine.dialect', 'WEEKE'),
-    only: { 'machine.insideDown': on('machine.onePass', true) },
-  },
+  { id: 'machine.passes', chapter: 'machine', paths: ['machine.onePass'], certainty: 'confirm', samples: [], outputs: ['DRILL', 'SHEETS'], when: on('machine.dialect', 'WEEKE') },
 ];
 export const QUESTIONS: readonly Question[] = ROWS.map(({ only, first, presets, ...row }) => ({
   ...row, first: !!first, presets: presets ?? [],

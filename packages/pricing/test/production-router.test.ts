@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { productionResult } from '../src/production/model';
 import { routerFiles } from '../src/production/export/sheet-dxf';
+import { firstPlacement } from '../src/production/programs';
 import type { CutPlacement, HoleOp, ProductionPart, ProductionResult } from '../src/production/types';
 import { AZI } from './harness.mjs';
 import { ownBody } from './own-bodies';
@@ -177,9 +178,21 @@ describe('productie — placa intreaga pentru router', () => {
     expect(pockets).toBe(r.model.parts.flatMap((p) => p.ops.filter((o) => o.kind === 'HOLE' && o.open).map(() => p.quantity)).reduce((s, n) => s + n, 0));
   });
   it('masina care da ambele fete dintr-o trecere nu are programul „_2”: restul gaurilor se fac dupa fisa', () => {
-    const r = ownBody('all'), said = (insideDown?: boolean) => routerFiles(r.model, r.plan, { insideDown }).warnings.find((w) => /fața a doua/.test(w)) ?? '';
+    const r = ownBody('all'), said = (onePass?: boolean) => routerFiles(r.model, r.plan, { onePass }).warnings.find((w) => /fața a doua/.test(w)) ?? '';
     expect(said()).toMatch(/cu programul „_2” al piesei\.$/);
-    expect(said(r.rules.files.insideDown)).toBe(said().replace('cu programul „_2” al piesei', 'după fișa piesei'));
+    expect(said(r.rules.files.onePass)).toBe(said().replace('cu programul „_2” al piesei', 'după fișa piesei'));
+  });
+  it('numeste piesele desenate cu alta fata in sus decat pe eticheta', () => {
+    const r = ownBody('all'), said = (onePass?: boolean) => routerFiles(r.model, r.plan, { onePass }).warnings.find((w) => w.startsWith('Pe desen stă în sus fața cu mai multe găuri.')) ?? '';
+    const blind = (p: ProductionPart, face: 'A' | 'B') => p.ops.filter((o) => o.face === face && !(o.kind === 'HOLE' && o.through)).length;
+    /* pe desen, fata cu mai multe gauri; pe eticheta, cea pe care o vede programul de gaurit */
+    const other = r.model.parts.filter((p) => p.ops.length > 0 && (blind(p, 'B') > blind(p, 'A') ? 'B' : 'A') !== firstPlacement(p, { onePass: true }).faceUp), ids = other.map((p) => p.id);
+    expect(other.length).toBeGreaterThan(0);
+    /* toate, oricat de lunga e lista: in alt loc nu scrie care sunt */
+    expect([...(said(true).match(/C\d+-\d+/g) ?? [])].sort()).toEqual([...ids].sort());
+    /* fata si spatele cutiei au locasurile excentricelor in sus si pe desen, si pe eticheta */
+    expect(other.filter((p) => p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK')).toEqual([]);
+    expect(said()).toBe('');
   });
   it('piesa cu o eroare are doar conturul', () => {
     const id = result.plan.materials[0].sheets[0].pieces.find((p) => (parts.get(p.partId)?.ops.length ?? 0) > 4)!.partId;

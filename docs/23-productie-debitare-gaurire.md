@@ -164,7 +164,7 @@ suruburile spatelui, prinderea de perete, blatul) e doar in cuvinte: nu devine g
 
 - **Corpul** (mm): X = 0 la mijlocul latimii, Y = 0 la podea, Z = 0 la mijlocul adancimii, fata spre +Z.
 - **Placa**: `u` = lungimea (directia fibrei), `v` = latimea, `w` = grosimea. Fata A = interiorul corpului (la fronturi,
-  spatele frontului). L1 = muchia din fata (la usa: cea cu balamale), L2 = muchia opusa, W1 / W2 = capetele.
+  spatele frontului). L1 = muchia din fata (la usa: cea cu balamale; la clapeta: cea din dreapta), L2 = muchia opusa, W1 / W2 = capetele.
 - Cotele gaurilor sunt pe dimensiunea **finita**, cu cant.
 - **Trecerea la masa masinii** se face intr-un singur loc (`programs.ts`) si e mereu o rotatie, niciodata o oglindire; un test
   verifica determinantul la fiecare piesa. O placa gaurita in oglinda e cea mai scumpa greseala.
@@ -329,13 +329,15 @@ feroneriile pornite): 1.032 de corpuri pe set. Singura eroare e a usilor glisant
 | KDT (XML) | KDT, gaurire pe sase fete | medie |
 | DXF pe straturi | orice CAM: freze, VCarve, Aspire, Alphacam | medie |
 
-O piesa cu gauri infundate pe ambele fete are doua programe: `C1-05` si `C1-05_2`. Placa se intoarce peste latura aleasa in
-reguli. Etichetele au codul de bare al programului (Code 128); la cerere, si
+La masina care intoarce placa (raspunsul „Nu” la „Ambele fete dintr-o trecere”, formatul MPR obisnuit sau un calcul fara regulile
+firmei; §11.5), o piesa cu gauri infundate pe ambele fete are doua programe: `C1-05` si `C1-05_2`. Placa se intoarce peste latura
+aleasa in reguli. Etichetele au codul de bare al programului (Code 128); la cerere, si
 piesele fara gauri au unul, cu codul piesei.
 
 - **SCM / Morbidelli**: originea mesei si semnul adancimii se aleg in pagina, din manualul masinii; pana atunci fisierul nu se
   descarca. Cu originea gresita, placa iese in oglinda (manualul Xilog: in fata la Record si Ergon, in spate la Author, Pratix, Tech).
-- **Gaurile de trecere** merg exact cat grosimea placii; cat sa treaca burghiul dedesubt se alege in pagina (0–5 mm).
+- **Gaurile de trecere** trec de placa cu cat spune regula firmei (2 mm la pornire); la formatul MPR obisnuit si la DXF, fisierul
+  scrie exact grosimea placii. Campul din pagina (0–5 mm) apare doar la calculele fara regulile firmei.
 - **CIX si KDT** nu au loc pentru text in fisier: asezarea placii pe masa se citeste din fisa piesei si din `lista-programe.csv`.
 
 ### 6.2 Pentru debitare
@@ -541,7 +543,7 @@ Forma datelor salvate ramane versiunea 3; ora aleasa si alegerea „trimite came
 | 25 | Laterala de sertar cand inaltimii urmatoare ii lipsesc cel mult 30 mm | se taie la locul ramas (182 in loc de 200, la trei fronturi egale) |
 | 26 | Usa langa perete sau langa o masca, pe partea balamalei: documentul cere rost de 4 | 1,5, ca peste tot: usa nu stie inca ce are langa ea |
 | 27 | Semnele de 1 mm din mobila aprobata (picioare, sertare, cupla dintre corpuri, bucsele fronturilor) | nu se dau; din document lipsesc |
-| 28 | Un fisier .xls si doua programe .mpr adevarate, pentru lista cu 14 coloane si pentru dialectul nou de MPR | facute dupa documentul de reguli si exemplele publice; dialectul e marcat neverificat |
+| 28 | Un fisier .xls adevarat, pentru lista cu 14 coloane | facuta dupa documentul de reguli si exemplele publice. Programele .mpr au venit pe 2026-12-30 si au dat forma celor din aplicatie (§11.5) |
 | 29 | Eurosurubul de jos al corpului suspendat, care se vede de dedesubt | ramane, ca in mobila aprobata |
 | 30 | Doua polite fixe fata in fata, pe acelasi despartitor | a doua se muta cu 32 mm, iar pagina o spune |
 | 31 | Avertizarea la polita mai lata de 700 in bucatarie, care apare si la corpul obisnuit de 800 | ramane; pragul e o intrebare din „Cum lucreaza firma” |
@@ -563,6 +565,8 @@ Forma datelor salvate ramane versiunea 3; ora aleasa si alegerea „trimite came
 | 47 | Glisiera ascunsa care se deschide prin apasare are alt sir de coduri | codul se scrie pe lungimea ei; ordinea sirului e presupusa la fel ca la cea obisnuita, iar gaurile ei nu sunt verificate dupa fisa. Dispozitivul de deschidere din pret ramane si el in oferta: e de hotarat daca mai trebuie |
 | 48 | Dulapul inalt din doua corpuri suprapuse, sertarele din spatele usilor, polita de sticla, resturile pastrate de la 300 × 1500 | aplicatia nu le face singura. La corpul care nu se mai poate ridica dupa ce a fost montat culcat, pagina o spune (`TALL_TO_RAISE`) |
 | 49 | Oglinda se termina la 2000 de podea | asa porneste; se schimba din planificator |
+| 50 | Cum se pune placa pe masina care gaureste ambele fete: programele adevarate o descriu cu fata dinauntru in sus, documentul de reguli cere sa fie asezata invers | programul o descrie si o asaza ca ele (fata si spatele cutiei de sertar, din exterior: in ele, locasurile de Ø15 sunt date de sus; usa mai joasa decat lata si clapeta nu au model), iar pagina si CITESTE spun: „puneti placa la fel ca la programele pe care le folositi deja” si comparati muchiile cu eticheta |
+| 51 | Ce burghie are capul de jos al masinii | aplicatia nu verifica. Cu valorile de pornire cere pe fata de jos Ø5 (politele de pe a doua fata a unui despartitor) si Ø15 (prinderea politei fixe), iar cu locasurile picioarelor si Ø10. De incercat la prima proba si gaura de Ø4,5 din muchie, si gaurile din muchia dinspre spatele mesei (`KO="03"`), de exemplu la o polita fixa ingusta |
 
 ## 11. Regulile firmei: cum se construieste corpul, intrebarile, lista si masina (2026-12-30)
 
@@ -653,8 +657,24 @@ Firma care pune suportii politelor cu sablonul ei („Fără găuri”) ii are m
   Foaia nu are loc de observatii, deci o piesa cu o eroare sau una care nu se taie la cota calculata **nu are rand**: pagina le numeste, cu
   legatura la fiecare, iar CITESTE din pachet le are in paragraful lor. La celelalte liste raman in fisier, ca inainte.
 - **Coduri de piese** dupa felul lor, schimbate de firma; programul = codul + numarul corpului + numarul piesei.
-- **MPR** are doua dialecte: cel obisnuit, neschimbat, si unul pentru masinile care cer originea la capatul din dreapta si gaurile oarbe
-  de dedesubt. Al doilea e marcat neverificat pana cand ruleaza pe o masina.
+- **MPR** are doua dialecte: cel obisnuit, neschimbat, si forma programelor de pe Weeke si Excitech, cea de pornire (D-OR-42). A doua e scrisa
+  dupa programe adevarate, care nu sunt in depozit; din ele s-a luat doar forma, iar gaurile raman ale regulilor si ale fiselor de produs:
+  - programul vede placa dinspre interior (fata A sus) si o asaza ca in programele primite (`programs.ts`, `lieOf`): muchia din fata a corpului
+    spre operator, capatul de jos in stanga la laterala din dreapta si in dreapta la cea din stanga; usa cel putin la fel de inalta cat lata,
+    cu balamalele spre operator. Altfel stau: laterala mai joasa decat adanca, cu muchia din fata in dreapta; fundul, placa de sus si polita
+    fixa mai inguste decat adanci, cu ea in stanga; peretii cutiei de sertar si frontul ei, cand sunt mai lungi decat inalti, cu muchia de
+    jos spre operator; usa mai joasa decat lata, cu balamalele in stanga; clapeta, cu balamalele spre spatele mesei cand e mai lata decat
+    inalta, altfel in stanga (usa joasa si clapeta nu au model in programele primite). Fata si spatele cutiei sunt vazute din exterior (fata
+    B sus), cu locasurile excentricelor in sus. Montantul mai lat decat inalt nu se roteste cat timp masina ia latura lui scurta pe X. La
+    masina care intoarce placa, asezarea e cea dinainte;
+  - ordinea: gaurile de sus (102), canalele (109), muchiile (103), gaurile de pe fata de jos (131);
+  - muchiile: stanga si cea dinspre operator in `KO="00"`, dreapta in `KO="01"`, spatele mesei in `KO="03"`; sensul e mereu `XP` sau `YP`;
+  - gaura strapunsa e `BM="LSL"` si trece de placa cu cat spune regula (2 la pornire); cotele au cel mult doua zecimale. De `l`, `w` si
+    `t` tine doar marimea placii: gaurile au cote fixe, deci CITESTE cere sa nu fie schimbate in program.
+- La raspunsul „Nu” la „Ambele fete dintr-o trecere”, piesa gaurita pe ambele fete are doua programe, ca inainte. Formatele care nu pot scrie
+  fata de jos (CIX, XXL, TCN, KDT, DXF) refuza piesa si spun ce raspuns o rezolva (`BELOW_FORMAT`). Eticheta si lista de debitare nu stiu
+  formatul ales, deci ii dau totusi un cod de bare: pagina si CITESTE cer sa nu fie scanat.
+- Niciun fisier facut de aplicatie nu a rulat pe o masina; pagina si CITESTE cer intai un rest de placa.
 - Limitele masinilor (cea mai mica si cea mai mare piesa, adancimea in cant, burghiele) nu dau niciodata erori. **Cat timp firma nu le-a spus**
   (`rules.machine.assumed`), limita e pusa de noi si da doar de stire: „Verifică mașina ta”, cu drumul la intrebare; piesa primeste fisier, iar
   CITESTE o trece la „DE VERIFICAT PE MAȘINA DUMNEAVOASTRĂ”. **Dupa raspunsul ei**, piesa peste limita primeste avertizare si ramane fara fisier de

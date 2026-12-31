@@ -117,18 +117,19 @@ const faceCell = (part: Part, g: Program): string => `${g.faceUp} (${production.
 const fromBelow = (rows: readonly ProgramRow[]): boolean => rows.some((r) => r.program.drills.some((h) => h.below));
 
 function programsCsv(index: ProductionIndex, rows: ProgramRow[], left: LeftOut[]): string {
-  const under = fromBelow(rows);
+  const low = (id: string): number => index.programsOf(id).reduce((n, g) => n + g.drills.filter((h) => h.below).length, 0);
+  const under = fromBelow(rows) || left.some((l) => low(l.part.id) > 0);
   const header = [
     'Program', 'Piesă', 'Denumire', 'Corp', 'Bucăți', 'Partea', 'Fața de sus', 'X pe masă (mm)', 'Y pe masă (mm)', 'Grosime (mm)', 'Material',
-    'Găuri de sus', ...(under ? ['Găuri de dedesubt'] : []), 'Găuri din muchii', 'Canale', 'Muchia din stânga', 'Muchia de jos', 'Muchia de sus', 'Observații',
+    'Găuri de sus', ...(under ? ['Găuri dinspre masă'] : []), 'Găuri din muchii', 'Canale', 'Muchia din stânga', 'Muchia de jos', 'Muchia de sus', 'Observații',
   ];
   const done = rows.map(({ part, program: g, file, warnings }) => [
     file, part.id, partTitle(part), part.cabinetNo, part.quantity, `${g.side} din ${g.sides}`, faceCell(part, g), g.lx, g.ly, g.lz, part.materialName,
     g.drills.filter((h) => !h.below).length, ...(under ? [g.drills.filter((h) => h.below).length] : []), g.sideDrills.length, g.grooves.length, edgeCell(part, g, 'LEFT'), edgeCell(part, g, 'BOTTOM'), edgeCell(part, g, 'TOP'), [...warnings.map(decimals), ...(index.otherSizes.get(part.id) ?? [])].join(' '),
   ]);
   const skipped = left.map((l) => {
-    const n = holeCounts(l.part);
-    return ['FĂRĂ PROGRAM', l.part.id, partTitle(l.part), l.part.cabinetNo, l.part.quantity, '', '', l.part.length, l.part.width, l.part.thickness, l.part.materialName, n.face, ...(under ? [''] : []), n.edge, n.grooves, '', '', '', reasonsOf(l).join(' ')];
+    const n = holeCounts(l.part), below = low(l.part.id);
+    return ['FĂRĂ PROGRAM', l.part.id, partTitle(l.part), l.part.cabinetNo, l.part.quantity, '', '', l.part.length, l.part.width, l.part.thickness, l.part.materialName, n.face - below, ...(under ? [below] : []), n.edge, n.grooves, '', '', '', reasonsOf(l).join(' ')];
   });
   return BOM + [header, ...done, ...skipped].map((r) => r.map(cell).join(';')).join(EOL) + EOL;
 }
@@ -185,16 +186,22 @@ function programNameLines(index: ProductionIndex, rows: readonly ProgramRow[]): 
 function dialectLines(index: ProductionIndex, id: CncFormatId): string[] {
   const { machine, files } = index.dto.rules;
   if (id !== 'MPR' || !machine) return [];
+  /* versiunea inghetata tine raspunsurile ei: alt raspuns se vede doar intr-una noua */
+  const again = index.dto.rulesSource === 'VERSION' ? 'înghețați o versiune nouă și descărcați din ea' : 'descărcați din nou';
   if (machine.dialect === 'WEEKE') {
     return [
-      'Programe cu variabilele l, w și t, după regulile firmei. NEVERIFICATE PE MAȘINĂ: nu avem încă un program făcut de mașina dumneavoastră cu care să le comparăm.',
-      `Găurile din capătul din dreapta sunt scrise cu KO="01" și BM="XP".${machine.throughMm > 0 ? ` Găurile de trecere coboară ${comma(machine.throughMm)} mm sub placă.` : ''}`,
-      ...(files.insideDown ? ['Placa stă cu fața interioară în jos: găurile de pe ea se dau de dedesubt (BM="LSU"), în același program. Placa nu se întoarce.'] : []),
+      'Programele au forma celor de pe Weeke și Excitech. Niciun program făcut aici nu a rulat încă pe o mașină.',
+      'Nu schimbați l, w sau t în program: găurile au cote fixe și nu se mută odată cu placa.',
+      `Găurile din capătul din dreapta sunt scrise cu KO="01", cele din muchia de sus cu KO="03".${machine.throughMm > 0 ? ` Găurile de trecere coboară ${comma(machine.throughMm)} mm sub placă.` : ''}`,
+      ...(files.onePass ? [
+        'Programul vede placa dinspre interiorul corpului, cu fața A în sus; doar fața și spatele cutiei de sertar, din exterior, cu fața B în sus. Găurile de pe fața dinspre masă sunt în același program (operația 131). Placa nu se întoarce.',
+        `Dacă mașina nu găurește de dedesubt, răspundeți „Nu” la „Ambele fețe dintr-o trecere”, în regulile firmei, apoi ${again}.`,
+      ] : []),
     ];
   }
   return [
     `Programe cu cotele scrise în ele: găurile din capătul din dreapta au BM="XM", iar găurile de trecere au adâncimea exact cât placa${machine.throughMm > 0 ? `, fără cei ${comma(machine.throughMm)} mm în plus din regulile firmei` : ''}.`,
-    'Dacă mașina cere altfel, schimbați răspunsul la „Programele MPR” în regulile firmei și descărcați din nou.',
+    `Dacă mașina cere altfel, schimbați răspunsul la „Programele MPR” în regulile firmei, apoi ${again}.`,
   ];
 }
 
@@ -231,14 +238,17 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
     '',
     'CUM STĂ PLACA',
     ...programNameLines(index, rows),
-    'Puneți placa cu fața din coloana „Fața de sus” în sus și priviți-o de sus: „Muchia din stânga” este în stânga, „Muchia de jos” este spre operator, „Muchia de sus” este spre spatele mesei.',
+    ...(format.id === 'MPR' && files.onePass
+      ? ['În program placa este văzută de sus, cu fața din coloana „Fața de sus” în sus: „Muchia din stânga” este în stânga, „Muchia de jos” este spre operator, „Muchia de sus” este spre spatele mesei.',
+        'Puneți placa pe mașină la fel ca la programele pe care le folosiți deja și comparați-i muchiile cu eticheta. Dacă acestea sunt primele programe, puneți-o cu fața aceea în sus.']
+      : ['Puneți placa cu fața din coloana „Fața de sus” în sus și priviți-o de sus: „Muchia din stânga” este în stânga, „Muchia de jos” este spre operator, „Muchia de sus” este spre spatele mesei.']),
     'La opritoare stă muchia dinspre ele. Dacă opritoarele sunt în spatele mesei, aceea este „Muchia de sus”.',
     fromRear
       ? 'În fișier, originea este în colțul din stânga sus al plăcii (spre spatele mesei), X spre dreapta, Y spre operator.'
       : 'În fișier, originea este în colțul din stânga jos al plăcii (spre operator), X spre dreapta, Y spre spatele mesei.',
     ...(format.id === 'KDT' ? ['Muchia de aliniere scrisă în fișier (AlignmentFace) este cea de sus.'] : []),
     'Fața A este cea dinspre interiorul corpului (la fronturi, spatele; la polițe, fața de dedesubt). Fața B este cea opusă ei.',
-    'L1 este muchia din față (la uși, cea cu balamale), L2 este cea opusă ei, iar W1 și W2 sunt capetele. La piesele mai late decât lungi, L1 și L2 sunt muchiile scurte.',
+    'L1 este muchia din față (la uși, cea cu balamale; la clapetă, cea din dreapta; la fronturile de sertar, cea din stânga; la pereții cutiei, cea de sus), L2 este cea opusă ei, iar W1 și W2 sunt capetele. La piesele mai late decât lungi, L1 și L2 sunt muchiile scurte.',
     ...(dto.rules.lists?.format === 'SHEET14' ? [SHEET_EDGES] : []),
     files.programSize === 'CUT'
       ? 'Găurirea se face ÎNAINTE de cant: dimensiunile din programe sunt cele de tăiere.'
@@ -251,6 +261,8 @@ function readMe(index: ProductionIndex, format: CncFormat, rows: ProgramRow[], l
   ];
   lines.push(left.length ? `PIESE CU GĂURI, FĂRĂ PROGRAM (${codes(left)})` : 'PIESE CU GĂURI, FĂRĂ PROGRAM: niciuna');
   lines.push(...leftLines(left));
+  /* eticheta si lista de debitare nu stiu formatul ales: codul lor de bare ar deschide programul altui proiect, daca numele se repeta */
+  if (left.some((l) => l.stops.some((s) => s.code === 'BELOW_FORMAT'))) lines.push('Piesele cu găuri pe fața de jos au totuși un cod de bare pe etichetă și în lista de debitare. Nu îl scanați la mașină: fișierul lui nu este în arhivă.');
   if (plain.length) lines.push(`Fără nicio gaură în calcul, deci fără program (${codes(plain)}): ${plain.map((p) => p.id).join(', ')}. Dacă au nevoie de găuri, se fac pe loc.`);
   lines.push(...machineToCheck(index), ...byHandLines(index));
   /* aceeasi observatie la mai multe programe se scrie o singura data */
@@ -426,7 +438,7 @@ export async function routerBundle(index: ProductionIndex, cutterMm: number, run
     if (own) materials.push(own);
   });
   // erorile sunt deja scoase, deci modelul trimis nu le mai are
-  const result = production.routerFiles({ ...model, parts, issues: [] }, { version: 1, settings, materials }, { cutterMm, flipAxis, insideDown: rules.files.insideDown });
+  const result = production.routerFiles({ ...model, parts, issues: [] }, { version: 1, settings, materials }, { cutterMm, flipAxis, onePass: rules.files.onePass });
   const names = new Map(model.materials.map((m) => [m.id, m.name]));
   const rows = result.files.map((f) => {
     const sheet = result.plan.materials.find((m) => m.materialId === f.materialId)?.sheets.find((s) => s.index === f.sheet);
@@ -674,10 +686,9 @@ function packReadMe(index: ProductionIndex, choice: PackChoice, inside: readonly
   // cota scrisa chiar in fisier: un format fara coloane de cant nu are cote finite, orice s-ar fi ales inainte
   const size = cut.sizes.includes(choice.size) ? choice.size : cut.size;
   const sheet = inside.includes('cut') && production.isSheet14(cut.id) ? sheetList(index, choice.codes) : null;
-  const unproven = choice.cnc === 'MPR' && index.dto.rules.machine?.dialect === 'WEEKE';
   const about: Record<PackPart, string> = {
     cut: `lista de debitare, ${cut.label}, ${size === 'FINISHED' ? 'cote finite (cu cantul inclus)' : index.dto.construction ? 'cote de tăiere (cantul este scăzut după regulile firmei)' : 'cote de tăiere (cantul gros este scăzut)'}.`,
-    drill: `programele de găurire, ${cnc?.label ?? choice.cnc}${unproven ? ', neverificate pe mașină' : ''}. Citiți întâi fișierul CITESTE.txt din dosar.`,
+    drill: `programele de găurire, ${cnc?.label ?? choice.cnc}${index.dto.rules.machine ? ', neîncercate încă pe o mașină' : ''}. Citiți întâi fișierul CITESTE.txt din dosar.`,
     step: 'modelul 3D al proiectului și câte un model pentru fiecare corp (STEP).',
   };
   const stopped = index.dto.model.parts.filter((p) => index.blockers(p.id).length > 0);

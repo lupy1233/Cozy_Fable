@@ -305,12 +305,14 @@ describe('raspunsurile firmei: constructia, lista, masina si intrebarile sarite 
       [{ lists: { codes: { ALTA_PIESA: 'X' } } }, ['lists.codes']],
       [{ machine: { drills: Array(25).fill(5) } }, ['machine.drills']],
       [{ joinery: { seen: null } }, ['joinery.seen']],
-      // se deduc: asezarea imbinarilor din grila, fata de jos a placii din regulile masinii, ce nu a spus firma despre masina ei
+      // se deduc: asezarea imbinarilor din grila, gaurirea dintr-o trecere din regulile masinii, ce nu a spus firma despre masina ei
       [{ construction: { joints: { layout: 'EVEN' } } }, ['construction.joints']],
       // prinderile si pasul suruburilor spatelui le pune motorul din raspunsurile de gaurire (constructionOfSections)
       ...Object.entries({ system: 'AUTO', dowels: 'NONE', seen: 'SAME', fixedShelf: 'SAME', boxJoint: 'NONE' }).map(([key, value]): [unknown, string[]] => [{ construction: { joints: { [key]: value } } }, ['construction.joints']]),
       [{ construction: { carcass: { backScrewStepMm: 100 } } }, ['construction.carcass']],
-      [{ files: { insideDown: true } }, ['files']],
+      [{ files: { onePass: true } }, ['files']],
+      // cum sta placa pe masa nu se mai intreaba: programul o vede mereu dinspre interior (docs/23 §11)
+      [{ machine: { insideDown: true } }, ['machine']],
       [{ machine: { assumed: [] } }, ['machine']],
       [{ hand: { worktopFromBelow: false } }, ['hand.worktopFromBelow']],
     ];
@@ -400,7 +402,7 @@ describe('raspunsurile firmei: constructia, lista, masina si intrebarile sarite 
     for (const path of ['joinery.grid', 'hand.worktopFromBelow', 'construction.fronts.gapMm', 'construction.hinges.byHeight', 'construction.drawers.box', 'construction.fronts', 'lists.codes', 'lists.codes.SIDE_LEFT', 'machine.drills']) expect([path, unset(path)]).toEqual([path, true]);
     for (const path of [
       '', '.', 'construction', 'later', 'hand', 'hand.', '.hand', 'hand.altceva', 'altceva.gapMm', 'fronts.gapMm', 'simple.vatRate',
-      'construction.fronts.gapMm.x', 'construction.hinges.byHeight.0', 'construction.joints.layout', 'files.insideDown', 'lists.codes.ALTA', 'later.0',
+      'construction.fronts.gapMm.x', 'construction.hinges.byHeight.0', 'construction.joints.layout', 'files.onePass', 'lists.codes.ALTA', 'later.0',
       '__proto__.x', 'constructor.name', 'hand.__proto__', 'hand.toString', 'construction.constructor.name', 3, null,
     ]) expect([path, unset(path)]).toEqual([path, false]);
   });

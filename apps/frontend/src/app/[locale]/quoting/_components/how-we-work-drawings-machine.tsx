@@ -151,45 +151,29 @@ export function dialectScene(s: Sheet): Scene {
   };
 }
 
-/* placa in sectiune, cu gaurile de pe cele doua fete; `inside` = unde e fata dinauntru */
-function Drilled({ x, y, w, h, inside }: { x: number; y: number; w: number; h: number; inside: 'u' | 'd' | null }) {
-  return (
-    <>
-      <Board x={x} y={y} w={w} h={h} torn="lr" fill="cut" />
-      {inside && <line x1={x + 1} y1={inside === 'u' ? y : y + h} x2={x + w - 1} y2={inside === 'u' ? y : y + h} stroke={C.accent} strokeWidth={3} />}
-    </>
-  );
-}
+/* placa in sectiune: gaurita pe ambele fete dintr-o data, sau intoarsa intre doua treceri */
 export function passesScene(s: Sheet): Scene {
-  const once = 'machine.onePass', down = 'machine.insideDown', path = s.on(down) ? down : once, chosen = s.yes(path);
-  const key = path === once ? (chosen ? 'one' : 'two') : chosen ? 'down' : 'up';
+  const path = 'machine.onePass', chosen = s.yes(path);
   return {
     height: 192,
-    alt: s.t(path === once ? 'alt.machine.onePass' : 'alt.machine.insideDown', { answer: s.t(`words.passes.${key}`) }),
+    alt: s.t('alt.machine.onePass', { answer: s.t(`words.passes.${chosen ? 'one' : 'two'}`) }),
     body: ([true, false] as const).map((yes, i) => {
       const box = columns(2, 3, 186)[i]!, on = yes === chosen, lit = on && s.on(path), x = box[0] + 14, w = box[2] - 28, mid = x + w / 2, y = box[1] + 58;
       return (
-        <Choice key={String(yes)} box={box} name={s.t(`words.passes.${path === once ? (yes ? 'one' : 'two') : yes ? 'down' : 'up'}`)} chosen={on} lit={lit}>
-          {path === once ? yes ? (
+        <Choice key={String(yes)} box={box} name={s.t(`words.passes.${yes ? 'one' : 'two'}`)} chosen={on} lit={lit}>
+          {yes ? (
             <>
-              <Drilled x={x} y={y} w={w} h={34} inside={null} />
+              <Board x={x} y={y} w={w} h={34} torn="lr" fill="cut" />
               <Bore x={mid - 35} y={y} w={10} h={20} /><Bore x={mid + 25} y={y + 14} w={10} h={20} />
               <Bit x={mid - 30} y={y + 20} d={8} length={36} to="d" on={lit} /><Bit x={mid + 30} y={y + 14} d={8} length={36} to="u" on={lit} />
             </>
           ) : (
             <>
-              <Drilled x={x} y={box[1] + 36} w={w} h={22} inside={null} />
+              <Board x={x} y={box[1] + 36} w={w} h={22} torn="lr" fill="cut" />
               <Bore x={mid - 35} y={box[1] + 36} w={10} h={13} /><Bit x={mid - 30} y={box[1] + 49} d={8} length={24} to="d" on={lit} />
               <path d={`M${mid + 6} ${box[1] + 66}a9 9 0 1 1 -12 0`} fill="none" stroke={lit ? C.accent : C.ink} strokeWidth={1.6} /><Arrow x1={mid - 3} y1={box[1] + 69} x2={mid - 9} y2={box[1] + 62} on={lit} />
-              <Drilled x={x} y={box[1] + 118} w={w} h={22} inside={null} />
+              <Board x={x} y={box[1] + 118} w={w} h={22} torn="lr" fill="cut" />
               <Bore x={mid - 35} y={box[1] + 127} w={10} h={13} /><Bore x={mid + 25} y={box[1] + 118} w={10} h={13} /><Bit x={mid + 30} y={box[1] + 131} d={8} length={24} to="d" on={lit} />
-            </>
-          ) : (
-            <>
-              <Drilled x={x} y={y + 4} w={w} h={34} inside={yes ? 'd' : 'u'} />
-              {[-42, 0, 42].map((dx) => <Bore key={dx} x={mid + dx - 4} y={yes ? y + 20 : y + 4} w={8} h={18} />)}
-              <Label x={mid} y={yes ? y + 54 : y - 12} text={s.t('words.insideFace')} size={11} ink />
-              <Board x={box[0] + 8} y={yes ? y + 66 : y + 42} w={box[2] - 16} h={7} fill="metal" thin />
             </>
           )}
         </Choice>

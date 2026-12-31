@@ -10753,8 +10753,7 @@
             "bits": "The drill bits in the machine, drawn to scale. For the face of the board: {face}. For the end of the board: {edge}.",
             "depths": "The bit goes {through} mm past the board. In the end of the board the hole is at most {edge} mm deep.",
             "dialect": "Two MPR programs for a side of {length} × {width} mm. The one chosen: {answer}.",
-            "onePass": "The board in the machine, in section, drilled on both faces. Chosen: {answer}.",
-            "insideDown": "The board in the machine, in section. Chosen: {answer}."
+            "onePass": "The board in the machine, in section, drilled on both faces. Chosen: {answer}."
           }
         },
         "words": {
@@ -10987,12 +10986,9 @@
           },
           "passes": {
             "one": "one pass",
-            "two": "two passes",
-            "down": "face down",
-            "up": "face up"
+            "two": "two passes"
           },
-          "skirting": "skirting board",
-          "insideFace": "inner face"
+          "skirting": "skirting board"
         }
       },
       "title": "How your company works",
@@ -11690,12 +11686,12 @@
           "dialect": {
             "ask": "How are the MPR programs written?",
             "hint": "MPR is the file read by machines that work with woodWOP.",
-            "why": "The version with variables has not been tried on a machine yet, so run the first part on an offcut.",
+            "why": "The version for Weeke and Excitech is written after programs that run on such a machine, but still run the first part on an offcut.",
             "short": "MPR programs"
           },
           "passes": {
             "ask": "Does the machine drill both faces without turning the board?",
-            "why": "A part drilled on both faces has a single program only if you answer “Yes” to both.",
+            "why": "With “Yes”, a part drilled on both faces has a single program, and with “No” it has two, with the board turned over between them.",
             "short": "Both faces in one pass"
           }
         }
@@ -12238,14 +12234,11 @@
             "label": "The MPR programs",
             "options": {
               "STANDARD": "With the sizes written in the program",
-              "WEEKE": "With sizes tied to l, w and t, for Weeke and Excitech"
+              "WEEKE": "With the board size in l, w and t, as on Weeke and Excitech"
             }
           },
           "onePass": {
             "label": "It drills both faces in one pass"
-          },
-          "insideDown": {
-            "label": "The board lies with its inside face down"
           }
         }
       },
@@ -12491,7 +12484,7 @@
         "material": "Material",
         "noEdges": "no edge band",
         "edge": "{edge} {mm} mm",
-        "edgesHint": "L1 is the front edge (on doors, the hinge edge), L2 the opposite one; W1 and W2 are the ends.",
+        "edgesHint": "L1 is the front edge (on doors, the hinge edge; on flaps, the right one; on drawer fronts, the left one; on drawer box walls, the top one), L2 the opposite one; W1 and W2 are the ends.",
         "blocked": "No machine file: the part has errors",
         "warned": "The part has warnings",
         "choose": "Choose a part from the table or in 3D to see its drawing.",
@@ -12586,7 +12579,7 @@
           "MUCHIE_JOS": "bottom edge",
           "MUCHIE_SUS": "top edge"
         },
-        "below": "from below"
+        "below": "on the table side"
       },
       "cutting": {
         "materials": "Materials",
@@ -12660,12 +12653,14 @@
           "through": "How far the drill goes below the board (mm)",
           "names": "The files have the name from the BARCODE column and from the label: {program} = {part}, cabinet {cabinet}, part {piece}.",
           "dialectSTANDARD": "The MPR programs have the sizes written in them: the holes in the right end use XM, and a through hole is exactly as deep as the board{mm, plural, =0 {} other {, without the extra # mm from your company rules}}. If your machine needs it another way, change the answer to “MPR programs”, in “How your company works”.",
-          "dialectWEEKE": "Not verified on a machine: the programs use the variables l, w and t, by your company rules, but we do not have a program made by your machine to compare them with yet. Run every new program on an offcut first.",
+          "dialectWEEKE": "The programs have the form used on Weeke and Excitech, but they have not run on a machine yet: run every new program on an offcut first. Place the board the same way as for the programs you already use, and check its edges against the label. If your machine needs it another way, change the answer to “MPR programs”, in “How your company works”.",
           "throughRule": "{mm, plural, =0 {A through hole is exactly as deep as the board} other {A through hole goes # mm below the board}}, by your company rules.",
           "leftMachine": "The ones your machine or the format cannot make are drilled by hand, from their part sheet.",
           "stopped": "No part gets a file: the reasons are below.",
           "scrap": "Run every new program on an offcut first and compare the part with its sheet.",
-          "dialectLink": "Open the question"
+          "dialectLink": "Open the question",
+          "below": "{n, plural, one {# piece has} other {# pieces have}} holes in the lower face, and this format cannot write them. Answer “No” to “Both faces in one pass”: the board is then turned over, and the parts get their files. Until then, do not scan their codes at the machine: the file is missing.",
+          "under": "{n, plural, one {# piece has} other {# pieces have}} holes in the lower face, written in the same program. If your machine does not drill from below, answer “No” to “Both faces in one pass”."
         },
         "cut": {
           "title": "Cutting list",
@@ -13066,7 +13061,7 @@
         "EDGE_DRILL_MISSING": "The machine has no Ø{d} mm bit for the edge of the board: the part is drilled by hand.",
         "EDGE_TOO_DEEP": "The holes in the edge are {depth} mm deep, and the machine reaches {limit} mm: the part is drilled by hand.",
         "GROOVE_BELOW": "The groove is on the lower face, and we have no safe program for it: make the groove and the holes of the part separately.",
-        "BELOW_FORMAT": "The part lies with its inner face down, and this format cannot write holes from below: choose MPR.",
+        "BELOW_FORMAT": "The part has holes in its lower face, and this format cannot write them: choose MPR or answer “No” to “Both faces in one pass”, in “How your company works”.",
         "DRAWER_BLOCKED": "The drawer cannot open: on its way out “{a}” hits “{b}” (they overlap by {mm} mm in height). Make the box lower or change the fronts; until then the part has no program.",
         "RUNNER_CODE_MISSING": "The code of the runner is missing: ask the supplier for it before cutting.",
         "RUNNER_ARTICLE_MISMATCH": "The drawer box is cut for another kind of runner than the one in the price: “{article}”. Change the kind of box in the rules or the article in the catalogue, before cutting.",
@@ -13428,7 +13423,7 @@
           "TRY_ON_SCRAP": "Try it on a piece of scrap first.",
           "COUNTERSINK": {
             "UP": "Countersink by hand to Ø{d}, on the upper face: the head goes in there.",
-            "DOWN": "Countersink by hand to Ø{d}, on the face underneath: the head goes in there.",
+            "DOWN": "Countersink by hand to Ø{d}, on the face towards the table: the head goes in there.",
             "BOTH": "Countersink by hand to Ø{d}, on the face where the head goes in. It is not the same for all of them."
           },
           "SCRAP_UNDER": "Goes right through: put scrap underneath.",

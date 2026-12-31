@@ -21,12 +21,11 @@ export interface ListRules {
   extraSheetsPct: number; extraBandPct: number;                     // de comandat in plus
 }
 
-export const MACHINE_DIALECTS = ['STANDARD', 'WEEKE'] as const;     // WEEKE = programe cu variabilele l, w, t (neverificat pe o mostra)
+export const MACHINE_DIALECTS = ['STANDARD', 'WEEKE'] as const;     // WEEKE = forma programelor adevarate de pe Weeke / Excitech (docs/23 §11)
 export interface MachineRules {
   dialect: (typeof MACHINE_DIALECTS)[number];
-  /* amandoua conteaza doar la programele WEEKE: ambele fete fara intoarcere, cu fata interioara in jos (un singur program pe piesa) */
+  /* conteaza doar la programele WEEKE: ambele fete fara intoarcere, deci un singur program pe piesa */
   onePass: boolean;
-  insideDown: boolean;
   throughMm: number;                                                // cu cat trece gaura strapunsa
   edgeDepthMm: number;                                              // cea mai adanca gaura in cant
   drills: number[]; edgeDrills: number[];
@@ -54,7 +53,7 @@ export const START_LIST_RULES: ListRules = {
   backTexture: 'PFL_ALB', programName: 'CODE', extraSheetsPct: 15, extraBandPct: 10,
 };
 export const START_MACHINE_RULES: MachineRules = {
-  dialect: 'STANDARD', onePass: true, insideDown: true, throughMm: 2, edgeDepthMm: 33,
+  dialect: 'WEEKE', onePass: true, throughMm: 2, edgeDepthMm: 33,
   drills: [3, 5, 6, 8, 10, 15, 20, 25, 35], edgeDrills: [4.5, 5, 8],
   minLengthMm: 150, minWidthMm: 60, maxLengthMm: 2800, maxWidthMm: 1200, maxThicknessMm: 40,
   cutLengthMm: 70, cutWidthMm: 30, bandLengthMm: 100, bandWidthMm: 60,
@@ -64,7 +63,7 @@ export const START_MACHINE_RULES: MachineRules = {
 export const PART_CODE_PATTERN = /^(?=.{1,24}$)[A-Z][A-Z0-9_]*(?: [A-Z0-9_]+)*$/;
 export const BAND_CODE_PATTERN = /^[A-Z0-9][A-Z0-9_./-]{0,23}$/;
 export const LIST_LIMITS: Record<'extraSheetsPct' | 'extraBandPct', [number, number]> = { extraSheetsPct: [0, 100], extraBandPct: [0, 100] };
-export const MACHINE_LIMITS: Record<Exclude<keyof MachineRules, 'dialect' | 'onePass' | 'insideDown' | 'drills' | 'edgeDrills' | 'assumed'>, [number, number]> = {
+export const MACHINE_LIMITS: Record<Exclude<keyof MachineRules, 'dialect' | 'onePass' | 'drills' | 'edgeDrills' | 'assumed'>, [number, number]> = {
   throughMm: [0, 10], edgeDepthMm: [10, 80], minLengthMm: [0, 500], minWidthMm: [0, 500], maxLengthMm: [500, 6000], maxWidthMm: [300, 3000], maxThicknessMm: [10, 100],
   cutLengthMm: [0, 500], cutWidthMm: [0, 500], bandLengthMm: [0, 500], bandWidthMm: [0, 500],
 };
@@ -99,7 +98,7 @@ export function resolveMachineRules(input?: unknown): MachineRules {
   const out: MachineRules = {
     ...s,
     dialect: MACHINE_DIALECTS.includes(g.dialect as MachineRules['dialect']) ? (g.dialect as MachineRules['dialect']) : s.dialect,
-    onePass: typeof g.onePass === 'boolean' ? g.onePass : s.onePass, insideDown: typeof g.insideDown === 'boolean' ? g.insideDown : s.insideDown,
+    onePass: typeof g.onePass === 'boolean' ? g.onePass : s.onePass,
     drills: drills(g.drills, s.drills), edgeDrills: drills(g.edgeDrills, s.edgeDrills),
   };
   for (const [key, limits] of Object.entries(MACHINE_LIMITS)) out[key as keyof typeof MACHINE_LIMITS] = number(g[key], limits, s[key as keyof typeof MACHINE_LIMITS]);

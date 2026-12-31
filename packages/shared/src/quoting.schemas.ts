@@ -306,7 +306,6 @@ const machineRulesSchema = z
   .object({
     dialect: z.enum(['STANDARD', 'WEEKE']),
     onePass: z.boolean(),
-    insideDown: z.boolean(),
     throughMm: between(0, 10),
     edgeDepthMm: between(10, 80),
     drills: drillList,

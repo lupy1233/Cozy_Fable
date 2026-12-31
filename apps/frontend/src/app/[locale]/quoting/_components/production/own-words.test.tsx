@@ -11,7 +11,7 @@ import { deliveryRooms } from '@/lib/quoting/production-lists';
 import { productionIndex, type ProductionIndex } from '@/lib/quoting/production-model';
 import en from '../../../../../messages/en.json';
 import ro from '../../../../../messages/ro.json';
-import { useProductionText } from './bits';
+import { PartDrawing, useProductionText } from './bits';
 import { CabinetsTab } from './cabinets-tab';
 import { ChecksTab } from './checks-tab';
 import { HardwareList } from './hardware-list';
@@ -49,11 +49,22 @@ describe('ecranul la firma cu regulile ei', () => {
     expect([table(index, 'DOOR').includes('diblul cupei'), table(index, 'DOOR', 'en').includes('hinge cup dowel')]).toEqual([true, true]);
     for (const kind of ['BOTTOM', 'SIDE', 'DOOR'] as const) expect(table(index, kind)).not.toMatch(/confirmat|șurub balama/i);
   });
-  it('gaurile date de dedesubt se spun', () => {
-    const index = own({ files: { insideDown: true }, machine: { dialect: 'WEEKE', onePass: true, insideDown: true } }), below = index.dto.model.parts.find((p) => index.programsOf(p.id).some((x) => x.drills.some((d) => d.below)));
+  it('gaurile de pe fata dinspre masa se spun', () => {
+    /* fundul cu locasurile picioarelor: ele sunt pe fata de jos */
+    const index = own({ legs: { holes: 'AXILO_PRESS' } }), below = index.dto.model.parts.find((p) => index.programsOf(p.id).some((x) => x.drills.some((d) => d.below)));
     expect(below).toBeDefined();
     show(<PartDetail index={index} part={below!} side={1} onSide={() => {}} highlight={null} onHighlight={() => {}} large />);
-    expect(screen.getByTestId('hole-table')).toHaveTextContent('de dedesubt');
+    expect(screen.getByTestId('hole-table')).toHaveTextContent('dinspre masă');
+  });
+  it('desenul unei piese fara gauri sta ca pe eticheta ei', () => {
+    const index = own(), bare = index.dto.model.parts.filter((p) => !p.ops.length);
+    expect(bare.length).toBeGreaterThan(0);
+    for (const part of bare) {
+      show(<PartDrawing index={index} part={part} program={null} />);
+      const words = [...screen.getByTestId('part-drawing').querySelectorAll('[data-word]')].map((g) => [g.getAttribute('data-word'), g.querySelector('text')!.textContent]);
+      expect(Object.fromEntries(words), part.id).toEqual(production.edgePicture(part, index.dto.rules.files).words);
+      cleanup();
+    }
   });
   it('acelasi cod, alt motiv: fraza spune ce e de facut in cazul acela', () => {
     const Say = ({ params }: { params: Record<string, string | number> }) => {

@@ -13,8 +13,9 @@ export const ANSWERS: AnyRec = {
 };
 /* latura vizibila e chiar laterala corpului, nu un panou pus peste ea */
 export const SEEN: AnyRec = { ...ANSWERS, construction: { panels: { seenSide: 'SIDE' } } };
-/* masina care da ambele fete dintr-o trecere, cu fata interioara in jos */
-export const ONE_PASS: AnyRec = { ...SEEN, machine: { dialect: 'WEEKE', onePass: true, insideDown: true } };
+/* masina care da ambele fete dintr-o trecere, spusa de firma (la pornire e la fel); si cea la care placa se intoarce */
+export const ONE_PASS: AnyRec = { ...SEEN, machine: { dialect: 'WEEKE', onePass: true } };
+export const TURNED: AnyRec = { ...SEEN, machine: { dialect: 'WEEKE', onePass: false } };
 
 export const base = (over: AnyRec = {}): AnyRec => corp('buc_baza', { latime: 600, inaltime: 750, adancime: 530, usi: 1, polite: 1, ...over });
 export const seenBase = (): AnyRec => base({ optiuni: { lateralaVazutaSt: true } });
@@ -44,7 +45,7 @@ const BODIES = {
   ovenBase: () => ownProject([ovenBase()], ANSWERS), ovenDrawer: () => ownProject([ovenDrawer()], ANSWERS), flap: () => ownProject([corp('buc_suspendat_clapeta', { latime: 800, inaltime: 360, adancime: 320 })], ANSWERS),
   rail: () => ownProject([wardrobeRail()], ANSWERS, 'dormitor'), zones: () => ownProject([zones()], ANSWERS, 'dormitor'), column: () => ownProject([ovenColumn()], ANSWERS),
   fridge: () => ownProject([corp('buc_coloana_frigider', { latime: 600, inaltime: 2158, adancime: 560 })], ANSWERS), wardrobe: () => ownProject([wardrobe()], ANSWERS, 'dormitor'),
-  onePass: () => ownProject([seenBase()], ONE_PASS), all: () => ownProject([seenBase(), chest(), zones()], ONE_PASS),
+  onePass: () => ownProject([seenBase()], ONE_PASS), turned: () => ownProject([seenBase()], TURNED), all: () => ownProject([seenBase(), chest(), zones()], ONE_PASS),
 };
 export type OwnBody = keyof typeof BODIES;
 const done = new Map<OwnBody, ProductionResult>();

@@ -261,7 +261,6 @@ describe('constructia, lista si masina firmei: schema cererii = motorul (docs/23
     expect(fieldsOf('machine')).toEqual({
       dialect: { options: [...MACHINE_DIALECTS] },
       onePass: { onOff: true },
-      insideDown: { onOff: true },
       drills,
       edgeDrills: drills,
       ...Object.fromEntries(Object.entries(MACHINE_LIMITS).map(([k, limits]) => [k, range(limits)])),
@@ -372,14 +371,14 @@ describe('de unde vin regulile unui calcul (docs/23)', () => {
     const frozen = JSON.parse(JSON.stringify(frozenProductionRules(row(ANSWERS), START_CONSTRUCTION))) as Rec;
     const { frozen: sign, ...rules } = frozen;
     expect([sign, rules]).toEqual([true, resolveOwn(ANSWERS)]);
-    expect(rules).toMatchObject({ joinery: { grid: 'EVEN', seen: 'SAME' }, hand: { countersinkMm: null, backScrewStepMm: 100 }, lists: { format: 'SHEET14', codes: { SIDE_LEFT: 'LAT', OTHER: 'PIESA' } }, machine: { drills: [5, 8], dialect: 'STANDARD' } });
+    expect(rules).toMatchObject({ joinery: { grid: 'EVEN', seen: 'SAME' }, hand: { countersinkMm: null, backScrewStepMm: 100 }, lists: { format: 'SHEET14', codes: { SIDE_LEFT: 'LAT', OTHER: 'PIESA' } }, machine: { drills: [5, 8], dialect: 'WEEKE', onePass: true } });
     // constructia sta in fotografia de pret, intrebarile sarite nicaieri
     expect(Object.keys(frozen).filter((k) => k === 'construction' || k === 'later')).toEqual([]);
     const again = production.resolveProductionRules(rules as production.ProductionRulesInput, { construction: START_CONSTRUCTION, frozen: true });
     expect(again).toEqual(rules);
-    // „fata dinauntru in jos” nu se salveaza: motorul o deduce din masina firmei. In fotografie apare, iar citirea o regaseste la fel
-    const weeke = JSON.parse(JSON.stringify(frozenProductionRules(row({ machine: { dialect: 'WEEKE', onePass: true, insideDown: true } }), START_CONSTRUCTION))) as Rec;
-    expect(weeke.files).toMatchObject({ insideDown: true });
+    // „ambele fete dintr-o trecere” nu se salveaza la fisiere: motorul o deduce din masina firmei. In fotografie apare, iar citirea o regaseste la fel
+    const weeke = JSON.parse(JSON.stringify(frozenProductionRules(row({ machine: { dialect: 'WEEKE', onePass: true } }), START_CONSTRUCTION))) as Rec;
+    expect(weeke.files).toMatchObject({ onePass: true });
     const { frozen: _sign, ...read } = weeke;
     expect(production.resolveProductionRules(weeke as production.ProductionRulesInput, { construction: START_CONSTRUCTION, frozen: true })).toEqual(read);
     // o regula aparuta dupa inghetare nu intra intr-o versiune care nu o avea

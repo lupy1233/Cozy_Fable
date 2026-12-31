@@ -4,7 +4,7 @@
    piesa cumparata (imbinarea, glisiera cu bile, pasul suruburilor de spate, sina usilor glisante) schimba si pretul. */
 import { BACK_SCREW_STEP_MM, type ConstructionRules } from '../v2/construction';
 import { num } from './engine-result';
-import { resolveListRules, resolveMachineRules, type ListRules, type MachineRules } from './export-rules';
+import { START_MACHINE_RULES, resolveListRules, resolveMachineRules, type ListRules, type MachineRules } from './export-rules';
 
 export const JOINERY_SYSTEMS = ['AUTO', 'ECCENTRIC', 'CONFIRMAT'] as const;      // AUTO = imbinarea din oferta
 export const JOINT_GRIDS = ['SNAP32', 'SYMMETRIC', 'EVEN'] as const;        // EVEN: cotele din regulile de constructie (joints)
@@ -94,7 +94,8 @@ export interface ProductionRules {
   files: {
     flipAxis: (typeof FLIP_AXES)[number];           // cum se intoarce placa pentru fata a doua
     programSize: (typeof PROGRAM_SIZES)[number];    // FINISHED = gaurire dupa cant, CUT = gaurire inainte de cant
-    insideDown?: boolean;                           // din regulile masinii: fata dinauntru in jos, ambele fete dintr-o trecere
+    onePass?: boolean;                              // din regulile masinii: ambele fete dintr-o trecere (programs.ts, lieOf)
+    minLengthMm?: number;                           // langa onePass, doar cand firma a dat alta limita decat cea de pornire
   };
   hand?: HandRules;
   /* doar cu regulile de constructie: lista de debitare a firmei si masina ei */
@@ -264,7 +265,10 @@ export function resolveProductionRules(input?: ProductionRulesInput | null, { co
   if (construction && !(frozen && !given.lists)) rules.lists = resolveListRules(given.lists, construction.bands);
   if (construction && !(frozen && !given.machine)) rules.machine = resolveMachineRules(given.machine);
   /* de aici o citesc programul, desenul, eticheta si fisele, ca placa sa stea la fel peste tot */
-  if (rules.machine?.dialect === 'WEEKE' && rules.machine.onePass && rules.machine.insideDown) rules.files.insideDown = true;
+  if (rules.machine?.dialect === 'WEEKE' && rules.machine.onePass) {
+    rules.files.onePass = true;
+    if (rules.machine.minLengthMm !== START_MACHINE_RULES.minLengthMm) rules.files.minLengthMm = rules.machine.minLengthMm;
+  }
   return rules;
 }
 

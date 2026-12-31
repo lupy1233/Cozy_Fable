@@ -643,7 +643,9 @@ describe('formatul ales', () => {
 
 // docs/23 §11: corpurile facute dupa regulile de constructie ale firmei, trecute prin motorul adevarat (own-production-fixture.ts)
 describe('fisierele firmei cu regulile ei', () => {
-  const WEEKE = { machine: { dialect: 'WEEKE', ...SAID_SMALL } };
+  /* la pornire: forma programelor de pe Weeke si Excitech, ambele fete dintr-o trecere; picioarele se gauresc de dedesubt */
+  const LEGS = { machine: SAID_SMALL, legs: { holes: 'AXILO_PRESS' } };
+  const PLAIN = { machine: { dialect: 'STANDARD' } };
   const bundle = async (i: ProductionIndex, id: CncFormatId = 'MPR', machine: MachineChoices = MACHINE) => {
     const made = await programBundle(i, id, { date: DATE, machine });
     const files = await unzip(made.blob);
@@ -673,52 +675,70 @@ describe('fisierele firmei cu regulile ei', () => {
   });
 
   it('dialectul obisnuit: CITESTE spune ca scrie XM si ca nu adauga milimetrii din regula', async () => {
-    const { readMe, programs } = await bundle(ownIndex());
+    const { readMe, programs } = await bundle(ownIndex(PLAIN));
     expect([...programs.values()].some((text) => text.includes('BM="XM"'))).toBe(true);
     expect([...programs.values()].join('')).not.toMatch(/MAT="WEEKE"|KO=/);
     expect(readMe).toContain('au BM="XM", iar găurile de trecere au adâncimea exact cât placa, fără cei 2 mm în plus din regulile firmei.');
-    expect(readMe).not.toContain('NEVERIFICATE');
-    expect((await bundle(ownIndex({ machine: { throughMm: 0 } }))).readMe).not.toContain('în plus din regulile firmei');
+    expect(readMe).not.toContain('celor de pe Weeke și Excitech');
+    expect((await bundle(ownIndex({ machine: { ...PLAIN.machine, throughMm: 0 } }))).readMe).not.toContain('în plus din regulile firmei');
     // fara regulile masinii nu se spune nimic nou
     expect((await bundle(index())).readMe).not.toMatch(/BM=|rest de placă/);
   });
 
-  it('dialectul WEEKE ajunge in fisier, cu depasirea din regula; CITESTE il numeste neverificat', async () => {
-    const dto = ownProduction({ machine: { dialect: 'WEEKE', throughMm: 3.5 } });
+  it('la pornire, forma de pe Weeke si Excitech, cu depasirea din regula; CITESTE spune cum vede programul placa si ca nu a rulat pe o masina', async () => {
+    const dto = ownProduction({ machine: { throughMm: 3.5 }, legs: { holes: 'AXILO_PRESS' } });
     const base = dto.model.parts.find((p) => p.id === 'C1-03')!;
     base.ops.push({ kind: 'HOLE', face: 'A', p: 300, q: 265, d: 8, depth: 18, through: true, purpose: 'OTHER' });
     const { readMe, csv, programs } = await bundle(productionIndex(dto));
+    expect(readMe).toContain('în regulile firmei, apoi descărcați din nou.');
+    expect((await bundle(productionIndex({ ...dto, source: 'VERSION', versionNo: 1, rulesSource: 'VERSION' }))).readMe).toContain('în regulile firmei, apoi înghețați o versiune nouă și descărcați din ea.');
     for (const [name, text] of programs) {
       expect(text, name).toContain('MAT="WEEKE"');
-      expect(text, name).not.toContain('BM="XM"');
+      expect(text, name).not.toMatch(/BM="[XY]M"/);
     }
     const [through] = programs.get('FNA__0103.mpr')!.split('\r\n\r\n').filter((block) => block.includes('BM="LSL"'));
     expect(through).toContain('TI="21.5"');
-    expect(readMe).toContain('NEVERIFICATE PE MAȘINĂ');
-    expect(readMe).toContain('KO="01" și BM="XP". Găurile de trecere coboară 3,5 mm sub placă.');
+    expect(readMe).toContain('Niciun program făcut aici nu a rulat încă pe o mașină.');
+    expect(readMe).toContain('KO="01", cele din muchia de sus cu KO="03". Găurile de trecere coboară 3,5 mm sub placă.');
+    expect(readMe).toContain('Programul vede placa dinspre interiorul corpului, cu fața A în sus; doar fața și spatele cutiei de sertar, din exterior, cu fața B în sus.');
     expect(readMe).toContain('Placa nu se întoarce.');
+    /* „de dedesubt” e si numele unei fete a politei: gaurile spun fata dinspre masa */
+    expect(readMe).toContain('Găurile de pe fața dinspre masă sunt în același program');
+    expect(readMe).toContain('la clapetă, cea din dreapta; la fronturile de sertar, cea din stânga; la pereții cutiei, cea de sus');
+    /* cum se asaza placa stie firma, de la programele ei: fisierul nu trimite pe nimeni sa o puna altfel */
+    expect(readMe).toContain('Puneți placa pe mașină la fel ca la programele pe care le folosiți deja și comparați-i muchiile cu eticheta.');
+    expect(readMe).toContain('Nu schimbați l, w sau t în program: găurile au cote fixe și nu se mută odată cu placa.');
+    expect(readMe).not.toContain('Puneți placa cu fața din coloana');
     // gaurile date de dedesubt au coloana lor, ca omul sa stie ce nu se vede de sus
-    const at = csv[0].indexOf('Găuri de dedesubt');
+    const at = csv[0].indexOf('Găuri dinspre masă');
     expect([at, csv[0].indexOf('Găuri de sus')]).toEqual([12, 11]);
     expect(new Set(csv.map((r) => r.length)).size).toBe(1);
-    const side = csv.find((r) => r[1] === 'C1-01')!.slice(11, 14).map(Number);
-    const holes = holeCounts(dto.model.parts.find((p) => p.id === 'C1-01')!);
+    const side = csv.find((r) => r[1] === 'C1-03')!.slice(11, 14).map(Number);
+    const holes = holeCounts(dto.model.parts.find((p) => p.id === 'C1-03')!);
     expect([side[0] + side[1], side[2]]).toEqual([holes.face, holes.edge]);
     expect(side[1]).toBeGreaterThan(0);
     expect(readMe).toMatch(/Burghie necesare: de sus [^;]+; de dedesubt Ø[^;]+; din muchie /);
-    expect((await bundle(ownIndex())).csv[0]).not.toContain('Găuri de dedesubt');
+    expect((await bundle(ownIndex())).csv[0]).not.toContain('Găuri dinspre masă');
   });
 
   it('formatele care nu pot scrie gauri de dedesubt lasa piesele fara fisier, cu motivul; niciodata cu gaurile pe fata gresita', async () => {
-    const i = ownIndex(WEEKE);
+    const i = ownIndex(LEGS);
     expect(programPlan(i, 'MPR').left.map((l) => l.part.id)).toEqual(['C2-04', 'C2-05']);
+    /* arhiva pentru freza stie ca masina da ambele fete dintr-o trecere */
+    expect((await routerBundle(i, 12, { date: DATE })).warnings.join(' ')).toContain('pe etichetă este cealaltă');
     for (const { id } of CNC_FORMATS.filter((f) => f.id !== 'MPR')) {
-      const { made, readMe, programs } = await bundle(i, id);
+      const { made, readMe, csv, programs } = await bundle(i, id);
       const below = made.left.filter((l) => l.stops.some((s) => s.code === 'BELOW_FORMAT')).map((l) => l.part.id);
-      expect(below, id).toEqual(['C1-01', 'C1-02', 'C1-07', 'C2-01', 'C2-02', 'C2-07']);
+      expect(below, id).toEqual(['C1-03', 'C2-03', 'C3-03']);
       expect(programs.size, id).toBe(15 - below.length);
-      expect(readMe, id).toMatch(/^- C1-01 Laterală, stânga \(1 buc\.\): .*alegeți MPR\.\r?$/m);
+      expect(readMe, id).toMatch(/^- C1-03 Fund \(jos\) \(1 buc\.\): .*alegeți MPR sau, în regulile firmei, răspundeți „Nu” la „Ambele fețe dintr-o trecere”\.\r?$/m);
+      /* eticheta lor are cod de bare, dar fisierul lipseste */
+      expect(readMe, id).toContain('Nu îl scanați la mașină: fișierul lui nu este în arhivă.');
+      /* gaurile lor se numara pe fata lor, ca pe fisa si ca in fisierul MPR */
+      const at = csv[0].indexOf('Găuri de sus'), mpr = (await bundle(i)).csv;
+      for (const part of below) expect(csv.find((r) => r[1] === part)!.slice(at, at + 3), `${id} ${part}`).toEqual(mpr.find((r) => r[1] === part)!.slice(at, at + 3));
     }
+    expect((await bundle(i)).readMe).not.toContain('Nu îl scanați');
   });
 
   it('piesa pe care masina nu o ia: fara fisier, cu cotele si motivul in CITESTE si in lista programelor', async () => {
@@ -845,7 +865,7 @@ describe('fisierele firmei cu regulile ei', () => {
   });
 
   it('pachetul: foaia .xls neschimbata, codurile placilor in CITESTE, piesele cu erori fara rand', async () => {
-    const dto = ownProduction(WEEKE);
+    const dto = ownProduction(LEGS);
     dto.model.issues.push({ code: 'HOLE_OUTSIDE', severity: 'ERROR', cabinetId: 'corp-3', cabinetNo: 'C3', partId: 'C3-04', params: { d: 5, board: 'Traversă' }, message: 'O gaură iese din placă.' });
     dto.model.issues.push({ code: 'HOLE_OUTSIDE', severity: 'ERROR', cabinetId: 'corp-3', cabinetNo: 'C3', partId: 'C3-14', params: { d: 5, board: 'Laterală' }, message: 'O gaură iese din placă.' });
     const i = productionIndex(dto);
@@ -858,7 +878,7 @@ describe('fisierele firmei cu regulile ei', () => {
     expect(files.get(`1-debitare/${xls.name}`)).toBe(await textWithMark(xls.blob));
     // cota finita ramasa din alta alegere nu ajunge in foaie: are doar cote de taiere
     expect(readMe).toContain('- 1-debitare: lista de debitare, Cut Rite, foaie cu 14 coloane (.xls), cote de tăiere (cantul este scăzut după regulile firmei).');
-    expect(readMe).toContain('woodWOP (.mpr), neverificate pe mașină. Citiți întâi');
+    expect(readMe).toContain('woodWOP (.mpr), neîncercate încă pe o mașină. Citiți întâi');
     expect(readMe).toContain('- H1180_ST37: PAL stejar H1180 ST37 18 mm\r\n');
     expect(readMe).toMatch(/^- PAL_ALB_DE_PROBA_18_MM: .*DE SCHIMBAT/m);
     expect(readMe).toContain('PIESE CU ERORI (2 coduri): nu le tăiați încă. Nu au rând în lista de debitare și nici fișier pentru mașină.');

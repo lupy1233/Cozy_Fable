@@ -10753,8 +10753,7 @@
             "bits": "Burghiele din mașină, desenate la scară. Pentru fața plăcii: {face}. Pentru capătul plăcii: {edge}.",
             "depths": "Burghiul trece cu {through} mm dincolo de placă. În capătul plăcii gaura are cel mult {edge} mm.",
             "dialect": "Două programe MPR pentru o laterală de {length} × {width} mm. Cel ales: {answer}.",
-            "onePass": "Placa în mașină, din profil, găurită pe ambele fețe. Ales: {answer}.",
-            "insideDown": "Placa în mașină, din profil. Ales: {answer}."
+            "onePass": "Placa în mașină, din profil, găurită pe ambele fețe. Ales: {answer}."
           }
         },
         "words": {
@@ -10987,12 +10986,9 @@
           },
           "passes": {
             "one": "o trecere",
-            "two": "două treceri",
-            "down": "în jos",
-            "up": "în sus"
+            "two": "două treceri"
           },
-          "skirting": "plinta casei",
-          "insideFace": "fața dinăuntru"
+          "skirting": "plinta casei"
         }
       },
       "title": "Cum lucrează firma",
@@ -11690,12 +11686,12 @@
           "dialect": {
             "ask": "Cum se scriu programele MPR?",
             "hint": "MPR este fișierul citit de mașinile care lucrează cu woodWOP.",
-            "why": "Varianta cu variabile nu a fost încă probată pe o mașină, deci prima piesă se dă pe un rest de placă.",
+            "why": "Varianta pentru Weeke și Excitech e scrisă după programe care merg pe o astfel de mașină, dar prima piesă se dă tot pe un rest de placă.",
             "short": "Programele MPR"
           },
           "passes": {
             "ask": "Găurește mașina ambele fețe fără să întorci placa?",
-            "why": "O piesă găurită pe ambele fețe are un singur program doar dacă răspunzi „Da” la amândouă.",
+            "why": "Cu „Da”, piesa găurită pe ambele fețe are un singur program, iar cu „Nu” are două, cu placa întoarsă între ele.",
             "short": "Ambele fețe dintr-o trecere"
           }
         }
@@ -12238,14 +12234,11 @@
             "label": "Programele MPR",
             "options": {
               "STANDARD": "Cu cotele scrise în program",
-              "WEEKE": "Cu cote legate de l, w și t, pentru Weeke și Excitech"
+              "WEEKE": "Cu mărimea plăcii în l, w și t, ca pe Weeke și Excitech"
             }
           },
           "onePass": {
             "label": "Găurește ambele fețe dintr-o trecere"
-          },
-          "insideDown": {
-            "label": "Placa stă cu fața dinăuntru în jos"
           }
         }
       },
@@ -12491,7 +12484,7 @@
         "material": "Material",
         "noEdges": "fără cant",
         "edge": "{edge} {mm} mm",
-        "edgesHint": "L1 e muchia din față (la uși, cea cu balamale), L2 cea opusă; W1 și W2 sunt capetele.",
+        "edgesHint": "L1 e muchia din față (la uși, cea cu balamale; la clapetă, cea din dreapta; la fronturile de sertar, cea din stânga; la pereții cutiei, cea de sus), L2 cea opusă; W1 și W2 sunt capetele.",
         "blocked": "Fără fișier pentru mașină: piesa are erori",
         "warned": "Piesa are avertizări",
         "choose": "Alege o piesă din tabel sau din 3D ca să-i vezi desenul.",
@@ -12586,7 +12579,7 @@
           "MUCHIE_JOS": "din muchia de jos",
           "MUCHIE_SUS": "din muchia de sus"
         },
-        "below": "de dedesubt"
+        "below": "dinspre masă"
       },
       "cutting": {
         "materials": "Materiale",
@@ -12660,12 +12653,14 @@
           "through": "Cât trece burghiul sub placă (mm)",
           "names": "Fișierele au numele din coloana BARCODE și de pe etichetă: {program} = {part}, corpul {cabinet}, piesa {piece}.",
           "dialectSTANDARD": "Programele MPR au cotele scrise în ele: găurile din capătul din dreapta au XM, iar gaura străpunsă are exact grosimea plăcii{mm, plural, =0 {} other {, fără cei # mm în plus din regulile firmei}}. Dacă mașina cere altfel, schimbă răspunsul la „Programele MPR”, în „Cum lucrează firma”.",
-          "dialectWEEKE": "Neverificat pe mașină: programele folosesc variabilele l, w și t, după regulile firmei, dar nu avem încă un program făcut de mașina ta cu care să le comparăm. Dă fiecare program nou întâi pe un rest de placă.",
+          "dialectWEEKE": "Programele au forma celor de pe Weeke și Excitech, dar nu au rulat încă pe o mașină: dă fiecare program nou întâi pe un rest de placă. Pune placa la fel ca la programele tale de până acum și compară-i muchiile cu eticheta. Dacă mașina ta cere altfel, schimbă răspunsul la „Programele MPR”, în „Cum lucrează firma”.",
           "throughRule": "{mm, plural, =0 {Gaura străpunsă are exact grosimea plăcii} other {Gaura străpunsă trece cu # mm de placă}}, după regulile firmei.",
           "leftMachine": "Cele pe care mașina sau formatul nu le pot face se găuresc de mână, după fișa lor.",
           "stopped": "Nicio piesă nu primește fișier: motivele sunt mai jos.",
           "scrap": "Dă fiecare program nou întâi pe un rest de placă și compară piesa cu fișa ei.",
-          "dialectLink": "Deschide întrebarea"
+          "dialectLink": "Deschide întrebarea",
+          "below": "{n, plural, one {# piesă are} few {# piese au} other {# de piese au}} găuri pe fața de jos, iar formatul acesta nu le poate scrie. Răspunde „Nu” la „Ambele fețe dintr-o trecere”: placa se întoarce, iar piesele primesc fișier. Până atunci nu le scana codul la mașină: fișierul lipsește.",
+          "under": "{n, plural, one {# piesă are} few {# piese au} other {# de piese au}} găuri pe fața de jos, scrise în același program. Dacă mașina ta nu găurește de dedesubt, răspunde „Nu” la „Ambele fețe dintr-o trecere”."
         },
         "cut": {
           "title": "Listă de debitare",
@@ -13066,7 +13061,7 @@
         "EDGE_DRILL_MISSING": "Mașina nu are burghiu de Ø{d} mm pentru muchia plăcii: piesa se găurește de mână.",
         "EDGE_TOO_DEEP": "Găurile din muchie au {depth} mm, iar mașina ajunge la {limit} mm: piesa se găurește de mână.",
         "GROOVE_BELOW": "Canalul vine pe fața de jos, iar pentru el nu avem un program sigur: fă separat canalul și găurile piesei.",
-        "BELOW_FORMAT": "Piesa stă cu fața interioară în jos, iar formatul acesta nu poate scrie găuri de dedesubt: alege MPR.",
+        "BELOW_FORMAT": "Piesa are găuri pe fața de jos, iar formatul acesta nu le poate scrie: alege MPR sau răspunde „Nu” la „Ambele fețe dintr-o trecere”, în „Cum lucrează firma”.",
         "DRAWER_BLOCKED": "Sertarul nu se poate deschide: când iese, „{a}” se lovește de „{b}” (se suprapun cu {mm} mm în înălțime). Fă cutia mai joasă sau schimbă fronturile; până atunci piesa nu are program.",
         "RUNNER_CODE_MISSING": "Codul glisierei lipsește: cere-l furnizorului înainte de tăiere.",
         "RUNNER_ARTICLE_MISMATCH": "Cutia sertarului e tăiată pentru alt fel de glisiere decât cele din preț: „{article}”. Schimbă felul cutiei în reguli sau articolul din catalog, înainte de tăiere.",
@@ -13428,7 +13423,7 @@
           "TRY_ON_SCRAP": "Încearcă întâi pe un rest de placă.",
           "COUNTERSINK": {
             "UP": "Teșește de mână la Ø{d}, pe fața de sus: acolo intră capul.",
-            "DOWN": "Teșește de mână la Ø{d}, pe fața de dedesubt: acolo intră capul.",
+            "DOWN": "Teșește de mână la Ø{d}, pe fața dinspre masă: acolo intră capul.",
             "BOTH": "Teșește de mână la Ø{d}, pe fața în care intră capul. Nu e aceeași la toate."
           },
           "SCRAP_UNDER": "Trece prin placă: pune un rest dedesubt.",

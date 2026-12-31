@@ -4273,6 +4273,27 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact:** `docs/24`; `docs/02` §3.2; `docs/03` §4.16; `docs/04`; `docs/19` §3.11; `docs/21` §3.5; `docs/ERROR_CODES.md`; migrarile `20261230200000_ai_message_packages_order_type` si `20261230200100_ai_message_packages`; modulul `ai-messages`; rutele `/billing/ai-messages*` si `/admin/ai-message-packages*`.
 
+### D-OR-42. Programele MPR au forma programelor adevarate ale masinii, gaurile raman cele din fisele produselor (2026-12-30; cererea PO din 2026-12-30; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** la trimiterea unor programe woodWOP adevarate: „vreau sa pastrezi gaurile bazate pe fisele produselor, foloseste doar ca model”. Din programele primite se ia numai felul in care e scris fisierul. Locul, diametrul si adancimea fiecarei gauri raman cele din regulile firmei si din fisele feroneriei. Completeaza D-OR-40.
+
+**Ce s-a luat din programe:** antetul, ordinea operatiilor, numele cheilor, coltul din care se masoara fiecare muchie (`KO` 00, 01 si 03) si gaurile de pe fata de jos, scrise in acelasi program (operatia 131). Aceleasi programe, citite si scrise din nou de aplicatie, ies cu acelasi text, in afara de adancimea gaurilor strapunse (o da regula firmei) si de ce aplicatia numeste altfel sau nu scrie: numele operatiilor si ale componentelor, masurarea capatului (cu cheia `MX` a gaurilor din acele programe) si contururile. Nu intra in depozit nici ele, nici vreo cota din ele.
+
+**Alegeri ale coordonatorului:**
+- **Programul vede placa dinspre interiorul corpului**, cu fata A sus, ca in programele primite, in afara de doua laterale din stanga, descrise din exterior. Fata si spatele cutiei de sertar le vede din exterior, cu fata B sus: in toate programele primite, locasurile excentricelor lor sunt date de sus. Pana acum, cand masina da ambele fete dintr-o trecere, programul o vedea dinspre exterior.
+- **Placa e si asezata ca in ele** (2026-12-31, dupa o verificare independenta care a refacut corpurile din programele primite): peretii cutiei de sertar si frontul ei, cand sunt mai lungi decat inalti, au spre operator muchia de jos, nu pe cea de sus; laterala mai joasa decat adanca are muchia din fata in dreapta; montantul mai lat decat inalt nu se roteste, cat timp masina ia latura lui scurta pe X (150 mm la pornire). Gaurile raman la locul lor pe piesa. Fara asta, cine pune placa „la fel ca la programele de pana acum” ar fi gaurit-o intoarsa cu jumatate de tura. La raspunsul „Nu” la „Ambele fete dintr-o trecere” asezarea ramane cea dinainte.
+- **Raspunsurile de pornire** la „Programele MPR” si la „Ambele fete dintr-o trecere” sunt forma aceasta si „Da”, ca valorile celelalte de pornire (D-OR-40). Firma cu alta masina le schimba. Formatul obisnuit, cu cotele scrise in program, ramane octet cu octet, iar versiunile inghetate pana la lansare nu se schimba. De la lansare, la orice firma care nu a raspuns altfel, si daca gaureste de mana sau cu alt format, ciornele ies altfel: programele MPR in forma aceasta, celelalte formate cu placa asezata la fel, iar fisele, etichetele si pasii de gaurire arata placa dinspre interior, cu gaurile de pe cealalta fata date de dedesubt, fara intoarcere. Foaia cu regulile firmei spune ce raspuns o schimba.
+- **La alt format decat MPR** (CIX, XXL, TCN, KDT, DXF), piesele gaurite si pe fata de jos nu primesc fisier pana cand firma raspunde „Nu” la „Ambele fete dintr-o trecere”; pagina o spune o data, cu drumul la intrebare, si cere sa nu li se scaneze codul de bare. Fisierul nu se face singur cu placa intoarsa, ca fisele si etichetele sa nu spuna altceva.
+- **Intrebarea „placa sta cu fata dinauntru in jos” a disparut**: aplicatia spune cum vede programul placa, nu cum se pune pe masa.
+- Numele gaurilor din program sunt cuvintele noastre. Contururile pentru banda LED si masurarea capatului, gasite in cateva programe, nu se scriu: aplicatia nu are ce sa le ceara.
+- „Experimental” ramane scris pana cand un fisier facut de aplicatie ruleaza pe o masina.
+
+**Neverificat:** canalele frezate (niciun program primit nu are unul) si sensul pe X al gaurilor din muchia de sus (`KO="03"`): vine din descrierea formatului, iar programele primite aproape toate au gaurile acelea simetrice.
+
+**DECIZIE NECESARA (PO):** programele descriu placa cu fata dinauntru in sus, iar documentul de reguli cere sa fie asezata invers: cum se pune la aceste programe? Ce burghie are capul de jos? `docs/23` §10, randurile 50 si 51.
+
+**Impact:** `docs/23` §10 si §11.5; `packages/pricing/src/production/export/mpr.ts`, `programs.ts`, `export-rules.ts`; intrebarile `machine.dialect` si `machine.passes`; textele fisierelor din „Productie” si `CITESTE.txt`.
+
 ### D-E15-1. Cursul EUR vine zilnic de la BNR, cu data lui (2026-12-10, PO; detaliile = alegerea coordonatorului, de confirmat de PO)
 
 **Decizie: **Cererea PO: „cursul de la euro sa fie luat zilnic de la BNR”. Serverul citeste cursul EUR din fluxul public al Bancii Nationale (`https://curs.bnr.ro/nbrfxrates.xml`) in fiecare zi la 13:15 si la 16:15, ora Romaniei, si o data la pornire. Scrie valoarea in `eur_ron_rate` si data cursului in setarea noua `eur_ron_rate_date`. Tabelul de comparare a ofertelor si PDF-ul ofertei arata „Curs BNR din <data>: 1 EUR = … lei”. Alese de coordonator, de confirmat de PO:

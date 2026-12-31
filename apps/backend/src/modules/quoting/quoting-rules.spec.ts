@@ -214,7 +214,7 @@ describe('regulile firmei prin HTTP, fara baza de date (docs/23 §11)', () => {
       const before = structuredClone(db.state);
       const { simple } = all.sections;
       // si cand corpul ei nu mai trece de schema de azi: omul trebuie sa reincarce, nu sa corecteze valori
-      for (const body of [{ production: BEFORE }, { production: {} }, { production: null }, { simple, production: BEFORE }, { production: { files: { insideDown: true } } }]) {
+      for (const body of [{ production: BEFORE }, { production: {} }, { production: null }, { simple, production: BEFORE }, { production: { files: { onePass: true } } }]) {
         const r = await oldTab(body);
         expect([r.status, r.code, r.json.error?.details]).toEqual([409, 'CONCURRENT_MODIFICATION', { updatedAt: all.updatedAt }]);
       }
@@ -305,7 +305,7 @@ describe('regulile firmei prin HTTP, fara baza de date (docs/23 §11)', () => {
       ['grupa necunoscuta', { reteta: {} }, 'production'],
       ['cheie necunoscuta', { construction: { fronts: { rostMm: 3 } } }, 'production.construction.fronts'],
       ['regula dedusa', { construction: { joints: { layout: 'GRID' } } }, 'production.construction.joints'],
-      ['fata de jos a placii, care se deduce din masina', { files: { insideDown: true } }, 'production.files'],
+      ['gaurirea dintr-o trecere, care se deduce din masina', { files: { onePass: true } }, 'production.files'],
       ['cod cu doua spatii', { lists: { codes: { SIDE_LEFT: 'LAT  ST' } } }, 'production.lists.codes.SIDE_LEFT'],
       ['cod ca formula', { lists: { codes: { SIDE_LEFT: '=1+1' } } }, 'production.lists.codes.SIDE_LEFT'],
       ['cod cu diacritice', { lists: { codes: { SIDE_LEFT: 'SPĂTE' } } }, 'production.lists.codes.SIDE_LEFT'],

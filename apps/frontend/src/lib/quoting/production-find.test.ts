@@ -107,9 +107,15 @@ describe('numele programului scanat', () => {
     expect(started.more).toEqual(['C1-01', 'C2-01', 'C3-01'].map((id) => part(id)));
   });
 
-  it('fata a doua are programul ei, cand masina intoarce placa', () => {
-    const turned = ownIndex();
-    turned.dto.model.parts.find((p) => p.id === 'C1-01')!.ops.push({ kind: 'HOLE', face: 'B', p: 300, q: 200, d: 5, depth: 10, purpose: 'OTHER' });
+  it('fata a doua are programul ei, cand masina intoarce placa; la „ambele fete dintr-o trecere” ramane unul singur', () => {
+    const hole = { kind: 'HOLE', face: 'B', p: 300, q: 200, d: 5, depth: 10, purpose: 'OTHER' } as const;
+    const single = ownIndex();
+    single.dto.model.parts.find((p) => p.id === 'C1-01')!.ops.push({ ...hole });
+    expect(single.programsOf('C1-01').map((g) => g.name)).toEqual(['PL_ST0101']);
+    expect(findByCode(single, 'PL_ST0101')).toEqual(part('C1-01', 1));
+
+    const turned = ownIndex({ machine: { onePass: false } });
+    turned.dto.model.parts.find((p) => p.id === 'C1-01')!.ops.push({ ...hole });
     expect(turned.programsOf('C1-01').map((g) => g.name)).toEqual(['PL_ST0101', 'PL_ST0101_2']);
     expect([findByCode(turned, 'PL_ST0101'), findByCode(turned, 'PL_ST0101_2')]).toEqual([part('C1-01', 1), part('C1-01', 2)]);
   });

@@ -48,15 +48,15 @@ const versionText = (info: ProductionDocumentInfo): string => (info.versionNo ==
 const logo = (info: ProductionDocumentInfo): string => (info.logoDataUri && /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(info.logoDataUri) ? `<img class="logo" src="${info.logoDataUri}" alt="">` : '');
 
 /* piesa cu cantul fiecarei laturi; linia groasa = cant de 2 mm, linia subtire = 0,4 mm. In tabele: lungimea pe orizontala si
-   muchia L1 jos; pe eticheta: exact cum sta placa pe masa la primul program */
+   muchia L1 jos; pe eticheta: exact cum sta placa pe masa la primul program (`tall` = cu latura scurta spre operator) */
 const byLength = (e: EdgeBands): Record<TableEdge, EdgeBand> => ({ BOTTOM: e.L1, TOP: e.L2, LEFT: e.W1, RIGHT: e.W2 });
-function edgeIcon(bands: Record<TableEdge, EdgeBand>, width: number, words?: Partial<Record<TableEdge, string>>, stop?: [string, string]): string {
-  const h = width * (words ? 0.52 : 0.62), pad = words ? width * 0.13 : 2.5, x0 = pad, y0 = pad, x1 = width - pad, y1 = h - pad, thick = width > 60 ? 3.4 : 2.4, thin = width > 60 ? 1.3 : 1;
+function edgeIcon(bands: Record<TableEdge, EdgeBand>, width: number, words?: Partial<Record<TableEdge, string>>, stop?: [string, string], tall = false): string {
+  const h = width * (words ? 0.52 : 0.62), pad = words ? width * 0.13 : 2.5, x0 = tall ? width * 0.42 : pad, y0 = pad, x1 = width - x0, y1 = h - pad, thick = width > 60 ? 3.4 : 2.4, thin = width > 60 ? 1.3 : 1;
   const side = (band: string, a: number, b: number, c: number, d: number) => (band ? `<path d="M${a} ${b}L${c} ${d}" stroke="#000" stroke-width="${band === '2' ? thick : thin}"/>` : '');
   const word = (t: string | undefined, x: number, y: number, turn = false) => (t ? `<text x="${x}" y="${y}" font-size="${width * 0.085}" text-anchor="middle" dominant-baseline="central"${turn ? ` transform="rotate(-90 ${x} ${y})"` : ''}>${esc(t)}</text>` : '');
   return `<svg class="edges" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="#fff" stroke="#9a9a9a" stroke-width="0.6"/>`
     + side(bands.TOP, x0, y0, x1, y0) + side(bands.BOTTOM, x0, y1, x1, y1) + side(bands.LEFT, x0, y0, x0, y1) + side(bands.RIGHT, x1, y0, x1, y1)
-    + (words ? word(words.TOP, width / 2, pad * 0.45) + word(words.BOTTOM, width / 2, h - pad * 0.45) + word(words.LEFT, pad * 0.45, h / 2, true) + word(words.RIGHT, width - pad * 0.45, h / 2, true) : '')
+    + (words ? word(words.TOP, width / 2, pad * 0.45) + word(words.BOTTOM, width / 2, h - pad * 0.45) + word(words.LEFT, x0 - pad + pad * 0.45, h / 2, true) + word(words.RIGHT, x1 + pad - pad * 0.45, h / 2, true) : '')
     + (stop ? `<rect x="${x0 + 5}" y="${y0 + 2.6}" width="${x1 - x0 - 10}" height="${y1 - y0 - 5.2}" fill="#000"/>${stop.map((t, i) => `<text x="${width / 2}" y="${h / 2 + (i ? 4.6 : -4.6)}" font-size="8.2" font-weight="600" fill="#fff" text-anchor="middle" dominant-baseline="central">${esc(t)}</text>`).join('')}` : '')
     + '</svg>';
 }
@@ -478,7 +478,7 @@ function ownRulesHtml(model: ProductionModel, r: ProductionRules, k: Constructio
     ...row(has('PLINTH') || model.cabinets.some((c) => c.plinthProfile), 'Plinta', plinth),
     ...row(has('END_PANEL', 'FILLER'), 'Panouri și umpleri', [endPanel, toFloor, has('END_PANEL') ? `${endPanel ? 'holșuruburile lui' : 'holșuruburile panoului de capăt'}, 4 × 30, se dau din interiorul corpului` : '', has('FILLER') ? `umplerea de la perete se taie cu ${mm(k.panels.fillerExtraMm)} mm mai lată` : ''].filter(Boolean).join('; ')),
     ['Lucru de mână', byHand],
-    ['Fața a doua', r.files.insideDown ? 'placa nu se întoarce: stă cu fața interioară în jos, iar mașina dă găurile din ambele fețe dintr-o trecere' : `placa se întoarce peste latura ${r.files.flipAxis === 'SHORT' ? 'scurtă' : 'lungă'}`],
+    ['Fața a doua', r.files.onePass ? `placa nu se întoarce: programul o vede dinspre interiorul corpului${has('BOX_FRONT', 'BOX_BACK') ? ' (fața și spatele cutiei de sertar, din exterior)' : ''}, iar mașina dă găurile din ambele fețe dintr-o trecere; altfel, răspundeți „Nu” la „Ambele fețe dintr-o trecere”` : `placa se întoarce peste latura ${r.files.flipAxis === 'SHORT' ? 'scurtă' : 'lungă'}`],
     ['Cotele programelor', r.files.programSize === 'FINISHED' ? 'finite: se găurește după aplicarea cantului' : 'de tăiere: se găurește înainte de cant'],
   ];
   return `<table><tbody>${rows.map(([a, b]) => `<tr><td class="nw b">${a}</td><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`;
@@ -583,7 +583,7 @@ function summaryHtml(result: ProductionResult, info: ProductionDocumentInfo, rou
     return `<tr><td>${esc(m.name)}${m.code ? ` <span class="soft">${esc(m.code)}</span>` : ''}</td><td class="nw">${m.sheet ? `${mm(m.sheet.length)} × ${mm(m.sheet.width)}` : '–'} × ${mm(m.thickness)}</td><td class="n">${n}</td><td class="n">${mm(area)}</td>${how}</tr>`;
   };
   return `${headerHtml(result, info, 'Fișe de producție')}${route}
-<div class="note"><b>Înainte de prima piesă:</b> faceți proba pe un panou de test. ${rules.files.insideDown ? 'Verificați cotele și ce față stă în sus' : 'Verificați cotele, fața de sus și sensul în care se întoarce placa'}, abia apoi tăiați și găuriți tot proiectul. Amprenta calculului, de mai sus, e scrisă și pe etichete și în numele dosarului cu programe: dacă diferă, hârtiile și fișierele vin din calcule diferite.</div>
+<div class="note"><b>Înainte de prima piesă:</b> faceți proba pe un panou de test. ${rules.files.onePass ? 'Verificați cotele și ce față stă în sus' : 'Verificați cotele, fața de sus și sensul în care se întoarce placa'}, abia apoi tăiați și găuriți tot proiectul. Amprenta calculului, de mai sus, e scrisă și pe etichete și în numele dosarului cu programe: dacă diferă, hârtiile și fișierele vin din calcule diferite.</div>
 <div class="tiles"><div><b>${thousands(cabinets)}</b>corpuri</div><div><b>${thousands(pieces)}</b>piese</div><div><b>${thousands(sheets)}</b>plăci întregi</div><div><b>${thousands(cut)}</b>metri de tăietură</div><div><b>${thousands(holes)}</b>găuri</div></div>
 <h3>Materiale</h3><table><thead><tr><th>Material</th><th>Placa (mm)</th><th class="n">Piese</th><th class="n">m²</th><th class="n">${order ? 'Plăci din plan' : 'Plăci'}</th>${order?.extra ? `<th class="n">${toOrder(order.extra.sheetsPct)}</th>` : ''}<th class="n">Folosit</th><th class="n">Tăietură (m)</th></tr></thead><tbody>${model.materials.map(material).join('')}</tbody></table>
 ${order?.extra && order.bands.length ? `<h3>Cant</h3><table><thead><tr><th>Placa pe care se lipește</th><th>Cant</th><th>Cod</th><th class="n">Metri</th><th class="n">${toOrder(order.extra.bandPct)}</th></tr></thead><tbody>${order.bands.map((b) => `<tr><td>${esc(b.materialName)}</td><td class="nw">${mm(b.bandMm ?? Number(b.band))} mm, la placa de ${mm(b.thickness)}</td><td class="nw">${esc(b.code ?? '')}</td><td class="n">${mm(b.metres)}</td><td class="n b">${mm(b.withExtra ?? b.metres)}</td></tr>`).join('')}</tbody></table>` : ''}${lostHtml(plan)}${order ? askSupplierHtml(order) : ''}
@@ -698,7 +698,7 @@ function cabinetHtml(result: ProductionResult, c: ProductionCabinet, drawings: M
   return `<section class="page"><div class="head"><h2>${esc(c.no)} · ${esc(c.name)}</h2><span class="nw">${esc(c.roomName)}${c.roomName ? ' · ' : ''}${mm(c.W)} × ${mm(c.H)} × ${mm(c.D)} mm · <b>${c.quantity} buc.</b></span></div>
 ${niche ? `<div class="issue WARN"><b>Provizoriu:</b> ${NICHE_CHECK}. Aici nișa are ${mm(niche.w)} × ${mm(niche.h)} mm.</div>` : ''}${views ? `<div class="views">${views.join('')}</div>` : ''}
 <table class="parts"><thead><tr><th>Cod</th><th>Piesa</th><th>Material</th><th>Cotă finită</th><th>De tăiat</th><th class="n">Buc.</th><th class="nw">Cant (mm)</th><th>Desen</th></tr></thead><tbody>${own.map(row).join('')}</tbody></table>
-<p class="soft" style="margin:1.5mm 0 0;font-size:8pt;break-before:avoid">${construction ? `Cantul: linia groasă e de ${mm(bandMm('2', construction))} mm, cea subțire de ${mm(bandMm('0.4', construction))} mm; jos e muchia din față (la uși, cea cu balamale; la cutii, cea de sus).${own.some((p) => p.program) ? ' Sub codul piesei: numele programului ei.' : ''}` : 'Cantul: linia groasă e de 2 mm, cea subțire de 0,4 mm; jos e muchia din față (la uși, cea cu balamale).'} „Buc.” = pe un corp.</p>
+<p class="soft" style="margin:1.5mm 0 0;font-size:8pt;break-before:avoid">${construction ? `Cantul: linia groasă e de ${mm(bandMm('2', construction))} mm, cea subțire de ${mm(bandMm('0.4', construction))} mm; jos e muchia din față (la uși, cea cu balamale; ${own.some((p) => p.kind === 'FLAP') ? 'la clapetă, cea din dreapta; ' : ''}la cutii, cea de sus).${own.some((p) => p.program) ? ' Sub codul piesei: numele programului ei.' : ''}` : 'Cantul: linia groasă e de 2 mm, cea subțire de 0,4 mm; jos e muchia din față (la uși, cea cu balamale).'} „Buc.” = pe un corp.</p>
 <div class="cols">${hardwareHtml(hardware)}${issues.length ? `<div><h3>De verificat la acest corp</h3>${issuesHtml(issues.map((i) => ({ ...i, cabinetNo: undefined })))}</div>` : ''}</div></section>`;
 }
 
@@ -725,7 +725,7 @@ function openingHtml(result: ProductionResult, info: ProductionDocumentInfo, sec
   /* observatiile unui corp sunt si pe pagina lui; desenele de gaurire nu le au, deci acolo se scriu toate */
   if (section === 'CABINETS') return `${top}${cabinetsHtml(model)}${stepsLimitHtml(model)}<p class="soft" style="margin-top:1.5mm">Observațiile fiecărui corp sunt pe pagina lui.</p>${check((i) => i.severity === 'ERROR' || !i.cabinetId)}`;
   if (section === 'DRILLING') {
-    return `${top}<div class="note"><b>Înainte de prima piesă:</b> faceți proba pe un panou de test. ${rules.files.insideDown ? 'Verificați cotele și ce față stă în sus.' : 'Verificați cotele, fața de sus și sensul în care se întoarce placa.'}</div>
+    return `${top}<div class="note"><b>Înainte de prima piesă:</b> faceți proba pe un panou de test. ${rules.files.onePass ? 'Verificați cotele și ce față stă în sus.' : 'Verificați cotele, fața de sus și sensul în care se întoarce placa.'}</div>
 ${drillingHtml(model, rules, result.construction ?? null)}${check(() => true)}`;
   }
   const row = (p: CutMaterialPlan): string => {
@@ -856,7 +856,7 @@ export function productionLabelsHtml(result: ProductionResult, info: ProductionD
     /* placa desenata cum sta pe masa la primul program: cantul si cuvintele de pe margini, iar dedesubt ce fata e in sus */
     const lies = firstPlacement(p, rules.files, !wrong.has(p.id));
     const stop: [string, string] | undefined = !marks ? undefined : wrong.has(p.id) ? ['NU TĂIAȚI', 'ÎNCĂ'] : other.has(p.id) ? ['NU SE TAIE', 'CA ÎN PLAN'] : undefined;
-    const picture = `<div class="lies">${edgeIcon(programPartEdges(lies, p.edges), 100, edgeWords(p, lies), stop)}${esc(faceUpLabel(p, lies.faceUp))} în sus</div>`;
+    const picture = `<div class="lies">${edgeIcon(programPartEdges(lies, p.edges), 100, edgeWords(p, lies), stop, !stop && lies.edges.BOTTOM[0] === 'L' && p.width > p.length)}${esc(faceUpLabel(p, lies.faceUp))} în sus</div>`;
     const own = !!p.program && programs.length > 0;
     /* piesa pe care masina firmei nu o ia nu are fisier, oricum s-ar numi programele: un cod de bare ar cere unul care nu exista */
     const late = !!result.construction && programs.length > 0 && other.has(p.id), byHand = late || (programs.length > 0 && (own || !!rules.machine) && programBarcode(p, rules, wrong) === '');
