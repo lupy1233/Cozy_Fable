@@ -1,13 +1,15 @@
 /* Productie: versiunile trimise inainte de docs/23 se deseneaza exact ca atunci. Amprentele din fixture sunt ale codului de
    dinainte (a4282ed), pe toate tipurile de corp; corpul cu semnul `asezareVeche` (pus de server la citirea versiunii)
-   trebuie sa dea acelasi desen. Fara semn, desenul e cel nou, acelasi cu gaurirea (production-picture.test.ts). */
+   trebuie sa dea acelasi desen. Fara semn, desenul e cel nou, acelasi cu gaurirea (production-picture.test.ts).
+   Pretul: old-price.json e facut cu motorul de dinainte de regulile firmei (docs/23 §11), pe retetele v2 — costul si amprenta
+   intregului rezultat. O versiune inghetata fara acele reguli se citeste tot asa, deci fixture-ul nu se regenereaza. */
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as tipuri from '../src/legacy/tipuri-corpuri.js';
 import * as v2 from '../src/v2/engine';
-import { CABINET_TYPES, layoutFromResult } from '../src/index';
+import { CABINET_TYPES, layoutFromResult, resolveCatalog } from '../src/index';
 import { ARRANGEMENT_VERSION } from '../src/production/arrangement';
 import { assembleCabinet } from '../src/production/assembly';
 import { cabinetExtras, type EngineResult } from '../src/production/engine-result';
@@ -38,6 +40,19 @@ describe('versiunile de dinainte de docs/23', () => {
     expect(wrong).toEqual([]);
     expect(Object.keys(prints).length).toBe(Object.keys(CABINET_TYPES).length * Object.keys(OLD_LOOK_VARIANTS).length);
     expect(changed).toBeGreaterThan(20);
+  });
+
+  it('toate tipurile, fara regulile firmei: acelasi cost, aceleasi placi si aceeasi feronerie ca inainte de ele', () => {
+    const before = read('old-price.json') as Record<string, string>, now: Record<string, string> = {};
+    const resolved = resolveCatalog(clona(catalog) as never, { recipeSet: 'v2' } as never);
+    for (const type of Object.keys(CABINET_TYPES))
+      for (const [variant, change] of Object.entries(OLD_LOOK_VARIANTS)) {
+        const cabinet = corpDin(tipuri, type, change as AnyRec, catalog) as AnyRec;
+        const r = v2.calculeazaCorp(clona(cabinet), clona(catalog), { azi: AZI, resolved, recipeSet: 'v2' }) as unknown as AnyRec;
+        now[`${type}|${variant}`] = `${r.costuri.total.toFixed(2)} ${sha(JSON.stringify(r, (_key, v) => (typeof v === 'number' ? Math.round(v * 1e4) / 1e4 : v)))}`;
+      }
+    expect(now).toEqual(before);
+    expect(Object.keys(before).length).toBeGreaterThan(300);
   });
 
   it('gaurirea lor tine seama de desenul trimis: sertarul jos si balamalele pe sarite', () => {

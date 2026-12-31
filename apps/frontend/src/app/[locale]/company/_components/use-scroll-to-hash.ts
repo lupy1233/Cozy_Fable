@@ -10,11 +10,12 @@ import { useEffect } from 'react';
 // - dupa derulare, focusul trece pe titlul sectiunii (tastatura, cititoare de ecran).
 // „Inapoi” / „Inainte” in interiorul aplicatiei (fara reincarcare) nu apar in intrarea de
 // navigare a documentului; le recunoastem dupa evenimentul `popstate` de dinaintea montarii.
+// O legatura din pagina (#portfolio) da si ea popstate, dar fara starea routerului: aceea nu e „Inapoi”.
 const POP_WINDOW_MS = 2000;
 let lastPopAt = 0;
 if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => {
-    lastPopAt = Date.now();
+  window.addEventListener('popstate', (e) => {
+    if (e.state) lastPopAt = Date.now();
   });
 }
 

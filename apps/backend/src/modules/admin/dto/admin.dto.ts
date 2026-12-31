@@ -58,6 +58,25 @@ export class UpsertCreditPackageDto {
   isActive?: boolean;
 }
 
+// D-OR-41: pachetul de mesaje AI (marimea, pretul fara TVA, in vanzare)
+export class UpdateAiMessagePackageDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  messages?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10_000_000)
+  priceRon?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
 export class UpdateCreditPackageDto {
   @IsOptional()
   @IsInt()

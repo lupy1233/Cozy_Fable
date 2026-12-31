@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AiPackUsageDto } from './ai-messages';
 import { QUOTING_ZONE_FILLS, QUOTING_ZONE_TYPES } from './quoting.schemas';
 
 /* OR-7c (docs/20 §OR-7c, D-OR-8) — chatul AI pe 3D. Firma scrie („muta frigiderul la stanga, insula de 2,4 m”), Claude
@@ -123,6 +124,8 @@ export interface Chat3dUsageDto {
   periodStart: string;
   /** cheia platformei e pusa pe server (altfel chatul e inactiv, fara consum) */
   configured: boolean;
+  /** D-OR-41: mesajele cumparate, folosite dupa limita lunii */
+  pack: AiPackUsageDto;
 }
 
 export interface Chat3dResultDto {

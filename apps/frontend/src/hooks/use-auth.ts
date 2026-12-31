@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AuthUser, LoginInput, RegisterInput } from '@marketplace/shared';
 import { useTranslations } from 'next-intl';
 import { useCallback, useRef, useState } from 'react';
+import { useHydrated } from '@/hooks/use-hydrated';
 import { api, ApiError } from '@/lib/api';
 import { flushAllSaves, unsavedSummary } from '@/lib/quoting/saver-registry';
 import { adoptLocalOwner, clearUserLocalData, forgetLocalOwner } from '@/lib/session-cleanup';
@@ -43,9 +44,12 @@ export function useMe() {
 
 // Rolul pentru randarea headerului: cat useMe e pending, indiciul venit de pe server; dupa
 // eroare (401) nu mai exista rol, deci nici navigatie.
+// 2026-12-28: o parte a paginii care se hidrateaza mai tarziu (Suspense, next/dynamic) poate gasi /auth/me deja raspuns.
+// Prima ei randare ramane cea a serverului (doar indiciul), altfel React arunca HTML-ul primit si o ia de la capat.
 export function useSessionRole() {
   const me = useMe();
   const hint = useSessionHint();
+  if (!useHydrated()) return { role: hint, user: null, pending: true };
   return {
     role: me.data?.role ?? (me.isPending ? hint : null),
     user: me.data ?? null,

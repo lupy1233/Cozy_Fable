@@ -1,20 +1,27 @@
-// Registrul de ilustratii pentru cardurile configuratorului (item 2: fiecare
-// optiune din formular are un desen dedicat, sugestiv).
-// Rezolvare: harta per camera (roomType.stepId.optionValue) → harta comuna per
-// valoare (materiale/sisteme, valabile in orice camera) → null (fallback icon lucide).
+// Registrul de imagini pentru cardurile configuratorului: fiecare raspuns are imaginea lui, redari 3D din aceeasi familie.
+// Rezolvare: harta camerei (roomType.stepId.optionValue) → harta comuna per valoare (materiale, sisteme de deschidere,
+// valabile in orice camera) → null (iconul lucide de rezerva).
+// Desenele din linii au ramas doar in formularele vechi (inghetate), la raspunsuri care nu se mai pun azi: ./old-drawings.
 import type { RoomType } from '@marketplace/shared';
+import { IlluNo, IlluYes, type IllustrationProps } from './common';
 import {
-  IlluFirmDecides,
-  IlluMirrorFrameless,
-  IlluMirrorMetal,
-  IlluNo,
-  IlluNoFronts,
-  IlluSupplyClient,
-  IlluSupplyFirm,
-  IlluYes,
-  type IllustrationProps,
-} from './common';
-import { showroomPhoto, type ShowroomConcept } from './showroom-atlas';
+  IlluBookcaseBase,
+  IlluBookcaseGlass,
+  IlluBookcaseOpen,
+  IlluLayoutParallel,
+  IlluNightstandDrawers,
+  IlluNightstandOpenShelf,
+  IlluNightstandSuspended,
+  IlluShelfAbove,
+  IlluShoeSlim,
+  IlluShoeStandard,
+  IlluShoeWithSeat,
+  IlluTableRect,
+  IlluToCeiling,
+  IlluTvLowUnit,
+  IlluTvMediaWall,
+  IlluUpholsteredSeat,
+} from './old-drawings';
 import { optionPhoto } from './option-photo';
 import {
   PhotoAltMaterial,
@@ -28,619 +35,173 @@ import {
   PhotoPal,
   PhotoPush,
 } from './photo';
-import {
-  IlluBasinInset,
-  IlluBasinIntegrated,
-  IlluBasinOnTop,
-  IlluFan,
-  IlluMirrorCabinet,
-  IlluNoVentilation,
-  IlluTallStorage,
-  IlluVanityUnit,
-  IlluWindow,
-} from './bathroom';
-import {
-  IlluBaseUnits,
-  IlluCountertopGranite,
-  IlluCountertopLaminate,
-  IlluCountertopQuartz,
-  IlluCountertopWood,
-  IlluDishwasher,
-  IlluFridge,
-  IlluFridgeBuiltIn,
-  IlluFridgeFreestanding,
-  IlluHob,
-  IlluHood,
-  IlluIsland,
-  IlluIslandUnits,
-  IlluLayoutL,
-  IlluLayoutParallel,
-  IlluLayoutStraight,
-  IlluLayoutU,
-  IlluMicrowave,
-  IlluNoWallCabinets,
-  IlluOven,
-  IlluSinkCeramic,
-  IlluSinkComposite,
-  IlluSinkInset,
-  IlluSinkStainless,
-  IlluSinkUndermount,
-  IlluTallPantry,
-  IlluWallUnits,
-} from './kitchen';
-import { IlluCountertopHpl } from './materials-systems';
-import {
-  IlluAccessories,
-  IlluApplianceHousing,
-  IlluBalconyEnclosed,
-  IlluBalconyOpen,
-  IlluBed,
-  IlluBed120,
-  IlluBedCustom,
-  IlluBedDouble140,
-  IlluBedDrawers,
-  IlluBedKing,
-  IlluBedLiftUp,
-  IlluBedNoStorage,
-  IlluBedQueen,
-  IlluBedSingle,
-  IlluBench,
-  IlluBookshelf,
-  IlluClosedCabinets,
-  IlluClosetLighting,
-  IlluCoatUnit,
-  IlluCoffeeTable,
-  IlluDesk,
-  IlluDeskL,
-  IlluDeskStraight,
-  IlluDeskU,
-  IlluDisplayCabinet,
-  IlluDresser,
-  IlluFabricBoucle,
-  IlluFabricVelvet,
-  IlluFabricWoven,
-  IlluHallNarrow,
-  IlluHallWide,
-  IlluHangingRods,
-  IlluLaundryStorage,
-  IlluLedLighting,
-  IlluMattressLength190,
-  IlluMattressLength200,
-  IlluMirrorShelf,
-  IlluMixedStorage,
-  IlluNightstand,
-  IlluNightstandOne,
-  IlluNightstandTwo,
-  IlluOfficeStorage,
-  IlluOpenShelves,
-  IlluOtherPiece,
-  IlluShoeCabinet,
-  IlluShoeRack,
-  IlluSinkUnit,
-  IlluStacked,
-  IlluTvComplexUnit,
-  IlluTvFloating,
-  IlluTvOnFloor,
-  IlluTvUnit,
-  IlluUpholstered,
-  IlluVanityTable,
-  IlluWalkIn,
-  IlluWallShelves,
-  IlluWardrobe,
-  IlluWasher,
-  IlluWasherFront,
-  IlluWasherTop,
-  IlluWorktop,
-} from './room-pieces';
-import {
-  IlluBenchShoes,
-  IlluBenchSimple,
-  IlluBenchStorage,
-  IlluBookcaseBase,
-  IlluBookcaseGlass,
-  IlluBookcaseOpen,
-  IlluCableManagement,
-  IlluDrawerUnit,
-  IlluNightstandDrawers,
-  IlluNightstandOpenShelf,
-  IlluNightstandSuspended,
-  IlluShelfAbove,
-  IlluShoeSlim,
-  IlluShoeStandard,
-  IlluShoeWithSeat,
-  IlluTableConsole,
-  IlluTableDining,
-  IlluTableExtendable,
-  IlluTableRect,
-  IlluTableRound,
-  IlluTvLowUnit,
-  IlluTvMediaWall,
-  IlluTvOnUnit,
-  IlluTvOnWall,
-  IlluTvUndecided,
-  IlluToCeiling,
-  IlluUpholsteredSeat,
-  IlluWardrobeHinged,
-  IlluWardrobeSliding,
-} from './piece-configs';
+import { SHOWROOM_ATLASES, showroomPhoto, type ShowroomConcept } from './showroom-atlas';
 
 export type Illustration = React.ComponentType<IllustrationProps>;
 
-const SHOWROOM_REPLACEMENTS = new Map<Illustration, Illustration>(
-  ([
-    [IlluWardrobe, 'wardrobe'], [IlluBed, 'bed'], [IlluBedNoStorage, 'bed'],
-    [IlluNightstand, 'nightstand'], [IlluNightstandOne, 'nightstand'], [IlluDresser, 'dresser'],
-    [IlluTvUnit, 'tv-unit'], [IlluBookshelf, 'bookcase'], [IlluDesk, 'desk'],
-    [IlluTableDining, 'dining-table'], [IlluCoffeeTable, 'coffee-table'], [IlluTableConsole, 'console-table'],
-    [IlluShoeCabinet, 'shoe-cabinet'], [IlluBench, 'bench'], [IlluBenchSimple, 'bench'],
-    [IlluCoatUnit, 'coat-unit'], [IlluMirrorShelf, 'mirror-shelf'], [IlluVanityTable, 'vanity-table'], [IlluDisplayCabinet, 'glass-display'],
-    [IlluBaseUnits, 'base-cabinet'], [IlluWallUnits, 'wall-cabinet'], [IlluTallPantry, 'tall-pantry'],
-    [IlluIsland, 'island'], [IlluIslandUnits, 'island'], [IlluOven, 'oven'], [IlluHob, 'hob'],
-    [IlluHood, 'hood'], [IlluDishwasher, 'dishwasher'], [IlluFridge, 'fridge'], [IlluMicrowave, 'microwave'],
-    [IlluVanityUnit, 'vanity-sink'], [IlluMirrorCabinet, 'mirror-cabinet'], [IlluTallStorage, 'tall-bath-storage'],
-    [IlluWasher, 'washer'], [IlluStacked, 'stacked-washer-dryer'],
-    // Diagramele pastreaza detaliile absente din atlas: sertare laterale, polite suspendate si LED interior.
-    [IlluBedLiftUp, 'bed-lift-up'], [IlluUpholstered, 'upholstered-bed'],
-    [IlluHangingRods, 'hanging-rod'], [IlluOpenShelves, 'open-shelves'],
-    [IlluShoeRack, 'shoe-rack'], [IlluAccessories, 'wardrobe-accessories'], [IlluLedLighting, 'led-shelf'],
-    [IlluClosedCabinets, 'closed-cabinet'], [IlluOfficeStorage, 'closed-cabinet'], [IlluLaundryStorage, 'closed-cabinet'],
-    [IlluMixedStorage, 'mixed-storage'], [IlluBenchStorage, 'storage-bench'], [IlluBenchShoes, 'shoe-bench'],
-    [IlluTableRound, 'round-table'], [IlluTableExtendable, 'extendable-table'], [IlluDrawerUnit, 'drawer-pedestal'],
-    [IlluCableManagement, 'desk-cable-port'],
-  ] satisfies [Illustration, ShowroomConcept][]).map(([original, concept]) => [original, showroomPhoto(concept)]),
-);
-
-export function showroomIllustration(original: Illustration): Illustration {
-  return SHOWROOM_REPLACEMENTS.get(original) ?? original;
-}
-
 type StepMap = Record<string, Record<string, Illustration>>;
+
+/** celulele din atlase; aceeasi piesa e peste tot aceeasi componenta */
+export const SHOWROOM = Object.fromEntries(
+  Object.values(SHOWROOM_ATLASES).flatMap((concepts) => concepts.map((concept) => [concept, showroomPhoto(concept)])),
+) as Record<ShowroomConcept, Illustration>;
+
+const showroom = (concepts: Record<string, ShowroomConcept>): Record<string, Illustration> =>
+  Object.fromEntries(Object.entries(concepts).map(([value, concept]) => [value, SHOWROOM[concept]]));
 
 const optionPhotos = (concepts: Record<string, string>): Record<string, Illustration> =>
   Object.fromEntries(Object.entries(concepts).map(([value, concept]) => [value, optionPhoto(concept)]));
 
-const WARDROBE_DOOR_PHOTOS = optionPhotos({ SLIDING: 'sliding-doors', HINGED: 'wardrobe-hinged' });
-const MATTRESS_PHOTOS = optionPhotos({ S_90: 'mattress-90', M_140: 'mattress-140', Q_160: 'mattress-160', K_180: 'mattress-180', CUSTOM: 'mattress-custom' });
-const DESK_SHAPE_PHOTOS = optionPhotos({ STRAIGHT: 'desk-straight', L_SHAPE: 'desk-l', U_SHAPE: 'desk-u' });
-const VENTILATION_PHOTOS = optionPhotos({ WINDOW: 'ventilation-window', FAN: 'ventilation-fan', NONE: 'ventilation-none' });
+const WARDROBE_DOORS = optionPhotos({ SLIDING: 'sliding-doors', HINGED: 'wardrobe-hinged' });
+const MATTRESSES = optionPhotos({ S_90: 'mattress-90', D_120: 'mattress-120', M_140: 'mattress-140', Q_160: 'mattress-160', K_180: 'mattress-180', CUSTOM: 'mattress-custom' });
+const DESK_SHAPES = optionPhotos({ STRAIGHT: 'desk-straight', L_SHAPE: 'desk-l', U_SHAPE: 'desk-u' });
+const VENTILATION = optionPhotos({ WINDOW: 'ventilation-window', FAN: 'ventilation-fan', NONE: 'ventilation-none' });
+const LED = optionPhoto('wardrobe-led');
+// etapa 10 (dormitor v4): interiorul dulapului = aceleasi module ca dressingul
+const WARDROBE_INTERIOR: Record<string, Illustration> = {
+  ...showroom({ HANGING_RODS: 'hanging-rod', SHELVES: 'open-shelves', DRAWERS: 'dresser', SHOE_RACK: 'shoe-rack', ACCESSORIES: 'wardrobe-accessories' }),
+  LED_LIGHTING: LED,
+};
+const BED_STORAGE = { ...showroom({ NONE: 'bed', LIFT_UP: 'bed-lift-up' }), ...optionPhotos({ DRAWERS: 'bed-side-drawers' }) };
+const NIGHTSTANDS_COUNT = { ...showroom({ ONE: 'nightstand' }), ...optionPhotos({ TWO: 'nightstands-pair' }) };
 
-// Imaginile de forma depind de camera: aceeasi litera L nu inseamna acelasi mobilier.
-export const ROOM_OPTION_PHOTOS: Partial<Record<RoomType, StepMap>> = {
+// Imaginile de forma depind de camera: aceeasi litera L nu inseamna acelasi mobilier. Valorile generice (INSET, FRONT, …)
+// stau doar aici, nu in COMMON_BY_VALUE (coliziuni intre camere).
+export const ROOM_PICTURES: Partial<Record<RoomType, StepMap>> = {
   KITCHEN: {
-    layout: optionPhotos({ STRAIGHT: 'kitchen-layout-straight', L_SHAPE: 'kitchen-layout-l', U_SHAPE: 'kitchen-layout-u' }),
-    countertop: optionPhotos({ PAL: 'countertop-pal', HPL: 'countertop-hpl', QUARTZ: 'countertop-quartz', GRANITE: 'countertop-granite' }),
+    // PARALLEL: doar in cererile v1 deja publicate
+    layout: { ...optionPhotos({ STRAIGHT: 'kitchen-layout-straight', L_SHAPE: 'kitchen-layout-l', U_SHAPE: 'kitchen-layout-u' }), PARALLEL: IlluLayoutParallel },
+    // boolean insula: vizualul pentru cardul-comutator (valoarea 'YES')
+    hasIsland: showroom({ YES: 'island' }),
+    // la corpurile suspendate usa pe pistoane doar se ridica (PO 2026-12-30)
+    openingSystemsWall: optionPhotos({ PISTONS: 'front-pistons-up' }),
+    cabinetZones: showroom({ BASE_UNITS: 'base-cabinet', WALL_UNITS: 'wall-cabinet', TALL_PANTRY: 'tall-pantry', ISLAND_UNITS: 'island' }),
+    // v1 (FROZEN): LAMINATE / WOOD; v2: PAL / HPL / QUARTZ / GRANITE
+    countertop: optionPhotos({
+      LAMINATE: 'countertop-pal',
+      PAL: 'countertop-pal',
+      HPL: 'countertop-hpl',
+      QUARTZ: 'countertop-quartz',
+      GRANITE: 'countertop-granite',
+      WOOD: 'countertop-wood',
+    }),
+    appliances: showroom({ OVEN: 'oven', HOB: 'hob', HOOD: 'hood', DISHWASHER: 'dishwasher', FRIDGE: 'fridge', MICROWAVE: 'microwave' }),
+    // etapa 10 (v5): corpuri suspendate da / nu, chiuveta, frigiderul
+    wallCabinets: optionPhotos({ WALL_CABINETS: 'kitchen-layout-straight', NO_WALL_CABINETS: 'kitchen-no-wall-cabinets' }),
+    sinkMounting: optionPhotos({ INSET: 'sink-inset', UNDERMOUNT: 'sink-undermount' }),
+    sinkMaterial: optionPhotos({ STAINLESS: 'sink-stainless', COMPOSITE: 'sink-composite', CERAMIC: 'sink-ceramic' }),
+    fridgeType: optionPhotos({ BUILT_IN: 'fridge-built-in', FREESTANDING: 'fridge-freestanding' }),
+  },
+  BATHROOM: {
+    piecesNeeded: showroom({ VANITY_UNIT: 'vanity-sink', MIRROR_CABINET: 'mirror-cabinet', TALL_STORAGE: 'tall-bath-storage' }),
+    ventilation: VENTILATION,
+    // etapa 10 (v4): lavoarul (ecranul piece:VANITY_UNIT:details)
+    basinType: optionPhotos({ COUNTERTOP_BASIN: 'basin-on-top', INSET_BASIN: 'basin-inset', INTEGRATED_BASIN: 'basin-integrated' }),
+    basinSupply: optionPhotos({ CLIENT: 'supply-client', FIRM: 'supply-firm' }),
   },
   DRESSING: {
     layout: optionPhotos({ LINEAR: 'dressing-layout-linear', L_SHAPE: 'dressing-layout-l', U_SHAPE: 'dressing-layout-u', WALK_IN: 'dressing-layout-walk-in' }),
-    doorType: { ...WARDROBE_DOOR_PHOTOS, ...optionPhotos({ OPEN: 'wardrobe-open' }) },
-    interiorModules: optionPhotos({ LED_LIGHTING: 'wardrobe-led' }),
-    lighting: optionPhotos({ YES: 'wardrobe-led' }),
+    doorType: { ...WARDROBE_DOORS, ...optionPhotos({ OPEN: 'wardrobe-open' }) },
+    // v3: LED-ul e modul interior, nu intrebare separata
+    interiorModules: WARDROBE_INTERIOR,
+    // v1 / v2 (FROZEN): intrebarea separata de iluminare
+    lighting: { YES: LED },
   },
   LIVING: {
-    piecesNeeded: optionPhotos({ WALL_SHELVES: 'wall-shelves' }),
+    piecesNeeded: {
+      ...showroom({ TV_UNIT: 'tv-unit', BOOKSHELF: 'bookcase', DISPLAY_CABINET: 'glass-display', COFFEE_TABLE: 'coffee-table' }),
+      ...optionPhotos({ WALL_SHELVES: 'wall-shelves' }),
+      OTHER: PhotoAltMaterial,
+    },
     tvStyle: optionPhotos({ FLOATING: 'tv-floating', ON_FLOOR: 'tv-on-floor', COMPLEX_UNIT: 'tv-complex' }),
-    ledPieces: optionPhotos({ WALL_SHELVES: 'wall-shelves' }),
+    // v1 / v2 (FROZEN): intrebarea comuna pe camera
+    ledLighting: showroom({ YES: 'led-shelf' }),
+    // v3: LED per corp — vizualul piesei pe fiecare optiune
+    ledPieces: { ...showroom({ TV_UNIT: 'tv-unit', BOOKSHELF: 'bookcase', DISPLAY_CABINET: 'glass-display' }), ...optionPhotos({ WALL_SHELVES: 'wall-shelves' }) },
   },
   BEDROOM: {
-    wardrobeDoorType: WARDROBE_DOOR_PHOTOS,
-    bedSize: MATTRESS_PHOTOS,
-    bedStorage: optionPhotos({ DRAWERS: 'bed-side-drawers' }),
-    nightstandsCount: optionPhotos({ TWO: 'nightstands-pair' }),
-    // etapa 10 (dormitor v4): interiorul dulapului = aceleasi module ca dressingul
-    wardrobeInterior: optionPhotos({ LED_LIGHTING: 'wardrobe-led' }),
+    piecesNeeded: showroom({ WARDROBE: 'wardrobe', BED_FRAME: 'bed', NIGHTSTANDS: 'nightstand', DRESSER: 'dresser', TV_UNIT: 'tv-unit', VANITY: 'vanity-table' }),
+    wardrobeDoorType: WARDROBE_DOORS,
+    bedSize: MATTRESSES,
+    // etapa 10 (v4): lungimea saltelei, stofa patului tapitat, interiorul dulapului
+    bedLength: optionPhotos({ L_200: 'mattress-length-200', L_190: 'mattress-length-190' }),
+    bedFabric: optionPhotos({ WOVEN: 'fabric-woven', BOUCLE: 'fabric-boucle', VELVET: 'fabric-velvet' }),
+    wardrobeInterior: WARDROBE_INTERIOR,
+    bedStorage: BED_STORAGE,
+    bedUpholstered: showroom({ YES: 'upholstered-bed' }),
+    nightstandsCount: NIGHTSTANDS_COUNT,
   },
   OFFICE: {
-    piecesNeeded: optionPhotos({ WALL_SHELVES: 'wall-shelves' }),
-    deskShape: DESK_SHAPE_PHOTOS,
+    piecesNeeded: { ...showroom({ DESK: 'desk', BOOKSHELF: 'bookcase', STORAGE: 'closed-cabinet' }), ...optionPhotos({ WALL_SHELVES: 'wall-shelves' }) },
+    deskShape: DESK_SHAPES,
   },
-  BATHROOM: { ventilation: VENTILATION_PHOTOS },
+  HALLWAY: {
+    piecesNeeded: showroom({ SHOE_CABINET: 'shoe-cabinet', COAT_UNIT: 'coat-unit', WARDROBE: 'wardrobe', BENCH: 'bench', MIRROR: 'mirror-shelf' }),
+    // etapa 6: holul v2 intreaba tipul usilor dulapului, ca dormitorul
+    wardrobeDoorType: WARDROBE_DOORS,
+    // etapa 10 (v3): latimea holului
+    hallWidth: optionPhotos({ NARROW: 'hall-narrow', WIDE: 'hall-wide' }),
+  },
   LAUNDRY: {
-    piecesNeeded: optionPhotos({ APPLIANCE_HOUSING: 'laundry-appliance-housing', COUNTERTOP: 'laundry-worktop', SINK_UNIT: 'laundry-sink-unit' }),
-    ventilation: VENTILATION_PHOTOS,
+    applianceSetup: showroom({ WASHER_ONLY: 'washer', STACKED: 'stacked-washer-dryer', SIDE_BY_SIDE: 'side-by-side-washer-dryer' }),
+    // etapa 10 (v4): incarcarea masinii de spalat
+    washerLoading: optionPhotos({ FRONT: 'washer-front', TOP: 'washer-top' }),
+    piecesNeeded: {
+      ...optionPhotos({ APPLIANCE_HOUSING: 'laundry-appliance-housing', COUNTERTOP: 'laundry-worktop', SINK_UNIT: 'laundry-sink-unit' }),
+      ...showroom({ STORAGE: 'closed-cabinet' }),
+    },
+    ventilation: VENTILATION,
   },
   PANTRY: {
     wallsUsed: optionPhotos({ ONE_WALL: 'pantry-layout-one-wall', L_SHAPE: 'pantry-layout-l', U_SHAPE: 'pantry-layout-u' }),
+    storageStyle: showroom({ OPEN_SHELVES: 'open-shelves', CLOSED_CABINETS: 'closed-cabinet', MIXED: 'mixed-storage' }),
   },
   BALCONY: {
     enclosed: optionPhotos({ ENCLOSED: 'balcony-enclosed', OPEN: 'balcony-open' }),
-    piecesNeeded: optionPhotos({ WORKTOP: 'balcony-worktop' }),
+    piecesNeeded: { ...showroom({ STORAGE_BENCH: 'storage-bench', TALL_CABINET: 'wardrobe', SHELVES: 'open-shelves' }), ...optionPhotos({ WORKTOP: 'balcony-worktop' }) },
   },
-  // etapa 6: holul v2 intreaba tipul usilor dulapului, ca dormitorul
-  HALLWAY: { wardrobeDoorType: WARDROBE_DOOR_PHOTOS },
-  PIECE_WARDROBE: { doorType: WARDROBE_DOOR_PHOTOS },
-  PIECE_DESK: { shape: DESK_SHAPE_PHOTOS },
-  PIECE_BED: { bedSize: MATTRESS_PHOTOS, storage: optionPhotos({ DRAWERS: 'bed-side-drawers' }) },
-  PIECE_NIGHTSTAND: { count: optionPhotos({ TWO: 'nightstands-pair' }) },
-};
 
-const KITCHEN_MAP: StepMap = {
-  layout: {
-    STRAIGHT: IlluLayoutStraight,
-    L_SHAPE: IlluLayoutL,
-    U_SHAPE: IlluLayoutU,
-    PARALLEL: IlluLayoutParallel,
+  // --- piesele ghidate ---
+  PIECE_WARDROBE: {
+    doorType: WARDROBE_DOORS,
+    toCeiling: { YES: IlluToCeiling },
+    interiorModules: showroom({ HANGING_RODS: 'hanging-rod', SHELVES: 'open-shelves', DRAWERS: 'dresser', SHOE_RACK: 'shoe-rack' }),
   },
-  // boolean insula: vizualul pentru cardul-comutator (valoarea 'YES')
-  hasIsland: { YES: IlluIsland },
-  cabinetZones: {
-    BASE_UNITS: IlluBaseUnits,
-    WALL_UNITS: IlluWallUnits,
-    TALL_PANTRY: IlluTallPantry,
-    ISLAND_UNITS: IlluIslandUnits,
+  PIECE_TV_UNIT: {
+    style: { LOW_UNIT: IlluTvLowUnit, MEDIA_WALL: IlluTvMediaWall },
+    tvSetup: optionPhotos({ TV_ON_WALL: 'tv-floating', TV_ON_UNIT: 'tv-on-floor', UNDECIDED: 'firm-decides' }),
   },
-  countertop: {
-    // v1 (FROZEN): LAMINATE/WOOD; v2: PAL/HPL/QUARTZ/GRANITE
-    LAMINATE: IlluCountertopLaminate,
-    PAL: IlluCountertopLaminate,
-    HPL: IlluCountertopHpl,
-    QUARTZ: IlluCountertopQuartz,
-    GRANITE: IlluCountertopGranite,
-    WOOD: IlluCountertopWood,
+  PIECE_BOOKCASE: {
+    style: { OPEN: IlluBookcaseOpen, BASE_CABINETS: IlluBookcaseBase, GLASS_DOORS: IlluBookcaseGlass },
+    toCeiling: { YES: IlluToCeiling },
   },
-  appliances: {
-    OVEN: IlluOven,
-    HOB: IlluHob,
-    HOOD: IlluHood,
-    DISHWASHER: IlluDishwasher,
-    FRIDGE: IlluFridge,
-    MICROWAVE: IlluMicrowave,
+  PIECE_DESK: {
+    shape: DESK_SHAPES,
+    cableManagement: showroom({ YES: 'desk-cable-port' }),
+    storage: { ...showroom({ DRAWER_UNIT: 'drawer-pedestal' }), SHELF_ABOVE: IlluShelfAbove },
   },
-  // etapa 10 (v5): corpuri suspendate da / nu, chiuveta, frigiderul. Valorile generice
-  // (INSET, …) stau doar aici, nu in COMMON_BY_VALUE (coliziuni intre camere).
-  wallCabinets: {
-    WALL_CABINETS: IlluWallUnits,
-    NO_WALL_CABINETS: IlluNoWallCabinets,
+  PIECE_BED: {
+    bedSize: MATTRESSES,
+    upholstered: showroom({ YES: 'upholstered-bed' }),
+    storage: BED_STORAGE,
   },
-  sinkMounting: {
-    INSET: IlluSinkInset,
-    UNDERMOUNT: IlluSinkUndermount,
+  PIECE_DRESSER: { configuration: showroom({ DRAWERS_ONLY: 'dresser', MIXED: 'mixed-storage', DOORS_ONLY: 'closed-cabinet' }) },
+  PIECE_TABLE: {
+    tableType: showroom({ DINING: 'dining-table', COFFEE: 'coffee-table', CONSOLE: 'console-table' }),
+    shape: { RECTANGULAR: IlluTableRect, ...showroom({ ROUND: 'round-table', EXTENDABLE: 'extendable-table' }) },
   },
-  sinkMaterial: {
-    STAINLESS: IlluSinkStainless,
-    COMPOSITE: IlluSinkComposite,
-    CERAMIC: IlluSinkCeramic,
+  PIECE_SHOE_CABINET: { style: { SLIM_TILT: IlluShoeSlim, STANDARD: IlluShoeStandard, WITH_SEAT: IlluShoeWithSeat } },
+  PIECE_NIGHTSTAND: {
+    style: { DRAWERS: IlluNightstandDrawers, OPEN_SHELF: IlluNightstandOpenShelf, SUSPENDED: IlluNightstandSuspended },
+    count: NIGHTSTANDS_COUNT,
   },
-  fridgeType: {
-    BUILT_IN: IlluFridgeBuiltIn,
-    FREESTANDING: IlluFridgeFreestanding,
+  PIECE_BENCH: {
+    style: showroom({ WITH_STORAGE: 'storage-bench', WITH_SHOE_SPACE: 'shoe-bench', SIMPLE: 'bench' }),
+    upholsteredSeat: { YES: IlluUpholsteredSeat },
   },
 };
 
-const BATHROOM_MAP: StepMap = {
-  piecesNeeded: {
-    VANITY_UNIT: IlluVanityUnit,
-    MIRROR_CABINET: IlluMirrorCabinet,
-    TALL_STORAGE: IlluTallStorage,
-  },
-  ventilation: {
-    WINDOW: IlluWindow,
-    FAN: IlluFan,
-    NONE: IlluNoVentilation,
-  },
-  // etapa 10 (v4): lavoarul (ecranul piece:VANITY_UNIT:details)
-  basinType: {
-    COUNTERTOP_BASIN: IlluBasinOnTop,
-    INSET_BASIN: IlluBasinInset,
-    INTEGRATED_BASIN: IlluBasinIntegrated,
-  },
-  basinSupply: {
-    CLIENT: IlluSupplyClient,
-    FIRM: IlluSupplyFirm,
-  },
-};
-
-const DRESSING_MAP: StepMap = {
-  layout: {
-    LINEAR: IlluLayoutStraight,
-    L_SHAPE: IlluLayoutL,
-    U_SHAPE: IlluLayoutU,
-    WALK_IN: IlluWalkIn,
-  },
-  doorType: {
-    OPEN: IlluWalkIn,
-    SLIDING: IlluWardrobeSliding,
-    HINGED: IlluWardrobeHinged,
-  },
-  interiorModules: {
-    HANGING_RODS: IlluHangingRods,
-    SHELVES: IlluOpenShelves,
-    DRAWERS: IlluDresser,
-    SHOE_RACK: IlluShoeRack,
-    ACCESSORIES: IlluAccessories,
-    // v3: LED-ul e modul interior, nu intrebare separata
-    LED_LIGHTING: IlluClosetLighting,
-  },
-  // v1/v2 (FROZEN): intrebarea separata de iluminare
-  lighting: { YES: IlluClosetLighting },
-};
-
-const LIVING_MAP: StepMap = {
-  piecesNeeded: {
-    TV_UNIT: IlluTvUnit,
-    BOOKSHELF: IlluBookshelf,
-    DISPLAY_CABINET: IlluDisplayCabinet,
-    COFFEE_TABLE: IlluCoffeeTable,
-    WALL_SHELVES: IlluWallShelves,
-    OTHER: IlluOtherPiece,
-  },
-  tvStyle: {
-    FLOATING: IlluTvFloating,
-    ON_FLOOR: IlluTvOnFloor,
-    COMPLEX_UNIT: IlluTvComplexUnit,
-  },
-  // v1/v2 (FROZEN): intrebarea comuna pe camera
-  ledLighting: { YES: IlluLedLighting },
-  // v3: LED per corp — vizualul piesei pe fiecare optiune
-  ledPieces: {
-    TV_UNIT: IlluTvUnit,
-    BOOKSHELF: IlluBookshelf,
-    DISPLAY_CABINET: IlluDisplayCabinet,
-    WALL_SHELVES: IlluWallShelves,
-  },
-};
-
-const BEDROOM_MAP: StepMap = {
-  piecesNeeded: {
-    WARDROBE: IlluWardrobe,
-    BED_FRAME: IlluBed,
-    NIGHTSTANDS: IlluNightstand,
-    DRESSER: IlluDresser,
-    TV_UNIT: IlluTvUnit,
-    VANITY: IlluVanityTable,
-  },
-  wardrobeDoorType: {
-    SLIDING: IlluWardrobeSliding,
-    HINGED: IlluWardrobeHinged,
-  },
-  bedSize: {
-    S_90: IlluBedSingle,
-    // etapa 10 (v4): 120 × 200
-    D_120: IlluBed120,
-    M_140: IlluBedDouble140,
-    Q_160: IlluBedQueen,
-    K_180: IlluBedKing,
-    CUSTOM: IlluBedCustom,
-  },
-  // etapa 10 (v4): lungimea saltelei, stofa patului tapitat, interiorul dulapului
-  bedLength: {
-    L_200: IlluMattressLength200,
-    L_190: IlluMattressLength190,
-  },
-  bedFabric: {
-    WOVEN: IlluFabricWoven,
-    BOUCLE: IlluFabricBoucle,
-    VELVET: IlluFabricVelvet,
-  },
-  wardrobeInterior: DRESSING_MAP.interiorModules!,
-  bedStorage: {
-    NONE: IlluBedNoStorage,
-    LIFT_UP: IlluBedLiftUp,
-    DRAWERS: IlluBedDrawers,
-  },
-  bedUpholstered: { YES: IlluUpholstered },
-  nightstandsCount: {
-    ONE: IlluNightstandOne,
-    TWO: IlluNightstandTwo,
-  },
-};
-
-const OFFICE_MAP: StepMap = {
-  piecesNeeded: {
-    DESK: IlluDesk,
-    BOOKSHELF: IlluBookshelf,
-    STORAGE: IlluOfficeStorage,
-    WALL_SHELVES: IlluWallShelves,
-  },
-  deskShape: {
-    STRAIGHT: IlluDeskStraight,
-    L_SHAPE: IlluDeskL,
-    U_SHAPE: IlluDeskU,
-  },
-};
-
-const HALLWAY_MAP: StepMap = {
-  piecesNeeded: {
-    SHOE_CABINET: IlluShoeCabinet,
-    COAT_UNIT: IlluCoatUnit,
-    WARDROBE: IlluWardrobe,
-    BENCH: IlluBench,
-    MIRROR: IlluMirrorShelf,
-  },
-  // etapa 10 (v3): latimea holului
-  hallWidth: {
-    NARROW: IlluHallNarrow,
-    WIDE: IlluHallWide,
-  },
-};
-
-const LAUNDRY_MAP: StepMap = {
-  applianceSetup: {
-    WASHER_ONLY: IlluWasher,
-    STACKED: IlluStacked,
-    SIDE_BY_SIDE: showroomPhoto('side-by-side-washer-dryer'),
-  },
-  // etapa 10 (v4): incarcarea masinii de spalat
-  washerLoading: {
-    FRONT: IlluWasherFront,
-    TOP: IlluWasherTop,
-  },
-  piecesNeeded: {
-    APPLIANCE_HOUSING: IlluApplianceHousing,
-    STORAGE: IlluLaundryStorage,
-    COUNTERTOP: IlluWorktop,
-    SINK_UNIT: IlluSinkUnit,
-  },
-  ventilation: {
-    WINDOW: IlluWindow,
-    FAN: IlluFan,
-    NONE: IlluNoVentilation,
-  },
-};
-
-const PANTRY_MAP: StepMap = {
-  wallsUsed: {
-    ONE_WALL: IlluLayoutStraight,
-    L_SHAPE: IlluLayoutL,
-    U_SHAPE: IlluLayoutU,
-  },
-  storageStyle: {
-    OPEN_SHELVES: IlluOpenShelves,
-    CLOSED_CABINETS: IlluClosedCabinets,
-    MIXED: IlluMixedStorage,
-  },
-};
-
-const BALCONY_MAP: StepMap = {
-  enclosed: {
-    ENCLOSED: IlluBalconyEnclosed,
-    OPEN: IlluBalconyOpen,
-  },
-  piecesNeeded: {
-    STORAGE_BENCH: IlluBenchStorage,
-    TALL_CABINET: IlluWardrobe,
-    WORKTOP: IlluWorktop,
-    SHELVES: IlluOpenShelves,
-  },
-};
-
-// --- piesele ghidate ---
-
-const PIECE_WARDROBE_MAP: StepMap = {
-  doorType: {
-    SLIDING: IlluWardrobeSliding,
-    HINGED: IlluWardrobeHinged,
-  },
-  toCeiling: { YES: IlluToCeiling },
-  interiorModules: {
-    HANGING_RODS: IlluHangingRods,
-    SHELVES: IlluOpenShelves,
-    DRAWERS: IlluDresser,
-    SHOE_RACK: IlluShoeRack,
-  },
-};
-
-const PIECE_TV_UNIT_MAP: StepMap = {
-  style: {
-    LOW_UNIT: IlluTvLowUnit,
-    MEDIA_WALL: IlluTvMediaWall,
-  },
-  tvSetup: {
-    TV_ON_WALL: IlluTvOnWall,
-    TV_ON_UNIT: IlluTvOnUnit,
-    UNDECIDED: IlluTvUndecided,
-  },
-};
-
-const PIECE_BOOKCASE_MAP: StepMap = {
-  style: {
-    OPEN: IlluBookcaseOpen,
-    BASE_CABINETS: IlluBookcaseBase,
-    GLASS_DOORS: IlluBookcaseGlass,
-  },
-  toCeiling: { YES: IlluToCeiling },
-};
-
-const PIECE_DESK_MAP: StepMap = {
-  shape: {
-    STRAIGHT: IlluDeskStraight,
-    L_SHAPE: IlluDeskL,
-  },
-  cableManagement: { YES: IlluCableManagement },
-  storage: {
-    DRAWER_UNIT: IlluDrawerUnit,
-    SHELF_ABOVE: IlluShelfAbove,
-  },
-};
-
-const PIECE_BED_MAP: StepMap = {
-  bedSize: {
-    S_90: IlluBedSingle,
-    M_140: IlluBedDouble140,
-    Q_160: IlluBedQueen,
-    K_180: IlluBedKing,
-  },
-  upholstered: { YES: IlluUpholstered },
-  storage: {
-    NONE: IlluBedNoStorage,
-    LIFT_UP: IlluBedLiftUp,
-    DRAWERS: IlluBedDrawers,
-  },
-};
-
-const PIECE_DRESSER_MAP: StepMap = {
-  configuration: {
-    DRAWERS_ONLY: IlluDresser,
-    MIXED: IlluMixedStorage,
-    DOORS_ONLY: IlluClosedCabinets,
-  },
-};
-
-const PIECE_TABLE_MAP: StepMap = {
-  tableType: {
-    DINING: IlluTableDining,
-    COFFEE: IlluCoffeeTable,
-    CONSOLE: IlluTableConsole,
-  },
-  shape: {
-    RECTANGULAR: IlluTableRect,
-    ROUND: IlluTableRound,
-    EXTENDABLE: IlluTableExtendable,
-  },
-};
-
-const PIECE_SHOE_CABINET_MAP: StepMap = {
-  style: {
-    SLIM_TILT: IlluShoeSlim,
-    STANDARD: IlluShoeStandard,
-    WITH_SEAT: IlluShoeWithSeat,
-  },
-};
-
-const PIECE_NIGHTSTAND_MAP: StepMap = {
-  style: {
-    DRAWERS: IlluNightstandDrawers,
-    OPEN_SHELF: IlluNightstandOpenShelf,
-    SUSPENDED: IlluNightstandSuspended,
-  },
-  count: {
-    ONE: IlluNightstandOne,
-    TWO: IlluNightstandTwo,
-  },
-};
-
-const PIECE_BENCH_MAP: StepMap = {
-  style: {
-    WITH_STORAGE: IlluBenchStorage,
-    WITH_SHOE_SPACE: IlluBenchShoes,
-    SIMPLE: IlluBenchSimple,
-  },
-  upholsteredSeat: { YES: IlluUpholsteredSeat },
-};
-
-const ROOM_MAPS: Partial<Record<RoomType, StepMap>> = {
-  KITCHEN: KITCHEN_MAP,
-  BATHROOM: BATHROOM_MAP,
-  DRESSING: DRESSING_MAP,
-  LIVING: LIVING_MAP,
-  BEDROOM: BEDROOM_MAP,
-  OFFICE: OFFICE_MAP,
-  HALLWAY: HALLWAY_MAP,
-  LAUNDRY: LAUNDRY_MAP,
-  PANTRY: PANTRY_MAP,
-  BALCONY: BALCONY_MAP,
-  PIECE_WARDROBE: PIECE_WARDROBE_MAP,
-  PIECE_TV_UNIT: PIECE_TV_UNIT_MAP,
-  PIECE_BOOKCASE: PIECE_BOOKCASE_MAP,
-  PIECE_DESK: PIECE_DESK_MAP,
-  PIECE_BED: PIECE_BED_MAP,
-  PIECE_DRESSER: PIECE_DRESSER_MAP,
-  PIECE_TABLE: PIECE_TABLE_MAP,
-  PIECE_SHOE_CABINET: PIECE_SHOE_CABINET_MAP,
-  PIECE_NIGHTSTAND: PIECE_NIGHTSTAND_MAP,
-  PIECE_BENCH: PIECE_BENCH_MAP,
-};
-
-// Valori comune in orice camera/step (materiale si sisteme de deschidere).
+// Valori comune in orice camera / step (materiale si sisteme de deschidere).
 // Redari foto 3D (PO 2026-07-31); MDF generic si BUTON_PRESIUNE apar doar in
 // flow-urile legacy v1 si refolosesc redarea cea mai apropiata.
 const COMMON_BY_VALUE: Record<string, Illustration> = {
@@ -652,39 +213,33 @@ const COMMON_BY_VALUE: Record<string, Illustration> = {
   LEMN_MASIV: PhotoLemnMasiv,
   ALTUL: PhotoAltMaterial,
   PUSH: PhotoPush,
-  GLISANTE: optionPhoto('sliding-doors'),
   BUTON_PRESIUNE: PhotoPush,
   MANER: PhotoManer,
   GOLA: PhotoGola,
   AVENTOS: PhotoAventos,
   // etapa 6 — valorile speciale din seturile noi (finish-sets.ts); prefixele
   // MIRROR_ / WORKTOP_ nu se ciocnesc cu valorile blatului de bucatarie
-  FIRM_DECIDES: IlluFirmDecides,
-  NO_FRONTS: IlluNoFronts,
-  PISTONS: PhotoAventos,
-  MDF_INTEGRAL: PhotoMdfVopsit,
-  MIRROR_FRAMELESS: IlluMirrorFrameless,
   MIRROR_FRAME_WOOD: PhotoLemnMasiv,
   MIRROR_FRAME_MDF: PhotoMdfVopsit,
-  MIRROR_FRAME_METAL: IlluMirrorMetal,
-  WORKTOP_PAL_POSTFORMED: optionPhoto('countertop-pal'),
-  WORKTOP_HPL: optionPhoto('countertop-hpl'),
-  WORKTOP_HPL_COMPACT: IlluCountertopHpl,
-  WORKTOP_QUARTZ: optionPhoto('countertop-quartz'),
-  WORKTOP_SOLID_WOOD: IlluCountertopWood,
+  ...optionPhotos({
+    PISTONS: 'front-pistons',
+    MDF_INTEGRAL: 'material-mdf-integral',
+    GLISANTE: 'sliding-doors',
+    FIRM_DECIDES: 'firm-decides',
+    NO_FRONTS: 'cabinet-no-fronts',
+    MIRROR_FRAMELESS: 'mirror-frameless',
+    MIRROR_FRAME_METAL: 'mirror-frame-metal',
+    WORKTOP_PAL_POSTFORMED: 'countertop-pal',
+    WORKTOP_HPL: 'countertop-hpl',
+    WORKTOP_HPL_COMPACT: 'countertop-hpl-compact',
+    WORKTOP_QUARTZ: 'countertop-quartz',
+    WORKTOP_SOLID_WOOD: 'countertop-wood',
+  }),
 };
 
-export function getIllustration(
-  roomType: RoomType,
-  stepId: string,
-  optionValue: string,
-): Illustration | null {
-  const option = ROOM_OPTION_PHOTOS[roomType]?.[stepId]?.[optionValue];
-  if (option) return option;
-  const room = ROOM_MAPS[roomType]?.[stepId]?.[optionValue];
-  if (room) return showroomIllustration(room);
-  return COMMON_BY_VALUE[optionValue] ?? null;
+export function getIllustration(roomType: RoomType, stepId: string, optionValue: string): Illustration | null {
+  return ROOM_PICTURES[roomType]?.[stepId]?.[optionValue] ?? COMMON_BY_VALUE[optionValue] ?? null;
 }
 
-// Vizualuri pentru cardurile boolean (da/nu).
+// Vizualuri pentru cardurile boolean (da / nu).
 export const BOOLEAN_ILLUSTRATIONS = { yes: IlluYes, no: IlluNo };

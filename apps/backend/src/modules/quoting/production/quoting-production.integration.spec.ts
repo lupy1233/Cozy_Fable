@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
-import { production } from '@marketplace/pricing';
+import { constructionOfSections, production } from '@marketplace/pricing';
 import type { CompanyMemberRole, Prisma } from '@prisma/client';
 import type { CompanyContext } from '../../../common/company-context/company-context';
 import { AllExceptionsFilter } from '../../../common/filters/all-exceptions.filter';
@@ -35,6 +35,8 @@ import { QuotingProductionService } from './quoting-production.service';
 //  - ciorna trimisa se calculeaza fara sa se scrie nimic; angajatul fara costuri primeste exact raspunsul proprietarului,
 //    fara chei de cost si fara preturile canar; Cache-Control: no-store; in doar citire se calculeaza ciorna salvata;
 //  - regulile de gaurire se ingheata in versiune: PUT /rules dupa inghetare schimba doar ciorna si versiunile urmatoare;
+//  - §11: regulile de constructie ale firmei intra in proiectele noi ('v2') si se ingheata cu ele; proiectul adus din aplicatia
+//    veche ('v1') raspunde la fel ca inainte;
 //  - versiunea de dinainte de docs/23 (fara sectiune) ia regulile de acum ale firmei, altfel pe cele implicite;
 //  - migrarea: randul vechi de reguli primeste {} si accepta un PUT pe alta sectiune; felurile noi de documente trec de
 //    CHECK, un fel necunoscut sau un document de productie „cu costuri” nu;
@@ -99,10 +101,10 @@ const url = testDatabaseUrl();
   }
   const freeze = async (f: Firm, projectId: string) => ((await projects.freeze(ctx(f), f.users.OWNER, projectId)) as { versionNo: number }).versionNo;
 
-  const http = async (method: string, path: string, who: string, body?: unknown) => {
+  const http = async (method: string, path: string, who: string, body?: unknown, ifMatch?: string) => {
     const res = await fetch(`${base}/quoting${path}`, {
       method,
-      headers: { 'content-type': 'application/json', 'x-test-user': who },
+      headers: { 'content-type': 'application/json', 'x-test-user': who, ...(ifMatch === undefined ? {} : { 'if-match': ifMatch }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const text = await res.text();
@@ -113,7 +115,11 @@ const url = testDatabaseUrl();
     expect([res.status, res.status === status ? '' : res.text.slice(0, 300)]).toEqual([status, '']);
     return res.json as Dto;
   };
-  const putRules = (f: Firm, body: Rec) => http('PUT', '/rules', f.users.OWNER, body);
+  /** ca paginile de azi: salvarea spune din ce versiune a regulilor a plecat */
+  const putRules = async (f: Firm, body: Rec) => {
+    const { updatedAt } = (await http('GET', '/rules', f.users.OWNER)).json as { updatedAt: string | null };
+    return http('PUT', '/rules', f.users.OWNER, body, updatedAt ?? 'none');
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -204,6 +210,7 @@ const url = testDatabaseUrl();
     expect([out.usedSavedDraft, out.model.cabinets.length]).toEqual([true, stored.corpuri.length]);
     expect(await made(http('GET', `/projects/${projectId}/versions/${versionNo}/production`, f.users.EMPLOYEE_MANAGED), 200)).toMatchObject({ source: 'VERSION', versionNo });
     expect((await putRules(f, { production: { joinery: { frontMm: 50 } } })).status).toBe(403);
+    expect((await http('PATCH', '/rules/answers', f.users.OWNER, { production: { joinery: { frontMm: 50 } } })).status).toBe(403);
   });
 
   it('regulile inghetate raman dupa ce firma le schimba; ciorna si versiunea urmatoare le iau pe cele noi', async () => {
@@ -230,6 +237,51 @@ const url = testDatabaseUrl();
     const second = await made(http('GET', path(v2), f.users.OWNER), 200);
     expect(second).toMatchObject({ rulesSource: 'VERSION', rules: { joinery: { frontMm: 100 } } });
     expect(second.fingerprint).not.toBe((first.json as Dto).fingerprint);
+  });
+
+  it('§11: proiectul nou se calculeaza si se ingheata cu regulile de constructie ale firmei; cel din aplicatia veche nu se misca', async () => {
+    const { f, projectId: old } = await setup();
+    const { draft } = await prisma.quotingProject.findUniqueOrThrow({ where: { id: old } });
+    const created = await http('POST', '/projects', f.users.OWNER, { title: 'Proiect nou', draft });
+    expect([created.status, created.text.slice(0, 300)]).toEqual([201, created.text.slice(0, 300)]);
+    const { id } = created.json as { id: string };
+    const answer = (section: Rec, more: Rec = {}, who = f.users.OWNER) => http('PATCH', '/rules/answers', who, { production: section, ...more });
+    const live = (projectId: string) => http('POST', `/projects/${projectId}/production`, f.users.OWNER, {});
+    const starts = async (projectId: string, who: string) => (await made(http('GET', `/projects/${projectId}`, who), 200)) as unknown as { construction: unknown };
+    const before = await live(old);
+
+    const own = { construction: { fronts: { gapMm: 2.5 }, drawers: { box: 'METAL' } }, lists: { bandThin: 'CANT_04' } };
+    const saved = await answer(own, { later: ['band-thick'] });
+    expect([saved.status, (saved.json as { sections: Rec }).sections.production]).toEqual([200, { ...own, later: ['band-thick'] }]);
+    // cu ce porneste un corp nou: orice membru, doar la proiectul nou
+    const construction = constructionOfSections((saved.json as { sections: Rec }).sections);
+    expect((await starts(id, f.users.EMPLOYEE_MANAGED)).construction).toEqual(construction);
+    expect((await starts(old, f.users.OWNER)).construction).toBeNull();
+    // proiectul din aplicatia veche: acelasi raspuns, litera cu litera
+    expect((await live(old)).text).toBe(before.text);
+
+    const versionNo = await freeze(f, id);
+    const stored = (await prisma.quotingProjectVersion.findUniqueOrThrow({ where: { projectId_versionNo: { projectId: id, versionNo } } })).priceSnapshot as { rules: Rec; production: Rec };
+    expect(stored.rules.construction).toEqual(construction);
+    expect(stored.production).toEqual({ ...production.resolveProductionRules(own as never, { construction }), frozen: true });
+    const version = (who: string) => http('GET', `/projects/${id}/versions/${versionNo}/production`, who);
+    const first = await version(f.users.OWNER);
+    expect(first.json).toMatchObject({ rulesSource: 'VERSION', construction: { fronts: { gapMm: 2.5 } }, rules: { lists: { bandThin: 'CANT_04' } } });
+    expect([costKeys(first.json), Object.keys((first.json as Dto).rules).filter((k) => ['later', 'frozen'].includes(k))]).toEqual([[], []]);
+
+    // regula schimbata dupa: doar ciorna; versiunea ramane litera cu litera, pentru orice membru
+    expect((await answer({ construction: { fronts: { gapMm: 4 } } })).status).toBe(200);
+    for (const who of [f.users.OWNER, f.users.EMPLOYEE_MANAGED]) expect((await version(who)).text).toBe(first.text);
+    expect((await live(id)).json).toMatchObject({ rulesSource: 'COMPANY', construction: { fronts: { gapMm: 4 }, drawers: { box: 'METAL' } } });
+
+    // cine schimba si ce se refuza
+    const kept = (await prisma.companyPricingRules.findUniqueOrThrow({ where: { companyId: f.companyId } })).production;
+    for (const who of [f.users.EMPLOYEE_TRUSTED, f.users.EMPLOYEE_MANAGED]) expect((await answer({ construction: { fronts: { gapMm: 3 } } }, {}, who)).status).toBe(403);
+    for (const bad of [{ construction: { fronts: { gapMm: 99 } } }, { construction: { altceva: {} } }]) {
+      const r = await answer(bad);
+      expect([r.status, r.json]).toMatchObject([400, { error: { code: 'QUOTING_RULES_INVALID' } }]);
+    }
+    expect((await prisma.companyPricingRules.findUniqueOrThrow({ where: { companyId: f.companyId } })).production).toEqual(kept);
   });
 
   it('versiunea de dinainte de docs/23 (fara sectiune in fotografie): regulile de acum ale firmei, altfel cele implicite', async () => {

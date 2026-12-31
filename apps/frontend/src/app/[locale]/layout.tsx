@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import { DM_Sans, IBM_Plex_Mono, Marcellus } from 'next/font/google';
-import { NextIntlClientProvider } from 'next-intl';
-import { getMessages, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import { cookies, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { PageMessages } from '@/i18n/page-messages';
 import { routing } from '@/i18n/routing';
-import { APP_TIME_ZONE } from '@/lib/app-time-zone';
 import { Providers } from '@/lib/providers';
+import { SectionLinkHistory } from '@/lib/section-link-history';
 import { SESSION_HINT_COOKIE, parseSessionHint } from '@/lib/session-hint';
 import { SessionHintProvider } from '@/lib/session-hint-context';
 import { CookieConsent } from './_components/cookie-consent';
@@ -78,7 +78,6 @@ export default async function LocaleLayout({
   if (!routing.locales.includes(locale as 'ro' | 'en')) {
     notFound();
   }
-  const messages = await getMessages();
   // E-admin-platform-56: citirea headerelor forteaza randarea dinamica, de care are nevoie
   // CSP-ul cu nonce (middleware.ts). Nu avem <Script> propriu; unul nou primeste
   // nonce={(await headers()).get('x-nonce') ?? undefined}.
@@ -90,16 +89,18 @@ export default async function LocaleLayout({
     <html lang={locale} className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
       <body className="min-h-screen">
         {/* g2 (revizuire m6): ora Romaniei pentru orice format.dateTime fara timeZone */}
-        <NextIntlClientProvider messages={messages} timeZone={APP_TIME_ZONE}>
+        <PageMessages part="base">
           <Providers>
             <SessionHintProvider initialRole={hint}>
               {children}
               <LegalAcceptanceGate />
               {/* 2026-12-04: bannerul si setarile de cookie-uri; uneltele pornesc doar cu acord */}
               <CookieConsent />
+              {/* „Inapoi” dupa o legatura din pagina (#sectiune) */}
+              <SectionLinkHistory />
             </SessionHintProvider>
           </Providers>
-        </NextIntlClientProvider>
+        </PageMessages>
       </body>
     </html>
   );

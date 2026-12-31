@@ -8,7 +8,7 @@ import { useSessionRole } from '@/hooks/use-auth';
 import { useThreads } from '@/hooks/use-chat';
 import { useMyCompany } from '@/hooks/use-company';
 import { useWallet } from '@/hooks/use-marketplace';
-import { quotingInMenu, useQuotingMenuAccess } from '@/hooks/use-quoting';
+import { quotingInMenu, useQuotingMenuAccess } from '@/hooks/use-quoting-access';
 import { AccountButton } from '../_console/account';
 import { ConsoleNotifications } from '../_console/notifications';
 import { ConsoleShell } from '../_console/shell';

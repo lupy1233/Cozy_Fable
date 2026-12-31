@@ -12,7 +12,7 @@ import { addCabinet, type DraftCabinet } from '@/lib/quoting/workspace-model';
 import type { WorkspaceCabinetView } from '@/lib/quoting/types';
 import { NumField } from './fields';
 import { MaterialTag } from './material-tag';
-import { HeldEditsNotice, PricingNotice, ProjectWarnings, loadErrorFallback } from './notices';
+import { HeldEditsNotice, NewRulesNotice, PricingNotice, ProjectWarnings, loadErrorFallback } from './notices';
 import en from '../../../../messages/en.json';
 import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { CabinetList } from './cabinet-list';
@@ -797,6 +797,16 @@ describe('etapa 2a — desenul cat calculul local e in zbor (punctul 1)', () => 
 
 // etapa 2a, punctul 4 (held-body-promise-broken-by-other-login) si docs/19 punctul 1: editarile tinute se salveaza la
 // reactivare si cu proiectul parasit; se pierd si cand altcineva se conecteaza in acest browser (R3-2)
+describe('docs/23 §11 — proiectul salvat inaintea regulilor de constructie', () => {
+  it('spune ca pretul poate fi altul si ca ofertele trimise raman; legatura spre reguli doar pentru cine le poate vedea', () => {
+    const { unmount } = ui(<NewRulesNotice link />);
+    expect(screen.getByTestId('new-rules').textContent).toContain('Ofertele trimise deja nu s-au schimbat');
+    expect(screen.getByRole('link', { name: 'Vezi regulile' }).getAttribute('href')).toContain('/quoting/rules/how-we-work');
+    unmount();
+    ui(<NewRulesNotice link={false} />);
+    expect(screen.queryByRole('link', { name: 'Vezi regulile' })).toBeNull();
+  });
+});
 describe('etapa 2a — mesajul editarilor tinute', () => {
   it('RO: fara promisiunea „se salvează când îl redeschizi”; spune ca se pierd si la conectarea altcuiva', () => {
     ui(<HeldEditsNotice />);

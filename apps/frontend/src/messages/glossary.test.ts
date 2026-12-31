@@ -66,7 +66,18 @@ const RO_RULES: Rule[] = [
   { name: 'Configurează-ți proiectul', re: /configureaz[ăa]-[țt]i proiectul/i },
   { name: 'Comandă nouă', re: /comand[ăa] nou[ăa]/i },
   { name: 'Sumar (numele pasului)', re: /\bsumar(ul)?\b/i },
+  // 28.12.2026: documentul din care se cumpara; „Listă pentru furnizor (Excel)” e altceva, un format al listei de debitare
+  { name: 'Lista pentru furnizori (= Necesarul pe furnizor)', re: /\blist[aăe]i? pentru furnizori\b/i },
+  { name: 'variantă (= versiune a ofertei)', re: /\bvariant/i, allowed: (k) => !OFFER_TEXT.test(k) || VARIANT_FOR_FIRMS.test(k) },
+  { name: 'mărime (= dimensiunile unui corp)', re: /\bmărim/i, allowed: (k) => !UNIT_MEASURES.test(k) },
 ];
+
+// oferta trimisa din nou e „Versiunea 2”: grupurile pe care le citeste clientul (singur sau impreuna cu firma).
+// Textele doar pentru firme mai spun „variantă” (trecere separata, ca la „firm”)
+const OFFER_TEXT = /^(Requests|Quotes|Chat|Scene3d|Notifications|Dashboard|Fulfillment|Lifecycle)\./;
+const VARIANT_FOR_FIRMS = /^Quotes\.(builder\.|confirm\.|limitNoticeCompany$|extraVersion$|extensionsExhausted$|apiErrors\.QUOTE_VERSION_LIMIT_REACHED$)/;
+// „Mărime” ramane marimea cererii (mica, medie, mare); un corp din oferta are dimensiuni
+const UNIT_MEASURES = /^(Quotes|Scene3d)\./;
 
 // „lucrare” cu alt sens decat comanda: lucrarile din portofoliu, manopera din oferta, o expresie
 const LUCRARE_OTHER_MEANING = new Set([
@@ -95,6 +106,10 @@ const EN_RULES: Rule[] = [
   { name: 'Installation location', re: /installation location/i },
   { name: 'Configure your project', re: /configure your project/i },
   { name: 'Summary (step name)', re: /\bSummary\b|to summary/ },
+  { name: 'supplier list (= Supplier needs)', re: /\bsupplier list\b/i },
+  { name: 'e-mail (= email)', re: /\be-mails?\b/i },
+  // „by when they signed up” se citea ca un termen-limita: se spune cine e primul
+  { name: 'by when', re: /\bby when\b/i },
 ];
 
 function violations(flat: Flat, rules: Rule[]): string[] {
@@ -219,7 +234,7 @@ describe('glosar de piese (problema 62)', () => {
     expect(C.flows.OFFICE.piecesNeeded.options.DESK.label).toBe('Birou de lucru');
     expect(C.rooms.type.PIECE_NIGHTSTAND).toBe('Noptieră');
     expect(C.flows.LIVING.piecesNeeded.options.TV_UNIT.label).toBe('Comodă TV');
-    expect(C.flows.LIVING.materialTvUnit.title).toBe('Material — comodă TV');
+    expect(C.flows.LIVING.materialTvUnit.title).toBe('Materialul comodei TV');
     expect(en.Configurator.flows.LIVING.piecesNeeded.options.BOOKSHELF.label).toBe('Bookcase');
     expect(C.flows.LIVING.piecesNeeded.options.WALL_SHELVES.label).toBe('Rafturi de perete');
     expect(C.flows.OFFICE.piecesNeeded.options.WALL_SHELVES.label).toBe('Rafturi de perete');
@@ -231,12 +246,28 @@ describe('glosar de piese (problema 62)', () => {
     }
   });
 
-  it('titlurile de material si deschidere au o singura forma: „Material — X”, „Material pentru fronturi — X”, „Deschidere — X”', () => {
-    const titles = Object.entries(RO).filter(([k]) => /^Configurator\.flows\.[A-Z_]+\.(v\d+\.)?(material|systems|frontMaterial|openingSystems)[A-Za-z]*\.title$/.test(k));
+  // 28.12.2026: titlul e si eticheta raspunsului (in rezumat si pe fisa firmei), deci e o expresie intreaga, nu „Material — pat”
+  it('titlurile de material si deschidere au o singura forma: „Materialul patului”, „Materialul fronturilor la dulap”, „Cum se deschide comoda”', () => {
+    const titles = Object.entries(RO).filter(([k]) => /^Configurator\.(flows\.[A-Z_]+\.(v\d+\.)?(material|systems|frontMaterial|openingSystems)[A-Za-z]*|common\.finish\.all(Material|Opening))\.title$/.test(k));
     expect(titles.length).toBeGreaterThan(100);
     // formele vechi nu mai apar
     const old = titles.filter(([, v]) => /^(Ce material|Din ce material|Ce sistem|Ce sisteme|Sisteme de deschidere)|^Material pentru (?!fronturi|cadru|ramă)|^Deschidere pentru|Material pentru fronturile /.test(v));
     expect(old).toEqual([]);
+    // bucataria intreaga, fara o piesa numita (versiunile 1 si 3), are titlul scurt
+    const wholeKitchen = new Set(['Configurator.flows.KITCHEN.frontMaterial.title', 'Configurator.flows.KITCHEN.v3.frontMaterial.title']);
+    const other = titles.filter(([k, v]) => {
+      if (wholeKitchen.has(k)) return false;
+      const [roForm, enForm] = /\.(systems|openingSystems|allOpening)[A-Za-z]*\.title$/.test(k)
+        ? [/^Cum se deschide? [a-zăâîșț]/, /^How (all )?the .+ opens?$/]
+        : [/^Materialul [a-zăâîșț]/, /^Front material (for (all )?the \w|\()|^Material for the other piece$|[a-z] material$/];
+      return !roForm.test(v) || !enForm.test(EN[k]) || /—/.test(v + EN[k]);
+    });
+    expect(other).toEqual([]);
+  });
+
+  it('formularul: nicio linie lunga in texte (RO + EN)', () => {
+    const dashed = (flat: Flat) => Object.entries(flat).filter(([k, v]) => k.startsWith('Configurator.') && v.includes('—'));
+    expect([...dashed(RO), ...dashed(EN)]).toEqual([]);
   });
 
   it('o singura intrebare pentru piese si pentru schita camerei; titlurile 3D „Creează …”', () => {
@@ -311,5 +342,59 @@ describe('glosar (problema 42) — termenii alesi', () => {
     expect(ro.Billing.orders).toBe('Plăți și facturi');
     expect(ro.Billing.bankTransfer.referenceValue).toBe('Comanda {ref}');
     expect(en.Common.money).toBe('{amount} lei');
+  });
+
+  it('oferta: „versiune” si „dimensiuni”, la client peste tot', () => {
+    expect(ro.Quotes.versionLabel).toBe('Versiunea {n}');
+    expect(ro.Quotes.history.title).toBe('Versiunile ofertei');
+    expect(ro.Scene3d.titleClient).toBe('Oferta în 3D (versiunea {version})');
+    expect(ro.Notifications.type.quote.updated_NEW_VERSION).toBe('Versiune nouă a ofertei');
+    expect(ro.Scene3d.client.tap).toBe('Apasă pe un corp ca să-i vezi numele și dimensiunile.');
+    expect(ro.Scene3d.client.note).toMatch(/^Dimensiunile /);
+  });
+
+  it('documentul din care se cumpara: „Necesarul pe furnizor”, si in Productie, si la „Documente”', () => {
+    for (const [m, name] of [[ro, 'Necesarul pe furnizor'], [en, 'Supplier needs']] as const) {
+      expect(m.Quoting.production.order.supplier).toBe(name);
+      expect(m.Quoting.production.collect.hardwareNote).toContain(name);
+      expect(m.Quoting.documents.kinds.supplier_needs_csv.startsWith(name)).toBe(true);
+    }
+  });
+});
+
+// 28.12.2026: acelasi lucru, vazut din doua locuri, are acelasi nume
+describe('glosar: un nume, doua locuri', () => {
+  it('Regulile pentru firme: legaturile au numele paginii', () => {
+    for (const m of [ro, en]) expect([m.Nav.firmRules, m.LandingV2.firms.rules, m.Meta.pages.firmRules.title]).toEqual(Array(3).fill(m.Legal.firmRules.title));
+    expect(en.LandingV2.faq.f2.a).toContain(`the ${en.Legal.firmRules.title}.`);
+  });
+
+  it('feroneria: legenda 3D si lista de cumparat', () => {
+    for (const m of [ro, en]) for (const kind of ['CONFIRMAT', 'DOWEL', 'SHELF_PIN', 'HINGE', 'RUNNER', 'HANDLE', 'RAIL', 'LIFT', 'HANGER'] as const) expect(m.Production3d.legend.groups[kind], kind).toBe(m.Quoting.production.hardware.name[kind]);
+    expect(en.Production3d.legend.title).toContain(en.Production3d.fittings.toLowerCase());
+    expect(JSON.stringify(en.Production3d.legend)).not.toMatch(/fittings/i);
+    // cardul gaurilor de polita: titlul si optiunile vorbesc de aceleasi gauri
+    const { holes } = en.Quoting.rulesPage.production.fields.shelves;
+    expect(holes.label).toBe('Holes for the shelf pins');
+    expect(holes.options.NONE.text).toContain('holes for the shelf pins');
+    expect(JSON.stringify(holes)).not.toMatch(/support/i);
+  });
+
+  // „Planul de tăiere din ofertă (estimare)” e alt document: cel dupa care se taie e „planul de debitare”
+  it('planul de debitare: pe prima pagina, ca in Productie', () => {
+    expect(ro.LandingV2.firms.production.body).toMatch(/^Planul de debitare/);
+    expect(Object.keys(RO).filter((k) => /plan\w* de tăiere/i.test(RO[k]))).toEqual(['Quoting.documents.openHint', 'Quoting.documents.kinds.cutting_plan_pdf']);
+  });
+
+  it('Studio 3D: aceleasi piese in cele trei locuri care il prezinta', () => {
+    for (const text of [ro.Inspiration.none.studioBody, ro.LandingV2.see.studio.body, ro.Meta.pages.studio.description]) expect(text).toMatch(/dulapuri, biblioteci, comode/);
+    for (const text of [en.Inspiration.none.studioBody, en.LandingV2.see.studio.body, en.Meta.pages.studio.description]) expect(text).toMatch(/^Place wardrobes, bookcases, dressers/);
+  });
+
+  // stergerea unei colectii sterge si lista ei: se spune, cu cuvantul din numaratoarea paginii („5 idei”)
+  it('colectia de idei: numara idei, deci si la stergere se pierd idei, nu „salvări”', () => {
+    expect(ro.Inspiration.pinCount).toContain('idei');
+    expect(ro.Inspiration.deleteBoardBody).toBe('Pierzi lista de idei salvate și notițele din ea. Ideile rămân în Caietul de idei.');
+    expect(en.Inspiration.deleteBoardBody).toBe('You lose the list of saved ideas and the notes in it. The ideas themselves stay in the Idea Book.');
   });
 });

@@ -6,12 +6,16 @@ import {
   ERROR_CODES,
   MAX_QUOTING_PROJECT_FILES,
   QUOTING_PRICED_DOCUMENT_KINDS,
+  QUOTING_PRODUCTION_SECTIONS,
   quotingDocumentCreateSchema,
   type QuotingDocumentDto,
   type QuotingDocumentHeaderDto,
   type QuotingDocumentKind,
   type QuotingDocumentListDto,
+  type QuotingDocumentOptions,
   type QuotingDraft,
+  type QuotingLabelOrder,
+  type QuotingProductionSection,
 } from '@marketplace/shared';
 import type { Attachment, QuotingDocument, QuotingProject, QuotingProjectVersion } from '@prisma/client';
 import { type CompanyContext } from '../../../common/company-context/company-context';
@@ -48,6 +52,7 @@ import { cuttingPlanHtml, labelsHtml, offerHtml, safeLogo, withDocumentFont } fr
 //  - Chrome si storage-ul raman in afara tranzactiei: se randeaza si se urca intai, apoi o tranzactie scurta scrie randurile.
 //  - docs/23: fisele de productie si etichetele pieselor vin din acelasi calcul ca pagina de productie a versiunii
 //    (versionProductionInput: aceleasi date, aceleasi reguli inghetate, deci aceeasi amprenta); fara preturi si fara client.
+//    Ce s-a ales la tiparire (ordinea etichetelor, doar fisele unei statii) nu se tine in baza: se vede in numele fisierului.
 
 type DocumentRow = QuotingDocument & { attachment: Attachment; version: Pick<QuotingProjectVersion, 'versionNo'> };
 
@@ -67,6 +72,15 @@ const FILE_SUFFIX: Record<QuotingDocumentKind, string> = {
   production_sheets_pdf: 'fise-productie.pdf',
   production_labels_pdf: 'etichete-piese.pdf',
 };
+/* hartia ceruta altfel decat cea obisnuita spune in numele ei ce e: ordinea etichetelor, respectiv partile fiselor */
+const LABEL_ORDER_NAME: Record<QuotingLabelOrder, string> = { CABINETS: 'pe-corpuri', SAW: 'ordinea-taierii', SUPPLIER: 'ordinea-furnizorului' };
+const SECTION_NAME: Record<QuotingProductionSection, string> = { SUMMARY: 'totaluri', SAW: 'debitare', CABINETS: 'montaj', DRILLING: 'gaurire' };
+function fileSuffix(kind: QuotingDocumentKind, options?: QuotingDocumentOptions): string {
+  const { labels, sheets } = options ?? {};
+  if (kind === 'production_labels_pdf' && labels) return `etichete-piese-${LABEL_ORDER_NAME[labels.order ?? 'CABINETS']}.pdf`;
+  if (kind === 'production_sheets_pdf' && sheets?.length) return `fise-${QUOTING_PRODUCTION_SECTIONS.filter((x) => sheets.includes(x)).map((x) => SECTION_NAME[x]).join('-')}.pdf`;
+  return FILE_SUFFIX[kind];
+}
 const MIME_PDF = 'application/pdf';
 const MIME_CSV = 'text/csv; charset=utf-8';
 
@@ -114,9 +128,9 @@ const documentNotFound = () => new NotFoundException({ code: ERROR_CODES.QUOTING
 const versionNotFound = () => new NotFoundException({ code: ERROR_CODES.QUOTING_PROJECT_NOT_FOUND, message: 'Version not found' });
 
 // numele fisierului: doar litere, cifre, liniuta (numarul proiectului e al firmei, poate avea orice prefix)
-export function documentFilename(projectNumber: string, versionNo: number, kind: QuotingDocumentKind): string {
+export function documentFilename(projectNumber: string, versionNo: number, kind: QuotingDocumentKind, options?: QuotingDocumentOptions): string {
   const base = projectNumber.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'proiect';
-  return `${base}-v${versionNo}-${FILE_SUFFIX[kind]}`;
+  return `${base}-v${versionNo}-${fileSuffix(kind, options)}`;
 }
 
 export const isPricedKind = (kind: string): boolean => (QUOTING_PRICED_DOCUMENT_KINDS as readonly string[]).includes(kind);
@@ -205,7 +219,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
   }
 
   async generate(ctx: CompanyContext, userId: string, projectId: string, versionNo: number, raw: unknown) {
-    const { kind } = zodOrBadRequest(quotingDocumentCreateSchema, raw, 'document');
+    const { kind, options } = zodOrBadRequest(quotingDocumentCreateSchema, raw, 'document');
     if (!this.canSee(ctx, kind)) {
       throw new ForbiddenException({ code: ERROR_CODES.FORBIDDEN, message: 'Your role in the company does not allow this action', details: { permission: 'QUOTING_COSTS_VIEW' } });
     }
@@ -221,7 +235,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
     const replacing = await this.prisma.quotingDocument.findUnique({ where: { versionId_kind: { versionId: version.id, kind } }, select: { id: true } });
     if (!replacing && (await this.countFiles(projectId)) >= MAX_QUOTING_PROJECT_FILES) throw fileLimit();
 
-    const file = await this.build(ctx, project, version, kind);
+    const file = await this.build(ctx, project, version, kind, options);
     const attachmentId = randomUUID();
     const storageKey = `quoting_project/${projectId}/${attachmentId}/${file.filename}`;
     await this.storage.putObject(storageKey, file.bytes, file.mimeType);
@@ -286,8 +300,8 @@ export class QuotingDocumentsService implements OnModuleDestroy {
 
   /* ------------------------------------------------------------ continutul ------------------------------------------------------------ */
 
-  private async build(ctx: CompanyContext, project: QuotingProject, version: QuotingProjectVersion, kind: QuotingDocumentKind): Promise<BuiltFile> {
-    const filename = documentFilename(project.number, version.versionNo, kind);
+  private async build(ctx: CompanyContext, project: QuotingProject, version: QuotingProjectVersion, kind: QuotingDocumentKind, options?: QuotingDocumentOptions): Promise<BuiltFile> {
+    const filename = documentFilename(project.number, version.versionNo, kind, options);
     const draft = version.data as unknown as QuotingDraft;
     const snap = version.priceSnapshot as unknown as PriceSnapshot;
     // ziua versiunii la Bucuresti: aceeasi zi ca la inghetare (preturile vechi, termenul), indiferent cand se genereaza
@@ -322,17 +336,21 @@ export class QuotingDocumentsService implements OnModuleDestroy {
       case 'cutting_plan_pdf': {
         const e = eng();
         const list = await this.engine.cutList(draft, e, day, ctx.companyId);
-        const html = cuttingPlanHtml({ title, rules: { kerfMm: e.resolved.rules.kerfMm, nestingMarginMm: e.resolved.rules.nestingMarginMm, minOffcutMm: e.resolved.rules.minOffcutMm }, list });
+        const html = cuttingPlanHtml({ title, rules: { kerfMm: e.resolved.rules.kerfMm, nestingMarginMm: e.resolved.rules.nestingMarginMm, minOffcutMm: e.resolved.rules.minOffcutMm, construction: e.resolved.rules.construction }, list });
         return { bytes: await this.pdf(html), mimeType: MIME_PDF, filename };
       }
       case 'labels_pdf': {
-        const list = await this.engine.cutList(draft, eng(), day, ctx.companyId);
-        const html = labelsHtml({ title, labels: cutLabels(list) as unknown as Record<string, unknown>[] });
+        const e = eng();
+        const list = await this.engine.cutList(draft, e, day, ctx.companyId);
+        const html = labelsHtml({ title, labels: cutLabels(list) as unknown as Record<string, unknown>[], construction: e.resolved.rules.construction });
         return { bytes: await this.pdf(html, { margin: '8mm' }), mimeType: MIME_PDF, filename };
       }
       case 'supplier_needs_csv':
       case 'supplier_needs_priced_csv': {
-        const needs = await this.engine.supplyNeeds(draft, eng(), day, ctx.companyId);
+        const e = eng();
+        // regulile de productie ale versiunii: aceleasi coduri de glisiere ca pe fise (docs/23 §11)
+        const own = e.resolved.rules.construction ? await versionProductionInput(version, () => this.resolver.rulesRow(ctx.companyId)) : null;
+        const needs = await this.engine.supplyNeeds(draft, e, day, ctx.companyId, own?.rules);
         return { bytes: Buffer.from(supplierNeedsCsv(needs, { withPrices: kind === 'supplier_needs_priced_csv' }), 'utf8'), mimeType: MIME_CSV, filename };
       }
       case 'production_sheets_pdf':
@@ -349,7 +367,7 @@ export class QuotingDocumentsService implements OnModuleDestroy {
           day: input.day,
           companyName: header.companyName,
           logoDataUri: safeLogo(logo),
-        });
+        }, options);
         return { bytes: await this.productionPdf(ctx.companyId, html), mimeType: MIME_PDF, filename };
       }
     }

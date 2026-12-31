@@ -4,6 +4,8 @@
    coduri, nu texte. Aici stau compozitia si forma rezultatului; pretul il pune fatada (estimatePerMeterV2 in index.ts), cu
    acelasi lant ca ciorna din spatiul de lucru (cutListV2 → nestedSheets → priceOfferV2), fara import circular. */
 import { DEFAULT_OPTIONS, cabinetTypeDef } from './cabinet-types';
+import type { ConstructionRules } from './construction';
+import { ownCabinet } from './own-cabinet';
 
 /* ------------------------------ compozitiile ------------------------------ */
 export type PerMeterRow = 'lower' | 'upper';
@@ -261,15 +263,16 @@ const validLength = (m: unknown): m is number =>
   typeof m === 'number' && Number.isFinite(m) && m >= PER_METER_MIN_METRES && m <= PER_METER_MAX_METRES;
 
 /** Compozitia pentru `metres` metri liniari dintr-un tip de camera. Strict: tipul trebuie sa fie in PER_METER_ROOM_TYPES,
- *  lungimea un numar finit intre PER_METER_MIN_METRES si PER_METER_MAX_METRES (nicio rezerva tacuta). */
-export function composePerMeter(roomType: string, metres: number): ComposePerMeterResult {
+ *  lungimea un numar finit intre PER_METER_MIN_METRES si PER_METER_MAX_METRES (nicio rezerva tacuta). Cu regulile de
+ *  constructie ale firmei (`own`), corpurile pornesc de la cotele ei; latimile si numarul lor raman ale compozitiei. */
+export function composePerMeter(roomType: string, metres: number, own?: ConstructionRules | null): ComposePerMeterResult {
   if (typeof roomType !== 'string' || !Object.hasOwn(PER_METER_COMPOSITIONS, roomType)) return { ok: false, error: 'UNKNOWN_ROOM_TYPE' };
   const type = roomType as PerMeterRoomType;
-  return composeFrom(type, PER_METER_COMPOSITIONS[type], metres);
+  return composeFrom(type, PER_METER_COMPOSITIONS[type], metres, own);
 }
 
 /** Compunerea pe o compozitie data (exportata pentru teste; fatada foloseste doar composePerMeter). */
-export function composeFrom(roomType: PerMeterRoomType, composition: PerMeterComposition, metres: number): ComposePerMeterResult {
+export function composeFrom(roomType: PerMeterRoomType, composition: PerMeterComposition, metres: number, own?: ConstructionRules | null): ComposePerMeterResult {
   if (!validLength(metres)) return { ok: false, error: 'INVALID_LENGTH' };
   /* modulele pe randuri, in ordinea primei aparitii (ca Map-ul din aplicatia veche): suspendatele nu consuma metrii bazei */
   const byRow = new Map<PerMeterRow, PerMeterModule[]>();
@@ -288,7 +291,7 @@ export function composeFrom(roomType: PerMeterRoomType, composition: PerMeterCom
         if (cabinets.length >= PER_METER_MAX_CABINETS) return { ok: false, error: 'INVALID_LENGTH' };
         const c = newCabinetFromType(module.tip, `est${cabinets.length + 1}`, PER_METER_ROOM_ID);
         c.latime = module.latime;
-        cabinets.push(c);
+        cabinets.push(own ? { ...ownCabinet(c, module.tip, own), latime: module.latime } : c);
         rowMm += module.latime;
       }
     }

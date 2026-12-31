@@ -43,6 +43,7 @@ export function explodeScale(model: Pick<ViewerModel, 'cabinet'>): { out: number
 
 const along = (d: production.AxisDir, by: number): Vec3 => { const v = production.axisVector(d); return [v[0] * by, v[1] * by, v[2] * by]; };
 
+const RAFIX_LIFT_MM = 40;
 /** directia si distanta pe care se desface o placa */
 export function explodeStep(b: Pick<ViewerBoard, 'part' | 'frame' | 'drawer' | 'box' | 'motion'>, model: Pick<ViewerModel, 'cabinet' | 'boards'>): ExplodeStep {
   const s = explodeScale(model), { kind } = b.part, outside = production.opposite(b.frame.n), D = model.cabinet.D;
@@ -60,7 +61,8 @@ export function explodeStep(b: Pick<ViewerBoard, 'part' | 'frame' | 'drawer' | '
     case 'PLINTH': { const f = along(outside, s.front * 0.45); return { move: [f[0], -s.down * 1.35, f[2]] }; }
     /* in coltul in L cele doua bucati de polita s-ar taia in drum spre fata: urca */
     case 'SHELF': return { move: model.cabinet.shape === 'colt' ? [0, s.up / 2, 0] : [0, 0, D / 2] };
-    case 'FIXED_SHELF': return { move: [0, 0, D / 4] };
+    /* polita prinsa cu Rafix se lasa de sus pe bolturi: vine din fata si putin de sus */
+    case 'FIXED_SHELF': return { move: [0, b.part.ops.some((o) => o.kind === 'HOLE' && o.purpose === 'RAFIX_HOUSING') ? RAFIX_LIFT_MM : 0, D / 4] };
     case 'DIVIDER': return { move: [0, 0, 0] };
     case 'FILLER': return { move: along(outside, s.front * 0.7) };
     case 'FURNITURE': {

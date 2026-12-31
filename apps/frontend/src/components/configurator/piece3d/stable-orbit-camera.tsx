@@ -41,8 +41,9 @@ export function StableOrbitCamera({
   const invalidate = useThree((s) => s.invalidate);
   const size = useThree((s) => s.size);
   const initialized = useRef<{ camera: Camera; controls: OrbitControlsLike; sceneId: string } | null>(null);
-  // gabaritul la ultima incadrare + ultimul gabarit vazut + butonul apasat la ultima incadrare
-  const framed = useRef<{ bounds: PieceBounds; last: PieceBounds; key: number } | null>(null);
+  // gabaritul la ultima incadrare + ultimul gabarit vazut + butonul apasat la ultima incadrare,
+  // plus marimea scenei si locul camerei de atunci
+  const framed = useRef<{ bounds: PieceBounds; last: PieceBounds; key: number; width: number; height: number; at: Vector3 } | null>(null);
   const [px, py, pz] = fit.position;
   const [tx, ty, tz] = fit.target;
   const bw = bounds?.width;
@@ -60,8 +61,8 @@ export function StableOrbitCamera({
       controls.target.set(tx, ty, tz);
       camera.lookAt(controls.target);
       initialized.current = { camera, controls, sceneId };
-      framed.current = current ? { bounds: current, last: current, key: reframeKey } : null;
       controls.update();
+      framed.current = current ? { bounds: current, last: current, key: reframeKey, width: size.width, height: size.height, at: camera.position.clone() } : null;
       invalidate();
     };
     const previous = initialized.current;
@@ -82,6 +83,15 @@ export function StableOrbitCamera({
         frame();
         return;
       }
+      // scena si-a schimbat marimea (telefon intors, fereastra trasa): camera neatinsa se
+      // reincadreaza, cea miscata de om doar daca piesa a iesit din cadru
+      if (state.width !== size.width || state.height !== size.height) {
+        if (camera.position.distanceToSquared(state.at) < 1e-8 || boundsOutOfView(camera, current)) {
+          frame();
+          return;
+        }
+        framed.current = { ...state, width: size.width, height: size.height };
+      }
       const last = state.last;
       const changed = last.width !== current.width || last.height !== current.height || last.depth !== current.depth;
       if (changed) {
@@ -91,7 +101,7 @@ export function StableOrbitCamera({
           frame();
           return;
         }
-        framed.current = { ...state, last: current };
+        framed.current = { ...framed.current!, last: current };
       }
     }
     const distance = camera.position.distanceTo(controls.target);

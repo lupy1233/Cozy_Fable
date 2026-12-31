@@ -17,6 +17,7 @@ const ACTION_GROUPS = [
       'PAYMENT_CANCELLED',
       'PAYMENT_MARKED_PAID',
       'CREDITS_PURCHASE_REQUESTED',
+      'AI_MESSAGES_PURCHASE_REQUESTED',
       'SUBSCRIPTION_PURCHASE_REQUESTED',
       'CHECKOUT_REQUESTED',
       'E_INVOICE_STATUS_UPDATED',
@@ -92,6 +93,7 @@ const ACTION_GROUPS = [
       'PLAN_UPDATED',
       'CREDIT_PACKAGE_CREATED',
       'CREDIT_PACKAGE_UPDATED',
+      'AI_MESSAGE_PACKAGE_UPDATED',
       'THRESHOLD_UPDATED',
       'SIZING_WEIGHTS_UPDATED',
       'CALENDAR_HOLIDAY_CREATED',
@@ -142,6 +144,7 @@ function entityHref(entityType: string | null, entityId: string | null): string 
     case 'system_setting':
     case 'penalty_rule':
     case 'credit_package':
+    case 'ai_message_package':
     case 'subscription_plan':
     case 'project_size_threshold':
     case 'mail':

@@ -101,7 +101,7 @@ export function StudioChecksPanel({ checks, scene, pieces, onSelect, onClose, cl
       </div>
       <div className="max-h-[34dvh] overflow-y-auto p-3 text-sm leading-relaxed" role="status">
         {checks.length === 0 ? (
-          <p className="flex items-start gap-2 text-sage"><CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />{t('none')}</p>
+          <p className="flex items-start gap-2 text-sage-ink"><CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />{t('none')}</p>
         ) : (
           <>
             <ul className="flex flex-col gap-1">

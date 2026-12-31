@@ -9,7 +9,7 @@ import { OutboxService } from '../outbox/outbox.service';
 import { PdfBrowserHolder, documentRenderFailed, launchPdfBrowser, reportPdfRenderFailure } from '../billing/pdf-browser';
 import { QuotesService } from './quotes.service';
 import { SettingsService } from '../../common/settings/settings.service';
-import { maskFreeText } from '../../common/privacy/contact-masking';
+import { maskFreeText, plainContactText } from '../../common/privacy/contact-masking';
 import { clientDataHiddenChecker } from './claim-context-access';
 
 // Sprint 6 — PDF oferta (decizie Sprint-0 §9: puppeteer). Dubla afisare RON/EUR (D-v6-12),
@@ -120,7 +120,7 @@ export class QuotePdfService implements OnModuleDestroy {
     },
   ): string {
     const esc = (s: string | null | undefined) =>
-      (s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+      plainContactText(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
     // a4: moneda e a VARIANTEI din document (o varianta noua poate fi in alta moneda)
     const currency = v.currency ?? dto.currency;
     const altCurrency = currency === 'RON' ? 'EUR' : 'RON';

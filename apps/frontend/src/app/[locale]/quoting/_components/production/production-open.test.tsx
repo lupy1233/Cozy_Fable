@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveConstruction } from '@marketplace/pricing';
 import type { QuotingDraft } from '@marketplace/shared';
 import { api as realApi } from '@/lib/api';
-import { sampleProduction } from '@/lib/quoting/production-fixture';
+import { MONEY, sampleProduction } from '@/lib/quoting/production-fixture';
 import type { QuotingAccessDto, WorkspacePricing } from '@/lib/quoting/types';
 import { addCabinet } from '@/lib/quoting/workspace-model';
 import { PRODUCTION_START, useQuotingWorkspace } from '@/stores/quoting-workspace-store';
@@ -20,12 +21,12 @@ vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
   api: vi.fn(async (path: string) => (path.endsWith('/production') ? sampleProduction() : [])),
 }));
-const h = vi.hoisted(() => ({ save: { state: 'saved', error: null as unknown, retryAt: null, unsaved: false, version: 1, retry: () => {} }, stale: [] as { name: string }[] }));
+const h = vi.hoisted(() => ({ save: { state: 'saved', error: null as unknown, retryAt: null, unsaved: false, version: 1, retry: () => {} }, stale: [] as { name: string }[], project: {} as Record<string, unknown> }));
 vi.mock('@/hooks/use-quoting', async (orig) => {
   const real = await orig<typeof import('@/hooks/use-quoting')>();
   return {
     ...real,
-    useQuotingProject: () => ({ data: { id: 'p1', number: 'OF-0007', title: 'Proiect de probă', status: 'DRAFT', recipeSet: 'v1', draftRevision: 1 }, error: null, refetch: vi.fn() }),
+    useQuotingProject: () => ({ data: { id: 'p1', number: 'OF-0007', title: 'Proiect de probă', status: 'DRAFT', recipeSet: 'v1', draftRevision: 1, ...h.project }, error: null, refetch: vi.fn() }),
     useQuotingCatalog: () => ({ data: { items: [], stalePriceDays: 90 } }),
     useProjectDraft: () => {
       // corpul ciornei e C1 din raspunsul de productie: alegerile de gaurire se scriu pe el
@@ -65,8 +66,12 @@ function show(mode: 'FULL' | 'READ_ONLY' = 'FULL') {
 beforeEach(() => {
   h.save = { state: 'saved', error: null, retryAt: null, unsaved: false, version: 1, retry: () => {} };
   h.stale = [];
-  useQuotingWorkspace.setState({ projectId: null, selected: new Set(), activeId: null, presenting: false, planner: false, production: false, productionPlace: PRODUCTION_START, panelTab: 'main' });
+  h.project = {};
+  useQuotingWorkspace.setState({ projectId: 'p1', selected: new Set(), activeId: null, presenting: false, planner: false, production: false, productionPlace: { ...PRODUCTION_START, tab: 'cabinets' }, panelTab: 'main' });
 });
+
+// fila „Corpuri” se deschide pe toata camera; desenul piesei si alegerile de gaurire sunt la corp
+const oneCabinet = async () => userEvent.click(await screen.findByRole('radio', { name: 'Corp' }));
 
 describe('Producție in spatiul de lucru', () => {
   it('butonul din bara o deschide in locul listei; Esc si „Înapoi la proiect” o inchid si intorc focusul pe buton', async () => {
@@ -89,6 +94,7 @@ describe('Producție in spatiul de lucru', () => {
   it('primul Esc inchide desenul piesei, al doilea pagina', async () => {
     show();
     await userEvent.click(screen.getByTestId('production-open'));
+    await oneCabinet();
     await userEvent.click((await screen.findAllByTestId('part-open'))[0]);
     expect(screen.getByTestId('part-detail')).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -101,6 +107,7 @@ describe('Producție in spatiul de lucru', () => {
   it('Ctrl+Z si Ctrl+Shift+Z anuleaza si refac alegerile de gaurire, si fara planificatorul 3D; dintr-un camp, nu', async () => {
     show();
     await userEvent.click(screen.getByTestId('production-open'));
+    await oneCabinet();
     const on = () => within(screen.getByTestId('choice-hinge-1')).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent;
     await screen.findByTestId('choice-hinge-1');
     expect(on()).toBe('stânga');
@@ -115,6 +122,7 @@ describe('Producție in spatiul de lucru', () => {
     // la inchiderea paginii istoria ei se goleste: alegerea nu dispare mai tarziu, dintr-un Ctrl+Z dat in alta parte
     await userEvent.click(screen.getByTestId('production-exit'));
     await userEvent.click(screen.getByTestId('production-open'));
+    await oneCabinet();
     await screen.findByTestId('choice-hinge-1');
     fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
     expect(on()).toBe('dreapta');
@@ -135,6 +143,7 @@ describe('Producție in spatiul de lucru', () => {
     });
     show();
     await userEvent.click(screen.getByTestId('production-open'));
+    await oneCabinet();
     const on = () => within(screen.getByTestId('choice-hinge-1')).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent;
     await screen.findByTestId('choice-hinge-1');
     await userEvent.click(within(screen.getByTestId('choice-hinge-1')).getByRole('radio', { name: 'dreapta' }));
@@ -189,7 +198,17 @@ describe('Producție in spatiul de lucru', () => {
     const notices = screen.getByTestId('workspace-notices');
     expect(notices.textContent).not.toContain('Avertizare de preț');
     expect(screen.getByTestId('save-conflict')).toBeInTheDocument();
-    expect(screen.getByTestId('production-view').textContent).not.toMatch(/\blei\b/);
+    expect(within(screen.getByTestId('production-view')).queryAllByText(MONEY)).toEqual([]);
+  });
+
+  it('„corpurile se fac acum dupa regulile firmei” e despre ciorna: pe o versiune, cu cotele ei inghetate, nu se spune', async () => {
+    h.project = { construction: resolveConstruction(), updatedAt: '2026-12-20T09:00:00.000Z' };
+    show();
+    expect(screen.getByTestId('new-rules')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('production-open'));
+    expect(screen.getByTestId('new-rules')).toBeInTheDocument();
+    act(() => useQuotingWorkspace.setState((s) => ({ productionPlace: { ...s.productionPlace, source: 1 } })));
+    expect(screen.queryByTestId('new-rules')).toBeNull();
   });
 
   it('iesirea din proiect inchide pagina: la revenire se vede spatiul de lucru', async () => {

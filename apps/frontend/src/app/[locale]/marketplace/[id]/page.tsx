@@ -6,7 +6,8 @@ import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from '@/i18n/routing';
-import { ApiError, isUnauthorizedError } from '@/lib/api';
+import { ApiError, errorCodeOf, isUnauthorizedError } from '@/lib/api';
+import { plainContactText } from '@/lib/contact-mask';
 import { RoleOnlyScreen } from '@/lib/require-auth';
 import { useLoginRedirect } from '@/lib/use-login-redirect';
 import { useClaim, useMarketplaceDetail, useWallet } from '@/hooks/use-marketplace';
@@ -111,7 +112,7 @@ export default function MarketplaceDetailPage() {
 
   return (
     <>
-      <Trail>{r.title}</Trail>
+      <Trail>{plainContactText(r.title)}</Trail>
       <BackLink href="/marketplace">{t('back')}</BackLink>
       {/* a7: dupa preluare datele clientului sunt deja in fisa — fara „apar dupa preluare” */}
       <PageHead
@@ -245,7 +246,7 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
     wallet.data != null &&
     request.creditCost != null &&
     wallet.data.available < request.creditCost;
-  const apiErr = claim.error instanceof ApiError ? claim.error.code : null;
+  const apiErr = errorCodeOf(claim.error);
   const apiErrText = apiErr
     ? t.has(`apiErrors.${apiErr}`)
       ? t(`apiErrors.${apiErr}`)
@@ -309,7 +310,7 @@ function ClaimPanel({ request }: { request: MarketplaceDetailDto }) {
       <FirmConfirm
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t('claimConfirmTitle', { title: request.title })}
+        title={t('claimConfirmTitle', { title: plainContactText(request.title) })}
         confirmLabel={t('claimConfirmCta')}
         cancelLabel={t('claimConfirmCancel')}
         pendingLabel={t('claiming')}

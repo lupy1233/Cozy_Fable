@@ -1,4 +1,4 @@
-import { CABINET_TYPES, WALL_MOUNT_DEFAULT_MM, isFurnitureShape, layoutFromResult, placeAlongWall, production, readZones, zoneCount, type CabinetLayout, type CabinetZones, type ZoneCell } from '@marketplace/pricing';
+import { CABINET_TYPES, WALL_MOUNT_DEFAULT_MM, hungLevel, isFurnitureShape, layoutFromResult, placeAlongWall, production, readZones, scenePlacements, zoneCount, type CabinetLayout, type CabinetZones, type ScenePlacement, type ZoneCell } from '@marketplace/pricing';
 import {
   MAX_QUOTING_SEND_DESCRIPTION,
   maskContactInfo,
@@ -9,6 +9,7 @@ import {
   type QuotingVatBlockReason,
 } from '@marketplace/shared';
 import { esc, lei, offerDocumentModel, page, roDate, type OfferDocumentInput } from '../documents/quoting-documents.html';
+import { sceneOf } from '../scene/quoting-scene.model';
 
 /* OR-6 — modelul pur al trimiterii (docs/19 §7.2, docs/20 §OR-6). Fara baza, fara Chrome: se testeaza direct.
    Reguli:
@@ -303,7 +304,8 @@ export interface ElevationItem {
   layout: CabinetLayout;
   wall: boolean; // suspendat (randul de sus)
   xMm: number | null; // cota pe perete (din import / AI), daca exista
-  mountMm: number | null; // inaltimea de montaj a corpului suspendat
+  mountMm: number | null; // inaltimea de montaj a corpului suspendat (null = WALL_MOUNT_DEFAULT_MM)
+  places?: ScenePlacement[]; // locurile bucatilor in 3D-ul versiunii; doar cand s-a calculat cu regulile firmei
 }
 export interface Elevation {
   key: string; // `<cameraId>` sau `<cameraId>~<perete>`
@@ -318,6 +320,9 @@ export function elevations(src: DetailSource): Elevation[] {
   const draftById = new Map(arr(src.draft.corpuri).map(rec).map((c) => [str(c.id), c] as const));
   const rezultate = arr(src.result.rezultate).map(rec);
   const roomIds = new Set(camere.map((c) => str(c.id)));
+  // cu regulile firmei (docs/23 §11), fiecare bucata sta in desen unde sta in 3D-ul aceleiasi versiuni; versiunile de dinainte raman ca atunci
+  const own = rezultate.some((x) => typeof rec(rec(x.r).constructie).montaj === 'number');
+  const places = own ? scenePlacements(sceneOf(src.draft, src.result)).cabinets : null;
   const groups: { id: string; title: string }[] = [...camere.map((c) => ({ id: str(c.id), title: clean(c.nume) || 'Cameră' })), { id: '', title: 'Alte corpuri' }];
   const out: Elevation[] = [];
   let nr = 0;
@@ -333,7 +338,7 @@ export function elevations(src: DetailSource): Elevation[] {
         } catch {
           layout = null;
         }
-        const poz = rec(rec(corp.sursa).pozitie);
+        const poz = rec(rec(corp.sursa).pozitie), at = (places?.get(str(corp.id)) ?? []).filter(Boolean);
         return {
           wallKey: str(poz.perete),
           order: Number.isFinite(Number(poz.ordine)) && poz.ordine !== undefined ? Number(poz.ordine) : null,
@@ -344,14 +349,15 @@ export function elevations(src: DetailSource): Elevation[] {
                 layout,
                 wall: Boolean(r.suspendat),
                 xMm: poz.cotaMm !== undefined && Number.isFinite(Number(poz.cotaMm)) ? Number(poz.cotaMm) : null,
-                mountMm: poz.inaltimeMontajMm !== undefined && Number.isFinite(Number(poz.inaltimeMontajMm)) ? Number(poz.inaltimeMontajMm) : null,
+                mountMm: at.length ? at[0].y : poz.inaltimeMontajMm !== undefined && Number.isFinite(Number(poz.inaltimeMontajMm)) ? Number(poz.inaltimeMontajMm) : null,
+                ...(at.length ? { places: at } : {}),
               }
             : null,
         };
       })
       .filter((x): x is typeof x & { item: ElevationItem } => x.item !== null);
     if (!items.length) continue;
-    const byWall = items.every((x) => x.wallKey);
+    const byWall = items.every((x) => x.wallKey) && (!places || onTheirWalls(items));
     if (byWall) {
       const walls = [...new Set(items.map((x) => x.wallKey))];
       for (const w of walls) {
@@ -368,33 +374,95 @@ export function elevations(src: DetailSource): Elevation[] {
 const COLORS = { corp: '#e9dcc6', front: '#d6bc93', sticla: '#cfe3ee', blat: '#b08a5a', pfl: '#efe7da', product: '#ded6ca' };
 const FRONT_ROLES = new Set(['DOOR', 'DRAWER_FRONT', 'APPLIANCE_FRONT', 'FILLER', 'END_PANEL']);
 
-/** SVG-ul unei vederi frontale, cu cote (latimea fiecarui corp, latimea totala, inaltimea), in mm → px. */
-/** Asezarea pe vedere: x0 (mm de la stanga) si y0 (montajul) pentru fiecare corp. */
-export function placeElevation(e: Elevation): { it: ElevationItem; x0: number; y0: number }[] {
+/** Asezarea pe vedere: x0 (mm de la stanga) si y0 (de la podea) pentru fiecare corp. */
+export function placeElevation(e: Elevation): { it: ElevationItem; x0: number; y0: number; mirror?: boolean }[] {
+  if (as3d(e)) return placeAs3d(e.items);
   // asezarea: randul de jos (corpuri pe podea si coloane) si randul de sus (suspendate), de la stanga la dreapta — aceeasi
   // functie ca 3D-ul (placeAlongWall, OR-7a), ca desenul 2D si vederea 3D sa nu se contrazica
-  const mount = Math.min(...e.items.filter((it) => it.wall).map((it) => it.mountMm ?? WALL_MOUNT_DEFAULT_MM), WALL_MOUNT_DEFAULT_MM);
+  // cu regulile firmei, masca de lavoar atarna sub blat: sta intre corpurile de jos si nu coboara randul de sus
+  const levelOf = (it: ElevationItem) => (it.places && it.mountMm !== null ? hungLevel(it.mountMm, it.layout.height) : 'wall' as const);
+  const mount = Math.min(...e.items.filter((it) => it.wall && levelOf(it) === 'wall').map((it) => it.mountMm ?? WALL_MOUNT_DEFAULT_MM), WALL_MOUNT_DEFAULT_MM);
   const pos = placeAlongWall(e.items.map((it) => ({
     width: it.layout.width,
     // fara cote: o coloana mai inalta decat montajul suspendatelor ocupa si randul de sus (nu se suprapun)
     row: it.wall ? 'wall' as const : Math.max(...it.layout.panels.map((q) => q.y + q.h / 2)) > mount ? 'tall' as const : 'base' as const,
     xMm: it.xMm,
     mountMm: it.mountMm,
+    ...(it.wall ? { level: levelOf(it) } : {}),
   })));
   return e.items.map((it, i) => ({ it, x0: pos[i].x0, y0: pos[i].y0 }));
 }
 
+/** fiecare corp mai sta pe peretele scris in proiect? Mutat pe altul in planificator, camera se deseneaza intreaga, nu sub titlul peretelui vechi */
+function onTheirWalls(items: { wallKey: string; item: ElevationItem }[]): boolean {
+  const first = new Map<string, { rot: number; back: number }>();
+  for (const { wallKey, item } of items) for (const at of item.places ?? []) {
+    const [c, s] = TO_RIGHT[at.rot], back = at.x * s + at.z * c - item.layout.depth / 2, same = (w: { rot: number; back: number }) => w.rot === at.rot && Math.abs(w.back - back) <= SAME_WALL_MM;
+    const own = first.get(wallKey);
+    if (own ? !same(own) : [...first.values()].some(same)) return false;
+    if (!own) first.set(wallKey, { rot: at.rot, back });
+  }
+  return true;
+}
+/** versiune calculata cu regulile firmei: desenul ei urmeaza 3D-ul. Peste MAX_DRAWN bucati intr-o vedere, fiecare corp se deseneaza o data, pe rand */
+const as3d = (e: Elevation): boolean => e.items.every((it) => it.places?.length) && e.items.reduce((n, it) => n + it.places!.length, 0) <= MAX_DRAWN;
+const SAME_WALL_MM = 800; // frontul masinii de vase sta in fata randului; o insula e mai departe de perete
+const MAX_DRAWN = 40;
+/** spre dreapta celui care priveste corpul din fata, dupa cum e intors */
+const TO_RIGHT = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] } as const;
+/** cat se intinde desenul corpului la stanga si la dreapta mijlocului lui: cu laturile vazute si umplerile, iar coltul din stanga intors ca in 3D */
+const spanOf = (it: ElevationItem, mirror = false): [number, number] => {
+  const m = mirror ? -1 : 1, ps = it.layout.panels;
+  return [Math.min(...ps.map((q) => m * q.x - q.w / 2)), Math.max(...ps.map((q) => m * q.x + q.w / 2))];
+};
+
+/** Desenul = 3D-ul versiunii privit din camera, perete dupa perete, fara golurile dintre corpuri. Ce sta acolo unul peste altul (suspendatele
+ *  peste baze, cuierul si oglinda peste bancheta, lavoarul pe masca, casetiera in birou) ramane asa si aici. */
+function placeAs3d(items: ElevationItem[]): { it: ElevationItem; x0: number; y0: number; mirror?: boolean }[] {
+  const pieces = items.flatMap((it) => it.places!.map((at) => {
+    const [c, s] = TO_RIGHT[at.rot], { height, depth } = it.layout, [min, max] = spanOf(it, at.mirror);
+    const mid = at.x * c - at.z * s, back = at.x * s + at.z * c - depth / 2;
+    return { it, mirror: at.mirror, rot: at.rot, left: mid + min, right: mid + max, back, front: back + depth, low: at.y, top: at.y + height, x0: 0 };
+  }));
+  const walls: (typeof pieces)[] = [];
+  for (const p of pieces) {
+    // o masa pusa in fata dulapului nu se deseneaza peste el
+    const before = (q: typeof p) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.top, q.top) - Math.max(p.low, q.low) > 2
+      && Math.max(p.back, q.back) - Math.min(p.front, q.front) > 100;
+    const wall = walls.find((list) => list[0].rot === p.rot && Math.abs(list[0].back - p.back) <= SAME_WALL_MM && !list.some(before));
+    if (wall) wall.push(p); else walls.push([p]);
+  }
+  // cu cotele din planul clientului, golul dintre corpuri e real (locul unui aparat) si ramane
+  const cota = walls.length === 1 && items.every((it) => it.xMm !== null) ? Math.min(...items.map((it) => it.xMm!)) : null;
+  // golul dinaintea primului corp e locul coltului: la peretele din stanga (intors la 90) coltul e in dreapta, deci nu se lasa in stanga
+  let to = walls[0]?.[0].rot === 90 ? 0 : cota ?? 0;
+  for (const wall of walls) {
+    let end: number | null = null, shift = 0;
+    for (const p of [...wall].sort((a, b) => a.left - b.left)) {
+      if (end === null || (cota === null && p.left > end)) shift = to - p.left;
+      p.x0 = p.left + shift;
+      end = Math.max(end ?? p.right, p.right);
+      to = Math.max(to, p.right + shift);
+    }
+  }
+  return pieces.map(({ it, x0, low, mirror }) => ({ it, x0, y0: low, mirror }));
+}
+
+/** SVG-ul unei vederi frontale, cu cote (latimea fiecarui corp, latimea totala, inaltimea), in mm → px. */
 export function elevationSvg(e: Elevation, widthPx = 1400): string {
   const placed = placeElevation(e);
   const boxes = placed.map((p) => {
     const ps = p.it.layout.panels;
-    const minX = Math.min(...ps.map((q) => q.x - q.w / 2));
-    const maxX = Math.max(...ps.map((q) => q.x + q.w / 2));
+    const [minX, maxX] = spanOf(p.it, p.mirror);
     const minY = Math.min(...ps.map((q) => q.y - q.h / 2));
     const maxY = Math.max(...ps.map((q) => q.y + q.h / 2));
     // bottom: jos-ul corpului desenat (deasupra picioarelor / soclului lasat liber)
     return { ...p, minX, maxX, top: p.y0 + maxY, bottom: p.y0 + minY, left: p.x0, right: p.x0 + (maxX - minX) };
   });
+  // o piesa care sta in alta (casetiera in birou) se deseneaza dupa ea, iar numerele si cotele la urma, ca sa nu le acopere placile
+  const own = as3d(e);
+  const inside = new Set(boxes.filter((b) => own && boxes.some((o) => o !== b && o.left <= b.left + 1 && o.right >= b.right - 1 && o.bottom <= b.bottom + 1 && o.top >= b.top - 1)));
+  if (inside.size) boxes.sort((a, b) => Number(inside.has(a)) - Number(inside.has(b)));
   const totalW = Math.max(...boxes.map((b) => b.right)) - Math.min(0, ...boxes.map((b) => b.left));
   const totalH = Math.max(...boxes.map((b) => b.top));
   const pad = Math.max(totalW, totalH) * 0.06;
@@ -408,13 +476,15 @@ export function elevationSvg(e: Elevation, widthPx = 1400): string {
   const heightPx = Math.max(200, Math.round((widthPx * vbH) / vbW));
   const n = (v: number) => (Math.round(v * 10) / 10).toString();
   const parts: string[] = [];
+  const marks = own ? [] : parts;
   parts.push(`<rect x="${n(vbX)}" y="${n(vbY)}" width="${n(vbW)}" height="${n(vbH)}" fill="#ffffff"/>`);
   parts.push(`<line x1="${n(vbX + pad / 2)}" x2="${n(vbX + vbW - pad / 2)}" y1="0" y2="0" stroke="#6b7280" stroke-width="${n(stroke * 1.5)}"/>`);
+  const widths: { x: number; y: number }[] = [];
   for (const b of boxes) {
     const order = [...b.it.layout.panels].filter((p) => p.mat !== 'pfl' || p.role === 'BACK').sort((a, c) => a.z + a.d / 2 - (c.z + c.d / 2));
     const shift = b.x0 - b.minX;
     for (const p of order) {
-      const x = p.x - p.w / 2 + shift;
+      const x = (b.mirror ? -p.x : p.x) - p.w / 2 + shift;
       const y = -(p.y + p.h / 2 + b.y0);
       const isFront = FRONT_ROLES.has(p.role) || p.mat === 'front' || p.mat === 'sticla';
       const fill = p.role === 'PRODUCT' ? COLORS.product : COLORS[p.mat] ?? COLORS.corp;
@@ -425,18 +495,23 @@ export function elevationSvg(e: Elevation, widthPx = 1400): string {
     const w = Math.round(b.right - b.left);
     const h = Math.round(b.top - b.bottom);
     const cy = -(b.bottom + h / 2);
-    parts.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(font * 0.9)}" fill="#ffffff" stroke="#6d451f" stroke-width="${n(stroke)}"/>`);
-    parts.push(`<text x="${n(cx)}" y="${n(cy + font * 0.35)}" font-size="${n(font)}" text-anchor="middle" fill="#6d451f">${b.it.nr}</text>`);
+    marks.push(`<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(font * 0.9)}" fill="#ffffff" stroke="#6d451f" stroke-width="${n(stroke)}"/>`);
+    marks.push(`<text x="${n(cx)}" y="${n(cy + font * 0.35)}" font-size="${n(font)}" text-anchor="middle" fill="#6d451f">${b.it.nr}</text>`);
     // un singur corp: cotele lui sunt chiar cotele totale (nu se repeta)
     if (boxes.length === 1) continue;
-    const yDim = b.it.wall ? -(b.top) - dim * 0.6 : dim * 0.9;
-    parts.push(dimLine(b.left, b.right, yDim, `${w}`, font * 0.85, stroke));
-    // inaltimea fiecarui corp, in dreapta lui (text mic, vertical, pe fond alb ca sa se citeasca peste fronturi)
-    const hx = b.right - font * 0.55;
+    // latimea: sub podea; la ce atarna, deasupra lui sau, cand are ceva pe el (lavoarul, al doilea rand), dedesubt
+    const under = own && b.y0 > 0 && boxes.some((o) => o.top > b.top && o.bottom > (b.top + b.bottom) / 2 && o.bottom < b.top + dim * 1.2 && o.left < b.right - 1 && o.right > b.left + 1);
+    const yDim = under ? -b.bottom + dim * 0.6 : b.it.wall || b.y0 > 0 ? -(b.top) - dim * 0.6 : dim * 0.9;
+    // frontul frigiderului (597) in coloana lui (600): doua cote una peste alta nu se citesc, ramane cea din afara
+    if (!inside.has(b) || !widths.some((o) => Math.abs(o.x - cx) < font * 1.5 && Math.abs(o.y - yDim) < font)) marks.push(dimLine(b.left, b.right, yDim, `${w}`, font * 0.85, stroke));
+    widths.push({ x: cx, y: yDim });
+    // inaltimea fiecarui corp, in dreapta lui (text mic, vertical, pe fond alb ca sa se citeasca peste fronturi); la piesa din alta, in stanga
+    const hx = inside.has(b) ? b.left + font * 0.55 : b.right - font * 0.55;
     const hy = cy;
-    parts.push(`<rect x="${n(hx - font * 0.45)}" y="${n(hy - font * 1.3)}" width="${n(font * 0.9)}" height="${n(font * 2.6)}" fill="#ffffff" opacity="0.85"/>`);
-    parts.push(`<text x="${n(hx)}" y="${n(hy + font * 0.27)}" font-size="${n(font * 0.75)}" text-anchor="middle" fill="#374151" transform="rotate(-90 ${n(hx)} ${n(hy)})">${h}</text>`);
+    marks.push(`<rect x="${n(hx - font * 0.45)}" y="${n(hy - font * 1.3)}" width="${n(font * 0.9)}" height="${n(font * 2.6)}" fill="#ffffff" opacity="0.85"/>`);
+    marks.push(`<text x="${n(hx)}" y="${n(hy + font * 0.27)}" font-size="${n(font * 0.75)}" text-anchor="middle" fill="#374151" transform="rotate(-90 ${n(hx)} ${n(hy)})">${h}</text>`);
   }
+  if (marks !== parts) parts.push(...marks);
   // cota totala (jos) si inaltimea totala (dreapta)
   const left = Math.min(0, ...boxes.map((b) => b.left));
   const right = Math.max(...boxes.map((b) => b.right));

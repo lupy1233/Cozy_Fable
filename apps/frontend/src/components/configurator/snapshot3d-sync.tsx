@@ -2,10 +2,11 @@
 
 import type { AttachmentDto } from '@marketplace/shared';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { probeWebGl } from '@/components/production3d/webgl';
 import { ApiError } from '@/lib/api';
 import { useRemoveAttachmentFor, useUploadAttachmentFor, type AttachmentTarget } from '@/hooks/use-requests';
 import { isInEditSession, useConfiguratorStore, type RoomInstance } from '@/stores/configurator-store';
-import { dataUrlToFile, piece3dOf, snapshot3dIds, snapshot3dStatus } from '@/stores/snapshot3d';
+import { dataUrlToFile, piece3dOf, SNAPSHOT3D_FILE, snapshot3dIds, snapshot3dStatus } from '@/stores/snapshot3d';
 import { recordEditReplaced, recordEditUpload } from '@/stores/edit-snapshot-files';
 
 // d4 (PO d4-1): imaginea 3D a piesei urca imediat ce exista, ca fisier al ciornei, si sta in
@@ -53,7 +54,7 @@ async function runSync(localId: string, io: Snapshot3dIo): Promise<boolean> {
   if (snapshot3dStatus(room) === 'fresh') return true;
   const capture = state.snapshots3d[localId];
   if (!capture || capture.key !== piece.key) return false;
-  const file = dataUrlToFile(capture.dataUrl, `configurare-3d-${room.roomType.toLowerCase()}.png`);
+  const file = dataUrlToFile(capture.dataUrl, `${SNAPSHOT3D_FILE}${room.roomType.toLowerCase()}.png`);
   if (!file) return false;
   let attachment: Pick<AttachmentDto, 'id'>;
   try {
@@ -157,20 +158,10 @@ function AutoUpload({ token }: { token: string }) {
 // modulul 3D (three.js) se incarca doar cand chiar trebuie desenat ceva
 const Snapshot3dRenderer = lazy(() => import('./piece3d/snapshot3d-renderer'));
 
-// m3: verificat o singura data pe pagina, iar contextul de proba se inchide imediat
-let webglSupport: boolean | null = null;
-function hasWebGl(): boolean {
-  if (webglSupport !== null) return webglSupport;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
-    webglSupport = Boolean(gl);
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  } catch {
-    webglSupport = false;
-  }
-  return webglSupport;
-}
+// m3: raspunsul bun se tine minte cat pagina, iar contextul de proba se inchide imediat. Un refuz nu se tine minte: dupa cateva
+// caderi ale placii video browserul refuza 3D-ul doar o vreme
+let webglSupport = false;
+const hasWebGl = (): boolean => (webglSupport ||= probeWebGl());
 
 // ce arata cardul piesei din Sumar
 export type ReviewSnapshot =

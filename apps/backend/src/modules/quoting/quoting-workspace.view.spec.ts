@@ -1,4 +1,4 @@
-import { layoutCabinet, priceOfferV2 } from '@marketplace/pricing';
+import { layoutCabinet, priceCabinetV2, priceOfferV2, START_CONSTRUCTION } from '@marketplace/pricing';
 import { GOLDEN_TODAY, applyVariant, cabinetFrom, goldenCatalog, goldenOffers } from '../../test/quoting-fixtures';
 import { workspaceCabinetView, workspaceProjectView } from './quoting-workspace.view';
 
@@ -63,6 +63,16 @@ describe('vederea pe corp fara costuri (OR-4)', () => {
     const r = row.r as { H: number };
     expect([view.layout!.width, view.layout!.height, view.layout!.depth]).toEqual([ref.width, r.H, ref.depth]);
     expect(view.layout!.height + view.layout!.base).toBe(ref.height);
+  });
+
+  it('docs/23 §11: inaltimea la care firma prinde corpurile suspendate ajunge si la cine nu vede costurile; fara regulile ei, cheia lipseste', () => {
+    const o = offers[0];
+    const row = (o.totals.rezultate as { corp: Record<string, unknown>; r: Record<string, unknown>; q: number }[])[0];
+    expect(workspaceCabinetView(row as never)!.layout).not.toHaveProperty('mountMm');
+    const own = priceCabinetV2(row.corp as never, o.catalog as never, { today: GOLDEN_TODAY, recipeSet: 'v2', rules: { construction: START_CONSTRUCTION } } as never) as unknown as { constructie: { montaj: number } };
+    const view = workspaceCabinetView({ ...row, r: JSON.parse(JSON.stringify(own)) } as never)!;
+    expect(view.layout!.mountMm).toBe(own.constructie.montaj);
+    expect(costKeys(view)).toEqual([]);
   });
 
   it('OR-Z: corpul cu zone are zonele in desen (aceleasi ca layoutCabinet), fara chei de cost; cel fara zone are null', () => {

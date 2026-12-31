@@ -2,7 +2,6 @@
 
 import { useId, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from '@marketplace/shared';
 import { Card } from '@/components/ui/card';
 import { isPublishedOperator, useLegalOperator } from '@/hooks/use-legal';
 import { LEGAL_SUMMARY_ID, LegalBody, LegalLayout, type LegalTocItem } from './legal-layout';
@@ -19,11 +18,14 @@ export function LegalArticle({
   page,
   sections,
   summary,
+  version,
   children,
 }: {
   page: 'terms' | 'firmTerms' | 'privacy';
   sections: readonly string[];
   summary: readonly string[];
+  /** versiunea textului; o da pagina (pe server), ca tot pachetul comun sa nu ajunga in browser pentru un numar */
+  version: string;
   children?: ReactNode;
 }) {
   const t = useTranslations(`Legal.${page}`);
@@ -46,7 +48,6 @@ export function LegalArticle({
       ? data.privacyEmail || data.contactEmail
       : data.contactEmail
     : tl('operator.contactPending');
-  const version = page === 'privacy' ? LEGAL_PRIVACY_VERSION : LEGAL_TERMS_VERSION;
 
   const toc: LegalTocItem[] = [
     { id: LEGAL_SUMMARY_ID, label: tl('summary.title') },

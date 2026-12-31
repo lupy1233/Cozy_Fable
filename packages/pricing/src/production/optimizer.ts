@@ -14,7 +14,7 @@ import type { CutMaterialPlan, CutOffcut, CutPlacement, CutPlan, CutSettings, Cu
 
 export const DEFAULT_CUT_SETTINGS: CutSettings = { kerfMm: 4, marginMm: 10, minOffcutMm: 250 };
 
-/* pasii de calcul pentru un material: ~0,3 s la limita de sus */
+/* pasii de calcul pentru un material: sub 0,15 s la limita de sus */
 const WORK_MAX = 1e8, WORK_BASE = 2e7, WORK_PER_PIECE = 5e5;
 /* pasii pentru tot proiectul: la zeci de materiale fiecare cauta mai putin (un proiect obisnuit nu ajunge aici) */
 const WORK_PROJECT = 6e8;
@@ -32,8 +32,8 @@ const EPS = 1e-9;
 interface PieceType { l: number; w: number; grain: boolean; qty: number; items: { part: ProductionPart; left: number }[] }
 /* piesa asezata intr-o directie: a = de-a lungul fasiei, b = de-a latul ei */
 interface Entry { t: number; a: number; b: number; turned: boolean }
-interface Row extends Entry { value: number; density: number }
-interface Stack { a: number; value: number; penalty: number; copies: number; rows: { row: Row; n: number }[] }
+/* `per` = cat valoreaza pe mm de fasie */
+interface Stack { a: number; value: number; per: number; penalty: number; copies: number; rows: { row: Entry; n: number }[] }
 interface Strip { h: number; value: number; area: number; stacks: Stack[]; use: [number, number][] }
 /* dir 0 = fasii pe lungimea placii, stivuite pe latime; dir 1 = fasii de-a curmezisul, stivuite pe lungime */
 type Dir = 0 | 1;
@@ -51,10 +51,19 @@ function mulberry32(seed: number): () => number {
 /* valorile se rotunjesc: Math.pow poate diferi la ultima cifra intre doua motoare JS */
 const worth = (share: number, power: number, weight: number): number => Math.max(1e-6, Math.round(Math.pow(share, power) * weight * 1e7) / 1e7);
 
-interface Scratch { best: Float64Array; take: Uint8Array }
+/* memoria de lucru a unei cautari, aceeasi la toate fasiile ei */
+interface Scratch {
+  /* rucsacul (`fill`): cat ocupa si cat valoreaza fiecare bucata, cea mai buna valoare pe mm de la ea incolo; starile, nivel dupa nivel */
+  size: Int32Array; gain: Float64Array; rest: Float64Array; at: Int32Array; sum: Float64Array; from: Int32Array;
+  /* randurile unui teanc (`stack`): inaltimea, valoarea, valoarea pe mm si cate piese au ramas; apoi incercarea si cel mai bun raspuns */
+  rowB: Int32Array; rowV: Float64Array; rowD: Float64Array; rowLeft: Int32Array; count: Int32Array; picked: Int32Array; roomAt: Int32Array; sumAt: Float64Array;
+}
 const scratchFor = (L: number, W: number): Scratch => {
-  const cap = Math.max(L, W) + 1;
-  return { best: new Float64Array(cap), take: new Uint8Array(MAX_ITEMS * cap) };
+  const n = Math.max(MAX_ITEMS, MAX_HEIGHTS) + 1, states = n * (Math.max(L, W) + 1), ints = (k: number) => new Int32Array(k), reals = (k: number) => new Float64Array(k), r = MAX_ROWS + 1;
+  return {
+    size: ints(n), gain: reals(n), rest: reals(n + 1), at: ints(states), sum: reals(states), from: ints(n + 1),
+    rowB: ints(r), rowV: reals(r), rowD: reals(r), rowLeft: ints(r), count: ints(r), picked: ints(r), roomAt: ints(r), sumAt: reals(r),
+  };
 };
 
 class Packer {
@@ -65,15 +74,23 @@ class Packer {
   readonly heights: [number[], number[]];
   private readonly entries: [Entry[], Entry[]] = [[], []];
   private readonly groups: [number[], number[]];     // unde incepe fiecare latime in `entries`, plus capatul
+  private readonly heightAt: [number[], number[]];   // inaltimea fiecarei piese din `entries`, ca loc in `heights`
+  /* piesele fiecarei latimi si latimile intre ele, de la cea mai valoroasa pe mm, pentru valorile din `rankedFor` */
+  private readonly ranked: [Entry[], Entry[]];
+  private readonly density: [Float64Array, Float64Array];
+  private readonly widths: [number[], number[]];
+  private readonly rankedFor: [Float64Array | null, Float64Array | null] = [null, null];
   private readonly bound: Float64Array;
-  private readonly left: Int32Array;
+  private readonly order: Int32Array;
+  private readonly used: Int32Array;
+  private readonly rows: Entry[] = [];
   private readonly many: boolean;
 
   constructor(readonly types: PieceType[], L: number, W: number, private readonly scratch: Scratch) {
     this.along = [L, W];
     this.across = [W, L];
     this.area = Float64Array.from(types, (t) => t.l * t.w);
-    this.left = new Int32Array(types.length);
+    this.used = new Int32Array(types.length);
     this.many = types.length > MANY_TYPES;
     types.forEach((t, i) => {
       for (const dir of [0, 1] as const) {
@@ -87,99 +104,167 @@ class Packer {
     this.heights = this.entries.map((es) => [...new Set(es.map((e) => e.b))].sort((p, q) => q - p)) as [number[], number[]];
     for (const es of this.entries) es.sort((p, q) => p.a - q.a || q.b - p.b || p.t - q.t);
     this.groups = this.entries.map((es) => [...es.flatMap((e, i) => (i && es[i - 1].a === e.a ? [] : [i])), es.length]) as [number[], number[]];
+    this.heightAt = this.entries.map((es, dir) => { const at = new Map(this.heights[dir].map((h, i) => [h, i])); return es.map((e) => at.get(e.b) as number); }) as [number[], number[]];
+    this.ranked = [this.entries[0].slice(), this.entries[1].slice()];
+    this.density = [new Float64Array(this.entries[0].length), new Float64Array(this.entries[1].length)];
+    this.widths = [this.groups[0].slice(0, -1).map((_, g) => g), this.groups[1].slice(0, -1).map((_, g) => g)];
     this.bound = new Float64Array(Math.max(this.groups[0].length, this.groups[1].length));
+    this.order = new Int32Array(this.bound.length);
   }
 
-  /* cel mai bun teanc de piese cu aceeasi latime, in inaltimea h (cate bucati din fiecare rand) */
-  private stack(rows: Row[], h: number, left: Int32Array): number[] | null {
-    const n = rows.length, count = new Array<number>(n).fill(0);
-    let nodes = 0, value = 0, best: number[] | null = null;
-    const walk = (i: number, room: number, sum: number): void => {
-      if (sum > value + EPS) { value = sum; best = count.slice(); }
-      if (i === n || ++nodes > STACK_NODES) return;
-      if (sum + room * rows[i].density <= value + EPS) return;
-      const r = rows[i];
-      let used = 0;
-      for (let k = 0; k < i; k++) if (rows[k].t === r.t) used += count[k];
-      for (let m = Math.min(Math.floor(room / r.b), left[r.t] - used); m >= 0; m--) { count[i] = m; walk(i + 1, room - m * r.b, sum + m * r.value); }
-      count[i] = 0;
-    };
-    walk(0, h, 0);
+  /* valorile sunt aceleasi la toate fasiile unei incercari: ordinea dupa ele se face o singura data */
+  private rank(dir: Dir, v: Float64Array): void {
+    const es = this.ranked[dir], groups = this.groups[dir], density = this.density[dir], bound = this.bound;
+    const before = (p: Entry, q: Entry): number => v[q.t] / q.b - v[p.t] / p.b || q.b - p.b || p.t - q.t || Number(p.turned) - Number(q.turned);
+    for (let g = 0; g + 1 < groups.length; g++) {
+      const from = groups[g], to = groups[g + 1];
+      if (to - from > 1) { const own = es.slice(from, to).sort(before); for (let i = from; i < to; i++) es[i] = own[i - from]; }
+      for (let i = from; i < to; i++) density[i] = v[es[i].t] / es[i].b;
+      bound[g] = density[from] / es[from].a;
+    }
+    this.widths[dir].sort((p, q) => bound[q] - bound[p] || p - q);
+    this.rankedFor[dir] = v;
+  }
+
+  /* starile unui rucsac de marime A cu primele n bucati din `size` / `gain`, dupa fiecare bucata (nivelul k = cu primele k). Se tin doar
+     lungimile la care chiar se ajunge, fara cele care au alta mai scurta la fel de buna si fara cele care, umplute perfect cu ce mai
+     urmeaza, tot nu ajung la `least` (o alegere stiuta). Alegerea buna iese aceeasi ca din tabelul cu fiecare mm si fiecare bucata: la
+     egalitate, fara bucata din urma. `again` = o bucata se poate pune de oricate ori */
+  private fill(n: number, A: number, least: number, again: boolean): void {
+    const { size, gain, rest, at, sum, from } = this.scratch, sure = least - 1e-6;
+    rest[n] = 0;
+    for (let k = n - 1; k >= 0; k--) rest[k] = Math.max(rest[k + 1], gain[k] / size[k]);
+    at[0] = 0; sum[0] = 0; from[0] = 0; from[1] = 1;
+    for (let k = 0; k < n; k++) {
+      const a = size[k], value = gain[k], density = rest[again ? k : k + 1], end = from[k + 1];
+      let i = from[k], j = again ? end : i, z = end, top = -Infinity;
+      for (;;) {
+        const p = i < end ? at[i] : A + 1, q = j < (again ? z : end) ? at[j] + a : A + 1;
+        if (p > A && q > A) break;
+        const c = p <= q ? p : q, x = p <= q ? sum[i++] : sum[j++] + value;
+        if (x <= top + EPS || x + (A - c) * density < sure) continue;
+        if (z > end && at[z - 1] === c) z--;
+        at[z] = c; sum[z++] = top = x;
+      }
+      from[k + 2] = z;
+    }
+  }
+
+  /* cat valoreaza cel mult primele k bucati in lungimea c */
+  private reach(k: number, c: number): number {
+    const { at, sum, from } = this.scratch, start = from[k];
+    let lo = start, hi = from[k + 1];
+    while (lo < hi) { const m = (lo + hi) >> 1; if (at[m] <= c) lo = m + 1; else hi = m; }
+    return lo > start ? sum[lo - 1] : -Infinity;
+  }
+
+  /* cel mai bun teanc din primele n randuri pregatite, in inaltimea h; cate bucati din fiecare rand ramane in `picked` (false = niciunul) */
+  private stack(n: number, h: number): boolean {
+    const { rowB, rowV, rowD, rowLeft, count, picked, roomAt, sumAt } = this.scratch;
+    let nodes = 0, value = 0, found = false, i = 0;
+    roomAt[0] = h; sumAt[0] = 0;
+    for (;;) {
+      const room = roomAt[i], sum = sumAt[i];
+      if (sum > value + EPS) { value = sum; found = true; for (let k = 0; k < n; k++) picked[k] = count[k]; }
+      if (i < n && ++nodes <= STACK_NODES && sum + room * rowD[i] > value + EPS) count[i] = Math.min(Math.floor(room / rowB[i]), rowLeft[i]);
+      else {
+        /* inapoi la ultimul rand care mai poate avea o bucata mai putin */
+        i--;
+        while (i >= 0 && !count[i]) i--;
+        if (i < 0) break;
+        count[i]--;
+      }
+      roomAt[i + 1] = roomAt[i] - count[i] * rowB[i]; sumAt[i + 1] = sumAt[i] + count[i] * rowV[i];
+      i++;
+    }
     this.work += nodes * 4;
-    return best;
+    return found;
   }
 
   /* cea mai buna fasie de inaltime h din piesele ramase; v = cat valoreaza fiecare tip */
   strip(dir: Dir, h: number, rem: Int32Array, v: Float64Array, banned: ReadonlySet<Entry> | null = null): Strip | null {
-    const entries = this.entries[dir], groups = this.groups[dir], bound = this.bound, A = this.along[dir], left = this.left, options: Stack[] = [];
+    if (this.rankedFor[dir] !== v) this.rank(dir, v);
+    const entries = this.ranked[dir], density = this.density[dir], groups = this.groups[dir], { bound, order, rows, scratch } = this, A = this.along[dir];
+    const { rowB, rowV, rowD, rowLeft, picked, size, gain } = scratch, options: Stack[] = [];
     /* cat poate valora cel mult un teanc din fiecare latime, pe mm de fasie: latimile se incearca de la cea mai buna si se opreste
        cand rucsacul are deja destule bucati mai bune decat orice ar mai urma (acelasi rezultat, dar la mii de tipuri de multe ori mai repede) */
-    const order: number[] = [];
-    for (let g = 0; g + 1 < groups.length; g++) {
-      let top = 0;
-      for (let i = groups[g]; i < groups[g + 1]; i++) { const e = entries[i]; if (rem[e.t] > 0 && e.b <= h && !banned?.has(e)) top = Math.max(top, v[e.t] / e.b); }
-      if (top > 0) { bound[g] = (top * h) / entries[groups[g]].a; order.push(g); }
-    }
-    order.sort((p, q) => bound[q] - bound[p] || p - q);
-    this.work += entries.length;
-    let kept: number[] = [];                          // valorile pe mm ale bucatilor de rucsac de pana acum, descrescator
-    for (const g of order) {
-      if (kept.length >= MAX_ITEMS && kept[MAX_ITEMS - 1] > bound[g] + EPS) break;
-      const a = entries[groups[g]].a, rows: Row[] = [];
+    let live = 0;
+    for (const g of this.widths[dir]) {
       for (let i = groups[g]; i < groups[g + 1]; i++) {
         const e = entries[i];
-        if (rem[e.t] > 0 && e.b <= h && !banned?.has(e)) rows.push({ ...e, value: v[e.t], density: v[e.t] / e.b });
+        if (rem[e.t] <= 0 || e.b > h || banned?.has(e)) continue;
+        const top = (bound[g] = (density[i] * h) / e.a);
+        let z = live++;
+        for (; z > 0 && (bound[order[z - 1]] < top || (bound[order[z - 1]] === top && order[z - 1] > g)); z--) order[z] = order[z - 1];
+        order[z] = g;
+        break;
       }
-      rows.sort((p, q) => q.density - p.density || q.b - p.b || p.t - q.t || Number(p.turned) - Number(q.turned));
-      if (rows.length > MAX_ROWS) rows.length = MAX_ROWS;
-      for (const r of rows) left[r.t] = rem[r.t];
+    }
+    this.work += entries.length;
+    /* `options` sta in ordinea rucsacului si nu trece de MAX_ITEMS bucati; `made` = cate s-au facut in total, `worst` = ultima care conteaza */
+    let made = 0, worst = 0;
+    for (let o = 0; o < live; o++) {
+      const g = order[o], a = entries[groups[g]].a;
+      if (made >= MAX_ITEMS && worst > bound[g] + EPS) break;
+      let n = 0;
+      for (let i = groups[g]; i < groups[g + 1] && n < MAX_ROWS; i++) {
+        const e = entries[i];
+        if (rem[e.t] <= 0 || e.b > h || banned?.has(e)) continue;
+        rows[n] = e; rowB[n] = e.b; rowV[n] = v[e.t]; rowD[n] = density[i]; rowLeft[n++] = rem[e.t];
+      }
       let room = Math.floor(A / a);
-      for (let k = 0; k < STACKS_PER_WIDTH && room > 0; k++) {
-        const found = this.stack(rows, h, left);
-        if (!found) break;
-        const list: Stack['rows'] = [], use = new Map<number, number>();
-        let value = 0, height = 0, pieces = 0;
-        found.forEach((n, j) => {
-          if (!n) return;
-          list.push({ row: rows[j], n });
-          use.set(rows[j].t, (use.get(rows[j].t) ?? 0) + n);
-          value += n * rows[j].value; height += n * rows[j].b; pieces += n;
-        });
-        let copies = room;
-        for (const [t, n] of use) copies = Math.min(copies, Math.floor(left[t] / n));
-        if (copies < 1) break;
-        for (const [t, n] of use) left[t] -= n * copies;
-        const penalty = RECUT_PENALTY * (pieces - 1 + (height < h ? 1 : 0));
-        options.push({ a, value: Math.max(1e-6, value - penalty), penalty, copies, rows: list });
-        for (let n = 1, m = copies; m > 0; n *= 2) { kept.push(options[options.length - 1].value / a); m -= Math.min(n, m); }
+      for (let k = 0; k < STACKS_PER_WIDTH && room > 0 && this.stack(n, h); k++) {
+        const list: Stack['rows'] = [];
+        let value = 0, height = 0, pieces = 0, copies = room;
+        for (let j = 0; j < n; j++) {
+          const c = picked[j];
+          if (!c) continue;
+          list.push({ row: rows[j], n: c });
+          value += c * rowV[j]; height += c * rowB[j]; pieces += c;
+          copies = Math.min(copies, Math.floor(rowLeft[j] / c));
+        }
+        for (let j = 0; j < n; j++) rowLeft[j] -= picked[j] * copies;
+        const penalty = RECUT_PENALTY * (pieces - 1 + (height < h ? 1 : 0)), worthIt = Math.max(1e-6, value - penalty), per = worthIt / a;
+        let z = options.length;
+        while (z > 0 && (options[z - 1].per < per || (options[z - 1].per === per && options[z - 1].a < a))) z--;
+        options.splice(z, 0, { a, value: worthIt, per, penalty, copies, rows: list });
+        /* copiile se impart in 1 + 2 + 4… */
+        made += 32 - Math.clz32(copies);
+        if (made <= MAX_ITEMS) worst = per;
         room -= copies;
       }
-      if (kept.length > MAX_ITEMS) kept = kept.sort((p, q) => q - p).slice(0, MAX_ITEMS);
+      if (made > MAX_ITEMS) {
+        let z = 0;
+        for (let left = MAX_ITEMS; left > 0; z++) { left -= 32 - Math.clz32(options[z].copies); worst = options[z].per; }
+        options.length = z;
+      }
     }
     if (!options.length) return null;
-    /* rucsacul de-a lungul fasiei; copiile se impart in 1 + 2 + 4… */
-    if (options.length > 1) options.sort((p, q) => q.value / q.a - p.value / p.a || q.a - p.a);
-    const items: { a: number; value: number; n: number; stack: Stack }[] = [];
+    /* rucsacul de-a lungul fasiei */
+    const items: Stack[] = [], times: number[] = [];
+    let greedy = 0, free = A;
     for (const o of options) {
-      for (let k = 1, m = o.copies; m > 0 && items.length < MAX_ITEMS; k *= 2) { const n = Math.min(k, m); items.push({ a: o.a * n, value: o.value * n, n, stack: o }); m -= n; }
+      for (let k = 1, m = o.copies; m > 0 && items.length < MAX_ITEMS; k *= 2) {
+        const c = Math.min(k, m), z = items.length;
+        size[z] = o.a * c; gain[z] = o.value * c;
+        if (size[z] <= free) { free -= size[z]; greedy += gain[z]; }
+        items.push(o); times.push(c); m -= c;
+      }
     }
-    const { best, take } = this.scratch, row = A + 1;
-    best.fill(0, 0, row);
-    items.forEach((it, k) => {
-      const off = k * row;
-      take.fill(0, off, off + row);
-      for (let c = A; c >= it.a; c--) { const q = best[c - it.a] + it.value; if (q > best[c] + EPS) { best[c] = q; take[off + c] = 1; } }
-    });
+    this.fill(items.length, A, greedy, false);
+    /* pasii se numara ca la tabelul intreg: ei hotarasc cat se cauta, deci planul ramane acelasi */
     this.work += items.length * A;
-    const stacks: Stack[] = [], use = new Map<number, number>();
+    const stacks: Stack[] = [], types: number[] = [], used = this.used;
     for (let k = items.length - 1, c = A; k >= 0; k--) {
-      if (!take[k * row + c]) continue;
-      const it = items[k];
-      for (let z = 0; z < it.n; z++) stacks.push(it.stack);
-      c -= it.a;
-      for (const { row: r, n } of it.stack.rows) use.set(r.t, (use.get(r.t) ?? 0) + it.n * n);
+      if (!(this.reach(k, c - size[k]) + gain[k] > this.reach(k, c) + EPS)) continue;
+      const s = items[k];
+      c -= size[k];
+      for (let z = 0; z < times[k]; z++) stacks.push(s);
+      for (const { row: { t }, n } of s.rows) { if (!used[t]) types.push(t); used[t] += times[k] * n; }
     }
     if (!stacks.length) return null;
+    const use = types.map((t): [number, number] => [t, used[t]]);
+    for (const t of types) used[t] = 0;
     /* acelasi tip pus si drept, si rotit poate depasi cererea: se opreste orientarea mai putin folosita */
     for (const [t, n] of use) {
       if (n <= rem[t]) continue;
@@ -196,13 +281,13 @@ class Packer {
       height = Math.max(height, y);
       value -= s.penalty;
     }
-    return { h: height, value, area, stacks, use: [...use] };
+    return { h: height, value, area, stacks, use };
   }
 
   /* inaltimile care mai au piese; la foarte multe tipuri: cele mai inalte + un esantion egal */
   private liveHeights(dir: Dir, rem: Int32Array): number[] {
-    const hs = this.heights[dir], at = new Map(hs.map((h, i) => [h, i])), on = new Uint8Array(hs.length);
-    for (const e of this.entries[dir]) if (rem[e.t] > 0) on[at.get(e.b) as number] = 1;
+    const hs = this.heights[dir], es = this.entries[dir], at = this.heightAt[dir], on = new Uint8Array(hs.length);
+    for (let i = 0; i < es.length; i++) if (rem[es[i].t] > 0) on[at[i]] = 1;
     const all: number[] = [], most = this.types.length > HUGE_TYPES ? MAX_HEIGHTS_HUGE : this.many ? MAX_HEIGHTS_MANY : MAX_HEIGHTS;
     for (let i = 0; i < hs.length; i++) if (on[i]) all.push(i);
     if (all.length <= most) return all;
@@ -211,10 +296,29 @@ class Packer {
     return [...new Set(out)];
   }
 
+  /* fasiile (oricate de fiecare) care umplu cel mai bine latimea C; la egalitate, cu optiuni cat mai din fata */
+  private pile(options: Strip[], C: number): Strip[] {
+    const { size, gain } = this.scratch, kinds: Strip[] = [], out: Strip[] = [];
+    let n = 0;
+    /* aceeasi fasie iese des la mai multe inaltimi cerute */
+    for (const s of options) if (!n || size[n - 1] > s.h || gain[n - 1] < s.value) { size[n] = s.h; gain[n++] = s.value; kinds.push(s); }
+    let greedy = 0;
+    for (let free = C; ;) {
+      let k = -1;
+      for (let i = 0; i < n; i++) if (size[i] <= free && gain[i] > 0 && (k < 0 || gain[i] * size[k] > gain[k] * size[i])) k = i;
+      if (k < 0) break;
+      const c = Math.floor(free / size[k]);
+      free -= c * size[k]; greedy += c * gain[k];
+    }
+    this.fill(n, C, greedy, true);
+    for (let k = n, c = C; k > 0;) { if (this.reach(k, c) > this.reach(k - 1, c) + EPS) { out.push(kinds[k - 1]); c -= size[k - 1]; } else k--; }
+    return out;
+  }
+
   /* o placa plina cu fasii intr-o singura directie */
   private sheet(dir: Dir, demand: Int32Array, v: Float64Array, cache: (Strip | null | undefined)[]): Pattern | null {
-    const rem = Int32Array.from(demand), C = this.across[dir], hs = this.heights[dir], strips: Strip[] = [];
-    const fits = (s: Strip): boolean => s.use.every(([t, n]) => rem[t] >= n);
+    const rem = demand.slice(), C = this.across[dir], hs = this.heights[dir], strips: Strip[] = [];
+    const fits = (s: Strip): boolean => { for (const u of s.use) if (rem[u[0]] < u[1]) return false; return true; };
     const dirty: number[] = [], live = this.liveHeights(dir, demand);
     let left = C, value = 0, area = 0;
     while (left > 0) {
@@ -227,12 +331,8 @@ class Packer {
       }
       if (!options.length) break;
       /* rucsac nelimitat pe inaltimea fasiilor; alegerile se verifica apoi cu cererea */
-      const best = this.scratch.best, pick = new Int32Array(left + 1).fill(-1);
-      best.fill(0, 0, left + 1);
-      options.forEach((s, k) => { for (let c = s.h; c <= left; c++) { const z = best[c - s.h] + s.value; if (z > best[c] + EPS) { best[c] = z; pick[c] = k; } } });
+      const chosen = this.pile(options, left);
       this.work += options.length * left;
-      const chosen: Strip[] = [];
-      for (let c = left; c > 0 && pick[c] >= 0; c -= options[pick[c]].h) chosen.push(options[pick[c]]);
       chosen.sort((p, q) => q.value / q.h - p.value / p.h || q.h - p.h);
       let any = false;
       for (const s of chosen) {

@@ -6,7 +6,8 @@ import { useId, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ApiError } from '@/lib/api';
+import { ApiError, errorCodeOf } from '@/lib/api';
+import { plainContactText } from '@/lib/contact-mask';
 import { useCompanyCompletion, useMarkDelivered, useSetExecutionStage } from '@/hooks/use-fulfillment';
 import { isFirmRules, useFirmRules } from '@/hooks/use-legal';
 import { useNow } from '@/hooks/use-now';
@@ -53,7 +54,7 @@ export function canEditExecutionStages(ctx: {
 // cat timp firma poate bifa etapele (aceeasi regula ca pe server)
 export const STAGES_EDITABLE_STATUSES = ['ACCEPTED', 'IN_EXECUTION', 'DELIVERED_BY_COMPANY'];
 
-// Insigna de langa titlul fisei, pe castigator: Acceptata / Livrata — asteapta clientul / Finalizata.
+// Insigna de langa titlul fisei, pe castigator: Acceptata / Livrata, asteapta confirmarea / Finalizata.
 export function FirmProjectBadge({ state }: { state: FirmProjectState }) {
   const t = useTranslations('Fulfillment.firmProject');
   return (
@@ -115,11 +116,12 @@ export function DeliverProjectButton({ requestId }: { requestId: string }) {
   const tooEarly = earliest != null && Date.parse(earliest) > now;
   const err = deliver.error instanceof ApiError ? deliver.error : null;
   const errDetails = err?.details as { earliestDeliveryAt?: unknown } | undefined;
-  const errText = !err
+  // si fara retea (o eroare care nu e ApiError) firma afla ca livrarea nu a fost marcata
+  const errText = !deliver.error
     ? null
-    : err.code === 'DELIVERY_TOO_EARLY' && typeof errDetails?.earliestDeliveryAt === 'string'
+    : err?.code === 'DELIVERY_TOO_EARLY' && typeof errDetails?.earliestDeliveryAt === 'string'
       ? tp('deliverFrom', { date: fmtDateTime(errDetails.earliestDeliveryAt) })
-      : t.has(`apiErrors.${err.code}`)
+      : err && t.has(`apiErrors.${err.code}`)
         ? t(`apiErrors.${err.code}`)
         : t('apiErrors.INTERNAL_ERROR');
   const autoDays = rules?.delivery.autoCompleteDays ?? null;
@@ -191,7 +193,7 @@ export function ExecutionStagesPanel({
   if (!editable || !completion.data) return null;
   const stages: ExecutionStageDto[] = completion.data.stages ?? [];
   if (stages.length === 0) return null;
-  const err = setStage.error instanceof ApiError ? setStage.error.code : setStage.error ? 'INTERNAL_ERROR' : null;
+  const err = errorCodeOf(setStage.error);
   // permisiunea: spunem cine are voie, nu doar „nu ai permisiunea”
   const errText = !err
     ? null
@@ -266,7 +268,7 @@ export function ClaimCompletionCard({ requestId, requestStatus }: { requestId: s
           ? t('openCaseWarranty', { date: fmtDate(c.openCase.createdAt) })
           : t('openCaseDelivered', { date: fmtDate(c.openCase.createdAt) })}
       </p>
-      {c.openCase.note && <p className="whitespace-pre-wrap break-words italic">{t('clientNote', { note: c.openCase.note })}</p>}
+      {c.openCase.note && <p className="whitespace-pre-wrap break-words italic">{t('clientNote', { note: plainContactText(c.openCase.note) })}</p>}
     </div>
   );
 
@@ -275,7 +277,7 @@ export function ClaimCompletionCard({ requestId, requestStatus }: { requestId: s
     if (!c.openCase) return null;
     return (
       <Card as="section" tone="amber" className="flex flex-col gap-2">
-        <h2 className="heading-card text-amber">{t('deliveredTitle')}</h2>
+        <h2 className="heading-card text-brass-ink">{t('deliveredTitle')}</h2>
         {caseNotice}
       </Card>
     );
@@ -284,7 +286,7 @@ export function ClaimCompletionCard({ requestId, requestStatus }: { requestId: s
   return (
     <Card as="section" tone="sage" className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 className="heading-card text-sage">{t('title')}</h2>
+        <h2 className="heading-card text-sage-ink">{t('title')}</h2>
         <p className="text-sm">{c.completedAt ? t('completedOn', { date: fmtDate(c.completedAt) }) : t('completed')}</p>
       </div>
       <div className="flex flex-col gap-1 text-sm">

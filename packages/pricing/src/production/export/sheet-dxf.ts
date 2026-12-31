@@ -5,7 +5,7 @@
    Ce nu poate face routerul dintr-o trecere se spune in avertizari: gaurile din muchii si fata a doua.
    Piesa se aseaza pe placa doar prin rotatie cu 90 de grade si mutare, niciodata in oglinda (testul reface fiecare gaura). */
 import { DEFAULT_CUT_SETTINGS, optimizeCutting } from '../optimizer';
-import { programsFor, type CncProgram, type ProgramOptions } from '../programs';
+import { firstPlacement, programsFor, type CncProgram, type ProgramOptions } from '../programs';
 import type { CutMaterialPlan, CutPlacement, CutPlan, CutSheet, ProductionModel, ProductionPart } from '../types';
 import { blockedParts } from '../validate';
 import { programProblems } from './cnc';
@@ -17,6 +17,8 @@ export interface RouterOptions {
   /* diametrul frezei care taie conturul = distanta dintre piese; planul se reface cu ea. Lipsa = planul de debitare, neschimbat */
   cutterMm?: number;
   flipAxis?: ProgramOptions['flipAxis'];
+  /* masina firmei da ambele fete dintr-o trecere: piesa are un singur program, deci nu exista „_2” */
+  onePass?: ProgramOptions['onePass'];
   dxf?: DxfInput;
 }
 export interface RouterFile { name: string; content: string; materialId: string; sheet: number; repeat: number; pieces: number }
@@ -65,7 +67,7 @@ export function routerFiles(model: ProductionModel, plan: CutPlan, options: Rout
   const parts = new Map(model.parts.map((p) => [p.id, p])), materials = new Map(model.materials.map((m) => [m.id, m]));
   const wrong = blockedParts(model);
   const ready = new Map<string, { part: ProductionPart; program: CncProgram; machining: boolean }>();
-  const second = new Set<string>(), sides = new Set<string>(), problems: string[] = [];
+  const second = new Set<string>(), sides = new Set<string>(), over = new Set<string>(), problems: string[] = [];
   const find = (id: string) => {
     let hit = ready.get(id);
     if (!hit) {
@@ -73,6 +75,8 @@ export function routerFiles(model: ProductionModel, plan: CutPlan, options: Rout
       if (!part) throw new Error(`planul are o piesa necunoscuta: ${id}`);
       const machining = !wrong.has(id), programs = machining ? programsFor(part, { flipAxis: options.flipAxis, programSize: 'CUT' }) : [];
       if (programs.length > 1) second.add(id);
+      /* freza nu ajunge de dedesubt: in sus sta fata cu mai multe gauri, iar eticheta arata placa asa cum o vede programul de gaurit */
+      if (options.onePass && programs[0] && firstPlacement(part, options).faceUp !== programs[0].faceUp) over.add(id);
       if (programs[0]?.sideDrills.length) sides.add(id);
       for (const text of programs[0] ? programProblems(programs[0]) : []) problems.push(`${id}: ${text}`);
       hit = { part, program: programs[0] ?? blank(part), machining };
@@ -107,7 +111,9 @@ export function routerFiles(model: ProductionModel, plan: CutPlan, options: Rout
   if (bare.length) warnings.push(`Doar conturul, fără găuri (piese cu erori): ${list(bare)}.`);
   if (used.materials.some((m) => m.unplaced.length)) warnings.push(`Nu încap pe placă: ${list(new Set(used.materials.flatMap((m) => m.unplaced.map((u) => u.partId))))}.`);
   if (sides.size) warnings.push(`Găurile din muchii nu sunt în aceste fișiere (${sides.size} ${sides.size === 1 ? 'reper' : 'repere'}): se fac după tăiere, cu programul piesei sau cu șablonul.`);
-  if (second.size) warnings.push(`Mai au găuri și pe fața a doua: ${list(second)}. Se fac după întoarcere, cu programul „_2” al piesei.`);
+  if (second.size) warnings.push(`Mai au găuri și pe fața a doua: ${list(second)}. Se fac după întoarcere, ${options.onePass ? 'după fișa piesei' : 'cu programul „_2” al piesei'}.`);
+  /* toate, oricate ar fi: in alt loc nu scrie care sunt */
+  if (over.size) warnings.push(`Pe desen stă în sus fața cu mai multe găuri. La piesele acestea, pe etichetă este cealaltă: ${[...over].join(', ')}.`);
   warnings.push(`Între piese sunt ${num(cutter, 1)} mm: taie conturul pe exterior, cu o freză de cel mult atât.`);
   return { files, plan: used, warnings };
 }

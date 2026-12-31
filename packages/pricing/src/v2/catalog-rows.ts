@@ -5,7 +5,8 @@
    - Id-ul unui articol in motor = id-ul din aplicatia veche (`legacyId`) cand exista (migrare), altfel id-ul randului.
      Asa ciornele migrate isi pastreaza referintele neschimbate.
    - Vederile pentru cine nu are QUOTING_COSTS_VIEW se construiesc pe lista de campuri permise (nu prin stergere). */
-import { PLATFORM_ROLES, RECIPES_FURNITURE, RECIPES_V1, RECIPES_V2_ADDITIONS } from './catalog-v1';
+import { PLATFORM_ROLES, RECIPE_JOINT_DOWEL, RECIPES_FURNITURE, RECIPES_V1, RECIPES_V2_ADDITIONS } from './catalog-v1';
+import { applyConstruction, BACK_SCREW_STEP_MM, constructionOfSections, type ConstructionRules } from './construction';
 import { rulesFromSections, type PlatformRates, type RuleSections } from './rules-sections';
 import type { CatalogItem, LegacyCatalog, Recipe, RecipeLine, ResolvedCatalog } from './types';
 
@@ -104,6 +105,9 @@ export interface EngineCatalogInput {
   sections: Partial<RuleSections>;
   rates: PlatformRates;
   recipeSet: 'v1' | 'v2';
+  /* ciornele vii: corpul se face dupa regulile de constructie ale firmei (docs/23 §11). Lipsa = geometria dinainte; la 'v1' nu se
+     aplica niciodata (paritatea cu aplicatia veche) */
+  withConstruction?: boolean;
   inactiveNotCharged?: boolean;
   /* grupa fiecarui rol activ (al platformei si al firmei), din catalog_roles: cu ea se sare peste un articol implicit pe
      rol care nu mai e unul pe care motorul il cauta pentru rol (role-default-invalidated-by-item-edit, runda 3) */
@@ -403,6 +407,33 @@ export function resolveRecipes(rows: RecipeRow[] | undefined, recipeSet: 'v1' | 
   return out;
 }
 
+/* retetele la firma care construieste dupa regulile ei (docs/23 §11): suruburile spatelui au pasul din raspunsuri, iar diblurile puse din
+   oficiu la fiecare corp si la masca de perete ies, fiindca se cumpara cele care se gauresc. O reteta scrisa de firma ramane a ei */
+export function ownRecipes(recipes: Recipe[], rows: RecipeRow[] | undefined, k: ConstructionRules): Recipe[] {
+  const written = new Set((rows ?? []).filter(r => r.companyId !== null).map(r => r.code));
+  const step = k.carcass.backScrewStepMm === undefined ? BACK_SCREW_STEP_MM : k.carcass.backScrewStepMm;
+  const own = recipes.map((r): Recipe => {
+    if (written.has(r.code)) return r;
+    if (r.code === 'BACK.screws' && step) return { ...r, lines: r.lines.map(l => (l.measure === 'BACK_PERIMETER' ? { ...l, step } : l)) };
+    if (r.code === 'CABINET.body' || r.code === 'FILLER.default') return { ...r, lines: r.lines.filter(l => l.componentRole !== 'WOOD_DOWEL') };
+    return r;
+  });
+  return written.has(RECIPE_JOINT_DOWEL.code) ? own : [...own, RECIPE_JOINT_DOWEL];
+}
+
+/* grosimea unui cant: campul din catalog, altfel singurul numar de cel mult 3 din nume care are latimea langa el („22×0,4”) sau „mm” dupa el;
+   null = nu se stie, deci nu se spune nimic */
+export function bandThickness(row: Pick<CatalogItemRow, 'nameRo' | 'attributes'>): number | null {
+  const given = Number(row.attributes?.thicknessMm);
+  if (given > 0) return given;
+  const parts = row.nameRo.toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').split(/([^0-9.]+)/), found = new Set<number>();
+  for (let i = 0; i < parts.length; i += 2) {
+    const n = parseFloat(parts[i]), beside = (sign: string | undefined, width: string | undefined) => /^[x×/]$/.test(sign ?? '') && parseFloat(width ?? '') >= 10;
+    if (n > 0 && n <= 3 && (beside(parts[i - 1], parts[i - 2]) || beside(parts[i + 1], parts[i + 2]) || (parts[i + 1] ?? '').startsWith('mm'))) found.add(n);
+  }
+  return found.size === 1 ? [...found][0] : null;
+}
+
 /* catalogul motorului pentru o firma */
 export function buildEngineCatalog(input: EngineCatalogInput): EngineCatalog {
   const items = engineItems(input, { eurRate: input.rates.eurRate });
@@ -451,6 +482,14 @@ export function buildEngineCatalog(input: EngineCatalogInput): EngineCatalog {
   inFata(liste.blaturi, roleDefaults.WORKTOP);
 
   const rules = rulesFromSections(input.sections, input.rates);
+  if (input.withConstruction && input.recipeSet === 'v2') {
+    const { bands } = applyConstruction(rules, constructionOfSections(input.sections)).construction as ConstructionRules, ro = (n: number) => String(n).replace('.', ',');
+    /* placa se taie pentru grosimea din regulile firmei; cantul pus in pret poate fi altul */
+    for (const [role, wanted] of [['EDGE_BAND_THIN', bands.thinMm], ['EDGE_BAND_THICK', bands.thickMm]] as const) {
+      const item = roleItem[role], has = item ? bandThickness(item.row) : null;
+      if (has !== null && Math.abs(has - wanted) > 0.05) warnings.push(`Cantul din preț „${item.row.nameRo}” are ${ro(has)} mm, iar piesele se taie pentru cant de ${ro(wanted)} mm: alege articolul potrivit sau schimbă grosimea la „Cum lucrează firma”.`);
+    }
+  }
   /* sticla: motorul o citeste ca regula (lei / m²); articolul implicit GLASS_FRONT o inlocuieste */
   const glassItem = roleItem.GLASS_FRONT ?? null;
   if (glassItem && Number.isFinite(glassItem.price)) {
@@ -462,7 +501,7 @@ export function buildEngineCatalog(input: EngineCatalogInput): EngineCatalog {
     catalog,
     roles: PLATFORM_ROLES,
     roleDefaults,
-    recipes: resolveRecipes(input.recipes, input.recipeSet),
+    recipes: rules.construction ? ownRecipes(resolveRecipes(input.recipes, input.recipeSet), input.recipes, rules.construction) : resolveRecipes(input.recipes, input.recipeSet),
     rules,
     recipeSet: input.recipeSet,
     inactiveNotCharged: input.inactiveNotCharged ?? true
@@ -513,7 +552,7 @@ export function catalogView(cat: EngineCatalog, opts: { viewCosts: boolean; toda
       id: it.engineId, rowId: it.rowId, source: it.source, group: it.row.group, roleCode: it.row.roleCode,
       name: it.row.nameRo, nameEn: it.row.nameEn ?? null, supplierName: it.row.supplierName, supplierCode: it.row.supplierCode,
       unit: it.row.unit, unitLabel: a.unitLabel ?? null,
-      widthMm: a.widthMm ?? null, heightMm: a.heightMm ?? null, thicknessMm: a.thicknessMm ?? null,
+      widthMm: a.widthMm ?? null, heightMm: a.heightMm ?? null, thicknessMm: a.thicknessMm ?? (it.row.group === 'EDGE_BAND' ? bandThickness(it.row) : null),
       colorHex: it.row.colorHex ?? null, gloss: it.row.gloss ?? null, grain: it.row.grain ?? null,
       variantLengthsMm: it.variants ? it.variants.map(x => x.lengthMm) : null,
       priceStatus: it.priceStatus, priceDate: it.priceDate, stale: zile !== null && zile > limita, active: it.active

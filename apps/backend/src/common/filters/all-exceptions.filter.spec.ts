@@ -1,4 +1,7 @@
-import { Logger, NotFoundException, type ArgumentsHost } from '@nestjs/common';
+import type { AddressInfo } from 'node:net';
+import { Body, Controller, Logger, Module, NotFoundException, Post, type ArgumentsHost } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Prisma } from '@prisma/client';
 import { captureServerException } from '../../infra/monitoring/error-tracking';
 import { AllExceptionsFilter } from './all-exceptions.filter';
@@ -8,6 +11,16 @@ jest.mock('../../infra/monitoring/error-tracking', () => ({
 }));
 
 const TRACE_ID = '00000000-0000-4000-8000-000000000001';
+
+@Controller()
+class EchoController {
+  @Post('echo')
+  echo(@Body() body: Record<string, unknown>) {
+    return body;
+  }
+}
+@Module({ controllers: [EchoController] })
+class EchoModule {}
 
 function host(req: Record<string, unknown>) {
   const json = jest.fn();
@@ -76,6 +89,27 @@ describe('AllExceptionsFilter (E-admin-platform-8)', () => {
 
     expect(captureServerException).not.toHaveBeenCalled();
     expect(status).toHaveBeenCalledWith(404);
+  });
+
+  it('a body over the parser limit → 413 VALIDATION_ERROR, neither logged nor captured; a broken one → 400', async () => {
+    const app = await NestFactory.create<NestExpressApplication>(EchoModule, { logger: false });
+    app.useBodyParser('json', { limit: '1kb' }); // main.ts: 1mb
+    app.useGlobalFilters(new AllExceptionsFilter());
+    await app.listen(0, '127.0.0.1');
+    try {
+      const { port } = app.getHttpServer().address() as AddressInfo;
+      const send = async (body: string) => {
+        const res = await fetch(`http://127.0.0.1:${port}/echo`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+        return [res.status, ((await res.json()) as { error?: { code: string } }).error?.code];
+      };
+      expect(await send(JSON.stringify({ a: 'x'.repeat(900) }))).toEqual([201, undefined]);
+      expect(await send(JSON.stringify({ a: 'x'.repeat(1_100) }))).toEqual([413, 'VALIDATION_ERROR']);
+      expect(await send('{"a":')).toEqual([400, 'VALIDATION_ERROR']);
+    } finally {
+      await app.close();
+    }
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(captureServerException).not.toHaveBeenCalled();
   });
 
   describe('Prisma known errors (E-company-2)', () => {

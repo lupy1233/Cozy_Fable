@@ -752,6 +752,7 @@
 .adm-invalid.adm-field {
   border-color: var(--adm-bad);
   background: var(--adm-pink);
+  color: var(--adm-ink);
 }
 .adm-note {
   color: var(--adm-warning);
@@ -909,6 +910,15 @@
 }
 .adm-dialog {
   overscroll-behavior: contain;
+}
+/* fereastra scunda (pagina marita de doua ori pe laptop): intrebarea ia aproape toata inaltimea; ce nu incape se deruleaza */
+@media (max-height: 560px) {
+  .adm-dialog {
+    max-height: 96dvh;
+  }
+  .adm-dialogbody {
+    gap: 10px;
+  }
 }
 body:has(.adm-dialog) {
   overflow: hidden;
@@ -1301,7 +1311,7 @@ body:has(.adm-dialog) {
 
 .adm-silver {
   background: hsl(var(--tier-silver-fg));
-  color: hsl(var(--tier-silver-from));
+  color: hsl(37 10% 36%); /* 5.6 pe fondul lui; argintiul insusi avea 3.2 */
 }
 .adm-stack > *,
 .adm-col > * {

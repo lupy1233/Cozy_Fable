@@ -1,4 +1,4 @@
-import { draftEdit, planner3d, type SceneCabinetInput, type ScenePlacement, type SceneRoom } from '@marketplace/pricing';
+import { draftEdit, planner3d, type ConstructionRules, type SceneCabinetInput, type ScenePlacement, type SceneRoom } from '@marketplace/pricing';
 import { cabinetZonesSchema, type Chat3dAppliedOp, type Chat3dOp, type Chat3dRefusal, type QuotingDraft } from '@marketplace/shared';
 import { maskFreeText } from '../../../common/privacy/contact-masking';
 
@@ -30,6 +30,8 @@ export interface ChatApplyDeps {
   typeIds: ReadonlySet<string>;
   /** camera deschisa in 3D (pentru ADAUGA fara camera) */
   activeRoomId?: string | null;
+  /** regulile de constructie ale firmei (docs/23 §11): cu ele porneste corpul nou si usile urmeaza latimea; fara ele, implicitele tipului */
+  own?: ConstructionRules | null;
 }
 export type ChatApplyResult =
   | { ok: true; draft: Draft; applied: Chat3dAppliedOp[]; changed: boolean }
@@ -213,11 +215,11 @@ async function addOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Promise<{
   if (roomId && !room && op.cameraId) throw new Refuse('ROOM_NOT_FOUND');
   if (room && !draftEdit.roomAccepts(room, op.tip)) throw new Refuse('ROOM_REJECTS_TYPE');
   if (draft.corpuri.length >= draftEdit.EDIT_MAX_DRAFT_CABINETS) throw new Refuse('DRAFT_LIMIT');
-  const added = draftEdit.addCabinet(draft, op.tip, room?.id);
+  const added = draftEdit.addCabinet(draft, op.tip, room?.id, deps.own);
   if (!added.id) throw new Refuse('DRAFT_LIMIT');
   const id = added.id;
   const nume = maskFreeText(op.nume).trim().slice(0, 120);
-  let next = draftEdit.updateCabinet(added.draft, id, { ...dims(op), ...(nume ? { nume } : {}) }) as Draft;
+  let next = draftEdit.updateCabinet(added.draft, id, { ...dims(op), ...(nume ? { nume } : {}) }, deps.own) as Draft;
   const cab = findCabinet(next, id);
   const rid = cab.cameraId;
   if (!rid) return { draft: next, id };
@@ -251,7 +253,7 @@ async function resizeOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Promis
   if (Object.entries(patch).every(([k, v]) => (c as AnyRec)[k] === v)) throw new Refuse('NOTHING_TO_CHANGE', c.id);
   const roomId = c.cameraId;
   const before = roomId && roomPlanned(draft, roomId) ? (await stateFor(deps, draft, roomId)).st : null;
-  let next = draftEdit.updateCabinet(draft, c.id, patch) as Draft;
+  let next = draftEdit.updateCabinet(draft, c.id, patch, deps.own) as Draft;
   if (!before || !roomId) return next;
   next = await keepBackAndLeft(deps, before, next, c.id, roomId);
   return resettle(deps, before, next, roomId, new Set([c.id]));
@@ -327,12 +329,12 @@ function materialOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Draft {
   return draftEdit.updateCabinet(draft, c.id, { [field]: op.materialId }) as Draft;
 }
 
-function zonesOp(draft: Draft, op: Chat3dOp): Draft {
+function zonesOp(deps: ChatApplyDeps, draft: Draft, op: Chat3dOp): Draft {
   const c = findCabinet(draft, op.corpId);
   if ((draftEdit.typeDef(c.tip).forma || 'standard') !== 'standard') throw new Refuse('ZONES_NOT_ALLOWED', c.id);
   if (!op.coloane.length) {
     if (!c.zones) throw new Refuse('NOTHING_TO_CHANGE', c.id);
-    return draftEdit.updateCabinet(draft, c.id, draftEdit.disableZonesPatch(c)) as Draft;
+    return draftEdit.updateCabinet(draft, c.id, draftEdit.disableZonesPatch(c, deps.own)) as Draft;
   }
   const zones = {
     columns: op.coloane.map((col) => ({
@@ -384,7 +386,7 @@ export async function applyChat3dOps(draft: Draft, ops: readonly Chat3dOp[], dep
           cur = materialOp(deps, cur, op);
           break;
         case 'ZONE':
-          cur = zonesOp(cur, op);
+          cur = zonesOp(deps, cur, op);
           break;
       }
       try {

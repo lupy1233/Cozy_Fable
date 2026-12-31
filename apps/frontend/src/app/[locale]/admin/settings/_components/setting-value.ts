@@ -25,7 +25,7 @@ export function useSettingValue(plans?: AdminPlan[]) {
     switch (spec.kind) {
       case 'int':
       case 'decimal':
-        return `${number(value)} ${text.unit(spec.unit)}`;
+        return text.amount(value, number(value), spec.unit);
       case 'bool':
         return text.onOff(value === 'true');
       case 'enum':

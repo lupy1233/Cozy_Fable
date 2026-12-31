@@ -107,7 +107,9 @@ export function validCatalogOptions(kind: Piece3dKind, config: PieceConfig3d): b
   if (kind !== 'WALL_CABINET' && !(kind === 'BATHROOM_VANITY' && config.vanity?.mounting === 'WALL') && config.mountingHeightM !== undefined) return false;
   if (kind === 'WALL_CABINET' && (config.mountingHeightM === undefined || config.mountingHeightM < 0.3)) return false;
   if (isNewFurnitureKind(kind)) {
-    const canonical = normalizeNewFurniture(kind, config);
+    let canonical: PieceConfig3d;
+    // o valoare in afara schemei nu se poate aduce la forma corecta: configuratia e refuzata, nu o eroare a serverului
+    try { canonical = normalizeNewFurniture(kind, config); } catch { return false; }
     return canonical.widthM === config.widthM && canonical.heightM === config.heightM && canonical.depthM === config.depthM && canonical.mountingHeightM === config.mountingHeightM && canonical.sofa?.cushions === config.sofa?.cushions;
   }
   return true;

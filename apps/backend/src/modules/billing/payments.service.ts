@@ -7,6 +7,7 @@ import {
   type CreditPackageDto,
   type PaymentInstructionsDto,
   type PaymentSource,
+  type PurchaseAiMessagesInput,
   type PurchaseCreditsInput,
   type PurchaseResultDto,
   type PurchaseSubscriptionInput,
@@ -23,6 +24,7 @@ import { runTx } from '../../infra/prisma/tx';
 import { OutboxService } from '../outbox/outbox.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { AuditService } from '../audit/audit.service';
+import { AiMessagesService } from '../ai-messages/ai-messages.service';
 import { CreditsService } from './credits.service';
 import { CHECKOUT_EXPIRES_MINUTES, StripeService, type CreateCheckoutSessionInput } from './stripe.service';
 import { randomUUID } from 'node:crypto';
@@ -32,6 +34,7 @@ import { activeSubscriptionWhere } from '../entitlements/entitlements.service';
 import { BillingReadinessService } from './billing-readiness.service';
 import { withDeletedRecords } from '../../infra/prisma/soft-delete';
 import { billingManagerIds } from './billing-recipients';
+import { byOrderType } from './order-kind';
 import { SETTING_BANK_TRANSFER_EXPIRY_DAYS, transferExpiresAt } from './bank-transfer.constants';
 import { VAT_RATE_DEFAULT, VAT_RATE_SETTING, buildAmounts, priceWithVat } from './vat';
 
@@ -57,6 +60,7 @@ export class PaymentsService {
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
     private readonly readiness: BillingReadinessService,
+    private readonly aiMessages: AiMessagesService,
   ) {}
 
   // E-admin-platform-58: + TVA/total calculate ca pe comanda (buildAmounts, Decimal half-up)
@@ -143,6 +147,38 @@ export class PaymentsService {
     return this.attachCheckout(order, userId, null);
   }
 
+  // D-OR-41: pachet de mesaje AI — acelasi drum ca la credite (comanda, plata, factura, confirmare); aici difera doar ce se cumpara
+  // si cine are voie: firma cu un abonament activ care include AI-ul, cat timp AI-ul platformei e pornit.
+  async purchaseAiMessages(companyId: string, userId: string, input: PurchaseAiMessagesInput): Promise<PurchaseResultDto> {
+    await this.readiness.assertReady();
+    const recovered = await this.recoverPurchase(companyId, userId);
+    if (recovered) return recovered;
+    await this.aiMessages.assertCanBuy(companyId);
+    const pkg = await this.prisma.aiMessagePackage.findUnique({ where: { id: input.aiMessagePackageId } });
+    if (!pkg || !pkg.isActive) {
+      throw new HttpException(
+        { code: ERROR_CODES.AI_MESSAGE_PACKAGE_INACTIVE, message: 'AI message package not available' },
+        409,
+      );
+    }
+    const vatRate = await this.vatRate();
+    const a = this.buildAmounts(pkg.priceRon, vatRate);
+    const order = await this.createPendingOrder({
+      data: {
+        companyId,
+        orderType: 'AI_MESSAGE_PACKAGE',
+        aiMessagePackageId: pkg.id,
+        aiMessages: pkg.messages,
+        baseAmountRon: a.base,
+        vatRate: new Prisma.Decimal(vatRate),
+        vatAmountRon: a.vat,
+        totalRon: a.total,
+        testMode: this.stripe.mode() === 'test',
+      },
+    });
+    return this.attachCheckout(order, userId, null);
+  }
+
   async purchaseSubscription(
     companyId: string,
     userId: string,
@@ -193,6 +229,7 @@ export class PaymentsService {
     }
     // h2: o comanda de credite ramasa PENDING nu se plateste dupa expirarea abonamentului
     if (order.orderType === 'CREDIT_PACKAGE') await this.assertCanBuyCredits(companyId);
+    if (order.orderType === 'AI_MESSAGE_PACKAGE') await this.aiMessages.assertCanBuy(companyId);
     const tier = order.planId ? ((await this.planCodes()).get(order.planId) ?? null) : null;
     return this.attachCheckout(order, userId, tier);
   }
@@ -284,15 +321,15 @@ export class PaymentsService {
     const locale = user?.languagePreference === 'EN' ? 'en' : 'ro';
     const origin = this.config.getOrThrow<string>('FRONTEND_ORIGIN').replace(/\/+$/, '');
     const wallet = `${origin}/${locale}/marketplace/wallet`;
-    const isCredits = order.orderType === 'CREDIT_PACKAGE';
-    const description =
-      locale === 'en'
-        ? isCredits
-          ? `Cozy Home — ${order.credits} marketplace credits package`
-          : `Cozy Home — ${tier ?? ''} subscription, ${SUBSCRIPTION_DAYS} days (${order.credits ?? 0} credits included)`
-        : isCredits
-          ? `Cozy Home — pachet ${order.credits} credite marketplace`
-          : `Cozy Home — abonament ${tier ?? ''} ${SUBSCRIPTION_DAYS} zile (${order.credits ?? 0} credite incluse)`;
+    const description = byOrderType(order.orderType, {
+      SUBSCRIPTION:
+        locale === 'en'
+          ? `Cozy Home — ${tier ?? ''} subscription, ${SUBSCRIPTION_DAYS} days (${order.credits ?? 0} credits included)`
+          : `Cozy Home — abonament ${tier ?? ''} ${SUBSCRIPTION_DAYS} zile (${order.credits ?? 0} credite incluse)`,
+      CREDIT_PACKAGE:
+        locale === 'en' ? `Cozy Home — ${order.credits} marketplace credits package` : `Cozy Home — pachet ${order.credits} credite marketplace`,
+      AI_MESSAGE_PACKAGE: locale === 'en' ? `Cozy Home: AI messages, pack of ${order.aiMessages}` : `Cozy Home: mesaje AI, pachet de ${order.aiMessages}`,
+    });
 
     const candidate = {
       orderId: order.id,
@@ -431,6 +468,11 @@ export class PaymentsService {
         if (fresh.credits) {
           await this.credits.grant(fresh.companyId, fresh.credits, 'SUBSCRIPTION_CREDITS', tx);
         }
+      } else if (fresh.orderType === 'AI_MESSAGE_PACKAGE' && fresh.aiMessages) {
+        await this.aiMessages.grantPurchase(fresh, fresh.aiMessages, tx);
+      } else {
+        // o comanda care n-ar livra nimic nu primeste factura (fel necunoscut sau rand fara continut)
+        throw new Error(`Order ${orderId} (${fresh.orderType}) has nothing to deliver`);
       }
       let order: MockBillingOrder;
       if (testMode) {
@@ -700,6 +742,7 @@ export class PaymentsService {
       orderType: o.orderType,
       status: o.status,
       credits: o.credits,
+      aiMessages: o.aiMessages,
       planTier,
       baseAmountRon: Number(o.baseAmountRon),
       vatRate: Number(o.vatRate),
@@ -743,6 +786,7 @@ export class PaymentsService {
       status: o.status,
       planTier,
       credits: o.credits,
+      aiMessages: o.aiMessages,
       baseAmountRon: Number(o.baseAmountRon),
       vatRate: Number(o.vatRate),
       vatAmountRon: Number(o.vatAmountRon),

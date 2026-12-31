@@ -19,7 +19,7 @@
   ],
   "items": [
    "1× Corpuri de bază | ALTUL | MANER,PUSH,GOLA | Material: clientul vrea recomandarea firmei",
-   "1× Corpuri suspendate | ALTUL | MANER,PUSH,GOLA,AVENTOS | Material: clientul vrea recomandarea firmei; Uși rabatabile pe pistoane (în sus sau în jos)"
+   "1× Corpuri suspendate | ALTUL | MANER,PUSH,GOLA,AVENTOS | Material: clientul vrea recomandarea firmei; Uși care se ridică, pe pistoane"
   ],
   "firm": [
    "Corpuri de bază: material=true opening=false",
@@ -34,7 +34,7 @@
   ],
   "items": [
    "1× Corpuri de bază | MDF_FURNIR | PUSH,GOLA | Corp: PAL standard",
-   "1× Corpuri suspendate | MDF_FURNIR | GOLA,AVENTOS | Corp: PAL standard; Uși rabatabile pe pistoane (în sus sau în jos)",
+   "1× Corpuri suspendate | MDF_FURNIR | GOLA,AVENTOS | Corp: PAL standard; Uși care se ridică, pe pistoane",
    "1× Insulă | MDF_FURNIR | PUSH,GOLA | Corp: PAL standard"
   ]
  },

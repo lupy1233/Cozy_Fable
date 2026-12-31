@@ -8,7 +8,8 @@ import MarketplacePage from '@/app/[locale]/marketplace/page';
 import CompanyClaimsPage from '@/app/[locale]/marketplace/claims/page';
 import CompanyClaimPage from '@/app/[locale]/marketplace/claims/[claimSlotId]/page';
 import RequestOffersPage from '@/app/[locale]/requests/[id]/offers/page';
-import AdminLayout from '@/app/[locale]/admin/layout';
+// layout-ul paginilor /admin e de server (aduce textele); garda de rol sta in cadrul din browser
+import { AdminArea } from '@/app/[locale]/admin/_shell/admin-area';
 import AdminWithdrawalsPage from '@/app/[locale]/admin/withdrawals/page';
 import WalletPage from '@/app/[locale]/marketplace/wallet/page';
 import MyRequestsPage from '@/app/[locale]/requests/page';
@@ -173,9 +174,9 @@ describe('sesiune pierduta pe paginile firmei: fara bucla de cereri, login cu in
       role: 'ADMIN' as const,
       other: 'CLIENT',
       page: () => (
-        <AdminLayout>
+        <AdminArea>
           <AdminWithdrawalsPage />
-        </AdminLayout>
+        </AdminArea>
       ),
     },
     { name: '/marketplace/wallet', pathname: '/marketplace/wallet', role: 'COMPANY_USER' as const, other: 'CLIENT', page: () => <WalletPage /> },

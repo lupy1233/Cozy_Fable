@@ -5,9 +5,11 @@ import { Mail, Phone } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useParams } from 'next/navigation';
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '@/lib/api';
+import { ApiError, errorCodeOf } from '@/lib/api';
 import { companyCan } from '@/lib/company-permissions';
+import { plainContactText } from '@/lib/contact-mask';
 import { latestVersion } from '@/lib/quote-version';
+import { telHref } from '@/lib/tel';
 import { cn } from '@/lib/utils';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useMessages, useThreads } from '@/hooks/use-chat';
@@ -147,7 +149,7 @@ function ClaimWorkspace({
   const hasChat = !!c.threadId;
   const current: TabId = tab === 'chat' && !hasChat ? 'offer' : tab;
   // mesaje necitite pe conversatia acestei preluari (acelasi contor ca in lista de preluari)
-  const unread = threads.data?.find((th) => th.claimSlotId === c.claimSlotId)?.unreadCount ?? 0;
+  const thread = threads.data?.find((th) => th.claimSlotId === c.claimSlotId), unread = thread?.unreadCount ?? 0;
 
   // E-admin-platform-3: castigatorul vede acordul si poate raporta un proiect blocat
   const isWinner = c.quote?.status === 'ACCEPTED';
@@ -260,7 +262,6 @@ function ClaimWorkspace({
             {isWinner && (projectActive || c.projectCase?.status === 'CLOSED_PROJECT_CANCELLED') && (
               <ProjectCasePanel
                 requestId={c.requestId}
-                mode="company"
                 projectCase={c.projectCase}
                 canAct={isManager && projectActive}
               />
@@ -275,6 +276,7 @@ function ClaimWorkspace({
               <ChatPanel
                 threadId={c.threadId}
                 mode="company"
+                readOnly={thread?.readOnly}
                 counterpartName={c.client?.name || undefined}
                 messagesClassName="min-h-[320px] max-h-[60vh]"
               />
@@ -323,7 +325,7 @@ function ClaimHeader({ ctx, subtitle }: { ctx: ClaimQuoteContextDto; subtitle?: 
   const project = ctx.quote?.status === 'ACCEPTED' ? firmProjectState(ctx.requestStatus) : null;
   return (
     <div>
-      <Trail>{ctx.requestTitle}</Trail>
+      <Trail>{plainContactText(ctx.requestTitle)}</Trail>
       <BackLink href="/marketplace/claims">{t('backToClaims')}</BackLink>
       <PageHead
         title={<ContactSafeText text={ctx.requestTitle} />}
@@ -375,7 +377,7 @@ function ClosedClaimSummary({ ctx: c }: { ctx: ClaimQuoteContextDto }) {
           <p>{t('workspace.noOwnOffer')}</p>
         )}
         {isWinner && c.projectCase && (
-          <ProjectCasePanel requestId={c.requestId} mode="company" projectCase={c.projectCase} canAct={false} />
+          <ProjectCasePanel requestId={c.requestId} projectCase={c.projectCase} canAct={false} />
         )}
       </section>
     </div>
@@ -425,7 +427,7 @@ function WorkBar({ ctx }: { ctx: ClaimQuoteContextDto }) {
   // E-admin-platform-58: aceeasi regula ca ClaimsService.assign (CLAIMS_ASSIGN = OWNER/MANAGER)
   const canAssign = active && companyCan(company.data, 'CLAIMS_ASSIGN');
   const unassigned = !ctx.assignment.assignedTo;
-  const err = assign.error instanceof ApiError ? assign.error.code : null;
+  const err = errorCodeOf(assign.error);
   const assignDue =
     ctx.assignment.assignDeadlineAt != null && Date.parse(ctx.assignment.assignDeadlineAt) <= now;
   // SLA conteaza doar cat slotul e ACTIVE (procesorul SLA iese altfel) si nu e pe pauza
@@ -619,7 +621,7 @@ function ClientCard({ ctx }: { ctx: ClaimQuoteContextDto }) {
       <ul className="adm-contacts">
         {ctx.client.contacts.map((c) => (
           <li key={c.id}>
-            <a href={c.channel === 'EMAIL' ? `mailto:${c.value}` : `tel:${c.value}`} className="adm-link">
+            <a href={c.channel === 'EMAIL' ? `mailto:${c.value}` : telHref(c.value)} className="adm-link">
               {c.channel === 'EMAIL' ? <Mail size={16} /> : <Phone size={16} />}
               {c.value}
             </a>
@@ -661,7 +663,7 @@ function RecentMessages({ threadId, onOpenChat }: { threadId: string; onOpenChat
         <>
           {recent.map((m) => (
             <p key={m.id} className={cn('adm-bubble', m.isMine && 'adm-mine')}>
-              <span className="adm-clamp">{m.body || tmsg('attachmentOnly')}</span>
+              <span className="adm-clamp">{m.body ? <ContactSafeText text={m.body} /> : tmsg('attachmentOnly')}</span>
             </p>
           ))}
           {last && (

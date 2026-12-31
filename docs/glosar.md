@@ -39,12 +39,14 @@ Reguli generale:
 | **Anulată: nu a fost atribuită la timp** / Cancelled: not assigned in time | Preluarea anulată pentru că nimeni din echipă nu a primit-o. | „Anulată (neatribuită)” |
 | **Ce vrei să mobilezi?** / What do you want to furnish? | Titlul coșului; subtitlul pomenește camerele și piesele. | „Ce camere vrei să mobilezi?” |
 | **Istoric credite** / Credit history | Secțiunea din portofel cu fiecare mișcare de credite a firmei (etapa 9). O mișcare fără nume cunoscut: „Altă mișcare” / „Other movement”. | — |
+| **mesaje AI**, **pachet de mesaje AI**, **mesaje cumpărate** / AI messages, pack of AI messages, bought messages | Ce cumpără firma ca să folosească AI-ul din Ofertare după ce se termină cele din abonament (`docs/24`). | „credite” / „credits” pentru mesaje |
 | **Anulează plata** / Cancel payment | Firma își anulează plata în așteptare, înainte de „Am plătit” (etapa 9). | „Anulează comanda” la plățile firmei |
 | **Republică cu modificări** / Repost with changes | Clientul republică o cerere expirată, o singură dată, cu formularul schimbat; butonul de salvare: „Republică cu modificările” / „Repost with these changes” (etapa 9). | — |
 | **Reîncadrează** / Reframe | Butonul din scena 3D care aduce piesa întreagă în cadru (etapa 9). | — |
 | **(opțional)** / (optional) | Lângă eticheta unui câmp de dimensiune care poate rămâne gol (înălțimea pieselor înalte, etapa 10). Se scrie între paranteze, cu literă mică. | — |
 | **de obicei {valoare}** / usually {value} | Indiciul sub un câmp opțional, cu valoarea tipică în unitatea aleasă („de obicei 240 cm”); doar indiciu, nu se salvează (etapa 10). | — |
-| **Nu ai dat-o — o stabilești cu firma** / Not given — you'll agree it with the company | Ce vede clientul în Fișă și în Sumar la o înălțime opțională lăsată goală. Firma vede „nespecificată de client” / „not given by the client” (etapa 10). | — |
+| **Nu ai dat-o, o stabilești cu firma** / Not given, to be agreed with the company | Ce vede clientul în Fișă și în Sumar la o înălțime opțională lăsată goală. Firma vede „nespecificată de client” / „not given by the client” (etapa 10). | — |
+| **corpuri de bază** / base units | Corpurile de bucătărie de sub blat, pe podea. La firmă, zona lor din ofertare: „Corpuri de jos” / „Base units”. | „corpuri jos” ca nume de zonă |
 | **corpuri suspendate** / wall cabinets | Corpurile de bucătărie prinse pe perete, deasupra blatului. Întrebarea: „Vrei corpuri suspendate?” (etapa 10). | — |
 | **Altă mărime** / Other size | A cincea alegere de saltea la patul din 3D, cu lățimea și lungimea saltelei (etapa 10). | — |
 | **Lungime deschisă** / Extended length | Lungimea mesei extensibile când e deschisă; bifa: „Știu lungimea mesei deschise” (etapa 10). | — |
@@ -59,6 +61,10 @@ Reguli generale:
 | **Nerecomandat aici** / Not recommended here | Insigna roșie, cu triunghi, pe un material care nu ține în locul ales: PAL și MDF la balcon deschis, PAL la baia fără aerisire. Apare doar unde există insigna „Recomandat”; materialul rămâne de ales (etapa 12, PO c13-1). | — |
 | **Detalii: {opțiune}** / Details: {option} | Numele butonului (i) pentru cititoarele de ecran, pe card și lângă titlul întrebării (etapa 12). | „Vezi detalii despre …” |
 | **Balcon deschis — exterior** | Nota pentru firmă, prima în descrierea pieselor de pe un balcon deschis (balcon v4, etapa 12). | — |
+| **versiune** / version | O ofertă trimisă din nou: „Versiunea 2”, „Versiunile ofertei” (28.12.2026). Textele pentru firme mai spun „variantă” (trecere separată). | „variantă” în textele pentru client |
+| **dimensiuni** / sizes, dimensions | Măsurile unui corp din ofertă: lățime, înălțime, adâncime (28.12.2026). | „mărime” pentru măsuri („Mărime” e a cererii) |
+| **Planul de debitare** / cutting plan | Cum se taie plăcile, după care lucrează firma: în Producție și în prezentarea ei de pe prima pagină (28.12.2026). „Planul de tăiere din ofertă (estimare)” e alt document, făcut înainte de producție, doar pentru preț. | „plan de tăiere” pentru cel din Producție |
+| **Necesarul pe furnizor** / Supplier needs | Documentul din care se cumpără materialele, cu codurile articolelor: același nume în Producție, la Documente și în nota din arhivă (28.12.2026). „Listă pentru furnizor (Excel)” e altceva: un format al listei de debitare. | „Lista pentru furnizori”, „Supplier list” |
 
 Etichetele scurte din Sumar și din Fișă numesc întrebarea, nu un răspuns: „Tip de balcon: Deschis”,
 nu „Balcon închis: Deschis”.
@@ -84,12 +90,12 @@ Descrierea pieselor pentru firmă din fluxurile versionate rămâne neschimbată
 
 Sumarul numără ca în coș: „O cameră · 2 piese” / „1 room · 2 pieces”, nu „3 camere”.
 
-## Șablonul de titlu (etapa 12, `c11`)
+## Șablonul de titlu (din 2026-12-28, D-E16-1)
 
-- Materialul: **„Material — X”**, **„Material pentru fronturi — X”**, **„Material pentru cadru — X”** (tapițate),
-  **„Material pentru ramă — X”** (oglinda). EN: „Material — X”, „Front material — X”, „Frame material — X”.
-- Deschiderea: **„Deschidere — X”** / „Opening — X”.
-- X fără articol hotărât: „Material — corp de lavoar”, nu „— corpul de lavoar”.
+- Titlul e o propoziție scurtă, cu piesa la forma ei firească, fără liniuță.
+- Materialul: **„Materialul patului”** (piesa întreagă), **„Materialul fronturilor la dulap”**, **„Materialul cadrului
+  la canapea”** (tapițate), **„Materialul ramei la oglindă”**. EN: „Bed material”, „Front material for the wardrobe”.
+- Deschiderea: **„Cum se deschide comoda”** / „How the dresser opens”.
 - Listele de piese: **„Ce piese îți trebuie?”** în toate camerele. Schița: „Ai o schiță a {camerei}?” la camere,
   „Ai o schiță pentru această piesă?” la piese.
 - Piesele 3D: **„Creează {piesa}”** / „Create your {piece}”.
@@ -115,7 +121,7 @@ O singură engleză, britanică: metre, centimetre, millimetre, colour, grey, ce
 
 ## Excepții (rămân așa)
 
-- „Nu știu exact ce vreau — am nevoie de ajutor” — titlul cartonașului de pornire descrie situația
+- „Nu știu exact ce vreau, am nevoie de ajutor” — titlul cartonașului de pornire descrie situația
   clientului; insigna de sub el spune „Proiectare cu plată”.
 
 - „mobilier **la comandă**” — înseamnă „făcut pe măsură”, nu comanda după acceptare.
@@ -139,6 +145,10 @@ De la etapa 12 testul mai oprește:
   `Inspiration`, `Notifications.stageUpdated`, `Fulfillment.client*`; excepție: fermitatea pernei,
   `config3d.catalog.options.FIRM`);
 - abaterile de la glosarul de piese, de la șablonul de titlu, de la „Ce piese îți trebuie?” și de la titlurile 3D.
+
+Din 28.12.2026 mai oprește:
+- în română: „Lista pentru furnizori”, „variantă” pentru o ofertă (în textele pentru client) și „mărime” pentru un corp din ofertă;
+- în engleză: „supplier list”, „e-mail” (se scrie „email”) și „by when” (sună ca un termen-limită).
 
 Prețurile au testul lor, `apps/frontend/src/messages/price-format.test.ts`: aceeași formă și aceleași cifre în
 RO și EN pe orice cheie `Configurator.….price`, și cele viitoare.

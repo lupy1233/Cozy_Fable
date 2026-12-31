@@ -13,7 +13,8 @@ import { UserThrottlerGuard } from '../../common/throttler/client-ip-throttler.g
 //   val de cereri (100 de membri la limita lor), limita reala ramane cea pe membru.
 // Limitele pe membru stau peste ce trimite interfata (docs/19, „Limitele spatiului de lucru”):
 // - calculul si inghetarea: 20 (interfata: cel mult 15 calcule pe minut, cu 3 s intre ele);
-// - salvarea ciornei: 60 (salvarea automata pleaca la 1,5 s dupa ultima editare, cel mult ~40 pe minut);
+// - salvarea ciornei: 60 (salvarea automata pleaca la 1,5 s dupa ultima editare, cel mult ~40 pe minut); aceeasi limita, cu contorul
+//   ei, la raspunsurile firmei (docs/23 §11): o apasare = o cerere, si cand confirma toate intrebarile deodata;
 // - accesul: 30 (o citire pe minut pe fila si la revenirea in fereastra);
 // - proiectul si datele motorului: 30 / 20 (la deschidere, la revenirea in fereastra, dupa un conflict, la 10 min);
 // - documentele (OR-4 2b): 10 generari pe minut (fiecare porneste Chrome pentru PDF sau recalculeaza debitarea).

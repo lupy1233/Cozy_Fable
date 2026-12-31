@@ -21,6 +21,7 @@ import { testDatabaseUrl } from '../../../test/db-guard';
 import { GOLDEN_TODAY, syntheticExports } from '../../../test/quoting-fixtures';
 import { AuditInterceptor } from '../../audit/audit.interceptor';
 import { AuditService } from '../../audit/audit.service';
+import { AiMessagesService } from '../../ai-messages/ai-messages.service';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
 import { QuotesService } from '../../quotes/quotes.service';
 import { UploadsService } from '../../uploads/uploads.service';
@@ -183,6 +184,7 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
         { provide: QuotingAiService, useValue: {} },
         SettingsService,
         EntitlementsService,
+        AiMessagesService,
         CatalogResolverService,
         QuotingCatalogService,
         QuotingProjectsService,
@@ -377,6 +379,30 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
       const again = await send(p.id, f.users.OWNER, p.draft, 'corpul de 90 sa fie de 70');
       expect([again.status, (again.json as AnyRec).error]).toEqual([503, expect.objectContaining({ code: ERROR_CODES.QUOTING_ENGINE_BUSY })]);
       expect(ent.refund).toHaveBeenCalledTimes(2);
+      // D-OR-41: cu restituirea cazuta nu se scrie SUCCEEDED, ca verificarea orara sa poata da inapoi mesajele cumparate
+      expect((await events(f.companyId)).map((e) => e.status)).toEqual(['SUCCEEDED']);
+    });
+
+    it('D-OR-41: mesajul cumparat se intoarce si cand restituirea pica: din ora in ora, o singura data', async () => {
+      const f = await firm(0);
+      const p = await project(f);
+      await prisma.companyAiWallet.create({ data: { companyId: f.companyId, balance: 4 } });
+      const engine = app.get(QuotingEngineService);
+      const real = engine.geometry.bind(engine);
+      let calls = 0;
+      jest.spyOn(engine, 'geometry').mockImplementation((...a: Parameters<typeof real>) => (++calls > 1 ? Promise.reject(busy()) : real(...a)));
+      const ai = app.get(AiMessagesService);
+      jest.spyOn(ai, 'refund').mockRejectedValue(new Error('db down'));
+      claude.next.push(() => reply('Am îngustat corpul.', [{ op: 'REDIMENSIONEAZA', corpId: 'k-b2', latimeMm: 700 }]));
+      expect((await send(p.id, f.users.OWNER, p.draft, 'corpul de 90 sa fie de 70')).status).toBe(503);
+      expect(ai.refund).toHaveBeenCalledTimes(2);
+      expect(await events(f.companyId)).toEqual([]);
+      const balance = async () => (await prisma.companyAiWallet.findUniqueOrThrow({ where: { companyId: f.companyId } })).balance;
+      expect(await balance()).toBe(3);
+      const later = new Date(Date.now() + 3 * 3_600_000);
+      await ai.refundLost(later);
+      await ai.refundLost(later);
+      expect(await balance()).toBe(4);
     });
   });
 
@@ -390,6 +416,69 @@ const reply = (raspuns: string, operatii: AnyRec[]): Promise<QuotingAiResult> =>
       expect([r.status, code(r)]).toEqual([403, 'PLAN_LIMIT_REACHED']);
       expect(claude.calls).toHaveLength(0);
       expect((await events(f.companyId)).map((e) => e.status)).toEqual(['SUCCEEDED', 'REFUSED_LIMIT']);
+    });
+
+    // D-OR-41: mesajele cumparate se folosesc dupa limita lunii
+    describe('mesajele cumparate', () => {
+      const wallet = (companyId: string, balance: number) => prisma.companyAiWallet.create({ data: { companyId, balance } });
+      const balance = async (companyId: string) => (await prisma.companyAiWallet.findUniqueOrThrow({ where: { companyId } })).balance;
+      const moves = async (companyId: string) => (await prisma.aiMessageTransaction.findMany({ where: { companyId }, orderBy: { createdAt: 'asc' } })).map((t) => [t.type, t.amount, t.usageId]);
+
+      it('intai abonamentul, apoi soldul; miscarea poarta id-ul mesajului; la sold zero 403 cu cat lipseste', async () => {
+        const f = await firm(1);
+        const p = await project(f);
+        await wallet(f.companyId, 1);
+        const first = await send(p.id, f.users.OWNER, p.draft);
+        expect((first.json as unknown as Chat3dResultDto).usage).toMatchObject({ used: 1, limit: 1, pack: { balance: 1, perUse: 1 } });
+        const second = await send(p.id, f.users.EMPLOYEE_MANAGED, p.draft);
+        const out = second.json as unknown as Chat3dResultDto;
+        expect([second.status, out.usage]).toEqual([201, expect.objectContaining({ used: 1, limit: 1, pack: { balance: 0, perUse: 1, canBuy: false } })]);
+        expect(await moves(f.companyId)).toEqual([['USE', 1, out.id]]);
+        const third = await send(p.id, f.users.OWNER, p.draft);
+        expect([third.status, (third.json as AnyRec).error]).toEqual([403, expect.objectContaining({ code: 'PLAN_LIMIT_REACHED', details: expect.objectContaining({ limit: 1, packBalance: 0, packPerUse: 1 }) })]);
+        expect(claude.calls).toHaveLength(2);
+      });
+
+      it('furnizorul cazut si serverul de calcul ocupat: mesajul se intoarce in sold, o singura data', async () => {
+        const f = await firm(0);
+        const p = await project(f);
+        await wallet(f.companyId, 3);
+        claude.next.push(() => Promise.reject(new QuotingAiProviderError('UNAVAILABLE')));
+        expect((await send(p.id, f.users.OWNER, p.draft)).status).toBe(503);
+        expect(await balance(f.companyId)).toBe(3);
+
+        const engine = app.get(QuotingEngineService);
+        const real = engine.geometry.bind(engine);
+        let calls = 0;
+        const spy = jest.spyOn(engine, 'geometry').mockImplementation((...a: Parameters<typeof real>) =>
+          ++calls > 1 ? Promise.reject(new ServiceUnavailableException({ code: ERROR_CODES.QUOTING_ENGINE_BUSY, message: 'busy' })) : real(...a));
+        claude.next.push(() => reply('Gata.', [{ op: 'REDIMENSIONEAZA', corpId: 'k-b2', latimeMm: 700 }]));
+        expect((await send(p.id, f.users.OWNER, p.draft)).status).toBe(503);
+        spy.mockRestore();
+        expect(await balance(f.companyId)).toBe(3);
+        expect((await moves(f.companyId)).map(([type, amount]) => [type, amount])).toEqual([['USE', 1], ['REFUND', 1], ['USE', 1], ['REFUND', 1]]);
+        expect((await usage(f.users.OWNER)).used).toBe(0);
+      });
+
+      it('sapte mesaje deodata, limita 2 si sold 3: trec exact cinci, soldul ajunge la zero', async () => {
+        const f = await firm(2);
+        const p = await project(f);
+        await wallet(f.companyId, 3);
+        claude.delayMs = 150;
+        const who = [f.users.OWNER, f.users.MANAGER, f.users.EMPLOYEE_TRUSTED, f.users.EMPLOYEE_MANAGED, f.users.OWNER, f.users.MANAGER, f.users.EMPLOYEE_TRUSTED];
+        const all = await Promise.all(who.map((u) => send(p.id, u, p.draft)));
+        expect(all.map((r) => r.status).sort()).toEqual([201, 201, 201, 201, 201, 403, 403]);
+        expect(await balance(f.companyId)).toBe(0);
+        expect(await moves(f.companyId)).toHaveLength(3);
+      });
+
+      it('planul fara chat: 403, iar soldul ramane neatins', async () => {
+        const f = await firm(null);
+        const p = await project(f);
+        await wallet(f.companyId, 5);
+        expect((await send(p.id, f.users.OWNER, p.draft)).status).toBe(403);
+        expect(await balance(f.companyId)).toBe(5);
+      });
     });
 
     it('planul fara chat (functie lipsa): 403, fara apel', async () => {

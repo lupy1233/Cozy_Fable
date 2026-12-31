@@ -1,25 +1,31 @@
 'use client';
 
-import { RotateCcw } from 'lucide-react';
+import { ChevronRight, RotateCcw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { Link } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
-import { autoValue, CHOICES, DEFAULTS, isBlankable, isChanged, isNullable, isWhole, limitsOf, readRule, type RulePath, type Rules, type RuleValue } from './production-rules-model';
-import { numberText, parseNumberText, useReportInvalid } from './settings-fields';
+import { isAsked, olderRule, questionById } from '../rules/how-we-work/_components/registry';
+import { useAnswerText } from '../rules/how-we-work/_components/use-answer-text';
+import { questionHref } from '../rules/how-we-work/_components/use-place';
+import { autoValue, choicesOf, isBlankable, isChanged, isNullable, isWhole, limitsOf, readRule, type RulePath, type RuleValue, type TabRules } from './production-rules-model';
+import { numberText, parseWithin, useReportInvalid } from './settings-fields';
 
-// Productie — campurile regulilor de gaurire. Fata de campurile celorlalte file: arata valoarea implicita si intoarcerea la
-// ea, spun limitele si anunta desenul despre campul pe care se lucreaza. Eroarea ia locul randului „implicit …”, ca pagina sa
+// Productie — campurile regulilor de gaurire. Fata de campurile celorlalte file: arata valoarea de pornire si intoarcerea la
+// ea, spun limitele si anunta desenul despre campul pe care se lucreaza. Eroarea ia locul randului „Pornire: …”, ca pagina sa
 // nu sara la fiecare cifra scrisa.
 export interface RulesContext {
-  rules: Rules;
+  tab: TabRules;
   disabled: boolean;
   // argumentele textelor (imbinarea din oferta, cotele iesite din calcul)
   values: Record<string, string | number>;
   write: (path: RulePath, value: RuleValue) => void;
   report: (path: RulePath, bad: boolean) => void;
   setActive: (path: RulePath | null, from: 'focus' | 'hover') => void;
+  /** plecarea spre o intrebare: formularul o opreste cat are schimbari nesalvate */
+  onLeave?: (e: MouseEvent) => void;
 }
 const Ctx = createContext<RulesContext | null>(null);
 export const RulesProvider = Ctx.Provider;
@@ -28,9 +34,6 @@ function useRules(): RulesContext {
   if (!c) throw new Error('RulesProvider missing');
   return c;
 }
-
-// „12,” e un numar in curs de scriere, nu o greseala
-const parse = (text: string) => parseNumberText(text.replace(/[.,]\s*$/, ''));
 
 // campul pe care se lucreaza (sau peste care trece cursorul) se aprinde in desen
 function useHighlight(path: RulePath) {
@@ -66,24 +69,25 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
   const t = useTranslations('Quoting.rulesPage.production');
   const locale = useLocale();
   const id = useId();
-  const { rules, disabled, values, write, report } = useRules();
-  const value = readRule(rules, path) as number | null;
-  // `blank`: o cota care poate lipsi (camp gol, fara „automat”), pana cand e luata din fisa sistemului
-  const blank = isBlankable(path), nullable = isNullable(path) && !blank;
+  const { tab, disabled, values, write, report } = useRules();
+  const value = readRule(tab.rules, path) as number | null, start = readRule(tab.start, path) as number | null;
+  // `blank`: campul poate ramane gol („nu se scrie”), fara „automat”
+  const blank = isBlankable(path), nullable = isNullable(path);
   const auto = nullable && value === null;
-  const [min, max] = limitsOf(path);
+  const limits = limitsOf(path);
+  const [min, max] = limits;
   const whole = isWhole(path);
   const unit = whole ? '' : ' mm';
-  const shown = numberText(auto ? autoValue(rules, path) : value, locale);
+  const shown = numberText(auto ? autoValue(tab.rules, path) : value, locale);
   const [text, setText] = useState(shown);
   const [bad, setBad] = useState(false);
   useReportInvalid(bad);
   // valoarea venita din alta parte (resetare, „automat”) inlocuieste textul; cea scrisa chiar aici nu: „2,” e deja 2, dar
   // virgula trebuie sa ramana pentru cifra urmatoare
   useEffect(() => {
-    setText((old) => (!auto && parse(old) === value ? old : shown));
+    setText((old) => (!auto && parseWithin(old, [min, max]) === value ? old : shown));
     setBad(false);
-  }, [shown, auto, value]);
+  }, [shown, auto, value, min, max]);
   useEffect(() => {
     report(path, bad);
     return () => report(path, false);
@@ -96,19 +100,21 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
       write(path, null);
       return;
     }
-    const n = parse(raw);
+    const n = parseWithin(raw, limits);
     const ok = n !== null && n >= min && n <= max && (!whole || Number.isInteger(n));
     setBad(!ok);
     if (ok) write(path, Math.round(n * 100) / 100);
   };
   const reset = () => {
-    const back = readRule(DEFAULTS, path) as number | null;
-    setText(blank ? '' : numberText(back ?? autoValue(rules, path), locale));
+    setText(numberText(start ?? (nullable ? autoValue(tab.rules, path) : null), locale));
     setBad(false);
-    write(path, back);
+    write(path, start);
   };
-  const changed = isChanged(rules, path);
-  const byDefault = blank ? t('blank') : nullable ? t('auto') : numberText(readRule(DEFAULTS, path) as number, locale);
+  const changed = isChanged(tab, path);
+  // plasa de siguranta: serverul aduce deja o cota salvata inauntrul limitelor (withinLimits). Daca totusi vine una din afara lor, se
+  // arata asa cum e, cu nota ei, si se schimba doar cand scrie omul alta
+  const outside = !bad && !auto && value !== null && (value < min || value > max);
+  const byStart = start !== null ? numberText(start, locale) : t(nullable ? 'auto' : 'blank');
   const key = `fields.${path}`;
   const hint = note ?? (t.has(`${key}.hint`) ? t(`${key}.hint`, values) : null);
   return (
@@ -119,7 +125,7 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
       <div className="flex items-center justify-end gap-2">
         {nullable && (
           <label className="flex items-center gap-1.5 text-meta font-normal text-muted-foreground max-lg:min-h-11">
-            <Switch checked={auto} disabled={disabled} aria-label={t('autoFor', { field: t(`${key}.label`) })} onCheckedChange={(on) => write(path, on ? null : autoValue(rules, path))} />
+            <Switch checked={auto} disabled={disabled} aria-label={t('autoFor', { field: t(`${key}.label`) })} onCheckedChange={(on) => write(path, on ? null : autoValue(tab.rules, path))} />
             {t('auto')}
           </label>
         )}
@@ -147,12 +153,35 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
             <span role="alert" className="font-medium text-crimson">
               {t(whole ? 'betweenWhole' : 'between', { min: numberText(min, locale), max: numberText(max, locale) })}
             </span>
+          ) : outside ? (
+            <span className="font-medium text-brass-ink" data-testid={`rule-outside-${path}`}>
+              {t('outside', { min: numberText(min, locale), max: numberText(max, locale) })}
+            </span>
           ) : (
-            !changed && (blank ? byDefault : t('default', { value: byDefault }))
+            !changed && (start === null && blank ? byStart : t('default', { value: byStart }))
           )}
-          {(changed || bad) && !disabled && <ResetButton path={path} onReset={reset} label={t('backToDefault', { value: byDefault })} />}
+          {(changed || bad) && !disabled && <ResetButton path={path} onReset={reset} label={t('backToDefault', { value: byStart })} />}
         </span>
       </div>
+    </div>
+  );
+}
+
+// o regula care se scrie sau nu: oprita, cheia ei lipseste
+export function SwitchRule({ path }: { path: RulePath }) {
+  const t = useTranslations('Quoting.rulesPage.production');
+  const id = useId();
+  const { tab, disabled, values, write } = useRules();
+  const label = t(`fields.${path}.label`);
+  return (
+    <div className="py-2.5" {...useHighlight(path)}>
+      <label className="flex items-center justify-between gap-3 text-ui max-lg:min-h-11" data-testid={`rule-${path}`}>
+        {label}
+        <Switch checked={readRule(tab.rules, path) === true} disabled={disabled} aria-label={label} aria-describedby={`${id}-hint`} onCheckedChange={(on) => write(path, on ? true : null)} />
+      </label>
+      <p id={`${id}-hint`} className="mt-0.5 text-meta text-muted-foreground">
+        {t(`fields.${path}.hint`, values)}
+      </p>
     </div>
   );
 }
@@ -161,20 +190,20 @@ export function NumberRule({ path, note }: { path: RulePath; note?: ReactNode })
 export function ChoiceRule({ path, note }: { path: RulePath; note?: ReactNode }) {
   const t = useTranslations('Quoting.rulesPage.production');
   const id = useId();
-  const { rules, disabled, values, write } = useRules();
-  const value = readRule(rules, path);
+  const { tab, disabled, values, write } = useRules();
+  const value = readRule(tab.rules, path);
   const key = `fields.${path}`;
-  const back = readRule(DEFAULTS, path);
+  const back = readRule(tab.start, path);
   return (
     <div className="py-3" {...useHighlight(path)}>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3">
         <span id={id} className="text-ui font-semibold">
           {t(`${key}.label`)}
         </span>
-        {isChanged(rules, path) && !disabled && <ResetButton path={path} onReset={() => write(path, back)} label={t('backToDefault', { value: t(`${key}.options.${back}.label`) })} />}
+        {isChanged(tab, path) && !disabled && <ResetButton path={path} onReset={() => write(path, back)} label={t('backToChoice', { value: t(`${key}.options.${back}.label`) })} />}
       </div>
       <div role="radiogroup" aria-labelledby={id} className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-        {(CHOICES[path] ?? []).map((option) => {
+        {choicesOf(tab, path).map((option) => {
           const on = value === option;
           return (
             <label
@@ -206,4 +235,36 @@ export function ChoiceRule({ path, note }: { path: RulePath; note?: ReactNode })
       {note && <div className="mt-1.5 text-meta text-muted-foreground">{note}</div>}
     </div>
   );
+}
+
+/** Un rand doar de citit: valoarea se schimba la „Cum lucreaza firma”, la intrebarea ei */
+export function AskedRow({ label, value, note, question, disabled, onLeave, testId }: { label: string; value: string; note?: ReactNode; question: string; disabled: boolean; onLeave?: (e: MouseEvent) => void; testId?: string }) {
+  const t = useTranslations('Quoting.howWeWork.moved');
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2" data-testid={testId}>
+      <div className="min-w-0 text-ui">
+        {label}: <b className="font-medium">{value}</b>
+        {note && <span className="block text-meta font-normal text-muted-foreground">{note}</span>}
+      </div>
+      <Link
+        href={questionHref(question)}
+        onClick={onLeave}
+        aria-label={t(disabled ? 'seeThe' : 'openThe', { label })}
+        className="inline-flex min-h-11 items-center gap-0.5 rounded-md px-1 text-ui font-medium text-walnut underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut lg:min-h-8"
+      >
+        {t(disabled ? 'see' : 'open')} <ChevronRight className="size-4" aria-hidden />
+      </Link>
+    </div>
+  );
+}
+/** raspunsul la o intrebare din grupa, langa cotele ei; o intrebare fara rost la alegerile de acum nu se arata. Nici locul primei prinderi,
+    cat timp il hotaraste grila de alaturi: cota ei e deja in grupa */
+export function AskedRule({ id }: { id: string }) {
+  const { tab, disabled, onLeave } = useRules();
+  const t = useTranslations('Quoting.howWeWork.list');
+  const text = useAnswerText();
+  const q = questionById(id);
+  if (!q || !isAsked(tab, q) || q.fields.some((f) => olderRule(tab, f.path)?.path === 'joinery.grid')) return null;
+  const { value, suggested } = text.now(tab, q);
+  return <AskedRow label={text.short(q)} value={value} note={suggested && t('suggested', { value: suggested })} question={id} disabled={disabled} onLeave={onLeave} testId={`asked-${id}`} />;
 }

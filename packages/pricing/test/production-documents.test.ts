@@ -24,7 +24,8 @@ describe('productie — documentele tiparite', () => {
     for (const m of result.plan.materials) expect(sheets).toContain(`din ${m.sheetCount} · `);
     expect(sheets).toContain(result.fingerprint);
     for (const html of [sheets, labels]) {
-      expect(html).not.toMatch(/<script|<b>de probă|undefined|NaN|\[object|Infinity/);
+      expect(html).not.toMatch(/<script|<b>de probă/i);
+      expect(html).not.toMatch(/undefined|NaN|\[object|Infinity/);
       expect([...new Set(html)].filter((c) => !inFont(c.codePointAt(0) as number))).toEqual([]);
       expect(html).not.toMatch(/\blei\b|\bRON\b|TVA|pret|preț/i);
       expect(html).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
@@ -133,7 +134,7 @@ describe('productie — documentele tiparite', () => {
     }
     expect(pages).toBeGreaterThan(10);
     const base = page(result.model.cabinets.find((c) => c.type === 'buc_baza')!.no)!;
-    for (const text of ['1. Pregătiți plăcile pe masă', '8 bolțuri de excentric', '4 excentrice', 'Strângeți excentricele abia acum', 'Măsurați diagonalele înainte să fixați spatele']) expect(base).toContain(text);
+    for (const text of ['1. Pregătiți plăcile pe masă', '8 bolțuri de excentric', '4 excentrice', 'Strângeți excentricele abia acum', 'Măsurați ambele diagonale înainte să fixați spatele. Dacă diferă cu peste 1 mm, împingeți pe cea lungă până sunt egale.']) expect(base).toContain(text);
     /* pasii multi stau cate patru pe rand, ca montajul sa incapa pe o singura coala */
     const wardrobe = result.model.cabinets.find((c) => c.type === 'dor_dulap')!;
     expect(assemblySteps(result.model, wardrobe.id).length).toBeGreaterThan(9);

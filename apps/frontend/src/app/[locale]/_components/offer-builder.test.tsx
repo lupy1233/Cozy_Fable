@@ -240,6 +240,12 @@ describe('OfferBuilder (create)', () => {
     renderBuilder();
     expect(screen.getByText(en.Quotes.apiErrors.QUOTE_ALREADY_SENT)).toBeInTheDocument();
   });
+
+  it('fara retea: o spune si atunci, oferta nu a plecat', () => {
+    state.createError = new TypeError('Failed to fetch');
+    renderBuilder();
+    expect(screen.getByText(en.Quotes.apiErrors.INTERNAL_ERROR)).toBeInTheDocument();
+  });
 });
 
 describe('OfferBuilder — proiectarea cu plata (g0-11)', () => {

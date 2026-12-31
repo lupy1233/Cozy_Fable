@@ -1,0 +1,61 @@
+.layout {
+  display: grid;
+  row-gap: 20px;
+}
+.words,
+.table {
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .layout {
+    row-gap: 28px;
+  }
+}
+@media (min-width: 1024px) {
+  /* cuvintele si butonul pe mijlocul tabelului, tabelul pe partea mai lata */
+  .layout {
+    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: 56px;
+    row-gap: 0;
+  }
+  .words {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .cta {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 28px;
+  }
+  .table {
+    position: relative;
+    isolation: isolate;
+    grid-column: 2;
+    grid-row: 1 / 5;
+  }
+  /* doua dintre ofertele adunate in tabel: hartia lor se vede putin pe sub el */
+  .table::before,
+  .table::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 4px 6px 0;
+    border: 1px solid hsl(var(--border));
+    border-radius: 12px;
+    background: linear-gradient(100deg, #fffdf9, #f8f2e7);
+    box-shadow: 0 16px 34px -20px rgba(46, 33, 20, 0.42);
+  }
+  .table::before {
+    transform: translate(-9px, 7px) rotate(-1.5deg);
+  }
+  .table::after {
+    transform: translate(9px, 9px) rotate(1.2deg);
+  }
+}
+@media (min-width: 1152px) {
+  .layout {
+    grid-template-columns: minmax(0, 384px) minmax(0, 1fr);
+    column-gap: 64px;
+  }
+}

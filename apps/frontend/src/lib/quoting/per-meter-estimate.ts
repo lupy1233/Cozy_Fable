@@ -3,6 +3,7 @@ import type { QuotingDraft } from '@marketplace/shared';
 import { isCatalogWideWarning, isStalePriceWarning, pricingFromResponse, type LocalEngine } from './price-local';
 import { applyTemplate } from './series-templates';
 import type { CalculateResponse, StalePrice } from './types';
+import type { OwnRules } from './workspace-model';
 
 // OR-4 etapa 2a — estimarea pe metru liniar (docs/20 OR-4, livrabilul 3; aplicatia veche: estimarePeMetru) in spatiul de
 // lucru. Compozitia si pretul sunt ale pachetului (@marketplace/pricing: composePerMeter / estimatePerMeterV2, reluate de
@@ -68,8 +69,8 @@ export interface PerMeterView {
 
 export type EstimateFailure = { ok: false; error: 'UNKNOWN_ROOM_TYPE' | 'INVALID_LENGTH' };
 
-export function composeEstimate(roomType: string, metres: number): PerMeterComposed | EstimateFailure {
-  const c = composePerMeter(roomType, metres);
+export function composeEstimate(roomType: string, metres: number, own?: OwnRules): PerMeterComposed | EstimateFailure {
+  const c = composePerMeter(roomType, metres, own);
   return c.ok ? c : { ok: false, error: c.error };
 }
 

@@ -46,6 +46,24 @@ function showOrders(orders: BillingOrderDto[]) {
   return { onCancelOrder };
 }
 
+// D-OR-41: fiecare fel de plată își spune numele; un pachet de mesaje AI nu mai apare drept „Pachet de 0 credite”
+const AI_PACK = { orderType: 'AI_MESSAGE_PACKAGE', credits: null, aiMessages: 50 } as const;
+
+describe('OrdersSection — ce s-a cumpărat', () => {
+  it('abonament, credite și mesaje AI, fiecare cu numele lui', () => {
+    showOrders([
+      order({ id: 'a1', orderType: 'SUBSCRIPTION', planTier: 'GOLD', credits: null }),
+      order({ id: 'a2' }),
+      order({ id: 'a3', ...AI_PACK }),
+    ]);
+    expect(screen.getAllByRole('listitem').map((row) => row.querySelector('b')?.textContent)).toEqual([
+      'Abonament GOLD · 121,00 lei',
+      'Pachet de 100 de credite · 121,00 lei',
+      'Pachet de 50 de mesaje AI · 121,00 lei',
+    ]);
+  });
+});
+
 describe('OrdersSection — „Anulează plata” și termenul', () => {
   it('în așteptare, nemarcată → butonul deschide confirmarea; apare „valabilă până”', () => {
     const o = order({ transferExpiresAt: '2026-11-21T10:00:00.000Z' });
@@ -78,6 +96,12 @@ describe('CancelOrderDialog', () => {
     expect(onConfirm).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: ro.Billing.cancelOrder.confirm }));
     expect(onConfirm).toHaveBeenCalledWith(o);
+  });
+
+  it('un pachet de mesaje AI: numele lui, fără o vorbă despre credite', () => {
+    render(wrap(<CancelOrderDialog order={order(AI_PACK)} busy={false} error={null} onClose={vi.fn()} onConfirm={vi.fn()} />));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Pachet de 50 de mesaje AI · 121,00 lei');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(/credit/i);
   });
 
   it('cât se anulează, butoanele sunt oprite; eroarea serverului apare în dialog', () => {

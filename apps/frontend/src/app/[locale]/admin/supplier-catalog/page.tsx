@@ -145,10 +145,10 @@ export default function AdminSupplierCatalogPage() {
                       <small>{t('checkedOn', { date: format.dateTime(new Date(checked), { dateStyle: 'medium', timeZone: APP_TIME_ZONE }) })}</small>
                     </>,
                     <span key="actions" className="adm-flex adm-wrap">
-                      <Btn variant="link" onClick={() => setEditing({ item: it })} disabled={!roles.data} aria-label={`${t('edit')} — ${it.nameRo}`}>
+                      <Btn variant="link" onClick={() => setEditing({ item: it })} disabled={!roles.data} aria-label={`${t('edit')}: ${it.nameRo}`}>
                         {t('edit')}
                       </Btn>
-                      <Btn variant="link" onClick={() => onConfirm(it)} disabled={confirm.isPending} title={t('confirmHint')} aria-label={`${t('confirmPrice')} — ${it.nameRo}`}>
+                      <Btn variant="link" onClick={() => onConfirm(it)} disabled={confirm.isPending} title={t('confirmHint')} aria-label={`${t('confirmPrice')}: ${it.nameRo}`}>
                         {t('confirmPrice')}
                       </Btn>
                     </span>,

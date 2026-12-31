@@ -302,7 +302,7 @@ describe('productie — fisierele de debitare', () => {
     expect(codes.size).toBeGreaterThan(40);
     for (const code of Object.keys(CUT_SIZE_ISSUES)) expect(codes.has(code), `${code} nu mai exista in motor`).toBe(true);
     /* nu schimba cota din lista: lista are deja cota buna, sau avertizarea e despre gauri, despre loc ori despre corpurile fara program */
-    const known = ['SLIDING_DOOR_CUT', 'CORNER_DOORS_CUT', 'CORNER_PLINTH_CUT', 'DRAWER_BOTTOM_SIZE', 'UNKNOWN_PIECE', 'FURNITURE_CUT_ONLY', 'PANEL_CUT_ONLY', 'DRAWER_BOX_JOINT'];
+    const known = ['SLIDING_DOOR_CUT', 'CORNER_DOORS_CUT', 'CORNER_PLINTH_CUT', 'DRAWER_BOTTOM_SIZE', 'UNKNOWN_PIECE', 'FURNITURE_CUT_ONLY', 'PANEL_CUT_ONLY', 'DRAWER_BOX_JOINT', 'PART_BAND_SMALL', 'PART_DRILL_BIG', 'HOLE_DEPTH_CUT'];
     expect([...cutting].filter((c) => !Object.hasOwn(CUT_SIZE_ISSUES, c) && !known.includes(c))).toEqual([]);
   });
 
@@ -359,6 +359,20 @@ describe('productie — fisierele de debitare', () => {
     expect(['OF-2026-0001', 'OF-2026-0002', 'OF-0007', 'Bucătărie țară 12', '--- ăâ_', '', undefined].map(short)).toEqual(['20260001.ptx', '20260002.ptx', 'OF0007.ptx', 'IETARA12.ptx', 'AA.ptx', 'PLAN.ptx', 'PLAN.ptx']);
     for (const base of ['OF-2026-0001', '../../x', '<script>"&', 'x'.repeat(300)]) expect(short(base)).toMatch(/^[A-Z0-9]{1,8}\.ptx$/);
     expect(() => cutFileName('xyz' as CutFormatId)).toThrow();
+  });
+
+  it('cota finita se ofera doar unde fisierul spune si pe ce laturi e cantul; unde nu, raman cotele de taiere, si in nume', () => {
+    expect(CUT_FORMATS.filter((f) => f.sizes.includes('FINISHED')).map((f) => f.id)).toEqual(['supplier-csv', 'cutlist-optimizer', 'optimik']);
+    /* doua piese care difera doar prin cant: unde fisierul e acelasi, din cota finita nu se mai poate afla cea de taiere */
+    const one = project([part('C1-01', 'm1', { cutWidth: 558, edges: edges('2') })]), bare = project([{ ...one.parts[0], edges: edges() }]);
+    for (const f of CUT_FORMATS.filter((x) => !x.needsPlan)) {
+      const finished = { size: 'FINISHED' as const };
+      expect(cutFile(f.id, one, finished) !== cutFile(f.id, bare, finished), f.id).toBe(f.sizes.includes('FINISHED'));
+      if (f.sizes.includes('FINISHED')) continue;
+      /* o alegere veche, ramasa pe „finite”: si fisierul, si numele lui raman pe cotele de taiere */
+      expect(cutFile(f.id, MODEL, finished), f.id).toBe(cutFile(f.id, MODEL, { size: 'CUT' }));
+      expect(cutFileName(f.id, finished), f.id).toBe(cutFileName(f.id, { size: 'CUT' }));
+    }
   });
 });
 

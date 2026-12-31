@@ -1,16 +1,15 @@
 'use client';
 
 import type { RequestListItemDto, RequestStatus } from '@marketplace/shared';
-import { ArrowRight, Plus, Search } from 'lucide-react';
+import { ArrowDownWideNarrow, Plus, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@/i18n/routing';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { useMyDrafts, useMyRequests } from '@/hooks/use-requests';
-import { MyDraftsList } from './my-drafts-list';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { useRelativeTime } from '@/lib/relative-time';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterChips } from '@/components/ui/filter-chips';
@@ -18,31 +17,32 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/query-state';
 import { Select } from '@/components/ui/select';
-import { SkeletonPage } from '@/components/ui/skeleton';
-import { RequestStatusBadge, isClientTurn, useRequestNextStep } from '../_components/request-progress';
+import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+import { FirstRequestCard } from '../_components/first-request-card';
+import { byAttention, byNewest, requestStandings } from '../_components/request-standing';
+import { RequestTile, tileGrid } from '../_components/request-tile';
+import { useClientTodo } from '../_components/use-client-todo';
+import { useOpenReports } from '../_components/use-open-reports';
 
-// "Cererile mele" pe carduri: fiecare card spune ce urmeaza (un rand derivat din starea
-// cererii, firmele active si ofertele primite), iar culoarea starii arata cine are mutarea.
-// Taburi de filtrare dupa stadiu (idee 2 PO r2) + cautare si ordonare — toate pe client,
-// lista vine oricum integral (fara paginare).
+// "Cererile mele": aceleasi carduri cu poza ca pe „acasă”, in aceeasi ordine si cu aceleasi cuvinte (request-standing.tsx).
+// Filtrele apar doar cand au ce alege: „Ciorne” cand exista una, stadiile de la patru cereri; cautarea si ordonarea de la sapte.
+// Toate se fac in browser: lista vine oricum integral (fara paginare).
 
-const MAX_ROOM_CHIPS = 4;
+const NO_REQUESTS: RequestListItemDto[] = [];
+const CHIPS_FROM = 4;
+const SEARCH_FROM = 7;
 
-// d5 (PO d5-1): DRAFTS = fila "Ciorne" (alta lista, din GET /requests/my-drafts); apare doar
-// cand contul are ciorne
+// fila "Ciorne" (d5): alta lista, cu memoria formularului dupa ea; se incarca doar cand contul are ciorne
+const MyDraftsList = dynamic(() => import('./my-drafts-list').then((m) => m.MyDraftsList), { loading: () => <TilesSkeleton /> });
+
 type RequestTab = 'ALL' | 'ACTIVE' | 'IN_PROGRESS' | 'DONE' | 'EXPIRED' | 'DRAFTS';
+type Stage = Exclude<RequestTab, 'ALL' | 'DRAFTS'>;
 
-const TABS: RequestTab[] = ['ALL', 'ACTIVE', 'IN_PROGRESS', 'DONE', 'EXPIRED'];
+const STAGES: Stage[] = ['ACTIVE', 'IN_PROGRESS', 'DONE', 'EXPIRED'];
 
-const TAB_STATUSES: Record<Exclude<RequestTab, 'ALL' | 'DRAFTS'>, RequestStatus[]> = {
+const TAB_STATUSES: Record<Stage, RequestStatus[]> = {
   // in piata: tot ce inca aduna firme/oferte (ciornele nu mai vin din API — PO r5)
-  ACTIVE: [
-    'IN_MARKETPLACE',
-    'CLAIMED_PARTIAL',
-    'CLAIMED_FULL',
-    'OFFERS_RECEIVED',
-    'NEGOTIATION',
-  ],
+  ACTIVE: ['IN_MARKETPLACE', 'CLAIMED_PARTIAL', 'CLAIMED_FULL', 'OFFERS_RECEIVED', 'NEGOTIATION'],
   // oferta acceptata → executie → livrare (inclusiv disputa deschisa)
   IN_PROGRESS: ['ACCEPTED', 'IN_EXECUTION', 'DELIVERED_BY_COMPANY', 'DISPUTED'],
   // E-admin-platform-3: proiectul anulat de echipa Cozy Home e istoric (fara republicare)
@@ -51,269 +51,210 @@ const TAB_STATUSES: Record<Exclude<RequestTab, 'ALL' | 'DRAFTS'>, RequestStatus[
 };
 
 type RequestSort = 'ATTENTION' | 'NEWEST';
-
 const SORTS: RequestSort[] = ['ATTENTION', 'NEWEST'];
 
-// „Intai cele care te asteapta”: randul clientului, apoi cererile in desfasurare, la final cele incheiate.
-function attentionRank(status: RequestStatus): number {
-  if (isClientTurn(status)) return 0;
-  if (status === 'COMPLETED' || status === 'CANCELLED' || status === 'EXPIRED') return 2;
-  return 1;
+// fila deschisa sta in adresa (?tab=in_progress): ramane dupa „inapoi”, dupa reincarcare si la schimbarea limbii.
+// Adresa se scrie doar la un click; ce a venit in ea nu se atinge.
+const tabFrom = (raw: string | null): RequestTab => {
+  const tab = (raw ?? '').toUpperCase();
+  return tab === 'DRAFTS' || (STAGES as string[]).includes(tab) ? (tab as RequestTab) : 'ALL';
+};
+function writeTab(tab: RequestTab) {
+  const url = new URL(window.location.href);
+  if (tab === 'ALL') url.searchParams.delete('tab');
+  else url.searchParams.set('tab', tab.toLowerCase());
+  window.history.replaceState(window.history.state, '', url);
 }
-
-const requestStamp = (r: RequestListItemDto) => Date.parse(r.publishedAt ?? r.createdAt);
 
 // cautare fara diacritice si fara majuscule („floresti” gaseste „Florești”)
 const fold = (s: string) =>
   s
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 
-// Actiunea cardului: unde merge clientul din starea curenta a cererii.
-type CardCta = { key: 'compare' | 'confirmDelivery' | 'conversations' | 'view'; href: string };
-
-function cardCta(r: RequestListItemDto): CardCta {
-  const offersHref = `/requests/${r.id}/offers`;
-  if (r.status === 'OFFERS_RECEIVED' || r.status === 'NEGOTIATION') return { key: 'compare', href: offersHref };
-  if (r.status === 'DELIVERED_BY_COMPANY') return { key: 'confirmDelivery', href: offersHref };
-  // firme active sau oferte primite → conversatiile; cererea incheiata se deschide pe fisa ei
-  if (r.status !== 'COMPLETED' && (r.activeClaims > 0 || r.quotesCount > 0)) {
-    return { key: 'conversations', href: offersHref };
-  }
-  return { key: 'view', href: `/requests/${r.id}` };
+function TilesSkeleton() {
+  return (
+    <LoadingRegion className={tileGrid}>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-x-3.5 rounded-xl bg-surface p-3 shadow sm:block sm:overflow-hidden sm:p-0">
+          <Skeleton className="aspect-square rounded-lg sm:aspect-[3/2] sm:rounded-none" />
+          <div className="flex flex-col gap-2.5 sm:p-4">
+            <Skeleton className="h-6 w-28 rounded-full" />
+            <Skeleton className="h-4 w-4/5" />
+            <Skeleton className="h-3 w-3/5" />
+          </div>
+        </div>
+      ))}
+    </LoadingRegion>
+  );
 }
 
 export default function MyRequestsPage() {
   const t = useTranslations('Requests');
-  const tc = useTranslations('Configurator');
   // f4 (review m8): fara sesiune → login cu intoarcere; alt rol → ecranul „Pagina e doar pentru clienți”
   const auth = useRequireAuth('CLIENT');
   const list = useMyRequests();
   // d5: ciornele contului (fila separata; o eroare aici nu blocheaza lista cererilor)
   const drafts = useMyDrafts();
-  const relTime = useRelativeTime();
-  const next = useRequestNextStep();
+  // ce are clientul de facut: hotaraste ordinea, deci lista o asteapta putin
+  const todo = useClientTodo({ enabled: auth.status === 'ok', listReady: !!list.data });
 
-  const [tab, setTab] = useState<RequestTab>('ALL');
+  const asked = tabFrom(useSearchParams().get('tab'));
+  const [tab, setTab] = useState<RequestTab>(asked);
+  useEffect(() => setTab(asked), [asked]);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<RequestSort>('ATTENTION');
 
-  const all = useMemo(() => list.data ?? [], [list.data]);
+  const { byRequest: reports } = useOpenReports(list.data ?? NO_REQUESTS, todo.actions, !todo.waiting);
+  const all = useMemo(() => requestStandings(list.data ?? NO_REQUESTS, todo.actions, { reports }), [list.data, todo.actions, reports]);
   const needle = fold(query.trim());
-  // cautarea se aplica inaintea taburilor, deci contoarele taburilor arata rezultatele cautarii
+  // cautarea se aplica inaintea filelor, deci contoarele lor arata rezultatele cautarii
   const searched = useMemo(
-    () => (needle ? all.filter((r) => fold(r.title).includes(needle) || fold(r.city).includes(needle)) : all),
+    () => (needle ? all.filter(({ request: r }) => fold(r.title).includes(needle) || fold(r.city).includes(needle)) : all),
     [all, needle],
   );
   const draftList = useMemo(() => drafts.data ?? [], [drafts.data]);
-  const tabs: RequestTab[] = draftList.length > 0 ? [...TABS, 'DRAFTS'] : TABS;
-  const showDrafts = tab === 'DRAFTS' && draftList.length > 0;
-  // ultima ciorna stearsa → fila dispare, revenim la "Toate"
-  useEffect(() => {
-    if (tab === 'DRAFTS' && drafts.isSuccess && draftList.length === 0) setTab('ALL');
-  }, [tab, drafts.isSuccess, draftList.length]);
+  const inStage = (stage: Stage) => (x: (typeof all)[number]) => TAB_STATUSES[stage].includes(x.request.status);
+
+  // doar filele care au ceva; se hotarasc din toata lista, deci nu dispar in timp ce cauti
+  const stages = all.length >= CHIPS_FROM ? STAGES.filter((stage) => all.some(inStage(stage))) : [];
+  const tabs: RequestTab[] = [
+    ...(all.length > 0 ? (['ALL'] as const) : []),
+    // cu un singur stadiu, „Toate 5, Active 5” ar spune acelasi lucru de doua ori
+    ...(stages.length > 1 ? stages : []),
+    ...(draftList.length > 0 ? (['DRAFTS'] as const) : []),
+  ];
+  // o fila goala (adresa veche, ultima ciorna stearsa) inseamna „Toate”; fara cereri, ciornele se vad direct
+  const open: RequestTab = tabs.includes(tab) ? tab : (tabs[0] ?? 'ALL');
+  const showDrafts = open === 'DRAFTS';
   const countFor = (tb: RequestTab) =>
-    tb === 'ALL'
-      ? searched.length
-      : tb === 'DRAFTS'
-        ? draftList.length
-        : searched.filter((r) => TAB_STATUSES[tb].includes(r.status)).length;
-  const rows = useMemo(() => {
-    if (tab === 'DRAFTS') return [];
-    const inTab = tab === 'ALL' ? searched : searched.filter((r) => TAB_STATUSES[tab].includes(r.status));
-    return [...inTab].sort((a, b) => {
-      if (sort === 'ATTENTION') {
-        const byTurn = attentionRank(a.status) - attentionRank(b.status);
-        if (byTurn !== 0) return byTurn;
-      }
-      return requestStamp(b) - requestStamp(a);
-    });
-  }, [searched, tab, sort]);
+    tb === 'ALL' ? searched.length : tb === 'DRAFTS' ? draftList.length : searched.filter(inStage(tb)).length;
+  const rows = (open === 'ALL' ? [...searched] : showDrafts ? [] : searched.filter(inStage(open))).sort(
+    sort === 'NEWEST' ? byNewest : byAttention,
+  );
+  // un singur buton plin pe ecran: la prima cerere care il asteapta pe client
+  const main = rows.find((x) => x.standing.turn);
+
+  const choose = (next: RequestTab) => {
+    setTab(next);
+    writeTab(next);
+  };
 
   if (auth.status === 'wrongRole') return <RoleOnlyScreen role="CLIENT" />;
-  if (auth.status === 'loading' || list.isPending || list.isError) {
+  const pending = auth.status === 'loading' || list.isPending || todo.waiting;
+  // o reimprospatare esuata nu ascunde ce se vede deja
+  if (pending || !list.data) {
     // „cine sunt eu” in eroare → garda face redirect la /login; scheletul ramane pana atunci
     return (
       <QueryState
-        pending={auth.status === 'loading' || list.isPending}
+        pending={pending}
         error={list.error}
-        onRetry={() => void list.refetch()}
-        skeleton={<SkeletonPage variant="list" />}
+        onRetry={() => {
+          void list.refetch();
+          if (auth.status === 'ok') void todo.refetch();
+        }}
+        skeleton={
+          <div className="flex flex-col gap-6 sm:gap-8">
+            <Skeleton className="h-9 w-52 sm:h-12 sm:w-72" />
+            <TilesSkeleton />
+          </div>
+        }
       />
     );
   }
 
-  const ctaLabel = (key: CardCta['key']) =>
-    key === 'conversations' ? t('cardOpenConversations') : t(`next.cta.${key}`);
+  const filters = tabs.length > 1 || draftList.length > 0;
+  const search = all.length >= SEARCH_FROM;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* „Cerere noua” sta in antetul aplicatiei; aici apare doar cand lista e goala */}
-      <PageHeader title={t('myRequests')} subtitle={all.length > 0 ? t('myRequestsSubtitle') : undefined} />
+    <div className="flex flex-col gap-6 sm:gap-8">
+      <PageHeader title={t('myRequests')} />
 
-      {(all.length > 0 || draftList.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          {/* taburi de filtrare dupa stadiu (idee 2 PO r2) + fila "Ciorne" (d5) */}
-          <FilterChips
-            label={t('tabsLabel')}
-            value={tab}
-            onChange={(v) => v && setTab(v)}
-            className="[&>button]:min-h-10"
-            options={tabs.map((tb) => ({
-              value: tb,
-              label: t(`tabs.${tb}`),
-              count: countFor(tb),
-              dimmed: countFor(tb) === 0,
-            }))}
-          />
-          <div className={cn('flex w-full flex-wrap items-center gap-2.5 sm:w-auto', tab === 'DRAFTS' && 'hidden')}>
-            <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
-              <Search
-                aria-hidden
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={t('searchPlaceholder')}
-                aria-label={t('searchLabel')}
-                className="h-11 pl-9"
-              />
-            </div>
-            <div className="w-full sm:w-auto">
-              <Select
-                aria-label={t('sortLabel')}
-                value={sort}
-                onChange={(e) => setSort(e.target.value as RequestSort)}
-                className="h-11"
+      {(filters || search) && (
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between xl:gap-6">
+          {filters && (
+            <FilterChips
+              scroll
+              label={t('tabsLabel')}
+              value={open}
+              onChange={(v) => v && choose(v)}
+              options={tabs.map((tb) => ({ value: tb, label: t(`tabs.${tb}`), count: countFor(tb), dimmed: countFor(tb) === 0 }))}
+            />
+          )}
+          {search && !showDrafts && (
+            <div className="flex items-center gap-2.5 xl:shrink-0">
+              <div className="relative min-w-0 flex-1 lg:w-60 lg:flex-none">
+                <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t('searchPlaceholder')}
+                  aria-label={t('searchLabel')}
+                  className="h-11 pl-9"
+                />
+              </div>
+              {/* telefon: doar semnul, pe randul cautarii; optiunile le deschide telefonul, ca la orice lista */}
+              <div
+                className={cn(
+                  'relative shrink-0 max-sm:size-11 max-sm:rounded-md max-sm:border max-sm:bg-surface max-sm:focus-within:ring-2 max-sm:focus-within:ring-ring max-sm:[&>div>svg]:hidden',
+                  sort === 'ATTENTION' ? 'max-sm:border-field' : 'max-sm:border-walnut max-sm:text-walnut',
+                )}
               >
-                {SORTS.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`sort.${s}`)}
-                  </option>
-                ))}
-              </Select>
+                <ArrowDownWideNarrow aria-hidden className="pointer-events-none absolute inset-0 m-auto size-[18px] sm:hidden" />
+                <Select
+                  aria-label={t('sortLabel')}
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as RequestSort)}
+                  className="h-11 max-sm:px-0 max-sm:opacity-0"
+                >
+                  {SORTS.map((s) => (
+                    <option key={s} value={s}>
+                      {t(`sort.${s}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
-      {showDrafts && <MyDraftsList drafts={draftList} />}
-
-      {all.length > 0 && rows.length === 0 && !showDrafts && (
+      {showDrafts ? (
+        <MyDraftsList drafts={draftList} />
+      ) : all.length === 0 ? (
+        <FirstRequestCard title={t('emptyTitle')} body={t('emptyHint')} picture={['room-living', 'kitchen-finished']} />
+      ) : rows.length === 0 ? (
         <EmptyState
           variant="dashed"
           size="sm"
           title={needle ? t('searchEmpty') : t('tabEmpty')}
           action={
             needle ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => setQuery('')}>
+              <Button type="button" variant="outline" size="lg" onClick={() => setQuery('')}>
                 {t('searchClear')}
               </Button>
             ) : undefined
           }
         />
+      ) : (
+        <div className={tileGrid}>
+          {rows.map((x) => (
+            <RequestTile key={x.request.id} item={x} titleAs="h2" meta main={x === main} wide={rows.length === 1} />
+          ))}
+        </div>
       )}
 
-      {all.length === 0 && !showDrafts && (
-        <EmptyState
-          variant="dashed"
-          icon={Plus}
-          title={t('emptyTitle')}
-          hint={t('emptyHint')}
-          action={
-            <Button asChild variant="walnut" size="lg" className="mt-2">
-              <Link href="/requests/new">{t('newTitle')}</Link>
-            </Button>
-          }
-        />
+      {/* antetul telefonului nu are butonul „Cerere nouă”; de la 1024px il are, deci aici dispare */}
+      {(all.length > 0 || showDrafts) && (
+        <Button asChild variant="outline" size="xl" className="w-full sm:w-auto sm:self-start lg:hidden">
+          <Link href="/requests/new">
+            <Plus aria-hidden />
+            {t('newTitle')}
+          </Link>
+        </Button>
       )}
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        {rows.map((r) => {
-          const extraRooms = r.roomTypes.length - MAX_ROOM_CHIPS;
-          const cta = cardCta(r);
-          const when = r.publishedAt ? relTime(r.publishedAt) : t('statusValue.DRAFT');
-          return (
-            <Card
-              as="article"
-              key={r.id}
-              padding="none"
-              interactive
-              className="relative flex flex-col gap-3 px-5 py-5 sm:px-6"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                <h2 className="heading-section min-w-0 break-words">
-                  {/* linkul titlului se intinde pe tot cardul; actiunea din subsol ramane deasupra lui */}
-                  <Link href={`/requests/${r.id}`} className="rounded-sm after:absolute after:inset-0 after:rounded-xl">
-                    {r.title || t('untitled')}
-                  </Link>
-                </h2>
-                <RequestStatusBadge status={r.status} />
-              </div>
-
-              {/* camerele cererii, orasul si vechimea */}
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                {/* PL-3: trimisa prin formularul unei firme */}
-                {r.directCompanyName && (
-                  <span className="rounded-full bg-walnut/10 px-2.5 py-0.5 text-ui text-walnut">{t('direct.listTag', { company: r.directCompanyName })}</span>
-                )}
-                {r.roomTypes.slice(0, MAX_ROOM_CHIPS).map((rt, i) => (
-                  <span key={`${rt}-${i}`} className="rounded-full bg-surface-3 px-2.5 py-0.5 text-ui">
-                    {tc(`rooms.type.${rt}`)}
-                  </span>
-                ))}
-                {extraRooms > 0 && (
-                  <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-ui text-muted-foreground">
-                    +{extraRooms}
-                  </span>
-                )}
-                <span className="text-muted-foreground">
-                  {r.roomTypes.length > 0 && '· '}
-                  {r.city && `${r.city} · `}
-                  <span className="font-mono text-xs">{when}</span>
-                </span>
-              </div>
-
-              {/* ce urmeaza: chihlimbar cand e randul clientului, carmin la disputa, neutru cand asteapta */}
-              <p
-                className={cn(
-                  'rounded-lg px-3 py-2.5 text-ui',
-                  isClientTurn(r.status)
-                    ? 'bg-amber-soft text-amber'
-                    : r.status === 'DISPUTED'
-                      ? 'bg-crimson-soft text-crimson'
-                      : 'bg-surface-2 text-ink-2',
-                )}
-              >
-                <span className="font-semibold">{t('next.label')}</span>{' '}
-                {next.line({
-                  status: r.status,
-                  claims: r.activeClaims,
-                  offers: r.quotesCount,
-                  expiresAt: r.expiresAt,
-                })}
-              </p>
-
-              {/* pulsul cererii: firme active + oferte primite, si actiunea potrivita starii */}
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-dashed border-border-2 pt-3">
-                <div className="text-ui text-muted-foreground">
-                  {t('cardClaims', { n: r.activeClaims })} · {t('cardOffers', { n: r.quotesCount })}
-                </div>
-                <Link
-                  href={cta.href}
-                  className="relative z-10 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-walnut hover:text-walnut-deep hover:underline"
-                >
-                  {ctaLabel(cta.key)}
-                  <ArrowRight aria-hidden className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            </Card>
-          );
-        })}
-      </div>
     </div>
   );
 }

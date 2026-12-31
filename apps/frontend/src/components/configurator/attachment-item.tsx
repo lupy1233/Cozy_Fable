@@ -31,11 +31,14 @@ export function fileSizeLabel(bytes: number, underKb: string): string {
 }
 
 // Rand de fisier in listele de upload (pasul Fisiere + schita per camera).
+// `name`: textul randului, cand numele fisierului nu e pus de client (poza 3D facuta de aplicatie).
 export function AttachmentRow({
   attachment,
+  name = attachment.filename,
   onRemove,
 }: {
   attachment: AttachmentDto;
+  name?: string;
   onRemove?: () => void;
 }) {
   const t = useTranslations('Configurator');
@@ -43,49 +46,75 @@ export function AttachmentRow({
   const scanning = attachment.status === 'PENDING_SCAN' || attachment.status === 'PENDING_UPLOAD';
 
   return (
-    <li
-      className={cn(
-        'flex items-center justify-between gap-3 rounded-md border px-3 py-2',
-        blocked ? 'border-crimson/40 bg-crimson/5' : 'border-border bg-surface-2',
-      )}
-    >
-      <span className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+    <li className={cn('flex min-h-14 items-center justify-between gap-3 rounded-lg py-1.5 pl-4 pr-1.5', blocked ? 'bg-crimson-soft' : 'bg-surface-2 shadow-well')}>
+      <span className="flex min-w-0 items-center gap-3 text-sm">
         {blocked ? (
-          <FileWarning className="h-4 w-4 shrink-0 text-crimson" />
+          <FileWarning aria-hidden className="h-5 w-5 shrink-0 text-crimson" />
         ) : (
-          <AttachmentKindIcon mimeType={attachment.mimeType} className="h-4 w-4 shrink-0" />
+          <AttachmentKindIcon mimeType={attachment.mimeType} className="h-5 w-5 shrink-0 text-walnut" />
         )}
-        <span className="truncate">{attachment.filename}</span>
-        <span className="shrink-0 font-mono text-meta text-muted-2">
-          {fileSizeLabel(attachment.sizeBytes, t('uploads.sizeUnderKb'))}
-        </span>
-        {scanning && (
-          <span className="inline-flex shrink-0 items-center gap-1 font-mono text-meta text-muted-2">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            {t('uploads.scanning')}
+        <span className="min-w-0">
+          <span className="block truncate font-medium">{name}</span>
+          <span className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
+            <span>{fileSizeLabel(attachment.sizeBytes, t('uploads.sizeUnderKb'))}</span>
+            {scanning && (
+              <span className="inline-flex items-center gap-1">
+                <Loader2 aria-hidden className="h-3 w-3 animate-spin" />
+                {t('uploads.scanning')}
+              </span>
+            )}
           </span>
-        )}
+          {blocked && <span className="mt-0.5 block text-ui text-crimson">{t('uploads.blockedNotice')}</span>}
+        </span>
       </span>
-      <span className="flex shrink-0 items-center gap-3">
-        {blocked && <span className="text-xs font-medium text-crimson">{t('uploads.blockedNotice')}</span>}
-        {onRemove && (
-          <button type="button" onClick={onRemove} className="grid h-11 w-11 place-items-center rounded-md text-crimson focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut" aria-label={t('uploads.removeFile', { name: attachment.filename })}>
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </span>
+      {onRemove && (
+        <button type="button" onClick={onRemove} className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut" aria-label={t('uploads.removeFile', { name })}>
+          <X aria-hidden className="h-4 w-4" />
+        </button>
+      )}
     </li>
   );
 }
 
 // Preview compact pentru sumar/detaliu: thumbnail pentru imagini (cand exista
 // URL servibil), iconita de tip pentru PDF/ZIP, eroare pentru BLOCKED.
-export function AttachmentThumb({ attachment }: { attachment: AttachmentDto }) {
+// `named` (paginile clientului): ce nu e poza sta pe un rand lizibil, cu numele intreg si marimea.
+export function AttachmentThumb({ attachment, named = false }: { attachment: AttachmentDto; named?: boolean }) {
   const t = useTranslations('Configurator');
   const kind = attachmentKind(attachment.mimeType);
   const blocked = attachment.status === 'BLOCKED';
   const [failedUrl, setFailedUrl] = useState<string>();
   const safeUrl = attachment.status === 'SAFE' ? attachment.downloadUrl : undefined;
+
+  if (named && !(kind === 'image' && safeUrl && failedUrl !== safeUrl)) {
+    const scanning = attachment.status === 'PENDING_UPLOAD' || attachment.status === 'PENDING_SCAN';
+    const box = cn('flex min-h-14 w-full min-w-0 items-center gap-3 rounded-lg px-4 py-2 text-sm sm:w-auto sm:max-w-xs', blocked ? 'bg-crimson-soft' : 'bg-surface-2 shadow-well');
+    const Icon = scanning ? Loader2 : FileWarning;
+    const line = (
+      <>
+        {scanning || blocked ? (
+          <Icon aria-hidden className={cn('h-5 w-5 shrink-0', scanning ? 'animate-spin text-walnut motion-reduce:animate-none' : 'text-crimson')} />
+        ) : (
+          <AttachmentKindIcon mimeType={attachment.mimeType} className="h-5 w-5 shrink-0 text-walnut" />
+        )}
+        <span className="min-w-0">
+          <span className="block truncate font-medium">{attachment.filename}</span>
+          <span className={cn('block text-xs tabular-nums', blocked ? 'text-crimson' : 'text-muted-foreground')}>
+            {scanning ? t('uploads.scanning') : blocked ? t('uploads.blockedShort') : fileSizeLabel(attachment.sizeBytes, t('uploads.sizeUnderKb'))}
+          </span>
+        </span>
+      </>
+    );
+    return safeUrl ? (
+      <a href={safeUrl} target="_blank" rel="noreferrer" title={attachment.filename} className={cn(box, 'transition-colors hover:bg-walnut-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut')}>
+        {line}
+      </a>
+    ) : (
+      <span role={scanning ? 'status' : undefined} title={attachment.filename} className={box}>
+        {line}
+      </span>
+    );
+  }
 
   if (attachment.status === 'PENDING_UPLOAD' || attachment.status === 'PENDING_SCAN') {
     return <span role="status" aria-label={`${attachment.filename}: ${t('uploads.scanning')}`} className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-md border border-border bg-surface-2 px-1 text-center text-micro text-muted-foreground">
@@ -115,7 +144,7 @@ export function AttachmentThumb({ attachment }: { attachment: AttachmentDto }) {
         onError={() => setFailedUrl(safeUrl)}
         alt={attachment.filename}
         loading="lazy"
-        className="h-16 w-16 rounded-md border border-border object-cover"
+        className={cn('border border-border object-cover', named ? 'h-20 w-20 rounded-lg' : 'h-16 w-16 rounded-md')}
       />
     );
     return (

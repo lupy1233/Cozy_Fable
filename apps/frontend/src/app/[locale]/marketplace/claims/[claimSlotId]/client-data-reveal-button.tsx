@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Eye } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
-import { ApiError } from '@/lib/api';
+import { errorCodeOf } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { useRevealClientData } from '@/hooks/use-claims-lifecycle';
 import { ActionConfirmDialog } from '../../../_components/action-confirm-dialog';
@@ -45,7 +45,7 @@ export function ClientDataRevealButton({
 
   if (!canRevealNow) return <p className="text-xs text-muted-foreground">{t('managedOnly')}</p>;
 
-  const code = reveal.error instanceof ApiError ? reveal.error.code : reveal.error ? 'INTERNAL_ERROR' : null;
+  const code = errorCodeOf(reveal.error);
   const error = code ? (te.has(`apiErrors.${code}`) ? te(`apiErrors.${code}`) : te('apiErrors.INTERNAL_ERROR')) : null;
 
   return (

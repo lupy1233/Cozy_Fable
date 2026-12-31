@@ -25,6 +25,7 @@ import {
   typeDef,
   type CabinetPatch,
   type DraftCabinet,
+  type OwnRules,
 } from '@/lib/quoting/workspace-model';
 import { zonesAllowed, zonesOf, type ZoneSel } from '@/lib/quoting/zones';
 import { useQuotingWorkspace, type PanelTab } from '@/stores/quoting-workspace-store';
@@ -110,6 +111,7 @@ export function SidePanel({
   pricingPending,
   pricingCurrent = true,
   localPricing = false,
+  own,
   pricedCabinet,
   onPatch,
   onDuplicate,
@@ -123,6 +125,8 @@ export function SidePanel({
   compact = true,
   importChanged = false,
 }: {
+  // regulile de constructie ale firmei (docs/23 §11); fara ele, corpul ca pana acum
+  own?: OwnRules;
   cabinet: DraftCabinet | undefined;
   // corpul asa cum era in ciorna calculata (pentru desenul cat asteapta pretul); lipsa = ciorna salvata / necunoscut
   pricedCabinet?: DraftCabinet;
@@ -242,6 +246,9 @@ export function SidePanel({
     );
   };
 
+  // docs/23 §11: masca sau chiar laterala se intreaba doar cand o latura e bifata ca vazuta (la colt ramane masca)
+  const asksSeenSide = !!own && def.forma !== 'colt' && (Boolean(opt.lateralaVazutaSt) || Boolean(opt.lateralaVazutaDr));
+
   const tabs: { value: PanelTab; label: string }[] = [
     { value: 'main', label: t('panel.tabMain') },
     { value: 'position', label: t('panel.tabPosition') },
@@ -328,6 +335,7 @@ export function SidePanel({
               readOnly={readOnly}
               carcassColor={carcass.colorHex}
               frontColor={front.colorHex}
+              own={own}
               className={cn('flex-1', warningsOpen ? 'min-h-12' : 'min-h-[110px]')}
             />
           ) : (
@@ -350,7 +358,8 @@ export function SidePanel({
 
           <Tabs tabs={tabs} current={curTab} onChange={(v) => setTab(v as PanelTab)} panelId="quoting-panel-tab" label={t('panel.title')} className="mb-0" compact />
 
-          <fieldset id="quoting-panel-tab" role="tabpanel" disabled={readOnly} className="m-0 min-w-0 shrink-0 border-0 p-0" data-testid="panel-fields">
+          <div id="quoting-panel-tab" role="tabpanel" className="min-w-0 shrink-0">
+          <fieldset disabled={readOnly} className="m-0 min-w-0 border-0 p-0" data-testid="panel-fields">
             {curTab === 'main' && (
               <div className="grid grid-cols-6 gap-x-2 gap-y-1" data-testid="panel-main">
                 <FieldBox label={mm(t('panel.width'))} className="col-span-2">
@@ -406,7 +415,7 @@ export function SidePanel({
             )}
             {curTab === 'position' && (
               <div className="grid grid-cols-2 gap-x-3 gap-y-1.5" data-testid="panel-position">
-                {allowed.filter((k) => (POSITION_OPTIONS as readonly string[]).includes(k)).map(renderOption)}
+                {allowed.filter((k) => (POSITION_OPTIONS as readonly string[]).includes(k) && (k !== 'vazutaCa' || asksSeenSide)).map(renderOption)}
                 {!allowed.some((k) => (POSITION_OPTIONS as readonly string[]).includes(k)) && <p className="col-span-2 text-meta text-muted-foreground">{t('panel.noPosition')}</p>}
               </div>
             )}
@@ -454,9 +463,11 @@ export function SidePanel({
                 readOnly={readOnly}
                 catalog={catalog}
                 catalogItems={catalogItems}
+                own={own}
               />
             )}
           </fieldset>
+          </div>
         </div>
 
         {/* FIX, sub zona derulata: pretul, orele, toate avertizarile, ce intra */}
@@ -507,7 +518,7 @@ export function SidePanel({
             >
               <div className="flex items-start gap-1.5">
                 <p className="min-w-0 flex-1">
-                  <span className="mr-1 font-semibold text-amber" data-testid="panel-warnings-count">
+                  <span className="mr-1 font-semibold text-brass-ink" data-testid="panel-warnings-count">
                     <TriangleAlert className="-mt-0.5 mr-0.5 inline h-3 w-3" aria-hidden />
                     {t('panel.warningsCount', { n: warnings.length })}
                   </span>
@@ -567,7 +578,7 @@ export function SidePanel({
 function WarningText({ text, priceLabel }: { text: string; priceLabel: string }) {
   const price = affectsPrice(text);
   return (
-    <span className={cn(price ? 'text-crimson' : 'text-amber')} data-testid="panel-warning" data-price={price ? 'true' : undefined} title={price ? priceLabel : undefined}>
+    <span className={cn(price ? 'text-crimson' : 'text-brass-ink')} data-testid="panel-warning" data-price={price ? 'true' : undefined} title={price ? priceLabel : undefined}>
       {price && <span className="sr-only">{priceLabel} </span>}
       {text}
     </span>
@@ -606,7 +617,7 @@ function ContentsList({ view, qty, viewCosts, stale = false }: { view: Workspace
         {view.warnings.length > 0 && (
           <div className="mb-2">
             <div className="kicker mb-1">{t('contentsWarnings')}</div>
-            <ul className="space-y-0.5 text-amber">
+            <ul className="space-y-0.5 text-brass-ink">
               {view.warnings.map((w, i) => (
                 <li key={i}>{plainWarning(w)}</li>
               ))}

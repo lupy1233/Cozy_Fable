@@ -67,6 +67,22 @@ describe('static showroom batching', () => {
     });
   }
 
+  it('fiecare front isi stie marginile (0…1 pe fata lui), ca rostul dintre fronturi sa se vada si in lotul unit', () => {
+    const panels = buildPanels(defaultPieceConfig('WARDROBE'), 'WARDROBE'), batches = createShowroomBatches(panels), fronts = batches.filter((b) => b.front);
+    expect(fronts.length).toBeGreaterThan(0);
+    for (const batch of batches) expect(batch.geometry.hasAttribute('showroomFace')).toBe(batch.front);
+    for (const batch of fronts) {
+      let at = 0;
+      for (const index of batch.panelIndices) {
+        const source = createShowroomPanelGeometry(panels[index]), count = source.index?.count ?? source.getAttribute('position').count, face = batch.geometry.getAttribute('showroomFace');
+        for (const axis of [0, 1]) { const seen = Array.from({ length: count }, (_, i) => face.getComponent(at + i, axis)); expect(Math.min(...seen)).toBeCloseTo(0, 4); expect(Math.max(...seen)).toBeCloseTo(1, 4); }
+        at += count;
+        source.dispose();
+      }
+    }
+    batches.forEach((b) => b.geometry.dispose());
+  });
+
   it('retains ellipse/cushion/rod/front profiles and disposes temporary geometry', () => {
     const dispose = vi.spyOn(BufferGeometry.prototype, 'dispose');
     const panels = [

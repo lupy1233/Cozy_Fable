@@ -91,6 +91,37 @@ describe('RoomFlowRunner — contorul de ecrane (38.5)', () => {
   });
 });
 
+describe('RoomFlowRunner — ce urmeaza dupa „Continua”', () => {
+  it('intrebarea urmatoare e spusa pe scurt, cu eticheta din rezumat, nu cu titlul intreg', () => {
+    const texts = T.flows.KITCHEN as unknown as Record<string, { title?: string; summaryLabel?: string }>;
+    const room = setRoom('KITCHEN');
+    const all = roomScreens(room, false);
+    const shorter = all.flatMap((_, i) => {
+      const own = texts[/^flows\.KITCHEN\.(\w+)\.title$/.exec(all[i + 1]?.[0].titleKey ?? '')?.[1] ?? ''];
+      return own?.title && own.summaryLabel && own.summaryLabel !== own.title ? [{ i, title: own.title, label: own.summaryLabel }] : [];
+    });
+    expect(shorter.length).toBeGreaterThan(1);
+    for (const { i, title, label } of shorter) {
+      useConfiguratorStore.setState({ activeStepIndex: i });
+      const { unmount } = renderRunner();
+      expect(screen.getByText(`Urmează: ${label}`)).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain(`Urmează: ${title}`);
+      unmount();
+    }
+  });
+});
+
+describe('RoomFlowRunner — "Continua" pe o intrebare cu cartonase, fara raspuns', () => {
+  it('focusul merge pe mesaj: cititorul de ecran il spune, iar Tab continua de la intrebare', async () => {
+    setRoom('KITCHEN');
+    renderRunner();
+    await userEvent.click(screen.getByRole('button', { name: T.nav.next }));
+    const message = document.querySelector('[data-step-error]')!;
+    expect(message).toHaveTextContent(T.validation.chooseOne);
+    expect(message).toHaveFocus();
+  });
+});
+
 describe('RoomFlowRunner — "Continua" pe dimensiuni goale (39.1) si bara de jos (40.2)', () => {
   const dimsScreen = (room: RoomInstance) => roomScreens(room, false).findIndex((s) => s.some((q) => q.type === 'dimension-group'));
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useId, useState } from 'react';
 import type {
   Scene3dDto,
   AcceptQuoteInput,
@@ -12,6 +13,7 @@ import type {
   ExtraQuoteVersionInput,
   QuoteDto,
   RejectQuoteChangeInput,
+  RequestDto,
   RequestQuoteChangeInput,
   RespondConsultationInviteInput,
   ReviseQuoteInput,
@@ -34,6 +36,15 @@ function invalidate(qc: ReturnType<typeof useQueryClient>) {
   // fara invalidare, fisa si listele aratau statusul vechi dupa accept (audit 2026-08-23, P0 UX)
   qc.invalidateQueries({ queryKey: ['request'] });
   qc.invalidateQueries({ queryKey: ['requests'] });
+  // un refuz sau o acceptare inchide preluari: intrebarile firmelor plecate nu mai cer raspuns
+  qc.invalidateQueries({ queryKey: ['lifecycle'] });
+}
+
+// Raspunsul la o actiune a clientului e oferta adusa la zi: intra pe loc in datele paginii. Altfel, pana vine recitirea
+// (sau daca nu mai vine), pagina arata starea de dinainte, cu butonul abia apasat. `others` = celelalte oferte ale cererii.
+// Fereastra de acceptare nu primeste nimic de aici: ea citeste singura, la fiecare deschidere (useClientQuote).
+function store(qc: ReturnType<typeof useQueryClient>, q: QuoteDto, others: (o: QuoteDto) => QuoteDto = (o) => o) {
+  qc.setQueryData<QuoteDto[]>([...QUOTES_KEY, 'request', q.requestId], (list) => list?.map((o) => (o.id === q.id ? q : others(o))));
 }
 
 // ===== firma =====
@@ -171,10 +182,14 @@ export function useQuoteScene3d(quoteId: string, versionId: string, enabled: boo
 }
 
 // E-client-1: oferta proaspata la deschiderea dialogului de acceptare — clientul confirma
-// ultima versiune reala, nu cea din cache.
+// ultima versiune reala, nu cea din cache. Fiecare deschidere are cheia ei: pana vine raspunsul, fereastra nu primeste nimic
+// de dinainte, nici o suma veche, nici „a expirat”, nici eroarea de data trecuta.
 export function useClientQuote(quoteId: string, enabled: boolean) {
+  const card = useId(); // la schimbarea firmei cardul se monteaza din nou, iar numaratoarea o ia de la capat
+  const [opening, setOpening] = useState({ enabled, n: 0 });
+  if (opening.enabled !== enabled) setOpening({ enabled, n: enabled ? opening.n + 1 : opening.n });
   return useQuery({
-    queryKey: [...QUOTES_KEY, 'client', quoteId],
+    queryKey: [...QUOTES_KEY, 'client', quoteId, card, opening.n],
     queryFn: () => api<QuoteDto>(`/client/quotes/${quoteId}`),
     enabled: enabled && !!quoteId,
     staleTime: 0,
@@ -188,7 +203,10 @@ export function useRequestChange() {
   return useMutation({
     mutationFn: (input: RequestQuoteChangeInput) =>
       api<QuoteDto>('/client/quotes/changes', { method: 'POST', body: JSON.stringify(input) }),
-    onSuccess: () => invalidate(qc),
+    onSuccess: (q) => {
+      store(qc, q);
+      invalidate(qc);
+    },
   });
 }
 
@@ -202,7 +220,12 @@ export function useAcceptQuote() {
         method: 'POST',
         body: JSON.stringify({ quoteVersionId }),
       }),
-    onSuccess: () => invalidate(qc),
+    onSuccess: (q) => {
+      // ce face serverul in aceeasi tranzactie: celelalte oferte se inchid, iar cererea devine comanda
+      store(qc, q, (o) => (o.status === 'SENT' || o.status === 'EXPIRED' ? { ...o, status: 'SUPERSEDED' } : o));
+      qc.setQueryData<RequestDto>(['request', q.requestId], (r) => r && { ...r, status: 'ACCEPTED' });
+      invalidate(qc);
+    },
     onError: (e) => {
       if (e instanceof ApiError && e.code === 'QUOTE_VERSION_CHANGED') invalidate(qc);
     },
@@ -220,7 +243,10 @@ export function useDeclineQuote() {
         method: 'POST',
         body: JSON.stringify({ ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
       }),
-    onSuccess: () => invalidate(qc),
+    onSuccess: (q) => {
+      store(qc, q);
+      invalidate(qc);
+    },
     // m11: la eroare oferta NU se reimprospateaza aici — dialogul ramane deschis cu explicatia,
     // iar reimprospatarea vine la inchiderea lui (useRefreshQuotes)
   });
@@ -238,7 +264,10 @@ export function useRequestExtension() {
   return useMutation({
     mutationFn: (quoteId: string) =>
       api<QuoteDto>(`/client/quotes/${quoteId}/request-extension`, { method: 'POST' }),
-    onSuccess: () => invalidate(qc),
+    onSuccess: (q) => {
+      store(qc, q);
+      invalidate(qc);
+    },
   });
 }
 
@@ -250,6 +279,9 @@ export function useRespondConsultationInvite() {
         method: 'POST',
         body: JSON.stringify({ accept: input.accept, clientResponseText: input.clientResponseText }),
       }),
-    onSuccess: () => invalidate(qc),
+    onSuccess: (q) => {
+      store(qc, q);
+      invalidate(qc);
+    },
   });
 }

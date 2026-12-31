@@ -24,8 +24,10 @@ export function SessionLostListener() {
         // ignorat → `false`: fereastra de 5 s nu porneste, un semnal urmator poate duce la login
         if (!hadSession) return false;
         // reset (nu remove): datele se golesc la fel, dar interogarile active se reiau. remove anula
-        // TACUT o cerere in zbor (ex. ciorna formularului public), iar pagina ramanea pe „Se pregateste…”
-        void qc.resetQueries({ predicate: (query) => query.queryKey[0] !== 'auth' });
+        // TACUT o cerere in zbor (ex. ciorna formularului public), iar pagina ramanea pe „Se pregateste…”.
+        // Ciorna ramane: serverul o da dupa jetonul din browser, cu sau fara cont. Golita, formularul clipea si pierdea
+        // tocmai mesajul „Sesiunea a expirat”
+        void qc.resetQueries({ predicate: ({ queryKey: [scope, kind] }) => scope !== 'auth' && !(scope === 'request' && kind === 'draft') });
         // semnalul venit chiar din /auth/me: interogarea aceea pica singura (fara reluare in bucla)
         if (detail.path !== '/auth/me') void qc.resetQueries({ queryKey: ['auth'] });
         const target = sessionLostTarget(pathnameRef.current, window.location.search);

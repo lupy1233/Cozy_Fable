@@ -12,6 +12,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FilterChips } from '@/components/ui/filter-chips';
+import { QueryState } from '@/components/ui/query-state';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog,
@@ -75,28 +76,38 @@ function PhotoGrid({
             onClick={() => onToggle(p)}
             aria-pressed={isSel}
             className={cn(
-              'group relative overflow-hidden rounded-lg border text-left transition-shadow',
-              isSel ? 'border-walnut shadow-[0_0_0_3px_hsl(var(--walnut)/0.2)]' : 'border-border-2',
+              'group relative rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-2',
             )}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={p.imageUrl ?? ''}
-              alt={p.title}
-              loading="lazy"
-              className="aspect-[4/3] w-full object-cover"
-            />
-            <span className="block truncate px-2 py-1.5 text-xs">
+            <span
+              className={cn(
+                'photo-frame relative block overflow-hidden rounded-lg bg-surface-3 transition-shadow',
+                isSel && 'shadow-[0_0_0_3px_hsl(var(--walnut))]',
+              )}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={p.imageUrl ?? ''}
+                alt={p.title}
+                loading="lazy"
+                className="lift-photo aspect-[4/3] w-full object-cover"
+              />
+              <span
+                aria-hidden
+                className={cn(
+                  'absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full shadow-sm',
+                  isSel ? 'bg-walnut text-white' : 'bg-surface/90 text-transparent ring-1 ring-border-2',
+                )}
+              >
+                <Check className="h-4 w-4" strokeWidth={2.5} />
+              </span>
+            </span>
+            <span className="block truncate px-0.5 pt-1.5 text-ui font-medium">
               {p.title}
-              <span className="block text-micro uppercase tracking-wide text-muted-foreground">
+              <span className="block truncate text-xs font-normal text-muted-foreground">
                 {p.company.name}
               </span>
             </span>
-            {isSel && (
-              <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-walnut text-background">
-                <Check className="h-3.5 w-3.5" />
-              </span>
-            )}
           </button>
         );
       })}
@@ -191,16 +202,16 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
   const pickerRooms = roomInstances.map((r) => ({ localId: r.localId, roomType: r.roomType }));
 
   return (
-    <div className="rounded-xl border border-border-2 bg-surface-2 p-4">
-      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="rounded-xl bg-surface-2 p-5 shadow-well sm:p-6">
+      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="font-serif text-lg">{t('inspirationPicker.title')}</h3>
-          <p className="mt-0.5 text-sm text-muted-foreground">
+          <h3 className="heading-card">{t('inspirationPicker.title')}</h3>
+          <p className="mt-1 max-w-prose text-sm text-muted-foreground">
             {t('inspirationPicker.subtitle', { max: MAX_SELECTED })}
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={openDialog}>
-          <Images className="mr-1.5 h-4 w-4" />
+        <Button type="button" variant="outline" size="lg" className="shrink-0 max-sm:w-full" onClick={openDialog}>
+          <Images aria-hidden />
           {t('inspirationPicker.browse')}
         </Button>
       </div>
@@ -214,8 +225,8 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
       {/* selectia curenta: poza + notita + camera (E-client-34) */}
       {selected.length > 0 && (
         <>
-          <p className="mt-3 text-xs text-muted-foreground">{t('inspirationPicker.notesVisibleHint')}</p>
-          <ul className="mt-2 flex flex-col gap-2">
+          <p className="mt-4 max-w-prose text-ui text-muted-foreground">{t('inspirationPicker.notesVisibleHint')}</p>
+          <ul className="mt-3 flex flex-col gap-3">
             {selected.map((id) => (
               <InspirationSelectionCard
                 key={id}
@@ -238,15 +249,16 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
         {/* B1: dialogul e o coloana cu inaltime maxima fixa — doar zona cu
             poze deruleaza, iar bara de confirmare e footer adevarat, mereu
             asezata pe marginea de jos (fara sticky + margini negative) */}
-        <DialogContent className="flex max-h-[85vh] max-w-3xl flex-col overflow-hidden p-0">
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
-            <DialogHeader className="mb-0">
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl flex-col overflow-hidden p-0 sm:max-h-[85vh]">
+          {/* shrink-0 pe copii: randul de filtre deruleaza in lateral, deci coloana l-ar strange pana la o dunga */}
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5 sm:p-6 [&>*]:shrink-0">
+            <DialogHeader className="mb-0 pr-8">
               <DialogTitle>{t('inspirationPicker.dialogTitle')}</DialogTitle>
             </DialogHeader>
 
             {/* taburi: galeria publica / colectiile mele (doar logat) */}
             {authed && (
-              <div className="flex gap-1 rounded-lg border border-border-2 bg-surface p-1 text-sm">
+              <div className="flex gap-1 rounded-lg bg-surface-2 p-1 text-sm shadow-well">
                 {(['gallery', 'boards'] as PickerTab[]).map((tb) => (
                   <button
                     key={tb}
@@ -258,14 +270,14 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
                       setAddAllResult(null);
                     }}
                     className={cn(
-                      'flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 transition-colors',
-                      tab === tb ? 'bg-walnut-soft font-medium text-walnut' : 'text-muted-foreground',
+                      'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md px-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut',
+                      tab === tb ? 'bg-surface font-semibold shadow-sm' : 'font-medium text-ink-2',
                     )}
                   >
                     {tb === 'gallery' ? (
-                      <Images className="h-4 w-4" />
+                      <Images aria-hidden className="h-4 w-4 text-walnut" />
                     ) : (
-                      <FolderHeart className="h-4 w-4" />
+                      <FolderHeart aria-hidden className="h-4 w-4 text-walnut" />
                     )}
                     {t(`inspirationPicker.${tb === 'gallery' ? 'tabGallery' : 'tabBoards'}`)}
                   </button>
@@ -275,8 +287,10 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
 
             {tab === 'gallery' && (
               <>
+                {/* un singur rand derulabil pe telefon, pana la marginile dialogului (p-5) */}
                 <FilterChips<'ALL' | RoomType>
-                  size="sm"
+                  scroll
+                  className="max-sm:-mx-5 max-sm:px-5"
                   allowDeselect
                   label={ti('roomFilterLabel')}
                   value={type ?? 'ALL'}
@@ -287,20 +301,19 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
                   ]}
                 />
 
-                {gallery.isPending && <GridSkeleton />}
-                {!gallery.isPending && (gallery.data ?? []).length === 0 && (
-                  <EmptyState icon={Images} title={ti('empty')} />
-                )}
-                <PhotoGrid photos={gallery.data ?? []} selected={selected} onToggle={toggle} />
+                {/* un server care nu raspunde nu inseamna „nicio idee” */}
+                <QueryState pending={gallery.isPending} error={gallery.isError && !gallery.data} onRetry={() => void gallery.refetch()} skeleton={<GridSkeleton />}>
+                  {(gallery.data ?? []).length === 0 && <EmptyState icon={Images} title={ti('empty')} />}
+                  <PhotoGrid photos={gallery.data ?? []} selected={selected} onToggle={toggle} />
+                </QueryState>
               </>
             )}
 
             {tab === 'boards' && !boardId && (
               <>
-                {boards.isPending && <GridSkeleton />}
-                {!boards.isPending && (boards.data ?? []).length === 0 && (
-                  <EmptyState icon={FolderHeart} title={t('inspirationPicker.boardsEmpty')} />
-                )}
+                <QueryState pending={boards.isPending} error={boards.isError && !boards.data} onRetry={() => void boards.refetch()} skeleton={<GridSkeleton />}>
+                  {(boards.data ?? []).length === 0 && <EmptyState icon={FolderHeart} title={t('inspirationPicker.boardsEmpty')} />}
+                </QueryState>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {(boards.data ?? []).map((b) => (
                     <button
@@ -310,12 +323,12 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
                         setBoardId(b.id);
                         setAddAllResult(null);
                       }}
-                      className="group overflow-hidden rounded-lg border border-border-2 text-left transition-colors hover:border-walnut"
+                      className="group rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-2"
                     >
-                      <div className="grid aspect-[4/3] w-full grid-cols-3 gap-0.5 bg-surface-2">
+                      <div className="photo-frame relative grid aspect-[4/3] w-full grid-cols-3 gap-0.5 overflow-hidden rounded-lg bg-surface-3">
                         {b.coverUrls.length === 0 && (
-                          <span className="col-span-3 grid place-items-center text-muted-foreground">
-                            <FolderHeart className="h-6 w-6" />
+                          <span className="picture-ground col-span-3 grid place-items-center text-walnut">
+                            <FolderHeart aria-hidden className="h-7 w-7" />
                           </span>
                         )}
                         {b.coverUrls.slice(0, 3).map((url, i) => (
@@ -328,9 +341,9 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
                           />
                         ))}
                       </div>
-                      <span className="block truncate px-2 py-1.5 text-xs font-medium">
+                      <span className="block truncate px-0.5 pt-1.5 text-ui font-medium">
                         {b.name}
-                        <span className="block text-micro font-normal text-muted-foreground">
+                        <span className="block text-xs font-normal text-muted-foreground">
                           {t('inspirationPicker.boardCount', { count: b.itemsCount })}
                         </span>
                       </span>
@@ -346,21 +359,22 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    size="lg"
+                    className="-ml-2 px-3"
                     onClick={() => {
                       setBoardId(null);
                       setAddAllResult(null);
                     }}
                   >
-                    <ArrowLeft className="mr-1 h-4 w-4" />
+                    <ArrowLeft aria-hidden />
                     {t('inspirationPicker.backToBoards')}
                   </Button>
-                  <span className="font-serif">{boardDetail.data?.name ?? ''}</span>
+                  <span className="heading-card">{boardDetail.data?.name ?? ''}</span>
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
-                    className="ml-auto"
+                    size="lg"
+                    className="ml-auto max-sm:w-full"
                     disabled={
                       boardDetail.isPending ||
                       (boardDetail.data?.photos ?? []).length === 0 ||
@@ -368,7 +382,7 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
                     }
                     onClick={addWholeBoard}
                   >
-                    <FolderHeart className="mr-1.5 h-4 w-4" />
+                    <FolderHeart aria-hidden />
                     {t('inspirationPicker.addWholeBoard', { count: boardDetail.data?.photos.length ?? 0 })}
                   </Button>
                 </div>
@@ -386,11 +400,10 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
                     {addAllResult.kind === 'cap' && t('inspirationPicker.capReached', { max: MAX_SELECTED })}
                   </Alert>
                 )}
-                {boardDetail.isPending && <GridSkeleton />}
-                {!boardDetail.isPending && (boardDetail.data?.photos ?? []).length === 0 && (
-                  <EmptyState icon={Images} title={ti('empty')} />
-                )}
-                <PhotoGrid photos={boardDetail.data?.photos ?? []} selected={selected} onToggle={toggle} />
+                <QueryState pending={boardDetail.isPending} error={boardDetail.isError && !boardDetail.data} onRetry={() => void boardDetail.refetch()} skeleton={<GridSkeleton />}>
+                  {(boardDetail.data?.photos ?? []).length === 0 && <EmptyState icon={Images} title={ti('empty')} />}
+                  <PhotoGrid photos={boardDetail.data?.photos ?? []} selected={selected} onToggle={toggle} />
+                </QueryState>
               </>
             )}
 
@@ -398,13 +411,13 @@ export function InspirationPicker({ blockedNoteIds = [] }: { blockedNoteIds?: st
 
           {/* footerul de confirmare: contorul selectiei + Continua, mereu
               vizibile sub zona derulanta; inchide dialogul cu selectia facuta */}
-          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-surface px-6 py-3">
-            <span className="text-xs text-muted-foreground">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-surface px-5 py-3 sm:px-6">
+            <span className="text-ui text-muted-foreground">
               {t('inspirationPicker.selectedCount', { count: selected.length, max: MAX_SELECTED })}
             </span>
-            <Button type="button" variant="walnut" onClick={() => setOpen(false)}>
+            <Button type="button" variant="walnut" size="xl" onClick={() => setOpen(false)}>
               {t('inspirationPicker.confirm')}
-              <ArrowRight className="ml-1.5 h-4 w-4" />
+              <ArrowRight aria-hidden />
             </Button>
           </div>
         </DialogContent>

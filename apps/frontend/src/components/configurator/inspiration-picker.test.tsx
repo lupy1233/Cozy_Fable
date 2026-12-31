@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NextIntlClientProvider } from 'next-intl';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CURRENT_FLOW_VERSION, type InspirationPhotoDto } from '@marketplace/shared';
 import en from '@/messages/en.json';
 import { useConfiguratorStore } from '@/stores/configurator-store';
@@ -26,16 +26,17 @@ const photo = (n: number): InspirationPhotoDto => ({
 
 const all = Array.from({ length: 12 }, (_, i) => photo(i + 1));
 
-const mocks = vi.hoisted(() => ({ boardPhotos: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ boardPhotos: [] as unknown[], down: false, refetch: vi.fn() }));
+const down = () => ({ isPending: false, isError: true, data: undefined, refetch: mocks.refetch });
 vi.mock('@/hooks/use-auth', () => ({ useMe: () => ({ data: { id: 'u1', email: 'a@b.ro' } }) }));
 vi.mock('@/hooks/use-inspiration', () => ({
-  useInspiration: () => ({ isPending: false, isSuccess: true, data: all }),
+  useInspiration: () => (mocks.down ? down() : { isPending: false, isSuccess: true, data: all }),
 }));
 vi.mock('@/hooks/use-inspiration-boards', () => ({
-  useBoards: () => ({
-    isPending: false,
-    data: [{ id: 'b1', name: 'Kitchen ideas', itemsCount: 12, coverUrls: [], createdAt: '', updatedAt: '' }],
-  }),
+  useBoards: () =>
+    mocks.down
+      ? down()
+      : { isPending: false, data: [{ id: 'b1', name: 'Kitchen ideas', itemsCount: 12, coverUrls: [], createdAt: '', updatedAt: '' }] },
   useBoardDetail: (id: string) => ({
     isPending: false,
     data: id
@@ -96,7 +97,7 @@ describe('InspirationPicker — whole collection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add the whole collection (12)' }));
 
     expect(useConfiguratorStore.getState().inspirationPhotoIds).toHaveLength(10);
-    expect(screen.getByRole('status')).toHaveTextContent('Added 10 of 12 photos — a request can have at most 10.');
+    expect(screen.getByRole('status')).toHaveTextContent('Added 10 of 12 photos, because a request can have at most 10.');
     // plafon atins: butonul e dezactivat
     expect(screen.getByRole('button', { name: 'Add the whole collection (12)' })).toBeDisabled();
   });
@@ -131,5 +132,26 @@ describe('InspirationPicker — whole collection', () => {
     expect(useConfiguratorStore.getState().inspirationMeta?.[id]?.note).toBe('Island');
     await userEvent.clear(note);
     expect(useConfiguratorStore.getState().inspirationMeta?.[id]?.note).toBeUndefined();
+  });
+});
+
+// un server care nu raspunde nu inseamna „nu ai nicio colecție”
+describe('InspirationPicker — the server does not answer', () => {
+  beforeEach(() => {
+    mocks.down = true;
+    mocks.refetch.mockReset();
+  });
+  afterEach(() => {
+    mocks.down = false;
+  });
+
+  it.each(['gallery', 'boards'] as const)('%s: says it could not load and offers to try again, never "nothing here"', async (tab) => {
+    renderPicker();
+    await userEvent.click(screen.getByRole('button', { name: en.Configurator.inspirationPicker.browse }));
+    if (tab === 'boards') await userEvent.click(screen.getByRole('button', { name: en.Configurator.inspirationPicker.tabBoards }));
+    expect(screen.queryByText(en.Configurator.inspirationPicker.boardsEmpty)).toBeNull();
+    expect(screen.queryByText(en.Inspiration.empty)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: en.Common.loadState.retry }));
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
   });
 });

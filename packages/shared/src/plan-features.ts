@@ -18,7 +18,7 @@ export const PLAN_FEATURE_KEYS = [
 export type PlanFeatureKey = (typeof PLAN_FEATURE_KEYS)[number];
 
 // Cheile contorizate lunar: limit_value e obligatoriu (>= 0), luna = luna calendaristica la ora
-// Bucurestiului; enabled false sau limita 0 = nicio folosire.
+// Bucurestiului; enabled false = nicio folosire; limita 0 = nimic din abonament, doar mesajele AI cumparate (D-OR-41).
 export const METERED_PLAN_FEATURE_KEYS = ['AI_SKETCH_READS', 'AI_3D_CHAT'] as const;
 export type MeteredPlanFeatureKey = (typeof METERED_PLAN_FEATURE_KEYS)[number];
 

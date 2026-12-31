@@ -3,9 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { ETAPA10_FLOW_VERSION, type RoomType } from '@marketplace/shared';
+import { CURRENT_FLOW_VERSION, ETAPA10_FLOW_VERSION, FLOW_REGISTRY, type RoomType } from '@marketplace/shared';
 import { describe, expect, it } from 'vitest';
-import { getIllustration, ROOM_OPTION_PHOTOS } from './index';
+import { getIllustration, ROOM_PICTURES } from './index';
 import { answerVisualCoverage } from './coverage';
 import { SHOWROOM_ATLASES, showroomPhoto, showroomCropStyle, showroomCropBounds } from './showroom-atlas';
 import { optionPhoto } from './option-photo';
@@ -33,6 +33,11 @@ describe('answer visual registry', () => {
     const current = rows.filter((row) => row.current);
     expect(current.filter((row) => row.visual === 'fallback-icon')).toEqual([]);
     console.info('Answer artwork coverage:', JSON.stringify({ total: rows.length, current: current.length, showroom: current.filter((row) => row.visual.startsWith('Showroom')).length, standalone: current.filter((row) => row.visual.startsWith('OptionPhoto')).length, photos: current.filter((row) => row.visual === 'existing-material-opening-photo').length, retained: current.filter((row) => row.visual.startsWith('retained-diagram')).length, missing: current.filter((row) => row.visual === 'fallback-icon').map((row) => `${row.roomType}.${row.stepId}.${row.value}`) }));
+  });
+  // PO 2026-07-31: raspunsurile au redari 3D, nu desene din linii; doar da / nu raman simboluri
+  it('every answer of the current forms is a picture; only yes / no are symbols', () => {
+    const drawn = answerVisualCoverage().filter((row) => row.current && row.visual.startsWith('retained-diagram'));
+    expect(drawn.map((row) => `${row.roomType} ${row.stepId}.${row.value}`)).toEqual([]);
   });
   it('etapa 10: the new flow versions (current after the switch) have no fallback-icon', () => {
     const rows = answerVisualCoverage().filter((row) => ETAPA10_FLOW_VERSION[row.roomType as RoomType] === row.flowVersion);
@@ -65,14 +70,31 @@ describe('answer visual registry', () => {
     for (const value of ['HANGING_RODS', 'SHELVES', 'DRAWERS', 'SHOE_RACK', 'ACCESSORIES', 'LED_LIGHTING']) {
       expect(getIllustration('BEDROOM', 'wardrobeInterior', value)?.displayName ?? getIllustration('BEDROOM', 'wardrobeInterior', value)?.name).toBe(getIllustration('DRESSING', 'interiorModules', value)?.displayName ?? getIllustration('DRESSING', 'interiorModules', value)?.name);
     }
-    // corpurile suspendate = vizualul piesei din bucatarie
-    expect(getIllustration('KITCHEN', 'wallCabinets', 'WALL_CABINETS')).toBe(getIllustration('KITCHEN', 'cabinetZones', 'WALL_UNITS'));
+    // „cu” si „fara” corpuri suspendate: aceeasi bucatarie, deci se vede exact ce lipseste
+    expect(getIllustration('KITCHEN', 'wallCabinets', 'WALL_CABINETS')?.displayName).toBe('OptionPhoto(kitchen-layout-straight)');
+    expect(getIllustration('KITCHEN', 'wallCabinets', 'NO_WALL_CABINETS')?.displayName).toBe('OptionPhoto(kitchen-no-wall-cabinets)');
     // 120 × 200 nu colapseaza pe alta marime
     for (const other of ['S_90', 'M_140', 'Q_160', 'K_180']) {
       expect(getIllustration('BEDROOM', 'bedSize', 'D_120')).not.toBe(getIllustration('BEDROOM', 'bedSize', other));
     }
     // valorile generice nu intra in harta comuna (coliziuni intre camere)
     for (const value of ['INSET', 'FRONT', 'TOP', 'CLIENT', 'FIRM', 'NARROW', 'WIDE']) expect(getIllustration('PIECES', 'x', value)).toBeNull();
+  });
+  it('la nicio intrebare de azi, doua raspunsuri nu arata aceeasi imagine', () => {
+    const twins: string[] = [];
+    for (const room of Object.keys(FLOW_REGISTRY) as RoomType[]) {
+      for (const step of FLOW_REGISTRY[room][CURRENT_FLOW_VERSION[room]].steps) {
+        if (step.type !== 'single-choice' && step.type !== 'multi-choice') continue;
+        const seen = new Map<unknown, string>();
+        for (const { value } of step.options) {
+          // numele imaginii, nu componenta: fiecare raspuns are componenta lui si cand arata aceeasi poza
+          const found = getIllustration(room, step.id, value), picture = found?.displayName ?? found;
+          if (picture && seen.has(picture)) twins.push(`${room} ${step.id}: ${seen.get(picture)} = ${value}`);
+          if (picture) seen.set(picture, value);
+        }
+      }
+    }
+    expect(twins).toEqual([]);
   });
   it('uses precise standalone concepts instead of semantically different atlas cells', () => {
     for (const [room, step, value, concept] of [
@@ -85,8 +107,8 @@ describe('answer visual registry', () => {
     }
   });
   it('covers every requested artwork family and keeps room layout contexts distinct', () => {
-    const concepts = new Set(Object.values(ROOM_OPTION_PHOTOS).flatMap((steps) => Object.values(steps).flatMap((options) => Object.values(options).map((Photo) => Photo.displayName))));
-    expect(concepts.size).toBe(41);
+    const names = Object.values(ROOM_PICTURES).flatMap((steps) => Object.values(steps).flatMap((options) => Object.values(options).map((Picture) => Picture.displayName ?? '')));
+    expect(new Set(names.filter((name) => name.startsWith('OptionPhoto('))).size).toBe(67);
     for (const [room, step, values] of [
       ['KITCHEN', 'layout', ['STRAIGHT', 'L_SHAPE', 'U_SHAPE']],
       ['KITCHEN', 'countertop', ['PAL', 'HPL', 'QUARTZ', 'GRANITE']],
@@ -134,7 +156,12 @@ describe('answer visual registry', () => {
       for (const image of document.querySelectorAll('img')) {
         sources.add(image.getAttribute('data-option-art-src') ?? image.getAttribute('src')!);
       }
-      for (const match of markup.matchAll(/(?:url\(&quot;|url\()([^"&;)]+\.png)/g)) sources.add(match[1]);
+      // atlasele stau in background-image, prin optimizatorul Next: fisierul de verificat e cel din `url=`
+      for (const cell of document.querySelectorAll<HTMLElement>('[style*="background-image"]')) {
+        const address = cell.style.backgroundImage.match(/^url\(["']?([^"')]+)/)?.[1] ?? '';
+        expect(address, Illustration.displayName).toMatch(/^\/_next\/image\?url=/);
+        sources.add(new URL(address, 'http://localhost').searchParams.get('url')!);
+      }
     }
     expect(sources.size).toBeGreaterThan(3);
     for (const source of sources) {

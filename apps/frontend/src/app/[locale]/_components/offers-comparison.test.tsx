@@ -10,10 +10,10 @@ import type {
 } from '@marketplace/shared';
 import ro from '../../../messages/ro.json';
 import { LandingCompareDemo } from './landing-compare-demo';
-import { OffersComparison, RequestJourney, UnreadBanner } from './offers-comparison';
+import { OffersComparison, UnreadBanner } from './offers-comparison';
 
 // Laws of UX (2026-11-08) + canvas 2026-11: tabelul de comparatie (de la prima oferta, cu firma
-// deschisa evidentiata), drumul cererii, firmele cu mesaje noi.
+// deschisa evidentiata), firmele cu mesaje noi. Drumul cererii: request-journey.test.tsx.
 // a3 (etapa 4): total in lei cu TVA, termen in zile lucratoare, rubricile noi, ofertele vechi.
 
 const RATE = 4.97;
@@ -185,6 +185,13 @@ describe('OffersComparison', () => {
       <OffersComparison threads={[thread('t1', 's1', 'A'), thread('t2', 's2', 'B')]} quoteByClaim={new Map()} />,
     );
     expect(container.textContent).toBe('');
+  });
+
+  it('termenul trecut se spune „Expirată”, nu „Trimisă”, si pana cand serverul schimba starea ofertei', () => {
+    const lapsed = structured('s1', 1000, { version: { isExpired: true, validUntil: new Date(Date.now() - 86400000).toISOString() } });
+    wrap(<OffersComparison threads={[thread('t1', 's1', 'A'), thread('t2', 's2', 'B')]} quoteByClaim={new Map([['s1', lapsed], ['s2', structured('s2', 1200)]])} />);
+    expect(cellOf('Valabilitate', 0).textContent).toBe('Expirată');
+    expect(cellOf('Valabilitate', 1).textContent).toMatch(/^până la /);
   });
 
   it('apare de la prima oferta, pe aceleasi rubrici, fara eticheta de cel mai mic', () => {
@@ -518,21 +525,8 @@ describe('LandingCompareDemo (exemplul de pe prima pagina)', () => {
 
   it('cel mai mic e pe totalul cu TVA, nu pe pretul de pornire', () => {
     wrap(<LandingCompareDemo />);
-    expect(screen.getByText('cel mai mic').closest('td')?.textContent).toContain('12.900 lei');
+    expect(screen.getByText('cel mai mic').closest('td')?.textContent).toContain('23.500 lei');
     expect(screen.getByText('cel mai rapid').closest('td')?.textContent).toContain('6 săptămâni');
-  });
-});
-
-describe('RequestJourney', () => {
-  it('evidentiaza pasul curent', () => {
-    wrap(<RequestJourney status="OFFERS_RECEIVED" />);
-    expect(screen.getByText('Oferte primite').closest('li')?.getAttribute('aria-current')).toBe('step');
-    expect(screen.getByText('Publicată').closest('li')?.getAttribute('aria-current')).toBeNull();
-  });
-
-  it('dispare pentru cererile iesite din drum', () => {
-    const { container } = wrap(<RequestJourney status="CANCELLED" />);
-    expect(container.textContent).toBe('');
   });
 });
 
@@ -587,7 +581,7 @@ describe('OffersComparison — cards on phones (etapa 8)', () => {
     const tableValues = tableRubrics.map((rubric) =>
       within(screen.getByText(rubric, { selector: 'th' }).closest('tr')!).getAllByRole('cell').map((c) => c.textContent),
     );
-    const tableActions = desk.container.querySelectorAll('tbody tr:last-child td').length;
+    const tableActions = within(screen.getByText('Detalii').closest('tr')!).getAllByRole('cell').length;
     desk.unmount();
 
     // telefon: cardurile, fara tabel
@@ -601,7 +595,7 @@ describe('OffersComparison — cards on phones (etapa 8)', () => {
       expect(Array.from(card.querySelectorAll('dt')).map((d) => d.textContent)).toEqual(threads.map((th) => th.companyName));
       expect(Array.from(card.querySelectorAll('dd')).map((d) => d.textContent)).toEqual(tableValues[i]);
     });
-    // ultimul card: actiunea fiecarei firme, o singura data
+    // cardul de sub suma finala: actiunea fiecarei firme, o singura data
     const actions = cards.find((c) => c.dataset.compareRubric === 'actions')!;
     expect(actions.querySelector('h3')?.textContent).toBe(ro.Quotes.compare.actionsTitle);
     expect(within(actions).getAllByRole('listitem')).toHaveLength(tableActions);
@@ -616,5 +610,158 @@ describe('OffersComparison — cards on phones (etapa 8)', () => {
     const actions = document.querySelector<HTMLElement>('[data-compare-rubric="actions"]')!;
     expect(within(actions).getByText('2 mesaje noi').closest('li')?.textContent).toContain('Firma A');
     expect(screen.getByText(/1 EUR = 4,97 lei/)).toBeTruthy();
+  });
+});
+
+// 2026-12-28: imaginea fiecarei oferte, actiunea imediat sub suma finala, „Doar diferențele” si notele de sub tabel
+describe('OffersComparison — pozele, diferentele si notele', () => {
+  const C = ro.Quotes.compare;
+  const setPhone = (on: boolean) =>
+    vi.mocked(window.matchMedia).mockImplementation((query: string) => ({
+      matches: on && query === '(max-width: 639.98px)',
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+  afterEach(() => setPhone(false));
+  const three = [thread('t1', 's1', 'Firma A'), thread('t2', 's2', 'Firma B', 2), thread('t3', 's3', 'Firma C')];
+  const offers = (over: Record<string, Parameters<typeof structured>[2]> = {}) =>
+    new Map([
+      ['s1', structured('s1', 28900, over.s1)],
+      ['s2', structured('s2', 24600, over.s2)],
+      ['s3', structured('s3', 30200, over.s3)],
+    ]);
+  const rubrics = () => Array.from(document.querySelectorAll<HTMLElement>('[data-compare-rubric]')).map((c) => c.dataset.compareRubric);
+
+  it('actiunile stau imediat sub suma finala, in tabel si pe telefon', () => {
+    const desk = wrap(<OffersComparison threads={three} quoteByClaim={offers()} selectedClaimSlotId="s1" onSelect={() => {}} />);
+    const heads = Array.from(desk.container.querySelectorAll('tbody th')).map((th) => th.textContent);
+    expect(heads.indexOf(C.details)).toBe(heads.indexOf(C.totalLeiVat) + 1);
+    desk.unmount();
+    setPhone(true);
+    wrap(<OffersComparison threads={three} quoteByClaim={offers()} selectedClaimSlotId="s1" onSelect={() => {}} />);
+    expect(rubrics()).toEqual(['price', 'vat', 'totalLeiVat', 'actions', 'term', 'warranty', 'transport', 'assembly', 'status']);
+  });
+
+  it.each([false, true])('imaginile sunt ale paginii si se apasa si ele, dar au un singur buton pentru tastatura (telefon: %s)', (phone) => {
+    setPhone(phone);
+    const onSelect = vi.fn();
+    const stills = new Map([['s1', <b key="1" data-still="a" />], ['s2', <b key="2" data-still="b" />]]);
+    const { container } = wrap(<OffersComparison threads={three} quoteByClaim={offers()} selectedClaimSlotId="s1" onSelect={onSelect} stills={stills} />);
+    expect(Array.from(container.querySelectorAll('[data-still]')).map((i) => i.getAttribute('data-still'))).toEqual(['a', 'b']);
+    fireEvent.click(container.querySelector('[data-still="b"]')!);
+    expect(onSelect).toHaveBeenCalledWith('s2');
+    // cele trei actiuni si nimic in plus
+    expect(screen.getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('pe telefon numele firmei se apasa pe 44 px, desi randul lui ramane scund', () => {
+    setPhone(true);
+    const onSelect = vi.fn();
+    const { container } = wrap(<OffersComparison threads={three} quoteByClaim={offers()} selectedClaimSlotId="s1" onSelect={onSelect} />);
+    const names = Array.from(container.querySelectorAll<HTMLElement>('[data-compare-names] button'));
+    expect(names.map((n) => n.textContent)).toEqual(['Firma A', 'Firma B', 'Firma C']);
+    for (const name of names) expect(name).toHaveClass('relative', 'after:absolute', 'after:inset-x-0', 'after:h-11');
+    fireEvent.click(names[2]);
+    expect(onSelect).toHaveBeenCalledWith('s3');
+  });
+
+  // Randul numelor sta lipit sub antet, peste ce se deruleaza pe sub el. O zona care ar cobori sub nume ar lua din „Doar
+  // diferențele” si din butoane: atingerea lor ar deschide oferta unei firme.
+  it('zona de 44 px a numelui creste doar in sus, peste poza aceleiasi firme', () => {
+    setPhone(true);
+    const { container } = wrap(<OffersComparison threads={three} quoteByClaim={offers()} selectedClaimSlotId="s1" onSelect={() => {}} />);
+    expect(container.querySelector('[data-compare-names]')).toHaveClass('sticky');
+    const names = Array.from(container.querySelectorAll<HTMLElement>('[data-compare-names] button'));
+    expect(names).toHaveLength(3);
+    for (const name of names) {
+      expect(name).toHaveClass('after:bottom-0', 'after:h-11');
+      expect(name.className).not.toMatch(/after:(-?top-|-?translate-y-|-bottom-|-?inset-y-|-inset-)/);
+    }
+  });
+
+  it.each([false, true])('„Doar diferențele” strange intr-o propozitie ce e la fel; banii si valabilitatea raman (telefon: %s)', (phone) => {
+    setPhone(phone);
+    wrap(<OffersComparison threads={three} quoteByClaim={offers({ s1: { weeks: 6 }, s2: { weeks: 8 }, s3: { weeks: 5 } })} />);
+    const heads = () => (phone ? Array.from(document.querySelectorAll('[data-compare-rubric] h3')).map((h) => h.textContent) : rowHeads(document.body));
+    const all = heads();
+    fireEvent.click(screen.getByRole('switch', { name: C.onlyDifferences }));
+    // garantia 24 de luni, transportul inclus si montajul neinclus sunt la fel la toate
+    expect(heads()).toEqual(all.filter((h) => ![C.warranty, C.transport, C.assembly].includes(h ?? '')));
+    expect(heads()).toEqual(expect.arrayContaining([C.price, C.vat, C.totalLeiVat, C.term, C.status]));
+    expect(screen.getByText('La fel la toate: garanție 24 de luni, transport inclus, montaj neinclus.')).toBeTruthy();
+  });
+
+  it('fara nimic la fel sau cu o singura oferta de ales, „Doar diferențele” nu apare', () => {
+    const { unmount } = wrap(
+      <OffersComparison
+        threads={three.slice(0, 2)}
+        quoteByClaim={new Map([
+          ['s1', structured('s1', 28900, { weeks: 6 })],
+          ['s2', structured('s2', 24600, { weeks: 8, version: { warrantyMonths: 36, includesTransport: false, includesAssembly: true } })],
+        ])}
+      />,
+    );
+    expect(screen.queryByRole('switch')).toBeNull();
+    unmount();
+    wrap(<OffersComparison threads={three.slice(0, 2)} quoteByClaim={new Map([['s1', structured('s1', 28900)], ['s2', structured('s2', 24600, { status: 'DECLINED' })]])} />);
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('montajul inclus doar la unele: nota numeste firma; o oferta refuzata nu conteaza', () => {
+    const { unmount } = wrap(
+      <OffersComparison threads={three} quoteByClaim={offers({ s1: { version: { includesAssembly: true } }, s3: { version: { includesAssembly: true } } })} />,
+    );
+    expect(screen.getByText(C.assemblyMissing.replace('{companies}', 'Firma B'))).toBeTruthy();
+    unmount();
+    wrap(
+      <OffersComparison
+        threads={three}
+        quoteByClaim={offers({ s1: { version: { includesAssembly: true } }, s2: { status: 'DECLINED' }, s3: { version: { includesAssembly: true } } })}
+      />,
+    );
+    expect(screen.queryByText(/Montajul nu e inclus la/)).toBeNull();
+  });
+
+  it('„—” e explicat doar cand o oferta tace', () => {
+    const { unmount } = wrap(<OffersComparison threads={three} quoteByClaim={offers()} />);
+    expect(screen.queryByText(C.dashNote)).toBeNull();
+    unmount();
+    wrap(<OffersComparison threads={three} quoteByClaim={offers({ s2: { version: { includesAssembly: null } } })} />);
+    expect(screen.getByText(C.dashNote)).toBeTruthy();
+  });
+
+  it('oferta expirata se poate citi, nu alege; la proiectarea cu plata se spune ca pretul e o estimare', () => {
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    const quotes = offers({ s1: { designFee: 1000 }, s2: { version: { isExpired: true, validUntil: past } }, s3: { designFee: 800 } });
+    wrap(<OffersComparison threads={three} quoteByClaim={quotes} selectedClaimSlotId="s1" onSelect={() => {}} includesPaidDesign />);
+    expect(screen.getByRole('button', { name: C.openOffer })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: C.openAndChoose })).toHaveLength(1);
+    expect(screen.getByText(ro.Quotes.designEstimateNote)).toBeTruthy();
+  });
+
+  it('patru firme pe telefon: coloanele se deruleaza in lateral, in caseta lor', () => {
+    setPhone(true);
+    const four = [...three, thread('t4', 's4', 'Firma D')];
+    const { container } = wrap(<OffersComparison threads={four} quoteByClaim={offers()} />);
+    expect(container.querySelector('.overflow-x-auto [data-compare-names]')).toBeTruthy();
+    expect(container.querySelector('[data-compare-names]')?.className).not.toMatch(/sticky/);
+  });
+});
+
+describe('firma fara oferta, in tabel', () => {
+  it('cat lucreaza la ea: „ofertă în lucru”; dupa ce a plecat: „fără ofertă”', () => {
+    const gone = { ...thread('t3', 's3', 'Firma C'), claimStatus: 'SLA_EXPIRED', readOnly: true } as ChatThreadDto;
+    render(
+      <NextIntlClientProvider locale="ro" messages={ro} timeZone="Europe/Bucharest">
+        <OffersComparison threads={[thread('t1', 's1', 'Firma A'), { ...thread('t2', 's2', 'Firma B'), claimStatus: 'ACTIVE' }, gone]} quoteByClaim={new Map([['s1', quote('s1', 10_000)]])} />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getAllByText(ro.Quotes.compare.pending)).toHaveLength(1);
+    expect(screen.getAllByText(ro.Quotes.compare.noOffer)).toHaveLength(1);
   });
 });

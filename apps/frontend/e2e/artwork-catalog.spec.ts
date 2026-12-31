@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { ROOM_OPTION_PHOTOS } from '../src/components/configurator/illustrations';
+import { ROOM_PICTURES } from '../src/components/configurator/illustrations';
 
 async function contactSheet(page: Page, info: TestInfo, concepts: string[], name: string) {
   await page.setViewportSize({ width: 1280, height: 960 });
@@ -28,9 +28,10 @@ test('first generated batch loads at card and compact sizes', async ({ page }, i
   await contactSheet(page, info, ['kitchen-layout-straight', 'kitchen-layout-l', 'kitchen-layout-u', 'dressing-layout-linear', 'sliding-doors', 'countertop-pal', 'countertop-hpl', 'countertop-quartz', 'countertop-granite'], 'first-batch-card-and-compact');
 });
 
-test('all 41 standalone concepts load at card and compact sizes', async ({ page }, info) => {
+test('all 67 standalone concepts load at card and compact sizes', async ({ page }, info) => {
   test.setTimeout(120_000);
-  const concepts = [...new Set(Object.values(ROOM_OPTION_PHOTOS).flatMap((steps) => Object.values(steps).flatMap((options) => Object.values(options).map((Photo) => Photo.displayName!.slice('OptionPhoto('.length, -1)))))].sort();
-  expect(concepts).toHaveLength(41);
+  const names = Object.values(ROOM_PICTURES).flatMap((steps) => Object.values(steps).flatMap((options) => Object.values(options).map((Picture) => Picture.displayName ?? '')));
+  const concepts = [...new Set(names.filter((name) => name.startsWith('OptionPhoto(')).map((name) => name.slice('OptionPhoto('.length, -1)))].sort();
+  expect(concepts).toHaveLength(67);
   await contactSheet(page, info, concepts, 'option-artwork-contact-sheet');
 });

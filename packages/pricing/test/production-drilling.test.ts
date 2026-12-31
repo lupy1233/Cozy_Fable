@@ -45,6 +45,9 @@ describe('productie — gaurirea tuturor corpurilor', () => {
       joinery: { boxJoint: 'CONFIRMAT', camFace: 'INSIDE' }, shelves: { holes: 'ROWS' }, hinges: { screwPattern: 'P48_6' }, runners: { ball: 'BALL_45', box: 'MATRIX_BOX_S35' },
       handles: { holes: 'BAR' }, rails: { holes: 'PINS32' }, legs: { holes: 'AXILO_PRESS' },
     }],
+    ['randul din spate si picioarele la cotele firmei', {
+      joinery: { system: 'CONFIRMAT', confirmatEndMm: 30 }, shelves: { holes: 'ROWS', rearMm: 60 }, legs: { holes: 'AXILO_PRESS', frontMm: 60, rearMm: 60, sideMm: 50 },
+    }],
   ];
   /* singura eroare admisa cu regulile implicite: usa glisanta dintre fund si capac, cat timp firma n-a scris cat iau sinele din
      inaltime. Cu cota scrisa nu mai ramane niciuna, la niciun corp si la nicio varianta */

@@ -2,11 +2,10 @@
 
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { useMe, useLogout } from '@/hooks/use-auth';
+import { useMe } from '@/hooks/use-auth';
 import { useAcceptLegal } from '@/hooks/use-legal';
-import { ApiError } from '@/lib/api';
-import { hasUnpublishedLocalDraft } from '@/lib/session-cleanup';
-import { Link, usePathname, useRouter } from '@/i18n/routing';
+import { ApiError, errorCodeOf } from '@/lib/api';
+import { Link, usePathname } from '@/i18n/routing';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,11 +16,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { FIRM_RULES_PATH, firmRulesChunk } from './firm-rules-link';
 import { COOKIES_PATH, FIRM_TERMS_PATH } from './legal-sections';
+import { useSignOut } from './sign-out';
 
 // paginile juridice raman citibile cat timp dialogul cere acceptarea (inclusiv /terms/firms)
 const LEGAL_PATHS = ['/terms', '/privacy', COOKIES_PATH, FIRM_RULES_PATH];
+// 44 px pe telefonul clientului; in console raman cum erau (globals.css)
+const TOUCH = 'min-h-[var(--touch-min)]';
+// pe telefon: butoanele unul sub altul, pe toata latimea, iar textul lung al acceptarii (mai lung in engleza) trece pe doua
+// randuri, in loc sa iasa din fereastra
+const BUTTON = cn(TOUCH, 'max-sm:h-auto max-sm:w-full max-sm:whitespace-normal max-sm:py-2.5');
 
 // E-admin-platform-2: dialog blocant de re-acceptare cand versiunea Termenilor/Politicii s-a schimbat
 // (users.terms_version diferit de cea curenta). Doar UI: backendul expune needsLegalAcceptance si
@@ -29,12 +35,10 @@ const LEGAL_PATHS = ['/terms', '/privacy', COOKIES_PATH, FIRM_RULES_PATH];
 // Hotfix 2026-10-04: backendul raspunde true doar cu system_settings legal_reaccept_existing_users='true'.
 export function LegalAcceptanceGate() {
   const t = useTranslations('LegalAcceptance');
-  const tc = useTranslations('Common');
   const { data: user } = useMe();
   const pathname = usePathname();
-  const router = useRouter();
   const accept = useAcceptLegal();
-  const logout = useLogout();
+  const { signOut, pending: leaving, dialog } = useSignOut();
 
   const onLegalPage = LEGAL_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   if (!user?.needsLegalAcceptance || onLegalPage) return null;
@@ -50,7 +54,7 @@ export function LegalAcceptanceGate() {
     return LegalLink;
   };
 
-  const code = accept.error instanceof ApiError ? accept.error.code : accept.error ? 'INTERNAL_ERROR' : null;
+  const code = errorCodeOf(accept.error);
   const errorText = code ? (t.has(`apiErrors.${code}`) ? t(`apiErrors.${code}`) : t('apiErrors.INTERNAL_ERROR')) : null;
 
   return (
@@ -72,27 +76,27 @@ export function LegalAcceptanceGate() {
           </DialogDescription>
         </DialogHeader>
         {errorText && <Alert tone="crimson">{errorText}</Alert>}
-        <DialogFooter className="flex-wrap">
+        <DialogFooter className="flex-wrap max-sm:flex-col">
           <Button
             variant="outline"
-            disabled={logout.isPending}
-            onClick={() => {
-              // logout sterge cererea nepublicata din browser: confirmare explicita
-              if (hasUnpublishedLocalDraft() && !confirm(tc('logoutDiscardsLocalDraft'))) return;
-              logout.mutate(undefined, { onSuccess: () => router.replace('/login') });
-            }}
+            className={BUTTON}
+            disabled={leaving}
+            // intreaba intai daca in browser e o cerere nepublicata (deconectarea o sterge)
+            onClick={signOut}
           >
             {t('logout')}
           </Button>
-          {code === 'LEGAL_VERSION_MISMATCH' && (
-            <Button variant="outline" onClick={() => window.location.reload()}>
+          {/* pagina mai veche decat ultima lansare: versiunea trimisa nu mai e buna sau fisierul cu versiunile nu mai exista */}
+          {accept.error && (code === 'LEGAL_VERSION_MISMATCH' || !(accept.error instanceof ApiError)) && (
+            <Button variant="outline" className={BUTTON} onClick={() => window.location.reload()}>
               {t('reload')}
             </Button>
           )}
-          <Button disabled={accept.isPending} onClick={() => accept.mutate()}>
+          <Button className={BUTTON} disabled={accept.isPending} onClick={() => accept.mutate()}>
             {accept.isPending ? t('accepting') : t('accept')}
           </Button>
         </DialogFooter>
+        {dialog}
       </DialogContent>
     </Dialog>
   );

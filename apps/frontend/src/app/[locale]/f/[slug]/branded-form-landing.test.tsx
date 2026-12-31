@@ -6,7 +6,7 @@ import { DRAFT_TOKEN_KEY } from '@/lib/session-cleanup';
 import ro from '../../../../messages/ro.json';
 import { BrandedFormLanding, readableTextOn } from './branded-form-landing';
 
-// PL-3: pagina /f/<slug> — acelasi mesaj pentru orice formular indisponibil; „prin Cozyhome” mereu; ciorna din
+// PL-3: pagina /f/<slug> — acelasi mesaj pentru orice formular indisponibil; „prin Cozy Home” mereu; ciorna din
 // browser se leaga de firma (sau una noua cand tokenul vechi nu mai e ciorna), apoi formularul obisnuit.
 const state: { data: unknown; isPending: boolean } = { data: undefined, isPending: false };
 const attachAsync = vi.fn();
@@ -17,6 +17,8 @@ vi.mock('@/hooks/use-branded-form', () => ({
   useAttachBrandedForm: () => ({ mutateAsync: attachAsync }),
 }));
 vi.mock('@/hooks/use-requests', () => ({ useCreateDraft: () => ({ mutateAsync: createAsync }) }));
+const session: { role: string | null } = { role: null };
+vi.mock('@/hooks/use-auth', () => ({ useSessionRole: () => ({ role: session.role }) }));
 vi.mock('@/i18n/routing', () => ({
   Link: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
   useRouter: () => ({ push }),
@@ -42,6 +44,7 @@ beforeEach(() => {
   localStorage.clear();
   state.data = undefined;
   state.isPending = false;
+  session.role = null;
 });
 
 describe('/f/<slug>', () => {
@@ -53,7 +56,7 @@ describe('/f/<slug>', () => {
     expect(screen.queryByRole('button', { name: new RegExp(b.start) })).toBeNull();
   });
 
-  it('disponibil: firma, „prin Cozyhome”, titlul in cealalta limba cand lipseste in romana', () => {
+  it('disponibil: firma, „prin Cozy Home”, titlul in cealalta limba cand lipseste in romana', () => {
     state.data = live;
     renderPage();
     expect(screen.getByText('Firma de probă')).toBeTruthy();
@@ -61,6 +64,15 @@ describe('/f/<slug>', () => {
     expect(screen.getByRole('heading', { name: 'Custom furniture' })).toBeTruthy();
     expect(screen.getByText('Bine ați venit!')).toBeTruthy();
     expect(screen.getByText(b.points.onlyFirm.replace('{company}', 'Firma de probă'))).toBeTruthy();
+  });
+
+  // clientul conectat publica din contul lui; firma si adminul vad pagina asa cum o vede un client nou
+  it.each([[null, true], ['CLIENT', false], ['COMPANY_USER', true], ['ADMIN', true]])('rol %s: „iti faci cont la final” = %s', (role, shown) => {
+    state.data = live;
+    session.role = role;
+    renderPage();
+    expect(screen.queryAllByText(b.points.account)).toHaveLength(shown ? 1 : 0);
+    expect(screen.getByText(b.points.free)).toBeTruthy();
   });
 
   it('pornirea leaga ciorna existenta de firma si deschide formularul', async () => {

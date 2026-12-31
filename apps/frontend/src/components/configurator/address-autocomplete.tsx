@@ -3,8 +3,9 @@
 import { MapPin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useId, useRef } from 'react';
-import { Field } from '@/components/ui/field';
+import { Field, fieldErrorId } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 
 // Autocomplete de adresa cu Google Places — DOAR UI (completeaza campurile text).
 // Geocodarea ramane pe server prin Nominatim (invarianta 3.8) — nicio schimbare.
@@ -78,6 +79,7 @@ export function AddressAutocomplete({
   error,
   country = 'RO',
   label,
+  inputClassName,
   onText,
   onResolved,
 }: {
@@ -85,6 +87,8 @@ export function AddressAutocomplete({
   error?: string;
   // h1 (etapa 11): eticheta campului (locatiile firmei); implicit „Strada” din formularul de cerere
   label?: string;
+  // inaltimea campului din formularul de cerere; locatiile firmei raman pe cea implicita
+  inputClassName?: string;
   // ISO2 — restrictioneaza sugestiile la tara aleasa (F5, item 19: livram si international)
   country?: string;
   // tastare manuala: actualizeaza doar addressText (nu atinge judet/oras)
@@ -177,9 +181,11 @@ export function AddressAutocomplete({
             lastTypedRef.current = e.target.value;
             onText(e.target.value);
           }}
-          className="pl-9"
+          className={cn('pl-9', inputClassName)}
           placeholder={PLACES_KEY ? t('addressSearchPlaceholder') : undefined}
           autoComplete="off"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? fieldErrorId(inputId) : undefined}
         />
       </div>
     </Field>

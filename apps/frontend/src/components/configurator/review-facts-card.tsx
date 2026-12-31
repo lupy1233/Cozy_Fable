@@ -9,6 +9,7 @@ import { useBudgetFormat } from '@/hooks/use-budget-format';
 import type { DetailsValues, StartMode } from '@/stores/configurator-store';
 import { isBudgetChosen } from './budget-choice';
 import { useDisplayAddress } from './use-display-address';
+import { useDirectCompany } from './wizard-frame';
 
 // d5: modul unei cereri publicate, pentru randul "Cum ai pornit cererea" de pe pagina cererii.
 // Aceeasi regula ca startModeFromRequest din configurator-wizard (contract b8, punctul 5), aici
@@ -28,9 +29,9 @@ export function requestStartMode(r: {
 // Compozitie adaptata din Cozy-Mobilaunicat; contractul si publicarea raman ale marketplace-ului.
 // Rand de fapt: eticheta in stanga, valoarea in dreapta ei (pe telefon, dedesubt).
 function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-background py-3 last:border-b-0">
-    <dt className="w-full text-muted-foreground sm:w-48 sm:shrink-0">{label}</dt>
-    <dd className="min-w-0 flex-1 basis-64 whitespace-pre-wrap break-words font-medium">{children}</dd>
+  return <div className="flex flex-col gap-0.5 py-3 sm:flex-row sm:gap-6">
+    <dt className="text-muted-foreground sm:w-48 sm:shrink-0">{label}</dt>
+    <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium">{children}</dd>
   </div>;
 }
 
@@ -45,6 +46,7 @@ export function ReviewFactsCard({ details, complete, mode, helpRooms = [], onEdi
 }) {
   const t = useTranslations('Configurator');
   const tr = useTranslations('Requests');
+  const direct = useDirectCompany();
   const budgetFormat = useBudgetFormat();
   // b12: adresa fara dubluri (oras = judet), tara doar cand nu e Romania
   const displayAddress = useDisplayAddress();
@@ -53,16 +55,16 @@ export function ReviewFactsCard({ details, complete, mode, helpRooms = [], onEdi
   // Neales inca = Necompletat (ciorna veche cu bugetul pus din oficiu cere alegerea din nou).
   const budgetText = isBudgetChosen(details) ? budgetFormat.amount({ budgetRange: details.budgetRange, budgetEstimateRon: details.budgetEstimateRon }) : missing;
   // "Cine vede cererea" (cele doua note de vizibilitate) sta in coloana de publicare a sumarului
-  return <section aria-labelledby="review-facts-title" className="rounded-xl border border-border bg-surface">
-    <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+  return <section aria-labelledby="review-facts-title" className="rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
+    <div className="flex items-center justify-between gap-3">
       <h2 id="review-facts-title" className="heading-section">{tr('sectionGeneral')}</h2>
-      <Button type="button" variant="outline" size="lg" onClick={onEdit} className="h-11 px-3.5">
+      <Button type="button" variant="outline" size="lg" onClick={onEdit} className="px-4">
         <Pencil aria-hidden />{t('review.edit')}
       </Button>
     </div>
-    <div className="px-5 pb-3 pt-1.5 sm:px-6">
-      {!complete && <Alert tone="amber" className="mt-3">{t('review.detailsIncomplete')}</Alert>}
-      <dl className="text-sm">
+    <div className="mt-2">
+      {!complete && <Alert tone="amber" className="mb-1 mt-3">{t('review.detailsIncomplete')}</Alert>}
+      <dl className="divide-y divide-border text-sm">
         <Fact label={tr('field.budgetRange')}>
           {budgetText}
         </Fact>
@@ -83,7 +85,7 @@ export function ReviewFactsCard({ details, complete, mode, helpRooms = [], onEdi
             )}
           </Fact>
         )}
-        {details.description?.trim() && <Fact label={t('review.facts.description')}>{details.description.trim()}</Fact>}
+        {details.description?.trim() && <Fact label={direct ? t('direct.texts.message', { company: direct }) : t('review.facts.description')}>{details.description.trim()}</Fact>}
       </dl>
     </div>
   </section>;

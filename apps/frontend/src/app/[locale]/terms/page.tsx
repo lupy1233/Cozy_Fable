@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { LEGAL_TERMS_VERSION } from '@marketplace/shared';
 import { FirmTermsCta } from '../_components/firm-rules-cta';
 import { LegalArticle } from '../_components/legal-article';
 import { TERMS_SECTIONS, TERMS_SUMMARY } from '../_components/legal-sections';
@@ -19,7 +20,7 @@ export async function generateMetadata({
 export default function TermsPage() {
   return (
     <PublicShell>
-      <LegalArticle page="terms" sections={TERMS_SECTIONS} summary={TERMS_SUMMARY}>
+      <LegalArticle page="terms" sections={TERMS_SECTIONS} summary={TERMS_SUMMARY} version={LEGAL_TERMS_VERSION}>
         <FirmTermsCta />
       </LegalArticle>
     </PublicShell>

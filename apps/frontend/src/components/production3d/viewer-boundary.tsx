@@ -24,7 +24,7 @@ export function ViewerFailed({ onRetry }: { onRetry: () => void }) {
   const t = useTranslations('Production3d');
   return (
     <div className="absolute inset-0 z-10 overflow-auto bg-surface-2" data-testid="production3d-failed">
-      <ViewerMessage title={t('failed')} hint={t('failedHint')} action={<Button variant="outline" size="sm" className="mt-2 pointer-coarse:min-h-11" onClick={onRetry} data-testid="production3d-retry">{t('retry')}</Button>} />
+      <ViewerMessage title={t('failed')} hint={t('failedHint')} action={<Button variant="outline" size="sm" className="mt-2 [@media(pointer:coarse)]:min-h-11" onClick={onRetry} data-testid="production3d-retry">{t('retry')}</Button>} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { LEGAL_PRIVACY_VERSION } from '@marketplace/shared';
 import { LegalArticle } from '../_components/legal-article';
 import { PRIVACY_SECTIONS, PRIVACY_SUMMARY } from '../_components/legal-sections';
 import { pageMetadata } from '../_components/metadata';
@@ -17,7 +18,7 @@ export async function generateMetadata({
 export default function PrivacyPage() {
   return (
     <PublicShell>
-      <LegalArticle page="privacy" sections={PRIVACY_SECTIONS} summary={PRIVACY_SUMMARY} />
+      <LegalArticle page="privacy" sections={PRIVACY_SECTIONS} summary={PRIVACY_SUMMARY} version={LEGAL_PRIVACY_VERSION} />
     </PublicShell>
   );
 }

@@ -110,7 +110,7 @@ function CaseCard({
         {c.response && (
           <p>
             <b>{t(`response.${c.response}`)}</b>
-            {c.responseNote ? ` — ${t('detail.quoted', { text: c.responseNote })}` : ''}
+            {c.responseNote ? `: ${t('detail.quoted', { text: c.responseNote })}` : ''}
           </p>
         )}
         {c.creditOutcome && <p>{t(`outcomeLabel.${c.creditOutcome}`)}</p>}

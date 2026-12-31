@@ -1,4 +1,4 @@
-import { production, sampleKitchenL, type SceneVisuals } from '@marketplace/pricing';
+import { buildScene, newCabinetFromType, priceOfferV2, production, resolveCatalog, resolveConstruction, sampleKitchenL, sceneInputFromPriced, sceneView, type SceneRoom, type SceneView, type SceneVisuals } from '@marketplace/pricing';
 
 /* Productie — proiectul de proba al vizualizatorului (pagina de dezvoltare si testele): bucataria in L din pachetul de pret,
    plus cateva corpuri de dormitor. Catalogul de mai jos e inventat si mic: fara preturi, fara furnizori. */
@@ -40,16 +40,45 @@ export const ALL_HOLES: production.ProductionRulesInput = {
   runners: { ball: 'BALL_45', box: 'MATRIX_BOX_S35' }, handles: { holes: 'BAR' }, rails: { holes: 'PINS32' }, legs: { holes: 'AXILO_PRESS' },
 };
 
-const cache = new Map<boolean, production.ProductionModel>();
-export function sampleModel(allHoles = false): production.ProductionModel {
-  const ready = cache.get(allHoles);
-  if (ready) return ready;
+function sampleOffer() {
   const kitchen = sampleKitchenL();
   const front = (u: Unit) => (u.cameraId === ROOM ? 'proba-stejar' : ['k-b1', 'k-b2', 'k-b3'].includes(String(u.id)) ? 'proba-grafit' : 'proba-stejar');
   const units = [...kitchen.corpuri, ...BEDROOM.map((u): Unit => ({ cameraId: ROOM, cantitate: 1, usi: 0, sertare: 0, polite: 0, optiuni: {}, ...u }))]
     .map((u) => ({ ...u, palId: 'proba-alb', palFrontId: front(u) }));
-  const offer = { camere: [...kitchen.camere, { id: ROOM, nume: 'Dormitor', tip: 'dormitor' }], corpuri: units };
-  const { model } = production.productionResult(offer, CATALOG, { azi: '2026-12-25' }, allHoles ? ALL_HOLES : null);
+  return { camere: [...kitchen.camere, { id: ROOM, nume: 'Dormitor', tip: 'dormitor' }], corpuri: units };
+}
+
+const cache = new Map<boolean, production.ProductionModel>();
+export function sampleModel(allHoles = false): production.ProductionModel {
+  const ready = cache.get(allHoles);
+  if (ready) return ready;
+  const { model } = production.productionResult(sampleOffer(), CATALOG, { azi: '2026-12-25' }, allHoles ? ALL_HOLES : null);
   cache.set(allHoles, model);
   return model;
+}
+
+type Offer = { camere: Unit[]; corpuri: Unit[] };
+function sceneOf(offer: Offer, catalog: object = CATALOG, more: object = {}): { rooms: SceneRoom[]; view: SceneView } {
+  const priced = priceOfferV2(offer as never, catalog as never, { today: '2026-12-25', ...more } as never) as { rezultate?: unknown };
+  const input = sceneInputFromPriced(offer, priced, (c) => String(c.nume ?? 'Corp')), rooms = buildScene(input.rooms, input.cabinets);
+  return { rooms, view: sceneView(rooms, SAMPLE_VISUALS) };
+}
+/* versiunea trimisa inainte de docs/23: serverul pune semnul la citire, iar desenul ramane cel de atunci */
+const asSentBefore = (offer: Offer): Offer => ({ ...offer, corpuri: offer.corpuri.map((c) => ({ ...c, asezareVeche: true })) });
+
+/** aceleasi corpuri, asezate in camerele lor ca in oferta, si vederea compacta pe care o primeste clientul; `old` = o versiune
+ *  trimisa inainte de docs/23 */
+export const sampleScene = (old = false): { rooms: SceneRoom[]; view: SceneView } => sceneOf(old ? asSentBefore(sampleOffer()) : sampleOffer());
+
+/** alte corpuri (tipul cu valorile lui, plus ce se da), intr-o camera a lor, pe amandoua drumurile: pentru teste. `hardware` = articole
+ *  puse in plus in catalog; `own` = facute dupa regulile de pornire ale firmei. Productia se calculeaza doar cand e ceruta */
+export function sampleUnits(units: readonly Unit[], { camera = 'altul', old = false, own: rules = false, hardware = [] as readonly string[] } = {}): { model: production.ProductionModel; rooms: SceneRoom[]; view: SceneView } {
+  const corpuri = units.map((u): Unit => {
+    const own: Unit = { ...newCabinetFromType(String(u.tip), String(u.id), 'proba') };
+    return { ...own, nume: u.id, palId: 'proba-alb', palFrontId: 'proba-stejar', ...u, optiuni: { ...(own.optiuni as Unit), ...(u.optiuni as Unit | undefined) } };
+  });
+  const offer: Offer = { camere: [{ id: 'proba', nume: 'Camera de probă', tip: camera }], corpuri }, sent = old ? asSentBefore(offer) : offer;
+  const catalog = { ...CATALOG, feronerie: [...CATALOG.feronerie, ...hardware.map((id) => piece(id, id))] };
+  const more = rules ? { resolved: resolveCatalog(catalog as never, { recipeSet: 'v2', rules: { construction: resolveConstruction() } }) } : {};
+  return { get model() { return production.productionResult(sent as never, catalog as never, { azi: '2026-12-25', ...more }, null).model; }, ...sceneOf(sent, catalog, more) };
 }

@@ -1,4 +1,5 @@
 import {
+  clientDataHiddenChecker,
   freeWithdrawalGraceEndsAt,
   isClientDataHiddenInGrace,
   isWithinFreeWithdrawalGrace,
@@ -158,6 +159,15 @@ describe('gratia de retragere gratuita si datele clientului (PL-2)', () => {
     expect(isClientDataHiddenInGrace(g({ requestStatus: 'ACCEPTED' }))).toBe(false);
     expect(isClientDataHiddenInGrace(g({ clientDataRevealedAt: new Date(NOW - MIN) }))).toBe(false);
     expect(isClientDataHiddenInGrace(g({ slotCreatedAt: new Date(NOW - 30 * MIN) }))).toBe(false);
+  });
+
+  // docs/03 4.2: lista, conversatia si PDF-ul firmei — o preluare inchisa ramane ascunsa si dupa cele 30 de minute
+  it.each(['AFTER_GRACE', 'ON_CLAIM'])('clientDataHiddenChecker, %s: inchisa = ascuns, cu loc la cerere = vizibil', async (policy) => {
+    const hidden = await clientDataHiddenChecker({ getString: async () => policy, getInt: async () => 0 }, NOW);
+    const at = (status: ClientDataGraceInput['slotStatus']) => hidden({ ...slot(60), status, request: { status: 'CLAIMED_PARTIAL' } });
+    for (const s of ['WITHDRAWN_VOLUNTARY', 'WITHDRAWN', 'OFFER_DECLINED', 'SLA_EXPIRED', 'CANCELLED_REQUEST_ACCEPTED'] as const)
+      expect([s, at(s)]).toEqual([s, true]);
+    for (const s of ['ACTIVE', 'OFFER_SENT', 'COMPLETED'] as const) expect([s, at(s)]).toEqual([s, false]);
   });
 
   describe('prag dupa livrare (retentionDays)', () => {

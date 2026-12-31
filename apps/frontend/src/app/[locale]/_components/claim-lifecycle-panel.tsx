@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CardSection } from '@/components/ui/card';
+import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { firmRulesChunk } from './firm-rules-link';
@@ -88,10 +89,9 @@ export function ClaimLifecyclePanel({ ctx }: { ctx: ClaimQuoteContextDto }) {
     if (ADMIN_REVIEW_REASONS.includes(r)) return 'ADMIN_REVIEW';
     return reasonPreview(r)?.outcome ?? null;
   };
-  const wErr = withdraw.error instanceof ApiError ? withdraw.error.code : null;
-  const cErr = requestClarification.error instanceof ApiError ? requestClarification.error.code : null;
-  const mapErr = (code: string | null) =>
-    code ? (t.has(`apiErrors.${code}`) ? t(`apiErrors.${code}`) : t('apiErrors.INTERNAL_ERROR')) : null;
+  // si fara retea (fetch arunca o eroare obisnuita, nu ApiError) firma afla ca nu s-a trimis
+  const err = (m: { error: unknown }) =>
+    !m.error ? null : m.error instanceof ApiError && t.has(`apiErrors.${m.error.code}`) ? t(`apiErrors.${m.error.code}`) : t('apiErrors.INTERNAL_ERROR');
 
   return (
     <div className="flex flex-col gap-5">
@@ -109,7 +109,7 @@ export function ClaimLifecyclePanel({ ctx }: { ctx: ClaimQuoteContextDto }) {
               <li key={c.id} className="rounded-lg bg-surface-2 px-3.5 py-3 text-sm">
                 <p className="font-medium">{c.questionText}</p>
                 <p className={cn('mt-0.5 text-ui', c.status === 'ANSWERED' ? 'text-ink-2' : 'text-info')}>
-                  {c.status === 'ANSWERED' ? `${t('answered')}: ${c.answerText}` : t('awaitingClient')}
+                  {c.status === 'ANSWERED' ? <>{t('answered')}: <ContactSafeText text={c.answerText} /></> : t('awaitingClient')}
                 </p>
               </li>
             ))}
@@ -136,7 +136,7 @@ export function ClaimLifecyclePanel({ ctx }: { ctx: ClaimQuoteContextDto }) {
             >
               {t('askClarification')}
             </Button>
-            {mapErr(cErr) && <p className="text-sm text-crimson">{mapErr(cErr)}</p>}
+            {err(requestClarification) && <p className="text-sm text-crimson">{err(requestClarification)}</p>}
           </div>
         )}
       </CardSection>
@@ -216,7 +216,7 @@ export function ClaimLifecyclePanel({ ctx }: { ctx: ClaimQuoteContextDto }) {
               pendingLabel={t('confirm.pending')}
               pending={withdraw.isPending}
               tone="danger"
-              error={mapErr(wErr)}
+              error={err(withdraw)}
               confirmDisabled={
                 preview.isFetching ||
                 !!preview.data?.blockedCode ||

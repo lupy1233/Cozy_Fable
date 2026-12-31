@@ -1,8 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
-import type { MessageDto } from '@marketplace/shared';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONTACT_MASK_TOKEN, type MessageDto } from '@marketplace/shared';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api';
 import en from '../../../messages/en.json';
 import { ChatPanel, MESSAGE_MAX_LENGTH } from './chat-panel';
@@ -14,22 +14,21 @@ const state = vi.hoisted(() => ({
   messages: [] as unknown[],
   send: vi.fn(),
   upload: vi.fn(),
+  read: vi.fn(),
 }));
 
-vi.mock('@/hooks/use-chat', () => {
-  const mutation = () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false });
-  return {
-    useMessages: () => ({ data: state.messages, isPending: false, isSuccess: true }),
-    useSendMessage: () => ({ mutateAsync: state.send, isPending: false }),
-    useUploadChatAttachment: () => ({ mutateAsync: state.upload, isPending: false }),
-    useMarkThreadRead: mutation,
-  };
-});
+vi.mock('@/hooks/use-chat', () => ({
+  useMessages: () => ({ data: state.messages, isPending: false, isSuccess: true }),
+  useSendMessage: () => ({ mutateAsync: state.send, isPending: false }),
+  useUploadChatAttachment: () => ({ mutateAsync: state.upload, isPending: false }),
+  useMarkThreadRead: () => ({ mutate: state.read }),
+}));
 
 beforeEach(() => {
   state.messages = [];
   state.send = vi.fn().mockResolvedValue({});
   state.upload = vi.fn().mockResolvedValue('att-1');
+  state.read = vi.fn();
 });
 
 beforeAll(() => {
@@ -180,6 +179,50 @@ describe('ChatPanel — erorile la trimitere si incarcare (g3)', () => {
     expect((state.upload.mock.calls[0][0] as File).type).toBe('application/zip');
     await waitFor(() => expect(sendButton()).toBeEnabled());
   });
+
+  // trimiterea se incheie dupa recitirea conversatiei: pe o retea inceata, omul scrie deja urmatorul mesaj
+  it('ce scrie si ce ataseaza cat pleaca mesajul ramane, pentru mesajul urmator', async () => {
+    let done!: () => void;
+    state.send = vi.fn(() => new Promise<void>((r) => { done = r; }));
+    state.upload = vi.fn().mockResolvedValueOnce('att-1').mockResolvedValueOnce('att-2');
+    const { container } = renderPanel();
+    const pdf = (name: string) => new File(['%PDF'], name, { type: 'application/pdf' });
+    fireEvent.change(fileInput(container), { target: { files: [pdf('plan.pdf')] } });
+    await screen.findByText('(1)');
+    typeText('Primul mesaj.');
+    fireEvent.click(sendButton());
+    expect(state.send).toHaveBeenCalledWith({ body: 'Primul mesaj.', attachmentIds: ['att-1'] });
+    typeText('Primul mesaj. Încă ceva');
+    fireEvent.change(fileInput(container), { target: { files: [pdf('schita.pdf')] } });
+    await screen.findByText('(2)');
+    done();
+    await waitFor(() => expect(field()).toHaveValue('Încă ceva'));
+    expect(screen.getByText('(1)')).toBeInTheDocument();
+    fireEvent.click(sendButton());
+    expect(state.send).toHaveBeenLastCalledWith({ body: 'Încă ceva', attachmentIds: ['att-2'] });
+  });
+
+  it('mesajul rescris de la capat cat pleaca cel vechi: nimic din el nu se pierde', async () => {
+    let done!: () => void;
+    state.send = vi.fn(() => new Promise<void>((r) => { done = r; }));
+    renderPanel();
+    typeText('Buna ziua');
+    fireEvent.click(sendButton());
+    typeText('Alt mesaj');
+    done();
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    expect(field()).toHaveValue('Alt mesaj');
+  });
+});
+
+describe('ChatPanel — contactele ascunse de server', () => {
+  it('se citesc ca eticheta in balon si in nota, nu ca semn brut', () => {
+    const body = `Sunați-mă la ${CONTACT_MASK_TOKEN}, seara`;
+    state.messages = [msg({ body }), msg({ id: 'm2', body, systemKind: 'QUOTE_CHANGE_REQUESTED', systemPayload: { version: 1 } })];
+    const { container } = renderPanel();
+    expect(container).not.toHaveTextContent(CONTACT_MASK_TOKEN);
+    expect(container.textContent?.split('Sunați-mă la contact hidden, seara')).toHaveLength(3);
+  });
 });
 
 describe('ChatPanel — mesajele de sistem (a4)', () => {
@@ -213,5 +256,94 @@ describe('ChatPanel — mesajele de sistem (a4)', () => {
     renderPanel();
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(screen.getByText('Buna ziua')).toBeInTheDocument();
+  });
+});
+
+// Conversatia se deschide la ultimul mesaj; cine citeste mai sus nu e mutat, dar mesajul propriu se vede mereu.
+describe('ChatPanel — locul in conversatie', () => {
+  const HEIGHT = 2772;
+  const box = (container: HTMLElement) => container.querySelector('[data-chat-list]') as HTMLElement;
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(HEIGHT);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(560);
+    state.messages = [msg({ body: 'vechi' }), msg({ id: 'm2', body: 'nou' })];
+  });
+  afterEach(() => vi.restoreAllMocks());
+  const ui = () => (
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ChatPanel threadId="t1" mode="client" />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+
+  it('la deschidere e la capat, fara sa derulam pagina', () => {
+    const { container } = render(ui());
+    expect(box(container).scrollTop).toBe(HEIGHT);
+  });
+
+  it('un mesaj nou nu il muta pe cel care citeste mai sus; aproape de capat da', () => {
+    const { container, rerender } = render(ui());
+    const list = box(container);
+    list.scrollTop = 300;
+    fireEvent.scroll(list);
+    state.messages = [...state.messages, msg({ id: 'm3', body: 'sosit' })];
+    rerender(ui());
+    expect(list.scrollTop).toBe(300);
+    list.scrollTop = HEIGHT - 560 - 40;
+    fireEvent.scroll(list);
+    state.messages = [...state.messages, msg({ id: 'm4', body: 'alt mesaj' })];
+    rerender(ui());
+    expect(list.scrollTop).toBe(HEIGHT);
+  });
+
+  it('un mesaj sosit cat citeste mai sus ramane necitit pana ajunge la capat', () => {
+    const { container, rerender } = render(ui());
+    const list = box(container);
+    fireEvent.pointerDown(list); // panoul e in ecran
+    expect(state.read).toHaveBeenCalledTimes(1);
+    list.scrollTop = 300;
+    fireEvent.scroll(list);
+    state.messages = [...state.messages, msg({ id: 'm3', body: 'sosit' })];
+    rerender(ui());
+    list.scrollTop = 900;
+    fireEvent.scroll(list);
+    expect(state.read).toHaveBeenCalledTimes(1);
+    // la capat, o singura data, oricat s-ar mai derula
+    for (const top of [HEIGHT - 560 - 40, HEIGHT - 560, 300, HEIGHT - 560]) {
+      list.scrollTop = top;
+      fireEvent.scroll(list);
+    }
+    expect(state.read).toHaveBeenCalledTimes(2);
+    expect(state.read).toHaveBeenLastCalledWith('t1');
+    // cine e la capat il citeste cand vine
+    state.messages = [...state.messages, msg({ id: 'm4', body: 'altul' })];
+    rerender(ui());
+    expect(state.read).toHaveBeenCalledTimes(3);
+  });
+
+  it('mesajul propriu se vede chiar daca citea mai sus', async () => {
+    const { container } = render(ui());
+    const list = box(container);
+    list.scrollTop = 300;
+    fireEvent.scroll(list);
+    typeText('Buna ziua');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(field()).toHaveValue(''));
+    expect(list.scrollTop).toBe(HEIGHT);
+  });
+});
+
+describe('ChatPanel — cum ii vorbeste clientului', () => {
+  it('nota despre refuzul lui e la persoana a doua, la firma ramane cum era', () => {
+    state.messages = [msg({ body: null, isMine: true, systemKind: 'QUOTE_DECLINED', systemPayload: { quoteId: 'q1', reason: null } })];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={en}>
+          <ChatPanel threadId="t1" mode="client" />
+        </NextIntlClientProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('note')).toHaveTextContent(en.Chat.system.yourDecline);
   });
 });

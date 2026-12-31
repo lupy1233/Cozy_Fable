@@ -2,13 +2,15 @@
 
 import { buildPanels, pieceElevation, placementHalfExtents, type Panel3d, type StudioPiece, type StudioPlacement } from '@marketplace/shared';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Group, WebGLRenderer } from 'three';
 import { HIGHLIGHT_COLOR } from '../configurator/piece3d/finishes';
 import { PieceScene, slideKey, zoneKey } from '../configurator/piece3d/piece-canvas';
 import { ClosedPiece } from './piece-mesh';
 import { useDraggedSpot, useStudioDrag } from './studio-drag';
 import { isPieceOpen, refreshShadows, useStudioView } from './studio-view';
+import { reachRaycast } from './touch-reach';
+import { useLift } from './use-lift';
 
 const BLOCKED_COLOR = '#c2452d';
 const FREE_COLOR = '#5f7f5a';
@@ -89,10 +91,24 @@ export const RoomPiece = memo(function RoomPiece({ kind, config, open }: Pick<St
   );
 });
 
+// semn de lucru, nu mobila: lipseste din poza salvata
+export const HELPER = { helper: true };
+// zona de atins din jurul unei piese mici: apasarea de acolo nu e o apasare pe podea
+const REACH = { reach: true };
+const hasFinger = () => typeof window !== 'undefined' && !!window.matchMedia?.('(any-pointer: coarse)').matches;
+
+// O piesa mica se prinde si de langa ea (marimea unui deget pe ecran); nu se deseneaza nimic.
+function TouchReach({ config }: Pick<StudioPiece, 'config'>) {
+  const get = useThree((s) => s.get);
+  const { widthM: w, heightM: h, depthM: d } = config, y = pieceElevation(config);
+  const raycast = useMemo(() => reachRaycast({ w, h, d, y }, () => get().size), [w, h, d, y, get]);
+  return <object3D raycast={raycast} userData={REACH} />;
+}
+
 function Rug({ piece, rotation, color, opacity }: { piece: StudioPiece; rotation: StudioPlacement['rotation']; color: string; opacity: number }) {
   const { hx, hz } = placementHalfExtents(piece.config, rotation);
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} renderOrder={2}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} renderOrder={2} userData={HELPER}>
       <planeGeometry args={[(hx + 0.045) * 2, (hz + 0.045) * 2]} />
       <meshBasicMaterial color={color} transparent opacity={opacity} depthWrite={false} toneMapped={false} />
     </mesh>
@@ -118,6 +134,10 @@ export const PlacedPiece = memo(function PlacedPiece({ placement, piece, selecte
   }, [hovered]);
   const spot = dragged ?? placement;
   const blocked = overlapping || !!dragged?.reason;
+  // pe telefoanele care stiu, o atingere scurta cand piesa se aseaza
+  const land = useCallback(() => { if (hasFinger()) navigator.vibrate?.(8); }, []);
+  const lifted = useLift(dragged !== null, land);
+  const [touch] = useState(hasFinger);
   return (
     <group
       position={[spot.x, 0, spot.z]}
@@ -131,8 +151,11 @@ export const PlacedPiece = memo(function PlacedPiece({ placement, piece, selecte
       }}
       onPointerOut={() => setHovered(false)}
     >
-      <group rotation={[0, (spot.rotation * Math.PI) / 180, 0]}>
-        <RoomPiece kind={piece.kind} config={piece.config} open={open} />
+      <group ref={lifted}>
+        <group rotation={[0, (spot.rotation * Math.PI) / 180, 0]}>
+          <RoomPiece kind={piece.kind} config={piece.config} open={open} />
+          {touch && <TouchReach config={piece.config} />}
+        </group>
       </group>
       {/* covorasul de stare de sub piesa: teracota = selectata, rosu = suprapusa sau oprita de un obstacol */}
       {(selected || blocked) && <Rug piece={piece} rotation={spot.rotation} color={blocked ? BLOCKED_COLOR : HIGHLIGHT_COLOR} opacity={blocked ? 0.42 : 0.3} />}

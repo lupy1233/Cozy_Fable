@@ -13,6 +13,9 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 const brass = 'hsl(var(--brass))';
 const crimson = 'hsl(var(--crimson))';
 const card = 'hsl(var(--card))';
+// insigna literei are aceleasi culori ca langa campul ei; valoarea e in cerneala, cu haloul fondului plansei
+const ink = 'hsl(var(--foreground))';
+const paper = 'hsl(var(--surface-2))';
 
 // Valorile per LITERA (formatate cu unitatea curenta in step-renderer);
 // undefined = fara valori pe desen (slot inca necompletat).
@@ -63,10 +66,10 @@ function ValueLabel({ x, y, value, invalid }: { x: number; y: number; value?: st
       textAnchor="middle"
       fontSize={s.value}
       fontWeight={600}
-      fontFamily="var(--font-mono)"
-      fill={invalid ? crimson : brass}
-      stroke={card}
-      strokeWidth={4}
+      fontFamily="var(--font-sans)"
+      fill={invalid ? crimson : ink}
+      stroke={paper}
+      strokeWidth={5}
       paintOrder="stroke"
       strokeLinejoin="round"
       data-invalid={invalid || undefined}
@@ -79,10 +82,16 @@ function ValueLabel({ x, y, value, invalid }: { x: number; y: number; value?: st
 function Badge({ x, y, letter, value }: { x: number; y: number; letter: string; value?: string }) {
   const invalid = useContext(InvalidLetters).has(letter);
   const s = useContext(FigureSize);
-  const color = invalid ? crimson : brass;
   return (
     <g data-dimension-letter={letter} data-invalid={invalid || undefined}>
-      <circle cx={x} cy={y} r={s.badgeR} fill={card} stroke={color} strokeWidth={invalid ? 2 : 1.4} />
+      <circle
+        cx={x}
+        cy={y}
+        r={s.badgeR}
+        fill={invalid ? 'hsl(var(--crimson-soft))' : 'hsl(var(--walnut-soft))'}
+        stroke={invalid ? crimson : paper}
+        strokeWidth={2}
+      />
       <text
         x={x}
         y={y}
@@ -90,9 +99,9 @@ function Badge({ x, y, letter, value }: { x: number; y: number; letter: string; 
         textAnchor="middle"
         fontSize={s.letter}
         fontWeight={700}
-        fontFamily="var(--font-mono)"
-        fill={color}
-        stroke={invalid ? crimson : undefined}
+        fontFamily="var(--font-sans)"
+        stroke="none"
+        fill={invalid ? crimson : 'hsl(var(--walnut-deep))'}
       >
         {letter}
       </text>
@@ -145,6 +154,7 @@ function DimV({
   letter,
   ext = 0,
   value,
+  mid = (y1 + y2) / 2,
 }: {
   y1: number;
   y2: number;
@@ -152,8 +162,9 @@ function DimV({
   letter: string;
   ext?: number;
   value?: string;
+  // unde sta litera pe linia ei (implicit la mijloc)
+  mid?: number;
 }) {
-  const mid = (y1 + y2) / 2;
   return (
     <g stroke={brass} strokeWidth={1.2} fill="none">
       {ext > 0 && (
@@ -179,11 +190,11 @@ function Run({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
     const py1 = Math.min(y + h, y + i);
     const px2 = Math.min(x + w, x + i);
     const py2 = Math.max(y, y + i - w);
-    lines.push(<line key={i} x1={px1} y1={py1} x2={px2} y2={py2} strokeWidth={0.8} opacity={0.5} />);
+    lines.push(<line key={i} x1={px1} y1={py1} x2={px2} y2={py2} strokeWidth={0.8} opacity={0.22} />);
   }
   return (
     <g stroke="currentColor" fill="none">
-      <rect x={x} y={y} width={w} height={h} fill="currentColor" fillOpacity={0.12} strokeWidth={1.6} />
+      <rect x={x} y={y} width={w} height={h} rx={2} fill="currentColor" fillOpacity={0.18} strokeWidth={1.4} />
       {lines}
     </g>
   );
@@ -202,14 +213,15 @@ function HeightGauge({ x, letter = 'H', value }: { x: number; letter?: string; v
         <path d={`M${x - 10} 46 l-6 -8 M${x + 2} 46 l-6 -8 M${x + 14} 46 l-6 -8`} strokeWidth={0.9} opacity={0.7} />
         <path d={`M${x - 10} 242 l-6 -8 M${x + 2} 242 l-6 -8 M${x + 14} 242 l-6 -8`} strokeWidth={0.9} opacity={0.7} />
       </g>
-      <DimV y1={46} y2={234} x={x + 6} letter={letter} value={value} />
+      {/* litera camerei sta mai sus decat ale pieselor: pe acelasi rand, „H2” se citea lipit de valoarea ei */}
+      <DimV y1={46} y2={234} x={x + 6} letter={letter} value={value} mid={92} />
     </g>
   );
 }
 
 // Camera vazuta de sus: pereti dubli pe trei laturi + latura de jos deschisa
-// (acces), cu usa sugerata prin arc.
-function RoomShell({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
+// (acces), cu usa sugerata prin arc. `door={false}` = fara usa, cand cotele au nevoie de locul ei.
+function RoomShell({ x, y, w, h, door = true }: { x: number; y: number; w: number; h: number; door?: boolean }) {
   const t = 7; // grosimea peretelui
   return (
     <g className="text-muted-2" stroke="currentColor" fill="none">
@@ -228,17 +240,25 @@ function RoomShell({ x, y, w, h }: { x: number; y: number; w: number; h: number 
         stroke="none"
       />
       {/* usa pe latura deschisa (dreapta-jos): canat + arc de deschidere */}
-      <g strokeWidth={1.2}>
-        <line x1={x + w - t - 44} y1={y + h} x2={x + w - t - 44} y2={y + h - 40} />
-        <path d={`M${x + w - t - 44} ${y + h - 40} A40 40 0 0 1 ${x + w - t - 4} ${y + h}`} opacity={0.7} />
-      </g>
+      {door && (
+        <g strokeWidth={1.2}>
+          <line x1={x + w - t - 44} y1={y + h} x2={x + w - t - 44} y2={y + h - 40} />
+          <path d={`M${x + w - t - 44} ${y + h - 40} A40 40 0 0 1 ${x + w - t - 4} ${y + h}`} opacity={0.7} />
+        </g>
+      )}
     </g>
   );
 }
 
+// planurile de sus se termina la podeaua etalonului (y 242): fara fasia goala de sub desen, primul camp urca pe telefon
+const PLAN_BOX = '0 0 470 256';
+// la vederile din fata si la balcon desenul incepe abia de la y 38: fasia goala de deasupra dispare, din acelasi motiv
+const FRONT_BOX = '0 28 470 272';
 const FIG = 'rounded-xl border border-border-2 bg-surface-2 p-4';
 // overflow-visible: cotele mai mari de pe telefon pot iesi putin din chenarul desenului
 const SVG = 'mx-auto w-full max-w-md overflow-visible';
+const TWO_FIGURES =
+  'max-sm:flex max-sm:snap-x max-sm:snap-mandatory max-sm:items-center max-sm:overflow-x-auto max-sm:pb-2 max-sm:[scrollbar-width:none] max-sm:[&>svg]:w-[84%] max-sm:[&>svg]:shrink-0 max-sm:[&>svg]:snap-start max-sm:[&>svg+svg]:-ml-[17%]';
 
 // ---------- figurile per tip de intrebare ----------
 
@@ -253,9 +273,11 @@ export function KitchenPlanFigure({
 }) {
   const showB = layout === 'L_SHAPE' || layout === 'U_SHAPE';
   const showC = layout === 'U_SHAPE';
+  // pe telefon cotele sunt mai mari: adancimea insulei ar cadea peste usa
+  const tight = useContext(FigureSize) === PHONE_SIZES;
   return (
-    <svg viewBox="0 0 470 280" className={SVG} aria-hidden="true">
-      <RoomShell x={64} y={40} w={280} h={200} />
+    <svg viewBox={PLAN_BOX} className={SVG} aria-hidden="true">
+      <RoomShell x={64} y={40} w={280} h={200} door={!(hasIsland && tight)} />
       <g className="text-walnut">
         {/* latura A — corpurile de pe peretele din spate */}
         <Run x={71} y={47} w={266} h={34} />
@@ -291,7 +313,7 @@ export function WallsPlanFigure({
   const showB = runs >= 2;
   const showC = runs >= 3;
   return (
-    <svg viewBox="0 0 470 280" className={SVG} aria-hidden="true">
+    <svg viewBox={PLAN_BOX} className={SVG} aria-hidden="true">
       <RoomShell x={64} y={40} w={280} h={200} />
       <g className="text-walnut">
         <Run x={71} y={47} w={266} h={34} />
@@ -315,7 +337,7 @@ export function WalkInPlanFigure({ v = {} }: { v?: FigureValues }) {
   const doorL = x + w / 2 - 24;
   const doorR = x + w / 2 + 24;
   return (
-    <svg viewBox="0 0 470 280" className={SVG} aria-hidden="true" data-dimension-figure="walk-in">
+    <svg viewBox={PLAN_BOX} className={SVG} aria-hidden="true" data-dimension-figure="walk-in">
       <g className="text-muted-2" stroke="currentColor" fill="none">
         <path d={`M${doorL} ${y + h} H${x} V${y} H${x + w} V${y + h} H${doorR}`} strokeWidth={1.6} />
         <path
@@ -346,7 +368,7 @@ export function WalkInPlanFigure({ v = {} }: { v?: FigureValues }) {
 
 export function BalconyPlanFigure({ v = {} }: { v?: FigureValues } = {}) {
   return (
-    <svg viewBox="0 0 470 300" className={SVG} aria-hidden="true">
+    <svg viewBox={FRONT_BOX} className={SVG} aria-hidden="true">
       {/* peretele casei sus + parapetul balconului jos (linie cu montanti) */}
       <g className="text-muted-2" stroke="currentColor" fill="none">
         <rect x={64} y={40} width={280} height={12} fill="currentColor" fillOpacity={0.12} strokeWidth={1.6} />
@@ -476,7 +498,7 @@ export function FrontFigure({
   })();
 
   return (
-    <svg viewBox="0 0 470 300" className={SVG} aria-hidden="true">
+    <svg viewBox={FRONT_BOX} className={SVG} aria-hidden="true">
       {/* linia podelei */}
       <line x1={40} y1={244} x2={400} y2={244} stroke="currentColor" strokeWidth={1.2} className="text-muted-2" />
       <g className="text-walnut" stroke="currentColor" fill="none" strokeWidth={1.6}>
@@ -622,7 +644,7 @@ export function FrontRowFigure({
     return { ...p, x: px, sw: p.w * scale };
   });
   return (
-    <svg viewBox="0 0 470 300" className={SVG} aria-hidden="true">
+    <svg viewBox={FRONT_BOX} className={SVG} aria-hidden="true">
       {/* linia podelei */}
       <line x1={40} y1={244} x2={400} y2={244} stroke="currentColor" strokeWidth={1.2} className="text-muted-2" />
       <g className="text-walnut" stroke="currentColor" fill="none" strokeWidth={1.6}>
@@ -745,7 +767,7 @@ const LIVING_PIECES: FrontPieceDef[] = [
           y={192}
           textAnchor="middle"
           fontSize={26}
-          fontFamily="var(--font-mono)"
+          fontFamily="var(--font-sans)"
           fill="currentColor"
           stroke="none"
           opacity={0.6}
@@ -995,7 +1017,7 @@ export function DeskTopFigure({
   const showC = shape === 'U_SHAPE';
   const chairX = shape === 'L_SHAPE' ? 262 : 235;
   return (
-    <svg viewBox="0 0 470 280" className={SVG} aria-hidden="true">
+    <svg viewBox="0 24 470 224" className={SVG} aria-hidden="true">
       <g className="text-walnut">
         <Run x={110} y={70} w={250} h={70} />
         {showB && <Run x={110} y={140} w={70} h={100} />}
@@ -1019,7 +1041,7 @@ export function DeskTopFigure({
 export function TableTopFigure({ round, v = {} }: { round: boolean; v?: FigureValues }) {
   if (round) {
     return (
-      <svg viewBox="0 0 470 280" className={SVG} aria-hidden="true">
+      <svg viewBox="0 10 470 260" className={SVG} aria-hidden="true">
         <g className="text-walnut" stroke="currentColor" fill="none">
           <circle cx={230} cy={140} r={85} fill="currentColor" fillOpacity={0.08} strokeWidth={1.6} />
           <circle cx={230} cy={140} r={6} strokeWidth={1.2} opacity={0.7} />
@@ -1036,7 +1058,7 @@ export function TableTopFigure({ round, v = {} }: { round: boolean; v?: FigureVa
     );
   }
   return (
-    <svg viewBox="0 0 470 300" className={SVG} aria-hidden="true">
+    <svg viewBox={FRONT_BOX} className={SVG} aria-hidden="true">
       <g className="text-walnut" stroke="currentColor" fill="none">
         <rect x={120} y={80} width={230} height={120} fill="currentColor" fillOpacity={0.08} strokeWidth={1.6} />
         {/* linia de extensie din mijloc */}
@@ -1056,7 +1078,7 @@ export function TableTopFigure({ round, v = {} }: { round: boolean; v?: FigureVa
 
 function MattressFigure({ v = {} }: { v?: FigureValues }) {
   return (
-    <svg viewBox="0 0 470 300" className={SVG} aria-hidden="true" data-dimension-figure="mattress">
+    <svg viewBox="0 20 470 280" className={SVG} aria-hidden="true" data-dimension-figure="mattress">
       <g className="text-walnut" stroke="currentColor" fill="none" strokeWidth={1.6}>
         <rect x={155} y={30} width={160} height={210} rx={12} fill="currentColor" fillOpacity={0.08} />
         <rect x={170} y={45} width={130} height={42} rx={8} />
@@ -1301,8 +1323,9 @@ function figureFor(
       const letters = { ...deskLetters, ...rowLettersShifted };
       if (!hasDesk && widthSlots.length === 0) return null;
       return {
+        // pe telefon cele doua planse stau una langa alta si se trag cu degetul: una sub alta, impingeau primul camp sub bara
         node: (
-          <>
+          <div className={hasDesk && widthSlots.length > 0 ? TWO_FIGURES : undefined}>
             {hasDesk && (
               <DeskTopFigure shape={shape} showDepth={false} v={byLetter(deskLetters, values)} />
             )}
@@ -1315,7 +1338,7 @@ function figureFor(
                 v={byLetter(rowLettersShifted, values)}
               />
             )}
-          </>
+          </div>
         ),
         letters,
       };

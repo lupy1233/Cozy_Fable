@@ -1,3 +1,4 @@
+import { START_CONSTRUCTION } from '@marketplace/pricing';
 import { addDays, cleanTerms, cuttingPlanHtml, esc, labelsHtml, offerDocumentModel, offerHtml, safeLogo, type OfferDocumentInput } from './quoting-documents.html';
 
 // OR-4 2b — paginile documentelor, fara Chrome. Oferta pentru client: doar campurile alese (pretul de cost al liniilor
@@ -112,6 +113,8 @@ describe('oferta PDF (pagina)', () => {
     expect(html).toContain('Bucătărie &lt;b&gt;test&lt;/b&gt;');
     expect(html).not.toContain('<b>test</b>');
     expect(esc(`<script>"x"&'`)).toBe('&lt;script&gt;&quot;x&quot;&amp;&#39;');
+    /* semnul contactului ascuns nu ajunge pe hartie */
+    expect(esc('Bucătărie ⟦contact⟧')).toBe('Bucătărie …');
   });
 
   it('elementele comune ale camerei: etichetele scurte, fara „estimare” si fara sume', () => {
@@ -170,6 +173,24 @@ describe('planul de taiere si etichetele (paginile)', () => {
     // eticheta piesei cu fibra: fara sageata (nu e in font)
     expect(html).toContain('Corp · Lateral 700×560');
     expect(html).not.toMatch(/[↻↕]/);
+  });
+
+  it('ce cota scrie pe plan: cu regulile firmei, cea la care se taie; fara ele, nota de pana acum (docs/23 §11)', () => {
+    const note = (premillMm?: number) => {
+      const construction = premillMm === undefined ? undefined : { ...START_CONSTRUCTION, bands: { ...START_CONSTRUCTION.bands, premillMm } };
+      const html = cuttingPlanHtml({ title: 'OF-1 v1', rules: { kerfMm: 4, nestingMarginMm: 10, minOffcutMm: 250, construction }, list: list as never });
+      return /sunt utilizabile\. (.*?)<\/p>/.exec(html)![1];
+    };
+    expect(note()).toBe('Dimensiuni brute de tăiere (fără cantul de 2 mm).');
+    expect(note(1.5)).toBe('Cotele de tăiere sunt cele finite, minus cantul, plus cei 1,5 mm pe care mașina îi ia din fiecare muchie înainte de cant.');
+    expect(note(0)).toBe('Cotele de tăiere sunt cele finite, minus cantul.');
+  });
+
+  it('cu regulile firmei, planul si etichetele ofertei trimit la fisele de productie; fara ele raman ca inainte', () => {
+    const plan = (construction?: typeof START_CONSTRUCTION) => cuttingPlanHtml({ title: 'OF-1 v1', rules: { kerfMm: 4, nestingMarginMm: 10, minOffcutMm: 250, construction }, list: list as never });
+    const labels = (construction?: typeof START_CONSTRUCTION) => labelsHtml({ title: 'OF-1 v1', labels: [], construction });
+    for (const html of [plan(START_CONSTRUCTION), labels(START_CONSTRUCTION)]) expect(html).toContain('La tăiere folosiți „Fișe de producție”');
+    for (const html of [plan(), labels()]) expect(html).not.toContain('Fișe de producție');
   });
 
   it('etichetele: una pe bucata, textul escapat', () => {

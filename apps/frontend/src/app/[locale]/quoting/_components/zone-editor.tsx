@@ -7,7 +7,7 @@ import { doorLeavesFor, zoneCount, zoneCountMax, zoneCountMin, ZONE_CELL_MIN_MM,
 import { Button } from '@/components/ui/button';
 import type { QuotingCatalogItem } from '@/lib/quoting/types';
 import { cn } from '@/lib/utils';
-import type { CabinetPatch, DraftCabinet } from '@/lib/quoting/workspace-model';
+import type { CabinetPatch, DraftCabinet, OwnRules } from '@/lib/quoting/workspace-model';
 import {
   MAX_ZONE_TOTAL,
   ZONE_PRESETS,
@@ -57,6 +57,7 @@ export function ZoneCanvas({
   carcassColor,
   frontColor,
   className,
+  own,
 }: {
   cabinet: DraftCabinet;
   thicknessMm: number | null;
@@ -67,6 +68,7 @@ export function ZoneCanvas({
   carcassColor?: string | null;
   frontColor?: string | null;
   className?: string;
+  own?: OwnRules;
 }) {
   const t = useTranslations('Quoting.cabinetZones');
   const svgRef = useRef<SVGSVGElement>(null);
@@ -206,7 +208,7 @@ export function ZoneCanvas({
                   onClick={() => onSelect({ col: ci, cell: k })}
                   onKeyDown={onCellKey(ci, k)}
                 >
-                  <CellContent cell={cell} x={x} y={y} w={w} h={h} G={G} stroke={stroke} front={front} line={line} />
+                  <CellContent cell={cell} x={x} y={y} w={w} h={h} G={G} stroke={stroke} front={front} line={line} own={own} />
                   <rect
                     className="zone-hit"
                     x={x}
@@ -291,7 +293,7 @@ export function ZoneCanvas({
 }
 
 // continutul unui compartiment, schematic: politele / bara / sertarele / usa / clapeta
-function CellContent({ cell, x, y, w, h, G, stroke, front, line }: { cell: ZoneCell; x: number; y: number; w: number; h: number; G: number; stroke: number; front: string; line: string }) {
+function CellContent({ cell, x, y, w, h, G, stroke, front, line, own }: { cell: ZoneCell; x: number; y: number; w: number; h: number; G: number; stroke: number; front: string; line: string; own?: OwnRules }) {
   const n = zoneCount(cell);
   const parts: ReactElement[] = [];
   if (cell.type === 'DRAWERS') {
@@ -313,7 +315,8 @@ function CellContent({ cell, x, y, w, h, G, stroke, front, line }: { cell: ZoneC
     parts.push(<line key="bar" x1={x + 6} x2={x + w - 6} y1={yy} y2={yy} stroke={line} strokeWidth={stroke * 3} />);
   }
   if (cell.type === 'DOOR' || cell.type === 'FLAP') {
-    const leaves = cell.type === 'DOOR' ? doorLeavesFor(cell, w) : 1;
+    // o foaie sau doua: pragul din regulile firmei, ca in calcul
+    const leaves = cell.type === 'DOOR' ? (own ? doorLeavesFor(cell, w, own.fronts.oneDoorUpToMm - own.fronts.gapMm, own.fronts.gapMm) : doorLeavesFor(cell, w)) : 1;
     // fata transparenta: interiorul ramane la vedere sub usa
     parts.push(<rect key="f" x={x + 2} y={y + 2} width={w - 4} height={h - 4} fill={front} fillOpacity={0.45} stroke={line} strokeWidth={stroke} />);
     if (leaves === 2) parts.push(<line key="l2" x1={x + w / 2} x2={x + w / 2} y1={y + 2} y2={y + h - 2} stroke={line} strokeWidth={stroke} />);
@@ -331,7 +334,9 @@ export function ZoneControls({
   readOnly,
   catalog,
   catalogItems,
+  own,
 }: {
+  own?: OwnRules;
   cabinet: DraftCabinet;
   thicknessMm: number | null;
   sel: ZoneSel;
@@ -382,7 +387,7 @@ export function ZoneControls({
             disabled={readOnly}
             onClick={() => {
               onSelect({ col: 0, cell: 0 });
-              onPatch(enableZonesPatch(cabinet, zonesFromCabinet(cabinet, thicknessMm)));
+              onPatch(enableZonesPatch(cabinet, zonesFromCabinet(cabinet, thicknessMm, own)));
             }}
             data-testid="zones-enable"
           >
@@ -446,7 +451,7 @@ export function ZoneControls({
         >
           <Trash2 className="h-4 w-4" />
         </Button>
-        <Button type="button" size="icon-sm" variant="ghost" disabled={readOnly} onClick={() => onPatch(disableZonesPatch(cabinet))} aria-label={t('disable')} title={`${t('disable')}: ${t('disableHint')}`} data-testid="zones-disable">
+        <Button type="button" size="icon-sm" variant="ghost" disabled={readOnly} onClick={() => onPatch(disableZonesPatch(cabinet, own))} aria-label={t('disable')} title={`${t('disable')}: ${t('disableHint')}`} data-testid="zones-disable">
           <X className="h-4 w-4" />
         </Button>
       </div>

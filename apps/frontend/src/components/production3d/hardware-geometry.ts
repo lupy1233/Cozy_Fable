@@ -2,6 +2,8 @@ import { production } from '@marketplace/pricing';
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Matrix4, SphereGeometry, TorusGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { M } from './board-geometry';
+import { DRAWER_SIDE_MM } from './drawer-sides';
+import { nearestBore, type BoreAt } from './mates';
 import { vec } from './pose';
 import type { ViewerBoard, ViewerHardware } from './viewer-model';
 
@@ -9,9 +11,9 @@ import type { ViewerBoard, ViewerHardware } from './viewer-model';
    polita, balama (cupa pe usa, brat pe latura), glisiera in trei profile, maner, picior, bara. Desenate in mm, in sistemul
    piesei: +Z = directia montajului, +X = reperul ei (vezi hardwareBasis); la sfarsit totul trece in metri. */
 
-export type HardwareShape = 'CAM' | 'CAM_BOLT' | 'CONFIRMAT' | 'DOWEL' | 'SHELF_PIN' | 'HINGE' | 'HINGE_PLATE' | 'HINGE_LINK' | 'RUNNER_OUT' | 'RUNNER_MID' | 'RUNNER_IN' | 'HANDLE' | 'LEG' | 'RAIL' | 'LIFT' | 'HANGER';
+export type HardwareShape = 'CAM' | 'CAM_BOLT' | 'CONFIRMAT' | 'DOWEL' | 'SHELF_PIN' | 'HINGE' | 'HINGE_PLATE' | 'HINGE_LINK' | 'RUNNER_OUT' | 'RUNNER_MID' | 'RUNNER_IN' | 'UNDER_OUT' | 'UNDER_IN' | 'DRAWER_SIDE' | 'HANDLE' | 'LEG' | 'RAIL' | 'LIFT' | 'HANGER' | 'SEEN_JOINT' | 'RAFIX';
 
-const ZINC = '#c3c7ca', STEEL = '#d2d5d8', DARK = '#43474b', BRASS = '#b8924f', BLACK = '#34312f', WOOD = '#c99c60', NICKEL = '#cfd2d4', YELLOW_ZINC = '#cbb987';
+const ZINC = '#c3c7ca', STEEL = '#d2d5d8', DARK = '#43474b', BRASS = '#d1ab6e', BLACK = '#34312f', WOOD = '#c99c60', NICKEL = '#cfd2d4', YELLOW_ZINC = '#cbb987', DRAWER_GREY = '#9a9d9e';
 
 type Part = { geometry: BufferGeometry; color: string; metal: number };
 function join(parts: Part[]): BufferGeometry {
@@ -53,6 +55,9 @@ function capsule(length: number, width: number, z0: number, z1: number, cx: numb
   return [block(cx - half, cx + half, -r, r, z0, z1, color, metal), cap(cx - half), cap(cx + half)];
 }
 const moved = (p: Part, x: number, y: number, z = 0): Part => { p.geometry.translate(x, y, z); return p; };
+/* cilindru culcat, pe axa X, la inaltimea z */
+const lying = (d: number, x0: number, x1: number, z: number, color: string): Part => { const p = rod(d, x0, x1, color, 0.9, 18); p.geometry.rotateY(Math.PI / 2); return moved(p, 0, 0, z); };
+const within = (size: number, lo: number, hi: number, usual: number): number => (size >= lo && size <= hi ? size : usual);
 /* cruce de surubelnita, putin deasupra suprafetei de la z */
 const cross = (x: number, y: number, z: number, size: number, up: -1 | 1): Part[] => [
   block(x - size / 2, x + size / 2, y - size / 9, y + size / 9, z, z + 0.25 * up, DARK, 0.4),
@@ -63,6 +68,13 @@ const threads = (d: number, z0: number, z1: number, step: number, color: string)
   for (let z = z0 + step / 2; z < z1; z += step) out.push(rod(d, z - step * 0.3, z + step * 0.3, color, 0.9, 14));
   return out;
 };
+
+/* glisiera ascunsa: marginea de jos a lateralei cutiei si dosul fundului, fata de axul ei, mm (varianta formei, din underBox) */
+const underOf = (variant: string): [number, number] => { const [low, floor] = variant.split('|').map(Number); return Number.isFinite(low) && Number.isFinite(floor) ? [low, floor] : [-20, -9]; };
+
+/* cotele prinderilor, ca in regulile de pornire: axul surubului fata de carcasa si al boltului fata de dosul politei. Firma poate avea
+   altele, deci varianta formei e distanta adevarata pana la gaura pereche (pairedReach) */
+const SEEN_SCREW_AT_MM = 8.5, RAFIX_BOLT_AT_MM = 9.5;
 
 export function hardwareGeometry(shape: HardwareShape, size = 0, variant = ''): BufferGeometry {
   switch (shape) {
@@ -83,6 +95,17 @@ export function hardwareGeometry(shape: HardwareShape, size = 0, variant = ''): 
       const L = size || 30, z0 = -L * 0.38, z1 = L * 0.62;
       return join([rod(6.4, z0, z0 + 1.6, WOOD, 0, 16, 7.8), rod(7.8, z0 + 1.6, z1 - 1.6, WOOD, 0, 16), rod(7.8, z1 - 1.6, z1, WOOD, 0, 16, 6.4)]);
     }
+    /* prinderea care se desface: carcasa in fata placii vazute, surubul langa ea, in capatul placii vecine. +X = de la carcasa spre surub */
+    case 'SEEN_JOINT': {
+      const d = within(size, 15, 40, 25), at = Number(variant) || SEEN_SCREW_AT_MM;
+      return join([rod(d - 0.6, 0.35, 12, ZINC, 0.9, 32), rod(d - 4, 0.1, 0.4, '#aeb2b6', 0.9, 28), ...cross(-d * 0.2, 0, 0.1, 7, -1), moved(rod(9, -0.5, 4, STEEL, 0.9, 18), at, 0),
+        moved(rod(3.9, -30, -0.5, YELLOW_ZINC, 0.9, 14), at, 0), ...threads(5, -30, -1, 3, YELLOW_ZINC).map((p) => moved(p, at, 0)), moved(rod(1, -33, -30, YELLOW_ZINC, 0.9, 14, 3.9), at, 0)]);
+    }
+    /* Rafix: carcasa in polita fixa (+Z = in ea), boltul in laterala, la mijlocul grosimii politei. +X = spre laterala */
+    case 'RAFIX': {
+      const d = within(size, 15, 30, 20), end = d / 2 - 0.5, far = Math.max(end, Number(variant) || end) + 13;
+      return join([rod(2 * end - 0.4, 0.3, 13.6, ZINC, 0.9, 30), rod(2 * end - 4, 0.1, 0.35, '#aeb2b6', 0.9, 26), ...cross(0, 0, 0.1, 9, -1), lying(8, end - 4, end, RAFIX_BOLT_AT_MM, STEEL), lying(4.8, end, far, RAFIX_BOLT_AT_MM, STEEL)]);
+    }
     case 'SHELF_PIN': return join([rod((size || 5) - 0.2, -1, 9, NICKEL, 0.95, 16), rod(9, -2, -0.05, NICKEL, 0.95, 18), rod(6.4, -9, -2, NICKEL, 0.95, 16, 7)]);
     case 'HINGE': {
       const d = size || 35;
@@ -102,6 +125,24 @@ export function hardwareGeometry(shape: HardwareShape, size = 0, variant = ''): 
       ...[-0.4, 0, 0.4].map((k) => moved(rod(6, -1.8, -1.2, DARK, 0.4, 12), size * k, 0))]);
     case 'RUNNER_MID': return join([block(-size / 2 + 4, size / 2 - 4, -17.5, 17.5, -7.6, -6.2, '#b2b6ba'), block(-size / 2 + 4, size / 2 - 4, 15.8, 17.5, -7.6, -2.4, '#b2b6ba'), block(-size / 2 + 4, size / 2 - 4, -17.5, -15.8, -7.6, -2.4, '#b2b6ba')]);
     case 'RUNNER_IN': return join([block(-size / 2 + 2, size / 2, -11.5, 11.5, -12.7, -11.2, STEEL), block(-size / 2 + 2, size / 2, 10, 11.5, -12.7, -8, STEEL), block(-size / 2 + 2, size / 2, -11.5, -10, -12.7, -8, STEEL), block(size / 2 - 5, size / 2 + 1, -12.5, 12.5, -12.7, -8, BLACK, 0)]);
+    /* glisiera ascunsa, sub cutia din placa (+Y = in sus, −Z = spre interior): partea fixa sta pe laterala corpului si trece pe sub
+       marginea cutiei, iar cea care pleaca odata cu sertarul umple locul de sub fund, intre lateralele cutiei */
+    case 'UNDER_OUT': {
+      const y = underOf(variant)[0] - 4;
+      return join([block(-size / 2, size / 2, y - 1.5, 9, -1.6, 0, ZINC), block(-size / 2, size / 2, y - 1.5, y, -46, 0, ZINC), block(-size / 2, size / 2, y, y + 5, -46, -44.6, ZINC),
+        ...[-0.4, 0, 0.4].map((k) => moved(rod(6, -2, -1.4, DARK, 0.4, 12), size * k, 0))]);
+    }
+    case 'UNDER_IN': {
+      const [low, floor] = underOf(variant);
+      return join([block(-size / 2 + 2, size / 2 - 2, low - 3, floor - 0.3, -42.5, -27, STEEL)]);
+    }
+    /* laterala metalica a sertarului (sistem cumparat): perete dublu, muchia de sus tesita. Y = inaltimea (varianta), Z = lungimea */
+    case 'DRAWER_SIDE': {
+      const h = Math.max(40, Number(variant) || 100), t = DRAWER_SIDE_MM, L = Math.max(100, size);
+      const top = new CylinderGeometry(t / 2, t / 2, L, 14, 1, false, 0, Math.PI);
+      top.rotateX(Math.PI / 2); top.rotateZ(Math.PI / 2); top.scale(1, 0.55, 1); top.translate(0, h / 2 - t * 0.275, 0);
+      return join([block(-t / 2, t / 2, -h / 2, h / 2 - t * 0.275, -L / 2, L / 2, DRAWER_GREY, 0.12), { geometry: top, color: DRAWER_GREY, metal: 0.12 }]);
+    }
     case 'HANDLE': {
       if (variant === 'KNOB' || !size) {
         const top = new SphereGeometry(14, 28, 14); top.scale(0.6, 1, 1); top.translate(21, 0, 0);
@@ -128,7 +169,8 @@ export function hardwareGeometry(shape: HardwareShape, size = 0, variant = ''): 
   }
 }
 
-export const shapesOf = (kind: production.HardwareKind): HardwareShape[] => (kind === 'RUNNER' ? ['RUNNER_OUT', 'RUNNER_MID', 'RUNNER_IN'] : [kind]);
+export const shapesOf = (kind: production.HardwareKind, under = false): HardwareShape[] => (kind === 'RUNNER' ? (under ? ['UNDER_OUT', 'UNDER_IN'] : ['RUNNER_OUT', 'RUNNER_MID', 'RUNNER_IN']) : [kind]);
+
 
 /* muchia cea mai apropiata de un punct al placii: spre ea se uita crestatura excentricului */
 function nearestEdge(b: ViewerBoard, p: production.Vec3): Vector3 {
@@ -138,11 +180,42 @@ function nearestEdge(b: ViewerBoard, p: production.Vec3): Vector3 {
   return vec(production.faceNormal(b.frame, d[0][1]));
 }
 
-/** locul piesei in corp (metri): +Z = directia montajului, +X = reperul formei */
-export function hardwareBasis(h: ViewerHardware, board: ViewerBoard | null): Matrix4 {
+const direction = (from: production.Vec3, to: production.Vec3): Vector3 => new Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+/* axa cea mai apropiata de o directie: +X, −X, +Y… */
+const snapped = (d: Vector3): Vector3 => { const a = d.toArray(), i = a.reduce((best, x, k) => (Math.abs(x) > Math.abs(a[best]) ? k : best), 0); return new Vector3(...a.map((_, k) => (k === i ? Math.sign(a[i]) || 1 : 0))); };
+
+/* prinderea din doua gauri: se aseaza dupa locasul ei, iar reperul se uita spre gaura din placa vecina */
+function pairedAxes(kind: production.HardwareKind, at: production.Vec3, bores: readonly BoreAt[]): { x: Vector3; z: Vector3; from: production.Vec3; to: production.Vec3 } | null {
+  const [pocket, mate]: production.HolePurpose[] = kind === 'SEEN_JOINT' ? ['SEEN_CUP', 'SEEN_SCREW'] : ['RAFIX_HOUSING', 'RAFIX_BOLT'];
+  const cup = nearestBore(bores, pocket, at), other = cup && nearestBore(bores, mate, cup.mouth, cup.board);
+  if (!cup || !other) return null;
+  const z = snapped(direction(cup.mouth, cup.bottom)), x = snapped(kind === 'SEEN_JOINT' ? direction(cup.mouth, other.mouth) : direction(other.mouth, other.bottom));
+  return Math.abs(x.dot(z)) > 0.5 ? null : { x, z, from: cup.mouth, to: other.mouth };
+}
+function pairedBasis(kind: production.HardwareKind, at: production.Vec3, bores: readonly BoreAt[]): Matrix4 | null {
+  const pair = pairedAxes(kind, at, bores);
+  if (!pair) return null;
+  const { x, z, from } = pair;
+  return new Matrix4().makeBasis(x, new Vector3().crossVectors(z, x), z).setPosition(from[0] * M, from[1] * M, from[2] * M);
+}
+/** prinderea din doua gauri: cat e de la locasul ei pana la gaura pereche, in milimetri (varianta formei); null = alta feronerie */
+export function pairedReach({ item }: ViewerHardware, bores: readonly BoreAt[]): string | null {
+  const pair = item.kind === 'SEEN_JOINT' || item.kind === 'RAFIX' ? pairedAxes(item.kind, item.position, bores) : null;
+  return pair ? String(Math.round(10 * Math.abs(new Vector3(...pair.to).sub(new Vector3(...pair.from)).dot(pair.x))) / 10) : null;
+}
+
+/** locul glisierei ascunse: +Z = in laterala, +Y mereu in sus */
+export function underBasis({ item }: ViewerHardware): Matrix4 {
+  const z = vec(item.dir), y = new Vector3(0, 1, 0);
+  return new Matrix4().makeBasis(new Vector3().crossVectors(y, z), y, z).setPosition(item.position[0] * M, item.position[1] * M, item.position[2] * M);
+}
+/** locul piesei in corp (metri): +Z = directia montajului, +X = reperul formei; `bores` = gaurile corpului, pentru prinderile din doua gauri */
+export function hardwareBasis(h: ViewerHardware, board: ViewerBoard | null, bores: readonly BoreAt[] = []): Matrix4 {
   const { item } = h, z = vec(item.dir), front = new Vector3(0, 0, 1);
+  const paired = item.kind === 'SEEN_JOINT' || item.kind === 'RAFIX' ? pairedBasis(item.kind, item.position, bores) : null;
+  if (paired) return paired;
   let x = front;
-  if (item.kind === 'CAM' && board) x = nearestEdge(board, item.position);
+  if ((item.kind === 'CAM' || item.kind === 'SEEN_JOINT' || item.kind === 'RAFIX') && board) x = nearestEdge(board, item.position);
   else if (item.kind === 'HINGE' && board) x = vec(board.part.hinge === 'TOP' ? board.frame.u : board.frame.v);
   else if (item.kind === 'HANDLE' && board) x = vec(production.faceNormal(board.frame, 'B'));
   if (Math.abs(x.dot(z)) > 0.5) x = Math.abs(z.y) > 0.5 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);

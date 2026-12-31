@@ -321,7 +321,8 @@ function deskPanels(config: PieceConfig3d, resolved: ResolvedZone3d[][]): Panel3
   panels.push({ role: 'DESK_TOP', x: 0, y: H - T / 2, z: 0, w: W, h: T, d: D });
   panels.push({ role: 'SIDE', x: -W / 2 + T / 2, y: sideH / 2, z: 0, w: T, h: sideH, d: D - 0.04 });
   panels.push({ role: 'SIDE', x: W / 2 - T / 2, y: sideH / 2, z: 0, w: T, h: sideH, d: D - 0.04 });
-  // panou de modestie
+  // panou de modestie. Trece peste spatele casetierei si peste muchia peretelui ei:
+  // cu 0,2 mm mai retras pe fiecare fata, altfel doua placi in acelasi plan clipesc
   panels.push({
     role: 'BACK',
     x: 0,
@@ -329,7 +330,7 @@ function deskPanels(config: PieceConfig3d, resolved: ResolvedZone3d[][]): Panel3
     z: -D / 2 + BACK_T / 2 + 0.02,
     w: W - 2 * T,
     h: 0.3,
-    d: BACK_T,
+    d: BACK_T - 0.0004,
   });
 
   const layouts = deskPedestalLayouts(config);

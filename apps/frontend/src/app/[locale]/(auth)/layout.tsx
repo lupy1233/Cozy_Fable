@@ -5,6 +5,7 @@ import { CozyHomeLogo } from '@/components/brand/logo';
 import { LangSwitch } from '../_components/lang-switch';
 import { AuthFrieze } from './_components/auth-frieze';
 import { AuthTile } from './_components/auth-parts';
+import { PageMessages } from '@/i18n/page-messages';
 
 // Shell-ul ecranelor de cont (design 2026-11, varianta B aleasa de PO): fundal in degrade
 // nuc → ivoriu, sigla si o fraza sus, un singur card la mijloc, planse de mobilier in
@@ -20,29 +21,31 @@ const TILES = [
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const t = useTranslations('Auth');
   return (
-    <div className="auth-backdrop relative flex min-h-screen flex-col overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0">
-        <AuthFrieze />
-      </div>
-      <div className="relative flex justify-end px-4 pt-5 sm:px-6">
-        <LangSwitch />
-      </div>
-      <main className="relative flex flex-1 flex-col items-center gap-5 px-4 pb-24 pt-5 sm:px-6 sm:pb-36 lg:pb-44 xl:pb-[200px]">
-        <Link href="/" className="auth-brand flex min-h-11 items-center text-on-walnut">
-          <CozyHomeLogo size="lg" />
-        </Link>
-        <p className="max-w-2xl text-center font-serif text-2xl leading-tight text-on-walnut sm:text-3xl">
-          {t('taglineLead')} <span className="auth-accent">{t('taglineAccent')}</span>
-        </p>
-        <div className="relative flex w-full max-w-[1180px] flex-col items-center">
-          {TILES.map((tile) => (
-            <AuthTile key={tile.src} src={tile.src} className={tile.cls} />
-          ))}
-          <div className="auth-card relative w-full max-w-[440px] animate-pageIn rounded-xl border border-border bg-surface p-6 sm:p-9">
-            {children}
-          </div>
+    <PageMessages part="auth">
+      <div className="auth-backdrop relative flex min-h-screen flex-col overflow-hidden">
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0">
+          <AuthFrieze />
         </div>
-      </main>
-    </div>
+        <div className="relative flex justify-end px-4 pt-5 sm:px-6">
+          <LangSwitch />
+        </div>
+        <main className="relative flex flex-1 flex-col items-center gap-5 px-4 pb-24 pt-5 sm:px-6 sm:pb-36 lg:pb-44 xl:pb-[200px]">
+          <Link href="/" className="auth-brand flex min-h-11 items-center text-on-walnut">
+            <CozyHomeLogo size="lg" />
+          </Link>
+          <p className="max-w-2xl text-center font-serif text-2xl leading-tight text-on-walnut sm:text-3xl">
+            {t('taglineLead')} <span className="auth-accent whitespace-nowrap">{t('taglineAccent')}</span>
+          </p>
+          <div className="relative flex w-full max-w-[1180px] flex-col items-center">
+            {TILES.map((tile) => (
+              <AuthTile key={tile.src} src={tile.src} className={tile.cls} />
+            ))}
+            <div className="auth-card relative w-full max-w-[440px] animate-pageIn rounded-xl border border-border bg-surface p-6 sm:p-9">
+              {children}
+            </div>
+          </div>
+        </main>
+      </div>
+    </PageMessages>
   );
 }

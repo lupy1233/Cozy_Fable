@@ -8,7 +8,9 @@ import { openingSize, type StudioOpening } from '@marketplace/shared';
 import { createBoardGeometry } from '../configurator/piece3d/board-geometry';
 import { HIGHLIGHT_COLOR, ROD_COLOR } from '../configurator/piece3d/finishes';
 import { ShowroomGeometry, ShowroomMaterial } from '../configurator/piece3d/showroom-panel';
+import type { WindowLook } from './daylight';
 import { WALL_T } from './room-specs';
+import { WindowLight } from './window-light';
 
 const DOOR_FINISH = { body: '#8a6544', front: '#8a6544', roughness: 0.58, grain: true };
 const GLASS_COLOR = '#e3f0f4';
@@ -63,16 +65,19 @@ function trimGeometry(opening: StudioOpening, selected: boolean): BufferGeometry
   const isDoor = opening.kind === 'DOOR' || opening.kind === 'DOOR_DOUBLE';
   const color = selected ? HIGHLIGHT_COLOR : FRAME_COLOR;
   const z = WALL_T / 2 + 0.012;
-  trim.board(w + 2 * BAR, BAR, 0.03, 0.002, color, 0, sill + h + BAR / 2, z);
-  for (const side of [-1, 1]) trim.board(BAR, h + (isDoor ? BAR : 2 * BAR), 0.03, 0.002, color, (side * (w + BAR)) / 2, mid + (isDoor ? BAR / 2 : 0), z);
+  // muchii drepte: o tesitura de 2 mm e mai subtire decat un pixel si lasa puncte inchise pe marginea tocului
+  trim.board(w + 2 * BAR, BAR, 0.03, 0, color, 0, sill + h + BAR / 2, z);
+  for (const side of [-1, 1]) trim.board(BAR, h + (isDoor ? BAR : 2 * BAR), 0.03, 0, color, (side * (w + BAR)) / 2, mid + (isDoor ? BAR / 2 : 0), z);
   if (isDoor) return trim.build();
-  trim.board(w + 2 * BAR, BAR, 0.03, 0.002, color, 0, sill - BAR / 2, z);
+  trim.board(w + 2 * BAR, BAR, 0.03, 0, color, 0, sill - BAR / 2, z);
+  // cerceveaua trece cu 2 mm de fata peretelui: altfel, intre ea si toc s-ar vedea o dunga subtire din culoarea lui
+  const sash = WALL_T / 2 + 0.002 - 0.019;
   for (const side of [-1, 1]) {
-    trim.board(0.035, h, 0.038, 0.002, FRAME_COLOR, side * (w / 2 - 0.018), mid, 0.018);
-    trim.board(w - 0.07, 0.035, 0.038, 0.002, FRAME_COLOR, 0, mid + side * (h / 2 - 0.018), 0.018);
+    trim.board(0.035, h, 0.038, 0, FRAME_COLOR, side * (w / 2 - 0.018), mid, sash);
+    trim.board(w - 0.07, 0.035, 0.038, 0, FRAME_COLOR, 0, mid + side * (h / 2 - 0.018), sash);
   }
-  trim.board(w + 2 * BAR, 0.024, 0.18, 0.003, FRAME_COLOR, 0, sill - BAR - 0.012, 0.025);
-  if (opening.kind === 'WINDOW_WIDE') trim.board(0.05, h - 0.02, 0.03, 0.002, FRAME_COLOR, 0, mid, 0.012);
+  trim.board(w + 2 * BAR, 0.024, 0.18, 0, FRAME_COLOR, 0, sill - BAR - 0.012, 0.025);
+  if (opening.kind === 'WINDOW_WIDE') trim.board(0.05, h - 0.02, 0.03, 0, FRAME_COLOR, 0, mid, 0.012);
   return trim.build();
 }
 
@@ -97,12 +102,15 @@ export const OpeningMeshes = memo(function OpeningMeshes({
   selected,
   interactive,
   onPointerDown,
+  look,
 }: {
   opening: StudioOpening;
   cx: number;
   selected: boolean;
   interactive: boolean;
   onPointerDown: (e: ThreeEvent<PointerEvent>, opening: StudioOpening) => void;
+  // cerul din geam (doar in Studio); lipsa = geamul simplu
+  look?: WindowLook;
 }) {
   const { w, h, sill } = openingSize(opening);
   const isDoor = opening.kind === 'DOOR' || opening.kind === 'DOOR_DOUBLE';
@@ -165,7 +173,8 @@ export const OpeningMeshes = memo(function OpeningMeshes({
           <meshStandardMaterial vertexColors roughness={0.32} metalness={0.7} />
         </mesh>
       )}
-      {!isDoor && !isOutlet && (
+      {!isDoor && !isOutlet && look && <WindowLight w={w} h={h} sill={sill} look={look} />}
+      {!isDoor && !isOutlet && !look && (
         <mesh position={[0, sill + h / 2, 0]}>
           <boxGeometry args={[w - 0.04, h - 0.04, 0.012]} />
           <meshBasicMaterial color={GLASS_COLOR} transparent opacity={0.82} depthWrite={false} toneMapped={false} />

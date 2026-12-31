@@ -18,7 +18,7 @@ describe('localized customer review', () => {
     // b10: modulele interioare nu sunt in lista scurta, ci in "Vezi toate"
     expect(container.querySelector('[data-review-room-more]')?.textContent).toContain(messages.Configurator.flows.DRESSING.interiorModules.options.HANGING_RODS.label);
     // b10: "Altul" si textul clientului pe un singur rand
-    expect(preview.getByText(new RegExp(`— My custom finish$`))).toBeVisible();
+    expect(preview.getByText(/: My custom finish$/)).toBeVisible();
     expect(container.textContent?.match(/My custom finish/g)).toHaveLength(1);
     expect(container.textContent).not.toMatch(/HANGING|SHOE_RACK|Material dorit:/);
     expect(flow.deriveRoom(answers)).toEqual(canonical);
@@ -29,7 +29,7 @@ describe('localized customer review', () => {
     const preview = within(container.querySelector('[data-review-room-preview]') as HTMLElement);
     expect(preview.getByText(en.Configurator.flows.LIVING.piecesNeeded.options.TV_UNIT.label)).toBeVisible();
     // b10: materialele si deschiderile pe piese sunt in lista scurta, nu doar in "Vezi toate"
-    expect(preview.getByText(/— Reclaimed oak$/)).toBeVisible();
+    expect(preview.getByText(/: Reclaimed oak$/)).toBeVisible();
     expect(preview.getByText(en.Configurator.common.systems.PUSH.label)).toBeVisible();
     await userEvent.click(screen.getByText(en.Configurator.review.rooms.allAnswers));
     const more = within(container.querySelector('[data-review-room-more]') as HTMLElement);

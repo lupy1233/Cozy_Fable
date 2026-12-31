@@ -3,9 +3,11 @@
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { CLAIM_COST_SETTING_KEYS, type PenaltyRuleDto, type SettingDto } from '@marketplace/shared';
 import {
+  type AdminAiPackage,
   type AdminCreditPackage,
   type AdminPlan,
   type AdminThreshold,
+  useUpdateAiPackage,
   useUpdatePackage,
   useUpdatePenaltyRule,
   useUpdatePlan,
@@ -32,6 +34,7 @@ export interface SettingsData {
   rules: PenaltyRuleDto[] | undefined;
   plans: AdminPlan[] | undefined;
   packages: AdminCreditPackage[] | undefined;
+  aiPackages: AdminAiPackage[] | undefined;
   thresholds: AdminThreshold[] | undefined;
 }
 
@@ -45,6 +48,7 @@ export const SECTION_ORDER: readonly SectionId[] = [
   'penalties',
   'plans',
   'packages',
+  'aiPackages',
   'thresholds',
   'contact',
   'legal',
@@ -52,11 +56,12 @@ export const SECTION_ORDER: readonly SectionId[] = [
   'tools',
 ];
 
-// limitele din contractele comune (packages/shared, admin.schemas.ts)
+// limitele din contractele comune (packages/shared, admin.schemas.ts si ai-messages.ts)
 const INT4_MAX = 2_147_483_647;
 const PLAN_PRICE_MAX = 10_000_000;
 const PACKAGE_CREDITS_MAX = 100_000;
 const PACKAGE_PRICE_MAX = 10_000_000;
+const AI_PACKAGE_MESSAGES_MAX = 100_000;
 const RULE_POINTS_MAX = 100;
 
 // Setarile afisate, in ordinea catalogului; cheile necunoscute merg la „Alte setari”.
@@ -88,6 +93,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
   const updateRule = useUpdatePenaltyRule();
   const updatePlan = useUpdatePlan();
   const updatePackage = useUpdatePackage();
+  const updateAiPackage = useUpdateAiPackage();
   const updateThreshold = useUpdateThreshold();
 
   const ops: PendingOp[] = [];
@@ -96,7 +102,7 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
   // numerele in scrierea limbii (1.000 · 5,3496); ce nu e numar ramane cum a fost scris
   const spoken = (value: string) =>
     value.trim() !== '' && Number.isFinite(Number(value)) ? format.number(Number(value), { maximumFractionDigits: 6 }) : text.shown(value);
-  const withUnit = (value: string, unit: SettingUnit | null) => (unit ? `${spoken(value)} ${text.unit(unit)}` : spoken(value));
+  const withUnit = (value: string, unit: SettingUnit | null) => (unit ? text.amount(value, spoken(value), unit) : spoken(value));
 
   // --- setari de sistem ---
   const planLabel = (code: string) => {
@@ -308,6 +314,41 @@ export function usePendingOps(data: SettingsData, drafts: Drafts): { ops: Pendin
       fields: [creditsField, priceField, activeField],
       invalid: !(okCredits && okPrice),
       run: () => updatePackage.mutateAsync({ id: p.id, credits: Number(credits), priceRon: Number(price), isActive: active }),
+    });
+  }
+
+  // --- pachete de mesaje AI (D-OR-41) ---
+  const saleState = (on: boolean) => (on ? t('aiPacks.onSale') : t('aiPacks.off'));
+  for (const p of data.aiPackages ?? []) {
+    const messagesField = FIELD.aiPkg(p.id, 'messages');
+    const priceField = FIELD.aiPkg(p.id, 'priceRon');
+    const activeField = FIELD.aiPkg(p.id, 'isActive');
+    const messages = textValue(drafts, messagesField, String(p.messages)).trim();
+    const price = textValue(drafts, priceField, String(p.priceRon)).trim();
+    const active = boolValue(drafts, activeField, p.isActive);
+    const name = t('aiPacks.title', { messages: p.messages });
+    const tag = (label: string) => `${name} · ${label}`;
+    const items: ChangeItem[] = [];
+    const okMessages = numeric(items, messagesField, tag(t('aiPacks.messages')), messages, String(p.messages), 1, AI_PACKAGE_MESSAGES_MAX, 'messages');
+    const okPrice = numeric(items, priceField, tag(t('fields.packagePrice')), price, String(p.priceRon), 1, PACKAGE_PRICE_MAX, 'ron');
+    if (active !== p.isActive) items.push({ label: tag(t('aiPacks.state')), from: saleState(p.isActive), to: saleState(active) });
+    if (items.length === 0) continue;
+    ops.push({
+      id: `aiPackage.${p.id}`,
+      section: 'aiPackages',
+      title: name,
+      code: null,
+      items,
+      fields: [messagesField, priceField, activeField],
+      invalid: !(okMessages && okPrice),
+      // pe server pleaca doar ce s-a schimbat
+      run: () =>
+        updateAiPackage.mutateAsync({
+          id: p.id,
+          ...(messages !== String(p.messages) && { messages: Number(messages) }),
+          ...(price !== String(p.priceRon) && { priceRon: Number(price) }),
+          ...(active !== p.isActive && { isActive: active }),
+        }),
     });
   }
 

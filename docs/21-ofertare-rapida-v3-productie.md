@@ -15,7 +15,7 @@ Toate sunt optionale: lipsa lor nu opreste pornirea. O valoare in afara limitelo
 
 | Variabila | Rol | Implicit cand lipseste | Limite / observatii |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | cheia platformei pentru Claude (citirea schitelor OR-5, chatul 3D OR-7c) | nesetata = functiile AI arata „nu e disponibil” si nu consuma din limite | **Se pune abia dupa politica de confidentialitate actualizata (D-OR-13, §4).** O linie goala = nesetata. Secret: doar in variabilele serviciului, niciodata in depozit. |
+| `ANTHROPIC_API_KEY` | cheia platformei pentru Claude (citirea schitelor OR-5, chatul 3D OR-7c) | nesetata = functiile AI arata „nu e disponibil” si nu consuma din limite; nici pachetele de mesaje AI nu se pot cumpara (§3.5) | **Se pune abia dupa politica de confidentialitate actualizata (D-OR-13, §4).** O linie goala = nesetata. Secret: doar in variabilele serviciului, niciodata in depozit. |
 | `QUOTING_ENGINE_WORKERS` | cati workeri are piscina de calcul (PR-1) | `min(2, nuclee - 1)` | 1–4 |
 | `QUOTING_ENGINE_TIMEOUT_MS` | timpul maxim al unui calcul (coada + calcul); peste el: 503 `QUOTING_ENGINE_TIMEOUT` | 30000 | 1000–120000 |
 | `QUOTING_ENGINE_QUEUE_MAX` | lucrari in asteptare pe tot serverul; peste: 503 `QUOTING_ENGINE_BUSY` | 16 | 0–64 |
@@ -59,7 +59,7 @@ Ultima migratie de pe `main` e `20261130100000_legal_privacy_email`, deci ordine
    - cheile: Silver = `MARKETPLACE_ACCESS`; Gold = + `QUOTING_TOOL`, `AI_SKETCH_READS`, `AI_3D_CHAT`; Platinum = + `PORTFOLIO_INSPIRATION`, `BRANDED_REQUEST_FORM`;
    - creditele incluse raman 15 / 50 / 120;
    - varianta cu script, doar pentru chei si nume (preturile tot din Admin): `prisma/pl1-plan-grid.ts`, intai fara `--apply` (doar lista schimbarilor), apoi cu `--apply`. Idempotent.
-2. **Limitele AI** pe plan (modificabile oricand): `AI_SKETCH_READS` Gold 10 / Platinum 50 pe luna (D-OR-8); `AI_3D_CHAT` Gold 30 / Platinum 150 pe luna (propunerea PL-1, **de confirmat de PO**).
+2. **Limitele AI** pe plan (modificabile oricand): `AI_SKETCH_READS` Gold 10 / Platinum 50 pe luna (D-OR-8); `AI_3D_CHAT` Gold 30 / Platinum 150 pe luna (propunerea PL-1, **de confirmat de PO**). Peste limita, firma foloseste mesajele AI cumparate, daca are (D-OR-41, §3.5); cu limita 0 si functia pornita, doar pe ele.
 3. **Planul de proba** `trial_plan` (azi `GOLD`, deci proba da Ofertarea si citirile AI): de hotarat de PO odata cu planurile.
 4. **Modelul AI** `quoting_ai_model` (implicit `claude-opus-5-5`; Admin accepta doar modele Claude; din 2026-12-23 si `claude-opus-5-6` / `claude-sonnet-5-6`. Opus 5.6 cere pastrarea datelor 30 de zile la Anthropic: de trecut in politica de confidentialitate inainte de a-l alege): Admin → Setari → Oferte si proiecte.
 5. **Cand vede firma datele clientului** `claim_contact_reveal_policy` = `AFTER_GRACE` (D-OR-34, PL-2). **Verificat pe 2026-12-17: productia are deja `AFTER_GRACE`** (ruta publica `GET /api/v1/legal/firm-rules`, campul `claims.contactRevealPolicy`), iar PO a hotarat sa ramana asa, cu butonul „Vezi datele acum”. Nu e nimic de schimbat in Admin. Regulile si Termenii pentru firme descriu butonul din versiunea `2026-12-17`, inclusa in aceeasi lansare (§4 randul 5). De facut de PO: anuntul pe e-mail catre firmele deja inscrise (D-E14-2).
@@ -69,6 +69,7 @@ Ultima migratie de pe `main` e `20261130100000_legal_privacy_email`, deci ordine
 | Setarea | Ce porneste | Conditia de pornire |
 |---|---|---|
 | `ANTHROPIC_API_KEY` (variabila, §1) | citirea schitelor si chatul 3D | politica de confidentialitate actualizata cu Anthropic ca destinatar (D-OR-13 partea 1) |
+| pachetele de mesaje AI, „Pus in vanzare” la fiecare (Admin → Setari → Abonamente si credite) | firmele vad si pot cumpara mesaje AI (D-OR-41) | cheia de mai sus pusa; textul din Termeni si anuntul de 15 zile (§4 randul 8); pasii: §3.5 |
 | `quoting_ai_client_photos_enabled` (Admin → Setari → Oferte si proiecte) | pozele clientului pleaca la Claude, pe langa schitele firmei | aceeasi politica actualizata; pana atunci AI-ul citeste doar schitele firmei si raspunsurile din formular |
 | `sizing_source` = `ESTIMATE` (Admin → Setari → Preluari si credite) | creditele din valoarea estimata, marimea S/M/L si termenul din orele de atelier (D-OR-20, OR-8b) | (1) termenii pentru firme actualizati (§4); (2) catalogul comun are preturi de lista; (3) pragurile verificate pe raportul din Admin → Marime proiect; (4) `credit_value_ron`, `claim_cost_min` si `claim_cost_max` verificate pe acelasi raport (`claim_cost_max` = 0 inseamna fara plafon; cu estimarea, valorile pot fi mult mai mari decat cu punctajul). Admin refuza `ESTIMATE` pana sunt completate toate pragurile. |
 | `estimate_size_medium_min_hours` / `estimate_size_large_min_hours` | pragurile M / L (implicit 10 / 20 de ore) | ajustate de PO din raportul din Admin, inainte de comutator |
@@ -85,6 +86,11 @@ Cererile publicate inainte de comutator raman pe punctaj; cele publicate cu `EST
 - Catalogul comun porneste gol. Preturile le pune PO in Admin → Catalog comun (import de fisier sau manual, D-OR-10). Fara el, intervalul clientului si creditele din estimare nu au valori (se intorc singure la punctaj).
 - Mutarea atelierului PO din aplicatia veche: scriptul `apps/backend/prisma/import-ofertare-rapida.ts`, intai cu `--dry-run` (`docs/19` §8, sprintul urmator). Nicio data a firmei nu intra in depozit. **„Clean import” (D-OR-37, sprintul 18b):** clientul, contactul, numele vechi al proiectului si notele ofertelor nu se aduc; titlurile sunt „Oferta veche <numar>”; raportul spune doar cate oferte aveau astfel de date. De pe corpuri si camere se scot si observatiile si celelalte texte libere pe care motorul nu le citeste. Se poate rula. **Inainte de scriere**, PO cauta nume de persoane **in fisierul de export** (numele camerelor, corpurilor si liniilor extra raman; raportul nu le listeaza) si le corecteaza acolo (`docs/19` „Probleme cunoscute dupa 18b” pct. 2).
 
+### 3.5 Pachetele de mesaje AI (D-OR-41, 2026-12-30)
+- Trei pachete, scoase din vanzare; pana le porneste PO, firmele nu vad nimic despre ele. Pasii din Admin: `docs/24` §7.
+- **Nu se pot vinde inaintea politicii de confidentialitate.** Cheia `ANTHROPIC_API_KEY` sta nesetata pe productie pana cand politica numeste furnizorul AI (§4 randul 1), iar fara cheie orice cumparare primeste 409 `AI_MESSAGES_NOT_AVAILABLE` (`AI_NOT_CONFIGURED`).
+- Prima comanda, chiar neplatita, inchide drumul inapoi la imaginea dinainte (`docs/24` §9).
+
 ## 4. Textele juridice de verificat cu avocatul
 
 In afara randului 5 (text pus pe 2026-12-17), nimic din textele publicate nu s-a schimbat in aceste sprinturi. Propunerile de text stau in `docs/20`, in sectiunile citate.
@@ -100,6 +106,7 @@ In afara randului 5 (text pus pe 2026-12-17), nimic din textele publicate nu s-a
 | 5 | **Perioada de gratie si „Vezi datele acum”** (D-OR-34, PL-2) | datele clientului ascunse 30 de minute; „Vezi datele acum” inchide renuntarea gratuita; contactele firmei ajung la client in acelasi moment | **text pus in pagini pe 2026-12-17, la cererea PO** (`LEGAL_TERMS_VERSION` = `2026-12-17`), neverificat de avocat; ramane anuntul cu 15 zile inainte catre firmele deja inscrise (D-E14-2) | `Legal.firmRules`, `Legal.firmTerms`; `docs/20` §PL-2 |
 | 6 | **Termenii pentru firme: avantajele Platinum** (D-OR-36) | cererea directa gratuita (0 credite) cu regulile obisnuite de termen si penalizare; pozele din portofoliu publice cu numele firmei (termenii de azi, `firmTerms` ranking.b si content.b, spun ca galeria e aleasa de administrator si ca nu exista plasare platita); trimiterea in marketplace doar la alegerea clientului | aprobarea pozelor din portofoliu (§3.3) si promovarea Platinum | `docs/07` D-OR-36; `docs/20` §PL-3 |
 | 7 | **Termenii pentru firme: pozele de pe site-ul firmei** (D-E15-3) | acordul firmei pentru copierea pozelor, retragerea, garantia drepturilor | `company_site_photos_enabled` | `docs/22-poze-site-firma.md` §3 |
+| 8 | **Termenii pentru firme: pachetele de mesaje AI** (D-OR-41) | ce se cumpara, cand se pot folosi, ca nu expira si nu se ramburseaza; ce se intampla cu ele la inchiderea contului; Termenii publicati numesc doar abonamentele si pachetele de credite | punerea pachetelor in vanzare (§3.5) | `docs/24-pachete-mesaje-ai.md` §11 |
 
 ## 5. Dupa lansare: verificari rapide
 - `GET /api/v1/health/ready` raspunde `ok`; jurnalul de pornire arata migratiile aplicate si „SMTP verify ok”.

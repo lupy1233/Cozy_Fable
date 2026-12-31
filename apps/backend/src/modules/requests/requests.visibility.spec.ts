@@ -131,6 +131,7 @@ describe('RequestsService.getVisibilityForClient (E-client-9)', () => {
       coverage: 'COVERED', pastContactAccess: [],
       // PL-3: cererea obisnuita nu e directa
       directCompanyName: null,
+      companiesLeft: false,
     });
   });
 
@@ -170,6 +171,30 @@ describe('RequestsService.getVisibilityForClient (E-client-9)', () => {
       settings: { claim_contact_reveal_policy: 'AFTER_GRACE' },
     });
     expect((await service.getVisibilityForClient('client-1', 'r1')).pastContactAccess).toEqual([]);
+  });
+
+  // pagina cererii spune din campul acesta ca firma a plecat; istoricul de mai sus tace cat firma inca nu vazuse datele
+  describe('companiesLeft: au preluat-o si acum nu mai lucreaza nimeni la ea', () => {
+    it.each<[string, string[], boolean]>([
+      ['nu a preluat-o nimeni', [], false],
+      ['o firma lucreaza', ['ACTIVE'], false],
+      ['una a plecat, alta si-a trimis oferta', ['SLA_EXPIRED', 'OFFER_SENT'], false],
+      ['comanda incheiata', ['COMPLETED', 'CANCELLED_REQUEST_ACCEPTED'], false],
+      ['termen depasit', ['SLA_EXPIRED'], true],
+      ['neatribuita la timp', ['CANCELLED_UNASSIGNED'], true],
+      ['au plecat toate, fiecare altfel', ['WITHDRAWN', 'OFFER_DECLINED', 'CANCELLED_OFFER_EXPIRED'], true],
+    ])('%s: %j → %s', async (_when, statuses, expected) => {
+      const { service } = setup({ slots: statuses.map((s, i) => slot(`s${i}`, s, new Date(Date.now() - 600 * MIN))) });
+      expect((await service.getVisibilityForClient('client-1', 'r1')).companiesLeft).toBe(expected);
+    });
+
+    it.each(['WITHDRAWN_VOLUNTARY', 'OFFER_DECLINED'])('plecata in primele 30 de minute (%s): se spune, desi nu a vazut datele', async (status) => {
+      const { service } = setup({
+        slots: [slot('s1', status, new Date(Date.now() - 5 * MIN))],
+        settings: { claim_contact_reveal_policy: 'AFTER_GRACE' },
+      });
+      expect(await service.getVisibilityForClient('client-1', 'r1')).toMatchObject({ companiesLeft: true, pastContactAccess: [] });
+    });
   });
 
   // a6 (PO a6-1): doar da / nu, fara numar de firme

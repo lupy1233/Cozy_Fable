@@ -1,4 +1,5 @@
 import { HttpException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ERROR_CODES,
   SELLER_FIELDS,
@@ -12,6 +13,7 @@ import {
 } from '@marketplace/shared';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { runTxBatch } from '../../infra/prisma/tx';
+import { aiKeyConfigured } from '../ai-messages/ai-key';
 import { StripeService } from './stripe.service';
 import { SELLER_SEED_PLACEHOLDERS, SELLER_SETTING_KEYS, type SellerSnapshot } from './billing-readiness';
 
@@ -34,6 +36,7 @@ export class BillingReadinessService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stripe: StripeService,
+    private readonly config: ConfigService,
   ) {}
 
   // Un singur SELECT pentru toate cele 5 chei (latenta cross-region, nu 5 getString).
@@ -110,6 +113,7 @@ export class BillingReadinessService {
       problems: readiness.problems,
       stripeMode: this.stripe.mode(),
       eInvoicePendingCount,
+      aiConfigured: aiKeyConfigured(this.config),
     };
   }
 

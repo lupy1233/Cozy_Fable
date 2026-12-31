@@ -1,4 +1,4 @@
-import { buildScene, planner3d, priceOfferV2, sampleKitchenL, sceneInputFromPriced, SAMPLE_KITCHEN_ROOM_ID, toRoom } from '@marketplace/pricing';
+import { buildScene, planner3d, priceOfferV2, sampleKitchenL, sceneInputFromPriced, SAMPLE_KITCHEN_ROOM_ID, START_CONSTRUCTION, toRoom, type ConstructionRules } from '@marketplace/pricing';
 import { chat3dOpSchema, quotingDraftSchema, type Chat3dOp, type QuotingDraft } from '@marketplace/shared';
 import { GOLDEN_TODAY, goldenCatalog } from '../../../test/quoting-fixtures';
 import { applyChat3dOps, rightSign, type ChatApplyDeps, type ChatScene } from './quoting-chat3d.apply';
@@ -255,6 +255,54 @@ describe('OR-7c — aplicarea operatiilor chatului AI', () => {
     expect((off.draft.corpuri.find((c) => c.id === 'k-b2') as AnyRec).zones).toBeFalsy();
     // corpul de colt nu are forma standard
     expect(await applyChat3dOps(base, [op({ op: 'ZONE', corpId: 'k-a1', coloane: cols })], deps(), validate)).toMatchObject({ ok: false, reason: 'ZONES_NOT_ALLOWED' });
+  });
+
+  describe('regulile firmei (docs/23 §11)', () => {
+    const own: ConstructionRules = {
+      ...START_CONSTRUCTION,
+      sizes: { ...START_CONSTRUCTION.sizes, baseH: 780, baseD: 540 },
+      fronts: { ...START_CONSTRUCTION.fronts, oneDoorUpToMm: 450 },
+      drawers: { ...START_CONSTRUCTION.drawers, box: 'METAL' },
+    };
+    type Made = { latime: number; inaltime: number; adancime: number; usi: number; optiuni: AnyRec };
+    const cabinet = (d: QuotingDraft, id: string) => d.corpuri.find((c) => c.id === id) as unknown as Made;
+    const added = async (o: Partial<Chat3dOp>, over: Partial<ChatApplyDeps>) => {
+      const r = ok(await applyChat3dOps(base, [op({ op: 'ADAUGA', tip: 'buc_baza', ...o })], deps(over), validate));
+      const c = r.draft.corpuri.find((x) => !base.corpuri.some((b) => b.id === x.id)) as unknown as Made;
+      return [c.latime, c.inaltime, c.adancime, c.usi, c.optiuni.tipSertar];
+    };
+
+    it('ADAUGA: cotele nespuse, usile si laterala sertarului sunt ale firmei; cota ceruta ramane; fara regulile ei, ale tipului', async () => {
+      expect(await added({}, { own })).toEqual([600, 780, 540, 2, 'tandembox']);
+      expect(await added({ latimeMm: 400, inaltimeMm: 700 }, { own })).toEqual([400, 700, 540, 1, 'tandembox']);
+      expect(await added({ latimeMm: 400, inaltimeMm: 700 }, { own: null })).toEqual([400, 700, 560, 2, 'bile']);
+    });
+
+    it('REDIMENSIONEAZA: usile urmeaza latimea dupa regula firmei; numarul ales de ea ramane', async () => {
+      // k-b2: 900 mm cu 2 usi, chiar cat da regula de 450 mm
+      const resize = async (from: QuotingDraft, over: Partial<ChatApplyDeps>) => cabinet(ok(await applyChat3dOps(from, [op({ op: 'REDIMENSIONEAZA', corpId: 'k-b2', latimeMm: 400 })], deps(over), validate)).draft, 'k-b2').usi;
+      const three = { ...base, corpuri: base.corpuri.map((c) => (c.id === 'k-b2' ? { ...c, usi: 3 } : c)) };
+      expect([await resize(base, { own }), await resize(base, {}), await resize(three, { own })]).toEqual([1, 2, 3]);
+    });
+
+    it('ZONE scoase: usile revin la cate pune firma pe latimea corpului', async () => {
+      const cols = [{ latimeMm: 0, compartimente: [{ fel: 'DOOR', umplere: 'SHELVES', numar: 2, inaltimeMm: 0, foi: 1 }] }] as Chat3dOp['coloane'];
+      const ops = [op({ op: 'ZONE', corpId: 'k-b3', coloane: cols }), op({ op: 'ZONE', corpId: 'k-b3' })];
+      // k-b3: 500 mm; tipul are 2 usi din oficiu, regula de 600 mm da una
+      const wide = { ...own, fronts: { ...own.fronts, oneDoorUpToMm: 600 } };
+      const doors = async (over: Partial<ChatApplyDeps>) => cabinet(ok(await applyChat3dOps(base, ops, deps(over), validate)).draft, 'k-b3').usi;
+      expect([await doors({ own }), await doors({ own: wide }), await doors({})]).toEqual([2, 1, 2]);
+    });
+
+    it('cum se face latura la vedere la un corp ramane pe el dupa orice operatie', async () => {
+      const from = { ...base, corpuri: base.corpuri.map((c) => (c.id === 'k-b2' ? { ...c, optiuni: { ...(c.optiuni as AnyRec), lateralaVazutaSt: true, vazutaCa: 'laterala' } } : c)) };
+      const cols = [{ latimeMm: 0, compartimente: [{ fel: 'DOOR', umplere: 'SHELVES', numar: 2, inaltimeMm: 0, foi: 2 }] }] as Chat3dOp['coloane'];
+      const ops = [
+        op({ op: 'REDIMENSIONEAZA', corpId: 'k-b2', latimeMm: 800 }), op({ op: 'MATERIAL', corpId: 'k-b2', rol: 'CORP', materialId: catalog.pal[2].id }),
+        op({ op: 'ZONE', corpId: 'k-b2', coloane: cols }), op({ op: 'ZONE', corpId: 'k-b2' }),
+      ];
+      for (const over of [{ own }, {}]) expect(cabinet(ok(await applyChat3dOps(from, ops, deps(over), validate)).draft, 'k-b2').optiuni).toMatchObject({ lateralaVazutaSt: true, vazutaCa: 'laterala' });
+    });
   });
 
   it('nicio operatie: nicio schimbare', async () => {

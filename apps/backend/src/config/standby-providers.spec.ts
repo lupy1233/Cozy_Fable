@@ -9,10 +9,13 @@ describe('standby provider registration', () => {
   it.each([
     ['../modules/billing/billing.module', 'BillingModule'],
     ['../modules/claims/claims.module', 'ClaimsModule'],
+    ['../modules/company-site-photos/company-site-photos.module', 'CompanySitePhotosModule'],
+    ['../modules/exchange-rate/exchange-rate.module', 'ExchangeRateModule'],
     ['../modules/fulfillment/fulfillment.module', 'FulfillmentModule'],
     ['../modules/notifications/notifications.module', 'NotificationsModule'],
     ['../modules/outbox/outbox.module', 'OutboxModule'],
     ['../modules/quotes/quotes.module', 'QuotesModule'],
+    ['../modules/quoting/quoting.module', 'QuotingModule'],
     ['../modules/requests/requests.module', 'RequestsModule'],
     ['../modules/uploads/uploads.module', 'UploadsModule'],
   ])('does not register processors from %s', (modulePath, exportName) => {

@@ -109,6 +109,8 @@ test('ro: offers table compares totals in lei with VAT and a declined offer beco
   await expect(page.getByRole('heading', { name: Q.offersTitle, exact: true })).toBeVisible({ timeout: 60_000 });
   const view = compareView(page, phone);
   await view.expectLayout();
+  // pagina nu se deruleaza in lateral (numele ascunse din tabel o lateau pe telefon)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (phone) await expect(page.locator('[data-compare-rubric="totalLeiVat"] h3')).toHaveText(Q.compare.totalLeiVat);
   const alfaTotal = view.cell('totalLeiVat', Q.compare.totalLeiVat, 0, 'Firma Alfa');
   const betaTotal = view.cell('totalLeiVat', Q.compare.totalLeiVat, 1, 'Firma Beta');

@@ -23,6 +23,7 @@ vi.mock('@/hooks/use-admin', () => ({
   useUpdatePenaltyRule: () => ({ mutateAsync: vi.fn() }),
   useUpdatePlan: () => ({ mutateAsync: vi.fn() }),
   useUpdatePackage: () => ({ mutateAsync: vi.fn() }),
+  useUpdateAiPackage: () => ({ mutateAsync: vi.fn() }),
   useUpdateThreshold: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock('@/components/ui/toaster', () => ({
@@ -42,7 +43,7 @@ function renderNote(rateDate: string | null) {
         <BnrRateCard
           server="5.3494"
           rateDate={rateDate}
-          data={{ settings: [{ key: 'eur_ron_rate', value: '5.3494' }], rules: [], plans: [], packages: [], thresholds: [] }}
+          data={{ settings: [{ key: 'eur_ron_rate', value: '5.3494' }], rules: [], plans: [], packages: [], aiPackages: [], thresholds: [] }}
         />
       </SettingsDraftProvider>
     </NextIntlClientProvider>,

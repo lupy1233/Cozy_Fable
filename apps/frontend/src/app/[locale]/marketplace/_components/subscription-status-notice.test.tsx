@@ -137,7 +137,7 @@ describe('CreditPackagesSection fara abonament (h2-3)', () => {
         onBuy={onBuy}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Cumpără pachetul de 100 credite' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cumpără pachetul de 100 de credite' })).toBeDisabled();
     expect(screen.getByRole('link', { name: 'Reactivează abonamentul' })).toHaveAttribute('href', '#subscription');
     expect(screen.getByText(/Pachetele de credite se pot cumpăra doar cu abonament activ/)).toBeInTheDocument();
   });
@@ -154,7 +154,7 @@ describe('CreditPackagesSection fara abonament (h2-3)', () => {
         onBuy={vi.fn()}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Cumpără pachetul de 100 credite' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cumpără pachetul de 100 de credite' })).toBeEnabled();
     expect(screen.queryByRole('link', { name: 'Reactivează abonamentul' })).not.toBeInTheDocument();
   });
 });

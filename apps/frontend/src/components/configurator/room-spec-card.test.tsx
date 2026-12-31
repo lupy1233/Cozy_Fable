@@ -182,3 +182,61 @@ describe('RoomSpecCard approximate length', () => {
     expect(container.querySelector('[data-room-approx-length]')).toBeNull();
   });
 });
+
+// pagina cererii (2026-12-28): fisa sta sub plansa cu poze a camerei, care tine ancora si modelul 3D
+describe('RoomSpecCard on the client request page', () => {
+  const answers = { piecesNeeded: ['WARDROBE'], wardrobeDoorType: 'SLIDING' };
+  const card = (props: Partial<React.ComponentProps<typeof RoomSpecCard>>, over: Partial<RequestRoomDto> = {}) => {
+    const room: RequestRoomDto = { id: 'r1', roomType: 'BEDROOM', lengthM: 3, widthM: 0.6, heightM: 2.6, items: [], answers, flowVersion: 4, needsDesignHelp: false, ...over };
+    return render(<NextIntlClientProvider locale="ro" messages={ro}><RoomSpecCard room={room} index={1} {...props} /></NextIntlClientProvider>);
+  };
+
+  it('the client reads questions and answers as a list, without the room number; the company keeps the chips', () => {
+    const client = card({ audience: 'client' });
+    expect(client.container.querySelectorAll('dl > div').length).toBeGreaterThan(0);
+    expect(client.container.querySelector('h3')?.textContent).toBe('Dormitor');
+    client.unmount();
+    const company = card({});
+    expect(company.container.querySelector('dl')).toBeNull();
+    expect(company.container.querySelector('h3')?.textContent).toBe('01Dormitor');
+  });
+
+  // paginile clientului: fara masina de scris, fara majuscule, fara siruri cu puncte
+  it('the client reads materials and sizes with normal letters, one size next to its name', () => {
+    const items = [{ id: 'i1', name: 'Dulap', quantity: 1, material: 'MDF_VOPSIT', systems: ['PUSH'], description: null, dimensions: null }] as unknown as RequestRoomDto['items'];
+    const sized = { ...answers, dimensions: { wardrobeWidth: 2.4, ceilingHeight: 2.65 } };
+    const client = card({ audience: 'client' }, { items, answers: sized });
+    expect(client.container.querySelector('.font-mono, .uppercase')).toBeNull();
+    expect(client.container.textContent).not.toContain('·');
+    const width = [...client.container.querySelectorAll('dl > div')].find((d) => d.querySelector('dt')?.textContent === ro.Configurator.flows.BEDROOM.dimensions.slots.wardrobeWidth);
+    expect(width?.querySelector('dd')?.textContent).toBe('240 cm');
+    client.unmount();
+    const company = card({}, { items, answers: sized });
+    expect(company.container.textContent).toContain(`${ro.Configurator.flows.BEDROOM.dimensions.slots.wardrobeWidth}: 240 cm`);
+    expect(company.container.querySelector('dl')).toBeNull();
+  });
+
+  it('both read the same answers, none of them cut', () => {
+    const texts = (c: HTMLElement) => c.textContent?.replace(/^01/, '') ?? '';
+    const client = card({ audience: 'client' });
+    const clientText = texts(client.container);
+    client.unmount();
+    const company = card({});
+    expect(texts(company.container)).toBe(clientText);
+    expect(company.container.querySelector('.truncate')).toBeNull();
+  });
+
+  it('anchor={false} leaves #room-N to the block around it', () => {
+    expect(card({ audience: 'client', anchor: false }).container.querySelector('#room-1')).toBeNull();
+    expect(card({ audience: 'client' }).container.querySelector('#room-1')).not.toBeNull();
+  });
+
+  it('hideSnapshot: the 3D picture already shown large on the page is not repeated', () => {
+    const piece: Partial<RequestRoomDto> = { roomType: 'PIECE_WARDROBE', answers: { config3d: defaultPieceConfig('WARDROBE'), snapshot3d: ['snap'] } as never };
+    const attachments = [{ id: 'snap', filename: 'a.png', mimeType: 'image/png', sizeBytes: 1, status: 'SAFE', downloadUrl: 'https://files.test/a.png', createdAt: '2026-12-01T08:00:00Z' }] as unknown as AttachmentDto[];
+    const shown = card({ audience: 'client', attachments }, piece);
+    expect(shown.container.querySelector('img')).not.toBeNull();
+    shown.unmount();
+    expect(card({ audience: 'client', attachments, hideSnapshot: true }, piece).container.querySelector('img')).toBeNull();
+  });
+});

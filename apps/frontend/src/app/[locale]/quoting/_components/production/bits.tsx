@@ -1,13 +1,13 @@
 'use client';
 
-import { production } from '@marketplace/pricing';
+import { bandMm, production, type ConstructionRules } from '@marketplace/pricing';
 import { CircleCheck, CircleX, Package, Scissors, Snowflake, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Button } from '@/components/ui/button';
 import { doorPlace, nameTellsPlace, rulesAreStuck, secondWallWidth, shownName, type Cabinet, type CabinetState, type Issue, type Part, type Program, type ProductionIndex } from '@/lib/quoting/production-model';
 import { isKnownType, typeDef } from '@/lib/quoting/workspace-model';
 import { cn } from '@/lib/utils';
+import { Btn } from '../../../admin/_ui';
 import { useCabinetTypeName } from '../type-names';
 
 // docs/23 — bucatile comune ale paginii Productie: textele (numele pieselor, avertizarile), starea corpului, cantul mic si
@@ -23,11 +23,15 @@ export interface Highlight {
 /* ------------------------------ textele ------------------------------ */
 const NAMED_BY_ENGINE = new Set<string>(['FURNITURE']);
 const PART_NAMES = new Set(['a', 'b', 'board', 'name']);
+/* avertizarile care spun si despre ce gauri e vorba */
+const HOLE_NAMES: Record<string, readonly string[]> = { HOLES_COLLIDE: ['a', 'b'], HOLE_DEPTH_CUT: ['hole'] };
 
 export interface ProductionText {
   /** limba desenelor din pachetul de productie: aceeasi cu a paginii */
   locale: production.DrawingLocale;
   num: (n: number, digits?: number) => string;
+  /** o cota in milimetri, ca pe ruleta si pe desen: fara punct la mii („2092”, nu „2.092”) */
+  mm: (n: number) => string;
   /** 0,91 → „91 %” (in engleza „91%”) */
   percent: (fraction: number) => string;
   size: (l: number, w: number) => string;
@@ -36,12 +40,15 @@ export interface ProductionText {
   /** care din doua: „stânga”, „balamale dreapta”; gol cand piesa nu are parte */
   partSide: (p: Pick<Part, 'name' | 'kind' | 'position' | 'hinge'>) => string;
   cabinetName: (c: Pick<Cabinet, 'name' | 'type'>) => string;
-  /** „600 × 720 × 560”; la corpul de colt, amandoi peretii: „1.000 / 900 × 742 × 560” */
+  /** „600 × 720 × 560”; la corpul de colt, amandoi peretii: „1000 / 900 × 742 × 560” */
   cabinetSize: (index: ProductionIndex, c: Cabinet, tight?: boolean) => string;
   /** „ușa de sus (C20-13)”: usa dupa locul si codul ei, nu dupa un numar pe care omul nu il vede nicaieri */
   doorName: (c: Cabinet, door: number) => string;
   issue: (i: Issue, index: ProductionIndex) => string;
-  edges: (e: production.EdgeBands) => string;
+  /** `construction` = regulile firmei: grosimea cantului e a ei, nu cea din felul lui */
+  edges: (e: production.EdgeBands, construction?: ConstructionRules | null) => string;
+  /** pentru ce e gaura; la piesele facute dupa regulile firmei, cu numele ei: „euroșurub 7 × 50, față” */
+  purpose: (hole: { purpose: production.HolePurpose; d: number }, part: Pick<Part, 'codeKey'>) => string;
   /** „10× suport poliță, 4× bolț excentric” */
   holes: (ops: readonly production.MachiningOp[]) => string;
 }
@@ -54,8 +61,10 @@ export function useProductionText(): ProductionText {
     const tag = locale === 'en' ? 'en-GB' : 'ro-RO';
     const formats = [0, 1, 2].map((d) => new Intl.NumberFormat(tag, { maximumFractionDigits: d }));
     const num = (n: number, digits = 1) => formats[digits].format(n);
+    const plain = new Intl.NumberFormat(tag, { maximumFractionDigits: 2, useGrouping: false });
+    const mm = (n: number) => plain.format(n);
     const whole = new Intl.NumberFormat(tag, { style: 'percent', maximumFractionDigits: 0 });
-    const local = (v: string | number | undefined) => (typeof v === 'number' ? num(v, 2) : v === undefined ? '…' : locale === 'en' ? v : v.replace(/(\d)\.(\d)/g, '$1,$2'));
+    const local = (v: string | number | undefined) => (typeof v === 'number' ? mm(v) : v === undefined ? '…' : locale === 'en' ? v : v.replace(/(\d)\.(\d)/g, '$1,$2'));
     const partName: ProductionText['partName'] = (p) => (locale === 'en' && !NAMED_BY_ENGINE.has(p.kind) && t.has(`kinds.${p.kind}`) ? t(`kinds.${p.kind}`) : shownName(p.name));
     const placeOfDoor = (c: Cabinet, door: number) => {
       const { code, row, column } = doorPlace(c, door);
@@ -65,8 +74,9 @@ export function useProductionText(): ProductionText {
     return {
       locale,
       num,
+      mm: (n) => mm(Math.round(n * 10) / 10),
       percent: (f) => whole.format(f),
-      size: (l, w) => `${num(l)} × ${num(w)}`,
+      size: (l, w) => `${mm(Math.round(l * 10) / 10)} × ${mm(Math.round(w * 10) / 10)}`,
       partName,
       partSide: (p) => {
         if (p.hinge === 'LEFT' || p.hinge === 'RIGHT') return t(`hingeSide.${p.hinge}`);
@@ -76,15 +86,19 @@ export function useProductionText(): ProductionText {
       cabinetName: (c) => (c.name && !(isKnownType(c.type) && c.name === typeDef(c.type).nume) ? c.name : typeName(c.type)),
       cabinetSize: (index, c, tight = false) => {
         const second = secondWallWidth(index, c);
-        return [`${num(c.W)}${second === null ? '' : ` / ${num(second)}`}`, num(c.H), num(c.D)].join(tight ? '×' : ' × ');
+        return [`${mm(c.W)}${second === null ? '' : ` / ${mm(second)}`}`, mm(c.H), mm(c.D)].join(tight ? '×' : ' × ');
       },
       doorName: (c, door) => {
         const { code, place } = placeOfDoor(c, door);
         return place ? (code ? t('door.at', { place, code }) : t('door.noCode', { place })) : code ? t('door.only', { code }) : t('door.number', { n: door + 1 });
       },
-      // textul avertizarii in limba paginii; parametrii lipsa nu strica fraza, un cod nou primeste textul motorului
+      // textul avertizarii in limba paginii; parametrii lipsa nu strica fraza, un cod nou primeste textul motorului. In
+      // `issues` stau doar codurile motorului; ce afla pagina singura (piesa care nu incape pe placa) are textul in `pageIssues`
       issue: (i, index) => {
-        const key = `issues.${i.code}`;
+        const own = index.dto.construction ? `ownIssues.${i.code}` : '';
+        // acelasi cod cu mai multe motive: fraza motivului lui
+        const why = i.params?.reason === undefined ? '' : `issueReasons.${i.code}.${i.params.reason}`;
+        const key = why && t.has(why) ? why : own && t.has(own) ? own : t.has(`issues.${i.code}`) ? `issues.${i.code}` : `pageIssues.${i.code}`;
         if (!t.has(key)) return local(i.message);
         const value = (name: string): string => {
           const v = i.params?.[name];
@@ -95,15 +109,21 @@ export function useProductionText(): ProductionText {
             const { code, place } = placeOfDoor(owner, Number(v) - 1);
             if (code) return place ? t('door.shortAt', { place, code }) : t('door.shortOnly', { code });
           }
-          // numele de piesa vin din motor, in romana: in engleza se spune felul placii
+          // numele vin din motor, in romana: in engleza se spune felul gaurii („hinge cup”) sau al placii
+          const hole = locale === 'en' && HOLE_NAMES[i.code]?.includes(name) ? production.holeOfName(String(v)) : undefined;
+          if (hole) return t(`purposes.${hole}`).split(',')[0];
           const kind = locale === 'en' && typeof v === 'string' && PART_NAMES.has(name) ? index.kindOfName(v) : undefined;
           return kind && t.has(`kinds.${kind}`) ? t(`kinds.${kind}`) : local(v);
         };
         return String(t.raw(key)).replace(/\{(\w+)\}/g, (_, name: string) => value(name));
       },
-      edges: (e) => {
-        const list = (['L1', 'L2', 'W1', 'W2'] as const).filter((k) => e[k] !== '').map((k) => t('parts.edge', { edge: k, mm: num(Number(e[k])) }));
+      edges: (e, construction) => {
+        const list = (['L1', 'L2', 'W1', 'W2'] as const).filter((k) => e[k] !== '').map((k) => t('parts.edge', { edge: k, mm: num(bandMm(e[k], construction)) }));
         return list.length ? list.join(', ') : t('parts.noEdges');
+      },
+      purpose: ({ purpose, d }, part) => {
+        const own = production.isOwn(part) && (purpose !== 'HINGE_SCREW' || production.isCupDowel(purpose, d, true)) ? `ownPurposes.${purpose}` : '';
+        return own && t.has(own) ? t(own) : t(`purposes.${purpose}`);
       },
       holes: (ops) => {
         const n = new Map<string, number>();
@@ -135,43 +155,56 @@ export function StateIcon({ state, label, className }: { state: CabinetState; la
   );
 }
 
-// starea unei piese: oprita de o eroare, cu avertizari, sau nimic de spus
+// starea unei piese: oprita de o eroare, cu avertizari (si cele ale corpului, cand ii ating cota), sau nimic de spus
 export function partState(index: ProductionIndex, part: Part): 'ERROR' | 'WARN' | null {
   if (index.blockers(part.id).length) return 'ERROR';
-  return index.issuesOfPart(part.id).some((i) => i.severity === 'WARN') ? 'WARN' : null;
+  return index.held(part.id) || index.issuesOfPart(part.id).some((i) => i.severity === 'WARN') ? 'WARN' : null;
 }
 
 /* ------------------------------ regulile inghetate ------------------------------ */
 // textele erorilor trimit la „Reguli”, dar o versiune inghetata nu mai asculta de ele: ce e de facut, cu butonul spre ciorna
-export function FrozenRules({ index, onDraft, className }: { index: ProductionIndex; onDraft: () => void; className?: string }) {
+export function FrozenRules({ index, onDraft, className, primary = false }: { index: ProductionIndex; onDraft: () => void; className?: string; /** singura cale de pe pagina: butonul principal */ primary?: boolean }) {
   const t = useTranslations('Quoting.production.frozenRules');
   if (!rulesAreStuck(index)) return null;
   return (
-    <div className={cn('flex w-fit max-w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-ui', className)} data-testid="production-frozen-rules">
-      <p className="flex min-w-0 items-start gap-1.5">
-        <Snowflake className="mt-0.5 h-4 w-4 shrink-0 text-info" aria-hidden />
-        <span className="min-w-0">{t('text')}</span>
+    <div className={cn('adm-pr-sh-frozen', className)} data-testid="production-frozen-rules">
+      <p>
+        <Snowflake size={17} aria-hidden />
+        <span>{t('text')}</span>
       </p>
-      <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={onDraft} data-testid="frozen-rules-draft">
+      <Btn variant={primary ? 'primary' : 'plain'} onClick={onDraft} data-testid="frozen-rules-draft">
         {t('action')}
-      </Button>
+      </Btn>
     </div>
   );
 }
 
+/** grosimea cantului, in mm: cea din regulile firmei, altfel cea scrisa in piesa (2 sau 0,4) */
+export const bandOf = (b: { band: string; bandMm?: number }): number => b.bandMm ?? Number(b.band);
+
 /* ------------------------------ cantul, ca desen mic ------------------------------ */
-// aceeasi asezare ca pe desenul mare: L1 jos, L2 sus, W1 stanga, W2 dreapta; gros = 2 mm, subtire = 0,4 mm
-export function EdgeIcon({ edges, label }: { edges: production.EdgeBands; label: string }) {
-  const side = (k: production.EdgeId, x1: number, y1: number, x2: number, y2: number) =>
-    edges[k] === '' ? null : <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="hsl(var(--walnut))" strokeWidth={edges[k] === '2' ? 3 : 1.5} />;
+// Cu `index` si `part`, desenul e cel de pe eticheta: placa cum sta pe masa, cu proportia ei (scurt / lung intre 0,3 si 0,9,
+// altfel o fasie ar fi o linie). Fara ele se deseneaza dupa numele laturilor, cu lungimea mereu pe orizontala.
+// Linia groasa = cantul gros, cea subtire = cantul subtire; grosimile adevarate sunt in regulile firmei (bandOf)
+export function EdgeIcon({ edges, label, index, part }: { edges: production.EdgeBands; label: string; index?: ProductionIndex; part?: Part }) {
+  const own = index && part ? production.edgePicture(part, index.dto.rules.files, !index.blockers(part.id).length) : null;
+  const ratio = own ? Math.min(0.9, Math.max(0.3, Math.min(own.lx, own.ly) / Math.max(own.lx, own.ly))) : 0.5;
+  const flat = !own || own.lx >= own.ly;
+  const w = flat ? 20 : 20 * ratio;
+  const h = flat ? 20 * ratio : 20;
+  const x0 = (28 - w) / 2;
+  const y0 = (24 - h) / 2;
+  const band = own ? own.bands : { BOTTOM: edges.L1, TOP: edges.L2, LEFT: edges.W1, RIGHT: edges.W2 };
+  const side = (k: keyof typeof band, x1: number, y1: number, x2: number, y2: number) =>
+    band[k] === '' ? null : <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--adm-action)" strokeWidth={band[k] === '2' ? 3 : 1.5} />;
   return (
     <span title={label} className="inline-flex">
-      <svg viewBox="0 0 28 18" className="h-[18px] w-7" aria-hidden>
-        <rect x="4" y="4" width="20" height="10" fill="none" stroke="hsl(var(--border-2))" strokeWidth="1" />
-        {side('L1', 4, 14, 24, 14)}
-        {side('L2', 4, 4, 24, 4)}
-        {side('W1', 4, 4, 4, 14)}
-        {side('W2', 24, 4, 24, 14)}
+      <svg viewBox="0 0 28 24" width={28} height={24} aria-hidden>
+        <rect x={x0} y={y0} width={w} height={h} fill="none" stroke="var(--adm-sub)" strokeOpacity={0.55} strokeWidth="1" />
+        {side('BOTTOM', x0, y0 + h, x0 + w, y0 + h)}
+        {side('TOP', x0, y0, x0 + w, y0)}
+        {side('LEFT', x0, y0, x0, y0 + h)}
+        {side('RIGHT', x0 + w, y0, x0 + w, y0 + h)}
       </svg>
       <span className="sr-only">{label}</span>
     </span>
@@ -233,6 +266,8 @@ export function PartDrawing({
         locale,
         ...(locale === 'ro' ? {} : { partName: partName(part) }),
         pairId: production.mirrorPairOf(index.dto.model, part)?.id,
+        construction: index.dto.construction,
+        files: index.dto.rules.files,
         ...(jointId || purpose ? { highlight: { ...(jointId ? { jointId } : {}), ...(purpose ? { purpose } : {}) } } : {}),
       });
     } catch {
@@ -285,7 +320,7 @@ export function Chip({ active, onClick, children, testId, className, title }: { 
    (etichete lungi) */
 export function Segmented<T extends string | number>({ label, value, options, onChange, testId, disabled, stack = false }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; testId?: string; disabled?: boolean; stack?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex shrink-0 overflow-hidden rounded-md border border-border-2', stack && 'max-[440px]:w-full max-[440px]:flex-col')} data-testid={testId}>
+    <div role="radiogroup" aria-label={label} className="adm-pr-seg" data-stack={stack || undefined} data-testid={testId}>
       {options.map((o, i) => (
         <button
           key={String(o.value)}
@@ -303,12 +338,6 @@ export function Segmented<T extends string | number>({ label, value, options, on
             onChange(next.value);
             (e.currentTarget.parentElement?.children[(i + step + options.length) % options.length] as HTMLElement | undefined)?.focus();
           }}
-          className={cn(
-            'min-h-7 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut disabled:cursor-not-allowed disabled:opacity-60',
-            i > 0 && 'border-l border-border-2',
-            i > 0 && stack && 'max-[440px]:border-l-0 max-[440px]:border-t',
-            o.value === value ? 'bg-walnut text-white' : 'bg-surface text-foreground hover:bg-walnut-soft',
-          )}
         >
           {o.label}
         </button>

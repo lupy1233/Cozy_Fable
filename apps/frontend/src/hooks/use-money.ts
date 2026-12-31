@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { formatAmount } from '@/lib/money';
 
-// Suma cu unitate localizata: "121,00 lei" (RO) / "121.00 RON" (EN)
+// Suma cu unitate localizata: "121,00 lei" (RO) / "121.00 lei" (EN)
 export function useMoney() {
   const locale = useLocale();
   const t = useTranslations('Common');

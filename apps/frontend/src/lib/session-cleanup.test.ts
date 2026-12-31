@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const disconnect = vi.fn();
-vi.mock('@/hooks/use-socket', () => ({ disconnectRealtime: () => disconnect() }));
+vi.mock('@/lib/realtime', () => ({ disconnectRealtime: () => disconnect() }));
 const clearQuoting = vi.fn();
 vi.mock('@/lib/quoting/saver-registry', () => ({ clearQuotingMemory: () => clearQuoting() }));
 // runda 2: curatenia nu mai incarca pagina de ofertare (un import esuat ar fi oprit resetarea Studio)

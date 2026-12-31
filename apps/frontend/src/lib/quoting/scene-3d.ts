@@ -1,5 +1,5 @@
 import {
-  CABINET_TYPES, buildScene, readPlacements, readPozitie, readSceneRoom, sceneVisuals, sceneView,
+  CABINET_TYPES, buildScene, markMirrors, readPlacements, readPozitie, readSceneRoom, sceneVisuals, sceneView,
   type SceneCabinetInput, type SceneRoomInput, type SceneRow, type SceneView, type SceneVisuals,
 } from '@marketplace/pricing';
 import type { QuotingCatalogItem, WorkspaceCabinetView } from './types';
@@ -30,20 +30,24 @@ export function workspaceSceneInput(
   for (const v of cabinets) {
     const corp = byId.get(v.cabinetId);
     if (!corp || !v.layout || !v.layout.panels.length) continue;
+    const def = rec((CABINET_TYPES as AnyRec)[str(corp.tip)]), zone = ROWS.includes(v.zone as SceneRow) ? (v.zone as SceneRow) : 'base';
     input.push({
       id: v.cabinetId,
       name: cabinetName(corp),
       roomId: str(corp.cameraId),
       quantity: Math.max(1, Math.floor(v.quantity || 1)),
-      row: ROWS.includes(v.zone as SceneRow) ? (v.zone as SceneRow) : 'base',
-      corner: str(rec((CABINET_TYPES as AnyRec)[str(corp.tip)]).forma) === 'colt',
+      /* lista pune masca si oglinda suspendate la „jos”; pe perete stau unde le pune si serverul (sceneInputFromPriced) */
+      row: def.suspendat === true && (zone === 'base' || zone === 'tall') ? 'wall' : zone,
+      corner: str(def.forma) === 'colt',
+      size: [v.layout.width, v.layout.height, v.layout.depth],
       layout: {
         width: v.layout.width,
         height: v.layout.height + (v.layout.base || 0),
         depth: v.layout.depth,
         approximate: v.layout.approximate,
-        panels: v.layout.panels.map((p) => ({ role: p.role, mat: p.kind, materialId: p.materialId, x: p.x, y: p.y, z: p.z, w: p.w, h: p.h, d: p.d })),
+        panels: markMirrors(corp.tip, v.layout.panels.map((p) => ({ role: p.role, mat: p.kind, materialId: p.materialId, x: p.x, y: p.y, z: p.z, w: p.w, h: p.h, d: p.d }))),
       },
+      ...(v.layout.mountMm !== undefined ? { mountMm: v.layout.mountMm } : {}),
       pozitie: readPozitie(rec(corp.sursa).pozitie),
       amplasare: readPlacements(corp.amplasare),
     });

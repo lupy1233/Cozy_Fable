@@ -115,7 +115,7 @@ test('ro: a new request on the etapa 10 versions — empty optional height, inva
   expect(kitchen).not.toContain('openingSystemsWall');
   await page.getByRole('button', { name: t(locale, 'nav.continue'), exact: true }).click();
   await fillDetailsAndReview(page, locale);
-  // dormitorul: inaltimea dulapului lasata goala → „Nu ai dat-o — o stabilești cu firma”
+  // dormitorul: inaltimea dulapului lasata goala → „Nu ai dat-o, o stabilești cu firma”
   const bedroom = await reviewCard(page, locale, 'BEDROOM');
   await expect(bedroom).toContainText(t(locale, 'flows.BEDROOM.dimensions.slots.wardrobeHeight'));
   await expect(bedroom).toContainText(t(locale, 'dimensions.notGiven'));

@@ -2,15 +2,18 @@
 
 import { HOUSE_WALL_THICKNESS, houseRoomBounds, houseLayoutErrors, houseWallPoint, openingSize, syncHouseRooms, resolveHouseRoomPlacement, type HouseTransform, type StudioWall } from '@marketplace/shared';
 import dynamic from 'next/dynamic';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudioStore } from '@/stores/studio-store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { useMediaQuery } from '@/components/ui/use-media-query';
 import { ChevronDown, ChevronUp, House } from 'lucide-react';
 import { cn } from '@/lib/utils';
 const HouseCanvas = dynamic(() => import('./house-canvas'), { ssr: false });
+/* pe un ecran ingust comutatorul si panoul casei stau unul sub altul, peste imagine; mai lat, sunt in colturi */
+const NARROW = '(max-width: 767.98px)', NARROW_BARS = { top: 200, bottom: 88 };
 type RoomDrag = { id: string; transform: HouseTransform; snapped: boolean; blocked: boolean };
 
 function MeterInput({ label, value, change }: { label: string; value: number; change: (value: number) => void }) {
@@ -20,8 +23,9 @@ function MeterInput({ label, value, change }: { label: string; value: number; ch
     onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') setDraft(null); }} /></label>;
 }
 
-export function HouseEditor({ toolsHidden = false, cutaway = false }: { toolsHidden?: boolean; cutaway?: boolean }) {
-  const t = useTranslations('Studio');
+// `resting` = pagina arata altceva acum: vederea 3D a casei cedeaza placa video
+export function HouseEditor({ toolsHidden = false, cutaway = false, resting = false }: { toolsHidden?: boolean; cutaway?: boolean; resting?: boolean }) {
+  const t = useTranslations('Studio'), format = useFormatter(), metres = (v: number) => format.number(v, { maximumFractionDigits: 2 });
   const scenes = useStudioStore((s) => s.scenes), pieces = useStudioStore((s) => s.pieces), rawHouse = useStudioStore((s) => s.house);
   const activeId = useStudioStore((s) => s.activeSceneId);
   const house = useMemo(() => rawHouse ? syncHouseRooms(rawHouse, scenes) : undefined, [rawHouse, scenes]);
@@ -33,7 +37,7 @@ export function HouseEditor({ toolsHidden = false, cutaway = false }: { toolsHid
   const dragRef = useRef<RoomDrag | null>(null);
   const start = useRef<{ id: string; pointerId: number; clientX: number; clientY: number; x: number; z: number; transform: HouseTransform } | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  const [webgl, setWebgl] = useState(false);
+  const [webgl, setWebgl] = useState(false), narrow = useMediaQuery(NARROW);
   useEffect(() => { try { const c = document.createElement('canvas'); const context = c.getContext('webgl2'); setWebgl(Boolean(context)); context?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { setWebgl(false); } }, []);
   const preview = house && drag ? { ...house, roomTransforms: { ...house.roomTransforms, [drag.id]: drag.transform } } : house;
   const active = scenes.find((s) => s.id === activeId)!, transform = house?.roomTransforms[activeId];
@@ -51,15 +55,15 @@ export function HouseEditor({ toolsHidden = false, cutaway = false }: { toolsHid
         <House aria-hidden="true" className="mx-auto h-7 w-7 text-walnut" />
         <h2 className="font-serif text-xl">{t('house.title')}</h2>
         <p className="text-sm text-muted-foreground">{t('house.subtitle')}</p>
-        <Button className="min-h-11" onClick={() => useStudioStore.getState().enableHouse()}>{t('house.enable')}</Button>
+        <Button variant="walnut" className="min-h-11" onClick={() => useStudioStore.getState().enableHouse()}>{t('house.enable')}</Button>
       </div>
     </div>}
     {house && preview && transform && <>
       {hasViewed3d && webgl && <div className={cn('absolute inset-0', view !== '3d' && 'invisible pointer-events-none')} aria-hidden={view !== '3d'} inert={view !== '3d'}>
-        <HouseCanvas house={house} scenes={scenes} pieces={pieces} cutaway={cutaway} className="h-full rounded-none border-0 sm:h-full" />
+        <HouseCanvas house={house} scenes={scenes} pieces={pieces} cutaway={cutaway} resting={resting || view !== '3d'} bars={narrow && !toolsHidden ? NARROW_BARS : undefined} className="h-full rounded-none border-0 sm:h-full" />
       </div>}
       <svg ref={svg} role="group" aria-label={t('house.plan')}
-        viewBox={`${left} ${top} ${right - left} ${bottom - top}`} className={cn('absolute inset-0 h-full w-full touch-none select-none bg-surface-2', view !== 'plan' && 'hidden')}
+        viewBox={`${left} ${top} ${right - left} ${bottom - top}`} className={cn('absolute inset-0 h-full w-full touch-none select-none bg-surface-2', !toolsHidden && 'max-md:top-[12.5rem] max-md:h-[calc(100%-18rem)]', view !== 'plan' && 'hidden')}
         onPointerMove={(e) => {
           const s = start.current;
           if (!s || s.pointerId !== e.pointerId || (!dragRef.current && Math.hypot(e.clientX - s.clientX, e.clientY - s.clientY) < 3)) return;
@@ -87,7 +91,7 @@ export function HouseEditor({ toolsHidden = false, cutaway = false }: { toolsHid
             if (d) { e.preventDefault(); s.recordHistory(); const tr = house.roomTransforms[scene.id]; s.moveHouseRoom(scene.id, { x: tr.x + d.x, z: tr.z + d.z }, false); } }}>
           <rect data-house-room={scene.id} data-drag-blocked={drag?.id === scene.id && drag.blocked ? 'true' : undefined} x={b.left} y={b.top} width={b.w} height={b.d} fill={drag?.id === scene.id && drag.blocked ? '#efd6d1' : scene.id === activeId ? '#e0d0b8' : '#eee6da'} />
           <text x={b.x} y={b.z} textAnchor="middle" fontSize={Math.min(0.3, b.w / 10)} fill="#433a31">{scene.name}</text>
-          <text x={b.x} y={b.z + 0.35} textAnchor="middle" fontSize={0.22} fill="#75695a">{scene.room.widthM} × {scene.room.depthM} m</text>
+          <text x={b.x} y={b.z + 0.35} textAnchor="middle" fontSize={0.22} fill="#75695a">{metres(scene.room.widthM)} × {metres(scene.room.depthM)} m</text>
           <rect x={b.left + 0.04} y={b.top + 0.04} width={b.w - 0.08} height={b.d - 0.08} fill="none" stroke="none" strokeWidth={2} vectorEffect="non-scaling-stroke" className="group-focus-visible/house-room:stroke-walnut" pointerEvents="none" />
         </g>; })}
         {scenes.map((scene) => { const b = houseRoomBounds(scene, preview.roomTransforms[scene.id]); return <rect key={`wall-${scene.id}`} x={b.left - HOUSE_WALL_THICKNESS / 2} y={b.top - HOUSE_WALL_THICKNESS / 2} width={b.w + HOUSE_WALL_THICKNESS} height={b.d + HOUSE_WALL_THICKNESS} fill="none" stroke="#76573d" strokeWidth={HOUSE_WALL_THICKNESS} pointerEvents="none" />; })}
@@ -106,7 +110,7 @@ export function HouseEditor({ toolsHidden = false, cutaway = false }: { toolsHid
           const angle = Math.atan2(end.z - p.z, end.x - p.x) * 180 / Math.PI;
           const isWindow = opening.kind === 'WINDOW' || opening.kind === 'WINDOW_WIDE';
           return <g key={`${scene.id}:${opening.id}`} role="img" aria-label={`${scene.name}: ${t(`openings.${opening.kind}`)}`} data-testid="house-plan-opening" data-opening-id={opening.id} transform={`translate(${p.x} ${p.z}) rotate(${angle})`} pointerEvents="none">
-            <title>{scene.name}: {t(`openings.${opening.kind}`)} · {size.w} m</title>
+            <title>{scene.name}: {t(`openings.${opening.kind}`)} · {metres(size.w)} m</title>
             {size.cutout ? <>
               <rect x={-size.w / 2} y={-HOUSE_WALL_THICKNESS / 2 - 0.012} width={size.w} height={HOUSE_WALL_THICKNESS + 0.024} fill="#f7f3ec" />
               <path d={`M ${-size.w / 2} ${-HOUSE_WALL_THICKNESS / 2} v ${HOUSE_WALL_THICKNESS} M ${size.w / 2} ${-HOUSE_WALL_THICKNESS / 2} v ${HOUSE_WALL_THICKNESS}`} stroke="#76573d" strokeWidth={0.035} />
@@ -118,10 +122,10 @@ export function HouseEditor({ toolsHidden = false, cutaway = false }: { toolsHid
       <p role="status" aria-live="polite" className={cn('pointer-events-none absolute bottom-24 left-1/2 z-10 max-w-[80%] -translate-x-1/2 rounded-lg bg-surface/95 px-3 py-2 text-center text-sm shadow-sm md:bottom-auto md:top-16', !drag?.blocked && !drag?.snapped && 'sr-only')}>
         {drag?.blocked ? t('house.moveBlocked') : drag?.snapped ? t('house.snapped') : ''}
       </p>
-      {/* comutatorul plan / 3D: segmentul activ e espresso, ca in restul controalelor segmentate */}
-      <div className={cn('absolute left-3 top-20 z-10 flex max-w-[calc(100%-1.5rem)] gap-1 rounded-md border border-border-2 bg-surface/95 p-[3px] shadow-sm backdrop-blur sm:left-4', toolsHidden && 'hidden')}>
+      {/* comutatorul plan / 3D */}
+      <div className={cn('absolute left-3 top-20 z-10 flex max-w-[calc(100%-1.5rem)] gap-1 rounded-lg border border-border bg-surface/95 p-1 shadow-sheet backdrop-blur-md sm:left-4', toolsHidden && 'hidden')}>
         {(['plan', '3d'] as const).map((v) => <button type="button" key={v} disabled={v === '3d' && !webgl} aria-pressed={view === v}
-          onClick={() => { setView(v); if (v === '3d') setHasViewed3d(true); }} className="min-h-10 rounded-[4px] px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary aria-pressed:bg-foreground aria-pressed:text-primary-foreground disabled:opacity-50 sm:text-sm">{t(`house.${v}`)}</button>)}
+          onClick={() => { setView(v); if (v === '3d') setHasViewed3d(true); }} className="min-h-11 rounded-md px-3.5 text-sm font-medium text-ink-2 transition-colors [@media(hover:hover)]:hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut aria-pressed:bg-walnut-soft aria-pressed:text-walnut-deep disabled:opacity-50 lg:min-h-10">{t(`house.${v}`)}</button>)}
       </div>
       <aside aria-label={t('workspace.houseSettings')} className={cn('absolute right-3 top-36 z-10 flex max-h-[calc(100%-14rem)] w-[320px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-xl border border-border bg-surface/95 shadow-sheet backdrop-blur sm:right-4 md:top-20 md:max-h-[calc(100%-10rem)]', toolsHidden && 'hidden')}>
         <h2 aria-label={t('house.title')} className="shrink-0"><button type="button" aria-label={t(toolsOpen ? 'workspace.minimizeHouseTools' : 'workspace.expandHouseTools')} aria-expanded={toolsOpen} aria-controls="studio-house-tools" onClick={() => setToolsOpen((open) => !open)} className="flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-secondary/70">
@@ -141,7 +145,7 @@ export function HouseEditor({ toolsHidden = false, cutaway = false }: { toolsHid
       <div className="grid items-end gap-3">
         <label className="grid gap-1 text-xs">{t('house.connectTarget')}<Select className="min-h-11" value={target === activeId ? '' : target} onChange={(e) => setTarget(e.target.value)}><option value="">{t('house.chooseRoom')}</option>{scenes.filter((s) => s.id !== activeId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></label>
         <label className="grid gap-1 text-xs">{t('house.connectWall')}<Select className="min-h-11" value={wall} onChange={(e) => setWall(e.target.value as StudioWall)}>{(['N', 'E', 'S', 'W'] as const).map((v) => <option key={v} value={v}>{t(`house.walls.${v}`)}</option>)}</Select></label>
-        <Button className="min-h-11" disabled={!target || target === activeId} onClick={() => setError(!useStudioStore.getState().connectRooms(activeId, target, wall))}>{t('house.connect')}</Button>
+        <Button variant="walnut" className="min-h-11" disabled={!target || target === activeId} onClick={() => setError(!useStudioStore.getState().connectRooms(activeId, target, wall))}>{t('house.connect')}</Button>
       </div>
       <p className="text-xs text-muted-foreground">{t('house.connectHint')}</p>
       {error && <p role="alert" className="text-sm text-crimson">{t('house.connectError')}</p>}

@@ -186,7 +186,7 @@ interface Zone {
   name: string;
   materialStepId: string;
   systemsStepId: string;
-  pistons: boolean;
+  pistons: boolean | 'UP';
 }
 
 const BASE_ZONE = 'Corpuri de bază';
@@ -194,7 +194,7 @@ const WALL_ZONE = 'Corpuri suspendate';
 
 const ZONES: Zone[] = [
   { name: BASE_ZONE, materialStepId: 'frontMaterialBase', systemsStepId: 'openingSystemsBase', pistons: false },
-  { name: WALL_ZONE, materialStepId: 'frontMaterialWall', systemsStepId: 'openingSystemsWall', pistons: true },
+  { name: WALL_ZONE, materialStepId: 'frontMaterialWall', systemsStepId: 'openingSystemsWall', pistons: 'UP' },
   { name: 'Insulă', materialStepId: 'frontMaterialIsland', systemsStepId: 'openingSystemsIsland', pistons: false },
 ];
 

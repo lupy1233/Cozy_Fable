@@ -8,7 +8,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Camera, List, Loader2, Plus, Redo2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toaster';
+import { probeWebGl } from '@/components/production3d/webgl';
 import type { Scene3dStats, ScenePreset, SceneQuality, SceneSnapshotFn } from '@/components/quoting3d/scene-canvas';
+import { LostPicture } from '@/components/quoting3d/lost-picture';
 import type { PlannerDragStats, PlannerPick } from '@/components/quoting3d/planner-canvas';
 import type { EditHistory } from '@/lib/quoting/edit-history';
 import {
@@ -17,7 +19,7 @@ import {
 } from '@/lib/quoting/planner';
 import { workspaceSceneInput, workspaceVisuals } from '@/lib/quoting/scene-3d';
 import type { QuotingCatalogItem, WorkspaceCabinetView } from '@/lib/quoting/types';
-import { CABINET_TYPE_DEFS, addCabinet, roomAccepts, zoneOf } from '@/lib/quoting/workspace-model';
+import { CABINET_TYPE_DEFS, addCabinet, roomAccepts, zoneOf, type OwnRules } from '@/lib/quoting/workspace-model';
 import { PlannerChat } from './planner-chat';
 import { useCabinetTypeName } from './type-names';
 
@@ -31,15 +33,6 @@ const PlannerCanvas = dynamic(() => import('@/components/quoting3d/planner-canva
   ssr: false,
   loading: () => <div className="grid h-full place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>,
 });
-
-function hasWebGl(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 const PRESETS: ScenePreset[] = ['front', 'corner', 'top'];
 type Edit = (fn: (d: QuotingDraft) => QuotingDraft, group?: string | null) => void;
@@ -59,13 +52,18 @@ export interface PlannerViewProps {
   onExit: () => void;
   /** OR-7c: proiectul (pentru chatul AI pe 3D); fara el chatul nu apare */
   projectId?: string;
+  /** regulile firmei, pentru corpul adaugat aici */
+  own?: OwnRules;
 }
 
-export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history, onUndo, onRedo, activeId, onOpenCabinet, onExit, projectId }: PlannerViewProps) {
+export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history, onUndo, onRedo, activeId, onOpenCabinet, onExit, projectId, own }: PlannerViewProps) {
   const t = useTranslations('Planner3d');
   const ts = useTranslations('Scene3d');
   const typeName = useCabinetTypeName();
-  const [webgl] = useState(() => hasWebGl());
+  const [webgl] = useState(() => probeWebGl());
+  /* `run` se schimba la „Încearcă din nou”: imaginea se face de la capat */
+  const [picture, setPicture] = useState({ run: 0, lost: false });
+  const onContext = useCallback((alive: boolean) => setPicture((s) => ({ ...s, lost: !alive })), []);
   const [roomIndex, setRoomIndex] = useState(0);
   const [preset, setPreset] = useState<ScenePreset>('corner');
   const [presetNonce, setPresetNonce] = useState(0);
@@ -180,7 +178,7 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
     let id: string | null = null;
     let placed = false;
     edit((d) => {
-      const out = addCabinet(d, addTip, room.id);
+      const out = addCabinet(d, addTip, room.id, own);
       if (!out.id) return d;
       id = out.id;
       const s2 = plannerState(scene, out.draft, room.id);
@@ -215,7 +213,9 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
   const selectedName = selectedKey && st ? st.pr.items.find((i) => i.key === selectedKey) : null;
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface" aria-label={t('title')} data-testid="planner">
+    // sub lg rama se deruleaza: pe un telefon scurt, chatul de sub scena ramanea in afara ei, de neatins cu degetul.
+    // relative: textele doar pentru cititorul de ecran din ea ar lungi altfel pagina, care ar aluneca sub deget
+    <section className="relative flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface max-lg:overflow-y-auto max-lg:[&>*]:shrink-0" aria-label={t('title')} data-testid="planner">
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-2 py-1.5" data-testid="planner-toolbar">
         <Button type="button" size="sm" variant="outline" onClick={onExit} data-testid="planner-exit" title={t('exitHint')}>
           <List className="h-4 w-4" aria-hidden />
@@ -240,7 +240,7 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
         </div>
         <div className="flex gap-1" role="group" aria-label={ts('quality.label')}>
           {(['fast', 'quality'] as const).map((q) => (
-            <button key={q} type="button" className={chip(quality === q)} aria-pressed={quality === q} onClick={() => setQuality(q)} data-testid={`planner-quality-${q}`}>
+            <button key={q} type="button" className={chip(quality === q)} aria-pressed={quality === q} onClick={() => { if (q === quality) return; setQuality(q); setPicture((s) => ({ ...s, lost: false })); }} data-testid={`planner-quality-${q}`}>
               {ts(`quality.${q}`)}
             </button>
           ))}
@@ -248,7 +248,7 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
         <button type="button" className={chip(byCategory)} aria-pressed={byCategory} onClick={() => setByCategory((v) => !v)} data-testid="planner-colors-category">
           {ts('colors.category')}
         </button>
-        <button type="button" className={chip(false)} onClick={capture} disabled={!webgl} data-testid="planner-capture">
+        <button type="button" className={chip(false)} onClick={capture} disabled={!webgl || picture.lost} data-testid="planner-capture">
           <Camera className="h-3.5 w-3.5" aria-hidden />
           {t('capture')}
         </button>
@@ -288,7 +288,9 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
       )}
 
       <div
-        className="relative min-h-[280px] flex-1 bg-[#f7f3ec] outline-none focus-visible:ring-2 focus-visible:ring-walnut"
+        // pe o fereastra scunda scena e mai mica de 280 px: pe telefonul tinut pe lat, ca degetul sa aiba loc langa ea (ea opreste orice
+        // deslizare); pe laptop, ca raspunsul din chat sa se vada
+        className="relative min-h-[min(280px,calc(100dvh-240px))] flex-1 bg-[#f7f3ec] lg:min-h-[clamp(120px,calc(100dvh-400px),280px)] outline-none focus-visible:ring-2 focus-visible:ring-walnut"
         tabIndex={0}
         onKeyDown={onKeyDown}
         aria-label={canEdit ? t('canvasHint') : t('canvasHintReadOnly')}
@@ -299,10 +301,11 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
         ) : !webgl ? (
           <div className="grid h-full place-items-center p-6 text-center text-sm text-muted-foreground" data-testid="planner-no-webgl">{ts('noWebgl')}</div>
         ) : (
-          <PlannerCanvas view={view} roomIndex={ri} preset={preset} presetNonce={presetNonce} quality={quality} byCategory={byCategory}
+          <PlannerCanvas key={picture.run} view={view} roomIndex={ri} preset={preset} presetNonce={presetNonce} quality={quality} byCategory={byCategory}
             picks={picks} selectedKey={selectedKey} warnKeys={warnKeys} editable={canEdit} onSelect={select} resolve={resolve}
-            onCommit={(k, p) => commit(k, p)} onStats={onStats} onSnapshot={onSnapshot} onDragStats={onDragStats} />
+            onCommit={(k, p) => commit(k, p)} onStats={onStats} onSnapshot={onSnapshot} onDragStats={onDragStats} onContext={onContext} />
         )}
+        {picture.lost && <LostPicture onRetry={() => setPicture((s) => ({ run: s.run + 1, lost: false }))} />}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border px-3 py-1.5 text-xs" data-testid="planner-footer">

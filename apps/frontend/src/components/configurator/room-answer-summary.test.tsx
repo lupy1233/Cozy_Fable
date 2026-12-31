@@ -42,7 +42,7 @@ describe('RoomAnswerSummary rows', () => {
 
   it('puts "Altul" and the client text on one row', () => {
     const { container } = show();
-    expect(container.textContent).toContain('Altul — sticlă fumurie');
+    expect(container.textContent).toContain('Altul: sticlă fumurie');
     expect(container.textContent?.match(/sticlă fumurie/g)).toHaveLength(1);
   });
 

@@ -121,7 +121,7 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved, toC
           </div>
           {/* OR-P: produsele fara pret — versiunea se poate ingheta, oferta pentru client nu (serverul refuza PDF-ul) */}
           {toComplete.length > 0 && (
-            <p className="rounded bg-amber-soft px-2 py-1 text-meta text-amber" role="status" data-testid="documents-to-complete">
+            <p className="rounded bg-amber-soft px-2 py-1 text-meta text-brass-ink" role="status" data-testid="documents-to-complete">
               {t('toComplete', { n: toComplete.length, names: toComplete.join(', ') })}
             </p>
           )}
@@ -174,9 +174,13 @@ export function DocumentsPanel({ projectId, readOnly, viewCosts, draftSaved, toC
                   .filter((k) => PRODUCTION.has(k) === (group === 'production'))
                   .map((k) => (
                     <div key={k} className="flex items-center justify-between gap-3 border-b border-border/50 py-1 last:border-0">
-                      <span className="flex items-center gap-1.5 text-ui">
-                        {PRICED.has(k) && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />}
-                        {t(`kinds.${k}`)}
+                      <span className="min-w-0 text-ui">
+                        <span className="flex items-center gap-1.5">
+                          {PRICED.has(k) && <Lock className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />}
+                          {t(`kinds.${k}`)}
+                        </span>
+                        {/* cotele ofertei nu sunt toate bune de taiat: la fierastrau merge lista din „Producție” */}
+                        {k === 'cut_list_csv' && <span className="block text-meta text-muted-foreground" data-testid="documents-cut-list-hint">{t('cutListHint')}</span>}
                       </span>
                       <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => onGenerate(k)} disabled={generate.isPending} data-testid={`documents-generate-${k}`}>
                         {pending === k ? '…' : t('generate')}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { QuotingDraft } from '@marketplace/shared';
 import { DraftSaver } from './draft-saver';
-import { clearQuotingMemory, dropSaver, flushAllSaves, registerSaver, resumeAllSavers, unsavedSummary } from './saver-registry';
+import { clearQuotingMemory, dropSaver, flushAllSaves, keepUnsaved, keptUnsaved, OWNER_STORAGE_KEY, registerSaver, resumeAllSavers, unsavedSummary } from './saver-registry';
 
 // OR-4 c1 runda 2 — registrul salvarilor: ce s-ar pierde la deconectare, salvarea tuturor cu limita de timp, reluarea
 // dupa o citire FULL a accesului si uitarea proiectului sters.
@@ -11,7 +11,7 @@ const draftOf = (corpuri: ReturnType<typeof corp>[]) => ({ camere: [], corpuri, 
 function saver(send: () => Promise<{ draftRevision: number }>) {
   return new DraftSaver<QuotingDraft>({ send, keyOf: (d) => JSON.stringify(d) });
 }
-afterEach(() => clearQuotingMemory());
+afterEach(() => { clearQuotingMemory(); localStorage.clear(); });
 
 describe('saver-registry', () => {
   it('unsavedSummary: proiectele cu editari si corpurile adaugate / schimbate / sterse', () => {
@@ -86,6 +86,19 @@ describe('saver-registry', () => {
     await s.settled();
     expect(calls).toBe(1);
     expect(s.hasUnsaved()).toBe(false);
+  });
+
+  it('keepUnsaved: ce s-a scris pe alta pagina se da inapoi doar in sesiunea in care s-a scris; iesirea din cont il uita', () => {
+    localStorage.setItem(OWNER_STORAGE_KEY, 'maria');
+    keepUnsaved('raspunsuri', { q: 120 });
+    expect(keptUnsaved('raspunsuri')).toEqual({ q: 120 });
+    expect(keptUnsaved('altceva')).toBeUndefined();
+    /* alt membru, intrat in alta fila a aceluiasi browser */
+    localStorage.setItem(OWNER_STORAGE_KEY, 'ion');
+    expect(keptUnsaved('raspunsuri')).toBeUndefined();
+    localStorage.setItem(OWNER_STORAGE_KEY, 'maria');
+    clearQuotingMemory();
+    expect(keptUnsaved('raspunsuri')).toBeUndefined();
   });
 
   it('dropSaver: proiectul sters nu mai conteaza la deconectare', () => {

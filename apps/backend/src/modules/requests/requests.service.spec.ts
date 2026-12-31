@@ -862,6 +862,16 @@ describe('RequestsService.dashboardStatsForClient — actions', () => {
     expect(prisma.clarificationRequest.findMany.mock.calls[0][0].where.claimSlot.request.clientUserId).toBe('A');
   });
 
+  // aceeasi regula ca lista clientului (ClarificationsService.listForClientRequest): paginile si „acasă” nu se contrazic
+  it('intrebarile de raspuns: ale tuturor firmelor care inca lucreaza la cerere, si dupa ce au trimis oferta', async () => {
+    const { service, prisma } = dashboardSetup(new Date(Date.now() - 60_000));
+    await service.dashboardStatsForClient('A');
+    expect(prisma.clarificationRequest.findMany.mock.calls[0][0].where).toEqual({
+      status: 'PENDING',
+      claimSlot: { status: { in: ['ACTIVE', 'OFFER_SENT'] }, request: { clientUserId: 'A', deletedAt: null } },
+    });
+  });
+
   it('e2-1: cu raport de proiect deschis, livrarea de confirmat nu are termen (finalizarea automata e oprita)', async () => {
     const { service } = dashboardSetup(new Date(Date.now() - 60_000), true);
     const stats = await service.dashboardStatsForClient('A');

@@ -1,4 +1,4 @@
-import { draftEdit } from '@marketplace/pricing';
+import { compartmentsFor, draftEdit } from '@marketplace/pricing';
 import {
   MAX_ZONE_CELLS,
   MAX_ZONE_COLUMNS,
@@ -18,7 +18,7 @@ import {
   type ZoneFill,
   type ZoneType,
 } from '@marketplace/pricing';
-import { typeDef, type CabinetPatch, type DraftCabinet } from './workspace-model';
+import { typeDef, type CabinetPatch, type DraftCabinet, type OwnRules } from './workspace-model';
 
 // OR-Z (D-OR-31) — editarile zonelor unui corp, functii pure (editorul din panou le foloseste, testele le verifica).
 // Geometria vine din aceeasi functie ca in motor (resolveCabinetZones), deci desenul editorului = pretul.
@@ -94,11 +94,11 @@ export const LEGACY_FIELDS_CLEARED = draftEdit.LEGACY_FIELDS_CLEARED as CabinetP
 
 // zonele de pornire, din ce are corpul azi (un punct de plecare; pretul vine apoi doar din zone). Ca motorul de azi:
 // compartimente egale peste 900 mm (nu cand corpul are nisa sau decupaje), cu politele si bara pe fiecare compartiment
-// (P × compartimente, o bara pe compartiment). Usile se impart pe coloane cu 1 sau 2 foi fiecare (numarul de azi); daca
+// (P × compartimente, o bara pe compartiment). La firma cu regulile ei (`own`), compartimentele se numara dupa regula ei, ca in motor. Usile se impart pe coloane cu 1 sau 2 foi fiecare (numarul de azi); daca
 // nu incap asa, se schimba numarul de coloane, dar totalul de polite si bare ramane. Bara cu polite → politele sus, bara
 // dedesubt (aceeasi usa); usile doar jos (inaltimeUsi) → usa jos, politele deasupra in deschis; sertarele sub usi sau sub
 // polite → 200 mm pe sertar, impartite pe coloane. Totalul ramane in limita de 50.
-export function zonesFromCabinet(c: DraftCabinet, thicknessMm?: number | null): CabinetZones {
+export function zonesFromCabinet(c: DraftCabinet, thicknessMm?: number | null, own?: OwnRules): CabinetZones {
   const G = thicknessMm && thicknessMm > 0 ? thicknessMm : DEFAULT_G;
   const W = c.latime;
   const H = c.inaltime;
@@ -110,7 +110,7 @@ export function zonesFromCabinet(c: DraftCabinet, thicknessMm?: number | null): 
   const P = Math.max(0, Number(c.polite ?? 0));
   const glis = deschidere === 'glisante';
   const blocked = Number(opt.nisa ?? 0) > 0 || Number(opt.decupaje ?? 0) > 0;
-  const legacy = W - 2 * G > 900 && !blocked ? Math.min(MAX_ZONE_COLUMNS, Math.ceil((W - G) / (900 + G))) : 1;
+  const legacy = blocked ? 1 : own ? Math.min(MAX_ZONE_COLUMNS, compartmentsFor(own, W, G)) : W - 2 * G > 900 ? Math.min(MAX_ZONE_COLUMNS, Math.ceil((W - G) / (900 + G))) : 1;
   let nc = legacy;
   // comoda (doar sertare): un rand de sertare pe toata latimea cand nu se impart egal
   if (S > 0 && U === 0 && P === 0 && !c.bara && S % nc !== 0) nc = 1;
@@ -187,7 +187,7 @@ export function zonesFromCabinet(c: DraftCabinet, thicknessMm?: number | null): 
 
 // OR-7c: pornirea / oprirea zonelor stau in @marketplace/pricing (draftEdit), aceleasi pentru chatul AI pe 3D
 export const enableZonesPatch = draftEdit.enableZonesPatch as unknown as (c: DraftCabinet, zones: CabinetZones) => CabinetPatch;
-export const disableZonesPatch = draftEdit.disableZonesPatch as unknown as (c: DraftCabinet) => CabinetPatch;
+export const disableZonesPatch = draftEdit.disableZonesPatch as unknown as (c: DraftCabinet, own?: OwnRules) => CabinetPatch;
 
 /* ------------------------------ editarile ------------------------------ */
 export function splitColumn(z: CabinetZones, col: number): CabinetZones {

@@ -128,6 +128,8 @@ export interface Scene3dMaterialDto {
   kind: Scene3dMaterialKind;
   /** false = catalogul nu are culoarea; s-a folosit culoarea neutra a categoriei */
   fromCatalog: boolean;
+  /** oglinda (`kind` ramane GLASS): opaca si lucioasa, nu sticla prin care se vede */
+  mirrorGlass?: true;
 }
 /** o piesa: [x, y, z, w, h, d] in mm (centrul si dimensiunile), materialul (index), fata (true = front / usa / sertar) */
 export interface Scene3dPanelDto {
@@ -139,7 +141,8 @@ export interface Scene3dPanelDto {
 export interface Scene3dRoomDto {
   name: string;
   walls: { x0: number; z0: number; x1: number; z1: number; height: number }[];
-  items: { nr: number; name: string }[];
+  /** numarul si numele curatat al corpului; marimea din oferta (latime, inaltime, adancime, in mm), care lipseste la corpul de colt; `hung` = nu sta pe podea (prins pe perete) */
+  items: { nr: number; name: string; size?: [number, number, number]; hung?: true }[];
   panels: Scene3dPanelDto[];
   bounds: { min: [number, number, number]; max: [number, number, number] };
   approximate: boolean;

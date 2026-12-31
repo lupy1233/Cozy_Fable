@@ -151,8 +151,21 @@ export async function flushAllSaves(timeoutMs = 2_000): Promise<UnsavedSummary> 
   return unsavedSummary();
 }
 
+/* ------------------------------ ce s-a scris pe alte pagini si nu s-a salvat ------------------------------ */
+// Traieste aici, nu in React: „inapoi” al browserului inchide pagina, iar schimbarea limbii remonteaza [locale]/layout cu un
+// client de date nou. E al sesiunii in care s-a scris: dupa ce in fila intra alt membru, nu se mai da.
+const kept = new Map<string, { owner: string | null | undefined; value: unknown }>();
+export function keepUnsaved(name: string, value: unknown): void {
+  kept.set(name, { owner: browserOwner(), value });
+}
+export function keptUnsaved<T>(name: string): T | undefined {
+  const k = kept.get(name);
+  return k && k.owner === browserOwner() ? (k.value as T) : undefined;
+}
+
 // la deconectare: nimic din ciornele, calculele si bugetul membrului nu ramane in memoria paginii
 export function clearQuotingMemory(): void {
+  kept.clear();
   for (const s of savers.values()) s.dispose();
   savers.clear();
   for (const s of disposables.values()) s.dispose();

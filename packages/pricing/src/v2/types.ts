@@ -74,7 +74,7 @@ export type ItemList = 'feronerie' | 'consumabile' | 'cant' | 'produse';
 
 export type Driver =
   | 'CABINET' | 'DOOR' | 'HINGE' | 'DRAWER' | 'HANDLE' | 'SHELF'
-  | 'JOINT_POINT' | 'LINEAR_M' | 'AREA_M2' | 'ADJACENT_PAIR' | 'TALL_CABINET'
+  | 'JOINT_POINT' | 'JOINT_DOWEL' | 'LINEAR_M' | 'AREA_M2' | 'ADJACENT_PAIR' | 'TALL_CABINET'
   | 'LEG' | 'COMPARTMENT' | 'FILLER' | 'END_PANEL' | 'APPLIANCE_FRONT'
   | 'WORKTOP_CUTOUT' | 'WORKTOP_JOINT' | 'LED_RUN' | 'SLIDING_DOOR' | 'ROOM'
   /* OR-P: piesele fara corp */
@@ -90,7 +90,8 @@ export interface DriverContext {
   slideLengthMm?: number;
   plinthHeightMm?: number;
   socle?: string;
-  joinery?: 'confirmat' | 'demontabil';
+  /* 'vazut' si 'rafix' = prinderile fara articol in catalog (docs/23 §11): nicio linie a platformei nu le ia */
+  joinery?: 'confirmat' | 'demontabil' | 'vazut' | 'rafix';
   corner?: boolean;
   site?: string;
   withHandle?: boolean;
@@ -205,6 +206,8 @@ export interface PricingRules {
   nestingMarginMm: number;
   kerfMm: number;
   minOffcutMm: number;
+  /* constructia corpului (docs/23 §11); lipsa = geometria dinainte */
+  construction?: import('./construction').ConstructionRules;
 }
 
 /* ------------------------------ catalogul rezolvat ------------------------------ */

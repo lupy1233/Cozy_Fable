@@ -1,10 +1,10 @@
 'use client';
 
 import { LABOUR_B_CATEGORY_KEYS, QUOTING_RULE_SECTION_KEYS, quotingRuleSectionsSchema, type QuotingRuleSectionKey } from '@marketplace/shared';
-import { newFirmSections } from '@marketplace/pricing';
+import { newFirmSections, production } from '@marketplace/pricing';
 import { RotateCcw, Save } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,13 +13,18 @@ import { SkeletonList } from '@/components/ui/skeleton';
 import { Tabs } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useMyCompany } from '@/hooks/use-company';
-import { useQuotingRecipes, useQuotingRules, useResetRecipe, useSaveRecipe, useUpdateRules } from '@/hooks/use-quoting-settings';
-import type { QuotingRecipeDto, RuleSectionsDto } from '@/lib/quoting/types';
+import { useQuotingRecipes, useQuotingRules, useResetRecipe, useSaveRecipe } from '@/hooks/use-quoting-settings';
+import type { QuotingRecipeDto, QuotingRulesDto, RuleSectionsDto } from '@/lib/quoting/types';
 import { cn } from '@/lib/utils';
+import { HowWeWorkCard } from '../rules/how-we-work/_components/how-we-work-card';
+import { MOVED_RULE_QUESTIONS, questionById, readWith } from '../rules/how-we-work/_components/registry';
+import { useAnswerText } from '../rules/how-we-work/_components/use-answer-text';
+import { isChangedMeanwhile, isTooOften, useRuleAnswers, useRuleSections } from '../rules/how-we-work/_components/use-rule-answers';
 import { useQuotingErrorText } from './error-text';
 import { loadErrorFallback } from './notices';
 import { ProductionRules } from './production-rules';
-import { sameRules, type RulesInput } from './production-rules-model';
+import { AskedRow } from './production-rules-fields';
+import { editsOf, type Section } from './production-rules-model';
 import { QuotingCostsSetting } from './quoting-costs-setting';
 import { CheckSetting, FieldRow, fracToPercent, NumberSetting, percentToFrac, SelectSetting, SettingsCard, TextSetting, useInvalidFields, useReportInvalid } from './settings-fields';
 import type { SettingsContext } from './settings-shell';
@@ -30,7 +35,11 @@ import type { SettingsContext } from './settings-shell';
 // pagina firmei). Procentele se pastreaza ca fractii si se arata ca procente (rotunjite la ambele conversii). Se trimit
 // doar sectiunile schimbate, fiecare INTREAGA (serverul inlocuieste sectiunea): nimic din ce nu se vede nu se pierde.
 // O cheie lipsa din sectiunea stocata se arata cu valoarea implicita a unei firme noi (aceeasi baza ca motorul).
-// Productie (docs/23): a treia fila, cu regulile de gaurire (production-rules.tsx); sectiunea ei tine doar ce difera de implicit.
+// Productie (docs/23): a treia fila, cu regulile de gaurire (production-rules.tsx). Sectiunea ei tine si raspunsurile de la „Cum
+// lucreaza firma”, deci nu se trimite intreaga: pleaca doar cheile schimbate, pe drumul raspunsurilor (PATCH), iar serverul le
+// imbina peste ce e salvat. Regulile mutate acolo din „Avansat” raman aici ca randuri de citit.
+// Orice salvare spune din ce versiune s-a umplut formularul (If-Match): daca intre timp a salvat un coleg, nu se scrie nimic,
+// regulile se citesc din nou, iar peste ele raman doar cheile schimbate aici.
 type Sections = RuleSectionsDto;
 type Rec = Record<string, unknown>;
 type RulesTab = 'simple' | 'advanced' | 'production';
@@ -52,6 +61,24 @@ export function invalidPaths(sections: Partial<Sections>): string[] {
     if (!r.success) for (const i of r.error.issues) out.push([k, ...i.path].join('.'));
   }
   return out;
+}
+
+// regulile scrise intre timp de altcineva (`now`), cu schimbarile de aici puse peste ele; `seen` = cele din care s-a umplut formularul
+export function carryOver(seen: Sections, mine: Sections, now: Sections, dirty: ReadonlySet<QuotingRuleSectionKey>): Sections {
+  const out = clone(now);
+  for (const s of dirty) {
+    const changed = Object.entries(mine[s] ?? {}).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(seen[s]?.[k]));
+    out[s] = { ...out[s], ...Object.fromEntries(changed) };
+  }
+  return out;
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const pathsOf = (e: production.AnswersBody | null): string[] => [...Object.entries(e?.production ?? {}).flatMap(([group, own]) => Object.keys((own ?? {}) as Rec).map((key) => `${group}.${key}`)), ...(e?.unset ?? [])];
+/** un coleg a schimbat, si altfel, chiar un rand care e nesalvat aici: la salvare s-ar pierde ce a pus el */
+export function overtaken(seen: Sections, mine: Sections, now: Sections, dirty: ReadonlySet<QuotingRuleSectionKey>, edits: production.AnswersBody | null): boolean {
+  const theirs = new Set(pathsOf(editsOf(seen.production, now.production))), left = edits ? pathsOf(editsOf(now.production, production.applyAnswers(now.production, edits))) : [];
+  return left.some((p) => theirs.has(p)) || [...dirty].some((s) => Object.entries(mine[s] ?? {}).some(([k, v]) => !same(v, seen[s]?.[k]) && !same(now[s]?.[k], seen[s]?.[k]) && !same(now[s]?.[k], v)));
 }
 
 export function RulesSettings({ access, canEdit }: SettingsContext) {
@@ -97,20 +124,37 @@ export function RulesSettings({ access, canEdit }: SettingsContext) {
 function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
   const t = useTranslations('Quoting.rulesPage');
   const rules = useQuotingRules();
-  const update = useUpdateRules();
-  const errText = useQuotingErrorText();
+  const update = useRuleSections();
+  const errText = useQuotingErrorText(), tooMany = useTranslations('Quoting.howWeWork')('actions.tooMany');
   const [draft, setDraft] = useState<Sections | null>(null);
+  const [seen, setSeen] = useState<QuotingRulesDto | null>(null);
   const [dirty, setDirty] = useState<Set<QuotingRuleSectionKey>>(new Set());
   const [message, setMessage] = useState<{ tone: 'crimson' | 'sage'; text: string } | null>(null);
   const [resetKey, setResetKey] = useState(0);
   const invalid = useInvalidFields();
+  const answers = useRuleAnswers();
+  // schimbarile din fila „Productie”, puse peste ce e salvat acum
+  const [edits, setEdits] = useState<production.AnswersBody | null>(null);
+  const saved = rules.data?.sections.production;
+  const productionNow = useMemo(() => (edits ? production.applyAnswers(saved, edits) : saved), [saved, edits]);
+  const pending = useMemo(() => edits && editsOf(saved, productionNow), [edits, saved, productionNow]);
+  // salvate intre timp: nu mai e nimic de trimis
+  useEffect(() => {
+    if (edits && !pending) setEdits(null);
+  }, [edits, pending]);
+  const unsaved = dirty.size > 0 || !!pending, busy = update.isPending || answers.isPending;
   // campurile gresite din fila „Productie”, pe nume: bara de salvare le spune si de pe alta fila
   const [productionInvalid, setProductionInvalid] = useState<string[]>([]);
 
-  // datele serverului intra in formular doar cand nu e nimic nesalvat
+  // datele serverului intra in formular de fiecare data cand vin; ce e nesalvat aici ramane deasupra lor
   useEffect(() => {
-    if (rules.data && dirty.size === 0) setDraft(clone(rules.data.sections));
-  }, [rules.data, dirty.size]);
+    if (!rules.data || rules.data === seen) return;
+    const now = rules.data.sections;
+    /* citite din nou fara sa fi salvat (reteaua a revenit): omul afla inainte sa scrie peste coleg */
+    if (draft && seen && overtaken(seen.sections, draft, now, dirty, edits)) setMessage({ tone: 'crimson', text: t('meanwhile') });
+    setDraft((d) => (d && seen ? carryOver(seen.sections, d, now, dirty) : clone(now)));
+    setSeen(rules.data);
+  }, [rules.data, seen, dirty, draft, edits, t]);
 
   const set = (section: QuotingRuleSectionKey, key: string, value: unknown) => {
     setDraft((d) => {
@@ -122,48 +166,55 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
     setMessage(null);
   };
   const get = (section: QuotingRuleSectionKey, key: string) => (draft ? ruleValue(draft, section, key) : undefined);
-  // sectiunea „productie” se scrie intreaga (cheile intoarse la implicit dispar) si nu ramane „schimbata” cand ajunge iar la
-  // ce e salvat
-  const savedProduction = rules.data?.sections.production;
   const setProduction = useCallback(
-    (next: RulesInput) => {
-      setDraft((d) => (d ? { ...d, production: next as Rec } : d));
-      setDirty((s) => {
-        const n = new Set(s);
-        if (sameRules(next, savedProduction)) n.delete('production');
-        else n.add('production');
-        return n;
-      });
+    (next: Section) => {
+      setEdits(editsOf(saved, next));
       setMessage(null);
     },
-    [savedProduction],
+    [saved],
   );
 
-  const save = () => {
-    if (!draft || invalid.count > 0) return;
+  const save = async () => {
+    if (!draft || !rules.data || invalid.count > 0) return;
     const body = Object.fromEntries([...dirty].map((k) => [k, draft[k]])) as Partial<Sections>;
-    const bad = invalidPaths(body);
+    const bad = invalidPaths({ ...body, ...(pending ? { production: productionNow as Rec } : {}) });
     if (bad.length) {
       setMessage({ tone: 'crimson', text: t('invalid', { paths: bad.slice(0, 5).join(', ') }) });
       return;
     }
-    update.mutate(body, {
-      onSuccess: (data) => {
+    try {
+      // ce a trecut nu se mai trimite o data, chiar daca restul da eroare
+      const now = pending ? await answers.mutateAsync({ body: pending, seen: rules.data }) : rules.data;
+      if (dirty.size > 0) {
+        const data = await update.mutateAsync({ body, seen: now });
         setDirty(new Set());
         setDraft(clone(data.sections));
-        setMessage({ tone: 'sage', text: t('saved') });
-      },
-      onError: (e) => setMessage({ tone: 'crimson', text: errText(e) }),
-    });
+      }
+      setMessage({ tone: 'sage', text: t('saved') });
+    } catch (e) {
+      setMessage({ tone: 'crimson', text: isChangedMeanwhile(e) ? t('meanwhile') : isTooOften(e) ? tooMany : errText(e) });
+    }
   };
+  // „Cum lucreaza firma” e alta pagina: cu ceva nesalvat aici, omul hotaraste intai ce face cu schimbarile (fila noua se deschide oricum)
+  const guarded = canEdit && (unsaved || invalid.count > 0);
+  const leave = useCallback(
+    (e: MouseEvent) => {
+      if (!guarded || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      setMessage({ tone: 'crimson', text: t('leaveFirst') });
+    },
+    [guarded, t],
+  );
   const discard = () => {
+    setEdits(null);
     setDirty(new Set());
     if (rules.data) setDraft(clone(rules.data.sections));
     setResetKey((k) => k + 1);
     setMessage(null);
   };
 
-  const ctx: FormCtx = { get, set, disabled: !canEdit || update.isPending };
+  const ctx: FormCtx = { get, set, disabled: !canEdit || busy };
+  const firm = useMemo(() => production.firmRules(productionNow, draft?.advanced), [productionNow, draft?.advanced]);
   return (
     <QueryState
       pending={rules.isPending}
@@ -185,24 +236,25 @@ function RulesForm({ tab, canEdit }: { tab: RulesTab; canEdit: boolean }) {
             <SimpleTab c={ctx} />
           </div>
           <div hidden={tab !== 'advanced'}>
-            <AdvancedTab c={ctx} canEdit={canEdit} />
+            <AdvancedTab c={ctx} canEdit={canEdit} firm={firm} onLeave={leave} />
           </div>
-          <div hidden={tab !== 'production'}>
-            <ProductionRules value={draft.production} onChange={setProduction} onInvalid={setProductionInvalid} disabled={ctx.disabled} joinery={get('advanced', 'joinery') === 'demontabil' ? 'demontabil' : 'confirmat'} visible={tab === 'production'} />
+          <div hidden={tab !== 'production'} className="space-y-4">
+            <HowWeWorkCard firm={firm} canEdit={canEdit} onLeave={leave} />
+            <ProductionRules value={productionNow} saved={saved} advanced={draft.advanced} onChange={setProduction} onInvalid={setProductionInvalid} onLeave={leave} disabled={ctx.disabled} visible={tab === 'production'} />
           </div>
           {canEdit && (
             <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-background/95 py-3 backdrop-blur" data-testid="rules-savebar">
               {message && (
-                <span role={message.tone === 'crimson' ? 'alert' : 'status'} className={cn('mr-auto text-ui', message.tone === 'crimson' ? 'text-crimson' : 'text-sage')}>
+                <span role={message.tone === 'crimson' ? 'alert' : 'status'} className={cn('mr-auto text-ui', message.tone === 'crimson' ? 'text-crimson' : 'text-sage-ink')}>
                   {message.text}
                 </span>
               )}
-              {invalid.count > 0 ? <span className="text-meta text-crimson" data-testid="rules-invalid">{productionInvalid.length ? t('production.fix', { fields: productionInvalid.join('; ') }) : t('fixInvalid')}</span> : dirty.size > 0 && <span className="text-meta text-muted-foreground">{t('unsaved')}</span>}
-              <Button type="button" size="sm" variant="outline" disabled={dirty.size === 0 || update.isPending} onClick={discard} data-testid="rules-discard">
+              {invalid.count > 0 ? <span className="text-meta text-crimson" data-testid="rules-invalid">{productionInvalid.length ? t('production.fix', { fields: productionInvalid.join('; ') }) : t('fixInvalid')}</span> : unsaved && <span className="text-meta text-muted-foreground">{t('unsaved')}</span>}
+              <Button type="button" size="sm" variant="outline" disabled={!unsaved || busy} onClick={discard} data-testid="rules-discard">
                 <RotateCcw /> {t('discard')}
               </Button>
-              <Button type="button" size="sm" variant="walnut" disabled={dirty.size === 0 || update.isPending || invalid.count > 0} onClick={save} data-testid="rules-save">
-                <Save /> {update.isPending ? t('saving') : t('save')}
+              <Button type="button" size="sm" variant="walnut" disabled={!unsaved || busy || invalid.count > 0} onClick={() => void save()} data-testid="rules-save">
+                <Save /> {busy ? t('saving') : t('save')}
               </Button>
             </div>
           )}
@@ -364,12 +416,28 @@ function SimpleTab({ c }: { c: FormCtx }) {
 
 /* ------------------------------ Avansat ------------------------------ */
 const MM_KEYS = [
-  'sheetThicknessMm', 'frontGapMm', 'stackedGapMm', 'drawerBoxHeightMm', 'drawerDepthClearanceMm', 'corniceBandMm', 'slidingMedianReductionMm',
-  'compartmentMaxMm', 'plinthHeightMm', 'drawerHeightUnderDoorsMm', 'endPanelExtraMm', 'fillerMaxMm',
+  'sheetThicknessMm', 'stackedGapMm', 'drawerBoxHeightMm', 'drawerDepthClearanceMm', 'corniceBandMm', 'slidingMedianReductionMm', 'drawerHeightUnderDoorsMm', 'fillerMaxMm',
 ] as const;
+/* regulile mutate la „Cum lucreaza firma”, pe intrebarile lor: valoarea se vede aici, dar se schimba acolo */
+const MOVED_QUESTIONS = [...new Set(Object.values(MOVED_RULE_QUESTIONS).map((m) => m.question))];
+function MovedRules({ firm, disabled, onLeave }: { firm: production.FirmRules; disabled: boolean; onLeave: (e: MouseEvent) => void }) {
+  const t = useTranslations('Quoting.howWeWork.moved');
+  const text = useAnswerText();
+  return (
+    <div className="pt-3" data-testid="rules-moved">
+      <p className="text-meta text-muted-foreground">{t('note')}</p>
+      <div className="divide-y divide-border">
+        {MOVED_QUESTIONS.map((id) => {
+          const q = questionById(id)!;
+          return <AskedRow key={id} label={text.short(q)} value={text.answer(q, readWith(firm))} question={id} disabled={disabled} onLeave={onLeave} testId={`moved-${id}`} />;
+        })}
+      </div>
+    </div>
+  );
+}
 const CUT_KEYS = ['defaultSheetLengthMm', 'nestingMarginMm', 'kerfMm', 'minOffcutMm'] as const;
 
-function AdvancedTab({ c, canEdit }: { c: FormCtx; canEdit: boolean }) {
+function AdvancedTab({ c, canEdit, firm, onLeave }: { c: FormCtx; canEdit: boolean; firm: production.FirmRules; onLeave: (e: MouseEvent) => void }) {
   const t = useTranslations('Quoting.rulesPage');
   const tf = useTranslations('Quoting.rulesPage.f');
   const bad = t('badNumber');
@@ -385,10 +453,7 @@ function AdvancedTab({ c, canEdit }: { c: FormCtx; canEdit: boolean }) {
         {MM_KEYS.map((k) => (
           <NumberSetting key={k} label={tf(`adv.${k}`)} value={n(c.get('advanced', k))} min={k === 'drawerHeightUnderDoorsMm' ? 60 : 0} max={20_000} suffix="mm" disabled={c.disabled} invalidText={bad} onChange={(v) => c.set('advanced', k, v ?? 0)} />
         ))}
-        <NumberSetting label={tf('adv.plinthHeightKitchenMm')} hint={tf('emptyIsDefault')} value={n(c.get('advanced', 'plinthHeightKitchenMm'))} nullable max={20_000} suffix="mm" disabled={c.disabled} invalidText={bad} onChange={(v) => c.set('advanced', 'plinthHeightKitchenMm', v)} />
-        <TextSetting label={tf('adv.plinthOtherRooms')} hint={tf('plinthOtherRoomsHint')} value={String(c.get('advanced', 'plinthOtherRooms') ?? '')} maxLength={40} disabled={c.disabled} onChange={(v) => c.set('advanced', 'plinthOtherRooms', v)} width="w-40" />
-        <SelectSetting label={tf('adv.joinery')} value={c.get('advanced', 'joinery') === 'demontabil' ? 'demontabil' : 'confirmat'} disabled={c.disabled} options={[{ value: 'confirmat', label: tf('joinery.confirmat') }, { value: 'demontabil', label: tf('joinery.demontabil') }]} onChange={(v) => c.set('advanced', 'joinery', v)} />
-        <HingesSetting c={c} />
+        <MovedRules firm={firm} disabled={!canEdit} onLeave={onLeave} />
       </SettingsCard>
 
       <SettingsCard title={t('cards.materials')}>
@@ -534,42 +599,6 @@ function RecordSetting({ label, hint, value, max, nullable, disabled, invalidTex
       {f.bad && (
         <span role="alert" className="text-meta text-crimson">
           {invalidText}
-        </span>
-      )}
-    </div>
-  );
-}
-
-// balamalele pe inaltime: „inaltimea maxima (mm) = balamale”; „* = n” pentru ce trece de ultimul prag
-export function parseHinges(s: string): { maxHeightMm: number | null; hinges: number }[] | undefined {
-  const out: { maxHeightMm: number | null; hinges: number }[] = [];
-  for (const line of s.split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const m = /^\s*(\*|\d+(?:[.,]\d+)?)\s*=\s*(\d+)\s*$/.exec(line);
-    if (!m) return undefined;
-    const h = Number(m[2]);
-    if (h > 20) return undefined;
-    out.push({ maxHeightMm: m[1] === '*' ? null : Number(m[1]!.replace(',', '.')), hinges: h });
-  }
-  return out.length >= 1 && out.length <= 20 ? out : undefined;
-}
-
-function HingesSetting({ c }: { c: FormCtx }) {
-  const t = useTranslations('Quoting.rulesPage');
-  const tf = useTranslations('Quoting.rulesPage.f');
-  const id = useId();
-  const cur = (Array.isArray(c.get('advanced', 'hingesByHeight')) ? c.get('advanced', 'hingesByHeight') : []) as { maxHeightMm: number | null; hinges: number }[];
-  const f = useTextField(cur.map((r) => `${r.maxHeightMm ?? '*'} = ${r.hinges}`).join('\n'), parseHinges, (v) => c.set('advanced', 'hingesByHeight', v));
-  return (
-    <div className="space-y-1 py-1.5">
-      <label htmlFor={id} className="text-ui">
-        {tf('adv.hingesByHeight')}
-        <span className="block text-meta text-muted-foreground">{tf('hingesHint')}</span>
-      </label>
-      <Textarea id={id} value={f.text} rows={4} disabled={c.disabled} aria-invalid={f.bad || undefined} onChange={(e) => f.onChange(e.target.value)} className={cn('font-mono text-meta', f.bad && 'border-crimson')} />
-      {f.bad && (
-        <span role="alert" className="text-meta text-crimson">
-          {t('badRecord')}
         </span>
       )}
     </div>

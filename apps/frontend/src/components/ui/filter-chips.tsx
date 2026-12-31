@@ -11,7 +11,7 @@ export interface FilterChipOption<V extends string> {
   icon?: React.ReactNode;
   /** dupa eticheta (ex. punct de necitit) */
   indicator?: React.ReactNode;
-  /** opacity-50 cand neselectat (ex. numar 0) */
+  /** retras cand neselectat (ex. numar 0): chenar punctat, fara fond; scrisul ramane lizibil */
   dimmed?: boolean;
   disabled?: boolean;
 }
@@ -34,11 +34,16 @@ export type FilterChipsProps<V extends string> = (SingleProps<V> | MultiProps<V>
   /** aria-label pe grup */
   label: string;
   size?: 'sm' | 'md';
+  /**
+   * pe telefon un singur rand, derulabil in lateral si intins pana la marginile ecranului (ultima pastila
+   * se vede taiata); de la 640px pastilele curg normal. Cere un parinte cu `px-4` (paginile clientului).
+   */
+  scroll?: boolean;
   className?: string;
 };
 
 export function FilterChips<V extends string>(props: FilterChipsProps<V>) {
-  const { options, label, size = 'md', className } = props;
+  const { options, label, size = 'md', scroll = false, className } = props;
 
   const isSelected = (v: V) => (props.multiple ? props.value.includes(v) : props.value === v);
 
@@ -53,7 +58,17 @@ export function FilterChips<V extends string>(props: FilterChipsProps<V>) {
   };
 
   return (
-    <div role="group" aria-label={label} className={cn('flex flex-wrap gap-2', className)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={cn(
+        'flex flex-wrap gap-2',
+        // py: inelul de focus nu se taie in randul derulabil
+        scroll &&
+          'max-sm:-mx-4 max-sm:-my-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:overscroll-x-contain max-sm:px-4 max-sm:py-1 max-sm:[scrollbar-width:none]',
+        className,
+      )}
+    >
       {options.map((o) => {
         const selected = isSelected(o.value);
         return (
@@ -65,17 +80,17 @@ export function FilterChips<V extends string>(props: FilterChipsProps<V>) {
             onClick={() => toggle(o.value)}
             className={cn(
               'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border transition-colors disabled:opacity-50',
-              // md = tinta de 40px (design 2026-11); sm ramane compact pentru randuri dense
-              size === 'sm' ? 'px-3 py-1 text-xs' : 'min-h-10 px-3.5 py-1.5 text-sm',
+              // md = tinta de 44px pe telefon, 40px de la 640px; sm ramane compact pentru randuri dense
+              size === 'sm' ? 'px-3 py-1 text-xs' : 'min-h-11 px-3.5 py-1.5 text-sm sm:min-h-10',
               selected
                 ? 'border-walnut bg-walnut text-primary-foreground'
                 : 'border-border-2 bg-surface text-muted-foreground hover:border-muted-2 hover:text-foreground',
-              o.dimmed && !selected && 'opacity-50',
+              o.dimmed && !selected && 'border-dashed bg-transparent',
             )}
           >
             {o.icon}
             {o.label}
-            {o.count !== undefined && <span className="ml-1.5 font-mono text-xs opacity-75">{o.count}</span>}
+            {o.count !== undefined && <span className="ml-0.5 text-xs tabular-nums">{o.count}</span>}
             {o.indicator}
           </button>
         );

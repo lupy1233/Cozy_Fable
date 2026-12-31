@@ -10,7 +10,7 @@ import { reportClientError } from '@/lib/monitoring';
 // Error boundary pentru orice pagina din /ro|/en (audit 2026-08-19 P1):
 // inlocuieste ecranul generic Next cu un cadru in limbajul platformei —
 // marca, mesaj din i18n, "Incearca din nou" (reset re-randeaza segmentul)
-// si drum inapoi acasa. Intentionat FARA PublicShell: headerul citeste
+// si drum inapoi la prima pagina. Intentionat FARA PublicShell: headerul citeste
 // sesiunea si ar putea fi chiar sursa erorii.
 export default function ErrorPage({
   error,
@@ -42,10 +42,10 @@ export default function ErrorPage({
         )}
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
-        <Button variant="walnut" size="lg" onClick={() => reset()}>
+        <Button variant="walnut" className="h-12 px-6" onClick={() => reset()}>
           {t('retry')}
         </Button>
-        <Button asChild variant="outline" size="lg">
+        <Button asChild variant="outline" className="h-12 px-6">
           <Link href="/">{t('home')}</Link>
         </Button>
       </div>

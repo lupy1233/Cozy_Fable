@@ -125,7 +125,7 @@ export default function AdminJobsPage() {
                   {j.name} · #{j.id}
                 </small>
               </div>
-              <Btn onClick={() => retryOne(j)} disabled={busy} aria-label={`${t('jobs.retry')} — ${queueLabel(j.queue)} #${j.id}`}>
+              <Btn onClick={() => retryOne(j)} disabled={busy} aria-label={`${t('jobs.retry')}: ${queueLabel(j.queue)} #${j.id}`}>
                 {t('jobs.retry')}
               </Btn>
             </div>

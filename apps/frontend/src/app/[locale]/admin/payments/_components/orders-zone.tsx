@@ -13,6 +13,7 @@ import { formatAmount } from '@/lib/money';
 import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { AdminDialog, Badge, Btn, ConfirmDialog, DataTable, LoadFailed, Loading, Notice, Pair, Tags, type Tone } from '../../_ui';
 import { EInvoiceDialog } from './e-invoice-dialog';
+import { useOrderText } from './order-kind';
 import { usePaymentErrorText } from './use-payment-error-text';
 
 export const ORDER_STATUS_FILTERS = ['PENDING', 'CONFIRMED', 'CANCELLED', 'all'] as const;
@@ -52,6 +53,7 @@ export function OrdersZone({
   const locale = useLocale();
   const money = useMoney();
   const errorText = usePaymentErrorText();
+  const orderText = useOrderText();
   const list = useAdminPayments(status === 'all' ? undefined : status);
   // contorul de pe „In asteptare” (aceeasi cerere ca lista cand filtrul e PENDING)
   const pendingList = useAdminPayments('PENDING');
@@ -84,8 +86,6 @@ export function OrdersZone({
 
   const shortId = (o: AdminBillingOrderItemDto) => `#${o.id.slice(0, 8).toUpperCase()}`;
   const fmtDate = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short', timeZone: APP_TIME_ZONE });
-  const detailOf = (o: AdminBillingOrderItemDto) =>
-    o.orderType === 'SUBSCRIPTION' ? t('planLabel', { tier: o.planTier ?? '' }) : t('packageLabel', { n: o.credits ?? 0 });
   const vatOf = (o: AdminBillingOrderItemDto) => t('vatIncluded', { base: formatAmount(o.baseAmountRon, locale), rate: o.vatRate });
   const sourceOf = (o: AdminBillingOrderItemDto) => {
     if (o.status === 'CONFIRMED') {
@@ -120,7 +120,7 @@ export function OrdersZone({
   const actionCell = (o: AdminBillingOrderItemDto) => {
     if (o.status === 'PENDING')
       return (
-        <Btn variant="link" disabled={isBusy} aria-label={`${t('review')} — ${o.companyName}, ${shortId(o)}`} onClick={() => setOpen({ step: 'review', order: o })}>
+        <Btn variant="link" disabled={isBusy} aria-label={`${t('review')}: ${o.companyName}, ${shortId(o)}`} onClick={() => setOpen({ step: 'review', order: o })}>
           {t('review')} <ChevronRight size={15} />
         </Btn>
       );
@@ -131,13 +131,13 @@ export function OrdersZone({
             variant="link"
             disabled={downloadingId === o.id}
             aria-busy={downloadingId === o.id}
-            aria-label={`${t('eInvoice.pdf')} — ${o.invoiceLabel}`}
+            aria-label={`${t('eInvoice.pdf')}: ${o.invoiceLabel}`}
             onClick={() => void downloadInvoice(o)}
           >
             {t('eInvoice.pdf')}
           </Btn>
           {!o.testMode && o.eInvoiceStatus && (
-            <Btn variant="link" aria-label={`${t('eInvoice.update')} — ${o.invoiceLabel}`} onClick={() => setEInvoiceOrder(o)}>
+            <Btn variant="link" aria-label={`${t('eInvoice.update')}: ${o.invoiceLabel}`} onClick={() => setEInvoiceOrder(o)}>
               {t('eInvoice.update')}
             </Btn>
           )}
@@ -187,7 +187,7 @@ export function OrdersZone({
                 <b>{o.companyName}</b>
                 <small>{shortId(o)}</small>
               </>,
-              detailOf(o),
+              orderText.detail(o),
               <span key="total" title={vatOf(o)}>
                 {money(o.totalRon)}
               </span>,
@@ -219,13 +219,14 @@ export function OrdersZone({
           open
           onClose={() => setOpen(null)}
           title={t('reviewTitle')}
-          description={open.order.hasStripeSession ? t('stripeReview') : t('confirmDialogDesc')}
+          description={open.order.hasStripeSession ? t('stripeReview') : t('confirmDialogDesc', { delivered: orderText.delivered(open.order) })}
           busy={isBusy}
         >
           <div>
             <Pair name={t('col.company')}>{open.order.companyName}</Pair>
             <Pair name={t('orderId')}>{shortId(open.order)}</Pair>
-            <Pair name={t('col.detail')}>{detailOf(open.order)}</Pair>
+            <Pair name={t('kind')}>{orderText.kind(open.order)}</Pair>
+            <Pair name={t('col.detail')}>{orderText.detail(open.order)}</Pair>
             <Pair name={t('col.total')}>
               {money(open.order.totalRon)}
               <small>{vatOf(open.order)}</small>
@@ -253,7 +254,7 @@ export function OrdersZone({
           open
           onClose={() => setOpen(null)}
           title={t('cancelDialogTitle')}
-          description={t('cancelDialogDesc', { company: open.order.companyName, detail: detailOf(open.order) })}
+          description={t('cancelDialogDesc', { company: open.order.companyName, detail: orderText.detail(open.order) })}
           confirmLabel={t('cancelDialogCta')}
           onConfirm={() => run('cancel', open.order)}
           danger

@@ -76,7 +76,7 @@ function EstimateBody({ e }: { e: ClaimEstimateDto }) {
         <div className="flex flex-col gap-0.5" data-testid="claim-estimate-range">
           <p className="font-serif text-2xl leading-tight tabular-nums">{t('net', { low: money(e.sale.net.low), high: money(e.sale.net.high) })}</p>
           <p className="text-sm tabular-nums text-muted-foreground">{t('final', { low: money(e.sale.final.low), high: money(e.sale.final.high) })}</p>
-          {e.toComplete > 0 && <p className="text-sm text-amber">{t('toComplete', { count: e.toComplete })}</p>}
+          {e.toComplete > 0 && <p className="text-sm text-brass-ink">{t('toComplete', { count: e.toComplete })}</p>}
           {e.costs && (
             <p className="text-sm tabular-nums" data-testid="claim-estimate-costs">
               {t('costs', {
@@ -85,6 +85,7 @@ function EstimateBody({ e }: { e: ClaimEstimateDto }) {
                 labourLow: money(e.costs.low.labour),
                 labourHigh: money(e.costs.high.labour),
                 hours: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(e.costs.hours),
+                n: e.costs.hours,
               })}
             </p>
           )}
@@ -117,7 +118,7 @@ function EstimateBasis({ e }: { e: ClaimEstimateDto }) {
             {t('volume', { cabinets: v.cabinets, lower: m(v.linearM.lower), upper: m(v.linearM.upper), tall: m(v.linearM.tall), fronts: v.fronts })}
           </p>
         )}
-        {v.referenceHours != null && <p>{t('referenceHours', { hours: m(v.referenceHours) })}</p>}
+        {v.referenceHours != null && <p>{t('referenceHours', { hours: m(v.referenceHours), n: v.referenceHours })}</p>}
         {e.sale && <p>{t('fronts')}</p>}
         {covered.length > 0 && (
           <div>

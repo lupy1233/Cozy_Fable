@@ -14,4 +14,9 @@ describe('cn cu scala tipografica', () => {
     expect(cn('text-sm', 'text-ui')).toBe('text-ui');
     expect(cn('text-lead', 'text-xs')).toBe('text-xs');
   });
+
+  it('o umbra a noastra inlocuieste umbra standard, si invers', () => {
+    expect(cn('shadow-md', 'shadow-well')).toBe('shadow-well');
+    expect(cn('shadow-sheet', 'shadow-lg')).toBe('shadow-lg');
+  });
 });

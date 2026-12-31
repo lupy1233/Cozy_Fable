@@ -16,6 +16,8 @@ type R = ReturnType<typeof priceCabinetV2> & Record<string, any>;
 const pret = (corp: Corp, extra: { rules?: Partial<PricingRules>; recipeSet?: 'v1' | 'v2' } = {}): R => priceCabinetV2(corp as never, catalog, { today: AZI, ...extra }) as R;
 const linii = (r: R) => [...r.liniiFeronerie, ...r.liniiConsumabile].map((l: any) => `${l.id}@${l.lungime ?? ''}=${l.buc}`).sort();
 const peRol = (r: R, rol: string) => [...r.liniiFeronerie, ...r.liniiConsumabile].filter((l: any) => l.role === rol).reduce((s: number, l: any) => s + l.buc, 0);
+/* bucatile apar in text, in ordinea data */
+const inOrder = (text: string, ...bits: string[]): boolean => { let at = 0; return bits.every((b) => { const i = text.indexOf(b, at); at = i + b.length; return i >= 0; }); };
 const piese = (r: R, nume: string) => r.panouri.filter((p: any) => p.nume === nume).reduce((s: number, p: any) => s + p.buc, 0);
 
 const VARIANTE: { nume: string; extra: { rules?: Partial<PricingRules>; recipeSet?: 'v1' | 'v2' } }[] = [
@@ -243,13 +245,13 @@ describe('OR-Z validarea', () => {
     const r = pret({ id: 'V2', tip: 'dulap', latime: 600, inaltime: 2000, adancime: 560, usi: 0, zones: { columns: [{ cells: [{ type: 'DOOR', fill: 'SHELVES', count: 2 }, { type: 'DRAWERS', count: 5, heightMm: 600 }] }] } });
     expect(r.sertareReale).toBe(0);
     expect(r.usiReale).toBe(1);
-    expect(r.avertizari.some((a: string) => /Sertare prea joase .*compartimentul 2.*NU au fost incluse/.test(a))).toBe(true);
+    expect(r.avertizari.some((a: string) => inOrder(a, 'Sertare prea joase ', 'compartimentul 2', 'NU au fost incluse'))).toBe(true);
   });
 
   it('bara intr-un corp prea putin adanc sau prea jos: avertizari', () => {
     const r = pret({ id: 'V3', tip: 'dulap', latime: 600, inaltime: 1200, adancime: 450, usi: 0, zones: { columns: [{ cells: [{ type: 'OPEN', fill: 'HANGING', count: 2 }] }] } });
     expect(r.avertizari.some((a: string) => /umerașele cer minim 550/.test(a))).toBe(true);
-    expect(r.avertizari.some((a: string) => /2 bare de haine .*minim 1600 mm/.test(a))).toBe(true);
+    expect(r.avertizari.some((a: string) => inOrder(a, '2 bare de haine ', 'minim 1600 mm'))).toBe(true);
   });
 
   it('usa comuna fara usa deasupra → usa proprie, cu avertizare', () => {

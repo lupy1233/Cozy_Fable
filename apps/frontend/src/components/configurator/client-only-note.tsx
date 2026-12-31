@@ -2,9 +2,7 @@
 
 import { Info, LogOut } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useLogout } from '@/hooks/use-auth';
-import { useRouter } from '@/i18n/routing';
-import { hasUnpublishedLocalDraft } from '@/lib/session-cleanup';
+import { useSignOut } from '@/app/[locale]/_components/sign-out';
 import { cn } from '@/lib/utils';
 
 // f2: doar un cont de client publica cereri (serverul refuza cu REQUEST_PUBLISH_CLIENT_ONLY).
@@ -15,31 +13,27 @@ export function isNonClientRole(role: string | null | undefined): boolean {
 
 export function ClientOnlyNote({ className }: { className?: string }) {
   const t = useTranslations('Configurator');
-  const tc = useTranslations('Common');
-  const router = useRouter();
-  const logout = useLogout();
+  // iesirea din cont sterge ciorna din browser: aceeasi intrebare ca in meniul contului
+  const { signOut, pending, dialog } = useSignOut('/login?redirect=/requests/new');
   return (
     <div
       data-client-only-note
-      className={cn('flex items-start gap-2.5 rounded-lg border border-amber/30 bg-amber-soft px-4 py-3 text-sm text-amber', className)}
+      className={cn('flex items-start gap-2.5 rounded-lg bg-amber-soft px-4 pb-1 pt-3 text-sm text-ink-2', className)}
     >
-      <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-      <div className="flex min-w-0 flex-col gap-1">
+      <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-brass-ink" />
+      <div className="flex min-w-0 flex-col">
         <p className="font-medium">{t('clientOnly.note')}</p>
         <button
           type="button"
-          disabled={logout.isPending}
-          onClick={() => {
-            // iesirea din cont sterge ciorna din browser: aceeasi confirmare ca in meniul contului
-            if (hasUnpublishedLocalDraft() && !confirm(tc('logoutDiscardsLocalDraft'))) return;
-            logout.mutate(undefined, { onSuccess: () => router.replace('/login?redirect=/requests/new') });
-          }}
-          className="inline-flex min-h-11 items-center gap-1.5 self-start font-medium text-walnut underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut disabled:opacity-50"
+          disabled={pending}
+          onClick={signOut}
+          className="inline-flex min-h-11 items-center gap-1.5 self-start font-semibold text-walnut-deep underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut disabled:opacity-50"
         >
           <LogOut aria-hidden className="h-4 w-4" />
           {t('clientOnly.logout')}
         </button>
       </div>
+      {dialog}
     </div>
   );
 }

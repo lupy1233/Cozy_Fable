@@ -1,26 +1,34 @@
 'use client';
 
-import { CONTACT_MASK_TOKEN, readRequestStudioSceneData, type RequestStudioSceneDto, type StudioPiece, type StudioPlacement, type StudioRoom } from '@marketplace/shared';
+import { readRequestStudioSceneData, type RequestStudioSceneDto, type StudioPiece, type StudioPlacement, type StudioRoom, type StudioScene } from '@marketplace/shared';
 import { Canvas, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import { Camera, Eye, SlidersHorizontal, X } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NeutralToneMapping, Vector3 } from 'three';
 import dynamic from 'next/dynamic';
 import { useDialogFocus } from '@/hooks/use-dialog-focus';
+import { Alert } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { FilterChips } from '@/components/ui/filter-chips';
 import { PieceViewer3dDialog } from '@/components/configurator/piece3d/dynamic';
+import { ContextWatch } from '@/components/production3d/context-watch';
+import { probeWebGl } from '@/components/production3d/webgl';
 import { clientRoomFacts, type OpeningFact, type PieceFact } from '@/components/quoting3d/client-room-facts';
+import { LostPicture } from '@/components/quoting3d/lost-picture';
+import { plainContactText } from '@/lib/contact-mask';
 import { saveBlob } from '@/lib/download';
 import { cn } from '@/lib/utils';
 import { wallColorOf } from './palette';
 import { ShowroomEnvironment } from '../configurator/piece3d/showroom-environment';
+import { STUDIO } from '../configurator/piece3d/showroom-gloss';
+import { RoomRig, STUDIO_LAMP, useContentKey } from '../configurator/piece3d/showroom-rig';
 import { PieceMeshes, RoomFloor, Walls } from './room-canvas';
 import { DragDimensions } from './room-dimensions';
+import { sunDirection } from './room-specs';
 import { fitRoom, viewAngles, type CameraRequest, type CameraView } from './studio-camera';
 const HouseCanvas = dynamic(() => import('./house-canvas'), { ssr: false });
 
@@ -29,15 +37,6 @@ const HouseCanvas = dynamic(() => import('./house-canvas'), { ssr: false });
 // construit-o clientul in Studio — orbita libera, ZERO editare. Click pe o
 // piesa deschide viewerul de configuratie existent (U4), cu dimensiunile ei.
 // Langa imagine: camera in cifre (marime, goluri, cat e de la fiecare piesa pana la pereti), aceleasi numere ca pe imagine.
-
-function hasWebGl(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 // Piesa din camera, clicabila: click scurt → configuratia ei (viewerul U4).
 function ViewerPiece({
@@ -77,6 +76,14 @@ function ViewerPiece({
   );
 }
 
+// Lumina din Studio, dinspre ferestrele camerei. Mobila sta pe loc: umbrele se deseneaza o data, nu la fiecare rotire.
+function ViewerLights({ scene, pieces }: { scene: StudioScene; pieces: Readonly<Record<string, StudioPiece>> }) {
+  const { widthM, depthM, wallHeightM } = scene.room;
+  const sun = useMemo(() => sunDirection(scene.openings), [scene.openings]);
+  const content = useContentKey(scene, pieces);
+  return <RoomRig width={widthM} depth={depthM} height={wallHeightM} sun={sun} from={STUDIO_LAMP} shadowSize={1024} softness={3} cacheKey={content} floorKey={content} />;
+}
+
 const VIEWS: Exclude<CameraView, 'fit'>[] = ['corner', 'front', 'top'];
 const FOV = 36;
 
@@ -96,7 +103,7 @@ function ViewerRig({ room, sceneId, request }: { room: StudioRoom; sceneId: stri
     const from = camera.position.clone().sub(controls.target), aspect = size.width / size.height;
     // aceeasi vedere apasata din nou trece la coltul / peretele urmator, ca in Studio
     const angles = first ? viewAngles(view, view === 'corner' ? 0.7 : 0, 0, aspect) : viewAngles(view, Math.atan2(from.x, from.z), Math.acos(from.y / (from.length() || 1)), aspect);
-    const pose = fitRoom({ widthM: room.widthM, depthM: room.depthM, heightM: room.wallHeightM, fov: FOV, aspect, cutaway: true, freeY: 0.9, ...angles });
+    const pose = fitRoom({ widthM: room.widthM, depthM: room.depthM, heightM: room.wallHeightM, fov: FOV, aspect, cutaway: true, freeY: 0.94, ...angles });
     const flat = pose.distance * Math.sin(pose.polar);
     controls.minDistance = 0.8;
     controls.maxDistance = Math.max(24, pose.distance * 3);
@@ -169,29 +176,44 @@ function Snapshot({ marks, distances, fnRef }: { marks: readonly Mark[]; distanc
 export default function RoomViewer3dDialog(props: { scenes: RequestStudioSceneDto[]; onClose: () => void }) {
   const t = useTranslations('Configurator');
   const studio = useTranslations('Studio');
-  const normalized = useMemo(() => {
-    try { return props.scenes.map((scene) => ({ ...scene, data: readRequestStudioSceneData(scene.data) })); }
-    catch { return null; }
-  }, [props.scenes]);
-  if (!normalized) return <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}><DialogContent>
+  // o camera salvata gresit nu le ascunde pe celelalte: lipseste doar ea, si fereastra o spune
+  const readable = useMemo(() => props.scenes.flatMap((scene) => {
+    try { return [{ ...scene, data: readRequestStudioSceneData(scene.data) }]; }
+    catch { return []; }
+  }), [props.scenes]);
+  if (!readable.length) return <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}><DialogContent>
     <DialogTitle>{studio('roomViewer.title')}</DialogTitle><DialogDescription>{t('config3d.furniture.invalidSavedConfig')}</DialogDescription>
   </DialogContent></Dialog>;
-  return <ValidatedRoomViewer scenes={normalized} onClose={props.onClose} />;
+  return <ValidatedRoomViewer scenes={readable} unreadable={props.scenes.length - readable.length} onClose={props.onClose} />;
 }
 
 function ValidatedRoomViewer({
   scenes,
+  unreadable,
   onClose,
 }: {
   scenes: RequestStudioSceneDto[];
+  /** cate camere ale cererii nu s-au putut citi */
+  unreadable: number;
   onClose: () => void;
 }) {
   const t = useTranslations('Studio');
   const dialogRef = useDialogFocus(onClose);
-  const [webgl] = useState(() => hasWebGl());
+  const [webgl] = useState(() => probeWebGl());
+  // browserul poate lua placa video: camera dispare, deci fereastra o spune si o deseneaza din nou cand o primeste inapoi sau la cerere
+  const [life, setLife] = useState({ run: 0, lost: false });
+  const restart = useCallback(() => setLife((v) => ({ run: v.run + 1, lost: false })), []);
+  const onContext = useCallback((alive: boolean) => (alive ? restart() : setLife((v) => ({ ...v, lost: true }))), [restart]);
   const [index, setIndex] = useState(0);
   const [openPiece, setOpenPiece] = useState<StudioPiece | null>(null);
   const [wholeHouse, setWholeHouse] = useState(() => scenes.some((s) => s.data.house));
+  // casa si camera au fiecare scena ei: cand se schimba intre ele, browserul e intrebat din nou daca mai porneste una
+  const showHouse = (on: boolean) => {
+    if (on === wholeHouse) return;
+    const lost = !probeWebGl();
+    setWholeHouse(on);
+    setLife((v) => ({ run: v.run + 1, lost }));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -245,7 +267,7 @@ function ValidatedRoomViewer({
   const size = ts('size', { width: metres(scene.room.widthM), depth: metres(scene.room.depthM), height: metres(scene.room.wallHeightM) });
   const activePlacement = scene.placements.find((p) => p.id === active);
   const save = () => {
-    const name = entry.name.replaceAll(CONTACT_MASK_TOKEN, '…');
+    const name = plainContactText(entry.name);
     const file = name.normalize('NFD').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase() || `camera-${index + 1}`;
     snapshot.current?.(`${name} · ${size}`)?.toBlob((blob) => { if (blob) saveBlob(blob, `${file}-3d.png`); }, 'image/png');
   };
@@ -281,16 +303,17 @@ function ValidatedRoomViewer({
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut lg:h-9 lg:w-9"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
+        {unreadable > 0 && <Alert tone="amber" className="mx-3 mt-3 shrink-0 sm:mx-4" data-testid="room-viewer-unreadable">{t('roomViewer.unreadable', { count: unreadable })}</Alert>}
         <div className={cn('min-h-0 overflow-y-auto p-3 sm:p-4', !houseView && 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden')}>
           <div className={cn('min-w-0', !houseView && 'lg:flex lg:min-h-0 lg:flex-col lg:overflow-y-auto')}>
           {((webgl && house) || scenes.length > 1) && <div className="mb-3 flex flex-wrap items-center gap-2">
-          {webgl && house && <button type="button" className={cn(viewerChip, 'min-h-10 px-4 text-sm', houseView && chipOn)} aria-pressed={Boolean(houseView)} onClick={() => setWholeHouse((v) => !v)}>{t('house.3d')}</button>}
+          {webgl && house && <button type="button" className={cn(viewerChip, 'min-h-10 px-4 text-sm', houseView && chipOn)} aria-pressed={Boolean(houseView)} onClick={() => showHouse(!wholeHouse)}>{t('house.3d')}</button>}
           {scenes.length > 1 && (
             <FilterChips
               className="items-center"
@@ -301,7 +324,7 @@ function ValidatedRoomViewer({
                 const i = scenes.findIndex((sc) => sc.id === id);
                 if (i < 0) return;
                 setIndex(i);
-                setWholeHouse(false);
+                showHouse(false);
                 setActive(null);
               }}
               options={scenes.map((s) => ({ value: s.id, label: <ContactSafeText text={s.name} /> }))}
@@ -320,15 +343,16 @@ function ValidatedRoomViewer({
                   </button>
                 ))}
               </div>
-              <button type="button" className={cn(viewerChip, 'gap-1.5 sm:ml-auto')} onClick={save} data-testid="room-viewer-save">
+              <button type="button" className={cn(viewerChip, 'gap-1.5 disabled:opacity-50 sm:ml-auto')} onClick={save} disabled={life.lost} data-testid="room-viewer-save">
                 <Camera className="h-3.5 w-3.5" aria-hidden />
                 {ts('save')}
               </button>
             </div>
-            <div ref={picture} className="relative h-[320px] w-full shrink-0 overflow-hidden rounded-xl border border-border-2 sm:h-[460px] lg:h-auto lg:min-h-[min(56vh,560px)] lg:flex-1">
+            <div ref={picture} role={life.lost ? 'group' : 'img'} aria-label={ts('picture', { room: plainContactText(entry.name), count: facts.pieces.length })} className="relative h-[min(320px,calc(92dvh-9rem))] w-full shrink-0 overflow-hidden rounded-xl border border-border-2 sm:h-[min(460px,calc(92dvh-9rem))] lg:h-auto lg:min-h-[min(56vh,560px)] lg:flex-1">
               <Canvas
+                key={life.run}
                 style={{ position: 'absolute', inset: 0 }}
-                shadows
+                shadows="percentage"
                 dpr={[1, 1.75]}
                 frameloop="demand"
                 camera={{ fov: FOV, near: 0.05, far: 200 }}
@@ -336,24 +360,10 @@ function ValidatedRoomViewer({
                 data-testid="room-viewer-canvas"
               >
                 <color attach="background" args={['#f7f3ec']} />
-                {/* luminile Studioului (room-canvas.tsx): firma vede culorile pe care le-a vazut clientul */}
-                <ambientLight intensity={0.95} color="#fffdf9" />
-                <hemisphereLight args={['#ffffff', '#e9e1d5', 1.15]} />
-                <directionalLight
-                  position={[6.2, 10.5, 5.4]}
-                  intensity={1.75}
-                  color="#fff7ec"
-                  castShadow
-                  shadow-mapSize={[1024, 1024]}
-                  shadow-bias={-0.0003}
-                  shadow-camera-left={-7}
-                  shadow-camera-right={7}
-                  shadow-camera-top={8}
-                  shadow-camera-bottom={-7}
-                />
-                <directionalLight position={[-6, 5, -5]} intensity={0.8} color="#f3f6ff" />
+                {/* lumina Studioului (room-canvas.tsx): firma vede culorile pe care le-a vazut clientul */}
+                <ViewerLights scene={scene} pieces={pieces} />
                 <RoomFloor room={scene.room} />
-                <ShowroomEnvironment overview intensity={0.35}><Walls
+                <ShowroomEnvironment overview exposure={STUDIO.exposure}><Walls
                   room={scene.room}
                   openings={scene.openings}
                   color={wallColorOf(scene.room.wallColor)}
@@ -367,7 +377,7 @@ function ValidatedRoomViewer({
                 })}
                 {activePlacement && pieces[activePlacement.pieceId] && <DragDimensions placement={activePlacement} piece={pieces[activePlacement.pieceId]} room={scene.room} />}
                 </ShowroomEnvironment>
-                {marks.map((m) => (
+                {!life.lost && marks.map((m) => (
                   <Html key={m.nr} center position={m.at} zIndexRange={[4, 0]} style={{ pointerEvents: 'none' }}>
                     <span className="grid h-6 w-6 place-items-center rounded-full border border-walnut bg-surface text-xs font-semibold text-walnut-deep shadow-sm">{m.nr}</span>
                   </Html>
@@ -381,7 +391,9 @@ function ValidatedRoomViewer({
                 />
                 <ViewerRig room={scene.room} sceneId={entry.id} request={request} />
                 <Snapshot marks={marks} distances={distances} fnRef={snapshot} />
+                <ContextWatch onContext={onContext} />
               </Canvas>
+              {life.lost && <LostPicture onRetry={restart} />}
             </div>
             </>
           ) : (

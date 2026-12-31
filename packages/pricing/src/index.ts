@@ -14,6 +14,7 @@ import { resolveLegacyCatalog } from './v2/catalog-v1';
 import { installConflict, type InstallConfig, type Team } from './v2/labour';
 import { cabinetExtras } from './production/engine-result';
 import { layoutFromResult, type CabinetLayout, type EngineCabinetResult } from './v2/layout';
+import type { ConstructionRules } from './v2/construction';
 import { composePerMeter, perMeterEstimateFromTotals, perMeterOffer, type EstimatePerMeterV2Result, type PerMeterEngineTotals } from './v2/per-meter';
 import type { PricingRules, ResolvedCatalog } from './v2/types';
 import type { CabinetZones } from './v2/zones';
@@ -216,9 +217,9 @@ export { layoutFromResult, toPanel3d, faceArea } from './v2/layout';
 export type { LayoutZones, LayoutZoneColumn, LayoutZoneCell } from './v2/layout';
 /* OR-7a: scena 3D a proiectului (asezarea pe pereti + materialele din catalog), aceeasi pentru firma, client si cadrele trimise */
 export {
-  buildScene, placeAlongWall, toRoom, scenePlacements, sceneVisuals, kindOfGroup, panelKind, panelLook, normalizeHex,
+  buildScene, placeAlongWall, toRoom, scenePlacements, sceneVisuals, kindOfGroup, markMirrors, panelKind, panelLook, normalizeHex,
   sceneInputFromPriced, sceneRowOf, readPlacements, readWalls, readOpenings, readRoomColors, readSceneRoom, readPozitie, sceneView, sceneCopies, SCENE_MAX_ITEMS,
-  SCENE_CATEGORY_COLORS, SCENE_NEUTRAL_COLORS, WALL_MOUNT_DEFAULT_MM, SCENE_WALL_HEIGHT_MM
+  SCENE_CATEGORY_COLORS, SCENE_NEUTRAL_COLORS, WALL_MOUNT_DEFAULT_MM, wallMountMm, typeMountMm, hungLevel, SCENE_WALL_HEIGHT_MM
 } from './v2/scene3d';
 export type {
   SceneRotation, SceneRow, ScenePlacement, SceneWallInput, ScenePanelInput, SceneCabinetInput, SceneRoomInput, SceneWall,
@@ -371,7 +372,15 @@ export function supplyNeeds(offer: Offer, catalog: Catalog, options: PricingOpti
 
 /* ============================ OR-3: datele din platforma ============================ */
 /** Versiunea motorului scrisa in fiecare versiune de proiect (engine_version). */
-export const ENGINE_VERSION = '0.0.1+v2';
+export const ENGINE_VERSION = '0.0.3+v2';
+/* regulile de constructie ale firmei (docs/23 §11) */
+export type { ConstructionRules, ConstructionInput, BandPlace } from './v2/construction';
+export {
+  START_CONSTRUCTION, CONSTRUCTION_LIMITS, CONSTRUCTION_CHOICES, CONSTRUCTION_SWITCHES, CONSTRUCTION_LISTS, HINGE_ROWS, DERIVED_CONSTRUCTION, MOVED_ADVANCED_RULES,
+  resolveConstruction, constructionOfSections, bandMm, edgeCut, compartmentsFor
+} from './v2/construction';
+/* corpul nou dupa regulile firmei: cotele, usile, cutia de sertar */
+export { doorsForWidth, ownCabinet, type NewCabinetFields } from './v2/own-cabinet';
 export type {
   RuleSections, SimpleRules, AdvancedRules, LabourRules, InstallationTransportRules, DocumentRules, PlatformRates
 } from './v2/rules-sections';
@@ -409,7 +418,7 @@ export {
  *  din spatiul de lucru (priceDraftLocal): lista de debitare pentru placile din nesting, apoi totalurile, fara ajustari si
  *  fara extra. O intrare invalida intoarce { ok: false } neschimbat; erorile motorului (PricingInputError) trec mai departe. */
 export function estimatePerMeterV2(roomType: string, metres: number, catalog: Catalog, options: PricingOptionsV2): EstimatePerMeterV2Result {
-  const composed = composePerMeter(roomType, metres);
+  const composed = composePerMeter(roomType, metres, (options.resolved as { rules?: { construction?: ConstructionRules } } | undefined)?.rules?.construction);
   if (!composed.ok) return composed;
   const cut = cutListV2(perMeterOffer(composed), catalog, options) as unknown as { peMaterial?: Record<string, { id: string; nesting?: { nrPlaci: number } | null }> };
   const nestedSheets: Record<string, { nrPlaci: number }> = {};

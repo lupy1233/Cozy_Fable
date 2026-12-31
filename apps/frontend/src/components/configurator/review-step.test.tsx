@@ -6,6 +6,7 @@ import { ApiError } from '@/lib/api';
 import en from '@/messages/en.json';
 import { useConfiguratorStore } from '@/stores/configurator-store';
 import { FILE_REMOVAL_TIMEOUT_MS, ReviewStep } from './review-step';
+import { DirectCompanyProvider } from './wizard-frame';
 
 const hoisted = vi.hoisted(() => ({
   me: { data: undefined as { email: string; role: string } | undefined, isPending: false },
@@ -107,6 +108,31 @@ describe('ReviewStep — who can publish (f2)', () => {
 });
 
 // M1 + m7: poza 3D a unei camere bifate si fisierele camerelor scoase nu pleaca la firme
+describe('ReviewStep — cate fisiere a pus clientul', () => {
+  it('imaginea 3D facuta de formular nu se numara; fara fisiere puse de client randul lipseste', () => {
+    const made = '0b6ad530-3c0f-4c39-8ab1-8a4f3f5d2b6e', own = '1c7be641-4d10-4d4a-9bc2-9b5a4a6e3c7f';
+    localStorage.clear();
+    useConfiguratorStore.getState().reset();
+    hoisted.me = { data: { email: 'ana@demo.ro', role: 'CLIENT' }, isPending: false };
+    hoisted.publish.error = null;
+    useConfiguratorStore.getState().loadSnapshot({
+      ...useConfiguratorStore.getState().snapshot(),
+      startMode: 'STANDARD',
+      phase: 'review',
+      roomInstances: [{ localId: 'p', roomType: 'PIECE_DESK', flowVersion: CURRENT_FLOW_VERSION.PIECE_DESK, answers: { snapshot3d: [made] }, completed: true }],
+    });
+    const show = (...ids: string[]) => {
+      hoisted.attachments = { attachments: ids.map((id) => ({ id, filename: `${id}.png`, status: 'SAFE', mimeType: 'image/png', sizeBytes: 1000 })), isSuccess: true, isFetching: false, dataUpdatedAt: 0 };
+      return mount();
+    };
+    const view = show(made, own);
+    expect(screen.getByText('one attached file')).toBeInTheDocument();
+    view.unmount();
+    show(made);
+    expect(screen.queryByText(/attached file/)).toBeNull();
+  });
+});
+
 describe('ReviewStep — files that must not reach companies (M1, m7)', () => {
   const PNG = '0b6ad530-3c0f-4c39-8ab1-8a4f3f5d2b6e';
   const file = (id: string) => ({ id, filename: 'configurare-3d.png', status: 'SAFE' });
@@ -155,6 +181,8 @@ describe('ReviewStep — files that must not reach companies (M1, m7)', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: en.Requests.publish }));
     expect(await screen.findByText(en.Configurator.review.cleanupFailed)).toBeVisible();
+    // on a phone the message stands far above the pressed button: the focus brings it into view
+    expect(document.activeElement).toBe(document.querySelector('[data-cleanup-failed]'));
     expect(hoisted.publish.mutateAsync).not.toHaveBeenCalled();
     hoisted.remove.mockImplementation(async () => undefined);
     fireEvent.click(screen.getByRole('button', { name: en.Configurator.review.cleanupRetry }));
@@ -509,5 +537,117 @@ describe('ReviewStep — repost with changes (f6-2)', () => {
     v.unmount();
     mount(() => {}, 'req-1');
     expect(screen.getByRole('button', { name: en.Configurator.review.saveEdit })).toBeInTheDocument();
+  });
+});
+
+// ce spune cardul de publicare trebuie sa fie adevarat si dupa un refuz al serverului, si la o cerere trimisa unei singure firme
+describe('ReviewStep — the publish card tells the truth', () => {
+  const r = en.Configurator.review;
+  beforeEach(() => {
+    localStorage.clear();
+    useConfiguratorStore.getState().reset();
+    hoisted.me = { data: { email: 'ana@demo.ro', role: 'CLIENT' }, isPending: false };
+    hoisted.publish.error = null;
+    hoisted.attachments = { attachments: [], isSuccess: true, isFetching: false, dataUpdatedAt: 0 };
+    useConfiguratorStore.getState().loadSnapshot({
+      ...useConfiguratorStore.getState().snapshot(),
+      startMode: 'DESIGN_HELP',
+      phase: 'review',
+      details: {
+        budgetRange: 'UNDISCLOSED', budgetChosen: true, addressText: 'Str. 1', county: 'Cluj', city: 'Cluj',
+        contactPreferences: [{ channel: 'EMAIL', value: 'ana@demo.ro' }],
+      },
+      roomInstances: [{ localId: 'k', roomType: 'KITCHEN', flowVersion: 1, answers: {}, completed: true, needsDesignHelp: true }],
+    });
+  });
+  afterEach(() => { hoisted.publish.error = null; });
+
+  it('a complete request is "ready"; an answer refused by the server is not, and its fix sits in the same alert', () => {
+    const first = mount();
+    expect(screen.getByRole('heading', { name: r.readyTitle })).toBeVisible();
+    first.unmount();
+    hoisted.publish.error = new ApiError('CONFIGURATOR_ANSWERS_INVALID' as never, 400, 'Invalid', [
+      { roomIndex: 0, stepId: null, messageKey: 'validation.answerInvalid' },
+    ]);
+    mount();
+    expect(screen.queryByRole('heading', { name: r.readyTitle })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: r.notReadyTitle })).toBeVisible();
+    const fix = screen.getByRole('button', { name: r.fixRoom.replace('{room}', en.Configurator.rooms.type.KITCHEN) });
+    expect(screen.getByRole('alert')).toContainElement(fix);
+    // nimic nu se schimba in regula: butonul ramane al serverului, omul poate incerca din nou
+    expect(screen.getByRole('button', { name: en.Requests.publish })).toBeEnabled();
+  });
+
+  // republicarea publica din nou: „Gata de salvare” ar spune altceva decat butonul de langa
+  it('a repost with changes is "ready to publish"; a plain edit is "ready to save"', () => {
+    const v = render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <ReviewStep
+          token={null}
+          editId="req-1"
+          repost
+          uploadTarget={{ kind: 'request', id: 'req-1' }}
+          onBack={() => {}}
+          onEditRoom={() => {}}
+          onEditDetails={() => {}}
+          onPublished={() => {}}
+        />
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByRole('heading', { name: r.readyTitle })).toBeVisible();
+    v.unmount();
+    mount(() => {}, 'req-1');
+    expect(screen.getByRole('heading', { name: r.readyTitleEdit })).toBeVisible();
+  });
+
+  it('an error that names nothing to fix keeps "ready": the same request can be sent again', () => {
+    hoisted.publish.error = new ApiError('INTERNAL_ERROR' as never, 500, 'Down');
+    mount();
+    expect(screen.getByRole('heading', { name: r.readyTitle })).toBeVisible();
+  });
+
+  it('a request for one company says that only this company sees it', () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <DirectCompanyProvider value="Test Company">
+          <ReviewStep token="tok" uploadTarget={{ kind: 'draft', token: 'tok' }} onBack={() => {}} onEditRoom={() => {}} onEditDetails={() => {}} onPublished={() => {}} />
+        </DirectCompanyProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText(r.facts.projectVisibilityDirect.replaceAll('{company}', 'Test Company'))).toBeVisible();
+    expect(screen.getByText(r.facts.contactVisibilityDirect.replaceAll('{company}', 'Test Company'))).toBeVisible();
+    expect(screen.queryByText(r.facts.projectVisibility)).not.toBeInTheDocument();
+  });
+});
+
+describe('ReviewStep — a request for one company, no company in the area', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useConfiguratorStore.getState().reset();
+    hoisted.me = { data: { email: 'ana@demo.ro', role: 'CLIENT' }, isPending: false };
+    hoisted.publish.error = null;
+    hoisted.attachments = { attachments: [], isSuccess: true, isFetching: false, dataUpdatedAt: 0 };
+    useConfiguratorStore.getState().loadSnapshot({
+      ...useConfiguratorStore.getState().snapshot(),
+      startMode: 'DESIGN_HELP',
+      phase: 'review',
+      details: {
+        budgetRange: 'UNDISCLOSED', budgetChosen: true, addressText: 'Str. 1', county: 'Cluj', city: 'Cluj',
+        contactPreferences: [{ channel: 'EMAIL', value: 'ana@demo.ro' }],
+      },
+      roomInstances: [{ localId: 'k', roomType: 'KITCHEN', flowVersion: 1, answers: {}, completed: true, needsDesignHelp: true }],
+    });
+  });
+  it('does not promise that the team looks for a company: the server tells nobody about a direct request', () => {
+    hoisted.coverage = { data: { coverage: 'NONE' } };
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <DirectCompanyProvider value="Test Company">
+          <ReviewStep token="tok" uploadTarget={{ kind: 'draft', token: 'tok' }} onBack={() => {}} onEditRoom={() => {}} onEditDetails={() => {}} onPublished={() => {}} />
+        </DirectCompanyProvider>
+      </NextIntlClientProvider>,
+    );
+    hoisted.coverage = { data: undefined };
+    expect(screen.queryByTestId('no-coverage-warning')).not.toBeInTheDocument();
   });
 });

@@ -65,6 +65,8 @@ const config: Config = {
         sage: {
           DEFAULT: 'hsl(var(--sage))',
           soft: 'hsl(var(--sage-soft))',
+          // salvie pentru text; `sage` ramane pentru bare, puncte si iconite
+          ink: 'hsl(var(--sage-ink))',
         },
         amber: {
           DEFAULT: 'hsl(var(--amber))',
@@ -84,6 +86,8 @@ const config: Config = {
           DEFAULT: 'hsl(var(--info))',
           soft: 'hsl(var(--info-soft))',
         },
+        // marginea campurilor (input, select, textarea); cardurile raman pe border / border-2
+        field: 'hsl(var(--field))',
         'on-walnut': 'hsl(var(--on-walnut))',
         // panglici de plan (TierBadge)
         tier: {
@@ -126,6 +130,8 @@ const config: Config = {
         lg: '0 28px 60px -18px rgba(46,33,20,0.22), 0 8px 18px -8px rgba(46,33,20,0.10)',
         sheet: '0 14px 30px -12px rgba(46,33,20,0.18)',
         glow: '0 0 0 1px rgba(26,23,20,0.04)',
+        // adancitura: note, citate, scena unei poze, optiunea aleasa (pe bg-surface-2, fara chenar)
+        well: 'inset 0 1px 2px rgba(46,33,20,0.07)',
       },
       transitionTimingFunction: {
         ease: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
@@ -135,12 +141,17 @@ const config: Config = {
           from: { opacity: '0', transform: 'translateY(9px)' },
           to: { opacity: '1', transform: 'translateY(0)' },
         },
+        // foaia care urca de jos (Sheet, IdeaViewer) si fereastra de pe ecranele late
+        sheetIn: { from: { transform: 'translateY(100%)' } },
+        riseIn: { from: { opacity: '0', transform: 'translateY(10px) scale(0.985)' } },
       },
       animation: {
         // FARA fill-mode "both": pastra transform-ul pe element si dupa animatie,
         // iar un stramos cu transform devine containing block pentru position:fixed
         // — lightbox-urile se ancorau la inceputul documentului (U3, PO r4)
         pageIn: 'pageIn 420ms cubic-bezier(0.22, 0.61, 0.36, 1)',
+        sheetIn: 'sheetIn 240ms cubic-bezier(0.22, 0.61, 0.36, 1)',
+        riseIn: 'riseIn 200ms cubic-bezier(0.22, 0.61, 0.36, 1)',
       },
     },
   },

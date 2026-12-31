@@ -12,10 +12,13 @@
 
    Convenții: l = lungimea reperului (l1 din motor = direcția fibrei), w = lățimea (l2). Dimensiunile l/w sunt cele FINITE
    (cu cant); lBrut/wBrut = dimensiunile de tăiere (fără cantul de 2 mm; cantul de 0,4 nu se scade). Nesting-ul folosește
-   dimensiunile brute. muchii = { l1, l2, w1, w2 } cu "0.4" | "2" | "" (l1/l2 = muchiile lungi, w1/w2 = cele scurte). */
+   dimensiunile brute. muchii = { l1, l2, w1, w2 } cu "0.4" | "2" | "" (l1/l2 = muchiile lungi, w1/w2 = cele scurte).
+   Corpurile facute dupa regulile de constructie ale firmei (docs/23 §11): "0.4" si "2" raman cele doua feluri, subtire si gros;
+   grosimea lor adevarata si cat se scade la taiere (frezarea) vin din reguli, iar lista poarta `cantMm` = { subtire, gros }. */
 import { calculeazaCorp, calculeazaCamera, colectorAvertizari, gasesteMaterial, MAX_OFFER_WARNINGS, num, optiuniPeCamera, rezolva } from "./engine";
 import { nesting } from "../legacy/nesting";
 import { PricingInputError } from "../errors";
+import { bandMm, edgeCut } from "./construction";
 
 /* calculate-nesting-dos (runda 2 a review-ului OR-3): nesting-ul ruleaza sincron si e patratic in numarul de piese
    (o piesa = un exemplar: buc × cantitatea corpului). Peste limita, lista de debitare se refuza INAINTE de nesting
@@ -32,15 +35,16 @@ export function verificaNumarPiese(peMaterial) {
   }
 }
 
-const textMuchii = m => {
+/* grosimea cantului pe hartie: „0,4" si „2", sau cea din regulile firmei */
+const mmCant = (v, cantMm) => String(cantMm ? (v === "2" ? cantMm.gros : cantMm.subtire) : v).replace(".", ",");
+const textMuchii = (m, cantMm) => {
   const n04 = ["l1", "l2", "w1", "w2"].filter(k => m[k] === "0.4").length;
   const n2 = ["l1", "l2", "w1", "w2"].filter(k => m[k] === "2").length;
   if (!n04 && !n2) return "—";
-  return [n2 ? `2 mm ×${n2}` : "", n04 ? `0,4 mm ×${n04}` : ""].filter(Boolean).join(" + ");
+  return [n2 ? `${mmCant("2", cantMm)} mm ×${n2}` : "", n04 ? `${mmCant("0.4", cantMm)} mm ×${n04}` : ""].filter(Boolean).join(" + ");
 };
 /* harta muchiilor pe etichetă: „L1 2 · W1 2 · W2 2" */
-const hartaMuchii = m => ["l1", "l2", "w1", "w2"].filter(k => m[k]).map(k => `${k.toUpperCase()} ${m[k] === "0.4" ? "0,4" : m[k]}`).join(" · ") || "fără cant";
-const grosimeCant = v => v === "2" ? 2 : 0; // doar cantul gros se scade din dimensiunea de tăiere
+const hartaMuchii = (m, cantMm) => ["l1", "l2", "w1", "w2"].filter(k => m[k]).map(k => `${k.toUpperCase()} ${mmCant(m[k], cantMm)}`).join(" · ") || "fără cant";
 /* piesele fără fibră vizibilă (cutii de sertar, traverse, spate, funduri) se pot roti oricând */
 /* reperele ascunse se pot roti la nesting; spatele PAL VĂZUT nu (fibra lui trebuie să rămână verticală) */
 const faraFibra = nume => /cutie sertar|Traversă|Spate PFL|Spate sertar|Fund sertar|Poliță fixă/.test(nume);
@@ -48,6 +52,7 @@ const faraFibra = nume => /cutie sertar|Traversă|Spate PFL|Spate sertar|Fund se
 function pregatesteDebitare(oferta, cat, opt = {}) {
   const optPeCamera = optiuniPeCamera(oferta, opt);   // plinta (deci panoul de capăt) depinde de tipul camerei
   const reguli = rezolva(cat, opt).rules;
+  const K = reguli.construction || null, cantMm = K ? { subtire: bandMm("0.4", K), gros: bandMm("2", K) } : null;
   const camere = new Map((oferta.camere || []).map(c => [c.id, c.nume]));
   const repere = [];
   const peMaterial = {};
@@ -70,13 +75,14 @@ function pregatesteDebitare(oferta, cat, opt = {}) {
     /* cantul ABS se aplica doar pe PAL: la MDF vopsit (sau sticla) muchia e vopsita, deci nu se scade nimic
        din cota de taiere si nu se cere cant in atelier */
     if (m.fel !== "pal") muchii = { l1: "", l2: "", w1: "", w2: "" };
-    const lBrut = Math.round(l1 - grosimeCant(muchii.w1) - grosimeCant(muchii.w2));
-    const wBrut = Math.round(l2 - grosimeCant(muchii.l1) - grosimeCant(muchii.l2));
+    const lBrut = Math.round(l1 - edgeCut(muchii.w1, K) - edgeCut(muchii.w2, K));
+    const wBrut = Math.round(l2 - edgeCut(muchii.l1, K) - edgeCut(muchii.l2, K));
     const rep = {
       id: `R${++contorReper}`, nr: contorReper, corpId, corpNr, corpNume, camera, reper,
       l: Math.round(l1), w: Math.round(l2), lBrut, wBrut, buc,
       materialId: m.id, materialNume: m.nume, materialCod: m.cod, furnizor: m.furnizor, fel: m.fel, grosime: m.grosime,
-      fibra: m.fibra && !faraFibra(reper), rol, muchii, cant: textMuchii(muchii)
+      /* cu regulile firmei toate piesele din decor cu fibra o pastreaza, si cele ascunse */
+      fibra: m.fibra && (!!K || !faraFibra(reper)), rol, muchii, cant: textMuchii(muchii, cantMm)
     };
     repere.push(rep);
     const g = grupa(m);
@@ -121,7 +127,7 @@ function pregatesteDebitare(oferta, cat, opt = {}) {
     adaugaReper({ corpId: cam.id, corpNr: "CAM", corpNume: `Cornișă ${cam.nume}`, camera: cam.nume, reper: bucati > 1 ? `Fâșie cornișă (${bucati} bucăți, se îmbină)` : "Fâșie cornișă", l1: lung, l2: 100, buc: bucati, m, muchii: { l1: "2", l2: "2", w1: "", w2: "" }, rol: "front" });
   });
 
-  return { repere, peMaterial, avertizari: avertizari.gata(), avertizariDebitare: avertizariDebitare.gata(), reguli };
+  return { repere, peMaterial, avertizari: avertizari.gata(), avertizariDebitare: avertizariDebitare.gata(), reguli, cantMm };
 }
 
 /* productie (docs/23): aceleasi repere, materiale si cote de taiere ca in lista de debitare, fara nesting */
@@ -135,7 +141,7 @@ export function numarPieseNesting(oferta, cat, opt = {}) {
 }
 
 export function listaDebitare(oferta, cat, opt = {}) {
-  const { repere, peMaterial, avertizari, avertizariDebitare, reguli } = pregatesteDebitare(oferta, cat, opt);
+  const { repere, peMaterial, avertizari, avertizariDebitare, reguli, cantMm } = pregatesteDebitare(oferta, cat, opt);
   verificaNumarPiese(peMaterial);
   const pierderi = reguli.wasteSheet;
   const kerf = reguli.kerfMm, margine = reguli.nestingMarginMm, restMinim = reguli.minOffcutMm;
@@ -152,7 +158,7 @@ export function listaDebitare(oferta, cat, opt = {}) {
   }
   /* nesting-ul dupa blocul corpurilor (deja limitat), cu limita lui: liniile „nu încap” raman in ambele liste */
   const nest = avNesting.gata();
-  return { repere, peMaterial, avertizari: nest.length ? [...avertizari, ...nest] : avertizari, avertizariDebitare: nest.length ? [...avertizariDebitare, ...nest] : avertizariDebitare, proiect: oferta.proiect || "", client: oferta.client || "" };
+  return { repere, peMaterial, avertizari: nest.length ? [...avertizari, ...nest] : avertizari, avertizariDebitare: nest.length ? [...avertizariDebitare, ...nest] : avertizariDebitare, proiect: oferta.proiect || "", client: oferta.client || "", ...(cantMm ? { cantMm } : {}) };
 }
 
 /* CSV pentru fierăstrău / serviciul de debitare al furnizorului: separator „;", zecimale cu virgulă, BOM pentru Excel.
@@ -166,7 +172,7 @@ const esc = v => {
 };
 
 export function csvDebitare(lista) {
-  const cant = v => v === "0.4" ? "0,4" : (v || "0");
+  const cant = v => (v ? mmCant(v, lista.cantMm) : "0");
   const antet = ["ID reper", "ID corp", "Cameră", "Corp", "Reper", "Lungime finită (mm)", "Lățime finită (mm)", "Lungime brută (mm)", "Lățime brută (mm)", "Buc", "Material", "Cod material", "Furnizor", "Grosime (mm)", "Cant L1", "Cant L2", "Cant W1", "Cant W2", "Fibră"];
   const linii = [antet.join(";")];
   for (const r of lista.repere) {
@@ -223,7 +229,7 @@ export function etichete(lista) {
       out.push({
         id: `${r.id}/${k}`, camera: r.camera, corpNr: r.corpNr, corp: r.corpNume, reper: r.reper,
         dims: `${r.l} × ${r.w}`, dimsBrut: (r.lBrut !== r.l || r.wBrut !== r.w) ? `${r.lBrut} × ${r.wBrut}` : "",
-        material: r.materialNume, grosime: r.grosime, cant: r.fel === "mdf" ? "muchii vopsite" : r.cant, muchii: r.fel === "mdf" ? "" : hartaMuchii(r.muchii),
+        material: r.materialNume, grosime: r.grosime, cant: r.fel === "mdf" ? "muchii vopsite" : r.cant, muchii: r.fel === "mdf" ? "" : hartaMuchii(r.muchii, lista.cantMm),
         nr: `${k}/${r.buc}`, fibra: r.fibra, proiect: lista.proiect || "", client: lista.client || ""
       });
     }

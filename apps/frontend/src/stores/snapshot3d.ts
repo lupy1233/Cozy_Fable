@@ -5,6 +5,8 @@ import { getFlow, isPieceConfig3d, type AnswerMap, type Piece3dKind, type PieceC
 // Cheile de mai jos sunt functii pure, folosite de store, de ecranul 3D si de Sumar.
 
 export const SNAPSHOT3D_STEP_ID = 'snapshot3d';
+/** numele fisierului urcat de aplicatie: dupa el se recunoaste poza pe care nicio camera n-o mai numeste */
+export const SNAPSHOT3D_FILE = 'configurare-3d-';
 
 // cheie de comparatie independenta de ordinea cheilor (raspunsul trece prin validare / store)
 export function stableKey(value: unknown): string {

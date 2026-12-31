@@ -11,11 +11,22 @@ test('all furniture keeps working controls and snapshots after visual refinement
   const config = async () => JSON.parse((await page.locator('pre').textContent())!);
   const canvas = page.locator('canvas').first();
   await expect(page.locator('pre')).toContainText('widthM', { timeout: 30_000 });
+  // pe telefon partile piesei stau pe file, pe ecran lat sunt toate deschise, fiecare cu titlul ei
+  const openPart = async (name: 'Size' | 'Look') => {
+    const tab = page.getByRole('tab', { name, exact: true });
+    if (await tab.count()) {
+      await tab.press('Enter');
+      await expect(tab).toHaveAttribute('aria-selected', 'true');
+    } else {
+      await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    }
+  };
 
   const withFronts: string[] = [];
   for (const kind of ['BOOKCASE', 'WARDROBE', 'TV_UNIT', 'SHOE_CABINET', 'DRESSER', 'NIGHTSTAND', 'DESK']) {
     await page.getByRole('button', { name: kind, exact: true }).press('Enter');
     await expect(canvas).toBeVisible();
+    await openPart('Size');
     for (const label of ['Width', 'Height', 'Depth']) {
       const slider = page.getByRole('slider', { name: label, exact: true });
       for (const [key, attribute] of [['End', 'max'], ['Home', 'min']]) {
@@ -29,6 +40,7 @@ test('all furniture keeps working controls and snapshots after visual refinement
     // polite deschise (biblioteca de la pornire, noptiera la dimensiunile minime) nu are frontStyle
     const hasFronts = ((await config()).columns as { zones: { type: string }[] }[]).some((c) => c.zones.some((z) => z.type !== 'OPEN'));
     if (hasFronts) withFronts.push(kind);
+    await openPart('Look');
     if (!hasFronts) {
       await expect(page.getByRole('button', { name: 'With handle', exact: true })).toHaveCount(0);
       expect((await config()).frontStyle).toBeUndefined();
@@ -50,7 +62,8 @@ test('all furniture keeps working controls and snapshots after visual refinement
   await page.getByRole('combobox', { name: 'What mattress size?', exact: true }).selectOption('K_180');
   await expect.poll(async () => (await config()).widthM).toBe(2.02);
   await page.getByRole('combobox', { name: 'Storage under the bed?', exact: true }).selectOption('DRAWERS');
-  await page.getByRole('combobox', { name: 'Visual finish', exact: true }).selectOption('VERDE_SALVIE');
+  await page.getByRole('group', { name: 'Colour', exact: true }).getByRole('button', { name: 'Sage green', exact: true }).press('Enter');
+  await expect.poll(async () => (await config()).finish).toBe('VERDE_SALVIE');
   await page.getByRole('button', { name: 'Open drawers', exact: true }).press('Enter');
   await expect(page.getByRole('button', { name: 'Close drawers', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Close drawers', exact: true }).press('Enter');
@@ -70,7 +83,7 @@ test('all furniture keeps working controls and snapshots after visual refinement
   await diameter.fill('120'); await diameter.press('Tab');
   await expect.poll(async () => [(await config()).widthM, (await config()).depthM]).toEqual([1.2, 1.2]);
   await diameter.fill('200'); await diameter.press('Tab');
-  await expect(page.getByRole('status').filter({ hasText: 'The maximum is 160 cm — we set 160.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'The maximum is 160 cm, so we set 160.' })).toBeVisible();
   await expect(diameter).toHaveValue('160');
   await expect.poll(async () => [(await config()).widthM, (await config()).depthM]).toEqual([1.6, 1.6]);
   // etapa 9: doua forme; "Extensibilă" e o bifa la masa dreptunghiulara de dining (salvata tot ca EXTENDABLE)
@@ -93,7 +106,7 @@ test('all furniture keeps working controls and snapshots after visual refinement
   await expect.poll(async () => (await config()).widthM).toBe(2);
   // sub minim: corectat la 60 cm, cu mesaj (etapa 5, e5-3d)
   await benchWidth.fill('50'); await benchWidth.press('Tab');
-  await expect(page.getByRole('status').filter({ hasText: 'The minimum is 60 cm — we set 60.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'The minimum is 60 cm, so we set 60.' })).toBeVisible();
   await expect(benchWidth).toHaveValue('60');
   await expect.poll(async () => (await config()).widthM).toBe(.6);
   await page.getByRole('checkbox').press('Space');

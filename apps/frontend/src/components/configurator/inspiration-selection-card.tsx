@@ -61,7 +61,7 @@ export function InspirationSelectionCard({
 
   return (
     <Card as="li" padding="sm" className="flex gap-3">
-      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-border bg-surface-2">
+      <div className="photo-frame relative h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-surface-3 sm:h-28 sm:w-28">
         {photo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={photo.imageUrl ?? ''} alt={photo.title} className="h-full w-full object-cover" />
@@ -71,10 +71,10 @@ export function InspirationSelectionCard({
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 text-xs">
-            <span className="block truncate font-medium">{title}</span>
+          <div className="min-w-0 text-ui">
+            <span className="block truncate font-semibold">{title}</span>
             {photo && (
-              <span className="block truncate text-micro uppercase tracking-wide text-muted-foreground">
+              <span className="block truncate text-xs text-muted-foreground">
                 {photo.company.name}
               </span>
             )}
@@ -83,14 +83,14 @@ export function InspirationSelectionCard({
             type="button"
             aria-label={t('inspirationPicker.removePhoto', { title })}
             onClick={() => onRemove(photoId)}
-            className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface-3 hover:text-foreground"
+            className="-mr-2 -mt-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
           >
-            <X className="h-3.5 w-3.5" aria-hidden />
+            <X className="h-4 w-4" aria-hidden />
           </button>
         </div>
 
         <div>
-          <label htmlFor={noteId} className="mb-1 block text-xs font-medium">
+          <label htmlFor={noteId} className="mb-1 block text-ui font-medium">
             {t('inspirationPicker.noteLabel')}
           </label>
           <Textarea
@@ -106,13 +106,13 @@ export function InspirationSelectionCard({
           />
           <div className="mt-0.5 flex items-start justify-between gap-2">
             {blocked ? (
-              <p id={errorId} role="alert" className="text-xs text-crimson">
+              <p id={errorId} role="alert" className="text-ui text-crimson">
                 {t('inspirationPicker.noteContactBlocked')}
               </p>
             ) : (
               <span />
             )}
-            <span id={counterId} className="shrink-0 text-micro text-muted-foreground">
+            <span id={counterId} className="shrink-0 text-xs tabular-nums text-muted-foreground">
               {t('inspirationPicker.noteCounter', { count: note.length, max: INSPIRATION_NOTE_MAX })}
             </span>
           </div>
@@ -120,14 +120,14 @@ export function InspirationSelectionCard({
 
         {rooms.length > 0 && (
           <div>
-            <label htmlFor={roomId} className="mb-1 block text-xs font-medium">
+            <label htmlFor={roomId} className="mb-1 block text-ui font-medium">
               {t('inspirationPicker.roomLabel')}
             </label>
             <Select
               id={roomId}
               value={roomLocalId}
               onChange={(e) => onRoomChange(photoId, e.target.value || null)}
-              className="h-9"
+              className="h-12 sm:h-11"
             >
               <option value="">{t('inspirationPicker.roomNone')}</option>
               {rooms.map((r) => (

@@ -1,7 +1,7 @@
 'use client';
 
 import { ATTACHMENT_ACCEPT, remainingAttachmentSlots, type AttachmentDto } from '@marketplace/shared';
-import { ArrowLeft, ArrowRight, Ruler } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock, Ruler } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Dropzone } from '@/components/ui/dropzone';
@@ -13,11 +13,13 @@ import {
 } from '@/hooks/use-requests';
 import { localRejectReason } from '@/lib/attachment-upload';
 import { excludedFileIds, useConfiguratorStore } from '@/stores/configurator-store';
+import { snapshot3dIds } from '@/stores/snapshot3d';
 import { AttachmentRow } from './attachment-item';
 import { UploadFeedback } from './upload-feedback';
 import { InspirationPicker } from './inspiration-picker';
 import { roomIssue, screenIndexForStep } from './room-screens';
 import { StickyActionBar } from './sticky-action-bar';
+import { useDirectCompany } from './wizard-frame';
 
 export function UploadsStep({
   target,
@@ -29,6 +31,7 @@ export function UploadsStep({
   onContinue: () => void;
 }) {
   const t = useTranslations('Configurator');
+  const directCompany = useDirectCompany();
   const attachments = useAttachmentsFor(target);
   const queue = useAttachmentUploadQueue(target);
   const remove = useRemoveAttachmentFor(target);
@@ -70,7 +73,9 @@ export function UploadsStep({
     if (files.length === 0) return [];
     const sameType = rooms.filter((r) => r.roomType === room.roomType).length > 1;
     const label = t(`rooms.type.${room.roomType}`) + (sameType ? ` ${n}` : '');
-    return [{ key: room.localId, label, files }];
+    // poza 3D o face aplicatia: numele ei de fisier nu-i spune nimic clientului
+    const made3d = new Set(snapshot3dIds(room));
+    return [{ key: room.localId, label, files, made3d }];
   });
   // "Am deja un proiect" (docs/03 4.1): fara cel putin un fisier de proiect
   // verificat (SAFE) serverul refuza publicarea cu REQUEST_PROJECT_FILE_REQUIRED
@@ -94,19 +99,15 @@ export function UploadsStep({
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h2 className="font-serif text-2xl leading-[1.2] sm:text-3xl">{t('uploads.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+    <div className="flex flex-col gap-6 sm:gap-8">
+      <div className="flex flex-col gap-1.5">
+        <h2 className="section-title">{t('uploads.title')}</h2>
+        <p className="max-w-prose text-sm text-muted-foreground">
           {ownProject ? t('uploads.subtitleOwnProject') : t('uploads.subtitle')}
-        </p>
-        {/* E-client-9: fisierele sunt vizibile firmelor inainte de preluare */}
-        <p className="mt-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted-foreground" data-uploads-visibility>
-          {t('uploads.visibilityNotice')}
         </p>
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-3">
         <Dropzone
           validate={localRejectReason}
           onAccept={onAccept}
@@ -115,7 +116,7 @@ export function UploadsStep({
           label={t('uploads.dropLabel')}
           hint={t('uploads.dropHint')}
         />
-        <p className="text-xs text-muted-foreground" data-upload-slots>
+        <p className="text-ui text-muted-foreground" data-upload-slots>
           {t('uploads.slotsLeft', { count: slotsLeft })}
         </p>
         <UploadFeedback
@@ -124,44 +125,51 @@ export function UploadsStep({
           onDismiss={queue.dismiss}
           onRetry={(id) => queue.retry(id, slotsLeft)}
         />
+        {/* ce a urcat deja sta imediat sub locul de incarcare, nu la capatul ecranului */}
+        {projectFiles.length > 0 && (
+          <section className="my-1.5 flex flex-col gap-2.5">
+            <h3 className="heading-card">{t('uploads.projectFilesTitle')}</h3>
+            <ul className="flex flex-col gap-2 text-sm">
+              {projectFiles.map((a) => (
+                <AttachmentRow
+                  key={a.id}
+                  attachment={a}
+                  onRemove={() => remove.mutate(a.id, { onSuccess: () => forgetAttachment(a.id) })}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+        {/* E-client-9: fisierele sunt vizibile firmelor inainte de preluare */}
+        <p className="flex items-start gap-2.5 rounded-lg bg-surface-2 px-4 py-3 text-ui text-ink-2 shadow-well" data-uploads-visibility>
+          <Lock aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-walnut" />
+          <span>{directCompany ? t('uploads.visibilityNoticeDirect', { company: directCompany }) : t('uploads.visibilityNotice')}</span>
+        </p>
       </div>
 
       {/* inspiratie din galeria firmelor (F6, item 3) */}
       <InspirationPicker />
 
-      {projectFiles.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <h3 className="heading-section">{t('uploads.projectFilesTitle')}</h3>
-          <ul className="flex flex-col gap-1.5 text-sm">
-            {projectFiles.map((a) => (
-              <AttachmentRow
-                key={a.id}
-                attachment={a}
-                onRemove={() => remove.mutate(a.id, { onSuccess: () => forgetAttachment(a.id) })}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
       {roomFiles.length > 0 && (
-        <section className="flex flex-col gap-2" data-room-files>
+        <section className="flex flex-col gap-3" data-room-files>
           <div>
             <h3 className="heading-section">{t('uploads.roomSketchesTitle')}</h3>
-            <p className="text-xs text-muted-foreground">{t('uploads.roomSketchesHint')}</p>
+            <p className="mt-0.5 text-ui text-muted-foreground">{t('uploads.roomSketchesHint')}</p>
           </div>
           {roomFiles.map((group) => (
             <div key={group.key} className="flex flex-col gap-1.5">
-              <p className="font-mono text-meta uppercase tracking-[0.1em] text-muted-2">{group.label}</p>
+              <p className="text-sm font-medium">{group.label}</p>
               <ul className="flex flex-col gap-1.5 text-sm">
-                {group.files.map((a) => <AttachmentRow key={a.id} attachment={a} />)}
+                {group.files.map((a) => (
+                  <AttachmentRow key={a.id} attachment={a} name={group.made3d.has(a.id) ? t('config3d.snapshotAlt') : undefined} />
+                ))}
               </ul>
             </div>
           ))}
         </section>
       )}
 
-      {blocked && <p className="text-sm text-amber" role="status">{t('uploads.projectRequired')}</p>}
+      {blocked && <p className="rounded-lg bg-amber-soft px-4 py-3 text-sm text-ink-2" role="status">{t('uploads.projectRequired')}</p>}
 
       {/* j1: pe telefon bara se lipeste jos. Inapoi + Continua pe acelasi rand; butonul
           "Nu am proiectul la indemana" (doar la proiect propriu) pe randul de deasupra */}

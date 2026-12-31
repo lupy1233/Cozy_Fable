@@ -39,7 +39,8 @@ export function ActionConfirmDialog({
   pendingLabel: string;
   pending: boolean;
   error: string | null;
-  tone?: 'danger' | 'default';
+  /** 'primary' = nuc, ca butonul principal din paginile clientului */
+  tone?: 'danger' | 'default' | 'primary';
   ackLabel?: string;
   confirmDisabled?: boolean;
   onConfirm: () => void;
@@ -90,7 +91,7 @@ export function ActionConfirmDialog({
             type="button"
             onClick={() => onOpenChange(false)}
             disabled={pending}
-            className="rounded-lg border border-border-2 bg-surface px-4 py-2 text-sm transition-colors hover:bg-secondary disabled:opacity-50"
+            className="min-h-[var(--touch-min)] rounded-lg border border-border-2 bg-surface px-4 py-2 text-sm transition-colors hover:bg-secondary disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -101,10 +102,12 @@ export function ActionConfirmDialog({
             }}
             disabled={blocked}
             className={cn(
-              'rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50',
+              'min-h-[var(--touch-min)] rounded-md px-4 py-2 text-sm font-medium transition disabled:opacity-50',
               tone === 'danger'
                 ? 'bg-crimson text-white hover:brightness-110'
-                : 'bg-foreground text-background hover:brightness-110',
+                : tone === 'primary'
+                  ? 'bg-walnut text-primary-foreground hover:bg-walnut-deep'
+                  : 'bg-foreground text-background hover:brightness-110',
             )}
           >
             {pending ? pendingLabel : confirmLabel}

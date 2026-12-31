@@ -22,9 +22,16 @@ import { UploadsService, type PresignInput } from '../uploads/uploads.service';
 import { MessageCryptoService } from './message-crypto.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { maskFreeText } from '../../common/privacy/contact-masking';
-import { isClientDataHiddenInGrace, readClaimContactAccessSettings } from '../quotes/claim-context-access';
+import { OCCUPYING_CLAIM_STATUSES } from '../claims/claims.constants';
+import { clientDataHiddenChecker, type ClientDataGraceSlot } from '../quotes/claim-context-access';
 
 const ATTACHMENT_ENTITY = 'MESSAGE';
+
+// docs/03 4.2, 4.13, 4.14: conversatia ramane doar de citit cand preluarea nu mai ocupa un loc, oricum s-ar fi inchis (si de ceas:
+// termen depasit, neatribuire), sau cand clientul a sters cererea (soft delete 3.12, L0-B). Se socoteste la citire, deci e la fel si
+// pentru conversatiile vechi, al caror `read_only` a ramas false.
+const closedForWriting = (thread: { readOnly: boolean }, slot: { status: string; request: { deletedAt: Date | null } }): boolean =>
+  thread.readOnly || slot.request.deletedAt !== null || !(OCCUPYING_CLAIM_STATUSES as string[]).includes(slot.status);
 
 // Context comun pentru ambele tipuri de thread (PO r6): CLAIM (client ↔ firma,
 // campurile cererii setate) si TEAM (chat intern de firma — fara cerere/client).
@@ -39,12 +46,12 @@ interface ThreadContext {
   clientUserId: string | null;
   readOnly: boolean;
   negotiationEndedByCompany: boolean;
-  // PL-2 (D-OR-34): firma citeste in gratia de retragere gratuita → fara numele clientului,
-  // texte mascate, atasamente cu nume neutre (doar pe calea firmei; clientul vede tot)
+  // PL-2 (D-OR-34): firma citeste in gratia de retragere gratuita sau dupa ce preluarea s-a inchis → fara
+  // numele clientului, texte mascate, atasamente cu nume neutre (doar pe calea firmei; clientul vede tot)
   clientDataHidden: boolean;
 }
 
-// PL-2: ce se ascunde unui cititor din firma in gratie (null = nimic)
+// PL-2: ce se ascunde unui cititor din firma (null = nimic)
 interface ClientPrivacy {
   clientUserId: string | null;
 }
@@ -75,23 +82,11 @@ export class ChatService {
     private readonly settings: SettingsService,
   ) {}
 
-  // PL-2 (D-OR-34): acelasi predicat ca fisa de lucru (isClientDataHiddenInGrace)
-  private async hiddenForCompany(
-    slots: { createdAt: Date; status: Prisma.ClaimSlotGetPayload<object>['status']; clientDataRevealedAt: Date | null; request: { status: Prisma.RequestGetPayload<object>['status'] } }[],
-  ): Promise<boolean[]> {
+  // PL-2 (D-OR-34): aceeasi regula ca listele si documentele firmei (clientDataHiddenChecker)
+  private async hiddenForCompany(slots: ClientDataGraceSlot[]): Promise<boolean[]> {
     if (slots.length === 0) return [];
-    const [revealPolicy] = await readClaimContactAccessSettings(this.settings);
-    const now = Date.now();
-    return slots.map((s) =>
-      isClientDataHiddenInGrace({
-        revealPolicy,
-        slotStatus: s.status,
-        requestStatus: s.request.status,
-        slotCreatedAt: s.createdAt,
-        clientDataRevealedAt: s.clientDataRevealedAt,
-        now,
-      }),
-    );
+    const isHidden = await clientDataHiddenChecker(this.settings);
+    return slots.map((s) => isHidden(s));
   }
 
   // --- autorizare participant ---
@@ -148,8 +143,7 @@ export class ChatService {
       companyId: slot.companyId,
       companyName: slot.company.name,
       clientUserId: slot.request.clientUserId,
-      // cerere stearsa de client (soft delete 3.12) → conversatia e inchisa (L0-B)
-      readOnly: thread.readOnly || slot.request.deletedAt !== null,
+      readOnly: closedForWriting(thread, slot),
       negotiationEndedByCompany: thread.negotiationEndedByCompany,
       clientDataHidden: false,
     };
@@ -432,13 +426,13 @@ export class ChatService {
         requestId: string;
         companyId: string;
         status: string;
-        request: { title: string | null; clientUserId: string | null };
+        request: { title: string | null; clientUserId: string | null; deletedAt: Date | null };
         company: { name: string };
       } | null;
       messages: { body: string | null; senderUserId: string; createdAt: Date }[];
     }>,
     unread: Map<string, number>,
-    // PL-2: doar pe lista firmei — titlul si ultimul mesaj al clientului mascate in gratie
+    // PL-2: doar pe lista firmei — titlul si ultimul mesaj al clientului, mascate
     hiddenBySlot: Map<string, boolean> = new Map(),
   ): ChatThreadDto[] {
     return threads.flatMap((t) => {
@@ -455,7 +449,7 @@ export class ChatService {
           requestTitle: hidden ? maskFreeText(slot.request.title) : (slot.request.title ?? ''),
           companyId: slot.companyId,
           companyName: slot.company.name,
-          readOnly: t.readOnly,
+          readOnly: closedForWriting(t, slot),
           negotiationEndedByCompany: t.negotiationEndedByCompany,
           claimStatus: slot.status,
           unreadCount: unread.get(t.id) ?? 0,

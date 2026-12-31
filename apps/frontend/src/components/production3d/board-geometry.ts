@@ -5,7 +5,8 @@ import type { Vec3 } from './viewer-model';
 /* Productie — placa reala cu gaurile ei, fara biblioteca de operatii booleene: cele sase fete sunt poligoane cu gauri rotunde,
    iar fiecare gaura are peretele si fundul ei. Coordonatele sunt ale placii (u, v, w), in metri; locul in corp il da pose.ts.
    Suprafata e inchisa (normalele spre afara materialului), deci sectiunea arata plin doar vopsind spatele fetelor.
-   Locasul excentricului si canalul boltului se intalnesc: canalul se opreste in peretele locasului, iar peretele are gura lui. */
+   Locasul excentricului si canalul boltului se intalnesc: canalul se opreste in peretele locasului, iar peretele are gura lui.
+   Locasul care iese prin muchie (polita fixa) musca din conturul fetei si lasa o fereastra in muchie. */
 
 export const M = 0.001; // mm → m
 
@@ -76,6 +77,8 @@ interface Bore {
   channel?: Bore;
   /** locasul in care se opreste canalul (doar la canalul boltului) */
   pocket?: Bore;
+  /** locasul iese prin muchia asta, intre cotele a si z de-a lungul ei; `angles` are atunci doar varfurile din placa, de la o margine la alta */
+  open?: { edge: production.EdgeId; a: number; z: number };
   cut: boolean;
 }
 const uniform = (n: number): number[] => Array.from({ length: n }, (_, i) => (i / n) * Math.PI * 2);
@@ -95,9 +98,27 @@ function meeting(pocket: Bore, channel: Bore): { x0: number; dist: (b: BoardShap
 /* pozitia laterala (de-a lungul lui p al muchiei) a unui punct de pe cercul locasului */
 const lateral = (face: FaceId, r: number, a: number): number => (face === 'W1' || face === 'W2' ? r * Math.sin(a) : r * Math.cos(a));
 
+/* iese printr-o singura muchie, cu centrul in placa: se taie curat; altfel ramane pata, ca orice cerc care nu se poate decupa */
+function openUp(b: BoardShape, bore: Bore): void {
+  const { op, r } = bore;
+  if (!op.open || op.through || (op.face !== 'A' && op.face !== 'B')) return;
+  const sides: { edge: production.EdgeId; dist: number; toward: number; at: number; along: number }[] = [
+    { edge: 'W1', dist: op.p, toward: Math.PI, at: op.q, along: b.width }, { edge: 'W2', dist: b.length - op.p, toward: 0, at: op.q, along: b.width },
+    { edge: 'L1', dist: op.q, toward: -Math.PI / 2, at: op.p, along: b.length }, { edge: 'L2', dist: b.width - op.q, toward: Math.PI / 2, at: op.p, along: b.length },
+  ];
+  const crossed = sides.filter((s) => s.dist < r + EPS), s = crossed[0];
+  if (crossed.length !== 1 || s.dist <= EPS || s.dist > r - EPS) return;
+  const half = Math.sqrt(r * r - s.dist * s.dist), gap = Math.acos(s.dist / r);
+  if (s.at - half < EPS || s.at + half > s.along - EPS) return;
+  const inside = bore.angles.map((a) => wrap(a - s.toward)).filter((a) => a > gap + 0.02 && a < TAU - gap - 0.02).sort((x, y) => x - y);
+  bore.angles = [gap, ...inside, TAU - gap].map((a) => a + s.toward);
+  bore.open = { edge: s.edge, a: s.at - half, z: s.at + half };
+}
+
 function boresOf(b: BoardShape): Bore[] {
   const bores: Bore[] = [];
   b.ops.forEach((op, index) => { if (op.kind === 'HOLE' && op.d > 0) bores.push({ op, index, r: op.d / 2, angles: uniform(segmentsFor(op.d)), cut: true }); });
+  for (const bore of bores) openUp(b, bore);
   for (const pocket of bores) {
     if (pocket.op.purpose !== 'CAM' || (pocket.op.face !== 'A' && pocket.op.face !== 'B')) continue;
     const channel = bores.find((x) => x.op.purpose === 'CAM_BOLT_EDGE' && x.op.jointId !== undefined && x.op.jointId === pocket.op.jointId && production.isEdge(x.op.face));
@@ -155,18 +176,28 @@ function markCuts(b: BoardShape, bores: Bore[], recesses: Recess[]): void {
     const size = production.faceSize(b, face), circles = circlesOn(face, bores);
     circles.forEach((c, i) => {
       const r = c.bore.r;
-      if (c.p - r < EPS || c.q - r < EPS || c.p + r > size.p - EPS || c.q + r > size.q - EPS) c.bore.cut = false;
+      if (!c.bore.open && (c.p - r < EPS || c.q - r < EPS || c.p + r > size.p - EPS || c.q + r > size.q - EPS)) c.bore.cut = false;
       for (let j = 0; j < i; j++) if (circles[j].bore.cut && Math.hypot(circles[j].p - c.p, circles[j].q - c.q) < circles[j].bore.r + r + EPS) c.bore.cut = false;
       if (face === 'A' || face === 'B') for (const g of recesses) if (g.op.face === face && c.p + r > g.u0 && c.p - r < g.u1 && c.q + r > g.v0 && c.q - r < g.v1) c.bore.cut = false;
+      /* gaura din muchie care da in fereastra unui locas deschis */
+      for (const { open, op } of bores) if (open?.edge === face && c.p + r > open.a - EPS && c.p - r < open.z + EPS && (op.face === 'A' ? c.q + r > b.thickness - op.depth - EPS : c.q - r < op.depth + EPS)) c.bore.cut = false;
     });
   }
 }
 
-/* conturul unei muchii, cu crestaturile canalelor care ies in ea */
-function edgeOutline(b: BoardShape, face: FaceId, recesses: Recess[]): Vector2[] {
+const rim = (bore: Bore): Vector2[] => bore.angles.map((a) => new Vector2(bore.op.p + bore.r * Math.cos(a), bore.op.q + bore.r * Math.sin(a)));
+/* conturul unei fete, muscat unde un locas iese prin muchie; se parcurge in sens trigonometric, deci arcul musca in sens invers */
+function faceOutline(face: FaceId, P: number, Q: number, bores: Bore[]): Vector2[] {
+  const bites = (edge: production.EdgeId, dir: 1 | -1) => bores.filter((x) => x.cut && x.op.face === face && x.open?.edge === edge).sort((x, y) => dir * (x.open!.a - y.open!.a)).flatMap((x) => rim(x).reverse());
+  return [new Vector2(0, 0), ...bites('L1', 1), new Vector2(P, 0), ...bites('W2', 1), new Vector2(P, Q), ...bites('L2', -1), new Vector2(0, Q), ...bites('W1', -1)];
+}
+
+/* conturul unei muchii, cu crestaturile canalelor si ferestrele locasurilor care ies in ea */
+function edgeOutline(b: BoardShape, face: FaceId, recesses: Recess[], bores: Bore[]): Vector2[] {
   const { p: P, q: Q } = production.faceSize(b, face);
   const notch = (side: 'A' | 'B') => recesses.filter((r) => r.op.face === side && (face === 'W1' ? r.openU0 : face === 'W2' ? r.openU1 : face === 'L1' ? r.openV0 : r.openV1))
-    .map((r) => ({ a: face === 'W1' || face === 'W2' ? r.v0 : r.u0, z: face === 'W1' || face === 'W2' ? r.v1 : r.u1, depth: r.op.depth })).sort((x, y) => x.a - y.a);
+    .map((r) => ({ a: face === 'W1' || face === 'W2' ? r.v0 : r.u0, z: face === 'W1' || face === 'W2' ? r.v1 : r.u1, depth: r.op.depth }))
+    .concat(bores.flatMap((x) => (x.cut && x.op.face === side && x.open?.edge === face ? [{ a: x.open.a, z: x.open.z, depth: x.op.depth }] : []))).sort((x, y) => x.a - y.a);
   const out = [new Vector2(0, 0)];
   for (const n of notch('B')) out.push(new Vector2(n.a, 0), new Vector2(n.a, n.depth), new Vector2(n.z, n.depth), new Vector2(n.z, 0));
   out.push(new Vector2(P, 0), new Vector2(P, Q));
@@ -177,8 +208,8 @@ function edgeOutline(b: BoardShape, face: FaceId, recesses: Recess[]): Vector2[]
 
 function writeFace(w: Writer, b: BoardShape, face: FaceId, bores: Bore[], recesses: Recess[]): void {
   const size = production.faceSize(b, face), edge = production.isEdge(face), n = NORMALS[face];
-  const outline = edge ? edgeOutline(b, face, recesses) : [new Vector2(0, 0), new Vector2(size.p, 0), new Vector2(size.p, size.q), new Vector2(0, size.q)];
-  const holes = circlesOn(face, bores).filter((c) => c.bore.cut).map((c) => c.bore.angles.map((a) => new Vector2(c.p + c.bore.r * Math.cos(a), c.q + c.bore.r * Math.sin(a))));
+  const outline = edge ? edgeOutline(b, face, recesses, bores) : faceOutline(face, size.p, size.q, bores);
+  const holes = circlesOn(face, bores).filter((c) => c.bore.cut && !c.bore.open).map((c) => rim(c.bore));
   if (!edge) for (const r of recesses) if (r.op.face === face) holes.push([new Vector2(r.u0, r.v0), new Vector2(r.u1, r.v0), new Vector2(r.u1, r.v1), new Vector2(r.u0, r.v1)]);
   /* cantul gros (2 mm) se vede ca o dunga pe fata: un bit pe fiecare latura (W1, W2, L1, L2) */
   const thick = (e: production.EdgeId) => (b.edges[e] === '2' ? 1 : 0);
@@ -241,6 +272,7 @@ function writeBore(w: Writer, b: BoardShape, bore: Bore): void {
       [n0, n1, n1, n0], [f(s0[0]), f(s1[0]), f(s1[1]), f(s0[1])], info);
   };
   angles.forEach((a0, i) => {
+    if (bore.open && i + 1 === angles.length) return; // fereastra din muchie
     const a1 = i + 1 < angles.length ? angles[i + 1] : angles[0] + TAU;
     const m0 = mouth(a0), m1 = mouth(a1), mid = mouth((a0 + a1) / 2);
     if (m0 && m1 && mid) { strip(a0, a1, [0, m0[0]], [0, m1[0]]); strip(a0, a1, [m0[1], depth], [m1[1], depth]); } else strip(a0, a1, [0, end(a0)], [0, end(a1)]);

@@ -73,6 +73,6 @@ describe('RequestChangesNotice (e3)', () => {
   it('in engleza', () => {
     renderNotice(edit({ fields: ['deadline'] }), 'en');
     expect(screen.getByRole('heading', { name: 'The request was changed on November 12, 2026' })).toBeTruthy();
-    expect(screen.getByText('Desired timeframe')).toBeTruthy();
+    expect(screen.getByText('Desired deadline')).toBeTruthy();
   });
 });

@@ -1,5 +1,6 @@
 /* Productie: planul de debitare. Verificatorul de aici nu stie nimic despre optimizator: ia placile, face taieturile una cate
    una pe dreptunghiuri adevarate si cere sa iasa exact piesele, fiecare o data, cu fibra pe lungimea placii. */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -122,6 +123,22 @@ describe('productie — planul de debitare', () => {
     expect(optimizeCutting([], [BOARD]).materials).toEqual([]);
   });
 
+  /* foile si etichetele tiparite dintr-o versiune inghetata se potrivesc doar cu planul de atunci: orice schimbare a lui se vede aici.
+     Valorile sunt ale cautarii de pe site din 26 decembrie 2026, dinainte de rucsacul rapid */
+  const FIXED: [string, CutSettings, [number, number, number, boolean][]][] = [
+    ['bucatarie', DEFAULT_CUT_SETTINGS, [[720, 560, 14, true], [564, 560, 7, true], [564, 100, 14, false], [502, 120, 24, false], [720, 320, 12, true], [764, 320, 6, true], [2070, 560, 2, true], [562, 530, 9, false], [716, 596, 11, true], [140, 596, 8, true]]],
+    ['fasii inguste', { kerfMm: 3.2, marginMm: 10, minOffcutMm: 250 }, Array.from({ length: 14 }, (_, i) => [260 + ((i * 337) % 1700), 48 + ((i * 29) % 80), 3 + (i % 7), i % 2 === 0])],
+    ['piese la fel', DEFAULT_CUT_SETTINGS, [[900, 670, 90, true]]],
+    ['cote amestecate', DEFAULT_CUT_SETTINGS, Array.from({ length: 60 }, (_, i) => [180 + ((i * 397) % 1900), 70 + ((i * 211) % 780), 1 + (i % 4), i % 3 === 0])],
+    ['multe tipuri', DEFAULT_CUT_SETTINGS, Array.from({ length: 300 }, (_, i) => [150 + ((i * 613) % 2100), 60 + ((i * 271) % 700), 1, i % 2 === 0])],
+  ];
+  it('planurile de pana acum raman aceleasi, octet cu octet', () => {
+    const print = (settings: CutSettings, rows: [number, number, number, boolean][]) => createHash('sha256').update(JSON.stringify(run(rows.map(([l, w, q, grain], i) => ({ ...part(l, w, q, grain), id: `P${i + 1}` })), settings))).digest('hex').slice(0, 16);
+    expect(FIXED.map(([name, settings, rows]) => [name, print(settings, rows)])).toEqual([
+      ['bucatarie', '4cf4ec28b49739cd'], ['fasii inguste', '03651e3741402d42'], ['piese la fel', '15f52a8109a5e5a3'], ['cote amestecate', '6fda748436b07e63'], ['multe tipuri', '9673dbbda24ca1ee'],
+    ]);
+  });
+
   it('proiectul de proba: aceleasi bucati ca lista de debitare, cel mult cate placi da planul vechi, si iese in fisierul de fierastrau', () => {
     const result = productionResult(sampleOffer(), clona(catalog), { azi: AZI }), { model, plan } = result;
     const old = cutListV2(sampleOffer() as never, clona(catalog), { today: AZI } as never) as unknown as { peMaterial: Record<string, { id?: string; nesting?: { placi: unknown[] } }> };
@@ -142,6 +159,36 @@ describe('productie — planul de debitare', () => {
 
 describe('productie — desenul placii', () => {
   const model = (parts: ProductionPart[]): ProductionModel => ({ version: 1, cabinets: [], parts, materials: [BOARD], issues: [] });
+  it('niciun numar de taietura nu e ascuns sub altul; fiecare sta pe taietura lui', () => {
+    let numbers = 0;
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const parts = kitchen(seed, 8, seed % 2 === 0), plan = run(parts);
+      for (const sheet of plan.sheets) for (const widthPx of [900, 1000]) {
+        const svg = cutSheetSvg(model(parts), plan, sheet, { theme: 'print', widthPx, showCuts: true }), marks = [...svg.slice(svg.indexOf('<g data-cuts="1"')).matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+        numbers += marks.length;
+        marks.forEach(([x, y, r], i) => marks.slice(i + 1).forEach(([x2, y2, r2]) => expect(Math.hypot(x - x2, y - y2), `sirul ${seed}, numarul ${i + 1}`).toBeGreaterThan(r + r2)));
+      }
+    }
+    expect(numbers).toBeGreaterThan(300);
+  });
+  it('pe fasiile inguste numerele nu acopera codurile pieselor si nu se acopera intre ele', () => {
+    /* 180 de panouri de sertar de 60–110 mm pe o placa: cercul intreg nu incape intre doua coduri. Un numar poate atinge un cod
+       cu cel mult doi pixeli din cei 718 ai foii tiparite */
+    const parts = [62, 74, 88, 96, 110].flatMap((w, i) => [150, 210, 330].map((l, j) => part(l, w, 9 + i + j, false))), plan = run(parts);
+    let numbers = 0, aside = 0, less = 0;
+    for (const sheet of plan.sheets) {
+      const svg = cutSheetSvg(model(parts), plan, sheet, { theme: 'print', widthPx: 718, showCuts: true }), px = (sheet.length * 1.06) / 718;
+      const [pieces, cuts] = [svg.slice(0, svg.indexOf('<g data-cuts="1"')), svg.slice(svg.indexOf('<g data-cuts="1"'))];
+      const marks = [...cuts.matchAll(/<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+      const codes = [...pieces.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*font-weight="600"( transform="rotate[^"]*")?>([^<]*)</g)].map((m) => { const f = Number(m[3]), half = (m[5].length * f * 0.5) / 2, tall = f * 0.34; return { x: Number(m[1]), y: Number(m[2]), w: m[4] ? tall : half, h: m[4] ? half : tall }; });
+      numbers += marks.length; aside += (cuts.match(/data-to=/g) ?? []).length; less += marks.filter(([, , r]) => r < 7.9 * px).length;
+      marks.forEach(([x, y, r], i) => {
+        marks.slice(i + 1).forEach(([x2, y2, r2]) => expect(Math.hypot(x - x2, y - y2), `numarul ${i + 1}`).toBeGreaterThan(r + r2 - 0.2));
+        for (const t of codes) expect(Math.hypot(Math.max(0, Math.abs(t.x - x) - t.w), Math.max(0, Math.abs(t.y - y) - t.h)), `numarul ${i + 1}`).toBeGreaterThan(r - 2 * px);
+      });
+    }
+    expect([numbers > 100, aside > 5, less > 5]).toEqual([true, true, true]);
+  });
   it('are fiecare piesa cu codul ei, resturile si taieturile, fara text strain neprotejat', () => {
     const parts = kitchen(7, 6, true);
     parts[0].name = 'Laterală <b>"x"</b> & y';

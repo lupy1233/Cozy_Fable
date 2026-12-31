@@ -3,49 +3,43 @@
 import {
   buildPanels,
   buildInteriorDetails,
-  buildDrawerAssembly,
-  buildTiltTray,
   buildZoneBoxes,
   type Piece3dKind,
   type PieceConfig3d,
   type Panel3d,
-  type ZoneBox3d,
 } from '@marketplace/shared';
-import { Canvas, useThree } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { BoxGeometry, EdgesGeometry, type Group } from 'three';
-import { finishSpecForConfig, HIGHLIGHT_COLOR, DRAWER_INTERIOR_SPEC, type FinishSpec } from './finishes';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NeutralToneMapping, Vector2, type Object3D } from 'three';
+import { finishSpecForConfig } from './finishes';
 import { furnitureMotionBounds } from './furniture-motion-bounds';
-import { ShowroomGeometry, ShowroomMaterial } from './showroom-panel';
-import { boardGrainOffset } from './showroom-grain';
 import { ShowroomEnvironment } from './showroom-environment';
-import { ShowroomContactShadow } from './showroom-contact-shadow';
+import { ShowroomFloorLight } from './showroom-floor-light';
+import { RoomRig, useContentKey } from './showroom-rig';
 import { PieceCameraRig } from './stable-orbit-camera';
 import { OPEN_DURATION_MS } from './open-tween';
-import { useOpenTween } from './use-open-tween';
 import { FurnitureMotion } from './furniture-motion';
-import { FrontDetails } from './front-details';
+import { AnimatedFronts, ClosedFronts } from './piece-fronts';
 import { ShowroomBatches } from './showroom-batches';
+import { SizeProjector, type SizeTarget } from './size-projector';
+import { ZoneHotspot } from './zone-hotspot';
+import { slideKey, zoneKey, type SnapshotFn, type ZoneRef } from './zone-ref';
 import { useTranslations } from 'next-intl';
 import { Scan } from 'lucide-react';
+import { ContextWatch } from '@/components/production3d/context-watch';
+import { LostPicture } from '@/components/quoting3d/lost-picture';
+import { cn } from '@/lib/utils';
 
 // Scena 3D a piesei (R1 + fidelizare Tylko): carcasa parametrica generata din
-// config, lumini soft, orbita limitata, dpr limitat si frameloop="demand".
+// config, lumina comuna a ecranelor 3D, orbita limitata, dpr limitat si frameloop="demand".
 // Usile si sertarele sunt GRUPURI ANIMATE: click pe zona le deschide/inchide
 // (rotatie pe balama / culisare), ca sa se vada interiorul — inclusiv politele
 // din spatele usilor. T1: usile glisante culiseaza lateral peste coloana
 // vecina, manerele (frontStyle HANDLE) sunt bare de alama pe fronturi.
 // Geometria vine exclusiv din shared.
 
-export type ZoneRef = { col: number; zone: number };
-
-export const zoneKey = (col: number, zone: number) => `${col}:${zone}`;
-// cheia de "deschis" a unei usi glisante — per coloana, nu per zona
-export const slideKey = (col: number) => `slide:${col}`;
-
-// functie de snapshot expusa parintelui (R4): randeaza un cadru si intoarce PNG
-export type SnapshotFn = () => string | null;
+export { slideKey, zoneKey, type SnapshotFn, type ZoneRef };
 
 interface PieceCanvasProps {
   kind: Piece3dKind;
@@ -57,11 +51,17 @@ interface PieceCanvasProps {
   onFrontSettled?: (key: string, open: boolean) => void;
   onSnapshotReady?: (fn: SnapshotFn) => void;
   className?: string;
+  // marimile scrise pe model (editorul clientului)
+  sizes?: SizeTarget;
+  // scena ingusta: butonul de pe ea ramane doar cu desenul (pe telefon, oriunde)
+  compact?: boolean;
 }
 
-// culoarea cutiei sertarului (interior mesteacan deschis, ca la Tylko)
+// Imaginea piesei nu are mai putini pixeli cand scena e mica pe ecran (telefon): cel putin atat.
+const PNG_MIN = { width: 640, height: 480, ratio: 3 };
 
-// Cadru randat la cerere pentru export PNG (nu depinde de preserveDrawingBuffer).
+// Cadru randat la cerere pentru export PNG (nu depinde de preserveDrawingBuffer): exact ce se vede
+// in scena, fara marcajul compartimentului ales (firma primeste piesa, nu editorul).
 function SnapshotBridge({ onReady }: { onReady?: (fn: SnapshotFn) => void }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -69,230 +69,39 @@ function SnapshotBridge({ onReady }: { onReady?: (fn: SnapshotFn) => void }) {
   useEffect(() => {
     if (!onReady) return;
     onReady(() => {
+      // fara placa video cadrul ar iesi gol si ar lua locul pozei bune din cerere
+      if (gl.getContext().isContextLost()) return null;
+      const marks: Object3D[] = [];
+      scene.traverse((o) => { if (o.userData.editorOnly && o.visible) marks.push(o); });
+      const ratio = gl.getPixelRatio();
+      const { width, height } = gl.getSize(new Vector2());
+      const wanted = Math.min(PNG_MIN.ratio, Math.max(ratio, PNG_MIN.width / Math.max(width, 1), PNG_MIN.height / Math.max(height, 1)));
       try {
+        for (const o of marks) o.visible = false;
+        if (wanted > ratio) gl.setPixelRatio(wanted);
         gl.render(scene, camera);
         return gl.domElement.toDataURL('image/png');
       } catch {
         return null;
+      } finally {
+        for (const o of marks) o.visible = true;
+        if (wanted > ratio) gl.setPixelRatio(ratio);
+        // aceeasi clipa: pe ecran ramane cadrul dinainte
+        if (marks.length > 0 || wanted > ratio) gl.render(scene, camera);
       }
     });
   }, [gl, scene, camera, onReady]);
   return null;
 }
 
-// unghiul maxim al usii (~105°) si al frontului rabatabil (~38°)
-const DOOR_OPEN_RAD = 1.85;
-const TILT_OPEN_RAD = 0.66;
-
-// Aplica starea de deschidere pe grupul-pivot al unui front.
-function applyFrontTransform(group: Group | null, front: Panel3d, p: number, drawerTravel: number) {
-  if (!group) return;
-  group.userData.openProgress = p;
-  // rotatia se reseteaza mereu: daca grupul e refolosit dupa o schimbare de rol
-  // (usa deschisa -> sertar), unghiul de usa ar ramane aplicat pe noul front
-  group.rotation.set(0, 0, 0);
-  if (front.role === 'DOOR_FRONT') {
-    // balamaua pe muchia exterioara: L → unghi negativ, R → pozitiv
-    const sign = front.hinge === 'R' ? 1 : -1;
-    group.rotation.y = sign * p * DOOR_OPEN_RAD;
-  } else if (front.role === 'TILT_FRONT') {
-    // pivot pe muchia de jos, partea de sus cade spre privitor
-    group.rotation.x = p * TILT_OPEN_RAD;
-  } else if (front.role === 'SLIDING_FRONT') {
-    // usa glisanta: culiseaza lateral peste coloana vecina (T1)
-    group.position.x = front.x + p * (front.slideDx ?? 0);
-  } else {
-    // sertar: culiseaza spre privitor
-    group.position.z = front.z + p * drawerTravel;
-  }
-}
-
-// Durata mecanismului ramane aceeasi inclusiv dupa pauze intre cadre.
-function AnimatedFronts({
-  fronts,
-  open,
-  depthM,
-  spec,
-  withHandles,
-  onClick,
-  onComplete,
-  attachments = [],
-  recessedHandles = false,
-}: {
-  fronts: Panel3d[];
-  open: boolean;
-  depthM: number;
-  spec: FinishSpec;
-  withHandles: boolean;
-  onClick?: () => void;
-  onComplete?: (open: boolean) => void;
-  attachments?: Panel3d[];
-  recessedHandles?: boolean;
-}) {
-  const groups = useRef<(Group | null)[]>([]);
-  const drawers = useMemo(() => fronts.map((front) => front.role === 'DRAWER_FRONT' ? buildDrawerAssembly(front, depthM) : null), [fronts, depthM]);
-  const tiltTrays = useMemo(() => fronts.map((front) => front.role === 'TILT_FRONT' ? buildTiltTray(front, depthM) : []), [fronts, depthM]);
-  const guides = useMemo(() => fronts.map(f => attachments.map(panel => ({ ...panel, x: panel.x - f.x, y: panel.y - f.y, z: panel.z - f.z }))), [fronts, attachments]);
-  const drawerSpec = DRAWER_INTERIOR_SPEC;
-  const role = fronts[0]?.role;
-  const duration = role === 'SLIDING_FRONT' ? OPEN_DURATION_MS.sliding
-    : role === 'DOOR_FRONT' ? OPEN_DURATION_MS.door
-      : role === 'TILT_FRONT' ? OPEN_DURATION_MS.tilt : OPEN_DURATION_MS.drawer;
-  useOpenTween(open, duration, (progress) => {
-    fronts.forEach((f, i) => applyFrontTransform(groups.current[i], f, progress, drawers[i]?.travel ?? 0));
-  }, onComplete);
-
-  return (
-    <group onClick={onClick ? (event) => { event.stopPropagation(); if (event.delta <= 3) onClick(); } : undefined}>
-      {fronts.map((f, i) => {
-        const material = <ShowroomMaterial spec={spec} front grainOffset={boardGrainOffset(f)} grainAxis={f.grainAxis ?? (f.w > f.h ? 'X' : 'Y')} />;
-        if (f.role === 'DOOR_FRONT') {
-          const sign = f.hinge === 'R' ? 1 : -1;
-          return (
-            <group
-              key={`${f.role}-${i}`}
-              name={`front:${f.role}:${f.col}:${f.zone}:${i}`}
-              ref={(el) => {
-                groups.current[i] = el;
-              }}
-              position={[f.x + (sign * f.w) / 2, f.y, f.z + f.d / 2]}
-            >
-              <mesh position={[(-sign * f.w) / 2, 0, -f.d / 2]} castShadow receiveShadow>
-                <ShowroomGeometry w={f.w} h={f.h} d={f.d} radius={f.radius} />
-                {material}
-              </mesh>
-              <FrontDetails front={f} spec={spec} withHandles={withHandles} offset={[-sign * f.w / 2, 0, -f.d / 2]} />
-            </group>
-          );
-        }
-        if (f.role === 'TILT_FRONT') {
-          return (
-            <group
-              key={`${f.role}-${i}`}
-              name={`front:${f.role}:${f.col}:${f.zone}:${i}`}
-              ref={(el) => {
-                groups.current[i] = el;
-              }}
-              position={[f.x, f.y - f.h / 2, f.z + f.d / 2]}
-            >
-              <mesh position={[0, f.h / 2, -f.d / 2]} castShadow receiveShadow>
-                <ShowroomGeometry w={f.w} h={f.h} d={f.d} radius={f.radius} />
-                {material}
-              </mesh>
-              <group position={[0, f.h / 2, -f.d / 2]}>
-                <ShowroomBatches panels={tiltTrays[i]} spec={drawerSpec} />
-              </group>
-              <FrontDetails front={f} spec={spec} withHandles={withHandles} offset={[0, f.h / 2, -f.d / 2]} />
-            </group>
-          );
-        }
-        if (f.role === 'SLIDING_FRONT') {
-          // usa glisanta: fara DrawerBox; manerul sta pe muchia opusa glisarii
-          return (
-            <group
-              key={`${f.role}-${i}`}
-              name={`front:${f.role}:${f.col}:${i}`}
-              ref={(el) => {
-                groups.current[i] = el;
-              }}
-              position={[f.x, f.y, f.z]}
-            >
-              <mesh castShadow>
-                <ShowroomGeometry w={f.w} h={f.h} d={f.d} radius={f.radius} />
-                {material}
-              </mesh>
-              <ShowroomBatches panels={guides[i]} spec={spec} />
-              <FrontDetails front={f} spec={spec} withHandles={withHandles} />
-            </group>
-          );
-        }
-        return (
-          <group key={`${f.role}-${i}`}>
-          <group position={[f.x, f.y, f.z]}>
-            {drawers[i] && <ShowroomBatches panels={drawers[i]!.fixed} spec={drawerSpec} />}
-          </group>
-          <group
-            name={`front:${f.role}:${f.col}:${f.zone}:${i}`}
-            ref={(el) => {
-              groups.current[i] = el;
-            }}
-            position={[f.x, f.y, f.z]}
-          >
-            <mesh castShadow>
-              <ShowroomGeometry w={f.w} h={f.h} d={f.d} radius={f.radius} />
-              {material}
-            </mesh>
-            <FrontDetails front={f} spec={spec} withHandles={withHandles} recessed={recessedHandles} />
-            {drawers[i] && <ShowroomBatches panels={drawers[i]!.moving} spec={drawerSpec} />}
-          </group>
-          </group>
-        );
-      })}
-    </group>
-  );
-}
-
-// Hit-target invizibil per zona: hover → tenta, click → selecteaza/deschide.
-function ZoneHotspot({
-  box,
-  active,
-  onClick,
-}: {
-  box: ZoneBox3d;
-  active: boolean;
-  onClick?: (zone: ZoneRef) => void;
-}) {
-  const [hovered, setHovered] = useState(false);
-  useEffect(() => {
-    if (!hovered) return;
-    document.body.style.cursor = 'pointer';
-    return () => {
-      document.body.style.cursor = '';
-    };
-  }, [hovered]);
-  // muchiile cutiei zonei — construite manual (nu prin JSX), deci dispose manual
-  const edges = useMemo(() => {
-    const geo = new BoxGeometry(box.w, box.h, box.d);
-    const e = new EdgesGeometry(geo);
-    geo.dispose();
-    return e;
-  }, [box.w, box.h, box.d]);
-  useEffect(() => () => edges.dispose(), [edges]);
-  return (
-    <group position={[box.x, box.y, box.z]}>
-      <mesh
-        onClick={(e) => {
-          e.stopPropagation();
-          if (e.delta <= 3) onClick?.({ col: box.col, zone: box.zone });
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHovered(true);
-        }}
-        onPointerOut={() => setHovered(false)}
-      >
-        <boxGeometry args={[box.w, box.h, box.d]} />
-        <meshBasicMaterial
-          color={HIGHLIGHT_COLOR}
-          transparent
-          opacity={active ? 0.35 : hovered ? 0.15 : 0}
-          depthWrite={false}
-        />
-      </mesh>
-      {/* contur pe muchii, vizibil si prin fronturi — selectia se citeste clar */}
-      {active && (
-        <lineSegments geometry={edges} scale={[1.002, 1.002, 1.002]}>
-          <lineBasicMaterial color={HIGHLIGHT_COLOR} transparent depthTest={false} />
-        </lineSegments>
-      )}
-    </group>
-  );
-}
-
+const NONE: ReadonlySet<string> = new Set();
 const FRONT_ROLES = new Set(['DRAWER_FRONT', 'DOOR_FRONT', 'TILT_FRONT', 'SLIDING_FRONT']);
 
-export function PieceScene({ kind, config, activeZone, openZones, onZoneClick, onFrontSettled, furnitureOpen, onFurnitureToggle }: PieceCanvasProps & {
+export function PieceScene({ kind, config, activeZone, openZones = NONE, onZoneClick, onFrontSettled, furnitureOpen, onFurnitureToggle, mergeClosed = false }: PieceCanvasProps & {
   furnitureOpen: ReadonlySet<string>; onFurnitureToggle: (key: string) => void;
+  // fronturile inchise intr-un singur desen; in camera din Studio piesa inchisa e deja o singura
+  // plasa, iar fronturile raman pregatite din timp pentru deschidere
+  mergeClosed?: boolean;
 }) {
   const { statics, frontZones, motionGroups } = useMemo(() => {
     const all = buildPanels(config, kind);
@@ -331,10 +140,42 @@ export function PieceScene({ kind, config, activeZone, openZones, onZoneClick, o
   );
   const withHandles = config.frontStyle === 'HANDLE';
 
+  // fronturile plecate de la locul lor (deschise sau in miscare) au grup propriu; la inchidere se
+  // intorc in desenul comun abia dupa ce s-au asezat
+  const [away, setAway] = useState(NONE);
+  const leaving = mergeClosed ? frontZones.filter(([key]) => openZones.has(key) && !away.has(key)) : [];
+  if (leaving.length > 0) setAway(new Set([...away, ...leaving.map(([key]) => key)]));
+  const settled = (key: string, open: boolean) => {
+    if (!open) setAway((keys) => (keys.has(key) ? new Set([...keys].filter((k) => k !== key)) : keys));
+    onFrontSettled?.(key, open);
+  };
+  const { moving, still, stillGuides } = useMemo(() => {
+    const isStill = (key: string) => mergeClosed && !openZones.has(key) && !away.has(key);
+    const closed = frontZones.filter(([key]) => isStill(key));
+    return {
+      moving: frontZones.filter(([key]) => !isStill(key)),
+      still: closed.flatMap(([, fronts]) => fronts),
+      stillGuides: motionGroups.flatMap(([key, panels]) => (closed.some(([k]) => k === key) ? panels : [])),
+    };
+  }, [frontZones, motionGroups, openZones, away, mergeClosed]);
+  // usa glisanta tine toata coloana: apasarea alege compartimentul din dreptul degetului
+  const pickFront = (front: Panel3d, y: number) => {
+    const col = front.col ?? 0;
+    onZoneClick?.({ col, zone: front.zone ?? zones.find((z) => z.col === col && Math.abs(y - z.y) <= z.h / 2)?.zone ?? 0 });
+  };
+
   return (
     <group>
       <ShowroomBatches panels={statics} spec={spec} />
-      {frontZones.map(([key, fronts]) => (
+      <ClosedFronts
+        fronts={still}
+        attachments={stillGuides}
+        spec={spec}
+        withHandles={withHandles}
+        recessedHandles={config.doorMode === 'SLIDING'}
+        onPick={onZoneClick ? pickFront : undefined}
+      />
+      {moving.map(([key, fronts]) => (
         <AnimatedFronts
           key={key}
           fronts={fronts}
@@ -344,7 +185,7 @@ export function PieceScene({ kind, config, activeZone, openZones, onZoneClick, o
           withHandles={withHandles}
           recessedHandles={config.doorMode === 'SLIDING'}
           onClick={onZoneClick ? () => onZoneClick({ col: fronts[0].col ?? 0, zone: fronts[0].zone ?? 0 }) : undefined}
-          onComplete={onFrontSettled ? (open) => onFrontSettled(key, open) : undefined}
+          onComplete={(open) => settled(key, open)}
           attachments={motionGroups.find(([motionKey]) => motionKey === key)?.[1]}
         />
       ))}
@@ -355,6 +196,7 @@ export function PieceScene({ kind, config, activeZone, openZones, onZoneClick, o
           <ZoneHotspot
             key={zoneKey(b.col, b.zone)}
             box={b}
+            line={Math.max(config.widthM, config.heightM) * 0.008}
             active={activeZone?.col === b.col && activeZone?.zone === b.zone}
             onClick={onZoneClick}
           />
@@ -363,11 +205,30 @@ export function PieceScene({ kind, config, activeZone, openZones, onZoneClick, o
   );
 }
 
+// Lumina camerei comune (RoomRig), stransa pe piesa. Umbrele se redeseneaza o data la fiecare
+// schimbare a piesei si, cat se misca o usa sau un sertar, la fiecare cadru; rotirea nu le atinge.
+function PieceLights({ width, height, depth, content, motion }: { width: number; height: number; depth: number; content: string; motion: string }) {
+  const gl = useThree((s) => s.gl);
+  const until = useRef(0);
+  const seen = useRef(motion);
+  if (seen.current !== motion) {
+    seen.current = motion;
+    until.current = performance.now() + OPEN_DURATION_MS.lift + 120;
+  }
+  const moving = () => performance.now() < until.current;
+  useFrame(() => { if (moving()) gl.shadowMap.needsUpdate = true; }, -12);
+  return <RoomRig width={width} depth={depth} height={height} cacheKey={content} floorKey={content} floorLive={moving} />;
+}
+
 export function PieceCanvas(props: PieceCanvasProps) {
-  const { config, className, onSnapshotReady } = props;
+  const { config, className, onSnapshotReady, sizes, compact = false } = props;
   const t = useTranslations('Configurator.config3d.furniture');
   const tFrame = useTranslations('Configurator.config3d');
   const [reframeKey, setReframeKey] = useState(0);
+  // browserul poate lua placa video: piesa dispare, deci scena o spune si se deseneaza din nou cand o da inapoi sau la cerere
+  const [view, setView] = useState({ run: 0, lost: false });
+  const restart = useCallback(() => setView((v) => ({ run: v.run + 1, lost: false })), []);
+  const onContext = useCallback((alive: boolean) => (alive ? restart() : setView((v) => ({ ...v, lost: true }))), [restart]);
   const [furnitureOpen, setFurnitureOpen] = useState<Set<string>>(new Set());
   const motionKeys = useMemo(() => [...new Set(buildPanels(config, props.kind).flatMap(p => p.motion && !p.motion.key.startsWith('slide:') ? [p.motion.key] : []))], [config, props.kind]);
   useEffect(() => setFurnitureOpen(previous => {
@@ -381,38 +242,25 @@ export function PieceCanvas(props: PieceCanvasProps) {
     if (next.has(key)) next.delete(key); else next.add(key);
     return next;
   });
-  // distanta de orbita limitata la gabaritul piesei
   const maxDim = Math.max(viewBounds.width, viewBounds.height, viewBounds.depth);
+  const content = useContentKey(config, props.kind);
   return (
     <div className={`relative overflow-hidden ${className ?? ''}`}>
       <Canvas
-        shadows
+        key={view.run}
+        shadows="percentage"
         dpr={[1, 1.75]}
         frameloop="demand"
         camera={{ fov: 32, near: 0.05, far: 60 }}
-        gl={{ antialias: true }}
+        gl={{ antialias: true, toneMapping: NeutralToneMapping }}
       >
-        {/* fundal hartie calda — intra si in snapshotul PNG */}
+        {/* fundal hartie calda: intra si in snapshotul PNG */}
         <color attach="background" args={['#f7f3ec']} />
-        <ambientLight intensity={0.25} />
-        <hemisphereLight args={['#fffaf4', '#b9af9e', 0.45]} />
-        <directionalLight
-          position={[-3.5, 6, 4.5]}
-          intensity={1.8}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-bias={-0.0002}
-          shadow-normalBias={0.002}
-          shadow-camera-left={-4}
-          shadow-camera-right={4}
-          shadow-camera-top={5}
-          shadow-camera-bottom={-2}
-        />
-        <directionalLight position={[4, 3, -2]} intensity={0.65} />
-        <ShowroomEnvironment intensity={0.45}><PieceScene {...props} furnitureOpen={furnitureOpen} onFurnitureToggle={toggleFurniture} /></ShowroomEnvironment>
-        <ShowroomContactShadow dirtyKey={JSON.stringify(config)} animationKey={[...(props.openZones ?? []), ...furnitureOpen].sort().join('|')}
-          animationWindowMs={OPEN_DURATION_MS.lift + 50}
-          scale={maxDim * 3 + 1} far={Math.min(2.5, viewBounds.height + 0.2)} />
+        {/* aceeasi lumina, acelasi lemn si acelasi ton ca in Studio, in oferta si la firma */}
+        <PieceLights width={viewBounds.width} height={viewBounds.height} depth={viewBounds.depth} content={content}
+          motion={[...(props.openZones ?? []), ...furnitureOpen].sort().join('|')} />
+        <ShowroomFloorLight size={maxDim * 2.6 + 1.2} />
+        <ShowroomEnvironment><PieceScene {...props} mergeClosed furnitureOpen={furnitureOpen} onFurnitureToggle={toggleFurniture} /></ShowroomEnvironment>
         <OrbitControls
           makeDefault
           enableDamping={false}
@@ -422,7 +270,10 @@ export function PieceCanvas(props: PieceCanvasProps) {
         />
         <PieceCameraRig width={viewBounds.width} height={viewBounds.height} depth={viewBounds.depth} reframeKey={reframeKey} />
         <SnapshotBridge onReady={onSnapshotReady} />
+        {sizes && <SizeProjector {...sizes} />}
+        <ContextWatch onContext={onContext} />
       </Canvas>
+      {view.lost && <LostPicture onRetry={restart} />}
       {/* etapa 9 (l1): reincadrarea la cerere (camera se reincadreaza si singura cand piesa
           iese din cadru sau creste mult) */}
       <button
@@ -431,13 +282,17 @@ export function PieceCanvas(props: PieceCanvasProps) {
         aria-label={tFrame('reframeLabel')}
         title={tFrame('reframeLabel')}
         data-testid="reframe-3d"
-        className="absolute right-2 top-2 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border-2 bg-surface/90 px-3 text-xs text-foreground shadow-sm hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-walnut max-lg:min-h-11"
+        className={cn(
+          'absolute right-1.5 top-1.5 z-[1] inline-flex min-h-11 min-w-11 touch-manipulation items-center justify-center gap-1.5 rounded-full border border-border-2 bg-surface/90 text-xs text-foreground shadow-sm hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-walnut lg:[@media(pointer:fine)]:min-h-9',
+          !compact && 'sm:px-3 min-[1004px]:max-xl:px-0',
+        )}
       >
-        <Scan aria-hidden className="h-3.5 w-3.5" />
-        {tFrame('reframe')}
+        <Scan aria-hidden className="h-4 w-4" />
+        {/* cu trei coloane, pe 1004–1279 px, imaginea e ingusta: cuvantul ar sta peste „Apasă pe un compartiment” */}
+        <span className={compact ? 'sr-only' : 'max-sm:sr-only min-[1004px]:max-xl:sr-only'}>{tFrame('reframe')}</span>
       </button>
       {motionKeys.length > 0 && <button type="button" aria-pressed={furnitureOpen.size > 0}
-        className="absolute bottom-3 left-3 min-h-11 rounded-full border border-border-2 bg-surface px-4 text-sm text-foreground shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-walnut"
+        className="absolute left-1.5 top-1.5 z-[1] min-h-11 touch-manipulation rounded-full border border-border-2 bg-surface/90 px-4 text-sm text-foreground shadow-sm hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-walnut aria-pressed:border-walnut aria-pressed:bg-walnut-soft aria-pressed:text-walnut-deep"
         onClick={() => setFurnitureOpen(furnitureOpen.size ? new Set() : new Set(motionKeys))}>
         {t(bedDrawers ? (furnitureOpen.size ? 'closeDrawers' : 'openDrawers') : (furnitureOpen.size ? 'closeStorage' : 'openStorage'))}
       </button>}

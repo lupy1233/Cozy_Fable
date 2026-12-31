@@ -52,7 +52,8 @@ export function useVersionTerms() {
       const withVat = v.totalWithVat;
       if (v.vatMode !== 'VAT_EXCLUDED' || withVat == null) return t(`vatShown.${v.vatMode}`);
       const rate = v.vatRatePercent != null ? format.number(v.vatRatePercent, { maximumFractionDigits: 2 }) : '—';
-      return t('vatShown.excludedWithTotal', { rate, amount: money(withVat, v.currency) });
+      // pe randul ingust al telefonului suma nu se rupe de „lei”
+      return t('vatShown.excludedWithTotal', { rate, amount: money(withVat, v.currency).replace(' ', '\u00a0') });
     },
     // "Transport inclus · Montaj neinclus"; null pe variantele vechi (fara bife)
     included: (v: QuoteVersionDto): string | null => {

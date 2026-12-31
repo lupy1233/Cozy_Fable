@@ -38,8 +38,17 @@ export function fitView(points: readonly Vector3[], direction: Vector3, aspect: 
   return { target, position: target.clone().addScaledVector(d, distance) };
 }
 
+/** drumul dintre doua incadrari (`t` 0…1), pe arc in jurul mobilei, nu prin ea: directia si distanta se amesteca separat */
+export function blendPose(from: CameraPose, to: CameraPose, t: number): CameraPose {
+  const target = from.target.clone().lerp(to.target, t), a = from.position.clone().sub(from.target), b = to.position.clone().sub(to.target);
+  const la = a.length(), lb = b.length(), ya = Math.atan2(a.x, a.z), yb = Math.atan2(b.x, b.z), pa = Math.asin(a.y / la), pb = Math.asin(b.y / lb);
+  const yaw = ya + Math.atan2(Math.sin(yb - ya), Math.cos(yb - ya)) * t, pitch = pa + (pb - pa) * t, l = la + (lb - la) * t;
+  return { target, position: new Vector3(target.x + Math.sin(yaw) * Math.cos(pitch) * l, target.y + Math.sin(pitch) * l, target.z + Math.cos(yaw) * Math.cos(pitch) * l) };
+}
+
 /** `side` = -1: din stanga (corpul de colt cu usile spre stanga) */
 export function framePreset(points: readonly Vector3[], preset: ViewPreset, aspect: number, side: 1 | -1 = 1): CameraPose {
-  const [x, y, z] = DIRECTIONS[preset];
+  /* in corpul de colt, laterala de la capatul bratului al doilea ar sta in fata interiorului: privirea vine din partea deschisa */
+  const [x, y, z]: [number, number, number] = preset === 'inside' && side < 0 ? [0.6, 0.42, 1] : DIRECTIONS[preset];
   return fitView(points, new Vector3(x * side, y, z), aspect, FILL[preset]);
 }

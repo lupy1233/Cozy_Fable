@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { QuotingRuleSectionKey } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { QUOTING_KEYS } from './use-quoting';
 import { PRODUCTION_KEYS } from './use-quoting-production';
@@ -139,18 +138,6 @@ export function useQuotingRules(enabled = true) {
   });
 }
 
-// PUT inlocuieste sectiunile trimise intregi (serverul le imbina peste cele stocate pe cheia sectiunii): pagina trimite
-// mereu sectiunea intreaga citita, cu campurile schimbate, ca nimic din ce nu se vede pe pagina sa nu se piarda
-export function useUpdateRules() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (sections: Partial<Record<QuotingRuleSectionKey, Record<string, unknown>>>) =>
-      api<QuotingRulesDto>('/quoting/rules', { method: 'PUT', body: JSON.stringify(sections) }),
-    onSuccess: (data) => qc.setQueryData(QUOTING_SETTINGS_KEYS.rules, data),
-    onSettled: () => afterCatalogChange(qc),
-  });
-}
-
 export function useQuotingRecipes(enabled = true) {
   return useQuery({
     queryKey: QUOTING_SETTINGS_KEYS.recipes,
@@ -164,6 +151,8 @@ export function useQuotingRecipes(enabled = true) {
 export function useSaveRecipe() {
   const qc = useQueryClient();
   return useMutation({
+    /* fara semnal cererea pica pe loc, cu motivul ei, in loc sa tina butonul oprit pana revine reteaua */
+    networkMode: 'always',
     mutationFn: (input: { code: string; appliesTo: string; recipeSet: 'v1' | 'v2'; lines: unknown[]; isActive: boolean }) =>
       api('/quoting/catalog/recipes', { method: 'PUT', body: JSON.stringify(input) }),
     onSettled: () => {
@@ -176,6 +165,7 @@ export function useSaveRecipe() {
 export function useResetRecipe() {
   const qc = useQueryClient();
   return useMutation({
+    networkMode: 'always',
     mutationFn: ({ code, recipeSet }: { code: string; recipeSet: string }) =>
       api(`/quoting/catalog/recipes/${encodeURIComponent(recipeSet)}/${encodeURIComponent(code)}`, { method: 'DELETE' }),
     onSettled: () => {

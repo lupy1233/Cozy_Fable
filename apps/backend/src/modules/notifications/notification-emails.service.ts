@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { safeErrorSummary } from '../../common/logging/safe-error';
+import { plainContactText } from '../../common/privacy/contact-masking';
 import { ConfigService } from '@nestjs/config';
 import { Language } from '@prisma/client';
 import { MailService } from '../../infra/mail/mail.service';
@@ -8,6 +9,7 @@ import { supportLineHtml } from '../../infra/mail/mail-footer';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { BillingDocumentsService, type BillingEmailExtras } from '../billing/billing-documents.service';
 import { BILLING_MANAGER_ROLES, billingManagerIds } from '../billing/billing-recipients';
+import { orderNouns } from '../billing/order-kind';
 import { CLAIM_COMPANY_EMAIL_EVENTS, claimCompanyEmailRecipients } from './notification-rules';
 
 // Emailuri pentru evenimentele de domeniu (Q4 + L1 audit 2026-08-23). Trimise din worker-ul
@@ -184,7 +186,7 @@ export function roNeedsDe(n: number): boolean {
 
 // Anti HTML-injection in emailuri: numele firmelor/titlurile cererilor vin de la utilizatori.
 function esc(v: unknown): string {
-  return String(v ?? '')
+  return plainContactText(String(v ?? ''))
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -198,7 +200,7 @@ function esc(v: unknown): string {
 // ramane escapat cu esc(). Valoarea se taie la SUBJECT_VALUE_MAX caractere.
 export const SUBJECT_VALUE_MAX = 120;
 export function subjectText(v: unknown): string {
-  const clean = String(v ?? '')
+  const clean = plainContactText(String(v ?? ''))
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -553,13 +555,13 @@ export class NotificationEmailsService {
       case 'quote.updated': {
         if (payload.kind === 'NEW_VERSION') {
           const n = Number(payload.version);
-          const label = Number.isFinite(n) && n > 0 ? (ro ? ` (varianta ${n})` : ` (version ${n})`) : '';
+          const label = Number.isFinite(n) && n > 0 ? (ro ? ` (versiunea ${n})` : ` (version ${n})`) : '';
           return {
             subject: ro
-              ? `Variantă nouă a ofertei — ${subjTitle}`
+              ? `Versiune nouă a ofertei — ${subjTitle}`
               : `New version of an offer — ${subjTitle}`,
             intro: ro
-              ? `Firma <strong>${companyName}</strong> ți-a trimis o variantă nouă a ofertei${label} pentru „${requestTitle}”. Variantele anterioare rămân vizibile, ca să le poți compara.`
+              ? `Firma <strong>${companyName}</strong> ți-a trimis o versiune nouă a ofertei${label} pentru „${requestTitle}”. Versiunile anterioare rămân vizibile, ca să le poți compara.`
               : `The company <strong>${companyName}</strong> sent you a new version of its offer${label} for “${requestTitle}”. The earlier versions stay visible so you can compare them.`,
             cta: ro ? 'Vezi oferta' : 'View the offer',
             path: `/${lang}/requests/${requestId}/offers`,
@@ -643,8 +645,8 @@ export class NotificationEmailsService {
             ? `Oferta ta a fost acceptată — ${subjTitle}`
             : `Your offer was accepted — ${subjTitle}`,
           intro: ro
-            ? `Clientul a acceptat oferta firmei <strong>${companyName}</strong> pentru „${requestTitle}”. Stabiliți detaliile execuției în conversație.`
-            : `The client accepted <strong>${companyName}</strong>'s offer for “${requestTitle}”. Agree on the execution details in the conversation.`,
+            ? `Clientul a acceptat oferta firmei <strong>${companyName}</strong> pentru „${requestTitle}”. Stabiliți împreună detaliile execuției.`
+            : `The client accepted <strong>${companyName}</strong>'s offer for “${requestTitle}”. Agree on the execution details together.`,
           cta: ro ? 'Deschide comanda' : 'Open the order',
           path: claimsPath,
         };
@@ -798,20 +800,20 @@ export class NotificationEmailsService {
           payload.invoiceSeries && payload.invoiceNumber
             ? `${esc(payload.invoiceSeries)}-${esc(payload.invoiceNumber)}`
             : '';
-        const isSubscription = payload.orderType === 'SUBSCRIPTION';
+        const noun = orderNouns(payload.orderType);
         // copia pentru contabil (fara cont, recipientId gol) nu trimite spre portofel
         const inWallet = recipientId !== '';
         return {
           subject: ro ? `Plata a fost confirmată` : `Your payment was confirmed`,
           intro: ro
-            ? `Plata pentru ${isSubscription ? 'abonament' : 'pachetul de credite'} a fost confirmată${
+            ? `Plata pentru ${noun.ro} a fost confirmată${
                 invoice
                   ? extras?.attachment
                     ? `, iar factura <strong>${invoice}</strong> este atașată acestui email${inWallet ? ' (o găsești și în portofel)' : ''}`
                     : `, iar factura <strong>${invoice}</strong> este disponibilă în portofel`
                   : ''
               }.`
-            : `Your ${isSubscription ? 'subscription' : 'credit package'} payment was confirmed${
+            : `Your ${noun.en} payment was confirmed${
                 invoice
                   ? extras?.attachment
                     ? ` and invoice <strong>${invoice}</strong> is attached to this email${inWallet ? " (you'll also find it in your wallet)" : ''}`
@@ -826,10 +828,8 @@ export class NotificationEmailsService {
       case 'payment.transfer_instructions':
       case 'payment.transfer_reminder': {
         const ref = esc(extras?.orderRef ?? '');
-        const isSubscription = (extras?.orderType ?? payload.orderType) === 'SUBSCRIPTION';
-        const what = ro
-          ? isSubscription ? 'abonament' : 'pachet de credite'
-          : isSubscription ? 'subscription' : 'credit package';
+        const noun = orderNouns(extras?.orderType ?? payload.orderType);
+        const what = ro ? noun.roPlain : noun.en;
         const t = extras?.transfer;
         const details = t
           ? ro
@@ -844,8 +844,8 @@ export class NotificationEmailsService {
             : '<br/><br/>The proforma invoice is attached.'
           : '';
         const activate = ro
-          ? ' Activăm creditele sau abonamentul după ce confirmăm încasarea.'
-          : " We'll activate the credits or subscription once we confirm the payment.";
+          ? ` Activăm ${noun.givesRo} după ce confirmăm încasarea.`
+          : ` We'll activate ${noun.givesEn} once we confirm the payment.`;
         if (type === 'payment.transfer_instructions') {
           return {
             subject: ro
@@ -1029,8 +1029,8 @@ export class NotificationEmailsService {
             ? `Se apropie data livrării — ${subjTitle}`
             : `The delivery date is coming up — ${subjTitle}`,
           intro: ro
-            ? `Data de livrare stabilită în oferta acceptată pentru „${requestTitle}” este ${date}. Dacă termenul se schimbă, anunță clientul în conversație.`
-            : `The delivery date agreed in the accepted offer for “${requestTitle}” is ${date}. If the date changes, let the client know in the conversation.`,
+            ? `Data de livrare stabilită în oferta acceptată pentru „${requestTitle}” este ${date}. Dacă termenul se schimbă, anunță clientul.`
+            : `The delivery date agreed in the accepted offer for “${requestTitle}” is ${date}. If the date changes, let the client know.`,
           cta: ro ? 'Deschide comanda' : 'Open the order',
           path: claimsPath,
         };
@@ -1043,9 +1043,9 @@ export class NotificationEmailsService {
             ? `Data de livrare a trecut — ${subjTitle}`
             : `The delivery date has passed — ${subjTitle}`,
           intro: ro
-            ? `Data de livrare din oferta acceptată pentru „${requestTitle}” (${date}) a trecut. Stabiliți în conversație noul termen.`
-            : `The delivery date in the accepted offer for “${requestTitle}” (${date}) has passed. Agree on a new date in the conversation.`,
-          cta: ro ? 'Deschide conversația' : 'Open the conversation',
+            ? `Data de livrare din oferta acceptată pentru „${requestTitle}” (${date}) a trecut. Stabiliți împreună un termen nou.`
+            : `The delivery date in the accepted offer for “${requestTitle}” (${date}) has passed. Agree on a new date together.`,
+          cta: ro ? 'Deschide comanda' : 'Open the order',
           path: isClientRecipient ? `/${lang}/requests/${requestId}/offers` : claimsPath,
         };
       }
@@ -1081,8 +1081,8 @@ export class NotificationEmailsService {
               ? `Cererea ta a expirat — ${subjTitle}`
               : `Your request expired — ${subjTitle}`,
             intro: ro
-              ? `Cererea „${requestTitle}”, trimisă doar unei firme, a expirat fără o ofertă. Dacă vrei, o poți trimite la toate firmele din zona ta din pagina cererii; nu o trimitem automat.`
-              : `Your request “${requestTitle}”, sent to a single company, expired without an offer. If you want, you can send it to all companies in your area from the request page; we don't do it automatically.`,
+              ? `Cererea „${requestTitle}”, trimisă doar unei firme, a expirat. Dacă vrei, o poți trimite la toate firmele din zona ta din pagina cererii; nu o trimitem automat.`
+              : `Your request “${requestTitle}”, sent to a single company, has expired. If you want, you can send it to all companies in your area from the request page; we don't do it automatically.`,
             cta: ro ? 'Vezi cererea' : 'View the request',
             path: `/${lang}/requests/${requestId}`,
           };
@@ -1092,8 +1092,8 @@ export class NotificationEmailsService {
             ? `Cererea ta a expirat — ${subjTitle}`
             : `Your request expired — ${subjTitle}`,
           intro: ro
-            ? `Cererea „${requestTitle}” a stat 5 zile lucrătoare la dispoziția firmelor din zonă fără să fie preluată și a expirat. O poți republica din pagina cererii.`
-            : `Your request “${requestTitle}” was open to companies in your area for 5 working days without being claimed and has expired. You can repost it from the request page.`,
+            ? `Cererea „${requestTitle}” a stat 5 zile lucrătoare la dispoziția firmelor din zonă și a expirat. Vezi pe pagina cererii ce poți face.`
+            : `Your request “${requestTitle}” was open to companies in your area for 5 working days and has expired. See your options on the request page.`,
           cta: ro ? 'Vezi cererea' : 'View the request',
           path: `/${lang}/requests/${requestId}`,
         };
@@ -1105,8 +1105,8 @@ export class NotificationEmailsService {
             ? `Cererea ta expiră curând — ${subjTitle}`
             : `Your request expires soon — ${subjTitle}`,
           intro: ro
-            ? `Nicio firmă nu a preluat încă cererea „${requestTitle}”. Dacă rămâne nepreluată, expiră pe ${date}. Verifică dacă descrierea, dimensiunile și pozele sunt complete.`
-            : `No company has claimed your request “${requestTitle}” yet. If it stays unclaimed, it expires on ${date}. Check that the description, measurements and photos are complete.`,
+            ? `Cererea „${requestTitle}” expiră pe ${date}, dacă nu o preia nicio firmă până atunci. Verifică dacă descrierea, dimensiunile și pozele sunt complete.`
+            : `Your request “${requestTitle}” expires on ${date} if no company claims it by then. Check that the description, measurements and photos are complete.`,
           cta: ro ? 'Vezi cererea' : 'View the request',
           path: `/${lang}/requests/${requestId}`,
         };
@@ -1168,8 +1168,8 @@ export class NotificationEmailsService {
             ? `Cerere nouă fără nicio firmă în zonă${place ? ` — ${subjPlace}` : ''}`
             : `New request with no company in the area${place ? ` — ${subjPlace}` : ''}`,
           intro: ro
-            ? `Cererea „${requestTitle}”${place ? ` din <strong>${place}</strong>` : ''} a fost publicată, dar nicio firmă cu abonament activ nu lucrează pe raza ei. Clientul a fost anunțat că echipa caută o firmă în zonă.`
-            : `The request “${requestTitle}”${place ? ` in <strong>${place}</strong>` : ''} was published, but no company with an active subscription works within its area. The client was told that the team is looking for a company there.`,
+            ? `Cererea „${requestTitle}”${place ? ` din <strong>${place}</strong>` : ''} a fost publicată, dar nicio firmă cu abonament activ nu lucrează pe raza ei.`
+            : `The request “${requestTitle}”${place ? ` in <strong>${place}</strong>` : ''} was published, but no company with an active subscription works within its area.`,
           cta: ro ? 'Vezi cererea în Admin' : 'View the request in Admin',
           path: `/${lang}/admin/requests/${requestId}`,
         };
@@ -1196,8 +1196,8 @@ export class NotificationEmailsService {
         return {
           subject: ro ? 'Cerere nouă prin formularul vostru' : 'New request through your form',
           intro: ro
-            ? `Un client a trimis o cerere prin formularul firmei <strong>${companyName}</strong>, prin Cozyhome. Cererea e doar la voi și preluarea ei nu costă credite. O găsiți printre cererile disponibile, marcată „Cerere directă”.`
-            : `A client sent a request through <strong>${companyName}</strong>'s form, via Cozyhome. The request is only yours and claiming it costs no credits. You will find it among the available requests, marked “Direct request”.`,
+            ? `Un client a trimis o cerere prin formularul firmei <strong>${companyName}</strong>, prin Cozy Home. Cererea e doar la voi și preluarea ei nu costă credite. O găsiți printre cererile disponibile, marcată „Cerere directă”.`
+            : `A client sent a request through <strong>${companyName}</strong>'s form, via Cozy Home. The request is only yours and claiming it costs no credits. You will find it among the available requests, marked “Direct request”.`,
           cta: ro ? 'Vezi cererea' : 'View the request',
           path: `/${lang}/marketplace`,
         };
@@ -1209,8 +1209,8 @@ export class NotificationEmailsService {
           return {
             subject: ro ? `Cererea ta a fost trimisă — ${subjTitle}` : `Your request was sent — ${subjTitle}`,
             intro: ro
-              ? `Cererea „${requestTitle}” a fost trimisă doar firmei <strong>${companyName}</strong>, prin Cozyhome.${until ? ` Rămâne deschisă până pe ${until}.` : ''} Te anunțăm când firma o preia.`
-              : `Your request “${requestTitle}” was sent only to <strong>${companyName}</strong>, via Cozyhome.${until ? ` It stays open until ${until}.` : ''} We'll let you know when the company claims it.`,
+              ? `Cererea „${requestTitle}” a fost trimisă doar firmei <strong>${companyName}</strong>, prin Cozy Home.${until ? ` Rămâne deschisă până pe ${until}.` : ''} Te anunțăm când firma o preia.`
+              : `Your request “${requestTitle}” was sent only to <strong>${companyName}</strong>, via Cozy Home.${until ? ` It stays open until ${until}.` : ''} We'll let you know when the company claims it.`,
             cta: ro ? 'Vezi cererea' : 'View the request',
             path: `/${lang}/requests/${requestId}`,
           };

@@ -51,7 +51,7 @@ export function CompanySetupCard({ setup }: { setup: CompanySetupDto | null | un
             <div className="adm-grow">
               <b>
                 {t(`step.${step.key}.title`)}
-                <span className="sr-only"> — {step.done ? t('done') : t('todo')}</span>
+                <span className="sr-only">: {step.done ? t('done') : t('todo')}</span>
               </b>
               <small>{t(`step.${step.key}.hint`)}</small>
             </div>

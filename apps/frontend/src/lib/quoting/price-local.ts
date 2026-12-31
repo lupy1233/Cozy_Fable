@@ -145,6 +145,7 @@ function layoutOf(r: AnyRec, corp: unknown): WorkspaceCabinetLayout | null {
       base: Math.max(0, round2(num(l.height) - H)),
       depth: num(l.depth),
       approximate: Boolean(l.approximate),
+      ...(l.mountMm !== undefined ? { mountMm: l.mountMm } : {}),
       panels: panelsOf(l.panels),
       // OR-Z: zonele care au intrat in pret (aceeasi forma ca pe server)
       zones: l.zones

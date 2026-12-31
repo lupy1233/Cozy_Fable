@@ -1,13 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  LEGAL_PRIVACY_VERSION,
-  LEGAL_TERMS_VERSION,
-  type AuthUser,
-  type FirmRulesDto,
-  type LegalOperatorDto,
-} from '@marketplace/shared';
+import type { AuthUser, FirmRulesDto, LegalOperatorDto } from '@marketplace/shared';
 import { api } from '@/lib/api';
 
 export type PublishedOperator = Extract<LegalOperatorDto, { published: true }>;
@@ -47,11 +41,15 @@ export function useFirmRules() {
 export function useAcceptLegal() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      api<{ id: string }>('/legal/accept', {
+    // versiunile vin din pachetul comun abia la apasarea butonului: poarta de acceptare e pe fiecare pagina publica, iar
+    // pachetul intreg (138 kB comprimat) nu trebuie descarcat de toti vizitatorii pentru doua texte scurte
+    mutationFn: async () => {
+      const { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } = await import('@marketplace/shared');
+      return api<{ id: string }>('/legal/accept', {
         method: 'POST',
         body: JSON.stringify({ termsVersion: LEGAL_TERMS_VERSION, privacyVersion: LEGAL_PRIVACY_VERSION }),
-      }),
+      });
+    },
     onSuccess: () => {
       qc.setQueryData<AuthUser | undefined>(['auth', 'me'], (u) =>
         u ? { ...u, needsLegalAcceptance: false } : u,

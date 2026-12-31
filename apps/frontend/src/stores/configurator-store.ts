@@ -1001,6 +1001,42 @@ export const useConfiguratorStore = create<ConfiguratorStore>()(
   ),
 );
 
+// Cererea deschisa in doua file (sau Studioul, care trimite piese din alta fila): fila neatinsa preia ce s-a salvat in cealalta,
+// altfel urmatoarea ei schimbare ar scrie peste. Locul din formular (faza, camera, ecranul) ramane al fiecarei file, cat camera la
+// care era mai exista; de aceea nu se scrie nimic aici si nu se raspunde la o salvare care difera doar prin loc: cele doua file
+// si-ar tot raspunde una alteia.
+type StoredDraft = Partial<ConfiguratorSnapshot> & { dimensionUnit?: DimensionUnit };
+const withoutPlace = ({ phase: _phase, activeRoomIndex: _room, activeStepIndex: _step, ...rest }: StoredDraft): string => JSON.stringify(rest);
+function followOtherTab(ev: StorageEvent): void {
+  if (ev.key !== CONFIGURATOR_STORAGE_KEY || !ev.newValue || storageScope.kind !== 'new') return;
+  const { partialize, version } = useConfiguratorStore.persist.getOptions();
+  let saved: { state?: StoredDraft; version?: number };
+  try {
+    saved = JSON.parse(ev.newValue) as typeof saved;
+  } catch {
+    return;
+  }
+  const next = saved.state, mine = useConfiguratorStore.getState();
+  // o fila cu alta versiune a paginii scrie altfel: ramane ca pana acum
+  if (!next || saved.version !== version || !Array.isArray(next.roomInstances)) return;
+  if (withoutPlace(next) === withoutPlace(JSON.parse(JSON.stringify(partialize?.(mine) ?? {})) as StoredDraft)) return;
+  const here = mine.roomInstances[mine.activeRoomIndex]?.localId, at = next.roomInstances.findIndex((r) => r.localId === here);
+  const stay = next.roomInstances.length > 0 && mine.phase !== 'start' && (mine.phase !== 'rooms' || at >= 0);
+  // golita in cealalta fila (publicata, „Incepe una noua”): un pas care salveaza amanat nu mai scrie raspunsurile vechi
+  if (!next.roomInstances.length && (mine.roomInstances.length || (mine.startMode && !next.startMode))) draftGeneration += 1;
+  storageScope = { kind: 'detached' };
+  try {
+    useConfiguratorStore.setState({
+      studioScenes: undefined,
+      ...next,
+      ...(stay ? { phase: mine.phase, activeRoomIndex: Math.max(at, 0), activeStepIndex: mine.activeStepIndex } : {}),
+    } as Partial<ReturnType<typeof useConfiguratorStore.getState>>);
+  } finally {
+    storageScope = { kind: 'new' };
+  }
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', followOtherTab);
+
 // Reseteaza memoria din store fara sa scrie in vreun storage.
 function resetDetached(): void {
   storageScope = { kind: 'detached' };

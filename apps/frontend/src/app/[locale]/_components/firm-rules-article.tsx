@@ -2,7 +2,7 @@
 
 import { useId, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { LEGAL_TERMS_VERSION, type FirmRulesDto } from '@marketplace/shared';
+import type { FirmRulesDto } from '@marketplace/shared';
 import { Link } from '@/i18n/routing';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,7 +21,7 @@ const BODY_CLS = 'text-lead leading-relaxed text-ink-2';
 // lipsesc arata stare de incarcare/eroare, niciodata numere inventate.
 // Design 2026-11: cuprins in stanga, cardul „Pe scurt” (valorile vin din ACELEASI argumente ca textul)
 // si sectiunile numerotate; `children` = ce urmeaza dupa sectiuni (indemnul de inscriere).
-export function FirmRulesArticle({ children }: { children?: ReactNode }) {
+export function FirmRulesArticle({ version, children }: { version: string; children?: ReactNode }) {
   const t = useTranslations('Legal.firmRules');
   const tl = useTranslations('Legal');
   const rules = useFirmRules();
@@ -35,7 +35,7 @@ export function FirmRulesArticle({ children }: { children?: ReactNode }) {
     <>
       <h1 className="page-title">{t('title')}</h1>
       <p className="label">
-        {tl('lastUpdated')} · {tl('versionLabel', { version: LEGAL_TERMS_VERSION })}
+        {tl('lastUpdated')} · {tl('versionLabel', { version })}
       </p>
     </>
   );

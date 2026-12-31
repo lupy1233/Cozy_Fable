@@ -61,7 +61,7 @@ describe('useScrollToHashSection', () => {
   it('„Inapoi” in interiorul aplicatiei (popstate chiar inainte de montare) → nici derulare, nici focus', () => {
     // ceasul testului e dat un minut inapoi, ca momentul retinut sa nu atinga testele urmatoare
     vi.setSystemTime(new Date(Date.now() - 60_000));
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { __NA: true } }));
     const { getByRole } = render(<Page />);
     vi.runAllTimers();
     expect(scrollIntoView).not.toHaveBeenCalled();
@@ -72,6 +72,13 @@ describe('useScrollToHashSection', () => {
     vi.runAllTimers();
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     again.unmount();
+  });
+
+  it('o legatura din pagina apasata chiar inainte (popstate fara starea routerului) nu e „Inapoi”: deruleaza', () => {
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    render(<Page />);
+    vi.runAllTimers();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 
   it('pagina deja derulata (pozitie restaurata) → nu deruleaza din nou', () => {

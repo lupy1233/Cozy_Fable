@@ -49,7 +49,8 @@ async function auditImages(block: Locator, seen: Set<string>) {
   for (let i = 0; i < await images.count(); i++) {
     const img = images.nth(i);
     await img.scrollIntoViewIfNeeded();
-    await expect.poll(() => img.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0 && element.naturalHeight > 0)).toBe(true);
+    // pe un server abia pornit, o imagine poate sa nu fie gata in cele 5 s obisnuite
+    await expect.poll(() => img.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0 && element.naturalHeight > 0), { timeout: 20_000 }).toBe(true);
     seen.add(await img.getAttribute('src') ?? '');
   }
   const backgrounds = await block.locator('[style*="background-image"]').evaluateAll((elements) => elements.flatMap((element) => {

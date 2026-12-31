@@ -1,0 +1,51 @@
+/* Antetul pe prima pagina (header-parts.tsx): cat esti chiar sus, bara e stravezie si se vede hartia imaginii de sub ea;
+   dupa 8px de derulare are suprafata ei, ca peste tot. */
+.landing {
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+.landing[data-at-top] {
+  border-color: transparent;
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* legaturile stau pe o imagine, nu pe alb. Meniul deschis pe telefon are foaia lui: acolo butonul ramane alb pe nuc */
+.landing[data-at-top]:not(:has([data-menu-open])) nav a:not(:hover) {
+  color: hsl(var(--ink-2));
+}
+/* fara script bara nu afla ca pagina s-a derulat, iar meniul deschis pe telefon se leaga de ea: suprafata intreaga */
+@media (scripting: none) {
+  .landing[data-at-top] {
+    border-color: hsl(var(--border));
+    background-color: hsl(var(--card) / 0.94);
+  }
+}
+.landing[data-at-top]:has([data-menu-open]) {
+  border-color: hsl(var(--border));
+  background-color: hsl(var(--card));
+}
+/* unde browserul leaga singur stilul de derulare, suprafata vine si inainte sa porneasca scriptul paginii */
+@supports (animation-timeline: scroll()) {
+  .landing:not(:has([data-menu-open])) {
+    transition: none;
+    animation: surface linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 8px;
+  }
+}
+@keyframes surface {
+  from {
+    border-color: transparent;
+    background-color: transparent;
+    -webkit-backdrop-filter: blur(0) saturate(1);
+    backdrop-filter: blur(0) saturate(1);
+  }
+  to {
+    border-color: hsl(var(--border));
+    background-color: hsl(var(--card) / 0.9);
+    -webkit-backdrop-filter: blur(12px) saturate(1.5);
+    backdrop-filter: blur(12px) saturate(1.5);
+  }
+}

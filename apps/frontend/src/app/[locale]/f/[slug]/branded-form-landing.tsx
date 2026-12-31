@@ -1,18 +1,22 @@
 'use client';
 
 import type { BrandedFormPublicDto } from '@marketplace/shared';
-import { ArrowRight, Building2, Check, Loader2 } from 'lucide-react';
+import { ArrowRight, Check, Loader2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { PictureHeader } from '@/components/media/picture-header';
+import { RoomCover } from '@/components/media/room-cover';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { LoadError } from '@/components/ui/query-state';
 import { LoadingRegion, Skeleton } from '@/components/ui/skeleton';
+import { useSessionRole } from '@/hooks/use-auth';
 import { useAttachBrandedForm, usePublicBrandedForm } from '@/hooks/use-branded-form';
 import { useCreateDraft } from '@/hooks/use-requests';
 import { Link, useRouter } from '@/i18n/routing';
 import { ApiError } from '@/lib/api';
 import { DRAFT_TOKEN_KEY } from '@/lib/session-cleanup';
+import { cn } from '@/lib/utils';
 import { PublicShell } from '../../_components/public-shell';
 
 type Available = Extract<BrandedFormPublicDto, { available: true }>;
@@ -41,26 +45,42 @@ function readToken(): string | null {
   }
 }
 
+// Pagina unei firme: antet scurt (fara meniu si fara „Cere oferte”, care ar duce la toate firmele), banda in culoarea
+// firmei si o foaie cu sigla ei, prinsa peste marginea benzii.
 export function BrandedFormLanding({ slug }: { slug: string }) {
   const t = useTranslations('BrandedForm');
   const form = usePublicBrandedForm(slug);
   return (
-    <PublicShell>
+    <PublicShell header="quiet">
       {form.isPending ? (
-        <LoadingRegion label={t('loading')}>
-          <Skeleton className="mx-auto h-80 max-w-2xl" />
+        <LoadingRegion label={t('loading')} className="mx-auto max-w-[760px] overflow-hidden rounded-xl bg-surface shadow">
+          <Skeleton className="h-[88px] rounded-none sm:h-[120px]" />
+          <div className="flex flex-col gap-4 p-5 sm:p-10">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-9 w-4/5" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-12 w-full sm:w-56" />
+          </div>
         </LoadingRegion>
+      ) : form.isError ? (
+        // serverul nu a raspuns: formularul poate exista, deci nu spunem ca nu mai e
+        <LoadError onRetry={() => void form.refetch()} className="mx-auto w-full max-w-xl" />
       ) : form.data?.available ? (
         <AvailableForm form={form.data} />
       ) : (
-        // necunoscut, oprit, fara plan sau eroare: acelasi mesaj (nu spunem de ce)
-        <Card className="mx-auto flex max-w-xl flex-col items-center gap-4 p-8 text-center">
-          <h1 className="page-title">{t('unavailable.title')}</h1>
-          <p className="text-muted-foreground">{t('unavailable.body')}</p>
-          <Button asChild variant="walnut">
-            <Link href="/">{t('unavailable.home')}</Link>
-          </Button>
-        </Card>
+        // necunoscut, oprit sau fara plan: acelasi mesaj (nu spunem de ce)
+        <PictureHeader
+          variant="card"
+          className="mx-auto max-w-[960px]"
+          picture={<RoomCover roomTypes={['LIVING']} size="hero" ratio="fill" source="form" single sizes="(min-width: 1024px) 560px, 100vw" />}
+          title={t('unavailable.title')}
+          subtitle={t('unavailable.body')}
+          actions={
+            <Button asChild variant="walnut" size="xl" className="w-full sm:w-auto">
+              <Link href="/">{t('unavailable.home')}</Link>
+            </Button>
+          }
+        />
       )}
     </PublicShell>
   );
@@ -70,6 +90,7 @@ function AvailableForm({ form }: { form: Available }) {
   const t = useTranslations('BrandedForm');
   const locale = useLocale();
   const router = useRouter();
+  const { role } = useSessionRole();
   const createDraft = useCreateDraft();
   const attach = useAttachBrandedForm();
   const [failed, setFailed] = useState<string | null>(null);
@@ -112,61 +133,65 @@ function AvailableForm({ form }: { form: Available }) {
   };
 
   return (
-    <article className="mx-auto flex max-w-2xl flex-col gap-6">
-      <Card className="overflow-hidden p-0">
-        <div aria-hidden className="h-2" style={{ background: color ?? 'hsl(var(--walnut))' }} />
-        <div className="flex flex-col gap-5 p-6 sm:p-8">
-          <div className="flex items-center gap-4">
-            {form.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={form.logoUrl} alt={t('logoAlt', { company: form.companyName })} className="h-16 w-auto max-w-[200px] object-contain" />
-            ) : (
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-muted">
-                <Building2 aria-hidden className="h-7 w-7 text-muted-foreground" />
-              </span>
-            )}
-            <div className="min-w-0">
-              <p className="font-medium">{form.companyName}</p>
-              {/* „prin Cozyhome” apare mereu (PO, PL-3 punctul 7) */}
-              <p className="text-sm text-muted-foreground">{t('via')}</p>
-            </div>
-          </div>
-          <h1 className="page-title">{title}</h1>
-          {welcome && <p className="whitespace-pre-line text-lead text-muted-foreground">{welcome}</p>}
-          <ul className="flex flex-col gap-2 text-sm">
-            {(['onlyFirm', 'free', 'account'] as const).map((k) => (
-              <li key={k} className="flex gap-2">
-                <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-sage" />
-                <span>{t(`points.${k}`, { company: form.companyName })}</span>
-              </li>
-            ))}
-          </ul>
-          {failed && (
-            <Alert tone="crimson" role="alert">
-              {t.has(`apiErrors.${failed}`) ? t(`apiErrors.${failed}`) : t('apiErrors.GENERIC')}
-            </Alert>
+    <article className="mx-auto max-w-[760px] overflow-hidden rounded-xl bg-surface shadow">
+      {/* orice culoare e permisa, deci pe banda nu sta niciun cuvant */}
+      <div aria-hidden className="relative h-[88px] sm:h-[120px]" style={{ background: color ?? 'hsl(var(--walnut))' }}>
+        <span className="absolute inset-0 bg-gradient-to-br from-white/10 via-transparent to-black/15" />
+      </div>
+      <div className="px-5 pb-7 sm:px-10 sm:pb-10">
+        <span className="relative -mt-9 grid h-[72px] w-fit min-w-[72px] max-w-[200px] place-items-center rounded-xl border border-border bg-surface p-2.5 shadow-lg sm:-mt-11 sm:h-[88px] sm:min-w-[88px]">
+          {form.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={form.logoUrl}
+              alt={t('logoAlt', { company: form.companyName })}
+              className="max-h-[50px] w-auto max-w-full object-contain sm:max-h-[66px]"
+            />
+          ) : (
+            <span aria-hidden className="font-serif text-3xl leading-none text-walnut sm:text-4xl">
+              {form.companyName.trim().charAt(0).toUpperCase()}
+            </span>
           )}
-          <Button
-            type="button"
-            size="lg"
-            className="self-start"
-            variant={color ? undefined : 'walnut'}
-            style={color ? { background: color, color: readableTextOn(color) } : undefined}
-            onClick={() => void start()}
-            disabled={busy}
-          >
-            {busy ? <Loader2 aria-hidden className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-            {t('start')}
-            <ArrowRight aria-hidden className="ml-1.5 h-4 w-4" />
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            {t.rich('legal', {
-              terms: (c) => <Link href="/terms" className="underline underline-offset-2">{c}</Link>,
-              privacy: (c) => <Link href="/privacy" className="underline underline-offset-2">{c}</Link>,
-            })}
-          </p>
-        </div>
-      </Card>
+        </span>
+        <p className="mt-3 break-words text-lead font-semibold">{form.companyName}</p>
+        {/* „prin Cozy Home” apare mereu (PO, PL-3 punctul 7) */}
+        <p className="text-sm text-muted-foreground">{t('via')}</p>
+        <h1 className="mt-4 text-balance break-words font-serif text-3xl leading-[1.15] sm:text-4xl sm:leading-[1.12]">{title}</h1>
+        {welcome && <p className="mt-3 whitespace-pre-line text-pretty text-lead text-muted-foreground">{welcome}</p>}
+        {failed && (
+          <Alert tone="crimson" role="alert" className="mt-5">
+            {t.has(`apiErrors.${failed}`) ? t(`apiErrors.${failed}`) : t('apiErrors.GENERIC')}
+          </Alert>
+        )}
+        <Button
+          type="button"
+          size="xl"
+          className={cn('mt-6 w-full sm:w-auto', color && 'shadow-sheet hover:brightness-95')}
+          variant={color ? undefined : 'walnut'}
+          style={color ? { background: color, color: readableTextOn(color) } : undefined}
+          onClick={() => void start()}
+          disabled={busy}
+        >
+          {busy ? <Loader2 aria-hidden className="animate-spin" /> : null}
+          {t('start')}
+          <ArrowRight aria-hidden />
+        </Button>
+        <ul className="mt-6 flex flex-col gap-2.5 border-t border-border pt-5 text-sm text-ink-2">
+          {/* clientul conectat are deja cont */}
+          {(['onlyFirm', 'free', 'account'] as const).filter((k) => k !== 'account' || role !== 'CLIENT').map((k) => (
+            <li key={k} className="flex gap-2.5">
+              <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-sage" />
+              <span className="min-w-0 break-words">{t(`points.${k}`, { company: form.companyName })}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-5 text-pretty text-xs text-muted-foreground">
+          {t.rich('legal', {
+            terms: (c) => <Link href="/terms" className="underline underline-offset-2 hover:text-foreground">{c}</Link>,
+            privacy: (c) => <Link href="/privacy" className="underline underline-offset-2 hover:text-foreground">{c}</Link>,
+          })}
+        </p>
+      </div>
     </article>
   );
 }

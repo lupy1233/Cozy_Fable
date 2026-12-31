@@ -27,6 +27,8 @@ const routes = [
   { name: 'estimate', cls: QuotingController, handler: QuotingController.prototype.estimate, limit: quotingPricingLimit, perMember: 20 },
   { name: 'freeze', cls: QuotingController, handler: QuotingController.prototype.freeze, limit: quotingPricingLimit, perMember: 20 },
   { name: 'updateProject', cls: QuotingController, handler: QuotingController.prototype.updateProject, limit: quotingDraftSaveLimit, perMember: 60 },
+  // docs/23 §11: raspunsurile firmei, contor propriu (o apasare = o cerere)
+  { name: 'answerRules', cls: QuotingController, handler: QuotingController.prototype.answerRules, limit: quotingDraftSaveLimit, perMember: 60 },
   { name: 'getProject', cls: QuotingController, handler: QuotingController.prototype.getProject, limit: quotingProjectReadLimit, perMember: 30 },
   { name: 'access', cls: QuotingWorkspaceController, handler: QuotingWorkspaceController.prototype.access, limit: quotingAccessLimit, perMember: 30 },
   { name: 'engine', cls: QuotingWorkspaceController, handler: QuotingWorkspaceController.prototype.engine, limit: quotingEngineReadLimit, perMember: 20 },

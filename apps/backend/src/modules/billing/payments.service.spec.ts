@@ -10,9 +10,11 @@ import type { SettingsService } from '../../common/settings/settings.service';
 import type { AuditService } from '../audit/audit.service';
 import type { BillingReadinessService } from './billing-readiness.service';
 import type { ConfigService } from '@nestjs/config';
-import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { GUARDS_METADATA, INTERCEPTORS_METADATA } from '@nestjs/common/constants';
 import { PaymentsController } from './payments.controller';
 import { CompanyManagerGuard } from '../../common/guards/company-manager.guard';
+import { IdempotencyInterceptor } from '../../common/idempotency/idempotency.interceptor';
+import { IDEMPOTENT_KEY } from '../../common/idempotency/idempotent.decorator';
 import { AUDIT_ACTION_KEY } from '../audit/audit.decorator';
 
 // PL-1: cheile noi, inchise cand planul nu le are
@@ -37,6 +39,8 @@ function baseOrder(over: Partial<any> = {}) {
     planId: null,
     creditPackageId: 'pkg1',
     credits: 10,
+    aiMessagePackageId: null,
+    aiMessages: null,
     baseAmountRon: new Prisma.Decimal('100.00'),
     vatRate: new Prisma.Decimal('21.00'),
     vatAmountRon: new Prisma.Decimal('21.00'),
@@ -121,6 +125,9 @@ function makePrisma(order: any | null, opts: { activeSub?: any; noActiveSubscrip
     creditPackage: {
       findUnique: jest.fn().mockResolvedValue({ id: 'pkg1', credits: 10, priceRon: 100, isActive: true }),
     },
+    aiMessagePackage: {
+      findUnique: jest.fn().mockResolvedValue({ id: 'aipkg1', messages: 150, priceRon: 249, isActive: true }),
+    },
     subscription: {
       findFirst: jest.fn(async () => (opts.noActiveSubscription ? null : { id: 'sub-active' })),
     },
@@ -191,13 +198,13 @@ function makeReadiness() {
   };
 }
 
-function build(prisma: any, stripe: any, readiness: any = makeReadiness()) {
+function build(prisma: any, stripe: any, readiness: any = makeReadiness(), aiMessages: any = { assertCanBuy: jest.fn().mockResolvedValue(undefined), grantPurchase: jest.fn().mockResolvedValue(undefined) }) {
   const credits = { grant: jest.fn().mockResolvedValue(undefined), ensureWallet: jest.fn() } as unknown as CreditsService & { grant: jest.Mock };
   const audit = { log: jest.fn().mockResolvedValue(undefined) } as unknown as AuditService & { log: jest.Mock };
   const outbox = { record: jest.fn().mockResolvedValue(undefined) } as any;
   const subscriptions = new SubscriptionsService(prisma as PrismaService, settings, credits);
-  const service = new PaymentsService(prisma as PrismaService, settings, credits, subscriptions, stripe, config, audit, outbox, readiness as BillingReadinessService);
-  return { service, credits, audit, subscriptions, outbox, readiness };
+  const service = new PaymentsService(prisma as PrismaService, settings, credits, subscriptions, stripe, config, audit, outbox, readiness as BillingReadinessService, aiMessages);
+  return { service, credits, audit, subscriptions, outbox, readiness, aiMessages };
 }
 
 function completedEvent(over: Partial<Stripe.Checkout.Session> = {}, type: string = 'checkout.session.completed', id = 'evt_1'): Stripe.Event {
@@ -839,6 +846,99 @@ describe('PaymentsService — credite doar cu abonament activ (h2)', () => {
       noActiveSubscription: true,
     });
     await expect(build(plan, makeStripe(true)).service.createCheckout('c1', 'u1', ORDER_ID)).resolves.toBeDefined();
+  });
+});
+
+// D-OR-41: pachetele de mesaje AI merg pe acelasi drum ca pachetele de credite.
+describe('PaymentsService — pachete de mesaje AI (D-OR-41)', () => {
+  const aiOrder = (over: Partial<any> = {}) =>
+    baseOrder({ orderType: 'AI_MESSAGE_PACKAGE', creditPackageId: null, credits: null, aiMessagePackageId: 'aipkg1', aiMessages: 150, ...over });
+  const refusing = (reason: string) => ({
+    assertCanBuy: jest.fn().mockRejectedValue(new HttpException({ code: 'AI_MESSAGES_NOT_AVAILABLE', message: 'x', details: { reason } }, 409)),
+    grantPurchase: jest.fn(),
+  });
+
+  it('comanda copiaza mesajele si pretul pachetului, cu TVA half-up; creditele raman goale', async () => {
+    const prisma = makePrisma(null);
+    const { service, aiMessages } = build(prisma, makeStripe(false));
+    const res = await service.purchaseAiMessages('c1', 'u1', { aiMessagePackageId: 'aipkg1' });
+    expect(aiMessages.assertCanBuy).toHaveBeenCalledWith('c1');
+    expect(res.order).toMatchObject({ orderType: 'AI_MESSAGE_PACKAGE', aiMessages: 150, planTier: null, baseAmountRon: 249, vatAmountRon: 52.29, totalRon: 301.29, status: 'PENDING' });
+    expect(res.checkoutUrl).toBeNull();
+    const { data } = prisma.mockBillingOrder.create.mock.calls[0][0];
+    expect(data).toMatchObject({ aiMessagePackageId: 'aipkg1', aiMessages: 150 });
+    expect(Object.keys(data)).not.toEqual(expect.arrayContaining(['credits']));
+  });
+
+  it('mesajele nu s-ar putea folosi → 409 cu motivul, fara comanda si fara Stripe; la fel la „Continua plata”', async () => {
+    const prisma = makePrisma(null);
+    const stripe = makeStripe(true);
+    const { service } = build(prisma, stripe, undefined, refusing('PLAN_WITHOUT_AI'));
+    await expect(service.purchaseAiMessages('c1', 'u1', { aiMessagePackageId: 'aipkg1' })).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'AI_MESSAGES_NOT_AVAILABLE', details: { reason: 'PLAN_WITHOUT_AI' } },
+    });
+    expect(prisma.mockBillingOrder.create).not.toHaveBeenCalled();
+
+    const pending = makePrisma(aiOrder());
+    await expect(build(pending, stripe, undefined, refusing('AI_NOT_CONFIGURED')).service.createCheckout('c1', 'u1', ORDER_ID)).rejects.toMatchObject({
+      status: 409,
+      response: { details: { reason: 'AI_NOT_CONFIGURED' } },
+    });
+    expect(stripe.createCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('pachet scos din vanzare sau inexistent → 409 AI_MESSAGE_PACKAGE_INACTIVE', async () => {
+    for (const found of [null, { id: 'aipkg1', messages: 150, priceRon: 249, isActive: false }]) {
+      const prisma = makePrisma(null);
+      prisma.aiMessagePackage.findUnique.mockResolvedValue(found);
+      await expect(build(prisma, makeStripe(false)).service.purchaseAiMessages('c1', 'u1', { aiMessagePackageId: 'aipkg1' })).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'AI_MESSAGE_PACKAGE_INACTIVE' },
+      });
+      expect(prisma.mockBillingOrder.create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('pe pagina Stripe scrie ce se cumpara, in limba firmei', async () => {
+    for (const [lang, text] of [['RO', 'Cozy Home: mesaje AI, pachet de 150'], ['EN', 'Cozy Home: AI messages, pack of 150']]) {
+      const prisma = makePrisma(null);
+      prisma.user.findUnique.mockResolvedValue({ email: 'firma@demo.ro', languagePreference: lang });
+      const stripe = makeStripe(true);
+      await build(prisma, stripe).service.purchaseAiMessages('c1', 'u1', { aiMessagePackageId: 'aipkg1' });
+      expect(JSON.stringify(stripe.createCheckoutSession.mock.calls[0])).toContain(text);
+    }
+  });
+
+  it('confirmarea da mesajele o singura data, in tranzactia platii, si nu atinge creditele', async () => {
+    const prisma = makePrisma(aiOrder());
+    const { service, credits, aiMessages, outbox } = build(prisma, makeStripe(false));
+    const order = await service.confirm(ORDER_ID, 'admin');
+    expect(order).toMatchObject({ status: 'CONFIRMED', aiMessages: 150, invoiceNumber: 42 });
+    expect(aiMessages.grantPurchase).toHaveBeenCalledTimes(1);
+    expect(aiMessages.grantPurchase).toHaveBeenCalledWith(expect.objectContaining({ id: ORDER_ID, companyId: 'c1' }), 150, prisma.tx);
+    expect(credits.grant).not.toHaveBeenCalled();
+    expect(outbox.record.mock.calls.find((c: any[]) => c[2] === 'payment.confirmed')[3]).toMatchObject({ orderType: 'AI_MESSAGE_PACKAGE' });
+    await expect(service.confirm(ORDER_ID, 'admin')).rejects.toMatchObject({ status: 409 });
+    expect(aiMessages.grantPurchase).toHaveBeenCalledTimes(1);
+  });
+
+  it('o comanda care n-ar livra nimic nu primeste factura', async () => {
+    const prisma = makePrisma(aiOrder({ aiMessages: null }));
+    const { service, aiMessages, outbox } = build(prisma, makeStripe(false));
+    await expect(service.confirm(ORDER_ID, 'admin')).rejects.toThrow('nothing to deliver');
+    expect(aiMessages.grantPurchase).not.toHaveBeenCalled();
+    expect(outbox.record).not.toHaveBeenCalled();
+    expect(prisma.tx.mockBillingOrder.aggregate).not.toHaveBeenCalled();
+  });
+
+  it('ruta: proprietar / manager, date fiscale complete, idempotenta si audit', () => {
+    const handler = PaymentsController.prototype.buyAiMessages;
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual(Reflect.getMetadata(GUARDS_METADATA, PaymentsController.prototype.buyCredits));
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(CompanyManagerGuard);
+    expect(Reflect.getMetadata(IDEMPOTENT_KEY, handler)).toEqual({ transactional: true });
+    expect(Reflect.getMetadata(INTERCEPTORS_METADATA, handler)).toContain(IdempotencyInterceptor);
+    expect(Reflect.getMetadata(AUDIT_ACTION_KEY, handler)).toEqual({ action: 'AI_MESSAGES_PURCHASE_REQUESTED', entityType: 'mock_billing_order' });
   });
 });
 

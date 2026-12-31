@@ -7,7 +7,6 @@ import {
   ROOM_TYPES,
   type RoomType,
 } from '@marketplace/shared';
-import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Minus, Plus, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -16,11 +15,12 @@ import { Tabs } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { isStudioRoom, roomHasAnswers, useConfiguratorStore, type RoomInstance } from '@/stores/configurator-store';
 import { CartBasketStrip, useCartSummary } from './cart-basket';
-import { CartVisual } from './cart-visual';
 import { DesignHelpConfirmDialog } from './design-help-dialog';
 import { roomInstanceLabels } from './room-payload';
 import { useRoomRemoval } from './room-removal';
+import { RoomTilePicture } from './room-thumb';
 import { StickyActionBar } from './sticky-action-bar';
+import { useDirectCompany } from './wizard-frame';
 import type { AttachmentTarget } from '@/hooks/use-requests';
 
 // Grilele vin din ROOM_KIND (room-meta): camerele in tab-ul principal, piesele
@@ -35,12 +35,13 @@ const GRID_PIECE_TYPES = ROOM_TYPES.filter(
 const MAX_ROOMS = MAX_REQUEST_ROOMS;
 
 const stepButton =
-  'grid h-9 w-10 shrink-0 place-items-center rounded-md text-walnut transition-colors hover:bg-walnut-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut disabled:pointer-events-none disabled:opacity-40';
+  'grid h-11 w-11 shrink-0 place-items-center rounded-full text-walnut transition-colors hover:bg-walnut-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-walnut disabled:pointer-events-none disabled:opacity-40';
+// comanda sta pe coltul pozei: neadaugat „+”, adaugat „− 1 +” in acelasi loc („+” ramane sub deget)
+const control = 'absolute bottom-2 right-2 flex h-11 items-center rounded-full bg-surface shadow';
 
-// Cartonasul unei camere / piese: redarea 3D sus, numele si ce cuprinde, apoi
-// actiunea. Neadaugat: tot cartonasul e tinta de click (butonul "Adauga" ramane
-// singurul buton cu numele "Adauga {tip}", pentru tastatura si cititoare de ecran).
-// Adaugat: contur nuc, numarul pe poza si pasul −/+ in locul butonului.
+// Cartonasul unei camere / piese: poza, numele si ce cuprinde. Neadaugat: tot cartonasul e tinta
+// de click (butonul "Adauga {tip}" ramane singurul cu numele asta, pentru tastatura si cititoare de ecran).
+// Adaugat: contur nuc si pasul −/+ in locul butonului; inaltimea nu se schimba, deci randul nu sare.
 function CartTile({
   roomType,
   count,
@@ -68,109 +69,63 @@ function CartTile({
       data-selected={selected ? '' : undefined}
       onClick={cardAdds ? onAdd : undefined}
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow,transform] duration-150',
-        selected
-          ? 'border-walnut shadow-[0_0_0_1px_hsl(var(--walnut))]'
-          : single
-            ? 'border-dashed border-muted-2'
-            : 'border-border',
-        cardAdds &&
-          'cursor-pointer hover:-translate-y-0.5 hover:border-border-2 hover:shadow-md motion-reduce:hover:translate-y-0',
+        'relative flex flex-col overflow-hidden rounded-xl bg-surface',
+        selected ? 'shadow-[0_0_0_2px_hsl(var(--walnut))]' : 'shadow-[0_0_0_1px_hsl(var(--border)),0_1px_2px_rgba(46,33,20,0.05)]',
+        cardAdds && 'lift-card cursor-pointer',
       )}
     >
-      <div
-        className={cn(
-          'relative h-28 transition-colors duration-150 sm:h-32 xl:h-36',
-          selected ? 'bg-walnut-soft' : 'bg-surface-2',
-        )}
-      >
-        <span className="absolute inset-x-4 inset-y-2.5">
-          <CartVisual roomType={roomType} size="tile" />
-        </span>
-        {selected && !single && (
-          <motion.span
-            key={count}
-            aria-hidden
-            initial={{ scale: 0.6, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 24 }}
-            className="absolute right-2.5 top-2.5 grid h-7 min-w-7 place-items-center rounded-full bg-walnut px-1.5 font-mono text-xs font-medium tabular-nums text-on-walnut shadow-sm"
-          >
-            {count}
-          </motion.span>
-        )}
-      </div>
-
-      <div className="flex flex-1 flex-col gap-3 p-3 sm:p-3.5">
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-semibold leading-snug">{name}</div>
-          <div className="mt-0.5 line-clamp-3 text-xs leading-snug text-muted-foreground sm:line-clamp-2">
-            {t(`rooms.desc.${roomType}`)}
-          </div>
-        </div>
-
-        {single ? (
-          selected ? (
-            <Button type="button" variant="secondary" size="lg" className="w-full" onClick={onRemove}>
-              <Minus aria-hidden />
-              {t('cart.removePieces')}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="secondary"
-              size="lg"
-              className="w-full"
-              disabled={disableAdd}
-              onClick={(e) => {
-                // cartonasul adauga si el la click: fara asta s-ar adauga de doua ori
-                e.stopPropagation();
-                onAdd();
-              }}
-            >
-              <Plus aria-hidden />
-              {t('cart.addPieces')}
-            </Button>
-          )
-        ) : selected ? (
-          // aceeasi inaltime ca butonul "Adauga" (h-10): randul nu sare cand se schimba starea
-          <div className="flex h-10 items-center justify-between rounded-md border border-walnut/30 bg-surface px-0.5">
+      <div className="relative">
+        {/* mobila se aseaza deasupra comenzii din colt, nu sub ea */}
+        <RoomTilePicture roomType={roomType} className="h-36 rounded-none [--cover-b:30px] sm:h-44 sm:[--cover-b:36px]" />
+        {selected ? (
+          <span className={cn(control, 'text-walnut')}>
             <button
               type="button"
               onClick={onRemove}
-              aria-label={t('cart.removeOne', { type: name })}
+              aria-label={single ? t('cart.removePieces') : t('cart.removeOne', { type: name })}
               className={stepButton}
             >
               <Minus aria-hidden className="h-4 w-4" />
             </button>
-            <span className="font-mono text-sm tabular-nums">{count}</span>
-            <button
-              type="button"
-              disabled={disableAdd}
-              onClick={onAdd}
-              aria-label={t('cart.addOne', { type: name })}
-              className={stepButton}
-            >
-              <Plus aria-hidden className="h-4 w-4" />
-            </button>
-          </div>
+            {!single && (
+              <>
+                <span className="min-w-6 text-center text-base font-semibold tabular-nums text-foreground">{count}</span>
+                <button
+                  type="button"
+                  disabled={disableAdd}
+                  onClick={onAdd}
+                  aria-label={t('cart.addOne', { type: name })}
+                  className={stepButton}
+                >
+                  <Plus aria-hidden className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </span>
         ) : (
-          <Button
+          <button
             type="button"
-            variant="secondary"
-            size="lg"
-            className="w-full"
             disabled={disableAdd}
-            aria-label={t('cart.addOne', { type: name })}
+            aria-label={single ? t('cart.addPieces') : t('cart.addOne', { type: name })}
             onClick={(e) => {
+              // cartonasul adauga si el la click: fara asta s-ar adauga de doua ori
               e.stopPropagation();
               onAdd();
             }}
+            className={cn(
+              control,
+              'min-w-11 justify-center gap-1.5 px-3.5 text-sm font-semibold text-walnut transition-colors hover:bg-walnut hover:text-on-walnut focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut disabled:pointer-events-none disabled:opacity-50',
+            )}
           >
-            <Plus aria-hidden />
-            {t('cart.add')}
-          </Button>
+            <Plus aria-hidden className="h-4 w-4" strokeWidth={2.5} />
+            <span className="hidden sm:inline">{t('cart.add')}</span>
+          </button>
         )}
+      </div>
+
+      <div className="px-3 pb-3 pt-2.5 sm:px-4 sm:pb-4 sm:pt-3">
+        <div className="text-sm font-semibold leading-snug sm:text-base">{name}</div>
+        <div className="mt-0.5 line-clamp-2 min-h-8 text-xs text-muted-foreground sm:min-h-0 sm:text-ui">{t(`rooms.desc.${roomType}`)}</div>
       </div>
     </div>
   );
@@ -183,7 +138,7 @@ function TabCount({ count }: { count: number }) {
   return (
     <span
       aria-hidden
-      className="ml-2 inline-grid h-5 min-w-5 place-items-center rounded-full bg-walnut px-1.5 font-mono text-micro font-medium tabular-nums text-on-walnut"
+      className="ml-2 inline-grid h-5 min-w-5 place-items-center rounded-full bg-walnut px-1.5 text-xs font-semibold tabular-nums text-on-walnut"
     >
       {count}
     </span>
@@ -202,6 +157,7 @@ export function RoomCartStep({
   uploadTarget?: AttachmentTarget;
 }) {
   const t = useTranslations('Configurator');
+  const direct = useDirectCompany() !== undefined;
   const rooms = useConfiguratorStore((s) => s.roomInstances);
   const addRoom = useConfiguratorStore((s) => s.addRoom);
   // b6: scoaterea unei camere cu raspunsuri cere confirmare
@@ -232,11 +188,12 @@ export function RoomCartStep({
   const full = total >= MAX_ROOMS;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-2.5 sm:gap-6">
       <div>
-        <h2 className="font-serif text-2xl leading-[1.2] sm:text-3xl">{t('cart.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {designHelp ? t('cart.designHelpSubtitle') : t('cart.subtitle')}
+        <h2 className="section-title">{t('cart.title')}</h2>
+        {/* pe telefon camerele se vad fara derulare; cu proiectare, fraza despre pret ramane */}
+        <p className={cn('mt-1.5 text-sm text-muted-foreground sm:text-lead', !designHelp && 'max-sm:hidden')}>
+          {designHelp ? t(direct ? 'direct.texts.cartDesignHelp' : 'cart.designHelpSubtitle') : t('cart.subtitle')}
         </p>
       </div>
 
@@ -269,8 +226,8 @@ export function RoomCartStep({
       />
 
       {/* cosul cererii: vizibil pe ambele taburi (feedback PO 2026-07-31). De la lg
-          sta in coloana din dreapta (CartBasket, randat de wizard); aici e banda
-          compacta pentru ecranele mici */}
+          sta in coloana din dreapta (CartBasket, randat de wizard); aici e un singur
+          rand, pentru ecranele mici */}
       <CartBasketStrip className="lg:hidden" onRemove={removal.requestRemove} />
 
       <div
@@ -278,7 +235,7 @@ export function RoomCartStep({
         role="tabpanel"
         aria-labelledby={`request-cart-options-tab-${tab}`}
         tabIndex={0}
-        className="grid grid-cols-2 gap-3 md:grid-cols-3"
+        className="grid grid-cols-2 gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut focus-visible:ring-offset-4 md:grid-cols-3 md:gap-4"
       >
         {(tab === 'rooms' ? GRID_ROOM_TYPES : GRID_PIECE_TYPES).map((rt) => (
           <CartTile
@@ -306,19 +263,19 @@ export function RoomCartStep({
       {/* b8 (PO g0-8): bifa de ajutor pe fiecare camera din cos; nu exista in
           "Am deja un proiect". Camera bifata sare intrebarile. */}
       {startMode !== 'OWN_PROJECT' && rooms.length > 0 && (
-        <fieldset className="flex flex-col gap-2 rounded-xl border border-border bg-surface-2/60 px-4 py-3.5" data-cart-design-help>
+        <fieldset className="flex flex-col gap-2 rounded-lg bg-surface-2 p-4 shadow-well max-sm:mt-4 sm:p-5" data-cart-design-help>
           <legend className="sr-only">{t('cart.designHelpLegend')}</legend>
-          <p className="text-sm font-medium" aria-hidden>{t('cart.designHelpLegend')}</p>
-          <p className="text-xs text-muted-foreground">{t('cart.designHelpHint')}</p>
+          <p className="heading-card" aria-hidden>{t('cart.designHelpLegend')}</p>
+          <p className="text-ui text-muted-foreground">{t(direct ? 'direct.texts.cartDesignHelpHint' : 'cart.designHelpHint')}</p>
           {/* m3: ciorna veche cu bifa "Include proiectare cu plata" — o singura data */}
           {legacyPaidNote && (
-            <div data-legacy-paid-design className="flex items-start gap-2 rounded-lg border border-brass/40 bg-brass/10 px-3 py-2 text-sm">
-              <p className="min-w-0 flex-1">{t('cart.legacyPaidDesign')}</p>
+            <div data-legacy-paid-design className="flex items-start gap-2 rounded-lg bg-amber-soft py-1 pl-3.5 text-sm text-ink-2">
+              <p className="min-w-0 flex-1 py-2">{t('cart.legacyPaidDesign')}</p>
               <button
                 type="button"
                 onClick={dismissLegacyPaidNote}
                 aria-label={t('cart.legacyPaidDesignClose')}
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-md hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
               >
                 <X aria-hidden className="h-4 w-4" />
               </button>
@@ -331,10 +288,10 @@ export function RoomCartStep({
               // piesa din Studio 3D e deja configurata: fara bifa de ajutor
               if (isStudioRoom(room)) {
                 return (
-                  <li key={room.localId} data-design-help-studio className="flex min-h-11 items-center gap-3 rounded-lg border border-dashed border-border px-3 py-2 text-sm">
+                  <li key={room.localId} data-design-help-studio className="flex min-h-12 items-center gap-3 rounded-lg border border-dashed border-border-2 px-3.5 py-2 text-sm">
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">{label}</span>
-                      <span className="block text-xs text-muted-foreground">{t('cart.designHelpStudio')}</span>
+                      <span className="block text-ui text-muted-foreground">{t('cart.designHelpStudio')}</span>
                     </span>
                   </li>
                 );
@@ -343,19 +300,19 @@ export function RoomCartStep({
                 <li key={room.localId}>
                   <label
                     className={cn(
-                      'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors',
-                      checked ? 'border-walnut/50 bg-walnut-soft/60' : 'border-border bg-surface hover:border-border-2',
+                      'flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2 text-sm transition-colors',
+                      checked ? 'border-walnut bg-walnut-soft' : 'border-border bg-surface hover:border-border-2',
                     )}
                   >
                     <input
                       type="checkbox"
-                      className="h-[18px] w-[18px] shrink-0 accent-walnut"
+                      className="h-5 w-5 shrink-0 accent-walnut"
                       checked={checked}
                       onChange={(e) => toggleHelp(room, e.target.checked)}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="font-medium">{label}</span>
-                      <span className="block text-xs text-muted-foreground">{t('cart.designHelpRoom')}</span>
+                      <span className={cn('block text-ui', checked ? 'text-ink-2' : 'text-muted-foreground')}>{t(ROOM_KIND[room.roomType] === 'piece' ? 'cart.designHelpPiece' : 'cart.designHelpRoom')}</span>
                     </span>
                   </label>
                 </li>
@@ -367,14 +324,13 @@ export function RoomCartStep({
 
       {/* b8-2 (PO): modul se schimba intr-un singur loc — pasul de pornire */}
       {startMode && (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-cart-mode>
+        <p className="flex flex-wrap items-center gap-x-2 text-sm max-sm:mt-2" data-cart-mode>
           <span className="text-muted-foreground">{t('cart.modeLabel')}</span>
           <span className="font-medium">{t(`start.${startMode}.title`)}</span>
-          <span aria-hidden className="text-muted-2">·</span>
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex min-h-11 items-center rounded-sm font-medium text-walnut underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
+            className="inline-flex min-h-11 items-center rounded-sm px-1 font-semibold text-walnut underline underline-offset-4 hover:text-walnut-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
           >
             {t('cart.modeChange')}
           </button>
@@ -394,8 +350,9 @@ export function RoomCartStep({
         }}
       />
 
-      {/* j1: pe telefon bara se lipeste jos — "{camere} · {piese} · Incepe →" mereu la indemana */}
-      <StickyActionBar className="flex-nowrap sm:flex-wrap">
+      {/* j1: bara se lipeste jos — "{camere} · {piese} · Incepe →" mereu la indemana. Aici si de la lg: catalogul are doua
+          ecrane, iar „Incepe” ar sta sub toate cartonasele */}
+      <StickyActionBar className="flex-nowrap sm:flex-wrap lg:sticky lg:bottom-0 lg:z-10 lg:-mx-7 lg:-mb-7 lg:rounded-b-xl lg:bg-surface/95 lg:px-7 lg:py-4 lg:backdrop-blur">
         <Button type="button" variant="outline" size="xl" className="shrink-0 px-4 text-sm" onClick={onBack}>
           <ArrowLeft aria-hidden />
           {t('nav.back')}

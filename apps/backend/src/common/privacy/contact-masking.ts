@@ -1,4 +1,4 @@
-import { cutAtCharBoundary, maskContactInfo, maskRoomAnswers, type AnswerMap, type RequestStudioSceneData, type RoomType } from '@marketplace/shared';
+import { CONTACT_MASK_TOKEN, cutAtCharBoundary, maskContactInfo, maskRoomAnswers, type AnswerMap, type RequestStudioSceneData, type RoomType } from '@marketplace/shared';
 
 // E-admin-platform-45 (F2-16, docs/03 4.2): mascarea la citire a datelor de contact
 // scrise in texte libere, pentru DTO-urile catre firme fara acces la contacte
@@ -11,6 +11,9 @@ const STUDIO_NAME_MAX = 60;
 export function maskFreeText(s: string | null | undefined): string {
   return maskContactInfo(s ?? '');
 }
+
+/** Semnul contactului ascuns, scris pentru oameni: in e-mailuri si in documente nu are cine sa puna eticheta din pagini. */
+export const plainContactText = (s: string): string => s.replaceAll(CONTACT_MASK_TOKEN, '…');
 
 interface MaskableRoom {
   roomType: RoomType;

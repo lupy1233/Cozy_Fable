@@ -1,0 +1,43 @@
+.block {
+  padding: 20px 0;
+}
+.line {
+  margin-top: 4px;
+  font-size: 16px;
+  line-height: 24px;
+}
+.house {
+  margin-top: 12px;
+}
+.cta {
+  margin-top: 12px;
+}
+.all {
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 21px;
+}
+@media (min-width: 768px) {
+  /* casa e simetrica, deci si cuvintele ei stau pe axa */
+  .block {
+    padding: 40px 0 24px;
+    text-align: center;
+  }
+  .line {
+    margin-top: 6px;
+    font-size: 18px;
+    line-height: 28px;
+  }
+  .house {
+    margin-top: 22px;
+    text-align: left;
+  }
+  .cta {
+    margin-top: 22px;
+    align-items: center;
+  }
+  .all {
+    max-width: 620px;
+    margin: 18px auto 0;
+  }
+}

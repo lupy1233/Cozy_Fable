@@ -59,7 +59,7 @@ export function LedgerReason({ code }: { code: string }) {
 
 function TimelineLabel({ entry }: { entry: AdminTimelineEntryDto }) {
   const t = useTranslations('Admin.requests');
-  const tm = useTranslations('Marketplace');
+  const tl = useTranslations('Lifecycle');
   const tf = useTranslations('Fulfillment.projectCase');
   // aceleasi etichete ca in pagina de audit / lista de utilizatori
   const ta = useTranslations('Admin.audit');
@@ -68,7 +68,7 @@ function TimelineLabel({ entry }: { entry: AdminTimelineEntryDto }) {
   const s = (k: string) => (p[k] == null ? '' : String(p[k]));
   switch (entry.kind) {
     case 'SLOT_CLOSED':
-      return <span>{t('timeline.SLOT_CLOSED', { company: s('company'), status: tm(`claimStatus.${s('status')}`) })}</span>;
+      return <span>{t('timeline.SLOT_CLOSED', { company: s('company'), status: tl(`claimStatus.${s('status')}`) })}</span>;
     case 'CREDIT_MOVEMENT':
       return (
         <span>

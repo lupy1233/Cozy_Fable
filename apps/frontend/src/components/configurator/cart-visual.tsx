@@ -1,21 +1,15 @@
 import type { RoomType } from '@marketplace/shared';
-import Image, { getImageProps } from 'next/image';
-import type { ComponentType } from 'react';
+import Image from 'next/image';
 import { cn } from '@/lib/utils';
-import type { IllustrationProps } from './illustrations/common';
-import { IlluOtherPiece } from './illustrations/room-pieces';
 import { SHOWROOM_ATLASES, showroomCropStyle, type ShowroomConcept } from './illustrations/showroom-atlas';
 
 // Imaginea unei camere / piese in cosul cererii. Refoloseste redarile 3D pe care
 // clientul le vede apoi in intrebari (pozele de optiuni si atlasele "showroom"),
 // ca pasul de cos si chestionarul sa arate la fel. Piesele tapitate (canapea,
 // fotoliu, taburet) nu existau in atlase: au redari proprii, in acelasi stil,
-// generate cu tools/make-cart-renders.py. Doar "Alta piesa" ramane schita.
+// generate cu tools/make-cart-renders.py. "Alta piesa" = tablita cu creion, ca raspunsul „Altul”: ne spui tu ce e.
 
-type CartArt =
-  | { kind: 'photo'; src: string; width: number; height: number }
-  | { kind: 'atlas'; concept: ShowroomConcept }
-  | { kind: 'sketch'; Sketch: ComponentType<IllustrationProps> };
+type CartArt = { kind: 'photo'; src: string; width: number; height: number } | { kind: 'atlas'; concept: ShowroomConcept };
 
 const option = (concept: string): CartArt => ({
   kind: 'photo',
@@ -31,7 +25,6 @@ const piece = (name: string, width: number, height: number): CartArt => ({
   height,
 });
 const atlas = (concept: ShowroomConcept): CartArt => ({ kind: 'atlas', concept });
-const sketch = (Sketch: ComponentType<IllustrationProps>): CartArt => ({ kind: 'sketch', Sketch });
 
 export const CART_ART: Record<RoomType, CartArt> = {
   KITCHEN: option('kitchen-layout-l'),
@@ -61,19 +54,10 @@ export const CART_ART: Record<RoomType, CartArt> = {
   PIECE_SOFA: piece('sofa', 1200, 800),
   PIECE_ARMCHAIR: piece('armchair', 960, 960),
   PIECE_OTTOMAN: piece('ottoman', 1080, 900),
-  PIECES: sketch(IlluOtherPiece),
+  PIECES: { kind: 'photo', src: '/illustrations/altul.png', width: 480, height: 414 },
 };
 
 type AtlasName = keyof typeof SHOWROOM_ATLASES;
-
-// Atlasele au ~1,2 MB ca PNG; prin optimizatorul Next vin ca WebP/AVIF la o
-// fractiune din greutate. getImageProps da acelasi URL pe care l-ar cere <Image>.
-const ATLAS_URL = Object.fromEntries(
-  (Object.keys(SHOWROOM_ATLASES) as AtlasName[]).map((name) => [
-    name,
-    getImageProps({ src: `/illustrations/showroom-${name}.png`, alt: '', width: 1254, height: 1254 }).props.src,
-  ]),
-) as Record<AtlasName, string>;
 
 function atlasCell(concept: ShowroomConcept): { name: AtlasName; index: number } {
   for (const name of Object.keys(SHOWROOM_ATLASES) as AtlasName[]) {
@@ -109,32 +93,12 @@ export function CartVisual({
     );
   }
 
-  if (art.kind === 'atlas') {
-    const { name, index } = atlasCell(art.concept);
-    return (
-      <span className={cn('flex h-full w-full items-center justify-center', className)} aria-hidden="true">
-        <span className="flex aspect-square h-full max-w-full items-center justify-center overflow-hidden mix-blend-multiply">
-          <span
-            className="block shrink-0"
-            style={{ ...showroomCropStyle(name, index), backgroundImage: `url("${ATLAS_URL[name]}")` }}
-          />
-        </span>
-      </span>
-    );
-  }
-
-  const { Sketch } = art;
+  const { name, index } = atlasCell(art.concept);
   return (
-    <span
-      // schita e mai "grea" decat o redare: o tinem mai mica, sa nu domine randul
-      className={cn(
-        'flex h-full w-full items-center justify-center text-walnut/70 [&_svg]:w-auto',
-        size === 'tile' ? '[&_svg]:h-[62%]' : '[&_svg]:h-full',
-        className,
-      )}
-      aria-hidden="true"
-    >
-      <Sketch />
+    <span className={cn('flex h-full w-full items-center justify-center', className)} aria-hidden="true">
+      <span className="flex aspect-square h-full max-w-full items-center justify-center overflow-hidden mix-blend-multiply">
+        <span className="block shrink-0" style={showroomCropStyle(name, index)} />
+      </span>
     </span>
   );
 }

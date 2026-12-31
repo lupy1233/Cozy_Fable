@@ -3,6 +3,7 @@ import { JOB_BANK_TRANSFER_EXPIRY, SubscriptionExpiryProcessor } from './subscri
 import type { PrismaService } from '../../infra/prisma/prisma.service';
 import type { OutboxService } from '../outbox/outbox.service';
 import type { BankTransferService } from './bank-transfer.service';
+import type { AiMessagesService } from '../ai-messages/ai-messages.service';
 
 // E-company-24 — coada subscription-expiry duce si scanarea transferurilor bancare; avertizarea
 // de expirare a abonamentului tinteste doar OWNER/MANAGER.
@@ -25,21 +26,24 @@ function build() {
   };
   const outbox = { record: jest.fn().mockResolvedValue(undefined) };
   const bankTransfer = { sweep: jest.fn().mockResolvedValue({ reminded: 1, cancelled: 2 }) };
+  const aiMessages = { refundLost: jest.fn().mockResolvedValue(0) };
   const queue = { add: jest.fn().mockResolvedValue(undefined) };
   const processor = new SubscriptionExpiryProcessor(
     prisma as PrismaService,
     outbox as unknown as OutboxService,
     bankTransfer as unknown as BankTransferService,
+    aiMessages as unknown as AiMessagesService,
     queue as unknown as Queue,
   );
-  return { processor, prisma, tx, outbox, bankTransfer, queue };
+  return { processor, prisma, tx, outbox, bankTransfer, aiMessages, queue };
 }
 
 describe('SubscriptionExpiryProcessor', () => {
-  it("job 'bank-transfer-expiry' → doar sweep(), fara scanarea abonamentelor", async () => {
-    const { processor, bankTransfer, prisma } = build();
+  it("job 'bank-transfer-expiry' → sweep() si mesajele AI pierdute (D-OR-41), fara scanarea abonamentelor", async () => {
+    const { processor, bankTransfer, aiMessages, prisma } = build();
     await processor.process({ name: JOB_BANK_TRANSFER_EXPIRY } as Job);
     expect(bankTransfer.sweep).toHaveBeenCalledTimes(1);
+    expect(aiMessages.refundLost).toHaveBeenCalledTimes(1);
     expect(prisma.subscription.findMany).not.toHaveBeenCalled();
   });
 

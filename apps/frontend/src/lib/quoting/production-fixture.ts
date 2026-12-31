@@ -23,6 +23,10 @@ const cabinet = (no: string, name: string, parts: Part[], over: Partial<producti
   partIds: parts.map((p) => p.id), hardware: [], motions: [], doors: [], drawers: [], support: 'FULL', ...over,
 });
 
+/** o suma de bani sau doar moneda ei („12 lei”, „RON 12.00”, „3,900 EUR”): productia nu arata preturi nimanui. Se cauta element cu
+    element, cu `queryAllByText`: `textContent` lipeste vecinii („12 lei” langa „4” da „12 lei4”), iar suma nu se mai vede */
+export const MONEY = /(\b|\d)(lei|ron|euro?)(\b|\d)|€/i;
+
 export function sampleProduction(over: Partial<production.ProductionDto> = {}): production.ProductionDto {
   const c1 = [
     part('C1', 1, { position: 'LEFT', ops: [hole('A', 37, 9, 5, 13, 'CAM_BOLT_FACE', 'j1'), hole('A', 500, 37, 5, 13, 'SHELF_PIN'), hole('B', 60, 60, 5, 10, 'OTHER')] }),

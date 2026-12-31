@@ -343,7 +343,7 @@ export function CabinetList({
                       {/* OR-P: produsul fara pret — oferta nu se trimite clientului pana la completare */}
                       <RowImportMarks cabinet={c} changed={!!changedIds?.has(id)} />
                       {v?.toComplete && (
-                        <span className="shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-amber" title={t('furniture.toCompleteHint')} data-testid="row-to-complete">
+                        <span className="shrink-0 rounded bg-amber-soft px-1 text-micro font-semibold text-brass-ink" title={t('furniture.toCompleteHint')} data-testid="row-to-complete">
                           {t('furniture.toComplete')}
                         </span>
                       )}
@@ -372,7 +372,7 @@ export function CabinetList({
                       )}
                     </div>
                     {warnings.length > 0 && (
-                      <div className={cn('flex min-w-0 items-center gap-1 text-meta', firstChangesPrice ? 'text-crimson' : 'text-amber')} data-testid="row-warning" data-price={firstChangesPrice || undefined}>
+                      <div className={cn('flex min-w-0 items-center gap-1 text-meta', firstChangesPrice ? 'text-crimson' : 'text-brass-ink')} data-testid="row-warning" data-price={firstChangesPrice || undefined}>
                         <TriangleAlert className="h-3 w-3 shrink-0" aria-hidden />
                         {/* relative: textul ascuns ramane in lista derulata (nu lungeste pagina) */}
                         <span className="relative truncate" title={firstChangesPrice ? t('panel.warningPrice') : undefined}>

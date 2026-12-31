@@ -18,7 +18,7 @@ describe('AdminService.updateSetting - validare chei noi', () => {
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };
@@ -31,6 +31,9 @@ describe('AdminService.updateSetting - validare chei noi', () => {
     ['quoting_ai_model', 'claude-opus-5-5'],
     ['quoting_ai_model', 'claude-sonnet-5-5'],
     ['quoting_ai_client_photos_enabled', 'true'],
+    // D-OR-41: mesajele cumparate luate de o citire de schita
+    ['ai_sketch_read_messages', '1'],
+    ['ai_sketch_read_messages', ' 50 '],
     ['company_site_photos_enabled', 'true'],
     ['company_site_photos_enabled', 'false'],
     ['quoting_ai_client_photos_enabled', 'false'],
@@ -98,6 +101,10 @@ describe('AdminService.updateSetting - validare chei noi', () => {
   it.each([
     ['expired_offer_autoclose_enabled', 'yes'],
     ['quoting_ai_model', 'gpt-5'],
+    ['ai_sketch_read_messages', '0'],
+    ['ai_sketch_read_messages', '51'],
+    ['ai_sketch_read_messages', '2.5'],
+    ['ai_sketch_read_messages', ''],
     ['quoting_ai_model', 'claude-opus-5-5-20260401'],
     ['quoting_ai_client_photos_enabled', 'da'],
     ['company_site_photos_enabled', 'da'],
@@ -221,7 +228,7 @@ describe('AdminService.updateSetting - intervalul claim_cost_min/claim_cost_max'
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };
@@ -274,7 +281,7 @@ describe('AdminService.updateSetting - trial_plan', () => {
       {} as never,
       {} as never,
       {} as never,
-      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
+      queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue, queue,
     );
     return { service, prisma };
   };

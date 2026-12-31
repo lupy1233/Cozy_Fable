@@ -96,3 +96,14 @@ describe('DATABASE_BUSY auto-retry', () => {
     expect(onBusyRetry).not.toHaveBeenCalled();
   });
 });
+
+describe('telefoane fara crypto.randomUUID (inainte de iOS 15.4)', () => {
+  it('cheia cererii se face si acolo', async () => {
+    const real = globalThis.crypto;
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => real.getRandomValues(a) });
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(new Response('{}')));
+    vi.stubGlobal('fetch', fetchMock);
+    await createIdempotentRunner(async () => 'user-1')('/purchase', { method: 'POST', body: '{}' });
+    expect(fetchMock.mock.calls[0][1].headers['Idempotency-Key']).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+});

@@ -36,3 +36,4 @@ export * from './company-permissions';
 export * from './quoting-send';
 export * from './quoting-ai-chat';
 export * from './company-site-photos';
+export * from './ai-messages';

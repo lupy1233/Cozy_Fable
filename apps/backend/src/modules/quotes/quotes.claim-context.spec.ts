@@ -191,6 +191,19 @@ describe('QuotesService.getClaimContext (E-company-3)', () => {
     });
   });
 
+  it('cazul proiectului: contactele din textele libere ascunse dupa inchidere si pentru membrul care nu vede clientul', async () => {
+    const row = { id: 'pc1', requestId: 'r1', claimSlotId: 'slot-1', openedBy: 'CLIENT', reason: 'OTHER', note: 'sunati 0722 123 456', status: 'OPEN', response: null, responseNote: 'scrieti la ana@example.test', respondedAt: null, creditOutcome: null, resolvedAt: null, createdAt: new Date() };
+    const read = async (status: string, who: Any, user: string) => {
+      const { service, prisma } = build(makeSlot({ status }), { quoteStatus: 'ACCEPTED' });
+      prisma.requestProjectCase.findFirst.mockResolvedValue(row);
+      const c = (await service.getClaimContext(who, user, 'slot-1')).projectCase!;
+      return [c.note, c.responseNote].map((s) => /0722|example/.test(s ?? ''));
+    };
+    expect(await read('CANCELLED_PROJECT', owner, 'u-owner')).toEqual([false, false]);
+    expect(await read('OFFER_SENT', managed, 'u-managed')).toEqual([false, false]);
+    expect(await read('OFFER_SENT', owner, 'u-owner')).toEqual([true, true]);
+  });
+
   it('(d) cerere stearsa → TOMBSTONE: fara oras, fara camere', async () => {
     const { service, uploads } = build(makeSlot({}, { deletedAt: new Date(Date.now() - HOUR) }));
     const c = await service.getClaimContext(owner, 'u-owner', 'slot-1');
@@ -222,7 +235,7 @@ describe('QuotesService.getClaimContext (E-company-3)', () => {
     expect(c.clientVisibleFrom).not.toBeNull();
   });
 
-  it('(g) AFTER_GRACE in primele 30 min → REVEAL_PENDING + clientVisibleFrom; valoare necunoscuta → ON_CLAIM', async () => {
+  it('(g) AFTER_GRACE in primele 30 min → REVEAL_PENDING + clientVisibleFrom; o valoare necunoscuta urmeaza regula implicita, nu pe cea mai larga', async () => {
     const created = new Date(Date.now() - 10 * 60 * 1000);
     const { service } = build(makeSlot({ createdAt: created, status: 'ACTIVE' }), {
       settings: { claim_contact_reveal_policy: 'AFTER_GRACE' },
@@ -234,7 +247,7 @@ describe('QuotesService.getClaimContext (E-company-3)', () => {
     expect(c.detail.addressText).toBe('');
 
     const unknown = build(makeSlot({ createdAt: created, status: 'ACTIVE' }), { settings: { claim_contact_reveal_policy: 'FOO' } });
-    expect((await unknown.service.getClaimContext(owner, 'u-owner', 'slot-1')).client).not.toBeNull();
+    expect(await unknown.service.getClaimContext(owner, 'u-owner', 'slot-1')).toMatchObject({ client: null, clientHiddenReason: 'REVEAL_PENDING' });
   });
 });
 

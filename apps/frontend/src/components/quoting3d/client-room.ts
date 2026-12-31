@@ -1,6 +1,6 @@
 import type { SceneViewRoom } from '@marketplace/pricing';
 import type { StudioOpening } from '@marketplace/shared';
-import { FLOOR_T, WALL_T, type WallSpec } from '@/components/studio/room-specs';
+import { FLOOR_T, sunDirection, WALL_T, type WallSpec } from '@/components/studio/room-specs';
 
 /* Camera desenata de client in Studio 3D (are culori sau goluri), asezata pentru desen: peretii cu grosime in afara camerei,
    golurile in coordonatele peretelui lor. Fara React; geometria zidului, tocul si foaia sunt cele din Studio. */
@@ -44,6 +44,15 @@ export function clientWalls(room: Pick<SceneViewRoom, 'walls' | 'openings'>): Cl
       })),
     }];
   });
+}
+
+/** incotro merge lumina ferestrelor desenate de client, exact ca petele de soare din Studio; null = fara ferestre */
+export function clientSun(room: Pick<SceneViewRoom, 'walls' | 'openings'>): { x: number; z: number } | null {
+  if (!room.openings?.length) return null;
+  return sunDirection(clientWalls(room).flatMap(({ spec, openings }) => {
+    const wall = Math.abs(spec.nx) > Math.abs(spec.nz) ? (spec.nx > 0 ? 'E' as const : 'W' as const) : spec.nz > 0 ? 'S' as const : 'N' as const;
+    return openings.map((o) => ({ ...o, wall }));
+  }));
 }
 
 /** Locul privitorului pe directia data, atat de aproape cat toata camera incape in cadru (metri; `fov` pe verticala, grade). */

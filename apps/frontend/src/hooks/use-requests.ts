@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { resolveAttachmentMime } from '@marketplace/shared';
 import type {
   AnswerMap,
   AttachmentDto,
@@ -27,10 +26,9 @@ import {
   blockedAttachmentId,
   rejection,
   rejectReasonFromError,
-  splitFiles,
   type RejectedUpload,
   type UploadRejectReason,
-} from '@/lib/attachment-upload';
+} from '@/lib/attachment-reject';
 import { waitForSafeUpload } from '@/lib/upload-scan';
 
 const draftKey = (token: string) => ['request', 'draft', token] as const;
@@ -140,7 +138,9 @@ export function useUploadAttachmentFor(target: AttachmentTarget) {
   return useMutation({
     mutationFn: async (file: File): Promise<AttachmentDto> => {
       // b5: pe Windows unele fisiere vin fara tip → MIME-ul din extensie (aceeasi lista ca serverul);
-      // acelasi MIME la presign si la PUT, altfel confirmarea il respinge ca nepotrivit
+      // acelasi MIME la presign si la PUT, altfel confirmarea il respinge ca nepotrivit.
+      // Pachetul comun se cere abia aici: „acasă” si lista cererilor folosesc acelasi fisier si nu au nevoie de el.
+      const { resolveAttachmentMime } = await import('@marketplace/shared');
       const mimeType = resolveAttachmentMime(file.name, file.type) ?? file.type;
       const input: PresignUploadInput = {
         filename: file.name,
@@ -215,6 +215,8 @@ export function useAttachmentUploadQueue(target: AttachmentTarget) {
     slotsLeft: number,
     onUploaded?: (attachment: AttachmentDto) => void,
   ): Promise<void> => {
+    // in formular modulul e deja incarcat; celelalte pagini nu il cer niciodata (vezi useUploadAttachmentFor)
+    const { splitFiles } = await import('@/lib/attachment-upload');
     const { accepted, rejected: local } = splitFiles(files, slotsLeft);
     if (local.length > 0) setRejected((list) => [...list, ...local]);
     const queue = accepted.map((file, i) => ({ file, id: `up-${Date.now()}-${i}-${file.name}` }));
@@ -323,6 +325,8 @@ export function useDeleteRequest() {
       qc.invalidateQueries({ queryKey: MINE_KEY });
       // d5: aceeasi stergere serveste si fila "Ciorne"
       qc.invalidateQueries({ queryKey: MY_DRAFTS_KEY });
+      // „acasă”: ce era de facut la cererea stearsa dispare si el
+      qc.invalidateQueries({ queryKey: ['requests', 'dashboard-stats'] });
     },
   });
 }
@@ -430,6 +434,9 @@ export function useEditRequestById(id: string) {
       }),
     onSuccess: (data) => {
       qc.setQueryData(['request', id], data);
+      // calculate din camerele si adresa de dinainte
+      qc.invalidateQueries({ queryKey: ['request', id, 'price-range'] });
+      qc.invalidateQueries({ queryKey: ['request', id, 'visibility'] });
       qc.invalidateQueries({ queryKey: MINE_KEY });
       qc.invalidateQueries({ queryKey: ['requests', 'dashboard-stats'] });
     },

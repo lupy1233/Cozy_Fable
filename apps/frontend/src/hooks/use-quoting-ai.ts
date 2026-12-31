@@ -1,30 +1,40 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
   AttachmentDto, Chat3dResultDto, Chat3dUsageDto, PresignUploadResultDto, QuotingAiProposalDto, QuotingAiUsageDto, QuotingDraft, QuotingImportResultDto, QuotingSketchDto,
 } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { waitForSafeUpload } from '@/lib/upload-scan';
+import { uuidV4 } from '@/lib/uuid';
 import { useIdempotentApi } from './use-idempotent-api';
+import { AI_MESSAGES_KEY } from './use-billing';
 import { QUOTING_KEYS } from './use-quoting';
 import { IMPORT_KEYS } from './use-quoting-import';
 
 // OR-5 (D-OR-8, D-OR-13) — citirea schitei cu AI si propunerea din cererea preluata. O citire consuma din limita lunara a
-// planului (AI_SKETCH_READS); propunerea nu se pastreaza pe server: ramane in dialog pana la „Adauga” (semnata).
+// planului (AI_SKETCH_READS), apoi din mesajele cumparate (D-OR-41); propunerea nu se pastreaza pe server: ramane in dialog
+// pana la „Adauga” (semnata).
 export const AI_KEYS = {
   usage: ['quoting', 'ai-usage'] as const,
   sketches: (projectId: string) => ['quoting', 'sketches', projectId] as const,
 };
+export const CHAT3D_KEYS = { usage: ['quoting', 'ai-chat3d-usage'] as const };
+
+// Contoarele se schimba si fara pagina aceasta: un coleg foloseste, cineva cumpara mesaje in alta fila. De aceea se recitesc la
+// fiecare deschidere si la fiecare intoarcere in fila, nu dupa jumatate de minut
+const COUNTER = { retry: false, staleTime: 0, refetchOnWindowFocus: true } as const;
+
+// Dupa o folosire: soldul cumparat e unul pentru ambele functii, deci se recitesc celalalt contor si mesajele din portofel (cheia
+// acopera si istoricul). La esec toate: contorul de aici poate fi in urma, iar o folosire restituita lasa si ea randuri in istoric
+function afterAiUse(qc: QueryClient, own: readonly string[], usage?: QuotingAiUsageDto | Chat3dUsageDto) {
+  if (usage) qc.setQueryData(own, usage);
+  for (const key of [AI_KEYS.usage, CHAT3D_KEYS.usage]) if (!usage || key !== own) void qc.invalidateQueries({ queryKey: key });
+  void qc.invalidateQueries({ queryKey: AI_MESSAGES_KEY });
+}
 
 export function useAiUsage(enabled: boolean) {
-  return useQuery({
-    queryKey: AI_KEYS.usage,
-    queryFn: () => api<QuotingAiUsageDto>('/quoting/ai/usage'),
-    enabled,
-    retry: false,
-    staleTime: 30_000,
-  });
+  return useQuery({ queryKey: AI_KEYS.usage, queryFn: () => api<QuotingAiUsageDto>('/quoting/ai/usage'), enabled, ...COUNTER });
 }
 
 export function useSketches(projectId: string, enabled: boolean) {
@@ -67,9 +77,9 @@ export function useDeleteSketch(projectId: string) {
 function useAiRead<I>(path: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: I) => api<QuotingAiProposalDto>(path, { method: 'POST', headers: { 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(input) }),
-    onSuccess: (p) => qc.setQueryData(AI_KEYS.usage, p.usage),
-    onError: () => void qc.invalidateQueries({ queryKey: AI_KEYS.usage }),
+    mutationFn: (input: I) => api<QuotingAiProposalDto>(path, { method: 'POST', headers: { 'Idempotency-Key': uuidV4() }, body: JSON.stringify(input) }),
+    onSuccess: (p) => afterAiUse(qc, AI_KEYS.usage, p.usage),
+    onError: () => afterAiUse(qc, AI_KEYS.usage),
   });
 }
 
@@ -97,16 +107,8 @@ export function useImportAiProposal() {
 // OR-7c — chatul AI pe 3D: contorul lunii (AI_3D_CHAT, separat de citiri) si un mesaj. Raspunsul are ciorna noua
 // (nesalvata pe server): interfata o pune printr-o editare, deci un singur pas de anulare. Cheie de idempotenta noua la
 // fiecare trimitere (ca la citiri: raspunsul nu se pastreaza, iar dupa un 503 restituit se poate retrimite).
-export const CHAT3D_KEYS = { usage: ['quoting', 'ai-chat3d-usage'] as const };
-
 export function useChat3dUsage(enabled: boolean) {
-  return useQuery({
-    queryKey: CHAT3D_KEYS.usage,
-    queryFn: () => api<Chat3dUsageDto>('/quoting/ai/chat3d/usage'),
-    enabled,
-    retry: false,
-    staleTime: 30_000,
-  });
+  return useQuery({ queryKey: CHAT3D_KEYS.usage, queryFn: () => api<Chat3dUsageDto>('/quoting/ai/chat3d/usage'), enabled, ...COUNTER });
 }
 
 export function useChat3dMessage(projectId: string) {
@@ -115,10 +117,10 @@ export function useChat3dMessage(projectId: string) {
     mutationFn: (input: { message: string; draft: QuotingDraft; roomId: string | null }) =>
       api<Chat3dResultDto>(`/quoting/projects/${projectId}/ai/chat3d`, {
         method: 'POST',
-        headers: { 'Idempotency-Key': crypto.randomUUID() },
+        headers: { 'Idempotency-Key': uuidV4() },
         body: JSON.stringify({ message: input.message, draft: input.draft, ...(input.roomId ? { roomId: input.roomId } : {}) }),
       }),
-    onSuccess: (r) => qc.setQueryData(CHAT3D_KEYS.usage, r.usage),
-    onError: () => void qc.invalidateQueries({ queryKey: CHAT3D_KEYS.usage }),
+    onSuccess: (r) => afterAiUse(qc, CHAT3D_KEYS.usage, r.usage),
+    onError: () => afterAiUse(qc, CHAT3D_KEYS.usage),
   });
 }

@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import type { BillingOrderDto } from '@marketplace/shared';
+import { BILLING_ORDER_TYPES, type BillingOrderDto } from '@marketplace/shared';
 import { describe, expect, it, vi } from 'vitest';
 import ro from '../../../../../messages/ro.json';
 import { BankTransferPanel } from './bank-transfer-panel';
@@ -31,6 +31,20 @@ function show(o: BillingOrderDto) {
     </NextIntlClientProvider>,
   );
 }
+
+// D-OR-41: ce se intampla dupa transfer si dupa „Am plătit”, spus pentru ce s-a cumparat, nu „creditele sau abonamentul”
+describe('BankTransferPanel — ce primește firma', () => {
+  it.each(BILLING_ORDER_TYPES)('%s: doar textul lui, înainte și după „Am plătit”', (orderType) => {
+    const { afterTransfer, afterReport } = ro.Billing.orderKind[orderType];
+    show(order({ orderType }));
+    expect(screen.getByRole('region')).toHaveTextContent(`fă transferul cu datele de mai jos. ${afterTransfer}`);
+    cleanup();
+    show(order({ orderType, paymentClaimedAt: '2026-11-14T11:00:00.000Z' }));
+    expect(screen.getByText(/^Ai semnalat plata pe/)).toHaveTextContent(new RegExp(`13:00\\. ${afterReport}$`));
+    const others = BILLING_ORDER_TYPES.filter((type) => type !== orderType).flatMap((type) => Object.values(ro.Billing.orderKind[type]));
+    for (const text of others) expect(screen.getByRole('region')).not.toHaveTextContent(text);
+  });
+});
 
 describe('BankTransferPanel — textul despre proforma (g4)', () => {
   it('proforma a plecat atasata → „ți-am trimis”', () => {

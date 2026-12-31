@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/toaster';
 import { BELOW_LG, useMediaQuery } from '@/components/ui/use-media-query';
 import { projectViewState, refreshAccessOnRefusal, useLivePricing, useProjectDraft, useQuotingCatalog, useQuotingProject } from '@/hooks/use-quoting';
 import { apiBlob } from '@/lib/api';
+import { plainContactText } from '@/lib/contact-mask';
 import { saveBlob } from '@/lib/download';
 import { EditHistory, historyKey } from '@/lib/quoting/edit-history';
 import { dropStalePairs } from '@/lib/quoting/planner';
@@ -28,7 +29,7 @@ import { ReadOnlyBanner } from './access-notice';
 import { AdjustmentsButton } from './adjustments';
 import { CabinetList } from './cabinet-list';
 import { useQuotingErrorText } from './error-text';
-import { HeldEditsNotice, PricingNotice, ProjectWarnings, SaveBadge, SaveErrorNotice, loadErrorFallback, useCountdown } from './notices';
+import { HeldEditsNotice, NewRulesNotice, OWN_RULES_SINCE, PricingNotice, ProjectWarnings, SaveBadge, SaveErrorNotice, loadErrorFallback, useCountdown } from './notices';
 import { PerMeterButton } from './per-meter';
 import { AiSketchButton } from '@/components/quoting/ai-proposal';
 import { DocumentsButton } from './documents-dialog';
@@ -36,6 +37,7 @@ import { PresentationButton, PresentationView } from './presentation';
 import { Scene3dButton } from './scene3d-button';
 import { PlannerView } from './planner-view';
 import { ProductionButton, ProductionView } from './production/production-view';
+import { StartRulesBand } from '../rules/how-we-work/_components/start-rules-band';
 import { DRAWING_WAIT_MAX_MS, DRAWING_WAIT_MS, SidePanel, useDelayedFlag, useFullscreenPanel } from './side-panel';
 import { TotalsBar } from './totals-bar';
 import { UndoImportNotice, useImportState } from './import-marks';
@@ -50,6 +52,8 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const readOnly = access.mode !== 'FULL';
   const viewCosts = access.permissions.viewCosts;
   const project = useQuotingProject(projectId);
+  // docs/23 §11: corpul nou porneste de la cotele firmei, iar numarul usilor urmeaza latimea dupa regula ei
+  const own = project.data?.construction;
   const catalog = useQuotingCatalog(project.data?.recipeSet ?? 'v1', !!project.data);
   const open = useQuotingWorkspace((s) => s.open);
   const activeId = useQuotingWorkspace((s) => s.activeId);
@@ -58,6 +62,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   const setSelected = useQuotingWorkspace((s) => s.setSelected);
   const presenting = useQuotingWorkspace((s) => s.presenting);
   const setPresenting = useQuotingWorkspace((s) => s.setPresenting);
+  const fromDraft = useQuotingWorkspace((s) => s.productionPlace.source === 'draft');
   const panelOpen = useQuotingWorkspace((s) => s.panelOpen);
   const setPanelOpen = useQuotingWorkspace((s) => s.setPanelOpen);
   // OR-7b: planificatorul 3D in locul listei
@@ -176,8 +181,8 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
   // ordinea tabularii si din cititorul de ecran (inert); la inchidere focusul revine pe randul corpului
   useFullscreenPanel(narrow && panelOpen && !!activeId);
 
-  const onPatch = useCallback((id: string, patch: CabinetPatch) => edit((d) => updateCabinet(d, id, patch)), [edit]);
-  const onBulk = useCallback((patch: CabinetPatch) => edit((d) => bulkUpdate(d, selected, patch)), [edit, selected]);
+  const onPatch = useCallback((id: string, patch: CabinetPatch) => edit((d) => updateCabinet(d, id, patch, own)), [edit, own]);
+  const onBulk = useCallback((patch: CabinetPatch) => edit((d) => bulkUpdate(d, selected, patch, own)), [edit, selected, own]);
   // doar corpurile sterse ies din selectie (stergerea din panou nu goleste o selectie facuta pentru editarea in bloc)
   const onRemove = useCallback(
     (ids: ReadonlySet<string>) => {
@@ -208,13 +213,13 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     (tip: string) => {
       let added: string | null = null;
       edit((d) => {
-        const out = addCabinet(d, tip, preferredRoom(d, tip, useQuotingWorkspace.getState().activeId));
+        const out = addCabinet(d, tip, preferredRoom(d, tip, useQuotingWorkspace.getState().activeId), own);
         added = out.id;
         return out.draft;
       });
       if (added) setActive(added);
     },
-    [edit, setActive],
+    [edit, setActive, own],
   );
   // etapa 2a: seria de latimi si sablonul de camera, fiecare o singura editare; primul corp nou se deschide in panou
   const onAddSeries = useCallback(
@@ -224,13 +229,13 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
         const activeId = useQuotingWorkspace.getState().activeId;
         // OR-Z: corpul deschis, de acelasi tip, da zonele seriei
         const model = d.corpuri.find((c) => c.id === activeId) as DraftCabinet | undefined;
-        const out = addSeries(d, tip, widths, preferredRoom(d, tip, activeId), model);
+        const out = addSeries(d, tip, widths, preferredRoom(d, tip, activeId), model, own);
         first = out.ids[0] ?? null;
         return out.draft;
       });
       if (first) setActive(first);
     },
-    [edit, setActive],
+    [edit, setActive, own],
   );
   const onApplyTemplate = useCallback(
     (template: QuotingTemplateDto) => {
@@ -267,9 +272,9 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
     exampleDone.current = true;
     window.history.replaceState(window.history.state, '', req.cleanHref);
     if (readOnly || draft.corpuri.length > 0) return;
-    const composed = composeEstimate(req.room, req.metres);
+    const composed = composeEstimate(req.room, req.metres, own);
     if (composed.ok) onInsertEstimate(composed);
-  }, [draft, readOnly, onInsertEstimate]);
+  }, [draft, readOnly, onInsertEstimate, own]);
   // copia facuta ultima data si corpul ei sursa: desenul copiei, cat n-are inca pret (new-cabinet-drawing-placeholder-on-ctrl-enter)
   const [copySource, setCopySource] = useState<{ copy: string; source: string } | null>(null);
   const duplicateActive = useCallback((): string | null => {
@@ -413,10 +418,13 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
       {heldEdits && <HeldEditsNotice />}
     </>
   );
+  /* despre ciorna: o versiune are cotele cu care a fost inghetata */
+  const newRules = !readOnly && own && project.data && project.data.updatedAt < OWN_RULES_SINCE && !!draft?.corpuri.length && <NewRulesNotice link={access.permissions.viewCosts} />;
   const saveNotice = saveReason && <SaveErrorNotice save={save} reason={saveReason} />;
   const notices = (
     <div className={noticesBox} data-testid="workspace-notices">
       {draftNotices}
+      {newRules}
       {/* OR-5a: ultimul import din cerere se poate anula */}
       <UndoImportNotice projectId={projectId} sources={importState.sources} unsaved={save.unsaved || save.state === 'saving'} readOnly={readOnly} onUndone={reloadFromServer} aiBatches={aiBatches} />
       {saveNotice}
@@ -445,7 +453,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
           data-narrow={narrow || undefined} data-pricing-path={live.path} data-pricing-source={live.pricing?.source ?? ''}>
           {presenting ? (
             <PresentationView
-              title={project.data.title}
+              title={plainContactText(project.data.title)}
               today={access.today}
               draft={draft}
               views={views}
@@ -461,20 +469,24 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               projectId={projectId}
               userId={userId}
               projectNumber={project.data.number}
-              projectTitle={project.data.title}
+              projectTitle={plainContactText(project.data.title)}
               draft={draft}
               readOnly={readOnly}
               draftSaved={!save.unsaved && save.state !== 'saving'}
               catalog={catalogItems}
               catalogStamp={access.catalogStamp ?? null}
               conflict={save.state === 'conflict'}
+              cabinets={live.pricing?.cabinets}
               activeCabinetId={activeId}
               canEditRules={access.permissions.manageCatalog}
               edit={edit}
               notices={
-                <div className={noticesBox} data-testid="workspace-notices">
+                <div className={`adm-pr-notices ${noticesBox}`} data-testid="workspace-notices">
                   {draftNotices}
+                  {fromDraft && newRules}
                   {saveNotice}
+                  {/* o versiune are regulile ei, inghetate: raspunsurile de azi nu ii schimba fisierele */}
+                  {fromDraft && <StartRulesBand canRead={viewCosts} canEdit={access.permissions.manageCatalog && !readOnly} />}
                 </div>
               }
               onExit={() => setProduction(false)}
@@ -497,9 +509,9 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
               <h1
                 className="min-w-[5rem] max-w-max flex-1 overflow-hidden font-serif text-lg xl:min-w-[var(--title-min)]"
                 style={{ '--title-min': `min(11rem, ${(project.data.title.length * 0.56).toFixed(1)}em)` } as CSSProperties}
-                title={project.data.title}
+                title={plainContactText(project.data.title)}
               >
-                <span className="block max-w-[22rem] truncate">{project.data.title}</span>
+                <span className="block max-w-[22rem] truncate">{plainContactText(project.data.title)}</span>
               </h1>
               <span className="shrink-0 font-mono text-meta text-muted-foreground max-lg:hidden">{project.data.number}</span>
               {!readOnly && <SaveBadge save={save} reason={saveReason} />}
@@ -553,6 +565,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                   onOpenCabinet={openFromPlanner}
                   onExit={() => setPlanner(false)}
                   projectId={projectId}
+                  own={own}
                 />
               ) : (
               <CabinetList
@@ -569,7 +582,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 onAddSeries={onAddSeries}
                 onApplyTemplate={onApplyTemplate}
                 canSaveTemplate={access.permissions.manageCatalog}
-                quickActions={<PerMeterButton draft={draft} readOnly={readOnly} engine={live.engine} projectId={projectId} userId={userId} onInsert={onInsertEstimate} stalePriceDays={catalog.data?.stalePriceDays} canEditCatalog={access.permissions.manageCatalog} />}
+                quickActions={<PerMeterButton draft={draft} readOnly={readOnly} engine={live.engine} projectId={projectId} userId={userId} onInsert={onInsertEstimate} stalePriceDays={catalog.data?.stalePriceDays} canEditCatalog={access.permissions.manageCatalog} own={own} />}
                 productsTotal={live.pricing?.totals.products ?? null}
                 pricingCurrent={pricingCurrent}
                 notices={notices}
@@ -597,6 +610,7 @@ export function Workspace({ projectId, userId, access }: { projectId: string; us
                 pricingPending={live.busy || !live.pricing}
                 pricingCurrent={pricingCurrent}
                 localPricing={live.path === 'local'}
+                own={own}
                 onPatch={(patch) => active && onPatch(active.id, patch)}
                 onDuplicate={onDuplicate}
                 onAddAnother={onAddAnother}

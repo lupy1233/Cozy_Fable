@@ -4,15 +4,32 @@ import { create } from 'zustand';
 // corpurile selectate (editare in bloc), corpul deschis in panou, gruparea listei, fila panoului si modul de prezentare.
 export type GroupBy = 'zone' | 'front';
 export type PanelTab = 'main' | 'position' | 'advanced' | 'zones';
-export type ProductionTab = 'cabinets' | 'drilling' | 'cutting' | 'files' | 'checks';
-/** docs/23: unde a ramas omul in „Producție”; la intoarcere se deschide tot acolo (alt proiect o ia de la capat) */
+export type ProductionTab = 'flow' | 'checks' | 'cutting' | 'drilling' | 'cabinets' | 'files';
+/** cele sapte statii ale fluxului de lucru, in ordinea obisnuita (cantul si gaurirea se pot schimba intre ele) */
+export type ProductionStation = 'check' | 'order' | 'cut' | 'edge' | 'drill' | 'assemble' | 'deliver';
+/** pasul la care a ramas omul intr-o statie. `fingerprint` = calculul din care e: la alt calcul pasul nu mai inseamna nimic */
+export interface ProductionStep {
+  fingerprint: string;
+  kind: 'cut' | 'drill' | 'assemble';
+  material?: string;
+  sheet?: number;
+  partId?: string;
+  n: number;
+}
+/** docs/23: unde a ramas omul in „Producție”; la intoarcere se deschide tot acolo (alt proiect o ia de la capat).
+    Doar in memorie: la reincarcarea paginii se porneste iar de la fluxul de lucru */
 export interface ProductionPlace {
   source: 'draft' | number;
   tab: ProductionTab;
   /** null = niciunul ales aici: se porneste de la corpul deschis in spatiul de lucru */
   cabinetId: string | null;
+  /** statia deschisa in fila „Flux” (materiale, cant, livrare); lipsa = lista statiilor. Lipsa, nu null: testele compara locul */
+  station?: ProductionStation;
+  /** ultima statie deschisa, cu calculul ei: din ea se face „Continuă” */
+  last?: { station: ProductionStation; fingerprint: string };
+  step?: ProductionStep;
 }
-export const PRODUCTION_START: ProductionPlace = { source: 'draft', tab: 'cabinets', cabinetId: null };
+export const PRODUCTION_START: ProductionPlace = { source: 'draft', tab: 'flow', cabinetId: null };
 
 interface QuotingWorkspaceState {
   projectId: string | null;

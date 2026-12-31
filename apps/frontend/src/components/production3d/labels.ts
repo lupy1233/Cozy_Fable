@@ -22,12 +22,14 @@ export interface PlacedLabel { x: number; y: number; w: number; h: number; text:
 
 /* pe placa: mijlocul, apoi spre laturi, apoi spre colturi */
 const SPOTS = [[0.5, 0.5], [0.28, 0.5], [0.72, 0.5], [0.5, 0.28], [0.5, 0.72], [0.14, 0.14], [0.86, 0.14], [0.14, 0.86], [0.86, 0.86]] as const;
+/* cota: mijlocul liniei ei, apoi mai spre capete */
+const ALONG = [0.5, 0.3, 0.7] as const;
 const GAP = 2;
 
 export function labelsFor(viewer: ViewerModel, matrixOf: (board: number) => Matrix4, o: { numbers: boolean; dimensions: boolean; formatMm: (v: number) => string }): Label[] {
   const list: Label[] = [];
   if (o.dimensions) for (const d of dimensionsOf(viewer)) {
-    list.push({ text: o.formatMm(d.value), kind: d.kind, spots: () => [new Vector3(...d.from).add(new Vector3(...d.to)).multiplyScalar(0.5)], board: null, size: d.kind === 'OUTER' ? 1e9 : 1e8 });
+    list.push({ text: o.formatMm(d.value), kind: d.kind, spots: () => ALONG.map((t) => new Vector3(...d.from).lerp(new Vector3(...d.to), t)), board: null, size: d.kind === 'OUTER' ? 1e9 : 1e8 });
   }
   if (o.numbers) for (const board of viewer.boards) {
     const { length, width, thickness, id } = board.part;

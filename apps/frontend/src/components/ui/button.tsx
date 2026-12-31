@@ -23,15 +23,22 @@ const buttonVariants = cva(
         // topesc in fundal (feedback PO 2026-07-31)
         secondary:
           'border border-border-2 bg-secondary text-secondary-foreground shadow-sm hover:border-walnut/50 hover:bg-secondary/80 hover:text-walnut',
+        // pe banda de nuc (CtaBand): butonul e coala de hartie, nu nuc pe nuc; inelul de focus, si el deschis, are o distanta de buton
+        onWalnut:
+          'bg-on-walnut font-semibold text-walnut-deep shadow-sm hover:bg-on-walnut/90 active:translate-y-px focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-walnut-deep',
         ghost: 'hover:bg-accent hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
         default: 'h-9 px-4 py-2',
         sm: 'h-8 rounded-md px-3 text-xs',
-        lg: 'h-10 rounded-md px-5 text-sm',
+        // `lg` = 44px, `icon` = 44px sub 1024px: tinta de atins pe telefon. Inaltimea vine din globals.css
+        // (--control-*), fiindca in consola firmelor si pe ecranele de cont ramane cea de dinainte.
+        // Un h-* dat de apelant castiga, ca la orice utilitar.
+        lg: 'h-[var(--control-lg)] rounded-md px-5 text-sm',
+        // actiunea principala pe telefon: 48px, de obicei cu className="w-full sm:w-auto"
         xl: 'h-12 rounded-md px-8 text-base',
-        icon: 'h-9 w-9',
+        icon: 'h-[var(--control-icon)] w-[var(--control-icon)]',
         'icon-sm': 'h-8 w-8 rounded-md',
       },
     },

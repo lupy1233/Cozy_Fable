@@ -1,8 +1,9 @@
 'use client';
 
-import type { CreditPackageDto, SubscriptionPlanDto } from '@marketplace/shared';
+import type { AiMessagePackageDto, BillingOrderType, CreditPackageDto, SubscriptionPlanDto } from '@marketplace/shared';
 import { Landmark, ShieldCheck } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import { useMoney } from '@/hooks/use-money';
 import { planDisplayName } from '@/lib/plan-label';
 import { firmRulesChunk } from '../../../_components/firm-rules-link';
@@ -11,7 +12,10 @@ import { AdminDialog, Btn, DialogActions, Notice, Pair } from '../../../admin/_u
 // Ce urmeaza sa cumpere firma — dialogul de confirmare arata totalul CU TVA inainte de comanda.
 export type PendingPurchase =
   | { kind: 'credits'; pkg: CreditPackageDto }
-  | { kind: 'plan'; plan: SubscriptionPlanDto };
+  | { kind: 'plan'; plan: SubscriptionPlanDto }
+  | { kind: 'aiMessages'; pkg: AiMessagePackageDto };
+
+type Amounts = { priceRon: number; vatRate: number; vatRon: number; totalRon: number };
 
 export function PurchaseDialog({
   pending,
@@ -34,26 +38,47 @@ export function PurchaseDialog({
   const tb = useTranslations('Billing');
   const locale = useLocale();
 
+  // tot ce tine de felul cumpararii, intr-un singur loc: un fel nou nu compileaza pana nu are textele lui
+  const about = (p: PendingPurchase): { orderType: BillingOrderType; what: string; amounts: Amounts; terms: ReactNode } => {
+    const creditRules = tb.rich('rulesNotice', { rules: firmRulesChunk('settlement', true) });
+    switch (p.kind) {
+      case 'credits':
+        return { orderType: 'CREDIT_PACKAGE', what: tb('confirmCreditsDesc', { n: p.pkg.credits }), amounts: p.pkg, terms: creditRules };
+      case 'plan':
+        return {
+          orderType: 'SUBSCRIPTION',
+          what: tb('confirmPlanDesc', { tier: planDisplayName(p.plan, locale), n: p.plan.includedCredits }),
+          amounts: p.plan,
+          terms: creditRules,
+        };
+      case 'aiMessages':
+        return {
+          orderType: 'AI_MESSAGE_PACKAGE',
+          what: tb('confirmAiMessagesDesc', { n: p.pkg.messages }),
+          amounts: p.pkg,
+          terms: tb('aiMessages.terms'),
+        };
+    }
+  };
+  const chosen = pending && about(pending);
+
   return (
     <AdminDialog
       open={pending !== null}
       onClose={onClose}
       busy={busy}
       title={tb('confirmTitle')}
-      description={
-        pending?.kind === 'credits'
-          ? tb('confirmCreditsDesc', { n: pending.pkg.credits })
-          : pending?.kind === 'plan'
-            ? tb('confirmPlanDesc', { tier: planDisplayName(pending.plan, locale), n: pending.plan.includedCredits })
-            : undefined
-      }
+      description={chosen?.what}
     >
-      {pending && <PriceBreakdown amounts={pending.kind === 'credits' ? pending.pkg : pending.plan} />}
+      {chosen && <PriceBreakdown amounts={chosen.amounts} />}
       <small className="adm-flexnote">
         {stripeEnabled ? <ShieldCheck size={18} /> : <Landmark size={18} />}
-        {stripeEnabled ? tb('confirmStripeHint') : tb('confirmBankHint')}
+        <span>
+          {stripeEnabled ? tb('confirmStripeHint') : tb('confirmBankHint')}
+          {stripeEnabled && chosen && ` ${tb(`orderKind.${chosen.orderType}.afterCard`)}`}
+        </span>
       </small>
-      <small>{tb.rich('rulesNotice', { rules: firmRulesChunk('settlement', true) })}</small>
+      {chosen && <small>{chosen.terms}</small>}
       {error && (
         <Notice tone="red" role="alert">
           {error}
@@ -69,7 +94,7 @@ export function PurchaseDialog({
 }
 
 // E-admin-platform-58: baza/TVA/total vin din backend (aceeasi formula ca la comanda)
-function PriceBreakdown({ amounts }: { amounts: { priceRon: number; vatRate: number; vatRon: number; totalRon: number } }) {
+function PriceBreakdown({ amounts }: { amounts: Amounts }) {
   const tb = useTranslations('Billing');
   const money = useMoney();
   return (

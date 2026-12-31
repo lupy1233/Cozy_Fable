@@ -39,6 +39,12 @@ export const HOLE_PURPOSES = [
   'HANDLE',
   'RAIL', 'LEG', 'LIFT', 'HANGER',
   'OTHER',
+  /* doar cu regulile de constructie; la coada, ca literele de pe desenele vechi sa nu se mute */
+  'SEEN_CUP',         // prinderea care se desface: carcasa Ø25, pe fata dinauntru
+  'SEEN_SCREW',       // surubul ei, in cantul placii vecine
+  'RAFIX_HOUSING',    // locasul Rafix in polita fixa, deschis spre capatul ei
+  'RAFIX_BOLT',       // boltul Rafix in laterala
+  'MARK',             // semn de 1–2 mm pentru surubul pus de mana
 ] as const;
 export type HolePurpose = (typeof HOLE_PURPOSES)[number];
 
@@ -52,6 +58,8 @@ export interface HoleOp {
   depth: number;
   through?: boolean;
   purpose: HolePurpose;
+  /* locas care iese prin muchia placii: marginea lui poate trece de ea */
+  open?: true;
   /* gaurile care fac aceeasi imbinare (excentric + canal + bolt) au acelasi id; se intalnesc in spatiu (validate.ts) */
   jointId?: string;
 }
@@ -115,6 +123,9 @@ export interface DrawerSlot {
   y0: number; y1: number;      // zona frontului (inainte de rost), de la fundul carcasei
   innerX0: number; innerX1: number;   // interiorul liber al coloanei, de la latura stanga
   system: 'BALL_SLIDE' | 'BOX_SYSTEM';
+  /* corpul firmei: cutia nu are loc (sertarul de sub cuptor), deci placile ei nu sunt in lista. Cat loc are pe inaltime, cat cere si
+     lungimea glisierei; gaurile ei nu sunt in program */
+  noBox?: { room: number; least: number; runner: number };
 }
 export interface DoorSlot {
   index: number;
@@ -152,6 +163,9 @@ export interface ProductionIssue {
 export type SupportLevel = 'FULL' | 'PARTIAL' | 'CUT_ONLY';
 
 export interface CabinetAssembly {
+  /* corpul e facut dupa regulile de constructie ale firmei; atunci se stie si ce fete raman la vedere */
+  construction?: import('../v2/construction').ConstructionRules;
+  seen?: { left: boolean; right: boolean; top: boolean };
   W: number; H: number; D: number; G: number;
   plinth: number;              // y-ul fundului carcasei fata de podea
   /* de la podea la zeroul corpului (y = 0): 0 la corpurile de pe podea; montajul suspendatelor si al corpului pus pe dulap */
@@ -173,6 +187,7 @@ export interface CabinetAssembly {
 /* ------------------------------ feroneria asezata ------------------------------ */
 export const HARDWARE_KINDS = [
   'CAM', 'CAM_BOLT', 'CONFIRMAT', 'DOWEL', 'SHELF_PIN', 'HINGE', 'HINGE_PLATE', 'RUNNER', 'HANDLE', 'LEG', 'RAIL', 'LIFT', 'HANGER',
+  'SEEN_JOINT', 'RAFIX',
 ] as const;
 export type HardwareKind = (typeof HARDWARE_KINDS)[number];
 export interface HardwareItem {
@@ -216,6 +231,12 @@ export interface ProductionPart {
   boardKeys: string[];
   frames: PartFrame[];
   ops: MachiningOp[];
+  /* doar cu regulile de constructie: felul piesei in lista firmei (la fronturile de sertar si al catelea e, de sus in jos), numele
+     programului ei (lipsa = piesa fara gauri) si cat se taie mai mic pe fiecare muchie */
+  codeKey?: import('./export-rules').PartCodeKey;
+  codeNo?: number;
+  program?: string;
+  trims?: Record<EdgeId, number>;
 }
 
 export interface ProductionMaterial {
@@ -230,6 +251,8 @@ export interface ProductionMaterial {
   sheet: { length: number; width: number } | null;
 }
 
+/* HIDDEN = cutia din placa pe glisiere ascunse, BALL = cutia din placa pe glisiere cu bile, METAL = laterale de metal, din sistem */
+export type BoxKind = 'HIDDEN' | 'BALL' | 'METAL';
 export interface ProductionCabinet {
   id: string;
   no: string;                  // „C1”
@@ -247,6 +270,21 @@ export interface ProductionCabinet {
   doors: DoorSlot[];
   drawers: DrawerSlot[];
   support: SupportLevel;
+  /* de aici in jos, doar la corpul facut dupa regulile firmei. Articolul glisierei din pret (numele din catalog): fisa il spune langa
+     glisiera ascunsa */
+  runnerArticle?: string;
+  /* pe ce fel de glisiere e taiata cutia sertarelor; lipsa = corp fara sertare sau fara cutii */
+  boxKind?: BoxKind;
+  /* fronturile se deschid prin apasare */
+  push?: true;
+  /* nisa libera a aparatului, de la fundul carcasei */
+  niche?: { y0: number; y1: number };
+  /* laterala insasi ramane la vedere (fara panou de capat), deci in partea aceea nu e alt corp */
+  seenSides?: ('LEFT' | 'RIGHT')[];
+  /* plinta din profil la metru: cat e retrasa si bucatile ei; lipsa = plinta din placa sau corp fara plinta */
+  plinthProfile?: { setbackMm: number; pieces: { position: 'FRONT' | 'LEFT' | 'RIGHT' | 'ARM_1' | 'ARM_2'; mm: number }[] };
+  /* felurile din `hardware` pentru care pretul corpului nu are articol: nu sunt nici in oferta, nici in „Necesarul pe furnizor” */
+  noArticle?: HardwareKind[];
 }
 
 export interface ProductionModel {
@@ -286,7 +324,7 @@ export interface CutMaterialPlan {
   pieceCount: number;
   usage: number;
   cutLengthM: number;          // metri de taietura
-  unplaced: { partId: string; count: number }[];   // mai mari decat placa
+  unplaced: { partId: string; count: number }[];   // nu incap pe placa
 }
 export interface CutPlan { version: 1; settings: CutSettings; materials: CutMaterialPlan[] }
 
@@ -296,6 +334,8 @@ export interface ProductionResult {
   model: ProductionModel;
   plan: CutPlan;
   rules: import('./rules').ProductionRules;
+  /* regulile de constructie folosite; lipsa = geometria dinainte */
+  construction?: import('../v2/construction').ConstructionRules;
   /* amprenta modelului: aceeasi pe desene, etichete si fisiere; doua amprente diferite = fisiere din calcule diferite */
   fingerprint: string;
 }

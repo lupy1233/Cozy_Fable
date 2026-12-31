@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useDirectCompany } from './wizard-frame';
 
 // b8-3 (PO): trecerea pe "Am nevoie de ajutor" dupa ce clientul a raspuns la intrebari.
 // Spune ce se intampla cu raspunsurile: nu pleaca la firme, dar raman in ciorna
@@ -29,21 +30,22 @@ export function DesignHelpConfirmDialog({
   onCancel: () => void;
 }) {
   const t = useTranslations('Configurator');
+  const direct = useDirectCompany() !== undefined;
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto p-5 sm:p-6">
+        <DialogHeader className="pr-8">
           <DialogTitle>{t(wholeRequest ? 'designHelpSwitch.titleAll' : 'designHelpSwitch.titleRoom')}</DialogTitle>
           <DialogDescription>
-            {t('designHelpSwitch.body', { rooms: rooms.join(', ') })}
+            {t(direct ? 'direct.texts.designHelpSwitch' : 'designHelpSwitch.body', { rooms: rooms.join(', ') })}
           </DialogDescription>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">{t('designHelpSwitch.kept')}</p>
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
-          <Button type="button" variant="outline" onClick={onCancel}>
+        <p className="rounded-lg bg-surface-2 px-4 py-3 text-sm text-ink-2 shadow-well">{t('designHelpSwitch.kept')}</p>
+        <DialogFooter className="flex-col-reverse gap-2.5 sm:flex-row">
+          <Button type="button" variant="outline" size="lg" onClick={onCancel}>
             {t('designHelpSwitch.cancel')}
           </Button>
-          <Button type="button" variant="walnut" onClick={onConfirm}>
+          <Button type="button" variant="walnut" size="lg" className="max-sm:h-12" onClick={onConfirm}>
             {t('designHelpSwitch.confirm')}
           </Button>
         </DialogFooter>

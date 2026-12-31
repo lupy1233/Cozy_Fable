@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../messages/en.json';
 import ro from '../../messages/ro.json';
 import { sampleModel } from './sample-model';
+import type { CabinetViewerProps } from './cabinet-viewer';
 import type { ViewerCanvasProps } from './viewer-canvas';
 
 /* Productie — comenzile vizualizatorului. Scena WebGL e inlocuita: aici se verifica ce ii cer butoanele; desenul se verifica in browser. */
@@ -34,18 +35,19 @@ const cabinet = (no: string) => model.cabinets.find((c) => c.no === no)!;
 const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 let webgl: unknown = {};
 
-async function open(o: { no?: string; locale?: 'ro' | 'en'; selected?: string | null; boxWidth?: number } = {}) {
+type Extra = Pick<CabinetViewerProps, 'rules' | 'startStep' | 'onStepsClose' | 'stepMemory'>;
+async function open(o: { no?: string; locale?: 'ro' | 'en'; selected?: string | null; boxWidth?: number; extra?: Extra } = {}) {
   const { CabinetViewer } = await import('./cabinet-viewer');
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => o.boxWidth ?? 1100 });
   const onSelectPart = vi.fn(), locale = o.locale ?? 'ro';
-  const node = (selected: string | null, id = o.no ? cabinet(o.no).id : cabinet('C12').id, m = model) => (
+  const node = (selected: string | null, id = o.no ? cabinet(o.no).id : cabinet('C12').id, m = model, extra = o.extra) => (
     <NextIntlClientProvider locale={locale} messages={locale === 'ro' ? ro : en} timeZone="Europe/Bucharest">
-      <CabinetViewer model={m} cabinetId={id} selectedPartId={selected} onSelectPart={onSelectPart} />
+      <CabinetViewer model={m} cabinetId={id} selectedPartId={selected} onSelectPart={onSelectPart} {...extra} />
     </NextIntlClientProvider>
   );
   const view = render(node(o.selected ?? null));
   await waitFor(() => expect(screen.queryByTestId('se-incarca')).toBeNull(), { timeout: 30_000 });
-  return { onSelectPart, show: (selected: string | null, id?: string, m?: typeof model) => view.rerender(node(selected, id, m)) };
+  return { onSelectPart, show: (selected: string | null, id?: string, m?: typeof model, extra?: Extra) => view.rerender(node(selected, id, m, extra)) };
 }
 
 beforeEach(() => { webgl = {}; HTMLCanvasElement.prototype.getContext = vi.fn(() => webgl) as never; });
@@ -66,6 +68,26 @@ describe('CabinetViewer', { timeout: 40_000 }, () => {
     expect([...scene().look.hidden]).toEqual(['CAM']);
     fireEvent.click(within(legend).getByRole('button', { name: 'Arată tot' }));
     expect(scene().look.hidden.size).toBe(0);
+  });
+
+  it('ecran complet: pe tableta tinuta in picioare, in pagina, altfel meniurile raman in afara imaginii; pe laptop, al browserului', async () => {
+    let narrow = true;
+    const native = vi.fn(async () => undefined), proto = HTMLElement.prototype as { requestFullscreen?: unknown }, was = proto.requestFullscreen;
+    proto.requestFullscreen = native;
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({ matches: narrow && query.startsWith('(max-width'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as never);
+    try {
+      await open({ boxWidth: 780 });
+      expect(screen.getByTestId('production3d-more')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: ro.Production3d.fullscreen }));
+      await waitFor(() => expect(screen.getByTestId('production3d')).toHaveAttribute('data-full', 'page'));
+      expect(native).not.toHaveBeenCalled();
+      cleanup();
+      narrow = false;
+      await open({ boxWidth: 780 });
+      fireEvent.click(screen.getByRole('button', { name: ro.Production3d.fullscreen }));
+      expect(native).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('production3d')).not.toHaveAttribute('data-full');
+    } finally { proto.requestFullscreen = was; }
   });
 
   it('deschide tot / închide tot, o singura usa la doua apasari, desfacerea', async () => {
@@ -151,6 +173,67 @@ describe('CabinetViewer', { timeout: 40_000 }, () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('production3d')).not.toHaveClass('fixed');
+  });
+
+  it('Escape inchide pe rand montajul si sectiunea, si doar cand corpul se vede', async () => {
+    await open({ no: 'C2' });
+    const escape = () => !fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Secțiune' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    expect(scene().steps).not.toBeNull();
+    expect([escape(), scene().steps, scene().section]).toEqual([true, null, { axis: 'X', at: 0.5 }]);
+    expect([escape(), scene().section, escape()]).toEqual([true, null, false]);
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    screen.getByTestId('production3d').parentElement!.hidden = true;
+    expect([escape(), scene().steps === null]).toEqual([false, false]);
+  });
+
+  it('telefon: cotele si numerele pornite nu pun butoane peste imagine', async () => {
+    await open({ boxWidth: 393 });
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    for (const name of ['Cote', 'Numere']) { await user.click(screen.getByRole('button', { name: 'Mai mult' })); await user.click(await screen.findByRole('menuitemcheckbox', { name })); }
+    expect(scene().showDimensions).toBe(true);
+    expect(screen.queryByRole('button', { name: /: oprește$/ })).toBeNull();
+  });
+
+  it('tableta: un singur rand; vederile si uneltele rare stau in doua meniuri, iar ce e pornit se vede si se opreste de peste scena', async () => {
+    await open({ boxWidth: 660, selected: 'C12-01' });
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    expect(screen.getByTestId('production3d')).toHaveAttribute('data-size', 'medium');
+    expect(within(screen.getByRole('toolbar')).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Material', 'Prelucrări', 'Piese', 'Vedere: Colț', 'Montaj', 'Mai mult', 'Ecran complet']);
+    await user.click(screen.getByRole('button', { name: 'Vedere: Colț' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Spate' }));
+    expect(scene().view.preset).toBe('back');
+    expect(screen.getByRole('button', { name: 'Vedere: Spate' })).toBeInTheDocument();
+    for (const name of ['Cote', 'Izolează']) {
+      await user.click(screen.getByRole('button', { name: 'Mai mult' }));
+      await user.click(await screen.findByRole('menuitemcheckbox', { name }));
+    }
+    expect([scene().showDimensions, scene().look.isolate]).toEqual([true, true]);
+    /* izolarea se opreste de peste imagine; cotele se vad singure, iar un buton pe imagine le-ar acoperi: se opresc din meniu */
+    await user.click(await screen.findByRole('button', { name: 'Izolează: oprește' }));
+    expect(screen.queryByRole('button', { name: /: oprește$/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Mai mult' }));
+    await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Cote' }));
+    expect([scene().showDimensions, scene().look.isolate]).toEqual([false, false]);
+    expect(screen.queryByRole('button', { name: /: oprește$/ })).toBeNull();
+    /* legenda se strange si se deschide de peste scena, cu focusul dupa ea */
+    fireEvent.click(screen.getByRole('button', { name: 'Prelucrări' }));
+    await user.click(screen.getByRole('button', { name: 'Închide legenda' }));
+    expect(screen.queryByTestId('production3d-legend')).toBeNull();
+    const pill = screen.getByTestId('production3d-legend-open');
+    await waitFor(() => expect(pill).toHaveFocus());
+    expect(pill).toHaveTextContent(/^Feronerie \d+$/);
+    await user.click(pill);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Închide legenda' })).toHaveFocus());
+  });
+
+  it('telefon: legenda vine doar la cerere, peste scena', async () => {
+    await open({ boxWidth: 393 });
+    fireEvent.click(screen.getByRole('button', { name: 'Prelucrări' }));
+    expect(screen.queryByTestId('production3d-legend')).toBeNull();
+    fireEvent.click(screen.getByTestId('production3d-legend-open'));
+    expect(within(screen.getByTestId('production3d-legend')).getByRole('button', { name: /Excentric și bolț/ })).toBeInTheDocument();
   });
 
   it('EN: aceleasi comenzi, in engleza', async () => {
@@ -310,6 +393,17 @@ describe('Montajul pas cu pas', { timeout: 40_000 }, () => {
     expect(screen.getByTestId('production3d-explode')).toBeInTheDocument();
   });
 
+  it('regulile paginii ajung la pasi: sfaturile de lucru de mana ale firmei, si dupa ce se schimba', async () => {
+    const hand = { backScrewStepMm: 120 }, back = () => { while (step().step.kind !== 'BACK') fireEvent.click(screen.getByRole('button', { name: 'Pasul următor' })); };
+    const { show } = await open({ no: 'C2', extra: { rules: { hand } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    back();
+    expect(now()).toHaveTextContent('Pune șuruburile spatelui (de exemplu 2,5 × 25) din 120 în 120 mm.');
+    show(null, cabinet('C2').id, model, { rules: {} });
+    expect(step().step.kind).toBe('BACK');
+    expect(now()).not.toHaveTextContent('Pune șuruburile spatelui');
+  });
+
   it('telefon: butonul cu numele lui, bara sub scena; EN: aceleasi texte in engleza', async () => {
     await open({ boxWidth: 393 });
     const button = screen.getByRole('button', { name: 'Montaj' });
@@ -323,6 +417,95 @@ describe('Montajul pas cu pas', { timeout: 40_000 }, () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next step' }));
     expect(bar()).toHaveTextContent('Step 2 of');
     expect(now()).toHaveTextContent(/Start the carcass on the left side panel.*4 cams/);
+  });
+
+  it('pornit din alta pagina: o data la fiecare corp; inchiderea o spune paginii, nu il redeschide', async () => {
+    const onStepsClose = vi.fn();
+    const { show } = await open({ no: 'C2', extra: { startStep: 1, onStepsClose } });
+    expect(scene().steps!.index).toBe(1);
+    expect(screen.getByRole('button', { name: 'Pasul următor' })).toHaveFocus();
+    /* modelul recalculat nu il intoarce la pasul de pornire */
+    fireEvent.click(screen.getByRole('button', { name: 'Pasul următor' }));
+    show(null, cabinet('C2').id, structuredClone(model));
+    expect(scene().steps!.index).toBe(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Închide montajul' }));
+    expect(onStepsClose).toHaveBeenCalledTimes(1);
+    expect(scene().steps).toBeNull();
+    show(null, cabinet('C2').id);
+    expect(scene().steps).toBeNull();
+    show(null, cabinet('C15').id);
+    expect(scene().steps!.index).toBe(1);
+    /* pornirea s-a terminat: corpurile se vad obisnuit, iar aceeasi cerere poate porni din nou montajul */
+    show(null, cabinet('C15').id, model, { startStep: null });
+    show(null, cabinet('C2').id, model, { startStep: null });
+    expect(scene().steps).toBeNull();
+    show(null, cabinet('C2').id, model, { startStep: 0 });
+    expect(scene().steps!.index).toBe(0);
+  });
+
+  it('tableta intoarsa: corpul se deseneaza din nou, iar montajul continua de la pasul lui; inchis, sau la alt corp, nu', async () => {
+    const stepMemory: NonNullable<Extra['stepMemory']> = { current: null }, next = () => fireEvent.click(screen.getByRole('button', { name: 'Pasul următor' }));
+    const again = async (no: string, extra: Extra = {}) => { cleanup(); return open({ no, extra: { stepMemory, ...extra } }); };
+    await open({ no: 'C2', extra: { stepMemory } });
+    expect(stepMemory.current).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    next(); next();
+    expect(stepMemory.current).toEqual({ cabinetId: cabinet('C2').id, n: 2 });
+    await again('C2');
+    expect(scene().steps!.index).toBe(2);
+    /* si cand montajul a fost pornit din flux, de la primul pas */
+    await again('C2', { startStep: 0 });
+    expect(scene().steps!.index).toBe(2);
+    await again('C15');
+    expect([scene().steps, stepMemory.current]).toEqual([null, null]);
+    await again('C2', { startStep: 0 });
+    expect(scene().steps!.index).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Închide montajul' }));
+    expect(stepMemory.current).toBeNull();
+  });
+
+  it('„Arată singur”: pas dupa pas pana la ultimul, se opreste la orice atingere si nu se citeste cu voce fiecare pas', async () => {
+    await open({ no: 'C2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Montaj' }));
+    const total = scene().steps!.views.length, dots = () => [...bar().querySelectorAll('.p3-steps-dots > i')].filter((i) => i.hasAttribute('data-done')).length;
+    expect(bar().querySelectorAll('.p3-steps-dots > i')).toHaveLength(total);
+    vi.useFakeTimers();
+    try {
+      const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); }), play = (name = 'Arată singur') => fireEvent.click(screen.getByRole('button', { name }));
+      /* nu porneste singur */
+      wait(20_000);
+      expect([scene().steps!.index, dots()]).toEqual([0, 1]);
+      play();
+      expect(bar().querySelector('.sr-only')).toHaveAttribute('aria-live', 'off');
+      /* mai multe placi de pus = mai mult timp, dar cel mult 4 secunde */
+      const first = Math.min(4000, 1200 + 250 * scene().steps!.views[0].boards);
+      wait(first - 20);
+      expect(scene().steps!.index).toBe(0);
+      wait(40);
+      expect([scene().steps!.index, dots()]).toEqual([1, 2]);
+      /* un pas dat cu mana, scena atinsa sau „Oprește” il opresc */
+      fireEvent.click(screen.getByRole('button', { name: 'Pasul următor' }));
+      wait(20_000);
+      expect(scene().steps!.index).toBe(2);
+      play();
+      fireEvent.pointerDown(screen.getByTestId('fake-canvas'));
+      wait(20_000);
+      expect(scene().steps!.index).toBe(2);
+      play();
+      play('Oprește');
+      wait(20_000);
+      expect(scene().steps!.index).toBe(2);
+      play();
+      for (let i = 0; i < total; i++) wait(4_000);
+      expect(scene().steps!.index).toBe(total - 1);
+      expect(bar().querySelector('.sr-only')).toHaveAttribute('aria-live', 'polite');
+      /* la ultimul pas o ia de la capat */
+      play();
+      expect(scene().steps!.index).toBe(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Închide montajul' }));
+      wait(20_000);
+      expect(scene().steps).toBeNull();
+    } finally { vi.useRealTimers(); }
   });
 
   it('fiecare nume, nota si piesa de feronerie are text in ambele limbi, cu pluralele romanesti', () => {

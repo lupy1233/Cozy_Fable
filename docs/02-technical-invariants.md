@@ -28,6 +28,8 @@ Header Idempotency-Key (UUID v4 generat de frontend) pe: POST /requests/:id/clai
 
 Adaugare 2026-11-13 (etapa 4, PO a4-1): si POST /client/quotes/:id/decline (refuzul ofertei de catre client; cheie tranzactionala, ca la acceptare — raspunsul se salveaza in aceeasi tranzactie cu refuzul).
 
+Adaugare 2026-12-30 (docs/07 D-OR-41): si POST /billing/ai-messages/purchase (cumpararea unui pachet de mesaje AI; cheie tranzactionala, ca la cumpararea creditelor).
+
 ### 3.3 Timezone și calendar
 
 Toate datetime-urile în PostgreSQL ca TIMESTAMPTZ în UTC. SLA și calendar de business în Europe/Bucharest. Zile lucrătoare: npm date-holidays (sărbători fixe) + tabel business_calendar_holidays (Paște Ortodox + a doua zi, 2025–2028, + override admin pentru punți guvernamentale). SLA materializat în claim_slots.sla_deadline_at la momentul claim-ului; recalculele după clarificări actualizează coloana via worker, nu se calculează la fiecare citire.

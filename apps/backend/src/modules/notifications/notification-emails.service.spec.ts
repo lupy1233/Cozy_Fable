@@ -275,6 +275,20 @@ describe('selectia destinatarilor (sendForEvent)', () => {
     expect(mail2.send.mock.calls[0][2]).toContain('/ro/requests/r1/offers');
   });
 
+  it('payment.confirmed numeste ce s-a platit, pentru fiecare fel de comanda (D-OR-41)', async () => {
+    for (const [orderType, ro, en] of [
+      ['SUBSCRIPTION', 'Plata pentru abonament a fost confirmată', 'Your subscription payment was confirmed'],
+      ['CREDIT_PACKAGE', 'Plata pentru pachetul de credite a fost confirmată', 'Your credit package payment was confirmed'],
+      ['AI_MESSAGE_PACKAGE', 'Plata pentru pachetul de mesaje AI a fost confirmată', 'Your AI message pack payment was confirmed'],
+    ]) {
+      for (const [languagePreference, text] of [['RO', ro], ['EN', en]]) {
+        const { service, mail } = makeService([{ id: 'm1', email: 'firma@demo.ro', name: 'Ana', languagePreference }], ['m1']);
+        await service.sendForEvent('payment.confirmed', ['m1'], { companyId: 'c1', orderType });
+        expect(mail.send.mock.calls[0][2]).toContain(text);
+      }
+    }
+  });
+
   it('company.suspended: data suspendarii in Europe/Bucharest (23:30 UTC = ziua urmatoare)', async () => {
     const member = { id: 'm1', email: 'firma@demo.ro', name: 'Ana', languagePreference: 'RO' };
     const { service, mail } = makeService([member]);
@@ -468,7 +482,8 @@ describe('evenimente E-admin-platform-44', () => {
     const [to, subject, html] = mail.send.mock.calls[0];
     expect(to).toBe('radu@demo.ro');
     expect(subject).toBe('Cererea ta expiră curând — Dressing Iasi');
-    expect(html).toContain('Nicio firmă nu a preluat');
+    /* adevarat si la cererea trimisa unei singure firme */
+    expect(html).toContain('dacă nu o preia nicio firmă până atunci');
     expect(html).toContain('/ro/requests/r1');
     expect(html).not.toMatch(/atelier/i);
 
@@ -720,7 +735,10 @@ describe('evenimente a4 (oferte: varianta noua, cerere de modificare, refuz)', (
     const { service, prisma, mail } = makeService([radu], ['m1']);
     await service.sendForEvent('quote.updated', ['m1', 'u-client'], { ...base, kind: 'NEW_VERSION', version: 2 });
     expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: ['u-client'] } }) }));
-    expect(mail.send).toHaveBeenCalledWith('radu@demo.ro', expect.stringContaining('Variantă nouă'), expect.stringContaining('varianta 2'), expect.anything());
+    expect(mail.send).toHaveBeenCalledWith('radu@demo.ro', expect.stringContaining('Versiune nouă'), expect.stringContaining('versiunea 2'), expect.anything());
+    // acelasi cuvant ca pe pagina ofertei („Versiunea 2”), in tot mesajul
+    const [, subject, html] = mail.send.mock.calls[0];
+    expect(`${subject} ${html}`).not.toMatch(/variant/i);
   });
 
   it('quote.updated CHANGE_REQUESTED → e-mail DOAR membrilor firmei, link la preluare', async () => {
@@ -746,6 +764,14 @@ describe('evenimente a4 (oferte: varianta noua, cerere de modificare, refuz)', (
     expect(html).toContain('Motivul indicat: prețul');
     expect(html).toContain('prea &lt;b&gt;scump&lt;/b&gt;');
     expect(html).toContain('s-au consumat');
+  });
+
+  it('contactul ascuns din nota clientului: „…”, nu semnul de lucru', async () => {
+    const { service, mail } = makeService([member], ['m1']);
+    await service.sendForEvent('quote.declined', ['m1'], { ...base, requestTitle: 'Hol ⟦contact⟧', reason: null, note: 'sunați-mă la ⟦contact⟧', consumed: true });
+    const [, subject, html] = mail.send.mock.calls[0];
+    expect(html).toContain('sunați-mă la …');
+    expect(`${subject}${html}`).not.toContain('⟦');
   });
 
   it('quote.declined fara motiv, in engleza', async () => {
@@ -1111,12 +1137,12 @@ describe('NotificationEmailsService — PL-3, e-mailurile catre firma', () => {
   const en = { id: 'm2', email: 'firm@example.test', name: 'Ann', languagePreference: 'EN' };
   const texts = (mail: { send: jest.Mock }) => mail.send.mock.calls.map((c: unknown[]) => `${String(c[1])} ${String(c[2])}`);
 
-  it('cerere directa: subiectul, „prin Cozyhome”, linkul spre cererile disponibile; fara text din cerere', async () => {
+  it('cerere directa: subiectul, „prin Cozy Home”, linkul spre cererile disponibile; fara text din cerere', async () => {
     const { service, mail } = makeService([ro, en], ['m1', 'm2']);
     await service.sendForEvent('request.direct_received', ['m1', 'm2'], { companyId: 'c1', companyName: 'A Mobila' });
     const [r, e] = texts(mail);
     expect(r).toContain('Cerere nouă prin formularul vostru');
-    expect(r).toContain('prin Cozyhome');
+    expect(r).toContain('prin Cozy Home');
     expect(r).toContain('nu costă credite');
     expect(e).toContain('New request through your form');
     expect(r).toMatch(/\/ro\/marketplace/);

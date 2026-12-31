@@ -3,40 +3,51 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { PLAN_CODE_RE } from '@marketplace/shared';
+import { AI_MESSAGE_SETTING_KEYS, PLAN_CODE_RE } from '@marketplace/shared';
 import { toast } from '@/components/ui/toaster';
-import { useCreatePlan, type AdminCreditPackage, type AdminPlan } from '@/hooks/use-admin';
+import { useCreatePlan, type AdminAiPackage, type AdminCreditPackage, type AdminPlan } from '@/hooks/use-admin';
 import { ApiError } from '@/lib/api';
 import { AdminDialog, Btn, Card, CheckField, DialogActions, FormField, LoadFailed, Loading, TextInput } from '../../_ui';
+import { AiPackFields, AiPacksCard, SketchReadField } from './ai-packs';
 import { PackageFields } from './catalog-rows';
 import { DraftDialog } from './draft-dialog';
 import { PlansTable } from './plans-table';
 import { SettingField } from './setting-controls';
 import { useSettingValue } from './setting-value';
 import { FIELD, boolValue, textValue, useSettingText, useSettingsDraft } from './settings-drafts';
+import { settingAnchor } from './settings-themes';
 import type { SettingsData } from './use-pending-ops';
+
+const SKETCH_READ = AI_MESSAGE_SETTING_KEYS.perSketchRead;
 
 interface PlansViewProps {
   data: SettingsData;
   plans: { data?: AdminPlan[]; isPending: boolean; isError: boolean; refetch: () => unknown };
   packages: { data?: AdminCreditPackage[]; isPending: boolean; isError: boolean; refetch: () => unknown };
+  aiPackages: { data?: AdminAiPackage[]; isPending: boolean; isError: boolean; refetch: () => unknown };
+  /** AI-ul platformei e oprit pe server: firmele nu pot cumpara mesaje */
+  aiOff: boolean;
+  /** „cate mesaje ia citirea unei schite”, setarea care sta langa pachetele de mesaje */
+  sketchRead?: { key: string; value: string };
   /** setarile perioadei de proba, in ordinea catalogului */
   trial: { key: string; value: string }[];
-  /** ancora din adresa (#trial, #packages, #s-trial_…) deschide dialogul potrivit */
+  /** ancora din adresa (#trial, #packages, #aiPackages, #s-trial_…) deschide dialogul potrivit */
   anchor: string | null;
   jump: ReactNode;
 }
 
-// Tema „Abonamente si credite”: tabelul planurilor, perioada de proba si pachetele de credite.
-export function PlansView({ data, plans, packages, trial, anchor, jump }: PlansViewProps) {
+// Tema „Abonamente si credite”: tabelul planurilor, perioada de proba, pachetele de credite si cele de mesaje AI.
+export function PlansView({ data, plans, packages, aiPackages, aiOff, sketchRead, trial, anchor, jump }: PlansViewProps) {
   const t = useTranslations('Admin.settings');
   const format = useFormatter();
   const { drafts, failures } = useSettingsDraft();
   const { shown } = useSettingValue(plans.data);
-  const [dialog, setDialog] = useState<'trial' | 'packages' | null>(null);
+  const [dialog, setDialog] = useState<'trial' | 'packages' | 'aiPackages' | 'sketchRead' | null>(null);
   useEffect(() => {
     if (anchor === 'trial' || anchor?.startsWith('s-trial_')) setDialog('trial');
     else if (anchor === 'packages') setDialog('packages');
+    else if (anchor === 'aiPackages') setDialog('aiPackages');
+    else if (anchor === settingAnchor(SKETCH_READ)) setDialog('sketchRead');
   }, [anchor]);
 
   const draftOf = (key: string) => {
@@ -76,6 +87,9 @@ export function PlansView({ data, plans, packages, trial, anchor, jump }: PlansV
           <button type="button" className="adm-tag" onClick={() => setDialog('packages')}>
             {t('sections.packages.title')}
           </button>
+          <button type="button" className="adm-tag" onClick={() => setDialog('aiPackages')}>
+            {t('sections.aiPackages.title')}
+          </button>
         </div>
         {jump}
       </div>
@@ -112,6 +126,13 @@ export function PlansView({ data, plans, packages, trial, anchor, jump }: PlansV
           </Btn>
         </Card>
       </div>
+      <AiPacksCard
+        packs={aiPackages}
+        aiOff={aiOff}
+        sketchRead={sketchRead}
+        failures={[...failed('aiPackage.'), ...failed(FIELD.setting(SKETCH_READ))]}
+        onEdit={() => setDialog('aiPackages')}
+      />
 
       <DraftDialog open={dialog === 'trial'} onClose={() => setDialog(null)} title={t('sections.trial.title')} data={data}>
         <p>{t('sections.trial.description')}</p>
@@ -123,6 +144,19 @@ export function PlansView({ data, plans, packages, trial, anchor, jump }: PlansV
         {packages.isPending && <Loading rows={4} />}
         {packages.isError && <LoadFailed onRetry={() => void packages.refetch()} />}
         {packages.data?.map((p) => <PackageFields key={p.id} pkg={p} />)}
+      </DraftDialog>
+      <DraftDialog
+        open={dialog === 'aiPackages' || dialog === 'sketchRead'}
+        onClose={() => setDialog(null)}
+        title={t('sections.aiPackages.title')}
+        hint={t('packs.noVat')}
+        data={data}
+        wide
+      >
+        {aiPackages.isPending && <Loading rows={4} />}
+        {aiPackages.isError && <LoadFailed onRetry={() => void aiPackages.refetch()} />}
+        {aiPackages.data && <AiPackFields packs={aiPackages.data} />}
+        {sketchRead && !aiPackages.isPending && <SketchReadField setting={sketchRead} reveal={dialog === 'sketchRead'} />}
       </DraftDialog>
     </>
   );

@@ -49,6 +49,9 @@ describe('OR-7a — scena clientului (lista alba)', () => {
     // doar cheile listei albe
     expect(Object.keys(dto).sort()).toEqual(['materials', 'rooms']);
     expect(Object.keys(dto.rooms[0]).sort()).toEqual(['approximate', 'bounds', 'items', 'name', 'panels', 'walls']);
+    // corpul: numarul, numele, marimea din oferta (coltul are doua latimi, deci lipseste) si semnul celui prins pe perete
+    const rows = result.rezultate as { r: { forma: string; W: number; H: number; D: number; suspendat: boolean } }[];
+    expect(dto.rooms[0].items.map(({ size, hung, ...it }) => [Object.keys(it).sort(), size, hung])).toEqual(rows.map(({ r }) => [['name', 'nr'], r.forma === 'colt' ? undefined : [r.W, r.H, r.D], r.suspendat ? true : undefined]));
     expect(Object.keys(dto.rooms[0].panels[0]).sort()).toEqual(['b', 'f', 'i', 'm']);
     expect(Object.keys(dto.materials[0]).sort()).toEqual(['color', 'fromCatalog', 'gloss', 'grain', 'kind']);
   });
@@ -132,6 +135,18 @@ describe('ordinea de desen a cadrului trimis', () => {
       }));
       expect(wrong).toEqual([]);
     }
+  });
+});
+
+describe('oglinda in cadrul trimis', () => {
+  it('nu lasa sa se vada corpul prin ea; sticla da', () => {
+    const { draft, result } = clientRoom();
+    const room = sceneOf(draft, result)[0], door = room.panels.findIndex((p) => p.role === 'DOOR');
+    expect(door).toBeGreaterThanOrEqual(0);
+    const drawn = (mirrorGlass: boolean) => axonometricSvg({ ...room, panels: room.panels.map((p, i) => (i === door ? { ...p, mat: 'sticla' as never, materialId: null, ...(mirrorGlass ? { mirrorGlass: true } : {}) } : p)) }, {}, { widthPx: 800 }).svg.split('fill-opacity').length - 1;
+    const plain = axonometricSvg(room, {}, { widthPx: 800 }).svg.split('fill-opacity').length - 1;
+    expect(drawn(true)).toBe(plain);
+    expect(drawn(false)).toBeGreaterThan(plain);
   });
 });
 

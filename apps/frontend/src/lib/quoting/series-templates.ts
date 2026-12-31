@@ -1,4 +1,4 @@
-import { isFurnitureShape } from '@marketplace/pricing';
+import { doorsForWidth, isFurnitureShape } from '@marketplace/pricing';
 import { FURNITURE_INSTALL_HOURS_MAX, MAX_CABINET_COUNT, MAX_CABINET_FRONTS, cabinetProductionSchema, cabinetZonesSchema, cutAtCharBoundary, furniturePieceSchema, type QuotingDraft } from '@marketplace/shared';
 import type { QuotingTemplateDto } from './types';
 import {
@@ -16,6 +16,7 @@ import {
   scalarRoomOptions,
   typeDef,
   type DraftCabinet,
+  type OwnRules,
   type RoomOrigin,
 } from './workspace-model';
 
@@ -87,23 +88,30 @@ export function parseSeries(text: string): { widths: number[]; errors: SeriesErr
 // nume scris in ciorna: lista arata numele tipului in limba paginii, iar latimea e pe rand (aplicatia veche scria
 // „<tip> <latime>” in romana). Peste limita ciornei: nimic (eroarea DRAFT_FULL o arata interfata inainte). Runda 1: camera
 // ceruta (a corpului deschis, cand e de tipul potrivit) are prioritate fata de prima camera a tipului (ca addCabinet).
-export function addSeries(draft: QuotingDraft, tip: string, widths: readonly number[], roomId?: string, model?: DraftCabinet): { draft: QuotingDraft; ids: string[] } {
+export function addSeries(draft: QuotingDraft, tip: string, widths: readonly number[], roomId?: string, model?: DraftCabinet, own?: OwnRules): { draft: QuotingDraft; ids: string[] } {
   if (widths.length === 0 || draft.corpuri.length + widths.length > MAX_DRAFT_CABINETS) return { draft, ids: [] };
-  const first = addCabinet(draft, tip, roomId);
+  const first = addCabinet(draft, tip, roomId, own);
   // nicio camera pentru tipul lor (limita de camere): nimic
   if (!first.id) return { draft, ids: [] };
   const cameraId = (first.draft.corpuri.at(-1) as DraftCabinet).cameraId;
   const corpuri = first.draft.corpuri.slice(0, -1);
   const ids: string[] = [];
   for (const width of widths) {
-    const base = newCabinet(tip);
+    const base = seriesCabinet(tip, width, own);
     const zoned = seriesZones(tip, model);
     // cu zone: nisa si usile suprapuse ale tipului nu se citesc (ca la pornirea zonelor in panou)
-    const c: DraftCabinet = { ...base, cameraId, latime: width, ...zoned, ...(zoned.zones ? { optiuni: { ...base.optiuni, usiStivuite: false, nisa: 0 } } : {}) };
+    const c: DraftCabinet = { ...base, cameraId, ...zoned, ...(zoned.zones ? { optiuni: { ...base.optiuni, usiStivuite: false, nisa: 0 } } : {}) };
     ids.push(c.id);
     corpuri.push(c);
   }
   return { draft: { ...first.draft, corpuri }, ids };
+}
+
+// un corp nou cu latimea din serie; cu regulile firmei, usile urmeaza latimea (o usa pana la …)
+export function seriesCabinet(tip: string, width: number, own?: OwnRules): DraftCabinet {
+  const base = newCabinet(tip, undefined, own);
+  const doors = own && (base.usi ?? 0) > 0 && base.optiuni?.deschidere !== 'glisante' ? doorsForWidth(base.tip, width, own) : null;
+  return { ...base, latime: width, ...(doors !== null ? { usi: doors } : {}) };
 }
 
 // OR-Z: corpul deschis de acelasi tip, cu zone, da zonele fiecarui corp din serie: coloanele fara latimi blocate (se impart
@@ -129,6 +137,8 @@ export const OPTION_VALUES: Record<string, string[]> = {
   tipSertar: ['bile', 'tandembox'],
   soclu: ['picioare', 'plinta', 'fara'],
   imbinare: ['', 'demontabil', 'confirmat'],
+  // docs/23 §11: cum se inchide latura bifata ca vazuta; '' = dupa regula firmei
+  vazutaCa: ['', 'masca', 'laterala'],
 };
 // optiunile camerei pe care le citeste motorul (OPTIUNI_CAMERA_IMPLICITE din motorul v2)
 const ROOM_BOOL_OPTIONS = ['cornisa', 'bandouLed', 'blatPlacaIntreaga'] as const;
@@ -146,7 +156,7 @@ function cleanOptions(tip: string, base: Record<string, unknown>, raw: unknown):
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   const allowed = new Set(allowedOptions(tip));
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!allowed.has(k) || !Object.hasOwn(base, k)) continue;
+    if (!allowed.has(k) || !(Object.hasOwn(base, k) || OPTION_VALUES[k])) continue;
     const d = base[k];
     if (OPTION_VALUES[k]) {
       if (typeof v === 'string' && OPTION_VALUES[k].includes(v)) out[k] = v;

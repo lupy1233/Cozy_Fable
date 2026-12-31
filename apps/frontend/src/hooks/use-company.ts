@@ -16,7 +16,6 @@ import type {
   AttachmentDto,
   PresignUploadResultDto,
 } from '@marketplace/shared';
-import { resolveAttachmentMime } from '@marketplace/shared';
 import { api } from '@/lib/api';
 import { waitForSafeUpload } from '@/lib/upload-scan';
 
@@ -75,9 +74,11 @@ export function useCompanyDashboardStats(enabled = true) {
 function useCompanyMutation<TInput, TResult extends CompanyDto = CompanyDto>(
   fn: (input: TInput) => Promise<TResult>,
   alsoInvalidate: readonly (readonly string[])[] = [],
+  networkMode?: 'always',
 ) {
   const qc = useQueryClient();
   return useMutation({
+    ...(networkMode ? { networkMode } : {}),
     mutationFn: fn,
     onSuccess: (company) => {
       qc.setQueryData(MY_COMPANY_KEY, company);
@@ -163,7 +164,9 @@ export function useUploadPortfolioImage() {
     mutationFn: async ({ file, resumeAttachmentId, onUploaded }: PortfolioImageUploadInput): Promise<string> => {
       let attachmentId = resumeAttachmentId;
       if (!attachmentId) {
-        // acelasi MIME la presign si la PUT (b5: fisierele fara tip iau MIME-ul din extensie)
+        // acelasi MIME la presign si la PUT (b5: fisierele fara tip iau MIME-ul din extensie). Pachetul comun se incarca
+        // abia aici: hook-urile firmei sunt si in meniul contului, deci pe fiecare pagina
+        const { resolveAttachmentMime } = await import('@marketplace/shared');
         const mimeType = resolveAttachmentMime(file.name, file.type) ?? file.type;
         const presign = await api<PresignUploadResultDto>('/companies/me/portfolio/images', {
           method: 'POST',
@@ -219,8 +222,11 @@ export function useUpdateOfferPermissions() {
 // OR-4 2b (D-OR-26): „angajatii obisnuiti vad costurile” — dupa salvare, Ofertare isi reciteste permisiunile
 export function useUpdateQuotingSettings() {
   const qc = useQueryClient();
-  const m = useCompanyMutation((input: QuotingSettingsUpdateInput) =>
-    api<CompanyDto>('/companies/me/quoting-settings', { method: 'PUT', body: JSON.stringify(input) }),
+  /* se salveaza la bifare, fara buton: fara semnal cererea pica pe loc si o spune, altfel comutatorul ar ramane oprit pana revine reteaua */
+  const m = useCompanyMutation(
+    (input: QuotingSettingsUpdateInput) => api<CompanyDto>('/companies/me/quoting-settings', { method: 'PUT', body: JSON.stringify(input) }),
+    [],
+    'always',
   );
   return {
     ...m,

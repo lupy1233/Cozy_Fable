@@ -17,7 +17,6 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'http://loc
 export const SITE_NAME = 'Cozy Home';
 
 // Paginile publice indexabile — sursa unica pentru sitemap si hreflang.
-// (/studio e public, dar metadata lui e in afara acestui sprint.)
 export const PUBLIC_PATHS = [
   '/',
   '/partners',
@@ -41,6 +40,8 @@ export type MetaPage =
   | 'partners'
   | 'sketchGuide'
   | 'inspiration'
+  | 'studio'
+  | 'newRequest'
   | 'boards'
   | 'terms'
   | 'firmTerms'
@@ -63,6 +64,14 @@ export function localeAlternates(locale: string, path: string): NonNullable<Meta
 
 export function ogLocale(locale: string): string {
   return locale === 'en' ? 'en_US' : 'ro_RO';
+}
+
+// Imaginea care insoteste linkul unei pagini in WhatsApp, Facebook etc.: un JPEG gata facut pe limba (1200x630, sub
+// 300 kB), fiindca generatorul din opengraph-image.tsx nu citeste nici AVIF / WebP, nici fonturile WOFF2 ale site-ului.
+// Se reface din pagina de lucru /dev/share-picture. Paginile fara pageMetadata (conturile, formularul cu brandul unei
+// firme) raman pe imaginea generata.
+export function homeShareImage(locale: string) {
+  return { url: `/og/og-home-${locale === 'en' ? 'en' : 'ro'}.jpg`, width: 1200, height: 630, type: 'image/jpeg' };
 }
 
 // Metadata completa pentru o pagina publica. `absoluteTitle` = fara sablonul
@@ -91,6 +100,8 @@ export async function pageMetadata(
       url: localizedPath(locale, path),
       title: pageTitle,
       description,
+      // `openGraph` scris aici il inlocuieste pe cel mostenit, cu tot cu imaginea generata: fara `images`, linkul pleaca fara poza
+      images: [{ ...homeShareImage(locale), alt: pageTitle }],
     },
     ...(opts.noIndex ? { robots: { index: false, follow: false } } : {}),
   };

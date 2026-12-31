@@ -15,10 +15,10 @@ import {
   quotingOwnerActive,
   registerSaver,
   registeredDisposable,
-  resumeAllSavers,
   savedSaver,
   saversOfProject,
 } from '@/lib/quoting/saver-registry';
+import { QUOTING_KEYS, fetchQuotingAccess } from './use-quoting-access';
 import { draftKeyOf, engineFromPayload, engineMatches, priceDraftLocal, pricingFromResponse, pricingFromTotals, type LocalEngine } from '@/lib/quoting/price-local';
 import type {
   CalculateResponse,
@@ -35,55 +35,13 @@ import type {
 // QUOTING_COSTS_VIEW, nu se pastreaza in stocarea browserului (nici in cache-ul HTTP: cache 'no-store' + antetul
 // serverului) si au utilizatorul in cheie (la deconectare qc.clear() + clearQuotingMemory()).
 
-export const QUOTING_KEYS = {
-  all: ['quoting'] as const,
-  access: ['quoting', 'access'] as const,
-  projects: (page: number) => ['quoting', 'projects', page] as const,
-  project: (id: string) => ['quoting', 'project', id] as const,
-  catalog: (recipeSet: string) => ['quoting', 'catalog', recipeSet] as const,
-  engine: (userId: string, projectId: string) => ['quoting', 'engine', userId, projectId] as const,
-  templates: ['quoting', 'templates'] as const,
-};
+// cheile si citirea accesului stau in use-quoting-access.ts (meniul firmei le foloseste fara motorul de pret)
+export { MENU_ACCESS_STALE_MS, QUOTING_KEYS, applyCostsPermissionChange, quotingInMenu, useQuotingMenuAccess } from './use-quoting-access';
 
 // modul se reciteste la revenirea in fereastra si o data pe minut: expirarea abonamentului (doar citire) si schimbarile de
 // catalog (catalogStamp) se vad fara reincarcarea paginii
 export const ACCESS_REFRESH_MS = 60_000;
 export const ENGINE_REFRESH_MS = 10 * 60_000;
-
-// OR-4 2b (D-OR-26): permisiunea de a vedea costurile se poate schimba din setarea firmei cat pagina e deschisa. Cand
-// dispare, datele motorului (fotografia de pret) se scot din memorie, iar proiectul, versiunile, documentele si catalogul
-// se recitesc (serverul le da acum fara costuri); cand apare, se recitesc ca sa vina cu costurile.
-export function applyCostsPermissionChange(qc: QueryClient, previous: QuotingAccessDto | undefined, next: QuotingAccessDto): void {
-  if (!previous || previous.permissions.viewCosts === next.permissions.viewCosts) return;
-  if (!next.permissions.viewCosts) qc.removeQueries({ queryKey: ['quoting', 'engine'] });
-  void qc.invalidateQueries({ queryKey: QUOTING_KEYS.all, predicate: (q) => q.queryKey[1] !== 'access' && q.queryKey[1] !== 'engine' });
-}
-
-async function fetchQuotingAccess(qc: QueryClient): Promise<QuotingAccessDto> {
-  const a = await api<QuotingAccessDto>('/quoting/access');
-  applyCostsPermissionChange(qc, qc.getQueryData<QuotingAccessDto>(QUOTING_KEYS.access), a);
-  // citit FULL: salvarile oprite de un 403 se reiau, si cand obiectul raspunsului ramane acelasi (structural sharing)
-  if (a.mode === 'FULL') resumeAllSavers();
-  return a;
-}
-
-// OR-4 2d — „Ofertare” in meniul firmei: aceeasi interogare (aceeasi cheie) ca paginile Ofertare, dar fara citirea pe
-// minut si la revenirea in fereastra (meniul e pe fiecare pagina a firmei; paginile Ofertare isi tin singure citirea)
-export const MENU_ACCESS_STALE_MS = 5 * 60_000;
-export function useQuotingMenuAccess(enabled: boolean) {
-  const qc = useQueryClient();
-  return useQuery({
-    queryKey: QUOTING_KEYS.access,
-    queryFn: () => fetchQuotingAccess(qc),
-    enabled,
-    retry: false,
-    staleTime: MENU_ACCESS_STALE_MS,
-    refetchOnWindowFocus: false,
-  });
-}
-// vizibil dupa plan (unealta activa sau doar citire: documentele generate raman de descarcat) si dupa permisiuni (ruta
-// raspunde doar firmei aprobate si membrului cu QUOTING_USE); fara raspuns (eroare, in asteptare) nu apare
-export const quotingInMenu = (a: QuotingAccessDto | undefined): boolean => !!a && a.mode !== 'NONE';
 
 export function useQuotingAccess(enabled = true) {
   const qc = useQueryClient();

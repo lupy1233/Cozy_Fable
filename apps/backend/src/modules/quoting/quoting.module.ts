@@ -4,6 +4,7 @@ import { CompanyPermissionGuard } from '../../common/guards/company-permission.g
 import { IdempotencyInterceptor } from '../../common/idempotency/idempotency.interceptor';
 import { AuthModule } from '../auth/auth.module';
 import { EntitlementsModule } from '../entitlements/entitlements.module';
+import { AiMessagesModule } from '../ai-messages/ai-messages.module';
 import { OutboxModule } from '../outbox/outbox.module';
 import { QuotesModule } from '../quotes/quotes.module';
 import { UploadsModule } from '../uploads/uploads.module';
@@ -39,7 +40,7 @@ import { activeOnlyProviders } from '../../config/deployment-mode';
 
 // OR-3 — Ofertare Rapida in platforma: catalogul firmei, regulile, proiectele cu versiuni inghetate.
 @Module({
-  imports: [AuthModule, EntitlementsModule, SupplierCatalogModule, OutboxModule, UploadsModule, QuotesModule],
+  imports: [AuthModule, EntitlementsModule, AiMessagesModule, SupplierCatalogModule, OutboxModule, UploadsModule, QuotesModule],
   controllers: [QuotingController, QuotingWorkspaceController, QuotingDocumentsController, QuotingProductionController, QuotingOnboardingController, QuotingImportController, QuotingAiController, QuotingSendController, QuotingEstimateController, AdminEstimateReportController],
   providers: [
     // PR-1: piscina de calcul (worker_threads) — singura cale prin care serverul calculeaza o ciorna

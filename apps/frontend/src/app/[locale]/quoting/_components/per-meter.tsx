@@ -22,6 +22,7 @@ import {
 } from '@/lib/quoting/per-meter-estimate';
 import type { LocalEngine } from '@/lib/quoting/price-local';
 import { templateFits } from '@/lib/quoting/series-templates';
+import type { OwnRules } from '@/lib/quoting/workspace-model';
 import { plainWarning } from '@/lib/quoting/warnings';
 import { useQuotingErrorText } from './error-text';
 import { useQuotingFormat } from './format';
@@ -40,6 +41,7 @@ export function PerMeterButton({
   onInsert,
   stalePriceDays,
   canEditCatalog = false,
+  own,
 }: {
   draft: QuotingDraft;
   readOnly: boolean;
@@ -51,6 +53,8 @@ export function PerMeterButton({
   // pragul preturilor vechi (catalogul firmei) si cine il poate actualiza: textul avertizarii, ca la proiect
   stalePriceDays?: number;
   canEditCatalog?: boolean;
+  // regulile de constructie ale firmei: corpurile estimarii pornesc de la cotele ei
+  own?: OwnRules;
 }) {
   const t = useTranslations('Quoting.perMeter');
   const tq = useTranslations('Quoting');
@@ -116,7 +120,7 @@ export function PerMeterButton({
       return;
     }
     const metres = parseMetres(metresText);
-    const composed = composeEstimate(roomType, metres ?? Number.NaN);
+    const composed = composeEstimate(roomType, metres ?? Number.NaN, own);
     if (!composed.ok) {
       setResult(null);
       setError(t(`errors.${composed.error}`, { min: dec.format(PER_METER_MIN_METRES), max: dec.format(PER_METER_MAX_METRES) }));
@@ -248,7 +252,7 @@ export function PerMeterButton({
                 {t('built', { built: dec.format(v.builtMetres), requested: dec.format(v.requestedMetres), n: v.cabinets })}
               </p>
               {v.coverageDiffers && (
-                <p className="mb-1 text-amber" data-testid="per-meter-coverage">
+                <p className="mb-1 text-brass-ink" data-testid="per-meter-coverage">
                   {t('coverage', { built: dec.format(v.builtMetres), requested: dec.format(v.requestedMetres) })}
                 </p>
               )}
@@ -263,14 +267,14 @@ export function PerMeterButton({
                 {v.costs && row(t('materialsRatio'), t('ratio', { value: dec.format(v.costs.materialsRatio), target: dec.format(v.costs.targetRatio) }), 'per-meter-ratio')}
               </dl>
               {(v.warnings.length > 0 || (v.costs?.warnings.length ?? 0) > 0) && (
-                <ul className="mt-2 max-h-28 list-disc overflow-y-auto pl-4 text-amber" data-testid="per-meter-warnings">
+                <ul className="mt-2 max-h-28 list-disc overflow-y-auto pl-4 text-brass-ink" data-testid="per-meter-warnings">
                   {[...v.warnings, ...(v.costs?.warnings ?? [])].map(plainWarning).map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
                 </ul>
               )}
               {v.stalePrices.length > 0 && (
-                <p className="mt-2 text-amber" data-testid="per-meter-stale">
+                <p className="mt-2 text-brass-ink" data-testid="per-meter-stale">
                   {tw(canEditCatalog ? 'stale' : 'staleAskOwner', {
                     n: v.stalePrices.length,
                     days: stalePriceDays ?? Math.min(...v.stalePrices.map((x) => x.days)),

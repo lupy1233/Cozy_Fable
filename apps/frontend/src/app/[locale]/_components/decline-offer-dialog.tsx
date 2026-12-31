@@ -11,19 +11,14 @@ import {
 } from '@marketplace/shared';
 import { useDeclineQuote, useRefreshQuotes } from '@/hooks/use-quotes';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Sheet, SheetBody, SheetContent, SheetFooter, SheetHeader } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { RadioOptions } from './radio-options';
 
 // a4 (etapa 4, raspunsurile PO a4-1 / a4-2): clientul refuza definitiv o oferta. Un singur clic
 // nu refuza — dialogul spune consecintele (definitiv, firma e anuntata) si cere confirmarea
 // explicita; motivul (lista scurta) si textul liber sunt optionale, iar firma le vede.
+// Aceeasi fereastra ca la acceptare: titlul si butoanele raman pe loc, mijlocul se deruleaza.
 
 const NOTE_MAX = MAX_QUOTE_DECLINE_NOTE_LENGTH;
 
@@ -76,46 +71,33 @@ export function DeclineOfferDialog({
   };
 
   return (
-    <Dialog
+    <Sheet
       open={open}
       onOpenChange={(next) => {
         if (!next) close();
       }}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('decline.title', { company: quote.companyName })}</DialogTitle>
-          <DialogDescription>{t('decline.body', { company: quote.companyName })}</DialogDescription>
-        </DialogHeader>
+      <SheetContent>
+        <SheetHeader
+          title={t('decline.title', { company: quote.companyName })}
+          description={t('decline.body', { company: quote.companyName })}
+        />
 
-        <div className="flex flex-col gap-4 text-sm">
-          <fieldset className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 font-medium">{t('decline.reasonLabel')}</legend>
-            {QUOTE_DECLINE_REASONS.map((r) => (
-              <label key={r} className="flex min-h-9 cursor-pointer items-center gap-2.5">
-                <input
-                  type="radio"
-                  name={`${uid}-reason`}
-                  value={r}
-                  checked={reason === r}
-                  onChange={() => setReason(r)}
-                  className="accent-walnut"
-                />
-                {t(`declineReasons.${r}`)}
-              </label>
-            ))}
+        <SheetBody className="text-sm">
+          <RadioOptions
+            legend={t('decline.reasonLabel')}
+            options={QUOTE_DECLINE_REASONS.map((r) => ({ value: r, label: t(`declineReasons.${r}`) }))}
+            value={reason}
+            onChange={setReason}
+          >
             {reason && (
-              <button
-                type="button"
-                onClick={() => setReason(null)}
-                className="self-start text-xs text-walnut hover:underline"
-              >
+              <button type="button" onClick={() => setReason(null)} className="quiet-link text-sm">
                 {t('decline.clearReason')}
               </button>
             )}
-          </fieldset>
+          </RadioOptions>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="mt-5 flex flex-col gap-2">
             <label htmlFor={`${uid}-note`} className="font-medium">
               {t('decline.noteLabel')}
             </label>
@@ -131,28 +113,20 @@ export function DeclineOfferDialog({
               {t('decline.noteHint', { used: note.length, max: NOTE_MAX })}
             </p>
           </div>
+        </SheetBody>
 
-          {errorText && (
-            <p role="alert" className="text-crimson">
-              {errorText}
-            </p>
-          )}
-        </div>
-
-        <DialogFooter className="flex-wrap">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={close}
-            disabled={decline.isPending}
-          >
-            {t('decline.cancel')}
-          </Button>
+        {/* lipit de butoane, ca la acceptare: motivul se vede oriunde a ajuns clientul cu cititul */}
+        {errorText && (
+          <p role="alert" className="px-5 pb-3 pt-2 text-sm text-crimson sm:px-6">
+            {errorText}
+          </p>
+        )}
+        <SheetFooter>
           <Button
             type="button"
             variant="destructive"
-            size="lg"
+            size="xl"
+            className="w-full sm:w-auto"
             disabled={decline.isPending || finalError}
             onClick={() =>
               decline.mutate(
@@ -168,8 +142,18 @@ export function DeclineOfferDialog({
           >
             {decline.isPending ? t('decline.pending') : t('decline.confirm')}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          <Button
+            type="button"
+            variant="outline"
+            size="xl"
+            className="w-full sm:w-auto"
+            onClick={close}
+            disabled={decline.isPending}
+          >
+            {t('decline.cancel')}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

@@ -8,7 +8,22 @@ import { ValueNote, ValueRow } from './setting-controls';
 import { FIELD, boolValue, textValue, useSettingText, useSettingsDraft } from './settings-drafts';
 
 // Un camp numeric cu eticheta lui, legat de valorile de lucru ale paginii.
-function DraftNumber({ field, server, label, unit, placeholder }: { field: string; server: string; label: string; unit: string; placeholder?: string }) {
+export function DraftNumber({
+  field,
+  server,
+  label,
+  unit,
+  placeholder,
+  saved = `${server} ${unit}`,
+}: {
+  field: string;
+  server: string;
+  label: string;
+  unit: string;
+  placeholder?: string;
+  /** valoarea de pe server, in cuvinte (sub camp, cat timp modificarea nu e salvata) */
+  saved?: string;
+}) {
   const id = useId();
   const { drafts, setField, problems, busy } = useSettingsDraft();
   const raw = textValue(drafts, field, server);
@@ -30,7 +45,7 @@ function DraftNumber({ field, server, label, unit, placeholder }: { field: strin
         aria-describedby={`${id}-note`}
         onChange={(e) => setField(field, e.target.value, server)}
       />
-      <ValueNote id={`${id}-note`} error={problems[field]} was={changed ? (server === '' ? (placeholder ?? '') : `${server} ${unit}`) : undefined} />
+      <ValueNote id={`${id}-note`} error={problems[field]} was={changed ? (server === '' ? (placeholder ?? '') : saved) : undefined} />
     </div>
   );
 }

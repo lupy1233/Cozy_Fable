@@ -63,7 +63,11 @@ export function useAnswerClarification() {
         method: 'POST',
         body: JSON.stringify({ answerText: input.answerText }),
       }),
-    onSuccess: () => invalidateAll(qc),
+    onSuccess: () => {
+      invalidateAll(qc);
+      // „acasă” si lista: altfel cer inca o data raspunsul care tocmai a plecat (evenimentul merge doar la firma)
+      qc.invalidateQueries({ queryKey: ['requests'] });
+    },
   });
 }
 

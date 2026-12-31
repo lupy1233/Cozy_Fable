@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
 import { refreshSession } from '@/lib/api';
+import { realtimeSocket } from '@/lib/realtime';
 import { signalSessionLost } from '@/lib/session-lost';
 
 // Socket.IO pe acelasi cookie httpOnly (invarianta 3.5). La auth_expired → reconectare
@@ -13,20 +14,11 @@ const SOCKET_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/ap
   '',
 );
 
-let socket: Socket | null = null;
 function getSocket(): Socket {
   // Baza relativa (API proxied prin Next in prod) → same-origin: io() fara URL
-  socket ??= SOCKET_URL
-    ? io(SOCKET_URL, { withCredentials: true, autoConnect: true })
-    : io({ withCredentials: true, autoConnect: true });
-  return socket;
-}
-
-// logout: nicio conexiune ramasa pe camerele userului anterior; urmatorul
-// useRealtimeSync creeaza un socket nou cu cookie-urile noi
-export function disconnectRealtime(): void {
-  socket?.disconnect();
-  socket = null;
+  return realtimeSocket(() =>
+    SOCKET_URL ? io(SOCKET_URL, { withCredentials: true, autoConnect: true }) : io({ withCredentials: true, autoConnect: true }),
+  );
 }
 
 // Aboneaza-te la evenimentele de domeniu si invalideaza cache-ul TanStack (single source of
@@ -39,21 +31,37 @@ export function useRealtimeSync(): void {
     const s = getSocket();
     if (!s.connected) s.connect();
 
+    // Pagina cererii (cu „Cine vede cererea” si intervalul de pret) si intrebarile firmelor la ea. Doar cererea din
+    // eveniment: schimbarea de status se trimite tuturor celor conectati. Fara id, toate.
+    const refreshRequest = (about?: { requestId?: string }) => {
+      const only = about?.requestId ? [about.requestId] : [];
+      qc.invalidateQueries({ queryKey: ['request', ...only] });
+      qc.invalidateQueries({ queryKey: ['lifecycle', 'clarifications', 'request', ...only] });
+    };
     const onMessage = () => {
       qc.invalidateQueries({ queryKey: ['chat'] });
       qc.invalidateQueries({ queryKey: ['notifications'] });
     };
-    const onQuote = () => {
+    // o oferta noua vine singura, fara request.status_changed: pagina cererii, „acasă” si lista se refac tot de aici
+    const onQuote = (about?: { requestId?: string }) => {
+      refreshRequest(about);
+      qc.invalidateQueries({ queryKey: ['requests'] });
       qc.invalidateQueries({ queryKey: ['quotes'] });
       qc.invalidateQueries({ queryKey: ['chat'] });
       qc.invalidateQueries({ queryKey: ['notifications'] });
     };
     // claim nou / schimbare de status: parcursul cererii + marketplace se refac
-    const onRequestChange = () => {
+    const onRequestChange = (about?: { requestId?: string }) => {
+      refreshRequest(about);
       qc.invalidateQueries({ queryKey: ['requests'] });
       qc.invalidateQueries({ queryKey: ['marketplace'] });
       qc.invalidateQueries({ queryKey: ['chat'] });
       qc.invalidateQueries({ queryKey: ['notifications'] });
+    };
+    // colegii vad pe loc cererea preluata de unul dintre ei. Doar aici: schimbarea de status ajunge la toti cei conectati
+    const onClaimCreated = (about?: { requestId?: string }) => {
+      onRequestChange(about);
+      qc.invalidateQueries({ queryKey: ['claims'] });
     };
     const onAuthExpired = async () => {
       if (recovering) return;
@@ -108,6 +116,9 @@ export function useRealtimeSync(): void {
     };
     const onBilling = () => {
       qc.invalidateQueries({ queryKey: ['billing'] });
+      // D-OR-41: contoarele AI din Ofertare, ca o plata confirmata sa porneasca chatul fara reincarcare (doar ele, nu proiectele)
+      qc.invalidateQueries({ queryKey: ['quoting', 'ai-usage'] });
+      qc.invalidateQueries({ queryKey: ['quoting', 'ai-chat3d-usage'] });
       qc.invalidateQueries({ queryKey: ['notifications'] });
     };
     const onBell = () => {
@@ -148,7 +159,7 @@ export function useRealtimeSync(): void {
     s.on('quote.created', onQuote);
     s.on('quote.updated', onQuote);
     s.on('quote.accepted', onQuote);
-    s.on('claim.created', onRequestChange);
+    s.on('claim.created', onClaimCreated);
     s.on('request.status_changed', onRequestChange);
     s.on('claim.withdrawn', onClaimClosed);
     s.on('withdrawal.decided', onClaimClosed);
@@ -162,8 +173,8 @@ export function useRealtimeSync(): void {
     s.on('execution.stage_updated', onDelivery);
     s.on('request.expired', onRequestChange);
     s.on('request.expiry_reminder', onRequestChange);
-    // e4: o firma a renuntat — caseta "Cine vede cererea" si clopotelul clientului se refac
-    s.on('request.company_withdrew', onDelivery);
+    // e4: o firma a renuntat — caseta "Cine vede cererea", oferta, conversatia si intrebarea ei, clopotelul clientului
+    s.on('request.company_withdrew', onClaimClosed);
     s.on('claim.assign_warning', onClaimDeadline);
     s.on('sla.expiring_soon', onClaimDeadline);
     s.on('company.approved', onCompany);
@@ -215,7 +226,7 @@ export function useRealtimeSync(): void {
       s.off('quote.created', onQuote);
       s.off('quote.updated', onQuote);
       s.off('quote.accepted', onQuote);
-      s.off('claim.created', onRequestChange);
+      s.off('claim.created', onClaimCreated);
       s.off('request.status_changed', onRequestChange);
       s.off('claim.withdrawn', onClaimClosed);
       s.off('withdrawal.decided', onClaimClosed);
@@ -228,7 +239,7 @@ export function useRealtimeSync(): void {
       s.off('execution.stage_updated', onDelivery);
       s.off('request.expired', onRequestChange);
       s.off('request.expiry_reminder', onRequestChange);
-      s.off('request.company_withdrew', onDelivery);
+      s.off('request.company_withdrew', onClaimClosed);
       s.off('claim.assign_warning', onClaimDeadline);
       s.off('sla.expiring_soon', onClaimDeadline);
       s.off('company.approved', onCompany);

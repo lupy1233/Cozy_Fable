@@ -8,9 +8,10 @@ import {
   type ContactPreferenceInput,
   type QuestionStep,
 } from '@marketplace/shared';
-import { ArrowLeft, Check, Loader2, LogIn, Send, Wrench } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, Lock, LogIn, PencilRuler, Send, Wrench } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RequestCover } from '@/app/[locale]/_components/request-cover';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
@@ -47,6 +48,7 @@ import { StickyActionBar } from './sticky-action-bar';
 import { summaryLabel } from './summary-rows';
 import { PostClaimEditConfirm } from './post-claim-edit-confirm';
 import { useRepostWithChangesById } from './use-repost-with-changes';
+import { useDirectCompany } from './wizard-frame';
 
 // c11: numaratoarea din Sumar, ca in cos — „2 camere · 3 piese” (o piesa nu e o camera)
 export function cartCountLabel(rooms: Pick<RoomInstance, 'roomType'>[], t: (key: string, values?: { count: number }) => string): string {
@@ -121,6 +123,9 @@ function hasDetailPaths(details: unknown): boolean {
 // m7: cat asteptam stergerea fisierelor camerelor scoase inainte sa renuntam
 export const FILE_REMOVAL_TIMEOUT_MS = 10_000;
 
+// mesajul serverului dupa „Publica”: primeste focusul, iar locul de deasupra il scoate de sub antetul lipit de sus
+const SERVER_MESSAGE = 'scroll-mt-20 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson';
+
 export function ReviewStep({
   token,
   editId,
@@ -152,6 +157,7 @@ export function ReviewStep({
   const t = useTranslations('Configurator');
   const tr = useTranslations('Requests');
   const router = useRouter();
+  const directCompany = useDirectCompany();
   const me = useMe();
   const authed = !!me.data;
   // f2: firma / adminul nu publica; vede nota in locul butonului
@@ -193,13 +199,14 @@ export function ReviewStep({
   const [preparing, setPreparing] = useState(false);
   // a6: cu adresa completata intrebam serverul daca exista vreo firma in zona; la NONE aratam
   // avertismentul inaintea butonului (publicarea ramane posibila). UNKNOWN / eroare → nimic.
-  const coverage = useDraftCoverage(isEdit ? null : token, {
+  // Trimisa unei singure firme, cererea ajunge la ea oriunde ar fi, iar echipa nu cauta alta.
+  const coverage = useDraftCoverage(isEdit || directCompany ? null : token, {
     addressText: details.addressText,
     city: details.city,
     county: details.county,
     country: details.country ?? 'RO',
   });
-  const noCoverage = !isEdit && coverage.data?.coverage === 'NONE';
+  const noCoverage = !isEdit && !directCompany && coverage.data?.coverage === 'NONE';
 
   // titlul nu mai e cerut: e generat automat pe server din camere + oras
   // b11: bugetul ales de client (o suma sau "Prefer sa nu spun") face parte din Date generale
@@ -382,6 +389,11 @@ export function ReviewStep({
   useEffect(() => {
     if (apiErr) errorRef.current?.focus();
   }, [apiErr, publish.failureCount]);
+  // si aici: pe telefon mesajul sta sus, mult deasupra butonului apasat
+  const cleanupRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (cleanupFailed) cleanupRef.current?.focus();
+  }, [cleanupFailed]);
 
   // pozele retrase din galerie intre timp: scoase din selectie, clientul
   // apasa din nou pe Publica (INSPIRATION_UNAVAILABLE, details.photoIds)
@@ -437,15 +449,24 @@ export function ReviewStep({
   )));
   const liveAttachments = attachments.filter((attachment) => !discarded.has(attachment.id));
   const projectFiles = liveAttachments.filter((attachment) => !referencedIds.has(attachment.id));
+  // imaginea 3D facuta de formular nu e un fisier pus de client (la fel in „Fișa cererii”)
+  const made3d = new Set(rooms.flatMap((room) => snapshot3dIds(room)));
+  const ownFiles = liveAttachments.filter((attachment) => !made3d.has(attachment.id)).length;
 
   // Overlay-ul ramane vizibil si dupa succes (isSuccess), pana la redirect:
   // publish-ul face geocoding pe server si poate dura cateva secunde.
   const publishing = preparing || publish.isPending || publish.isSuccess;
 
   const readyToPublish = detailsComplete && allRoomsComplete;
+  // serverul a refuzat ceva anume: pana la reparatie cardul nu mai spune „Gata de publicare” si nu mai bifeaza ce a picat
+  const descriptionRefused = hasDescriptionContact(apiErr, apiDetails);
+  const detailsRefused = descriptionRefused || (apiErr === 'VALIDATION_ERROR' && hasDetailPaths(apiDetails));
+  const fileRequired = apiErr === 'REQUEST_PROJECT_FILE_REQUIRED' && !!onEditFiles;
+  const refused = serverIssues.length > 0 || detailsRefused || fileRequired || blockedNoteIds.length > 0;
 
   // actiunea principala: "Publica cererea" / "Salveaza modificarile" sau, ca vizitator,
   // autentificarea. Randata intr-un singur loc (cardul de publicare sau bara de pe telefon).
+  const roomTypes = rooms.map((r) => r.roomType);
   const primaryAction = (className: string) =>
     authed ? (
       // e3: salvarea unei cereri deja preluate cere confirmare (dialogul din aplicatie)
@@ -455,7 +476,7 @@ export function ReviewStep({
             type="button"
             variant="walnut"
             size="xl"
-            className={cn('px-4', className)}
+            className={cn('px-5', className)}
             disabled={!detailsComplete || !allRoomsComplete || publish.isPending || preparing}
             onClick={onClick}
           >
@@ -469,7 +490,8 @@ export function ReviewStep({
         type="button"
         variant="walnut"
         size="xl"
-        className={cn('h-auto min-h-12 whitespace-normal px-4 py-2 text-sm', className)}
+        // pe telefon fara iconita: textul lung incape pe un rand langa „Înapoi”
+        className={cn('h-auto min-h-12 whitespace-normal px-4 py-2 text-sm max-sm:[&_svg]:hidden', className)}
         disabled={!detailsComplete || !allRoomsComplete || me.isPending}
         onClick={() => router.push('/login?redirect=/requests/new')}
       >
@@ -481,25 +503,193 @@ export function ReviewStep({
   return (
     <div className="flex flex-col gap-6">
       {publishing && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-background/80 backdrop-blur-sm">
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex flex-col items-center gap-3 rounded-xl border border-border bg-surface px-10 py-8 text-center shadow-lg"
-          >
-            <Loader2 className="h-7 w-7 animate-spin text-walnut" />
-            <p className="font-serif text-lg">
-              {isRepost ? t('review.publishingRepost') : isEdit ? t('review.publishingEdit') : t('review.publishing')}
-            </p>
-            {/* m2: publicarea asteapta imaginea 3D care inca se pregateste */}
-            <p className="max-w-xs text-sm text-muted-foreground">{snapshots.waiting ? t('review.snapshot3d.working') : t('review.publishingHint')}</p>
+        <div className="fixed inset-0 z-50 grid place-items-center bg-background/85 p-4 backdrop-blur-sm">
+          <div role="status" aria-live="polite" className="flex w-full max-w-sm flex-col overflow-hidden rounded-xl bg-surface text-center shadow-lg">
+            <RequestCover roomTypes={roomTypes} size="card" ratio="16/9" chip className="rounded-none" />
+            <div className="flex flex-col items-center gap-2 px-6 pb-7 pt-5">
+              <p className="flex items-center gap-2.5 font-serif text-xl">
+                <Loader2 aria-hidden className="h-5 w-5 shrink-0 animate-spin text-walnut motion-reduce:animate-none" />
+                {isRepost ? t('review.publishingRepost') : isEdit ? t('review.publishingEdit') : t('review.publishing')}
+              </p>
+              {/* m2: publicarea asteapta imaginea 3D care inca se pregateste */}
+              <p className="text-sm text-muted-foreground">{snapshots.waiting ? t('review.snapshot3d.working') : t('review.publishingHint')}</p>
+            </div>
           </div>
         </div>
       )}
 
       {/* titlul pasului ("Verifica si publica") sta in antetul paginii (wizard) */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* coloana de publicare: eroarea serverului, starea cererii, actiunea principala. Pe telefon sta sus (intai poza si
+            „Gata de publicare”, apoi detaliile de verificat); de la lg e coloana din dreapta. Marginile negative lasa loc
+            umbrei, pe care derularea ar taia-o */}
+        <div className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-[68px] lg:col-start-2 lg:row-start-1 lg:-m-4 lg:max-h-[calc(100dvh-76px)] lg:overflow-y-auto lg:p-4 [&>*]:shrink-0">
+          {apiErr && sessionExpired && (
+            <div ref={errorRef} tabIndex={-1} role="alert" data-session-expired className={SERVER_MESSAGE}>
+              <Alert tone="crimson">
+                <p>{t('review.sessionExpired')}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="mt-3"
+                  onClick={() => router.push(sessionLoginHref)}
+                >
+                  <LogIn aria-hidden />
+                  {t('review.sessionExpiredLogin')}
+                </Button>
+              </Alert>
+            </div>
+          )}
+          {apiErr && !sessionExpired && (
+            <div ref={errorRef} tabIndex={-1} role="alert" className={SERVER_MESSAGE}>
+              <Alert tone="crimson">
+                <p className="font-medium">
+                  {t.has(`apiErrors.${apiErr}`)
+                    ? t(`apiErrors.${apiErr}`)
+                    : tr.has(`apiErrors.${apiErr}`)
+                      ? tr(`apiErrors.${apiErr}`)
+                      : t('apiErrors.GENERIC')}
+                </p>
+                {/* ce anume blocheaza: camera + pasul, cu salt direct la el */}
+                {(refused || unknownRoomPhotoIds.length > 0) && (
+                  <ul className="mt-3 flex flex-col gap-3 text-ink-2">
+                    {blockedNoteIds.length > 0 && <li>{t('inspirationPicker.noteContactBlocked')}</li>}
+                    {unknownRoomPhotoIds.length > 0 && <li>{t('validation.inspirationRoomUnknown')}</li>}
+                    {descriptionRefused && <li className="flex flex-wrap items-center justify-between gap-2">
+                      <span>{t('contactInText.descriptionIssue')}</span>
+                      <Button type="button" variant="outline" size="lg" onClick={onEditDetails}>
+                        <Wrench aria-hidden />{t('review.fix')}
+                      </Button>
+                    </li>}
+                    {serverIssues.map((issue, k) => {
+                      const room = rooms[issue.roomIndex];
+                      if (!room) return null;
+                      return <li key={`${issue.roomIndex}-${issue.stepId ?? ''}-${k}`} className="flex flex-wrap items-center justify-between gap-2">
+                        <span>{issueLine(room, describeIssue(room, issue.stepId, issue.messageKey))}</span>
+                        <Button type="button" variant="outline" size="lg" onClick={() => onEditRoom(issue.roomIndex, issue.stepId ?? undefined)} aria-label={t('review.fixRoom', { room: t(`rooms.type.${room.roomType}`) })}>
+                          <Wrench aria-hidden />{t('review.fix')}
+                        </Button>
+                      </li>;
+                    })}
+                    {detailsRefused && !descriptionRefused && <li>
+                      <Button type="button" variant="outline" size="lg" onClick={onEditDetails}>
+                        <Wrench aria-hidden />{t('review.fix')}
+                      </Button>
+                    </li>}
+                    {fileRequired && <li>
+                      <Button type="button" variant="outline" size="lg" onClick={onEditFiles}>
+                        <Wrench aria-hidden />{t('review.fix')}
+                      </Button>
+                    </li>}
+                  </ul>
+                )}
+              </Alert>
+            </div>
+          )}
+
+          {cleanupFailed && (
+            <div ref={cleanupRef} tabIndex={-1} role="alert" data-cleanup-failed className={SERVER_MESSAGE}>
+              <Alert tone="crimson">
+                <p>{t('review.cleanupFailed')}</p>
+                <Button type="button" variant="outline" size="lg" className="mt-3" onClick={() => void doPublish()}>
+                  {t('review.cleanupRetry')}
+                </Button>
+              </Alert>
+            </div>
+          )}
+
+          <section aria-labelledby="review-publish-title" className="overflow-hidden rounded-xl bg-surface shadow-md">
+            <RequestCover roomTypes={roomTypes} size="hero" className="aspect-[2/1] rounded-none" sizes="(min-width: 1024px) 340px, 100vw" />
+            <div className="flex flex-col gap-4 p-5 sm:p-6">
+              <h2 id="review-publish-title" className="section-title">
+                {readyToPublish && !refused
+                  ? t(isEdit && !isRepost ? 'review.readyTitleEdit' : 'review.readyTitle')
+                  : t('review.notReadyTitle')}
+              </h2>
+
+              {/* starea cererii — doar din datele deja existente */}
+              <ul className="flex flex-col gap-2.5 text-sm">
+                <li className="flex items-start gap-2.5">
+                  <ReadyMark ok={allRoomsComplete && serverIssues.length === 0} />
+                  <span className="min-w-0 break-words">
+                    {cartCountLabel(rooms, t)}
+                    {rooms.length > 0 && `: ${rooms.map((r) => roomLabel(r.localId)).join(', ')}`}
+                  </span>
+                </li>
+                {/* ce camera mai are de completat */}
+                {rooms.filter((_, i) => localIssues[i] !== null).map((r) => (
+                  <li key={r.localId} className="pl-[30px] text-brass-ink">
+                    {roomLabel(r.localId)}: {t('review.roomIncomplete')}
+                  </li>
+                ))}
+                <li className="flex items-start gap-2.5">
+                  <ReadyMark ok={detailsComplete && !detailsRefused} />
+                  <span className={detailsComplete && !detailsRefused ? undefined : 'text-brass-ink'}>
+                    {descriptionRefused
+                      ? t('contactInText.descriptionIssue')
+                      : detailsComplete && !detailsRefused
+                        ? t('review.checkDetails')
+                        : t('review.detailsIncomplete')}
+                  </span>
+                </li>
+                {ownFiles > 0 && (
+                  <li className="flex items-start gap-2.5">
+                    <ReadyMark ok />
+                    <span className="inline-block first-letter:uppercase">{t('summaryFiles.count', { n: ownFiles })}</span>
+                  </li>
+                )}
+              </ul>
+
+              {/* a6 (PO a6-1 / a6-2): nicio firma in zona — avertisment cinstit, fara numar de firme */}
+              {noCoverage && (
+                <div
+                  role="status"
+                  data-testid="no-coverage-warning"
+                  className="rounded-lg bg-amber-soft px-4 py-3 text-sm text-ink-2"
+                >
+                  <p className="font-semibold">{tr('visibility.noCoverage.title')}</p>
+                  <p className="mt-1">{tr('visibility.noCoverage.reviewBody')}</p>
+                </div>
+              )}
+
+              {/* singura actiune principala a ecranului (pe telefon sta in bara de jos) */}
+              {nonClient ? <ClientOnlyNote /> : !isPhone && primaryAction('w-full')}
+
+              {/* Poti completa cererea ca vizitator, dar publicarea necesita cont */}
+              {!authed && !me.isPending && readyToPublish && <p className="text-ui text-muted-foreground">{t('review.loginToPublishHint')}</p>}
+              {!isEdit && !nonClient && (
+                <div className="flex flex-col gap-1.5 text-ui text-muted-foreground">
+                  <p className="font-medium text-ink-2">{t('review.freeNote')}</p>
+                  {authed && <p>{t('review.publishNote')}</p>}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* cine vede cererea: aceleasi doua propozitii ca pana acum, mutate din cardul de detalii; la o cerere trimisa
+              unei singure firme sunt despre ea */}
+          <section aria-labelledby="review-visibility-title" className="flex flex-col gap-3.5 rounded-xl bg-surface-2 p-5 shadow-well sm:p-6">
+            <h2 id="review-visibility-title" className="heading-card flex items-center gap-2.5">
+              <Lock aria-hidden className="h-[18px] w-[18px] shrink-0 text-walnut" />
+              {tr('visibility.title')}
+            </h2>
+            <div>
+              <h3 className="text-sm font-semibold">{tr('visibility.projectLabel')}</h3>
+              <p className="mt-0.5 text-ui text-ink-2">
+                {directCompany ? t('review.facts.projectVisibilityDirect', { company: directCompany }) : t('review.facts.projectVisibility')}
+              </p>
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold">{tr('visibility.contactsLabel')}</h3>
+              <p className="mt-0.5 text-ui text-ink-2">
+                {directCompany ? t('review.facts.contactVisibilityDirect', { company: directCompany }) : t('review.facts.contactVisibility')}
+              </p>
+            </div>
+          </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-start-1">
           {/* Detalii generale */}
           <ReviewFactsCard
             details={details}
@@ -510,14 +700,20 @@ export function ReviewStep({
           />
 
           {/* brief de proiectare: banner cu ce urmeaza dupa publicare */}
-          {designHelp && <Alert tone="info">{t('review.designHelpBanner')}</Alert>}
+          {designHelp && (
+            <p className="flex items-start gap-2.5 rounded-lg bg-amber-soft px-4 py-3 text-sm text-ink-2">
+              <PencilRuler aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-brass-ink" />
+              {t(directCompany ? 'review.designHelpBannerDirect' : 'review.designHelpBanner')}
+            </p>
+          )}
 
           {/* Camere */}
           {rooms.map((room, i) => {
+            const sameType = rooms.filter((r) => r.roomType === room.roomType);
             const card = <ReviewRoomCard
               key={room.localId}
               room={room}
-              index={i + 1}
+              index={sameType.length > 1 ? sameType.indexOf(room) + 1 : undefined}
               attachments={attachments}
               designHelp={room.needsDesignHelp === true}
               onEdit={() => onEditRoom(i)}
@@ -530,9 +726,9 @@ export function ReviewStep({
             return <div key={room.localId} className="flex flex-col gap-2">{card}<ApproxLengthNote value={room.approxLengthM} /></div>;
           })}
 
-          {projectFiles.length > 0 && <section aria-labelledby="review-files-title" className="flex flex-col gap-3.5 rounded-xl border border-border bg-surface px-5 py-5 sm:px-6">
+          {projectFiles.length > 0 && <section aria-labelledby="review-files-title" className="flex flex-col gap-3.5 rounded-xl border border-border bg-surface p-5 shadow-sm sm:p-6">
             <h2 id="review-files-title" className="heading-section">{t('review.filesTitle')}</h2>
-            <div className="flex flex-wrap gap-2">{projectFiles.map((attachment) => <AttachmentThumb key={attachment.id} attachment={attachment} />)}</div>
+            <div className="flex flex-wrap gap-2">{projectFiles.map((attachment) => <AttachmentThumb key={attachment.id} attachment={attachment} named />)}</div>
           </section>}
 
           <InspirationPicker blockedNoteIds={blockedNoteIds} />
@@ -547,179 +743,18 @@ export function ReviewStep({
           )}
 
           {!isPhone && (
-            <Button type="button" variant="outline" size="lg" className="h-11 self-start" onClick={onBack}>
+            <Button type="button" variant="outline" size="lg" className="self-start" onClick={onBack}>
               <ArrowLeft aria-hidden />
               {t('nav.back')}
             </Button>
           )}
         </div>
-
-        {/* coloana de publicare: eroarea serverului, starea cererii, actiunea principala */}
-        <div className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto">
-          {apiErr && sessionExpired && (
-            <div ref={errorRef} tabIndex={-1} role="alert" data-session-expired className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson">
-              <Alert tone="crimson">
-                <p>{t('review.sessionExpired')}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="mt-2 min-h-11"
-                  onClick={() => router.push(sessionLoginHref)}
-                >
-                  <LogIn aria-hidden className="mr-1 h-4 w-4" />
-                  {t('review.sessionExpiredLogin')}
-                </Button>
-              </Alert>
-            </div>
-          )}
-          {apiErr && !sessionExpired && (
-            <div ref={errorRef} tabIndex={-1} role="alert" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-crimson">
-            <Alert tone="crimson">
-              {t.has(`apiErrors.${apiErr}`)
-                ? t(`apiErrors.${apiErr}`)
-                : tr.has(`apiErrors.${apiErr}`)
-                  ? tr(`apiErrors.${apiErr}`)
-                  : t('apiErrors.GENERIC')}
-            </Alert>
-            {/* ce anume blocheaza: camera + pasul, cu salt direct la el */}
-            {(serverIssues.length > 0 || (apiErr === 'VALIDATION_ERROR' && hasDetailPaths(apiDetails)) || (apiErr === 'REQUEST_PROJECT_FILE_REQUIRED' && onEditFiles) || hasDescriptionContact(apiErr, apiDetails) || blockedNoteIds.length > 0 || unknownRoomPhotoIds.length > 0) && (
-              <ul className="mt-2 flex flex-col gap-2 text-sm">
-                {blockedNoteIds.length > 0 && <li>{t('inspirationPicker.noteContactBlocked')}</li>}
-                {unknownRoomPhotoIds.length > 0 && <li>{t('validation.inspirationRoomUnknown')}</li>}
-                {hasDescriptionContact(apiErr, apiDetails) && <li className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{t('contactInText.descriptionIssue')}</span>
-                  <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onEditDetails}>
-                    <Wrench aria-hidden className="mr-1 h-4 w-4" />{t('review.fix')}
-                  </Button>
-                </li>}
-                {serverIssues.map((issue, k) => {
-                  const room = rooms[issue.roomIndex];
-                  if (!room) return null;
-                  return <li key={`${issue.roomIndex}-${issue.stepId ?? ''}-${k}`} className="flex flex-wrap items-center justify-between gap-2">
-                    <span>{issueLine(room, describeIssue(room, issue.stepId, issue.messageKey))}</span>
-                    <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={() => onEditRoom(issue.roomIndex, issue.stepId ?? undefined)} aria-label={t('review.fixRoom', { room: t(`rooms.type.${room.roomType}`) })}>
-                      <Wrench aria-hidden className="mr-1 h-4 w-4" />{t('review.fix')}
-                    </Button>
-                  </li>;
-                })}
-                {apiErr === 'VALIDATION_ERROR' && hasDetailPaths(apiDetails) && <li className="flex justify-end">
-                  <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onEditDetails}>
-                    <Wrench aria-hidden className="mr-1 h-4 w-4" />{t('review.fix')}
-                  </Button>
-                </li>}
-                {apiErr === 'REQUEST_PROJECT_FILE_REQUIRED' && onEditFiles && <li className="flex justify-end">
-                  <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onEditFiles}>
-                    <Wrench aria-hidden className="mr-1 h-4 w-4" />{t('review.fix')}
-                  </Button>
-                </li>}
-              </ul>
-            )}
-            </div>
-          )}
-
-          {cleanupFailed && (
-            <div role="alert" data-cleanup-failed>
-              <Alert tone="crimson">
-                <p>{t('review.cleanupFailed')}</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2 min-h-11" onClick={() => void doPublish()}>
-                  {t('review.cleanupRetry')}
-                </Button>
-              </Alert>
-            </div>
-          )}
-
-          <section
-            aria-labelledby="review-publish-title"
-            className="flex flex-col gap-4 rounded-xl border border-brass bg-surface p-5 shadow-sheet sm:p-6"
-          >
-            <h2 id="review-publish-title" className="font-serif text-2xl leading-tight">
-              {readyToPublish
-                ? t(isEdit ? 'review.readyTitleEdit' : 'review.readyTitle')
-                : t('review.notReadyTitle')}
-            </h2>
-
-            {/* starea cererii — doar din datele deja existente */}
-            <ul className="flex flex-col gap-2.5 text-sm">
-              <li className="flex items-start gap-2.5">
-                <ReadyMark ok={allRoomsComplete} />
-                <span className="min-w-0 break-words">
-                  {cartCountLabel(rooms, t)}
-                  {rooms.length > 0 && ` — ${rooms.map((r) => t(`rooms.type.${r.roomType}`)).join(', ')}`}
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <ReadyMark ok={detailsComplete} />
-                <span className={detailsComplete ? undefined : 'text-amber'}>
-                  {detailsComplete ? t('review.checkDetails') : t('review.detailsIncomplete')}
-                </span>
-              </li>
-              {liveAttachments.length > 0 && (
-                <li className="flex items-start gap-2.5">
-                  <ReadyMark ok />
-                  <span>{t('summaryFiles.count', { n: liveAttachments.length })}</span>
-                </li>
-              )}
-            </ul>
-            {localIssues.some((issue) => issue !== null) && (
-              <div className="flex flex-col gap-0.5 text-ui text-amber">
-                {rooms
-                  .filter((_, i) => localIssues[i] !== null)
-                  .map((r) => (
-                    <p key={r.localId}>
-                      {t(`rooms.type.${r.roomType}`)} — {t('review.roomIncomplete')}
-                    </p>
-                  ))}
-              </div>
-            )}
-
-            {/* a6 (PO a6-1 / a6-2): nicio firma in zona — avertisment cinstit, fara numar de firme */}
-            {noCoverage && (
-              <div
-                role="status"
-                data-testid="no-coverage-warning"
-                className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-ui text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100"
-              >
-                <p className="font-medium">{tr('visibility.noCoverage.title')}</p>
-                <p className="mt-1">{tr('visibility.noCoverage.reviewBody')}</p>
-              </div>
-            )}
-
-            {/* singura actiune principala a ecranului (pe telefon sta in bara de jos) */}
-            {nonClient ? <ClientOnlyNote /> : !isPhone && primaryAction('w-full')}
-
-            {/* Poti completa cererea ca vizitator, dar publicarea necesita cont */}
-            {!authed && !me.isPending && readyToPublish ? (
-              <p className="text-ui text-muted-foreground">{t('review.loginToPublishHint')}</p>
-            ) : (
-              authed && !nonClient && !isEdit && <p className="text-ui text-muted-foreground">{t('review.publishNote')}</p>
-            )}
-          </section>
-
-          {/* cine vede cererea: aceleasi doua propozitii ca pana acum, mutate din cardul de detalii */}
-          <section
-            aria-labelledby="review-visibility-title"
-            className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2 px-5 py-5 sm:px-6"
-          >
-            <h2 id="review-visibility-title" className="heading-card">
-              {tr('visibility.title')}
-            </h2>
-            <div>
-              <h3 className="text-sm font-semibold">{tr('visibility.projectLabel')}</h3>
-              <p className="text-ui text-muted-foreground">{t('review.facts.projectVisibility')}</p>
-            </div>
-            <div>
-              <h3 className="text-sm font-semibold">{tr('visibility.contactsLabel')}</h3>
-              <p className="text-ui text-muted-foreground">{t('review.facts.contactVisibility')}</p>
-            </div>
-          </section>
-        </div>
       </div>
 
-      {/* j1: bara lipita jos pe telefon — ultimul copil al ecranului, fara margini negative
-          (Sumarul nu sta intr-un card) */}
+      {/* j1: bara lipita jos pe telefon — ultimul copil al ecranului. Sumarul nu sta intr-un card: marginile
+          negative sunt ale paginii (px-4 / sm:px-6), ca bara sa ajunga la marginile ecranului */}
       {isPhone && (
-        <StickyActionBar bleed={false} className="flex-nowrap">
+        <StickyActionBar bleed={false} className="-mx-4 flex-nowrap px-4 sm:-mx-6 sm:px-6">
           <Button type="button" variant="outline" size="xl" className="shrink-0 px-4 text-sm" onClick={onBack}>
             <ArrowLeft aria-hidden />
             {t('nav.back')}
@@ -734,8 +769,12 @@ export function ReviewStep({
 // Bifa salvie = in regula; nod chihlimbar = mai e ceva de completat.
 function ReadyMark({ ok }: { ok: boolean }) {
   return ok ? (
-    <Check aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-sage" strokeWidth={2.5} />
+    <span aria-hidden className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-sage-soft text-sage-ink">
+      <Check className="h-3 w-3" strokeWidth={3} />
+    </span>
   ) : (
-    <RailNode state="issue" className="mx-[3px] mt-[5px]" />
+    <span aria-hidden className="grid h-5 w-5 shrink-0 place-items-center">
+      <RailNode state="issue" />
+    </span>
   );
 }

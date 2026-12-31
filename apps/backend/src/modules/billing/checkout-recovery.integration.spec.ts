@@ -5,6 +5,7 @@ import { PaymentsService } from './payments.service';
 import { CreditsService } from './credits.service';
 import { SubscriptionsService } from './subscriptions.service';
 import { OutboxService } from '../outbox/outbox.service';
+import { aiMessagesFor } from '../../test/ai-messages';
 import { testDatabaseUrl } from '../../test/db-guard';
 
 // E-admin-platform-14: doar host local (garda db-guard), altfel testele refuza sa porneasca
@@ -19,7 +20,7 @@ const url = testDatabaseUrl();
   const readiness = { assertReady: jest.fn(async () => seller), check: jest.fn(async () => ({ ready: true, problems: [], seller })) };
   const events = { publish: jest.fn().mockRejectedValue(new Error('Redis unavailable')) };
   const outbox = new OutboxService(prisma, events as never);
-  const service = new PaymentsService(prisma, settings as never, credits, new SubscriptionsService(prisma, settings as never, credits), stripe as never, { getOrThrow: () => 'https://example.invalid' } as never, { log: jest.fn() } as never, outbox, readiness as never);
+  const service = new PaymentsService(prisma, settings as never, credits, new SubscriptionsService(prisma, settings as never, credits), stripe as never, { getOrThrow: () => 'https://example.invalid' } as never, { log: jest.fn() } as never, outbox, readiness as never, aiMessagesFor(prisma));
   let companyId: string, userId: string, packageId: string, receiptId: string, planId: string;
   beforeEach(async () => {
     stripe.isEnabled.mockReturnValue(false); stripe.createCheckoutSession.mockReset();

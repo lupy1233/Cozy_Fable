@@ -1,4 +1,4 @@
-import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, type EngineCatalog, type EngineItem } from '@marketplace/pricing';
+import { CABINET_TYPES, DEFAULT_CABINET_OPTIONS, ownCabinet, type EngineCatalog, type EngineItem } from '@marketplace/pricing';
 import { maskFreeText } from '../../common/privacy/contact-masking';
 import {
   AI_ZONE_KEYS,
@@ -82,6 +82,18 @@ export function aiMaterialMenu(eng: EngineCatalog, perGroup = 60): { group: 'SHE
     for (const it of activeItems(eng, group).slice(0, perGroup)) out.push({ group, id: it.engineId, name: cutAtCharBoundary(it.row.nameRo, 80) });
   }
   return out;
+}
+
+/** cotele cu care porneste un corp nou: ale tipului, trecute prin regulile firmei cand le are (docs/23 §11) */
+const startDims = (tip: string, eng: EngineCatalog): TypeDef['dims'] => {
+  const { dims } = TYPES[tip];
+  const own = eng.resolved.rules.construction;
+  return own ? ownCabinet(dims, tip, own) : dims;
+};
+/** cotele de pornire ale firmei, la tipurile la care difera de „implicit” din lista trimisa modelului („tip: L×H×A”) */
+export function ownStartSizes(eng: EngineCatalog): string[] {
+  const size = (d: TypeDef['dims']) => `${d.latime}×${d.inaltime}×${d.adancime}`;
+  return aiCabinetTypeIds().flatMap((tip) => (size(startDims(tip, eng)) === size(TYPES[tip].dims) ? [] : [`${tip}: ${size(startDims(tip, eng))}`]));
 }
 
 const pickOf = (it: EngineItem | undefined, category: AiMaterialCategory, fromNote: boolean, flag: AiMaterialPickDto['flag']): AiMaterialPickDto => ({
@@ -227,6 +239,7 @@ export function mapAiResponse(resp: AiSketchResponse, hints: AiZoneHints, eng: E
       wall.corpuri.forEach((c, k) => {
         const tip = TYPES[c.tip] && !TYPES[c.tip].ascuns ? c.tip : 'custom';
         const def = TYPES[tip];
+        const start = startDims(tip, eng);
         const flags = new Set<ImportFlagCode>(['ai']);
         const fz = frontZoneOfType(tip);
         const hintFront = hints[fz];
@@ -256,9 +269,9 @@ export function mapAiResponse(resp: AiSketchResponse, hints: AiZoneHints, eng: E
           tip,
           nume: cutAtCharBoundary(maskFreeText(c.nume || def.nume || tip), 120),
           cameraId: roomId,
-          latime: c.latimeMm > 0 ? c.latimeMm : def.dims.latime,
-          inaltime: c.inaltimeMm > 0 ? c.inaltimeMm : def.dims.inaltime,
-          adancime: c.adancimeMm > 0 ? c.adancimeMm : def.dims.adancime,
+          latime: c.latimeMm > 0 ? c.latimeMm : start.latime,
+          inaltime: c.inaltimeMm > 0 ? c.inaltimeMm : start.inaltime,
+          adancime: c.adancimeMm > 0 ? c.adancimeMm : start.adancime,
           cantitate: Math.max(1, Math.min(100, c.cantitate || 1)),
           usi: zones ? 0 : Math.min(50, c.usi),
           sertare: zones ? 0 : Math.min(50, c.sertare),

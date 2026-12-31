@@ -113,6 +113,8 @@ export interface AdminBillingOrderItemDto {
   orderType: (typeof BILLING_ORDER_TYPES)[number];
   status: (typeof BILLING_ORDER_STATUSES)[number];
   credits: number | null;
+  // D-OR-41: mesajele AI ale unei comenzi AI_MESSAGE_PACKAGE; undefined in chitantele vechi
+  aiMessages?: number | null;
   planTier: PlanCode | null;
   baseAmountRon: number;
   vatRate: number;
@@ -138,6 +140,8 @@ export interface BillingOrderDto {
   status: (typeof BILLING_ORDER_STATUSES)[number];
   planTier: PlanCode | null;
   credits: number | null;
+  // D-OR-41: mesajele AI ale unei comenzi AI_MESSAGE_PACKAGE; undefined in chitantele vechi
+  aiMessages?: number | null;
   baseAmountRon: number;
   vatRate: number;
   vatAmountRon: number;
@@ -190,6 +194,8 @@ export interface BillingReadinessDto {
   problems: { field: SellerField; reason: SellerProblemReason }[];
   stripeMode: 'live' | 'test' | null;
   eInvoicePendingCount: number;
+  /** D-OR-41: AI-ul platformei e pornit pe server; cat timp nu e, firmele nu vad pachetele de mesaje */
+  aiConfigured: boolean;
 }
 
 // Ruta manuala e-Factura: adminul/contabilul inregistreaza ce a facut in SPV.

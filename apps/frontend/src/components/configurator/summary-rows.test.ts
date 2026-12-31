@@ -51,7 +51,7 @@ describe('summaryLabel — toate fluxurile si versiunile', () => {
     const steps = getFlow('KITCHEN', 4).steps.filter((s) => s.id.startsWith('openingSystems'));
     const labels = steps.map((s) => summaryLabel(tRo, s));
     expect(new Set(labels).size).toBe(labels.length);
-    expect(labels).toContain('Deschidere — suspendate');
+    expect(labels).toContain('Deschidere corpuri suspendate');
   });
 });
 
@@ -89,14 +89,14 @@ describe('"Altul" + text on one row', () => {
     const answers: AnswerMap = { layout: 'LINEAR', material: 'ALTUL', materialOther: 'sticlă fumurie' };
     const rows = buildSummaryRows({ roomType: 'DRESSING', answers, flowVersion: 4 }, tRo, RO);
     const material = rows.find((r) => r.stepId === 'material');
-    expect(material?.value).toBe('Altul — sticlă fumurie');
+    expect(material?.value).toBe('Altul: sticlă fumurie');
     expect(rows.some((r) => r.stepId === 'materialOther')).toBe(false);
   });
 
   it('works for a multi-choice "Other piece" too', () => {
     const answers: AnswerMap = { piecesNeeded: ['TV_UNIT', 'OTHER'], piecesOtherText: 'Raft pe colț' };
     const rows = buildSummaryRows({ roomType: 'LIVING', answers, flowVersion: 3 }, tEn, { unit: 'cm', locale: 'en' });
-    expect(rows.find((r) => r.stepId === 'piecesNeeded')?.value).toMatch(/— Raft pe colț$/);
+    expect(rows.find((r) => r.stepId === 'piecesNeeded')?.value).toMatch(/: Raft pe colț$/);
     expect(rows.some((r) => r.stepId === 'piecesOtherText')).toBe(false);
   });
 
@@ -173,11 +173,11 @@ describe('etapa 10 — optional dimension left empty (E10-N21)', () => {
   afterAll(unregisterToyFlow);
   const room = (dims: Record<string, number>) => ({ roomType: TOY_ROOM, answers: { dimensions: dims }, flowVersion: TOY_VERSION });
 
-  it('shows "Nu ai dat-o — o stabilești cu firma", not invalid, in flow order', () => {
+  it('shows "Nu ai dat-o, o stabilești cu firma", not invalid, in flow order', () => {
     const rows = buildSummaryRows(room({ wardrobeWidth: 2 }), tRo, RO).filter((r) => r.kind === 'dimensions');
     expect(rows.map((r) => [r.label, r.value])).toEqual([
       [ro.Configurator.flows.BEDROOM.dimensions.slots.wardrobeWidth, '200 cm'],
-      [ro.Configurator.flows.DRESSING.dimensions.slots.wardrobeHeight, 'Nu ai dat-o — o stabilești cu firma'],
+      [ro.Configurator.flows.DRESSING.dimensions.slots.wardrobeHeight, 'Nu ai dat-o, o stabilești cu firma'],
     ]);
     expect(rows.some((r) => r.invalid)).toBe(false);
     const enRows = buildSummaryRows(room({ wardrobeWidth: 2 }), tEn, { unit: 'cm', locale: 'en' });

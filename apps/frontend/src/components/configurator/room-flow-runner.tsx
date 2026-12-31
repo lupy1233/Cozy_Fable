@@ -1,6 +1,6 @@
 'use client';
 
-import { getFlow, type InfoContentRef, type QuestionStep } from '@marketplace/shared';
+import { getFlow, type InfoContentRef, type QuestionStep, type RoomType } from '@marketplace/shared';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Check, Copy } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -16,8 +16,10 @@ import { screenTotalKnown } from './dimension-check';
 import { InfoDialog } from './info-dialog';
 import { screenSections } from './kitchen-front-zones';
 import { isStudioNightstand, roomScreens, validateStepIssue, type StepIssue } from './room-screens';
+import { RoomThumb } from './room-thumb';
 import { StepRenderer } from './step-renderer';
 import { StickyActionBar } from './sticky-action-bar';
+import { summaryLabel } from './summary-rows';
 
 export function RoomFlowRunner({
   uploadTarget,
@@ -57,6 +59,7 @@ export function RoomFlowRunner({
   const dir = useRef(1);
   const topRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
+  const roomsRow = useRef<HTMLDivElement>(null);
 
   // b8 (PO g0-8): camerele bifate "am nevoie de ajutor" nu au intrebari — runner-ul
   // trece doar prin celelalte (indexurile raman cele din cos)
@@ -74,9 +77,18 @@ export function RoomFlowRunner({
     topRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
   }, [roomKey, activeStepIndex, reduce]);
 
+  // Mai multe camere pe telefon: randul lor se deruleaza lateral, iar camera de acum ramane in vedere
+  // (doar scrollLeft: scrollIntoView ar misca si pagina)
+  useEffect(() => {
+    const row = roomsRow.current;
+    const pill = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !pill) return;
+    row.scrollLeft = pill.offsetLeft - (row.clientWidth - pill.offsetWidth) / 2;
+  }, [roomKey]);
+
   // Dupa un "Continua" respins: focus pe primul camp gresit al ecranului (dupa randare),
-  // adus in mijlocul ecranului ca bara lipita de jos sa nu-l acopere; fara camp (cartonase)
-  // se aduce in vedere primul mesaj de eroare.
+  // adus in mijlocul ecranului ca bara lipita de jos sa nu-l acopere; fara camp (cartonase),
+  // focusul merge pe primul mesaj de eroare: cititorul de ecran il spune, iar Tab continua de la el.
   useEffect(() => {
     if (rejected === 0) return;
     const root = screenRef.current;
@@ -85,7 +97,7 @@ export function RoomFlowRunner({
     const target = field ?? root.querySelector<HTMLElement>('[data-step-error]');
     if (!target) return;
     target.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-    field?.focus({ preventScroll: true });
+    target.focus({ preventScroll: true });
   }, [rejected, reduce]);
 
   // camera activa lipsa sau bifata: prima camera cu intrebari, altfel inapoi la cos
@@ -158,14 +170,14 @@ export function RoomFlowRunner({
     }
   };
 
-  const offset = reduce ? 0 : 24;
+  const offset = reduce ? 0 : 16;
 
-  // Ce urmeaza dupa "Continua" (doar eticheta): ecranul urmator al camerei,
+  // Ce urmeaza dupa "Continua" (doar eticheta, pe scurt, ca in rezumat): ecranul urmator al camerei,
   // urmatoarea camera necompletata sau pasul Fisiere — aceeasi ordine ca goNext.
   const nextScreen = screens[screenIndex + 1];
   const nextRoom = rooms.find((r, i) => i !== activeRoomIndex && !r.completed && !r.needsDesignHelp);
   const nextLabel = nextScreen?.[0]
-    ? t(nextScreen[0].titleKey)
+    ? summaryLabel(t, nextScreen[0])
     : nextRoom
       ? t(`rooms.type.${nextRoom.roomType}`)
       : t('phases.uploads');
@@ -198,72 +210,90 @@ export function RoomFlowRunner({
         )
       : undefined;
 
+  // 38: o singura numaratoare, cu eticheta; totalul (si bara) doar cand nu mai poate
+  // creste (de ex. dupa alegerea pieselor)
+  const counterText = totalKnown
+    ? t('nav.screenOf', { current: screenIndex + 1, total: screens.length })
+    : t('nav.screenOnly', { current: screenIndex + 1 });
+  const counter = (
+    <span data-screen-counter className="shrink-0 text-xs tabular-nums text-muted-foreground">
+      {counterText}
+    </span>
+  );
+  const progress = totalKnown && (
+    <div
+      role="progressbar"
+      aria-label={counterText}
+      aria-valuemin={1}
+      aria-valuemax={screens.length}
+      aria-valuenow={screenIndex + 1}
+      className="relative h-1 grow overflow-hidden rounded-full bg-border"
+    >
+      <motion.div
+        className="absolute inset-y-0 left-0 rounded-full bg-walnut"
+        initial={false}
+        animate={{ width: `${((screenIndex + 1) / screens.length) * 100}%` }}
+        transition={{ duration: reduce ? 0 : 0.3, ease: 'easeOut' }}
+      />
+    </div>
+  );
+
   return (
-    <div ref={topRef} className="flex scroll-mt-20 flex-col gap-6">
-      {/* antetul pasului: in ce camera esti + cat mai e din ea */}
-      <div className="flex flex-col gap-4">
-        <div role="group" aria-label={t('nav.roomsLabel')} className="flex flex-wrap gap-2">
-          {askable.map(({ r, i }) => {
-            const active = i === activeRoomIndex;
-            const pill = cn(
-              'inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm transition-colors',
-              active
-                ? 'border-foreground bg-foreground text-primary-foreground'
-                : 'border-border-2 bg-surface text-muted-foreground hover:border-muted-2 hover:text-foreground',
-            );
-            const content = (
-              <>
-                {r.completed && (
-                  <Check aria-hidden className={cn('h-3.5 w-3.5', active ? 'text-primary-foreground' : 'text-sage')} />
-                )}
-                {t(`rooms.type.${r.roomType}`)}
-              </>
-            );
-            // o singura camera: eticheta, nu buton (un click ar reseta pasul la primul ecran)
-            return askable.length > 1 ? (
-              <button
-                key={r.localId}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setActiveRoom(i)}
-                className={pill}
-              >
-                {content}
-              </button>
-            ) : (
-              <span key={r.localId} className={pill}>
-                {content}
+    <div ref={topRef} className="flex scroll-mt-20 flex-col gap-4 sm:gap-6">
+      {/* antetul pasului: in ce camera esti + cat mai e din ea. O singura camera = un rand de 44px */}
+      {askable.length > 1 ? (
+        <div className="flex flex-col gap-3">
+          <div
+            ref={roomsRow}
+            role="group"
+            aria-label={t('nav.roomsLabel')}
+            className="relative -mx-5 flex gap-2 overflow-x-auto px-5 py-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden"
+          >
+            {askable.map(({ r, i }) => {
+              const active = i === activeRoomIndex;
+              // doua camere de acelasi fel: numarul se vede, dar nu intra in numele butonului (ca in Sumar)
+              const same = rooms.filter((x) => x.roomType === r.roomType);
+              return (
+                <button
+                  key={r.localId}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setActiveRoom(i)}
+                  className={cn(
+                    'inline-flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full pl-1.5 pr-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut',
+                    active
+                      ? 'bg-walnut-soft text-walnut-deep shadow-[inset_0_0_0_1.5px_hsl(var(--walnut))]'
+                      : 'bg-surface-2 text-ink-2 hover:bg-surface-3',
+                  )}
+                >
+                  <RoomThumb roomType={r.roomType} className="size-8 rounded-full" />
+                  {t(`rooms.type.${r.roomType}`)}
+                  {same.length > 1 && <span aria-hidden className="-ml-1 tabular-nums">{same.indexOf(r) + 1}</span>}
+                  {r.completed && <Check aria-hidden className="h-4 w-4 text-sage" strokeWidth={2.5} />}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3.5">
+            {counter}
+            {progress}
+          </div>
+        </div>
+      ) : (
+        // o singura camera: eticheta, nu buton (un click ar reseta pasul la primul ecran)
+        <div className="flex items-center gap-3">
+          <RoomThumb roomType={room.roomType} className="size-11" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <span role="group" aria-label={t('nav.roomsLabel')} className="truncate text-sm font-semibold">
+                {t(`rooms.type.${room.roomType}`)}
               </span>
-            );
-          })}
-        </div>
-        {/* 38: o singura numaratoare, cu eticheta; totalul (si bara) doar cand nu mai poate
-            creste (de ex. dupa alegerea pieselor) */}
-        <div className="flex items-center gap-3.5">
-          <span data-screen-counter className="shrink-0 text-xs tabular-nums text-walnut">
-            {totalKnown
-              ? t('nav.screenOf', { current: screenIndex + 1, total: screens.length })
-              : t('nav.screenOnly', { current: screenIndex + 1 })}
-          </span>
-          {totalKnown && (
-            <div
-              role="progressbar"
-              aria-label={t('nav.screenOf', { current: screenIndex + 1, total: screens.length })}
-              aria-valuemin={1}
-              aria-valuemax={screens.length}
-              aria-valuenow={screenIndex + 1}
-              className="relative h-1 flex-1 overflow-hidden rounded-full bg-border"
-            >
-              <motion.div
-                className="absolute inset-y-0 left-0 rounded-full bg-brass"
-                initial={false}
-                animate={{ width: `${((screenIndex + 1) / screens.length) * 100}%` }}
-                transition={{ duration: reduce ? 0 : 0.3, ease: 'easeOut' }}
-              />
+              {counter}
             </div>
-          )}
+            {progress}
+          </div>
         </div>
-      </div>
+      )}
 
       {isStudioNightstand(room) && <Alert tone="info">{t('studioNightstandNote')}</Alert>}
 
@@ -271,9 +301,9 @@ export function RoomFlowRunner({
         <button
           type="button"
           onClick={() => copyRoomAnswers(copySource.localId, room.localId)}
-          className="flex items-center gap-2 self-start rounded-lg border border-dashed border-walnut/50 bg-walnut-soft px-3 py-2 text-sm text-walnut transition-colors hover:border-walnut"
+          className="flex min-h-11 items-center gap-2.5 self-start rounded-lg bg-walnut-soft px-4 py-2 text-left text-sm font-medium text-walnut-deep transition-shadow hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
         >
-          <Copy className="h-4 w-4" />
+          <Copy aria-hidden className="h-4 w-4 shrink-0" />
           {t('copyFromPrevious', { room: t(`rooms.type.${room.roomType}`) })}
         </button>
       )}
@@ -285,8 +315,9 @@ export function RoomFlowRunner({
       <div ref={screenRef} className="min-h-[16rem]">
         <motion.div
           key={`${room.localId}:${screen[0]?.id}`}
-          initial={{ opacity: 0, x: dir.current * offset }}
-          animate={{ opacity: 1, x: 0 }}
+          // doar miscare, fara estompare: raspunsurile se vad din prima clipa
+          initial={{ x: dir.current * offset }}
+          animate={{ x: 0 }}
           transition={{ duration: reduce ? 0 : 0.22, ease: 'easeOut' }}
           className="flex flex-col"
         >
@@ -294,12 +325,13 @@ export function RoomFlowRunner({
             <section
               key={sec.zone ?? 'shared'}
               aria-labelledby={sec.zone ? `zone-${room.localId}-${sec.zone}` : undefined}
-              className={cn('flex flex-col', xi > 0 && 'mt-9 border-t-2 border-border pt-6')}
+              className={cn('flex flex-col', xi > 0 && 'mt-9 border-t border-border-2 pt-7')}
             >
               {sec.zone && (
                 <h3
                   id={`zone-${room.localId}-${sec.zone}`}
-                  className="mb-4 font-serif text-xl leading-tight text-walnut"
+                  // pe telefon prima zona o spune deja banda cu corpuri de sub intrebare: locul e al primului raspuns
+                  className={cn('heading-section mb-4 text-walnut-deep', xi === 0 && 'max-sm:sr-only')}
                 >
                   {t(`flows.KITCHEN.v3.zones.${sec.zone}`)}
                 </h3>
@@ -356,7 +388,7 @@ export function RoomFlowRunner({
       {/* un singur buton principal; "Inapoi" ramane discret, in stanga. j1: pe telefon bara
           se lipeste jos (ultimul copil al ecranului, ca sticky sa tina) */}
       <StickyActionBar>
-        <Button type="button" variant="outline" size="xl" className="px-3 text-sm sm:px-4" onClick={goBack}>
+        <Button type="button" variant="outline" size="xl" className="px-4 text-sm" onClick={goBack}>
           <ArrowLeft aria-hidden />
           {t('nav.back')}
         </Button>

@@ -29,10 +29,10 @@ describe('PieceDimensionControl', () => {
 
   // dulap (corp), masa (mobilier), lavoar (catalog)
   it.each([
-    ['WARDROBE', '60–600 cm'],
-    ['TABLE', '120–300 cm'],
-    ['BATHROOM_VANITY', '60–200 cm'],
-  ] as const)('%s: latimea are eticheta, intervalul, "cm" si corectarea la minim', async (piece, range) => {
+    ['WARDROBE', 'între 60 și 600 cm', '60'],
+    ['TABLE', 'între 120 și 300 cm', '120'],
+    ['BATHROOM_VANITY', 'între 60 și 200 cm', '60'],
+  ] as const)('%s: latimea are eticheta, intervalul in cuvinte, "cm" si corectarea la minim', async (piece, range, min) => {
     render(
       <NextIntlClientProvider locale="ro" messages={ro}>
         <Harness piece={piece} />
@@ -45,7 +45,6 @@ describe('PieceDimensionControl', () => {
     expect(within(block).getByRole('slider', { name: c3.width })).toBeInTheDocument();
     await userEvent.clear(input);
     await userEvent.type(input, '1{Enter}');
-    const min = range.split('–')[0];
     expect(within(block).getByRole('status')).toHaveTextContent(c3.dimClampedMin.replaceAll('{value}', min));
   });
 
@@ -55,13 +54,13 @@ describe('PieceDimensionControl', () => {
         <PieceDimensionControl label="L" minM={0.455} maxM={1.2} valueM={0.8} onValueM={() => {}} />
       </NextIntlClientProvider>,
     );
-    expect(screen.getByText('45,5–120 cm')).toBeInTheDocument();
+    expect(screen.getByText('între 45,5 și 120 cm')).toBeInTheDocument();
     unmount();
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <PieceDimensionControl label="L" minM={0.455} maxM={1.2} valueM={0.8} onValueM={() => {}} />
       </NextIntlClientProvider>,
     );
-    expect(screen.getByText('45.5–120 cm')).toBeInTheDocument();
+    expect(screen.getByText('between 45.5 and 120 cm')).toBeInTheDocument();
   });
 });

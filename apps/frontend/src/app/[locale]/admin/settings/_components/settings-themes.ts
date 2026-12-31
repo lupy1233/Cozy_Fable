@@ -21,7 +21,7 @@ export const SETTINGS_THEMES: readonly SettingsTheme[] = [
     sections: ['quotes'],
     glance: ['quote_validity_default_days', 'delivery_min_days_after_accept', 'expired_offer_autoclose_enabled'],
   },
-  { id: 'subscriptions', sections: ['plans', 'packages', 'trial'], glance: ['trial_plan', 'trial_duration_days'] },
+  { id: 'subscriptions', sections: ['plans', 'packages', 'aiPackages', 'trial'], glance: ['trial_plan', 'trial_duration_days'] },
   { id: 'firms', sections: ['penalties', 'contact'], glance: ['company_penalty_threshold', 'claim_contact_reveal_policy', 'company_locations_max'] },
   { id: 'sizing', sections: ['thresholds'], glance: [] },
   { id: 'legal', sections: ['legal'], glance: ['legal_identity_published', 'legal_reaccept_existing_users'] },

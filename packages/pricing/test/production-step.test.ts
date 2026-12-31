@@ -7,10 +7,14 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sampleKitchenL } from '../src/index';
 import { stepForCabinet, stepForPart, stepForProject, stepName, stepNotes, stepString, type StepOptions } from '../src/production/export/step';
+import { programProblems } from '../src/production/export/cnc';
 import { boxOf, holeInWorld } from '../src/production/geometry';
 import { buildProduction } from '../src/production/model';
+import { programsFor } from '../src/production/programs';
 import type { GrooveOp, HoleOp, MachiningOp, ProductionModel, ProductionPart, Vec3 } from '../src/production/types';
 import { AZI, clona } from './harness.mjs';
+import { ANSWERS, ownBody, zones } from './own-bodies';
+import { ownProject } from './own-construction';
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog.snapshot.json'), 'utf8'));
 
@@ -106,7 +110,8 @@ interface Placement { o: Vec3; x: Vec3; y: Vec3; z: Vec3 }
 const toWorld = (p: Placement, v: Vec3): Vec3 => add(add(add(p.o, p.x, v[0]), p.y, v[1]), p.z, v[2]);
 
 interface CurveOf { kind: 'LINE' | 'CIRCLE' | 'SPLINE'; at: (t: number) => Vec3; place?: Placement; r?: number }
-interface EdgeOf { id: number; from: number; to: number; a: Vec3; b: Vec3; curve: CurveOf; points: Vec3[] }
+/* span = parametrul curbei la cele doua capete; la cerc, unghiul */
+interface EdgeOf { id: number; from: number; to: number; a: Vec3; b: Vec3; curve: CurveOf; span: [number, number]; points: Vec3[] }
 interface LoopOf { uses: { edge: EdgeOf; forward: boolean }[]; points: Vec3[] }
 interface FaceOf { name: string; plane: boolean; place: Placement; r: number; normalSign: number; loops: LoopOf[]; flat?: Outline[] }
 /* conturul in planul fetei; pe cilindru: unghiul desfasurat si inaltimea */
@@ -169,21 +174,29 @@ class Reader {
       const [, a, b, c, same] = this.get(ref, 'EDGE_CURVE') as [Arg, { ref: number }, { ref: number }, Arg, { word: string }];
       must(same.word === 'T', 'sensul muchiei');
       const p = this.point(this.get(a, 'VERTEX_POINT')[1]), q = this.point(this.get(b, 'VERTEX_POINT')[1]), curve = this.curve(c);
-      let points: Vec3[];
+      let points: Vec3[], span: [number, number] = [0, 1];
       if (curve.kind === 'LINE') {
         /* sensul muchiei = sensul dreptei, capetele pe ea */
         const t0 = dot(add(p, curve.at(0), -1), add(curve.at(1), curve.at(0), -1)), t1 = dot(add(q, curve.at(0), -1), add(curve.at(1), curve.at(0), -1));
         must(t1 > t0 + 0.04, 'muchie prea scurta sau in sens opus dreptei');
         for (const [t, v] of [[t0, p], [t1, q]] as [number, Vec3][]) must(length(add(curve.at(t), v, -1)) < 1e-9, 'varful nu e pe dreapta');
-        points = [p, q];
+        points = [p, q]; span = [t0, t1];
+      } else if (curve.kind === 'CIRCLE' && a.ref !== b.ref) {
+        /* arc: de la primul varf la al doilea, in sensul cercului */
+        const { o, x, y } = curve.place as Placement, angle = (v: Vec3) => Math.atan2(dot(add(v, o, -1), y), dot(add(v, o, -1), x));
+        span = [angle(p), angle(q)];
+        if (span[1] <= span[0]) span[1] += 2 * Math.PI;
+        for (const [t, v] of [[span[0], p], [span[1], q]] as [number, Vec3][]) must(length(add(curve.at(t), v, -1)) < 0.001, 'capatul arcului nu e pe cerc');
+        points = [p, ...Array.from({ length: 95 }, (_, i) => curve.at(span[0] + ((span[1] - span[0]) * (i + 1)) / 96)), q];
       } else {
         must(a.ref === b.ref, 'curba inchisa: un singur varf');
         const n = curve.kind === 'CIRCLE' ? 96 : 128;
         const start = curve.kind === 'CIRCLE' ? Math.atan2(dot(add(p, (curve.place as Placement).o, -1), (curve.place as Placement).y), dot(add(p, (curve.place as Placement).o, -1), (curve.place as Placement).x)) : 0;
         points = Array.from({ length: n + 1 }, (_, i) => curve.at(curve.kind === 'CIRCLE' ? start + (2 * Math.PI * i) / n : i / n));
+        if (curve.kind === 'CIRCLE') span = [0, 2 * Math.PI];
         must(length(add(points[0], p, -1)) < 1e-9 && length(add(points[n], p, -1)) < 1e-9, 'varful nu e pe curba');
       }
-      const e: EdgeOf = { id: key, from: a.ref, to: b.ref, a: p, b: q, curve, points };
+      const e: EdgeOf = { id: key, from: a.ref, to: b.ref, a: p, b: q, curve, span, points };
       edges.set(key, e);
       return e;
     };
@@ -259,8 +272,14 @@ function volumeOf(s: SolidOf, steps = 256): number {
       let area = 0;
       for (const { uses, points } of f.loops) {
         const { curve } = uses[0].edge;
-        if (curve.kind === 'CIRCLE') area += Math.PI * (curve.r as number) ** 2 * dot((curve.place as Placement).z, n) * (uses[0].forward ? 1 : -1);
-        else points.forEach((p, i) => { area += dot(crossOf(p, points[(i + 1) % points.length]), n) / 2; });
+        if (uses.length === 1 && curve.kind === 'CIRCLE') { area += Math.PI * (curve.r as number) ** 2 * dot((curve.place as Placement).z, n) * (uses[0].forward ? 1 : -1); continue; }
+        points.forEach((p, i) => { area += dot(crossOf(p, points[(i + 1) % points.length]), n) / 2; });
+        /* ce ramane intre coardele poligonului si arc */
+        for (const { edge: { curve: c, span }, forward } of uses) {
+          if (c.kind !== 'CIRCLE') continue;
+          const step = (span[1] - span[0]) / 96;
+          area += 96 * ((c.r as number) ** 2 / 2) * (step - Math.sin(step)) * dot((c.place as Placement).z, n) * (forward ? 1 : -1);
+        }
       }
       must(area > 0, `${s.name}: o fata cu aria negativa`);
       v += (dot(f.place.o, n) * area) / 3;
@@ -268,10 +287,11 @@ function volumeOf(s: SolidOf, steps = 256): number {
       const at = (x: Vec3) => { const d = add(x, f.place.o, -1); return [Math.atan2(dot(d, f.place.y), dot(d, f.place.x)), dot(d, f.place.z)]; };
       for (const { uses } of f.loops) for (const { edge, forward } of uses) {
         if (edge.curve.kind === 'LINE') continue;                              // cusatura: unghi constant
-        const n = edge.curve.kind === 'CIRCLE' ? 96 : steps, start = edge.curve.kind === 'CIRCLE' ? 2 * Math.PI : 1;
-        let [t0, h0] = at(edge.curve.at(0)), sum = 0;
+        /* pe cercul intreg erorile pasilor se anuleaza intre ele; pe arc nu */
+        const n = edge.curve.kind !== 'CIRCLE' ? steps : edge.from === edge.to ? 96 : 4096, [from, to] = edge.span;
+        let [t0, h0] = at(edge.curve.at(from)), sum = 0;
         for (let i = 1; i <= n; i++) {
-          const [t1, h1] = at(edge.curve.at((start * i) / n));
+          const [t1, h1] = at(edge.curve.at(from + ((to - from) * i) / n));
           let dt = t1 - t0;
           if (dt > Math.PI) dt -= 2 * Math.PI; else if (dt < -Math.PI) dt += 2 * Math.PI;
           const mid = t0 + dt / 2, radial = dot(f.place.o, f.place.x) * Math.cos(mid) + dot(f.place.o, f.place.y) * Math.sin(mid);
@@ -290,7 +310,7 @@ function outlines(f: FaceOf): Outline[] {
   const { o, x, y, z } = f.place;
   return f.loops.map(({ uses, points }): Outline => {
     const { curve } = uses[0].edge;
-    if (f.plane && curve.kind === 'CIRCLE') return { circle: { c: (curve.place as Placement).o, r: curve.r as number }, xy: [] };
+    if (f.plane && uses.length === 1 && curve.kind === 'CIRCLE') return { circle: { c: (curve.place as Placement).o, r: curve.r as number }, xy: [] };
     let turn = 0, last = 0;
     return {
       xy: (f.plane ? points : [...points, points[0]]).map((v, i): [number, number] => {
@@ -425,6 +445,9 @@ const through = (face: HoleOp['face'], p: number, q: number, d: number): HoleOp 
 const groove = (face: 'A' | 'B', u0: number, v0: number, u1: number, v1: number, width: number, depth: number): GrooveOp => ({ kind: 'GROOVE', face, u0, v0, u1, v1, width, depth, purpose: 'BACK' });
 const small = (ops: MachiningOp[], over: Partial<ProductionPart> = {}): ProductionPart => part({ length: 100, width: 60, ops, ...over });
 const disc = (d: number): number => (Math.PI * d * d) / 4;
+/* locas deschis (Rafix la polita fixa): centrul pe placa, marginea peste capatul ei. Aria = discul fara segmentul din afara placii */
+const pocket = (face: 'A' | 'B', p: number, q: number, d = 20, depth = 15): HoleOp => hole(face, p, q, d, depth, { purpose: 'RAFIX_HOUSING', open: true });
+const pocketArea = (d: number, k: number): number => { const r = d / 2; return disc(d) - (r * r * Math.acos(k / r) - k * Math.sqrt(r * r - k * k)); };
 /* canalul de raza r pana la peretele locasului de raza R, cu axele care se taie, la distanta x intre gura si axul locasului */
 function channelTo(R: number, r: number, x: number, off = 0): number {
   const n = 4000;
@@ -491,6 +514,12 @@ const SAMPLES: Record<string, { part: ProductionPart; volume: number; genus: num
     /* gaura din fundul canalului (adancimea se masoara de la fata), gaura care iese in canal, gaura din muchie care il trece */
     part: small([groove('A', 0, 30, 100, 30, 14, 8), hole('A', 25, 30, 6, 12), hole('B', 60, 30, 5, 12), hole('L1', 85, 13.5, 3, 45)]),
     volume: 108000 - 100 * 14 * 8 - disc(6) * 4 - disc(5) * 10 - disc(3) * (45 - 14), genus: 2, notes: 0,
+  },
+  locas_deschis: { part: small([pocket('B', 9.5, 30)]), volume: 108000 - pocketArea(20, 9.5) * 15, genus: 0, notes: 0 },
+  locasuri_deschise: {
+    /* doua pe acelasi capat, unul pe celalalt din fata opusa, langa un canal si o gaura de trecere */
+    part: small([pocket('A', 9.5, 14), pocket('A', 6, 46, 16, 12), pocket('B', 90.5, 16), groove('A', 0, 30, 100, 30, 4, 8), through('A', 60, 50, 5)]),
+    volume: 108000 - pocketArea(20, 9.5) * 30 - pocketArea(16, 6) * 12 - 100 * 4 * 8 - disc(5) * 18, genus: 1, notes: 0,
   },
   exemplu_laterala: { part: exampleSide(), volume: 742 * 560 * 18 - 4 * disc(5) * 13 - 4 * disc(8) * 12 - 10 * disc(5) * 12 - 4 * disc(5) * 13 - 742 * 4 * 8, genus: 0, notes: 0 },
   exemplu_fund: { part: exampleBottom(), volume: 564 * 560 * 18 - 4 * disc(15) * 13.5 - 4 * channelTo(7.5, 4, 34) - 4 * disc(8) * 25 - 16 * disc(10) * 12 - 564 * 4 * 8, genus: 4, notes: 0 },
@@ -733,6 +762,83 @@ describe('productie — STEP: gauri care se intalnesc', () => {
     expect(() => stepForPart(small([], { length: 0 }))).toThrow(/dimensiuni/);
     expect(() => stepForPart(small([], { thickness: NaN }))).toThrow(/dimensiuni/);
   });
+});
+
+describe('productie — STEP: locasul deschis (Rafix la polita fixa)', () => {
+  const only = (ops: MachiningOp[], over: Partial<ProductionPart> = {}) => { const p = small(ops, over); return { p, notes: stepNotes(p), ...verifyPart(p, {}, seeded(9), 200) }; };
+  const why = (notes: ReturnType<typeof stepNotes>) => notes.map((n) => [n.op, n.action, n.reason]);
+
+  it('la oricare capat si pe oricare fata: solid inchis, cu volumul exact si deschizatura in capatul placii', () => {
+    for (const face of ['A', 'B'] as const) for (const p of [9.5, 90.5]) {
+      const { notes, volume, genus, solid, bores } = only([pocket(face, p, 30)]), name = `${face} ${p}`;
+      expect([notes, genus], name).toEqual([[], 0]);
+      expect(Math.abs(volume - (108000 - pocketArea(20, 9.5) * 15)), name).toBeLessThan(0.05);
+      expect(bores, name).toEqual([{ name: 'RAFIX_HOUSING D20x15', axis: 2, c: [p, 30, 0], r: 10, lo: face === 'A' ? 3 : 0, hi: face === 'A' ? 18 : 15 }]);
+      /* capatul are opt varfuri: cele patru ale placii si deschizatura de 6,24 × 15 mm */
+      const end = solid.faces.find((f) => f.name === (p < 50 ? 'W1' : 'W2'))!, ys = end.loops[0].points.map((v) => v[1]).filter((y) => y > 0 && y < 60);
+      expect([end.loops.length, end.loops[0].points.length], name).toEqual([1, 8]);
+      expect(Math.max(...ys) - Math.min(...ys), name).toBeCloseTo(2 * Math.sqrt(100 - 9.5 ** 2), 2);
+    }
+  });
+  it('centrul foarte aproape de capat sau marginea abia trecuta de el', () => {
+    for (const p of [0.2, 5, 9.9]) expect(Math.abs(only([pocket('A', p, 30)]).volume - (108000 - pocketArea(20, p) * 15)), String(p)).toBeLessThan(0.05);
+  });
+  it('fara semnul `open`, sau altfel decat printr-un singur capat, gaura de la margine ramane nedesenata, cu motivul', () => {
+    const { open: _open, ...closed } = pocket('A', 9.5, 30);
+    expect(why(only([closed]).notes)).toEqual([[0, 'SKIPPED', 'TOUCHES_BORDER']]);
+    /* la colt, cu centrul in afara placii, strapuns, din muchie */
+    const wrong = [pocket('A', 9.5, 8), pocket('B', -1, 30), hole('A', 90.5, 30, 20, 18, { open: true, through: true }), hole('L1', 50, 9, 18, 10, { open: true })];
+    for (const o of wrong) expect(why(only([o]).notes), JSON.stringify(o)).toEqual([[0, 'SKIPPED', 'TOUCHES_BORDER']]);
+  });
+  it('Ø20 cu centrul chiar la 10 mm de capat (raspuns permis): programul o are, STEP-ul spune de ce lipseste si unde o gasesti', () => {
+    const r = ownProject([zones()], { ...ANSWERS, joinery: { ...ANSWERS.joinery, rafixDistanceMm: 10 } }, 'dormitor'), shelf = r.model.parts.find((p) => p.kind === 'FIXED_SHELF') as ProductionPart;
+    const [program] = programsFor(shelf, r.rules.files), notes = stepNotes(shelf);
+    expect([program.drills.filter((h) => h.purpose === 'RAFIX_HOUSING').length, programProblems(program)]).toEqual([4, []]);
+    expect(why(notes)).toEqual(shelf.ops.flatMap((o, i) => (o.kind === 'HOLE' && o.open ? [[i, 'SKIPPED', 'OPEN_TANGENT']] : [])));
+    expect(notes[0].text).toMatch(/ nu e desenată \(locașul abia atinge capătul plăcii, iar un solid nu poate arăta asta; gaura este în programul de găurire și în fișa piesei\)$/);
+    for (const p of [9.96, 10, 10.04, 89.99]) expect(why(only([pocket('A', p, 30)]).notes), String(p)).toEqual([[0, 'SKIPPED', 'OPEN_TANGENT']]);
+  });
+  it('langa un canal sau alta gaura nu se strica solidul: ramane ce se poate desena curat, iar restul se spune', () => {
+    /* locasul intr-un canal lat, canalul sub el, a doua gaura pe acelasi ax, canalul boltului care ar intra in el, doua locasuri care se ating */
+    expect(why(only([groove('A', 0, 30, 100, 30, 24, 4), pocket('A', 9.5, 30)]).notes)).toEqual([[1, 'SKIPPED', 'MEETS_GROOVE']]);
+    expect(why(only([groove('B', 0, 30, 100, 30, 4, 4), pocket('A', 9.5, 30)]).notes)).toEqual([[1, 'SHORTENED', 'MEETS_GROOVE']]);
+    expect(why(only([pocket('A', 9.5, 30), through('A', 9.5, 30, 5)]).notes)).toEqual([[1, 'SKIPPED', 'MEETS_HOLE']]);
+    expect(why(only([pocket('A', 9.5, 30), hole('W1', 30, 9, 5, 30)]).notes)).toEqual([[1, 'SKIPPED', 'MEETS_HOLE']]);
+    expect(why(only([pocket('A', 9.5, 30), hole('L1', 9.5, 9, 5, 40)]).notes)).toEqual([[1, 'SHORTENED', 'MEETS_HOLE']]);
+    expect(why(only([pocket('A', 9.5, 20), pocket('A', 9.5, 38)]).notes)).toEqual([[1, 'SKIPPED', 'MEETS_HOLE']]);
+    /* acelasi locas de doua ori: o singura data */
+    expect(only([pocket('A', 9.5, 30), pocket('A', 9.5, 30)]).notes).toEqual([]);
+  });
+  it('polita fixa adevarata: fiecare locas al ei e in solid, la locul lui; nimic nu e desenat simplificat', () => {
+    const { model: m } = ownBody('zones'), shelves = m.parts.filter((p) => p.kind === 'FIXED_SHELF' && p.ops.some((o) => o.kind === 'HOLE' && o.open));
+    expect(shelves.length).toBeGreaterThan(0);
+    for (const p of shelves) {
+      const { solid, bores, genus } = verifyPart(p, {}, seeded(4), 60), housings = p.ops.filter((o): o is HoleOp => o.kind === 'HOLE' && o.purpose === 'RAFIX_HOUSING');
+      expect([stepNotes(p), genus], p.id).toEqual([[], 0]);
+      expect(bores.filter((b) => b.name.startsWith('RAFIX_HOUSING')).map((b) => b.c.join()).sort(), p.id).toEqual(housings.map((o) => [o.p, o.q, 0].join()).sort());
+      expect(solid.edges.filter((e) => e.curve.kind === 'CIRCLE' && e.from !== e.to).length, p.id).toBe(2 * housings.length);
+      dump(`polita_rafix_${p.id}.step`, stepForPart(p));
+      dump(`polita_rafix_${p.id}.json`, JSON.stringify({ part: p, volume: volumeOf(solid, 4096), genus, notes: 0 }));
+    }
+  });
+  it('la intamplare, printre canale si alte gauri: niciun solid stricat, fiecare punct cum spune lista', () => {
+    const random = seeded(20261230), pick = <T,>(xs: T[]): T => xs[Math.floor(random() * xs.length)];
+    let opened = 0;
+    for (let n = 0; n < 80; n++) {
+      const length = 80 + Math.round(random() * 200), width = 60 + Math.round(random() * 200), thickness = pick([16, 18, 25]), ops: MachiningOp[] = [];
+      if (random() < 0.4) ops.push(groove(pick(['A', 'B']), 0, Math.round(random() * width), length, Math.round(random() * width), pick([3, 4]), 8));
+      for (const o of ops) if (o.kind === 'GROOVE') o.v1 = o.v0;
+      for (let k = 1 + Math.floor(random() * 5); k > 0; k--) { const from = pick([9.5, 7, 9.5, 3]); ops.push(pocket(pick(['A', 'B']), pick([from, length - from]), Math.round(random() * width * 2) / 2, pick([20, 20, 15, 25]), thickness - 3)); }
+      for (let k = Math.floor(random() * 6); k > 0; k--) ops.push(hole(pick(['A', 'B']), Math.round(random() * length), Math.round(random() * width), pick([5, 8, 10]), pick([5, 11])));
+      for (let k = Math.floor(random() * 4); k > 0; k--) ops.push(hole(pick<HoleOp['face']>(['W1', 'W2']), Math.round(random() * width), thickness / 2, pick([5, 8]), 10 + Math.round(random() * 30)));
+      const p = part({ id: `D-${n}`, length, width, thickness, ops }), notes = stepNotes(p);
+      let got: ReturnType<typeof verifyPart>;
+      try { got = verifyPart(p, {}, random, 25); } catch (e) { throw new Error(`${(e as Error).message}\n${JSON.stringify({ length, width, thickness, ops, notes })}`); }
+      expect(notes.some((x) => x.reason === 'SOLID_CHECK'), `D-${n}`).toBe(false);
+      opened += got.solid.edges.filter((e) => e.curve.kind === 'CIRCLE' && e.from !== e.to).length / 2;
+    }
+    expect(opened).toBeGreaterThan(100);
+  }, 300_000);
 });
 
 describe('productie — STEP: canale', () => {

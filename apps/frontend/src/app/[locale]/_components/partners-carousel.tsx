@@ -136,7 +136,7 @@ export function PartnersCarousel() {
                     <span className="font-medium">{p.rating.toFixed(1)}</span>
                   </span>
                 ) : (
-                  <span className="flex items-center gap-1 text-xs text-sage">
+                  <span className="flex items-center gap-1 text-xs text-sage-ink">
                     <BadgeCheck className="h-4 w-4" />
                     {t('partnerVerified')}
                   </span>

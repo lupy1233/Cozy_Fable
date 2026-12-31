@@ -2,13 +2,11 @@
 
 import { ArrowUpRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { SafeRender } from '@/components/media/render-picture';
 import { Link } from '@/i18n/routing';
 
-// Ghid vizual "cum faci o schita" — varianta compacta afisata in pasul de
-// upload al fiecarei camere. Rescris in limbajul plansei de atelier al paginii
-// publice /sketch-guide (feedback PO item 3): numerale romane, titluri serif,
-// hairline-uri, aceleasi texte (titlu/corp/sfat din SketchGuidePage) si
-// vignete redesenate, mai clare.
+// Ghid "cum faci o schita", varianta scurta din pasul de fisiere al fiecarei camere: poza unei bucatarii desenate
+// de mana, apoi patru pasi cu aceleasi texte ca pagina publica /sketch-guide (sfaturile raman doar acolo).
 
 const stroke = {
   fill: 'none',
@@ -83,50 +81,55 @@ const STEPS = [
   { key: 'photo', Visual: StepPhoto },
 ] as const;
 
-const ROMAN = ['I', 'II', 'III', 'IV'] as const;
-
 export function SketchGuide() {
   // aceleasi texte ca pagina publica /sketch-guide — un singur continut editorial
   const t = useTranslations('SketchGuidePage');
   const tc = useTranslations('Configurator');
 
   return (
-    <div className="rounded-xl border border-border-2 bg-surface-2 p-5">
-      <div className="flex items-start justify-between gap-3">
+    <div className="overflow-hidden rounded-xl bg-surface-2 shadow-well sm:grid sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="relative aspect-[2/1] overflow-hidden bg-surface-3 sm:aspect-auto">
+        <SafeRender
+          name="kitchen-sketch"
+          alt=""
+          sizes="(max-width: 639px) 100vw, 320px"
+          className="absolute inset-0 h-full w-full object-cover"
+          fallback={
+            <span className="picture-ground absolute inset-0 grid place-items-center text-walnut">
+              <span className="h-24 w-32">
+                <StepDraw />
+              </span>
+            </span>
+          }
+        />
+      </div>
+      <div className="flex flex-col gap-4 p-5 sm:p-6">
         <div>
-          <h4 className="font-serif text-lg tracking-[-0.01em]">{tc('sketchGuide.title')}</h4>
-          <p className="mt-0.5 text-sm text-muted-foreground">{tc('sketchGuide.subtitle')}</p>
+          <h4 className="heading-card">{tc('sketchGuide.title')}</h4>
+          <p className="mt-1 text-sm text-muted-foreground">{tc('sketchGuide.subtitle')}</p>
         </div>
-        <Link
-          href="/sketch-guide"
-          target="_blank"
-          className="inline-flex shrink-0 items-center gap-1 text-sm text-walnut hover:underline"
-        >
+        <ol className="flex flex-col gap-3.5">
+          {STEPS.map(({ key, Visual }, i) => (
+            <li key={key} className="flex items-center gap-3.5">
+              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-surface text-walnut shadow-sm">
+                <span className="h-9 w-12">
+                  <Visual />
+                </span>
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">
+                  {i + 1}. {t(`steps.${key}.title`)}
+                </p>
+                <p className="text-ui text-ink-2">{t(`steps.${key}.body`)}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <Link href="/sketch-guide" target="_blank" className="quiet-link inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-medium">
           {tc('sketchGuide.fullGuide')}
-          <ArrowUpRight className="h-3.5 w-3.5" />
+          <ArrowUpRight aria-hidden className="h-4 w-4" />
         </Link>
       </div>
-
-      <ol className="mt-4 grid gap-px overflow-hidden rounded-lg border border-border-2 bg-border-2 sm:grid-cols-2 lg:grid-cols-4">
-        {STEPS.map(({ key, Visual }, i) => (
-          <li key={key} className="flex flex-col bg-surface p-4">
-            <div className="flex items-baseline gap-2">
-              <span className="font-serif text-2xl leading-none text-brass">{ROMAN[i]}.</span>
-              <span className="font-serif text-lead">{t(`steps.${key}.title`)}</span>
-            </div>
-            <span className="mx-auto mt-3 h-[72px] w-24 text-walnut">
-              <Visual />
-            </span>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-              {t(`steps.${key}.body`)}
-            </p>
-            <p className="mt-2 flex items-baseline gap-1.5 text-meta text-muted-2">
-              <span aria-hidden className="text-brass">—</span>
-              {t(`steps.${key}.tip`)}
-            </p>
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }

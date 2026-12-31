@@ -1,18 +1,23 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Menu, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Link, usePathname } from '@/i18n/routing';
+import { usePathname } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { NavPlaceLink, type NavPlace } from './section-link';
 
-// Meniu de navigatie pentru mobil: buton hamburger + panou sub header.
-// Headerul care il gazduieste trebuie sa fie pozitionat (relative/sticky),
-// panoul se ancoreaza cu absolute la baza lui. Se inchide singur la
-// schimbarea rutei si la Escape.
+// Meniu de navigatie pentru mobil: buton hamburger + coala sub header, cu un val inchis peste pagina.
+// Headerul care il gazduieste trebuie sa fie pozitionat (relative/sticky): coala si valul se ancoreaza cu absolute la
+// baza lui (nu `fixed`: backdrop-filter-ul antetului prinde elementele fixe). Se inchide la alegerea unei legaturi, la
+// schimbarea rutei, la o apasare in afara, la Escape (focusul revine pe buton) si cand tastatura iese din el.
 
-export type MobileNavLink = { href: string; label: string };
+export type MobileNavLink = NavPlace & { label: string };
+
+// randurile din meniu (48 px); si pentru ce pune gazda in `footer`
+export const menuRowCls =
+  'flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base text-foreground transition-colors hover:bg-secondary';
 
 // Starea activa a unui link: ruta exacta SAU un copil al ei (/inspiration
 // ramane activ pe /inspiration/boards). pathname vine FARA prefixul de limba
@@ -31,12 +36,17 @@ export function activeHref(pathname: string, hrefs: readonly string[]): string |
   return best;
 }
 
+export const pageHrefs = (places: readonly NavPlace[]): string[] => places.flatMap((p) => (p.href === undefined ? [] : [p.href]));
+
 export function MobileNav({
   links,
+  action,
   footer,
   className,
 }: {
   links: readonly MobileNavLink[];
+  /** Primul lucru din meniu (butonul „Cerere nouă” al clientului). */
+  action?: ReactNode;
   /** Zona optionala de sub linkuri (ex. login) — separata cu hairline. */
   footer?: ReactNode;
   className?: string;
@@ -44,55 +54,82 @@ export function MobileNav({
   const t = useTranslations('Nav');
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const current = activeHref(
-    pathname,
-    links.map((l) => l.href),
-  );
+  const button = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const current = activeHref(pathname, pageHrefs(links));
 
   // inchide panoul cand ruta se schimba
   useEffect(() => setOpen(false), [pathname]);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      // un Escape folosit deja de o fereastra deschisa din meniu (intrebarea de la deconectare) nu inchide si meniul
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      setOpen(false);
+      button.current?.focus();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
   return (
-    <div className={className}>
+    <div
+      className={className}
+      // cat e deschis, HeaderBar urca peste bannerul de cookie-uri (altfel acoperea „Autentificare” si limba)
+      data-menu-open={open || undefined}
+      onBlur={(e) => {
+        const to = e.relatedTarget as HTMLElement | null;
+        if (open && to && !e.currentTarget.contains(to) && !to.closest('[role="dialog"]')) setOpen(false);
+      }}
+    >
       <Button
+        ref={button}
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         aria-label={t('menu')}
         aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((v) => !v)}
+        className="-mr-2 h-11 w-11 [&_svg]:size-6"
       >
-        {open ? <X className="size-5" /> : <Menu className="size-5" />}
+        {open ? <X /> : <Menu />}
       </Button>
       {open && (
-        <nav className="absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-4rem)] animate-pageIn overflow-y-auto border-b border-border bg-surface/95 px-4 py-3 shadow-lg backdrop-blur-md">
-          <div className="flex flex-col gap-0.5">
-            {links.map((l) => {
-              const active = l.href === current;
-              return (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  className={cn(
-                    'rounded-md px-3 py-2.5 text-lead transition-colors',
-                    active
-                      ? 'bg-walnut-soft font-medium text-walnut-deep'
-                      : 'text-foreground hover:bg-secondary',
-                  )}
-                >
-                  {l.label}
-                </Link>
-              );
-            })}
-          </div>
-          {footer && <div className="mt-2 border-t border-border pt-3">{footer}</div>}
-        </nav>
+        <>
+          <div
+            aria-hidden
+            onClick={() => setOpen(false)}
+            className="absolute inset-x-0 top-full z-40 h-[calc(100dvh-100%)] touch-none animate-in bg-foreground/35 fade-in-0"
+          />
+          <nav
+            id={panelId}
+            aria-label={t('mainNav')}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('a')) setOpen(false);
+            }}
+            className="absolute inset-x-0 top-full z-40 max-h-[calc(100dvh-100%)] animate-in overflow-y-auto overscroll-contain rounded-b-xl border-b border-border bg-surface px-4 pb-5 pt-3 shadow-lg fade-in-0 slide-in-from-top-1 sm:px-6"
+          >
+            {action && <div className="mb-2">{action}</div>}
+            <ul className="flex flex-col">
+              {links.map(({ label, ...place }) => {
+                const active = place.href !== undefined && place.href === current;
+                return (
+                  <li key={label}>
+                    <NavPlaceLink
+                      place={place}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(menuRowCls, active && 'bg-walnut-soft font-medium text-walnut-deep hover:bg-walnut-soft')}
+                    >
+                      {label}
+                    </NavPlaceLink>
+                  </li>
+                );
+              })}
+            </ul>
+            {footer && <div className="mt-3 border-t border-border-2 pt-3">{footer}</div>}
+          </nav>
+        </>
       )}
     </div>
   );

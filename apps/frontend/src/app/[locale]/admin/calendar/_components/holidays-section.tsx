@@ -53,7 +53,7 @@ export function HolidaysSection({ holidays, today }: { holidays: CalendarHoliday
               <Btn
                 key="remove"
                 variant="dangerLink"
-                aria-label={`${t('remove')} — ${h.name}`}
+                aria-label={`${t('remove')}: ${h.name}`}
                 disabled={remove.isPending}
                 onClick={() => {
                   setRemoving(h);

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_CABINET_COUNT, MAX_ZONE_CELLS, MAX_ZONE_COLUMNS, MAX_ZONE_COUNTS, MAX_ZONE_TOTAL, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDraftSchema, uniqueCabinetIds, cutAtCharBoundary, MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from './quoting.schemas';
+import { MAX_CABINET_COUNT, MAX_ZONE_CELLS, MAX_ZONE_COLUMNS, MAX_ZONE_COUNTS, MAX_ZONE_TOTAL, MAX_CABINET_FRONTS, QUOTING_RECIPES_MAX, QUOTING_RECIPE_LINES_MAX, recipeInputSchema, advancedRulesSchema, catalogImportRowSchema, catalogItemAttributesSchema, catalogSelectionInputSchema, isPastIsoDate, quotingDocumentCreateSchema, QUOTING_DOCUMENT_KINDS, QUOTING_LABEL_ORDERS, QUOTING_PRODUCTION_SECTIONS, quotingDraftSchema, uniqueCabinetIds, cutAtCharBoundary, MAX_DRAFT_CABINETS, MAX_DRAFT_ROOMS } from './quoting.schemas';
+
+import { jsonBytes, productionRulesSchema, QUOTING_LATER_QUESTIONS_MAX, QUOTING_PRODUCTION_RULES_MAX_BYTES, quotingRuleAnswersSchema, quotingRuleSectionsSchema } from './quoting.schemas';
 
 // OR-3, reparatiile dupa review: schema-1 (data verificarii pretului) si schema-2 (limitele regulilor)
 describe('quoting.schemas', () => {
@@ -207,5 +209,201 @@ describe('OR-7a — amplasare pe corp si pereti pe camera', () => {
     expect(ok({ amplasare: [{ x: 1e9, y: 0, z: 0, rot: 0 }] })).toBe(false);
     expect(ok({}, { pereti: [{ id: 'A', x0: 0, z0: 0, x1: NaN, z1: 0 }] })).toBe(false);
     expect(ok({}, { pereti: Array.from({ length: 13 }, (_, i) => ({ id: `P${i}`, x0: 0, z0: 0, x1: 1, z1: 0 })) })).toBe(false);
+  });
+});
+
+describe('cum se face latura la vedere la un corp (docs/23 §11)', () => {
+  it('alegerea corpului ramane in ciorna, langa celelalte optiuni; fara ea, corpul urmeaza regula firmei', () => {
+    for (const vazutaCa of ['', 'masca', 'laterala', undefined]) {
+      const optiuni = { lateralaVazutaSt: true, imbinare: '', ...(vazutaCa === undefined ? {} : { vazutaCa }) };
+      const corpuri = [{ id: 'a', tip: 'buc_baza', latime: 600, inaltime: 750, adancime: 530, usi: 1, sertare: 0, polite: 1, optiuni }];
+      expect(quotingDraftSchema.parse({ camere: [], corpuri }).corpuri).toEqual(corpuri);
+    }
+  });
+});
+
+describe('documentele: ce se poate alege la tiparire (docs/23)', () => {
+  const ok = (body: unknown) => quotingDocumentCreateSchema.safeParse(body).success;
+  const issues = (body: unknown) => quotingDocumentCreateSchema.safeParse(body).error?.issues.map((i) => i.path.join('.')) ?? [];
+
+  it('fara optiuni, cererea ramane ca inainte, la orice fel de document', () => {
+    for (const kind of QUOTING_DOCUMENT_KINDS) {
+      expect(quotingDocumentCreateSchema.parse({ kind })).toEqual({ kind });
+      expect(ok({ kind, options: {} })).toBe(true);
+    }
+    expect([ok({}), ok({ kind: 'altceva' }), ok({ kind: 'labels_pdf', altceva: 1 })]).toEqual([false, false, false]);
+  });
+
+  it('etichetele: ordinea si ce scrie pe ele; fisele: partile, fiecare o data', () => {
+    for (const order of QUOTING_LABEL_ORDERS) {
+      const body = { kind: 'production_labels_pdf' as const, options: { labels: { order, cutSize: true, barcodeOnAll: false } } };
+      expect(quotingDocumentCreateSchema.parse(body)).toEqual(body);
+    }
+    expect(ok({ kind: 'production_labels_pdf', options: { labels: {} } })).toBe(true);
+    expect(ok({ kind: 'production_sheets_pdf', options: { sheets: [...QUOTING_PRODUCTION_SECTIONS] } })).toBe(true);
+    expect(ok({ kind: 'production_sheets_pdf', options: { sheets: ['SAW'] } })).toBe(true);
+    expect(issues({ kind: 'production_labels_pdf', options: { labels: { order: 'saw' } } })).toEqual(['options.labels.order']);
+    expect(issues({ kind: 'production_labels_pdf', options: { labels: { cutSize: 'da' } } })).toEqual(['options.labels.cutSize']);
+    expect(issues({ kind: 'production_labels_pdf', options: { labels: { marime: 1 } } })).toEqual(['options.labels']);
+    expect(issues({ kind: 'production_sheets_pdf', options: { sheets: ['EDGE'] } })).toEqual(['options.sheets.0']);
+    for (const sheets of [[], ['SAW', 'SAW'], ['SUMMARY', 'SAW', 'CABINETS', 'DRILLING', 'SAW']]) expect(issues({ kind: 'production_sheets_pdf', options: { sheets } })[0], sheets.join()).toBe('options.sheets');
+    expect(issues({ kind: 'production_sheets_pdf', options: { altceva: true } })).toEqual(['options']);
+  });
+
+  it('o optiune ceruta la alt fel de document se refuza, nu se trece cu vederea', () => {
+    for (const kind of QUOTING_DOCUMENT_KINDS) {
+      expect(issues({ kind, options: { labels: { order: 'SAW' } } }), kind).toEqual(kind === 'production_labels_pdf' ? [] : ['options.labels']);
+      expect(issues({ kind, options: { sheets: ['SAW'] } }), kind).toEqual(kind === 'production_sheets_pdf' ? [] : ['options.sheets']);
+    }
+  });
+});
+
+// limitele si optiunile, camp cu camp, se compara cu motorul in backend (production-rules.spec.ts); aici forma si marginile sectiunii
+describe('raspunsurile firmei: constructia, lista, masina si intrebarile sarite (docs/23 §11)', () => {
+  type Issues = { path: (string | number)[]; message: string }[];
+  const problems = (schema: { safeParse(x: unknown): { error?: { issues: Issues } } }, body: unknown) => schema.safeParse(body).error?.issues.map((i) => i.path.join('.')) ?? [];
+  const issues = (body: unknown) => problems(productionRulesSchema, body);
+
+  it('raspunsuri din fiecare grupa trec neschimbate; ce e gresit se refuza cu drumul lui', () => {
+    const body = {
+      joinery: { grid: 'EVEN', boxJoint: 'MINIFIX', seen: 'CUP25', fixedShelf: 'RAFIX20' },
+      runners: { depthMm: 1 },
+      hand: { countersinkMm: null, backScrewStepMm: null, wallFixFromMm: null, worktopFromBelow: null },
+      construction: {
+        carcass: { bottom: 'BETWEEN_SIDES', sinkBack: true },
+        shelves: { maxSpanKitchenMm: 700, maxSpanBooksMm: 600, fixedColumn: 2, fixedTall: 4 },
+        fronts: { gapMm: 4, maxDoorWidthMm: 700, maxDoorHeightMm: 2700 },
+        hinges: { byHeight: [{ maxHeightMm: 900, hinges: 2 }, { maxHeightMm: null, hinges: 3 }] },
+        drawers: { box: 'METAL', lengthsMm: [500, 450], maxWidthMm: 1000 },
+        bands: { thinMm: 0.4, side: 'FRONT' },
+        sizes: { dressingD: 550 },
+      },
+      lists: { format: 'STANDARD', codes: { SIDE_LEFT: 'L_ST1', DOOR_RIGHT: 'PL_DR 59D' }, bandThin: '22/1-A.B_C' },
+      machine: { dialect: 'WEEKE', onePass: false, drills: [4.5, 5, 35] },
+      later: ['band-thin', 'runner', 'runners.depthMm'],
+    };
+    expect(productionRulesSchema.parse(body)).toEqual(body);
+    const wrong: [unknown, string[]][] = [
+      [{ construction: { fronts: { gapMm: 0.5 } } }, ['construction.fronts.gapMm']],
+      [{ construction: { fronts: { gapMm: null } } }, ['construction.fronts.gapMm']],
+      [{ construction: { fronts: { gapMm: '4' } } }, ['construction.fronts.gapMm']],
+      [{ construction: { fronts: { gap: 4 } } }, ['construction.fronts']],
+      [{ construction: { altceva: {} } }, ['construction']],
+      [{ construction: { shelves: { fixedColumn: 2.5, fixedTall: 5 } } }, ['construction.shelves.fixedColumn', 'construction.shelves.fixedTall']],
+      // la coloana, doua polite fixe sunt mereu ale aparatului
+      [{ construction: { shelves: { fixedColumn: 1 } } }, ['construction.shelves.fixedColumn']],
+      // o bucata de plinta mai scurta decat un retur obisnuit
+      [{ construction: { plinth: { maxWoodMm: 999, maxPlainMm: 500 } } }, ['construction.plinth.maxWoodMm', 'construction.plinth.maxPlainMm']],
+      // ce nu incape intr-o placa de 18 mm nu se poate scrie
+      [{ legs: { depthMm: 14 }, runners: { depthMm: 16 }, joinery: { rafixDepthMm: 16, seenOffsetMm: 7, confirmatEdgeDepthMm: 32 } }, ['joinery.confirmatEdgeDepthMm', 'joinery.seenOffsetMm', 'joinery.rafixDepthMm', 'runners.depthMm', 'legs.depthMm']],
+      // unde feroneria nu s-ar mai putea monta: surubul in afara locasului, polita care nu coboara pe bolt
+      [{ joinery: { seenOffsetMm: 10.5, rafixDistanceMm: 9.7 } }, ['joinery.seenOffsetMm', 'joinery.rafixDistanceMm']],
+      [{ construction: { carcass: { bottom: 'ALTCEVA', sinkBack: 'da' } } }, ['construction.carcass.bottom', 'construction.carcass.sinkBack']],
+      [{ construction: { hinges: { byHeight: [] } } }, ['construction.hinges.byHeight']],
+      [{ construction: { hinges: { byHeight: [{ maxHeightMm: 900, hinges: 2.5 }] } } }, ['construction.hinges.byHeight.0.hinges']],
+      [{ construction: { drawers: { lengthsMm: [] } } }, ['construction.drawers.lengthsMm']],
+      [{ lists: { codes: { ALTA_PIESA: 'X' } } }, ['lists.codes']],
+      [{ machine: { drills: Array(25).fill(5) } }, ['machine.drills']],
+      [{ joinery: { seen: null } }, ['joinery.seen']],
+      // se deduc: asezarea imbinarilor din grila, gaurirea dintr-o trecere din regulile masinii, ce nu a spus firma despre masina ei
+      [{ construction: { joints: { layout: 'EVEN' } } }, ['construction.joints']],
+      // prinderile si pasul suruburilor spatelui le pune motorul din raspunsurile de gaurire (constructionOfSections)
+      ...Object.entries({ system: 'AUTO', dowels: 'NONE', seen: 'SAME', fixedShelf: 'SAME', boxJoint: 'NONE' }).map(([key, value]): [unknown, string[]] => [{ construction: { joints: { [key]: value } } }, ['construction.joints']]),
+      [{ construction: { carcass: { backScrewStepMm: 100 } } }, ['construction.carcass']],
+      [{ files: { onePass: true } }, ['files']],
+      // cum sta placa pe masa nu se mai intreaba: programul o vede mereu dinspre interior (docs/23 §11)
+      [{ machine: { insideDown: true } }, ['machine']],
+      [{ machine: { assumed: [] } }, ['machine']],
+      [{ hand: { worktopFromBelow: false } }, ['hand.worktopFromBelow']],
+    ];
+    for (const [value, at] of wrong) expect(issues(value), JSON.stringify(value)).toEqual(at);
+  });
+
+  it('codurile: litere mari, cifre si semnele lor; fara diacritice, litere din alt alfabet sau rand nou; spatiul, doar intre cuvintele unei piese', () => {
+    const part = (code: string) => issues({ lists: { codes: { OTHER: code } } }).length === 0;
+    const band = (code: string) => issues({ lists: { bandThin: code } }).length === 0;
+    expect(['A', 'PL_ST', 'PL_DR 59D', 'A B C', `A${'9'.repeat(23)}`, `A ${'9'.repeat(22)}`].map(part)).toEqual([true, true, true, true, true, true]);
+    expect(['22/1_PREF1', '0.4-ALB', 'A'].map(band)).toEqual([true, true, true]);
+    // „ПЛ” si „А1” sunt scrise cu litere chirilice
+    const never = ['', ' ', ' PL', 'PL ', 'PL  ST', 'PL\u00a0ST', 'PL\tST', 'ПЛ', 'А1', 'PLĂ', 'pl_st', 'PL\u200bST', 'PL_ST\n', '=1+1', 'A;B', 'A"B', `A${'9'.repeat(24)}`, `A ${'9'.repeat(23)}`];
+    for (const bad of never) expect([bad, part(bad), band(bad)]).toEqual([bad, false, false]);
+    // in codul piesei nici semnele cantului, nici cifra la inceput: numele programului incepe cu el
+    expect(['1A', 'A/B', 'A-B', 'A.B'].map(part)).toEqual([false, false, false, false]);
+    expect(['/A', '.A', '-A', '_A', 'A B'].map(band)).toEqual([false, false, false, false, false]);
+  });
+
+  it('intrebarile sarite: id-uri scurte, cel mult 120; una necunoscuta azi trece', () => {
+    const later = (list: unknown) => issues({ later: list });
+    const ids = Array.from({ length: QUOTING_LATER_QUESTIONS_MAX }, (_, i) => `intrebarea-${i}`);
+    expect([QUOTING_LATER_QUESTIONS_MAX, later(ids), later([...ids, 'inca-una']), later([])]).toEqual([120, [], ['later'], []]);
+    for (const bad of ['', 'a', 'A-b', '1a', '-ab', 'a b', 'ață', 'a_b', `a${'b'.repeat(61)}`, 7, null]) expect([bad, later([bad])]).toEqual([bad, ['later.0']]);
+    expect(later('band-thin')).toEqual(['later']);
+  });
+
+  it('marimea sectiunii: peste 64 KB se refuza inainte sa se citeasca vreun camp; toate raspunsurile, cat se poate de lungi, incap', () => {
+    const section = quotingRuleSectionsSchema.shape.production;
+    // un text de `bytes` octeti cu tot cu {"later":""}
+    const sized = (bytes: number, letter = 'a') => ({ later: letter.repeat((bytes - '{"later":""}'.length) / new TextEncoder().encode(letter).length) });
+    const messages = (body: unknown) => section.safeParse(body).error?.issues.map((i) => i.message) ?? [];
+    const limit = QUOTING_PRODUCTION_RULES_MAX_BYTES;
+    expect(limit).toBe(65_536);
+    const [tooBig] = messages(sized(limit + 1));
+    expect(tooBig).toContain(String(limit));
+    // la limita vorbeste campul, peste ea doar marimea; se numara octeti, nu litere
+    expect(messages(sized(limit))).toEqual(['Expected array, received string']);
+    expect(messages(sized(limit + 2, 'ă'))).toEqual([tooBig]);
+    expect(messages({ later: Array(300_000).fill('') })).toEqual([tooBig]);
+    expect(problems(quotingRuleAnswersSchema, { production: sized(limit + 1) })).toEqual(['production']);
+
+    interface ZodLike { _def: { typeName: string; maxLength?: { value: number } }; shape: Record<string, ZodLike>; element: ZodLike; options: string[]; minValue: number; maxValue: number; isInt: boolean; unwrap(): ZodLike; safeParse(x: unknown): { success: boolean } }
+    const longest = (t: ZodLike): unknown => {
+      switch (t._def.typeName) {
+        case 'ZodOptional': case 'ZodNullable': return longest(t.unwrap());
+        case 'ZodObject': return Object.fromEntries(Object.entries(t.shape).map(([k, v]) => [k, longest(v)]));
+        case 'ZodArray': return Array.from({ length: t._def.maxLength!.value }, () => longest(t.element));
+        case 'ZodEnum': return [...t.options].sort((a, b) => b.length - a.length)[0];
+        case 'ZodNumber': return t.isInt ? t.maxValue : t.minValue + (t.maxValue - t.minValue) / 3;
+        case 'ZodString': return ['A'.repeat(24), `a${'b'.repeat(60)}`].find((s) => t.safeParse(s).success);
+        case 'ZodBoolean': return false;
+        case 'ZodLiteral': return true;
+        default: throw new Error(t._def.typeName);
+      }
+    };
+    const full = longest(productionRulesSchema as unknown as ZodLike);
+    expect(section.parse(full)).toEqual(full);
+    expect(JSON.stringify(full).length).toBeLessThan(limit / 2);
+  });
+
+  it('mii de liste una in alta: incap in 64 KB, dar masurarea lor umple stiva; se refuza, nu arunca (altfel serverul ar raspunde 500)', () => {
+    const deep = JSON.parse('['.repeat(30_000) + ']'.repeat(30_000)) as unknown;
+    for (const production of [deep, { construction: { fronts: deep } }]) {
+      expect(quotingRuleSectionsSchema.shape.production.safeParse(production).success).toBe(false);
+      expect(quotingRuleAnswersSchema.safeParse({ production }).success).toBe(false);
+    }
+  });
+
+  it('jsonBytes: octetii textului JSON; peste 100 de niveluri = oricat de mult, si la adancimi care inca se pot scrie ca text', () => {
+    expect([undefined, null, 'ă', { a: [1, 'b'] }].map(jsonBytes)).toEqual([0, 4, 4, 13]);
+    const nested = (levels: number, [open, close]: [string, string]) => JSON.parse(open.repeat(levels) + '1' + close.repeat(levels)) as unknown;
+    for (const pair of [['[', ']'], ['{"a":', '}']] as [string, string][]) {
+      expect(jsonBytes(nested(100, pair))).toBe(100 * (pair[0].length + pair[1].length) + 1);
+      for (const levels of [101, 1_500, 100_000]) expect([levels, jsonBytes({ corpuri: [nested(levels, pair)] })]).toEqual([levels, Infinity]);
+    }
+  });
+
+  it('PATCH: corp strict; `unset` primeste doar cai de reguli adevarate, cu grupa lor', () => {
+    const body = { production: { construction: { fronts: { gapMm: 4 } } }, unset: ['hand.countersinkMm'], later: ['band-thin'] };
+    expect(quotingRuleAnswersSchema.parse(body)).toEqual(body);
+    expect(quotingRuleAnswersSchema.parse({ production: {} })).toEqual({ production: {} });
+    expect(problems(quotingRuleAnswersSchema, {})).toEqual(['production']);
+    expect(problems(quotingRuleAnswersSchema, { production: {}, altceva: 1 })).toEqual(['']);
+    expect(problems(quotingRuleAnswersSchema, { production: { construction: { fronts: { gapMm: 99 } } } })).toEqual(['production.construction.fronts.gapMm']);
+    const unset = (path: unknown) => problems(quotingRuleAnswersSchema, { production: {}, unset: [path] }).length === 0;
+    for (const path of ['joinery.grid', 'hand.worktopFromBelow', 'construction.fronts.gapMm', 'construction.hinges.byHeight', 'construction.drawers.box', 'construction.fronts', 'lists.codes', 'lists.codes.SIDE_LEFT', 'machine.drills']) expect([path, unset(path)]).toEqual([path, true]);
+    for (const path of [
+      '', '.', 'construction', 'later', 'hand', 'hand.', '.hand', 'hand.altceva', 'altceva.gapMm', 'fronts.gapMm', 'simple.vatRate',
+      'construction.fronts.gapMm.x', 'construction.hinges.byHeight.0', 'construction.joints.layout', 'files.onePass', 'lists.codes.ALTA', 'later.0',
+      '__proto__.x', 'constructor.name', 'hand.__proto__', 'hand.toString', 'construction.constructor.name', 3, null,
+    ]) expect([path, unset(path)]).toEqual([path, false]);
   });
 });

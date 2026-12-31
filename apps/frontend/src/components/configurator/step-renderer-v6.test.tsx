@@ -405,12 +405,15 @@ describe('etapa 6 — ilustratiile valorilor noi (DESIGN §8)', () => {
   });
 
   it('maps the new values to the agreed pictures', () => {
-    expect(name('BEDROOM', 'materialBed', 'FIRM_DECIDES')).toBe('IlluFirmDecides');
-    expect(name('LIVING', 'systemsBookshelf', 'NO_FRONTS')).toBe('IlluNoFronts');
-    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAMELESS')).toBe('IlluMirrorFrameless');
-    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAME_METAL')).toBe('IlluMirrorMetal');
-    expect(getIllustration('KITCHEN', 'openingSystemsWall', 'PISTONS')).toBe(getIllustration('KITCHEN', 'x', 'AVENTOS'));
-    expect(getIllustration('BATHROOM', 'materialVanity', 'MDF_INTEGRAL')).toBe(getIllustration('BATHROOM', 'x', 'MDF_VOPSIT'));
+    expect(name('BEDROOM', 'materialBed', 'FIRM_DECIDES')).toBe('OptionPhoto(firm-decides)');
+    expect(name('LIVING', 'systemsBookshelf', 'NO_FRONTS')).toBe('OptionPhoto(cabinet-no-fronts)');
+    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAMELESS')).toBe('OptionPhoto(mirror-frameless)');
+    expect(name('HALLWAY', 'materialMirror', 'MIRROR_FRAME_METAL')).toBe('OptionPhoto(mirror-frame-metal)');
+    // langa Aventos si langa MDF vopsit, aceeasi poza nu ajuta la ales: fiecare o are pe a ei
+    // corpul suspendat: usa doar se ridica (PO 2026-12-30); comoda TV o poate avea si pe cea care coboara
+    expect(getIllustration('KITCHEN', 'openingSystemsWall', 'PISTONS')?.displayName).toBe('OptionPhoto(front-pistons-up)');
+    expect(getIllustration('LIVING', 'systemsTvUnit', 'PISTONS')?.displayName).toBe('OptionPhoto(front-pistons)');
+    expect(getIllustration('BATHROOM', 'materialVanity', 'MDF_INTEGRAL')?.displayName).toBe('OptionPhoto(material-mdf-integral)');
     expect(getIllustration('HALLWAY', 'materialMirror', 'MIRROR_FRAME_WOOD')).toBe(getIllustration('HALLWAY', 'x', 'LEMN_MASIV'));
     expect(getIllustration('HALLWAY', 'materialMirror', 'MIRROR_FRAME_MDF')).toBe(getIllustration('HALLWAY', 'x', 'MDF_VOPSIT'));
     expect(name('LAUNDRY', 'materialCountertop', 'WORKTOP_HPL')).toMatch(/OptionPhoto|countertop/i);

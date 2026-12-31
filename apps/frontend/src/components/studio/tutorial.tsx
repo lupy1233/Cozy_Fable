@@ -1,6 +1,5 @@
 'use client';
 
-import { defaultPieceConfig, type Piece3dKind } from '@marketplace/shared';
 import {
   CheckCircle2,
   DoorOpen,
@@ -23,19 +22,17 @@ import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
+import { useDialogFocus } from '@/hooks/use-dialog-focus';
 import { useStudioStore } from '@/stores/studio-store';
-import { cn } from '@/lib/utils';
-import { PiecePreview } from './previews';
 import { useStudioDrag } from './studio-drag';
 
-// Turul de invatare al Studioului (feedback PO): la prima vizita, o invitatie;
-// apoi un jurnal de misiuni andocat in panoul "Piesele mele" — noua misiuni
-// scurte pe care utilizatorul le EXECUTA, nu doar le citeste. Studioul
-// detecteaza singur reusita (urmarind tranzitiile din store, respectiv gestul
-// de orbita pe canvas), bifeaza si trece mai departe; tinta misiunii pulseaza
-// discret in pagina (.tut-pulse). Se poate sari orice pas sau tot turul, iar
-// din butonul "?" turul se reia oricand. "tutorialSeen" (persistat) opreste
-// invitatia sa revina singura.
+// Turul de invatare al Studioului (feedback PO): noua misiuni scurte pe care
+// utilizatorul le EXECUTA, nu doar le citeste. Studioul detecteaza singur
+// reusita (urmarind tranzitiile din store, respectiv gestul de orbita pe
+// canvas), bifeaza si trece mai departe; tinta misiunii pulseaza discret in
+// pagina (.tut-pulse). Se poate sari orice pas sau tot turul. Porneste doar
+// cerut: din cartonasul primei vizite (studio-first-card), din butonul "?" sau
+// din "Mai multe".
 
 type StudioState = ReturnType<typeof useStudioStore.getState>;
 
@@ -44,7 +41,7 @@ function sceneOf(s: StudioState) {
   return s.scenes.find((sc) => sc.id === s.activeSceneId) ?? s.scenes[0];
 }
 
-export type TutorialPhase = 'welcome' | 'finale' | number | null;
+export type TutorialPhase = 'finale' | number | null;
 
 export type TutorialTarget =
   | 'newPiece'
@@ -82,17 +79,18 @@ function sameScene(next: StudioState, prev: StudioState) {
   return a.id === b.id ? ([a, b] as const) : null;
 }
 
+// rotirea vederii e prima: merge si in camera model, si intr-una goala
 export const TUTORIAL_STEPS: TutorialStep[] = [
+  {
+    key: 'orbit',
+    icon: Orbit,
+    target: 'orbit',
+  },
   {
     key: 'createPiece',
     icon: Hammer,
     target: 'newPiece',
     isDone: (next, prev) => Object.keys(next.pieces).length > Object.keys(prev.pieces).length,
-  },
-  {
-    key: 'orbit',
-    icon: Orbit,
-    target: 'orbit',
   },
   {
     key: 'movePiece',
@@ -186,7 +184,19 @@ export function tutorialTargetFor(phase: TutorialPhase): TutorialTarget | null {
   return typeof phase === 'number' ? (TUTORIAL_STEPS[phase]?.target ?? null) : null;
 }
 
-// Dialog centrat pe modelul StudioModal (invitatia si finalul turului).
+// misiunile spuse altfel pe un ecran atins cu degetul: fara mouse, clic si taste
+const BY_FINGER = ['movePiece', 'rotatePiece', 'adjustOpening', 'undo'] as const;
+const byFinger = (key: TutorialStep['key']): key is (typeof BY_FINGER)[number] => (BY_FINGER as readonly string[]).includes(key);
+
+/** acelasi lucru, spus pentru mouse sau pentru deget, dupa ecranul din mana */
+const ByHand = ({ mouse, finger }: { mouse: ReactNode; finger: ReactNode }) => (
+  <>
+    <span className="[@media(pointer:coarse)]:hidden">{mouse}</span>
+    <span className="hidden [@media(pointer:coarse)]:inline">{finger}</span>
+  </>
+);
+
+// Dialog centrat pe modelul StudioModal (finalul turului).
 function TutorialModal({
   label,
   onClose,
@@ -196,24 +206,20 @@ function TutorialModal({
   onClose: () => void;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  const dialogRef = useDialogFocus(onClose);
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={label}
       onClick={onClose}
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-end justify-center bg-foreground/45 motion-safe:animate-in motion-safe:fade-in sm:items-center sm:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-surface p-5 shadow-xl"
+        className="w-full max-w-md rounded-t-2xl bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-lg sm:rounded-xl sm:p-6"
       >
         {children}
       </div>
@@ -221,14 +227,6 @@ function TutorialModal({
     document.body,
   );
 }
-
-// mini-plansele decorative din invitatie: elevatii reale, prinse cu ac de
-// alama si usor rotite — acelasi limbaj cu ghost-ul de drag si landingul
-const WELCOME_PLANSE: Array<{ kind: Piece3dKind; tilt: string }> = [
-  { kind: 'BOOKCASE', tilt: '-rotate-3' },
-  { kind: 'DRESSER', tilt: 'rotate-2' },
-  { kind: 'DESK', tilt: '-rotate-1' },
-];
 
 export function StudioTutorial({
   phase,
@@ -344,54 +342,6 @@ export function StudioTutorial({
     };
   }, [stepIdx, canvasRef, advance]);
 
-  if (phase === 'welcome') {
-    return (
-      <TutorialModal label={t('tutorial.welcomeTitle')} onClose={closeTour}>
-        <div className="flex items-end justify-center gap-3 py-2">
-          {WELCOME_PLANSE.map(({ kind, tilt }) => (
-            <div
-              key={kind}
-              className={cn(
-                'relative rounded-lg border border-border-2 bg-surface-2/70 p-2 shadow-sm',
-                tilt,
-              )}
-            >
-              <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[#b08d57]" />
-              <PiecePreview kind={kind} config={defaultPieceConfig(kind)} className="h-14 w-16" />
-            </div>
-          ))}
-        </div>
-        <h3 className="mt-3 text-center font-serif text-2xl leading-tight">
-          {t('tutorial.welcomeTitle')}
-        </h3>
-        <p className="mt-2 text-center text-sm leading-relaxed text-muted-foreground">
-          {t('tutorial.welcomeBody')}
-        </p>
-        <div className="mt-5 flex flex-col items-center gap-2">
-          <Button
-            variant="walnut"
-            className="w-full"
-            onClick={() => {
-              // invitatia nu mai revine singura nici daca reincarci la mijloc
-              setSeen(true);
-              setFlash(false);
-              onPhase(0);
-            }}
-          >
-            {t('tutorial.start')}
-          </Button>
-          <button
-            type="button"
-            onClick={closeTour}
-            className="text-xs text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
-          >
-            {t('tutorial.skipAll')}
-          </button>
-        </div>
-      </TutorialModal>
-    );
-  }
-
   if (phase === 'finale') {
     return (
       <TutorialModal label={t('tutorial.finaleTitle')} onClose={closeTour}>
@@ -410,9 +360,9 @@ export function StudioTutorial({
           {(
             [
               [FolderOpen, t('tutorial.finaleTip1')],
-              [Maximize2, t('tutorial.finaleTip2')],
+              [Maximize2, <ByHand key="hand" mouse={t('tutorial.finaleTip2')} finger={t('tutorial.finger.finaleTip2')} />],
               [Send, t('tutorial.finaleTip3')],
-            ] as Array<[LucideIcon, string]>
+            ] as Array<[LucideIcon, ReactNode]>
           ).map(([Icon, tip], i) => (
             <li key={i} className="flex items-start gap-2.5">
               <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-walnut-soft text-walnut">
@@ -423,9 +373,11 @@ export function StudioTutorial({
           ))}
         </ul>
         <p className="mt-3 text-center text-xs text-muted-foreground">
-          {t('tutorial.finaleReplay')}
+          {/* „?” lipseste din bara de sus pe telefon; acolo turul e sub cele trei puncte */}
+          <span className="max-sm:hidden">{t('tutorial.finaleReplay')}</span>
+          <span className="sm:hidden">{t('tutorial.finger.finaleReplay')}</span>
         </p>
-        <Button variant="walnut" className="mt-4 w-full" onClick={closeTour}>
+        <Button variant="walnut" size="lg" className="mt-4 w-full" onClick={closeTour}>
           {t('tutorial.finaleCta')}
         </Button>
       </TutorialModal>
@@ -436,19 +388,18 @@ export function StudioTutorial({
   const step = TUTORIAL_STEPS[stepIdx];
   const Icon = step.icon;
 
-  // jurnalul de misiuni — andocat in panoul "Piesele mele" (nu acopera nimic)
+  // jurnalul de misiuni
   return (
-    <div className="relative rounded-2xl border border-walnut/40 bg-surface p-3 shadow-sm">
-      <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-[#b08d57]" />
+    <div className="rounded-xl border border-border bg-surface/95 px-4 pb-1 pt-0.5 shadow-lg backdrop-blur-md">
       {flash ? (
-        <div className="flex items-center justify-center gap-2.5 py-3">
+        <div className="flex items-center justify-center gap-2.5 py-6">
           <CheckCircle2 className="h-6 w-6 shrink-0 text-sage" />
-          <p className="font-serif text-base">{t('tutorial.done')}</p>
+          <p className="heading-card">{t('tutorial.done')}</p>
         </div>
       ) : (
         <>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-meta font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            <span className="label">
               {t('tutorial.missionLabel', { n: stepIdx + 1, total: TUTORIAL_STEPS.length })}
             </span>
             <button
@@ -456,32 +407,32 @@ export function StudioTutorial({
               title={t('tutorial.closeTour')}
               aria-label={t('tutorial.closeTour')}
               onClick={closeTour}
-              className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              className="-mr-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="size-5" />
             </button>
           </div>
-          <div className="mt-1.5 flex items-start gap-2.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-walnut-soft text-walnut">
-              <Icon className="h-4 w-4" />
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-walnut-soft text-walnut-deep max-sm:hidden">
+              <Icon className="size-5" />
             </span>
             <div className="min-w-0">
-              <h3 className="font-serif text-base leading-tight">
+              <h3 className="heading-card">
                 {t(`tutorial.steps.${step.key}.title`)}
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                {t(`tutorial.steps.${step.key}.body`)}
+              <p className="mt-1 text-sm leading-snug text-muted-foreground sm:leading-relaxed">
+                {byFinger(step.key) ? <ByHand mouse={t(`tutorial.steps.${step.key}.body`)} finger={t(`tutorial.finger.${step.key}`)} /> : t(`tutorial.steps.${step.key}.body`)}
                 {/* pe ecrane mici bara vederii lipseste cat tine turul */}
                 {step.key === 'orbit' && <span className="max-lg:hidden"> {t('tutorial.steps.orbit.views')}</span>}
               </p>
               {step.key === 'undo' && !canUndo && (
-                <p className="mt-1.5 rounded-lg bg-amber-soft/60 px-2 py-1.5 text-meta leading-relaxed text-foreground/80">
-                  {t('tutorial.steps.undo.hint')}
+                <p className="mt-1.5 rounded-lg bg-walnut-soft px-2.5 py-1.5 text-xs leading-relaxed text-ink-2">
+                  <ByHand mouse={t('tutorial.steps.undo.hint')} finger={t('tutorial.finger.undoHint')} />
                 </p>
               )}
             </div>
           </div>
-          <div className="mt-2.5 flex items-center gap-2">
+          <div className="mt-1 flex items-center gap-3">
             <div className="h-1 flex-1 overflow-hidden rounded-full bg-secondary">
               <div
                 className="h-full rounded-full bg-walnut transition-all duration-500"
@@ -491,7 +442,7 @@ export function StudioTutorial({
             <button
               type="button"
               onClick={() => nextStep(stepIdx)}
-              className="shrink-0 text-meta text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-md px-2 text-sm font-medium text-walnut-deep transition-colors hover:bg-walnut-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
             >
               {t('tutorial.skipStep')}
             </button>

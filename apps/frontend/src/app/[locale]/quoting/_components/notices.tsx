@@ -76,6 +76,30 @@ export function HeldEditsNotice() {
   );
 }
 
+// docs/23 §11: ciorna salvata inainte ca regulile firmei sa hotarasca si constructia corpului; dispare la prima salvare.
+// La lansare, data de aici devine ziua lansarii.
+export const OWN_RULES_SINCE = '2026-12-30T00:00:00.000Z';
+export function NewRulesNotice({ link }: { link: boolean }) {
+  const t = useTranslations('Quoting.save');
+  return (
+    <Alert
+      tone="amber"
+      className="adm-pr-newrules py-1.5"
+      title={t('newRulesTitle')}
+      data-testid="new-rules"
+      action={
+        link ? (
+          <Button asChild size="sm" variant="outline">
+            <Link href="/quoting/rules/how-we-work">{t('newRulesLink')}</Link>
+          </Button>
+        ) : undefined
+      }
+    >
+      {t('newRulesBody')}
+    </Alert>
+  );
+}
+
 // calculul a esuat: motivul; cat se reincearca singur, numaratoarea; dupa ce a renuntat (eroare definitiva sau dupa
 // reincercari), butonul „Recalculează” — altfel ramanea „…” pana la iesirea din proiect (pricing-gives-up-no-retry)
 export function PricingNotice({ reason, retryAt, onRetry }: { reason: string; retryAt: number | null; onRetry?: () => void }) {

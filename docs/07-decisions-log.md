@@ -1110,6 +1110,8 @@ _Adusa la zi 2026-11-14 de D-E5-27: limita de 10/min se tine pe ciorna (peste ea
 
 **Impact: **Cheia outbox `request.no_coverage:<requestId>`.
 
+_Adusa la zi 2026-12-28 (D-E16-1): cardul clientului si e-mailul catre administratori nu mai spun ca echipa „a fost anuntata” sau ca „ii cauta o firma”: anuntul pleaca o singura data, la publicare, deci dupa o schimbare a adresei sau dupa ce singura firma din zona isi pierde abonamentul propozitia nu era adevarata. Anuntul catre administratori ramane neschimbat._
+
 ### D-E5-20. „Sliding doors” si valorile vechi din liste (2026-11-13, aleasa de agenti, de confirmat de PO)
 
 **Decizie: **In engleza „Uși glisante (culisante)” devine „Sliding doors” (fara dublet). Explicatia optiunii (titlu + text) nu mai pomeneste sertarele. Pe randul „Alta piesa”, o valoare veche deja salvata (MDF, BUTON_PRESIUNE, GOLA, AVENTOS) ramane afisata si bifata; odata debifata sau schimbata, nu mai poate fi aleasa din nou. Descrierea living-ului („…vitrine”) ramane, pentru ca living-ul are inca vitrina.
@@ -3741,6 +3743,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
   2. `AI_SKETCH_READS`: 10 pe luna (Gold), 50 pe luna (Platinum). PO: „Am raspuns anterior, oricum o sa fie o valoare pe care o pot modifica din tabloul de admin”.
 - **Chatul AI pe 3D (punctul 3):** „Limită separată (Recommended)”: o cheie de plan separata, contorizata lunar; valorile de pornire le propune sprintul PL-1, modificabile din Admin.
 - **Furnizorul AI (punctul 4):** „Doar Claude”.
+- **Completata de D-OR-41 (2026-12-30):** cand limita lunara s-a terminat, se iau mesajele AI cumparate de firma, daca ajung. Limitele si contoarele de mai sus raman.
 - Textul initial al deciziei ramane mai jos, pentru istoric.
 
 **Decizie (initiala): **DECIZIE NECESARA. Legata de punctul (4) al DECIZIEI NECESARE E-admin-platform-58 (`docs/03`): ce functii (Ofertare Rapida, citiri AI) intra in fiecare plan. Grila „Start 0 / Ofertare 299 / Prioritate 599” nu e finala, iar facturarea recurenta e tot deschisa. De hotarat:
@@ -4204,6 +4207,93 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 
 **Impact:** `docs/04` (coloana `company_pricing_rules.production`, doua feluri de `quoting_documents`), migrarea `20261225090000_quoting_production`, `docs/23`; rutele din `docs/23` §2.1.
 
+### D-OR-39. Productia pe pasi, camera intreaga in 3D si „Vezi in camera ta” (2026-12-28; cererile PO din 2026-12-28; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** Productia, Studioul 3D, zona clientului si prima pagina se duc „la maxim”. Vederea prin camera telefonului (AR) e si pentru clienti, in Studioul 3D: camera desenata sau piesa aleasa, la marimea reala. Proba pe un iPhone adevarat: mobila apare si sta pe podea.
+
+**Alegeri ale coordonatorului:**
+- Programul arata ordinea lucrului, dar nu tine evidenta din atelier (ce s-a taiat, cine, cand): ar cere o entitate noua → DECIZIE NECESARA. Pagina tine minte doar unde ai ramas in vizita aceea.
+- „Vezi in camera ta” apare si sub imaginea 3D a ofertei primite de client (aceleasi placi si culori ca in fereastra 3D de acolo, fara preturi si fara nume). PO nu a cerut-o explicit: de confirmat; se scoate dintr-un singur loc (`offer-picture.tsx`). Butonul se vede doar pe telefoanele care stiu; pe calculator Studioul spune cum se face de pe telefon.
+- Fisierul AR se face in browser, nu contine nume, preturi sau peretii camerei si nu se trimite nicaieri.
+- Preturile, modelul de productie, regulile de gaurire si formatele de masina raman neatinse. Tot fara G-code (D-OR-38).
+- **Fisele si ecranele spun in cuvinte cum se face piesa** (cererea PO din 2026-12-28, dupa ce a pus langa aplicatie o fisa care ii place): cota de taiat, cantul, cate gauri, cu ce burghiu, cat de adanc si de la ce muchie se masoara, din acelasi program ca desenul. Regulile noi (randul din spate al politelor, axul picioarelor, lucrul de mana) sunt optionale si goale la inceput: cat timp firma nu le scrie, raspunsul, programele si fisierele raman aceleasi.
+- **DECIZIE NECESARA:** alte feluri de a construi corpul, alese in Reguli (de exemplu laterale asezate pe fund, cant si la capete, adaosul frezat de masina de cantuit scazut din cota de taiat). Schimba cotele si pretul, deci nu s-au scris; vezi `docs/23` §10.
+
+### D-OR-40. Exporturile dupa regulile firmei: valori de pornire date de PO, intrebari pentru fiecare firma (2026-12-30; cererea PO din 2026-12-30; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** „make the exports based on my rules, and we will let each firm answer and modify based on their rules”. Listele de debitare, programele de gaurire, fisele si modelul 3D se fac dupa regulile de lucru date de PO; ele sunt valorile de pornire ale platformei. Fiecare firma le vede ca intrebari si schimba orice raspuns. Descrierea completa: `docs/23` §11. Inchide punctele 20 si 21 din `docs/23` §10 si completeaza D-OR-38 / D-OR-39.
+
+**Ce se schimba:**
+- **Regulile de constructie intra in motorul de pret** (D-OR-38 spunea ca productia nu atinge pretul), de la lansare, la orice firma cu Ofertare: si cea care nu a raspuns la nicio intrebare calculeaza cu valorile de pornire. Un corp cu aceleasi cote costa in medie cu 0,8 % mai putin pe catalogul de proba (intre −6,1 % si +6,8 %); un corp nou porneste cu cotele firmei si cu o singura usa pana la 700, deci unul de 600 poate costa cu pana la 21 % mai putin decat cel de dinainte. Raftul nou fara usi costa cu 10–13 % mai mult, fiindca spatele lui, care se vede, e din placa corpului.
+- **Ce s-a trimis clientului nu se schimba:** pretul, placile si oferta unei versiuni inghetate raman cum au fost. Gaurile raman si ele, cand versiunea a fost inghetata cu regulile de productie ale firmei. O versiune de dinainte de 26 decembrie 2026 nu le are, deci se gaureste, ca si pana acum, dupa raspunsurile de azi ale firmei (`docs/23` §10, randul 8); un raspuns nou ii poate muta gaurile. Ciornele se calculeaza cu regulile noi de la prima deschidere.
+
+**Alegeri ale coordonatorului:**
+- Gaurile care tin de o marca de feronerie sunt doar propuse; se dau abia dupa raspunsul firmei. Restul merg de la inceput.
+- Unde documentul de reguli si mobila deja aprobata de PO difera, cota de pornire e aleasa una cate una (`docs/23` §10, randul 23): prinderile ascunse, butonii si polita fixa ca in mobila; adancimile butonilor, ale picioarelor si ale glisierei, si balamalele din mijloc ca in document.
+- Polita fixa de la dulapul mai inalt de 1500 vine din aceeasi mobila; documentul o cere doar la coloana (trei).
+- Dialectul nou de MPR e marcat neverificat: niciun fisier nu a rulat pe o masina. (Rescris in aceeasi zi dupa programe adevarate si pus la pornire: D-OR-42.)
+- Raspunsurile nu cer nici tabel, nici migrare: stau in `company_pricing_rules.production`. Singura migrare a lucrarii
+  (`20261230080000_catalog_role_names`) schimba doar doua nume afisate in catalog.
+
+**La lansare:**
+- Imaginea dinainte se mai poate pune doar cat timp nicio firma nu a salvat sau amanat un raspuns nou si nu a inghetat o versiune. Dupa aceea se merge doar inainte, cu o reparatie: codul vechi raspunde 400 la orice salvare a regulilor acelei firme, si la adaosuri, iar placile si gaurile unei versiuni inghetate intre timp ies altele decat cele din pretul ei, fara nicio eroare. Migrarea celor doua nume de rol nu cere nimic la intoarcere.
+- Opt cote de gaurire au limita de scris mai stransa. Ce a salvat o firma dincolo de ea se citeste la limita, fara anunt, in ciorne si in versiunile inghetate de acum inainte: pe placi de 18 mm nu se muta nicio gaura, in afara locasului de excentric scris sub 9,5 mm; pe placi mai groase, gaurile ies la limita noua.
+- Cine are pagina Reguli deschisa in timpul lansarii o reincarca inainte sa salveze.
+- `OWN_RULES_SINCE` (`apps/frontend/src/app/[locale]/quoting/_components/notices.tsx`) se pune pe ziua lansarii: de la ea se socoteste ce ciorna primeste anuntul ca s-a recalculat.
+
+**DECIZIE NECESARA:** masca laterala la nivel cu usa sau iesita 3 mm; laterala de sertar taiata la locul ramas sau doar la inaltimile din lista; cotele care difera intre document si mobila aprobata; lista intreaga in `docs/23` §10.
+
+**Impact:** `docs/23` §11; `docs/04` (`company_pricing_rules.production`); ruta `PATCH /quoting/rules/answers`; `construction` in `GET /quoting/projects/:id`; pagina `/quoting/rules/how-we-work`.
+
+### D-OR-41. Pachete de mesaje AI pentru firme, nu conectarea AI-ului propriu (2026-12-30; cererea PO din 2026-12-30; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** „Am zis ca facem pachete de mesaje, paginile noi, da le punem dupa pachetele de mesaje”; despre AI-ul propriu al firmei: „Nu acum, facem pachet de mesaje”. O firma care si-a terminat limita lunara de AI din Ofertare poate cumpara mesaje AI si lucreaza mai departe. Conectarea AI-ului propriu al firmei (MCP) nu se face acum. Descrierea completa: `docs/24`.
+
+**Alegeri ale coordonatorului (de confirmat de PO):**
+- **Marimile si preturile:** 50 de mesaje = 100 lei, 150 = 250 lei, 400 = 500 lei, fara TVA. Toate trei pornesc oprite; PO le schimba si le pune in vanzare din Admin.
+- **Un singur sold** pentru amandoua functiile (citirile si chatul 3D), al firmei, nu al fiecarui angajat.
+- **Cat ia o folosire:** un mesaj in chatul 3D ia 1; citirea unei schite si propunerea din cerere iau cate 3 (setarea `ai_sketch_read_messages`, intre 1 si 50). O folosire se ia intreaga dintr-un singur loc: ori din luna, ori din sold.
+- **Intai luna:** se folosesc cele din abonament, apoi cele cumparate.
+- **Nu expira.**
+- **Cine cumpara:** proprietarul si managerii (`BILLING_MANAGE`), ca la credite. Le foloseste oricine din firma lucreaza in Ofertare.
+- **Fara abonament cu AI, mesajele asteapta in cont:** nu se pot nici folosi, nici cumpara. La fel cat timp AI-ul platformei e oprit.
+- **Functie pornita in plan cu limita 0:** merge doar pe mesaje cumparate; pana acum limita 0 insemna nicio folosire (`docs/19` §4.1). Oprita in plan, functia nu merge, oricat sold are firma.
+- **Nu se dau inapoi in bani**, ca abonamentele si creditele (D-E14-1). Cand AI-ul nu da un raspuns, mesajele luate se intorc in sold.
+
+**Ce schimba in hotararile de pana acum:**
+- **D-OR-8 si D-OR-30:** limitele lunare, contoarele separate si „Doar Claude” raman. La limita nu mai urmeaza direct refuzul: se iau mesajele cumparate, daca ajung.
+- **D-OR-13:** nimic. Ce date pleaca la AI, cine vede pozele clientului si acordul cerut raman la fel. Cheia platformei sta oprita pe productie pana cand politica de confidentialitate numeste furnizorul AI; pana atunci nu se vinde niciun pachet (409 `AI_MESSAGES_NOT_AVAILABLE`).
+- **Creditele** raman separate: alt sold, alt registru. Un mesaj nu se plateste cu credite si nu se schimba in credite.
+
+**La lansare:**
+- Firmele nu vad nimic despre mesaje AI pana cand PO pune un pachet in vanzare.
+- Imaginea dinainte se mai poate pune doar cat timp nu exista nicio comanda de mesaje AI, nici macar una neplatita: codul vechi nu poate citi felul nou de comanda (`docs/24` §9).
+
+**DECIZIE NECESARA (PO):** marimile si preturile; cate mesaje ia o citire; textul din Termeni si anuntul de 15 zile, inainte de prima vanzare (`docs/24` §11, cu avocatul); ce se intampla cu mesajele nefolosite la inchiderea contului. Lista intreaga: `docs/24` §10.
+
+**Impact:** `docs/24`; `docs/02` §3.2; `docs/03` §4.16; `docs/04`; `docs/19` §3.11; `docs/21` §3.5; `docs/ERROR_CODES.md`; migrarile `20261230200000_ai_message_packages_order_type` si `20261230200100_ai_message_packages`; modulul `ai-messages`; rutele `/billing/ai-messages*` si `/admin/ai-message-packages*`.
+
+### D-OR-42. Programele MPR au forma programelor adevarate ale masinii, gaurile raman cele din fisele produselor (2026-12-30; cererea PO din 2026-12-30; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** la trimiterea unor programe woodWOP adevarate: „vreau sa pastrezi gaurile bazate pe fisele produselor, foloseste doar ca model”. Din programele primite se ia numai felul in care e scris fisierul. Locul, diametrul si adancimea fiecarei gauri raman cele din regulile firmei si din fisele feroneriei. Completeaza D-OR-40.
+
+**Ce s-a luat din programe:** antetul, ordinea operatiilor, numele cheilor, coltul din care se masoara fiecare muchie (`KO` 00, 01 si 03) si gaurile de pe fata de jos, scrise in acelasi program (operatia 131). Aceleasi programe, citite si scrise din nou de aplicatie, ies cu acelasi text, in afara de adancimea gaurilor strapunse (o da regula firmei) si de ce aplicatia numeste altfel sau nu scrie: numele operatiilor si ale componentelor, masurarea capatului (cu cheia `MX` a gaurilor din acele programe) si contururile. Nu intra in depozit nici ele, nici vreo cota din ele.
+
+**Alegeri ale coordonatorului:**
+- **Programul vede placa dinspre interiorul corpului**, cu fata A sus, ca in programele primite, in afara de doua laterale din stanga, descrise din exterior. Fata si spatele cutiei de sertar le vede din exterior, cu fata B sus: in toate programele primite, locasurile excentricelor lor sunt date de sus. Pana acum, cand masina da ambele fete dintr-o trecere, programul o vedea dinspre exterior.
+- **Placa e si asezata ca in ele** (2026-12-31, dupa o verificare independenta care a refacut corpurile din programele primite): peretii cutiei de sertar si frontul ei, cand sunt mai lungi decat inalti, au spre operator muchia de jos, nu pe cea de sus; laterala mai joasa decat adanca are muchia din fata in dreapta; montantul mai lat decat inalt nu se roteste, cat timp masina ia latura lui scurta pe X (150 mm la pornire). Gaurile raman la locul lor pe piesa. Fara asta, cine pune placa „la fel ca la programele de pana acum” ar fi gaurit-o intoarsa cu jumatate de tura. La raspunsul „Nu” la „Ambele fete dintr-o trecere” asezarea ramane cea dinainte.
+- **Raspunsurile de pornire** la „Programele MPR” si la „Ambele fete dintr-o trecere” sunt forma aceasta si „Da”, ca valorile celelalte de pornire (D-OR-40). Firma cu alta masina le schimba. Formatul obisnuit, cu cotele scrise in program, ramane octet cu octet, iar versiunile inghetate pana la lansare nu se schimba. De la lansare, la orice firma care nu a raspuns altfel, si daca gaureste de mana sau cu alt format, ciornele ies altfel: programele MPR in forma aceasta, celelalte formate cu placa asezata la fel, iar fisele, etichetele si pasii de gaurire arata placa dinspre interior, cu gaurile de pe cealalta fata date de dedesubt, fara intoarcere. Foaia cu regulile firmei spune ce raspuns o schimba.
+- **La alt format decat MPR** (CIX, XXL, TCN, KDT, DXF), piesele gaurite si pe fata de jos nu primesc fisier pana cand firma raspunde „Nu” la „Ambele fete dintr-o trecere”; pagina o spune o data, cu drumul la intrebare, si cere sa nu li se scaneze codul de bare. Fisierul nu se face singur cu placa intoarsa, ca fisele si etichetele sa nu spuna altceva.
+- **Intrebarea „placa sta cu fata dinauntru in jos” a disparut**: aplicatia spune cum vede programul placa, nu cum se pune pe masa.
+- Numele gaurilor din program sunt cuvintele noastre. Contururile pentru banda LED si masurarea capatului, gasite in cateva programe, nu se scriu: aplicatia nu are ce sa le ceara.
+- „Experimental” ramane scris pana cand un fisier facut de aplicatie ruleaza pe o masina.
+
+**Neverificat:** canalele frezate (niciun program primit nu are unul) si sensul pe X al gaurilor din muchia de sus (`KO="03"`): vine din descrierea formatului, iar programele primite aproape toate au gaurile acelea simetrice.
+
+**DECIZIE NECESARA (PO):** programele descriu placa cu fata dinauntru in sus, iar documentul de reguli cere sa fie asezata invers: cum se pune la aceste programe? Ce burghie are capul de jos? `docs/23` §10, randurile 50 si 51.
+
+**Impact:** `docs/23` §10 si §11.5; `packages/pricing/src/production/export/mpr.ts`, `programs.ts`, `export-rules.ts`; intrebarile `machine.dialect` si `machine.passes`; textele fisierelor din „Productie” si `CITESTE.txt`.
+
 ### D-E15-1. Cursul EUR vine zilnic de la BNR, cu data lui (2026-12-10, PO; detaliile = alegerea coordonatorului, de confirmat de PO)
 
 **Decizie: **Cererea PO: „cursul de la euro sa fie luat zilnic de la BNR”. Serverul citeste cursul EUR din fluxul public al Bancii Nationale (`https://curs.bnr.ro/nbrfxrates.xml`) in fiecare zi la 13:15 si la 16:15, ora Romaniei, si o data la pornire. Scrie valoarea in `eur_ron_rate` si data cursului in setarea noua `eur_ron_rate_date`. Tabelul de comparare a ofertelor si PDF-ul ofertei arata „Curs BNR din <data>: 1 EUR = … lei”. Alese de coordonator, de confirmat de PO:
@@ -4283,6 +4373,25 @@ _Alegeri de coordonator (2026-12-18), varianta cea mai prudenta, **de confirmat 
 - **Un singur cadru**: `app/[locale]/_console` (meniu, antet, cont, notificari) e folosit si de admin, si de firma; fiecare isi da lista de pagini. Setul de componente ramane in `admin/_ui` si `admin/_styles`; completarile firmei sunt in `_firm/firm.css`.
 - **Componentele comune cu clientul** (camere, oferta, conversatie, acord, etape) nu au fost redesenate: stau in consola cu aspectul lor, ca pagina clientului sa nu se schimbe.
 - **Ofertare Rapida**: primeste meniul si antetul consolei; spatiul de lucru ramane cum era.
+
+### D-E16-1. Zona clientului si prima pagina, refacute (2026-12-28, PO)
+
+**Decizie (PO):** designul de la client si prima pagina se imbunatatesc „la maxim”. Paginile de autentificare raman cum le-a ales PO.
+
+**Alegeri ale coordonatorului, de confirmat de PO:**
+- Prima pagina porneste de la „Pana la trei oferte. Una langa alta.”, cu un tabel de oferte **de exemplu** (cifre inventate, scris „Exemplu”). Imaginile sunt facute din corpurile noastre 3D si o spun; pozele reale sunt cele din proiectele publicate.
+- Nicio cifra, nota sau recomandare pe care nu o avem. Ce promite pagina e ce face programul azi.
+- Paginile clientului spun mereu un singur lucru de facut; dupa alegerea ofertei, pagina cererii devine pagina comenzii.
+- Culorile, literele si formele stau in `docs/design-tokens.md`; consola firmei (D-E15-7) nu se schimba.
+- **Titlurile intrebarilor din formular sunt propozitii, fara liniuta.** Inlocuieste sablonul „Material — X”, „Deschidere — X” (D-E6-37, D-E6-45, D-E12-7, D-E12-10): acum „Materialul patului”, „Materialul fronturilor la dulap”, „Cum se deschide comoda”, iar in engleza „Bed material”, „Front material for the wardrobe”, „How the dresser opens”. La fel textele: „Nu ai dat-o, o stabilești cu firma” la o inaltime optionala lasata goala, „Nu știu, vreau recomandarea firmei”. Cheile, optiunile si fluxurile inghetate nu s-au schimbat, nici ce scrie serverul in descrierea pieselor.
+
+### D-E16-2. La corpurile suspendate din bucatarie, usa pe pistoane doar se ridica (2026-12-30, PO)
+
+**Decizie (PO):** la corpurile suspendate ale bucatariei nu are sens o usa care coboara. Raspunsul „pe pistoane” arata si spune acolo doar usa care se ridica.
+
+**Ce s-a schimbat:** poza lui (un corp suspendat, cu o singura usa ridicata), textele („Se ridică, pe pistoane”) si nota pentru firma („Uși care se ridică, pe pistoane”). La comoda TV din living si dormitor raman amandoua sensurile, cu o poza de comoda joasa. Completeaza D-E6-16.
+
+**Fara versiune noua de formular:** valoarea (`PISTONS`), validarea si costul sunt aceleasi; se schimba doar cuvintele. Descrierile deja salvate in cererile publicate raman cum sunt; la o editare se scriu cu textul nou.
 
 # 9. Checklist uman: ce faci acum
 

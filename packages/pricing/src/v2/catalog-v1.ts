@@ -153,6 +153,9 @@ export const RECIPES_V1: Recipe[] = [
   /* elementele camerei (imbinarea blatului, cornisa, banda LED) au liniile lor in calculeazaCamera; articolele vin tot din roluri */
 ];
 
+/* diblul prinderilor, doar la firma care construieste dupa regulile ei: se cumpara cate se gauresc (ownRecipes, in catalog-rows.ts) */
+export const RECIPE_JOINT_DOWEL: Recipe = { code: 'JOINT.dowel', appliesTo: 'JOINT_DOWEL', recipeSet: 'v2', lines: [L('WOOD_DOWEL', 1, 'JOINT_DOWEL')] };
+
 /* ------------------------------ OR-P: retetele pieselor fara corp (in ambele seturi) ------------------------------
    Driverele noi le emit doar piesele noi, deci corpurile de azi nu le ating. Sticla oglinzii e pe m² (masura GLASS_AREA, m²). */
 export const RECIPES_FURNITURE: Recipe[] = [

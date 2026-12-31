@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import {
   buildEngineCatalog,
+  constructionOfSections,
   newFirmSections,
   type CatalogGrain,
   type CatalogItemAttributes,
   type CatalogItemRow,
   type CompanyItemRow,
+  type ConstructionRules,
   type EngineCatalog,
   type PlatformRates,
   type RecipeRow,
@@ -17,6 +19,7 @@ import { PrismaService } from '../../infra/prisma/prisma.service';
 import { DEFAULT_EUR_RON_RATE, SETTING_EUR_RON_RATE } from '../quotes/quotes.constants';
 import { roleGroups } from '../supplier-catalog/catalog-item-shape';
 import { bucharestToday } from './quoting.helpers';
+import { withinLimits } from './rule-answers';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -82,7 +85,7 @@ export function sectionsFromRow(row: CompanyPricingRules | null): RuleSections {
     installationTransport: row.installationTransport as RuleSections['installationTransport'],
     document: row.document as RuleSections['document'],
     // docs/23: un rand scris inainte de aceasta coloana are {} = toate regulile de gaurire implicite
-    production: (row.production ?? {}) as RuleSections['production'],
+    production: withinLimits((row.production ?? {}) as Record<string, unknown>) as RuleSections['production'],
   };
 }
 
@@ -107,8 +110,26 @@ export class CatalogResolverService {
     return db.companyPricingRules.findUnique({ where: { companyId } });
   }
 
+  // docs/23 §11: cum isi face firma un corp nou (cotele, usile, cutia sertarului), fara catalog si fara niciun pret; aceleasi reguli cu
+  // care `resolve` calculeaza ciorna. null la proiectele 'v1': corpurile lor raman ca in aplicatia veche
+  async construction(companyId: string, recipeSet: string, db: Db = this.prisma): Promise<ConstructionRules | null> {
+    if (recipeSet !== 'v2') return null;
+    return constructionOfSections(sectionsFromRow(await this.rulesRow(companyId, db)));
+  }
+
   // ratesOverride: doar migrarea (verificarea la ban cu cursul exportului vechi si versiunea migrata)
   async resolve(companyId: string, recipeSet: 'v1' | 'v2', db: Db = this.prisma, ratesOverride?: PlatformRates): Promise<EngineCatalog> {
+    return (await this.resolveWithRules(companyId, recipeSet, db, ratesOverride)).eng;
+  }
+
+  // docs/23 §11: catalogul si randul de reguli din care s-a facut, din ACEEASI citire. Constructia corpului se deduce si din regulile de
+  // gaurire, deci cine le foloseste pe amandoua (inghetarea, productia ciornei) nu are voie sa le ia din doua momente diferite
+  async resolveWithRules(
+    companyId: string,
+    recipeSet: 'v1' | 'v2',
+    db: Db = this.prisma,
+    ratesOverride?: PlatformRates,
+  ): Promise<{ eng: EngineCatalog; rules: CompanyPricingRules | null }> {
     const [selections, companyItems, roleDefaults, recipes, rules, rates, roles] = await Promise.all([
       db.companyCatalogSelection.findMany({ where: { companyId }, include: { supplierItem: true } }),
       db.companyCatalogItem.findMany({ where: { companyId } }),
@@ -137,7 +158,7 @@ export class CatalogResolverService {
       lines: r.lines as unknown as RecipeRow['lines'],
       isActive: r.isActive,
     }));
-    return buildEngineCatalog({
+    const eng = buildEngineCatalog({
       supplierItems: selections.map((s) => supplierItemRow(s.supplierItem)),
       selections: selRows,
       companyItems: companyItems.map(companyItemRow),
@@ -146,9 +167,13 @@ export class CatalogResolverService {
       sections: sectionsFromRow(rules),
       rates,
       recipeSet,
+      // docs/23 §11: ciornele vii se fac dupa regulile de constructie ale firmei; proiectele 'v1' (aplicatia veche) raman la geometria lor.
+      // Catalogul de referinta (estimate/reference-catalog.ts) si intervalul clientului (client-price-range.service.ts) nu trec pe aici
+      withConstruction: recipeSet === 'v2',
       inactiveNotCharged: true,
       // role-default-invalidated-by-item-edit (runda 3): articolul implicit care nu mai e din grupa / lista rolului se ignora
       roleGroups: Object.fromEntries(roles),
     });
+    return { eng, rules };
   }
 }

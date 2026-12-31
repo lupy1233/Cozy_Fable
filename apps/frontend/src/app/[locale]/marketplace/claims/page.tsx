@@ -11,6 +11,7 @@ import { useThreads } from '@/hooks/use-chat';
 import { isFirmRules, useFirmRules } from '@/hooks/use-legal';
 import { useRealtimeSync } from '@/hooks/use-socket';
 import { useNow } from '@/hooks/use-now';
+import { ContactSafeText } from '@/components/ui/contact-safe-text';
 import { isUnauthorizedError } from '@/lib/api';
 import { companyCan } from '@/lib/company-permissions';
 import { useRelativeTime } from '@/lib/relative-time';
@@ -185,7 +186,7 @@ export default function CompanyClaimsPage() {
                       <div key="request">
                         <span className="adm-flex">
                           <Link href={href} className="adm-link">
-                            {c.requestTitle || '—'}
+                            {c.requestTitle ? <ContactSafeText text={c.requestTitle} /> : '—'}
                           </Link>
                           {unread > 0 && <NavCount count={unread} label={t('myClaims.newMessages', { n: unread })} />}
                         </span>

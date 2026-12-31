@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BACK_T, defaultPieceConfig, FRONT_GAP, normalizePieceConfig, PANEL_T, PIECE3D_KINDS, PIECE3D_RULES, pieceBaseHeight, type PieceConfig3d } from './config';
 import { buildDrawerAssembly, buildTiltTray } from './drawer-model';
-import { BED_MATTRESS_SIZES, BED_MATTRESS_WIDTH } from './furniture-config';
+import { BED_MATTRESS_SIZES, BED_MATTRESS_WIDTH, isFurnitureKind } from './furniture-config';
 import { buildPanels, panelsWithinBounds, type Panel3d } from './model';
 
 const frontEdge = (p: Panel3d) => p.z + p.d / 2;
@@ -133,6 +133,49 @@ describe('cabinet construction clearances', () => {
       const movingRail = moving.find((p) => p.surface === 'METAL')!;
       expect(backEdge(movingRail) + travel).toBeLessThan(frontEdge(fixed[0]) - 0.025);
     }
+  });
+});
+
+describe('boards of a cabinet never flicker', () => {
+  const AXES = [0, 1, 2] as const;
+  const edge = (p: Panel3d, axis: number, sign: number) => [p.x, p.y, p.z][axis] + (sign * [p.w, p.h, p.d][axis]) / 2;
+  // Two boards, one over the other, with a face in the same plane: the screen picks one at random at every frame.
+  // Places covered by a third board do not count, nor do two rails of the same metal (they look the same).
+  function samePlane(panels: Panel3d[]): string[] {
+    const found: string[] = [];
+    panels.forEach((a, i) => panels.slice(i + 1).forEach((b) => {
+      if (a.surface === 'METAL' && b.surface === 'METAL') return;
+      for (const axis of AXES) for (const sign of [-1, 1]) {
+        if (Math.abs(edge(a, axis, sign) - edge(b, axis, sign)) > 1e-4) continue;
+        const [u, v] = AXES.filter((k) => k !== axis), from = (k: number) => Math.max(edge(a, k, -1), edge(b, k, -1)), wide = (k: number) => Math.min(edge(a, k, 1), edge(b, k, 1)) - from(k);
+        if (wide(u) < 0.005 || wide(v) < 0.005) continue;
+        const free = [0.05, 0.35, 0.65, 0.95].flatMap((s) => [0.05, 0.35, 0.65, 0.95].map((t) => {
+          const spot = [0, 0, 0];
+          spot[axis] = edge(a, axis, sign) + sign * 0.0005; spot[u] = from(u) + s * wide(u); spot[v] = from(v) + t * wide(v);
+          return spot;
+        })).some((spot) => !panels.some((p) => p !== a && p !== b && AXES.every((k) => spot[k] > edge(p, k, -1) && spot[k] < edge(p, k, 1))));
+        if (free) found.push(`${a.role} + ${b.role} ${sign > 0 ? '+' : '-'}${'XYZ'[axis]}`);
+      }
+    }));
+    return found;
+  }
+  for (const kind of PIECE3D_KINDS.filter((k) => !isFurnitureKind(k))) {
+    it(`${kind}: no two overlapping boards share a visible plane, from any side`, () => {
+      const initial = defaultPieceConfig(kind), seen = new Set<number>();
+      for (const columns of [0, 1, 2, 3]) for (const type of PIECE3D_RULES[kind].zoneTypes) for (const legs of [false, true]) {
+        const zone = type === 'DRAWERS' || type === 'TILT_OUT' ? { type, count: 2 } : { type, fill: 'SHELVES' as const, count: 2 };
+        const config = normalizePieceConfig(kind, { ...initial, legs, widthM: PIECE3D_RULES[kind].width.max, columns: Array.from({ length: columns }, () => ({ zones: [zone] })) });
+        seen.add(config.columns.length);
+        expect(samePlane(buildPanels(config, kind)), `${columns} x ${type}`).toEqual([]);
+      }
+      if (kind === 'DESK') expect([...seen].sort()).toEqual([0, 1, 2]);
+    });
+  }
+  it('DESK: the modesty panel stays behind the drawer unit it passes, by 0.2 mm on each face', () => {
+    const [modesty, unit] = buildPanels(defaultPieceConfig('DESK'), 'DESK').filter((p) => p.role === 'BACK');
+    expect(modesty.w).toBeGreaterThan(unit.w);
+    expect(backEdge(modesty) - backEdge(unit)).toBeCloseTo(0.0002, 6);
+    expect(frontEdge(unit) - frontEdge(modesty)).toBeCloseTo(0.0002, 6);
   });
 });
 

@@ -32,7 +32,7 @@ export function LoadError({
       hint={hint ?? (slow ? t('slowHint') : t('errorHint'))}
       className={className}
       action={
-        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+        <Button type="button" variant="outline" size="sm" className="min-h-[var(--touch-min)]" onClick={onRetry}>
           <RefreshCw aria-hidden />
           {t('retry')}
         </Button>

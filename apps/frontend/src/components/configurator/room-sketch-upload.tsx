@@ -64,12 +64,10 @@ export function RoomSketchUpload({
 
   if (hasOwnProject) {
     return (
-      <Alert tone="info">
-        <span className="flex items-start gap-2">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" />
-          {t('sketchUpload.skipNotice')}
-        </span>
-      </Alert>
+      <p className="flex items-start gap-2.5 rounded-lg bg-surface-2 px-4 py-3 text-sm text-ink-2 shadow-well">
+        <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-walnut" />
+        {t('sketchUpload.skipNotice')}
+      </p>
     );
   }
 
@@ -122,7 +120,7 @@ export function RoomSketchUpload({
       />
 
       {mine.length > 0 && (
-        <ul className="flex flex-col gap-1.5 text-sm">
+        <ul className="flex flex-col gap-2 text-sm">
           {mine.map((a) => (
             <AttachmentRow
               key={a.id}

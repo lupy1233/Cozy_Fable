@@ -2,10 +2,10 @@
 
 import { production } from '@marketplace/pricing';
 import {
-  Box as BoxIcon, Check, DoorClosed, DoorOpen, EllipsisVertical, Eye, Hammer, Hash, ImageDown, Layers, Maximize2, Minimize2, Palette, Ruler, ScanSearch, Scissors, SquareDashed, SwatchBook, X, type LucideIcon,
+  Box as BoxIcon, Check, ChevronDown, DoorClosed, DoorOpen, EllipsisVertical, Eye, Hammer, Hash, ImageDown, Maximize2, Minimize2, Ruler, Scissors, SquareDashed, X, type LucideIcon,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toaster';
 import { useMediaQuery } from '@/components/ui/use-media-query';
@@ -16,59 +16,64 @@ import type { SceneLook } from './cabinet-scene';
 import type { ViewPreset } from './camera';
 import type { CabinetViewerProps } from './cabinet-viewer';
 import { chip } from './chip';
+import { underBox } from './drawer-sides';
 import { legendFor, type GroupId, type LegendEntry } from './legend';
 import { LegendIcon } from './legend-icon';
 import type { ColorMode } from './materials';
 import { StepBar } from './step-bar';
+import { useFullBox } from './use-full-box';
 import { ViewerBoundary, ViewerFailed, ViewerMessage } from './viewer-boundary';
 import ViewerCanvas, { type HoverInfo, type SectionState, type ViewerApi, type ViewState } from './viewer-canvas';
 import { usePartName } from './part-name';
 import { buildViewerModel, type ViewerModel } from './viewer-model';
+import { probeWebGl } from './webgl';
 import './production3d.css';
+import './range.css';
 
 /* Productie — vizualizatorul: bara de sus, scena, legenda si bara de jos. Marimea o hotaraste latimea cutiei, nu a
-   ecranului: aceeasi componenta sta si langa lista de piese, si pe telefon (butoanele rare trec in „Mai mult”). */
+   ecranului: aceeasi componenta sta si langa lista de piese, si pe telefon. */
 
-const MODES: { id: ColorMode; Icon: LucideIcon }[] = [{ id: 'MATERIAL', Icon: SwatchBook }, { id: 'MACHINING', Icon: ScanSearch }, { id: 'PARTS', Icon: Palette }];
+const MODES: ColorMode[] = ['MATERIAL', 'MACHINING', 'PARTS'];
 const VIEWS: ViewPreset[] = ['front', 'corner', 'back', 'inside'];
-/* sub 600 px: butoane mari si meniul „Mai mult”; peste 960 px legenda are loc langa corp, altfel sta sub scena */
+/* sub 600 px: butoane mari si un singur meniu; pana la 960 px: un rand, cu vederile si uneltele rare in doua meniuri; mai lat: toate la
+   vedere, tot pe un rand (cat nu incap cu text, uneltele raman cu semnul lor, din production3d.css) */
 const COMPACT = 600;
 const WIDE = 960;
 const NOTHING: ReadonlySet<GroupId> = new Set();
+/* „Arata singur”: cat sta un pas pe ecran, mai mult cand sunt mai multe placi de pus */
+const stepTime = (boards: number) => Math.min(4000, 1200 + 250 * boards);
 
-type LegendPlace = 'over' | 'below' | 'strip';
-function Legend({ entries, hidden, onToggle, onAll, place }: { entries: LegendEntry[]; hidden: ReadonlySet<GroupId>; onToggle: (id: GroupId) => void; onAll: () => void; place: LegendPlace }) {
+/** `onClose` = legenda se poate strange (cand nu are loc mereu langa corp); `own` = corp facut dupa regulile firmei, cu numele ei; `under` =
+    sertarele lui stau pe glisiere ascunse */
+function Legend({ entries, own, under, hidden, onToggle, onAll, onClose }: { entries: LegendEntry[]; own: boolean; under: boolean; hidden: ReadonlySet<GroupId>; onToggle: (id: GroupId) => void; onAll: () => void; onClose?: () => void }) {
   const t = useTranslations('Production3d.legend');
-  const indicative = entries.some((e) => e.indicative > 0), over = place === 'over', strip = place === 'strip';
   return (
-    <section aria-label={t('title')} data-testid="production3d-legend"
-      className={!over ? 'border-t border-border bg-surface px-2 py-1.5' : 'absolute bottom-3 left-3 max-h-[calc(100%-1.5rem)] w-64 overflow-y-auto rounded-lg border border-border bg-surface/95 p-2 shadow-sm'}>
-      {over && (
-        <div className="mb-1 flex min-h-7 items-center justify-between gap-2 px-1">
-          <h3 className="text-xs font-semibold">{t('title')}</h3>
-          {hidden.size > 0 && <button type="button" className="rounded text-meta font-medium text-walnut underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut" onClick={onAll}>{t('all')}</button>}
-        </div>
-      )}
-      <ul className={strip ? 'flex gap-1.5 overflow-x-auto pb-1' : over ? 'space-y-0.5' : 'flex flex-wrap gap-1'}>
+    <section aria-label={t('title')} data-testid="production3d-legend" className="p3-legend">
+      <header>
+        <h3>{t('title')}</h3>
+        <span>
+          {hidden.size > 0 && <button type="button" onClick={onAll}>{t('all')}</button>}
+          {onClose && <button type="button" onClick={onClose} aria-label={t('close')} title={t('close')} data-testid="production3d-legend-close"><X aria-hidden /></button>}
+        </span>
+      </header>
+      <ul>
         {entries.map((e) => {
           const on = !hidden.has(e.id);
           const counts = [e.bores ? t('bores', { count: e.bores }) : null, e.pieces ? t('pieces', { count: e.pieces }) : null].filter(Boolean).join(' · ');
           return (
-            <li key={e.id} className={strip ? 'shrink-0' : undefined}>
-              <button type="button" aria-pressed={on} onClick={() => onToggle(e.id)} title={t(on ? 'hide' : 'show')} data-testid={`production3d-legend-${e.id}`}
-                className={cn('flex w-full items-center gap-2 rounded-md px-1.5 text-left transition-colors hover:bg-walnut-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut',
-                  strip ? 'min-h-11 border border-border-2 pr-3' : over ? 'min-h-9 py-1' : 'min-h-9 border border-border-2 pr-2.5 pointer-coarse:min-h-11', !on && 'opacity-50')}>
+            <li key={e.id}>
+              <button type="button" aria-pressed={on} onClick={() => onToggle(e.id)} title={t(on ? 'hide' : 'show')} data-testid={`production3d-legend-${e.id}`}>
                 <LegendIcon group={e.id} color={e.color} />
-                <span className="min-w-0">
-                  <span className={cn('block text-xs font-medium leading-tight', !on && 'line-through')}>{t(`groups.${e.id}`)}</span>
-                  <span className="block text-meta leading-tight text-muted-foreground">{counts}{e.indicative > 0 && <> · <span className="italic">{t('indicative')}</span></>}</span>
+                <span>
+                  <b>{own && e.id === 'CONFIRMAT' ? t('own.CONFIRMAT') : under && e.id === 'RUNNER' ? t('own.RUNNER') : t(`groups.${e.id}`)}</b>
+                  <small>{counts}{e.indicative > 0 && <> · <i>{t('indicative')}</i></>}</small>
                 </span>
               </button>
             </li>
           );
         })}
       </ul>
-      {indicative && !strip && <p className={cn('px-1 text-meta leading-snug text-muted-foreground', over ? 'mt-1.5 border-t border-border pt-1.5' : 'pt-1')}>{t('indicativeNote')}</p>}
+      {entries.some((e) => e.indicative > 0) && <p>{t('indicativeNote')}</p>}
     </section>
   );
 }
@@ -93,10 +98,10 @@ export default function ViewerPanel(props: ViewerPanelProps) {
 
 /* ce tine de un singur corp: la alt corp o ia de la inceput. Modul de culoare, cotele si numerele raman (cine verifica gaurile
    corp cu corp nu le aprinde de fiecare data), iar scena nu se reporneste */
-interface OwnState { id: string; explode: number; open: Record<string, number>; section: SectionState | null; isolate: boolean; /** pasul montajului; null = oprit */ step: number | null; view: ViewState }
-const freshState = (id: string): OwnState => ({ id, explode: 0, open: {}, section: null, isolate: false, step: null, view: { preset: 'corner', nonce: 0 } });
+interface OwnState { id: string; explode: number; open: Record<string, number>; section: SectionState | null; isolate: boolean; /** pasul montajului; null = oprit */ step: number | null; /** pasii merg singuri */ playing: boolean; view: ViewState }
+const freshState = (id: string): OwnState => ({ id, explode: 0, open: {}, section: null, isolate: false, step: null, playing: false, view: { preset: 'corner', nonce: 0 } });
 
-function CabinetPanel({ viewer, model, visuals, selectedPartId, onSelectPart, highlight = null, onApi }: ViewerPanelProps & { viewer: ViewerModel }) {
+function CabinetPanel({ viewer, model, rules, construction, visuals, selectedPartId, onSelectPart, highlight = null, startStep = null, onStepsClose, stepMemory, onApi }: ViewerPanelProps & { viewer: ViewerModel }) {
   const t = useTranslations('Production3d'), locale = useLocale(), partName = usePartName();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const stepsButton = useRef<HTMLButtonElement>(null);
@@ -104,15 +109,17 @@ function CabinetPanel({ viewer, model, visuals, selectedPartId, onSelectPart, hi
   const [size, setSize] = useState<'compact' | 'medium' | 'wide'>('wide');
   const [mode, setMode] = useState<ColorMode>('MATERIAL');
   const cabinetId = viewer.cabinet.id;
-  const [state, setState] = useState<OwnState>(() => freshState(cabinetId));
+  const [resumed] = useState(() => (stepMemory?.current?.cabinetId === cabinetId ? stepMemory.current.n : null));
+  const [state, setState] = useState<OwnState>(() => ({ ...freshState(cabinetId), step: resumed }));
   const own = useMemo(() => (state.id === cabinetId ? state : freshState(cabinetId)), [state, cabinetId]);
   const patch = useCallback((change: (s: OwnState) => Partial<OwnState>) => setState((s) => { const now = s.id === cabinetId ? s : freshState(cabinetId); return { ...now, ...change(now) }; }), [cabinetId]);
-  const { explode, open: openSet, section, isolate, view } = own;
+  const { explode, open: openSet, section, isolate, view, playing } = own;
   const [dimensions, setDimensions] = useState(false);
   const [numbers, setNumbers] = useState(false);
   const [hidden, setHidden] = useState<ReadonlySet<GroupId>>(NOTHING);
+  /* null = cum incape: langa corp cand e loc, stransa intr-un buton pe telefon */
+  const [legendOpen, setLegendOpen] = useState<boolean | null>(null);
   const [hover, setHover] = useState<HoverInfo | null>(null);
-  const [full, setFull] = useState<'no' | 'native' | 'page'>('no');
   const [saving, setSaving] = useState(false);
   /* browserul poate lua contextul grafic (placa resetata, telefonul trecut in alta aplicatie). Il da inapoi gol: scena se face din nou */
   const [stage, setStage] = useState({ run: 0, lost: false });
@@ -120,16 +127,23 @@ function CabinetPanel({ viewer, model, visuals, selectedPartId, onSelectPart, hi
   const onContext = useCallback((alive: boolean) => { if (alive) restart(); else setStage((s) => ({ ...s, lost: true })); }, [restart]);
 
   const compact = size === 'compact';
+  /* vederile si uneltele stau in meniuri care se deschid in afara cutiei, deci in ecranul complet al browserului nu s-ar vedea:
+     pe telefon si pe tableta tinuta in picioare vederea se intinde in pagina (iPhone-ul nici nu are ecranul complet). Pe un
+     laptop cutia se lateste odata cu ecranul, iar butoanele ies din meniuri */
+  const narrow = useMediaQuery(`(max-width: ${WIDE - 0.02}px)`);
+  const { full, toggle: toggleFull, leave: leaveFull } = useFullBox(root, compact || narrow);
   const selected = selectedPartId && viewer.partById.has(selectedPartId) ? selectedPartId : null;
   /* montajul pas cu pas: usile, desfacerea, sectiunea, cotele si izolarea se opresc cat tine, dar starea lor ramane; la iesire
      corpul e cum era */
   const stepping = own.step !== null;
-  const views = useMemo(() => (stepping ? stepViews(viewer, production.assemblySteps(model, cabinetId)) : null), [stepping, viewer, model, cabinetId]);
+  const views = useMemo(() => (stepping ? stepViews(viewer, production.assemblySteps(model, cabinetId, rules, construction)) : null), [stepping, viewer, model, rules, construction, cabinetId]);
   const stepIndex = Math.min(own.step ?? 0, Math.max(0, (views?.length ?? 1) - 1));
   const steps = useMemo(() => (views?.length ? { views, index: stepIndex } : null), [views, stepIndex]);
   const closed = useMemo(() => viewer.motions.map(() => 0), [viewer]);
   const alone = isolate && !!selected && !steps;
   const legend = useMemo(() => legendFor(viewer), [viewer]);
+  /* placile facute dupa regulile de constructie ale firmei isi stiu felul din lista ei */
+  const made = useMemo(() => viewer.parts.some((p) => p.codeKey !== undefined), [viewer]), under = useMemo(() => viewer.hardware.some((h) => underBox(h, viewer.boards) !== null), [viewer]);
   const open = useMemo(() => viewer.motions.map((m) => openSet[m.key] ?? 0), [viewer, openSet]);
   const anyOpen = open.some((x) => x > 0);
   const look = useMemo<SceneLook>(() => ({ mode, visuals, selectedPartId: selected, hoveredPartId: hover?.partId ?? null, isolate: alone, hidden }), [mode, visuals, selected, hover?.partId, alone, hidden]);
@@ -151,38 +165,50 @@ function CabinetPanel({ viewer, model, visuals, selectedPartId, onSelectPart, hi
   const toggleAll = () => patch(() => ({ open: anyOpen ? {} : allOpen() }));
   const toggleMotion = useCallback((index: number) => { const m = viewer.motions[index]; if (m) patch((s) => ({ open: { ...s.open, [m.key]: (s.open[m.key] ?? 0) > 0 ? 0 : 1 } })); }, [viewer, patch]);
   const nothing = useCallback(() => undefined, []);
-  const toggleSteps = () => patch((s) => ({ step: s.step === null ? 0 : null }));
-  const closeSteps = () => { patch(() => ({ step: null })); stepsButton.current?.focus({ preventScroll: true }); };
   const toggleIsolate = () => patch((s) => ({ isolate: !s.isolate }));
   const toggleGroup = (id: GroupId) => setHidden((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; });
   const toggleSection = () => patch((s) => ({ section: s.section ? null : { axis: 'X', at: 0.5 } }));
 
-  /* ecranul complet: al browserului pe ecran mare; pe telefon (fara el, sau cu meniuri in afara cutiei) peste toata pagina */
-  const toggleFull = async () => {
-    if (full === 'native') { await document.exitFullscreen?.().catch(() => undefined); return; }
-    if (full === 'page') { setFull('no'); return; }
-    if (!compact && root.current?.requestFullscreen) {
-      try { await root.current.requestFullscreen(); return; } catch { /* refuzat: varianta din pagina */ }
-    }
-    setFull('page');
-  };
+  /* montajul */
+  const closeSteps = useCallback(() => {
+    patch(() => ({ step: null, playing: false }));
+    if (onStepsClose) onStepsClose(); else stepsButton.current?.focus({ preventScroll: true });
+  }, [patch, onStepsClose]);
+  const toggleSteps = () => { if (stepping) closeSteps(); else patch(() => ({ step: 0, playing: false })); };
+  /* pornit din alta pagina: o data la fiecare corp, ca omul sa il poata inchide si aici */
+  const startedFor = useRef<string | null>(resumed === null ? null : cabinetId);
   useEffect(() => {
-    const onChange = () => setFull((f) => (document.fullscreenElement === root.current && root.current ? 'native' : f === 'native' ? 'no' : f));
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
+    if (startStep === null) { startedFor.current = null; return; }
+    if (startedFor.current === cabinetId) return;
+    startedFor.current = cabinetId;
+    patch(() => ({ step: startStep, playing: false }));
+  }, [startStep, cabinetId, patch]);
+  useEffect(() => { if (stepMemory) stepMemory.current = stepping ? { cabinetId, n: stepIndex } : null; }, [stepMemory, stepping, cabinetId, stepIndex]);
+  const play = () => patch((s) => (s.playing ? { playing: false } : { playing: true, ...(steps && steps.index >= steps.views.length - 1 ? { step: 0 } : {}) }));
+  useEffect(() => {
+    if (!playing || !steps) return;
+    const last = steps.index >= steps.views.length - 1;
+    const timer = setTimeout(() => {
+      const unseen = document.hidden || !!root.current?.closest('[hidden]');
+      patch(() => (last || unseen ? { playing: false } : { step: steps.index + 1 }));
+    }, last ? 0 : stepTime(steps.views[steps.index].boards));
+    return () => clearTimeout(timer);
+  }, [playing, steps, patch]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
       const at = e.target instanceof HTMLElement ? e.target : null;
-      if (full === 'page' && e.key === 'Escape') { e.preventDefault(); setFull('no'); return; }
+      if (full === 'page' && e.key === 'Escape') { e.preventDefault(); leaveFull(); return; }
       if (at && (at.isContentEditable || /^(TEXTAREA|SELECT)$/.test(at.tagName) || (at instanceof HTMLInputElement && at.type !== 'range'))) return;
       if (at?.closest('[role="dialog"], [role="menu"]')) return;
+      /* Escape inchide pe rand: intai montajul sau sectiunea, abia apoi pagina din jur. Cand corpul nu se vede (alta fila, o fisa peste el), nu e a lui */
+      if (e.key === 'Escape' && (stepping || section) && !root.current?.closest('[hidden], [data-covered], [data-finder]')) { e.preventDefault(); if (stepping) closeSteps(); else patch(() => ({ section: null })); return; }
       if (e.key === 'r' || e.key === 'R') { e.preventDefault(); reframe(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [full, reframe]);
+  }, [full, leaveFull, reframe, stepping, section, closeSteps, patch]);
 
   const save = async () => {
     setSaving(true);
@@ -198,73 +224,90 @@ function CabinetPanel({ viewer, model, visuals, selectedPartId, onSelectPart, hi
   const OpenIcon = anyOpen ? DoorClosed : DoorOpen, FullIcon = full === 'no' ? Maximize2 : Minimize2;
   const fullLabel = t(full === 'no' ? 'fullscreen' : 'exitFullscreen');
   const tool = (Icon: LucideIcon, label: string, onClick: () => void, o: { pressed?: boolean; disabled?: boolean; title?: string; id: string; text?: boolean }) => (
-    <button type="button" className={chip(!!o.pressed, compact)} onClick={onClick} aria-pressed={o.pressed} disabled={o.disabled} title={o.title ?? label} aria-label={label} data-testid={`production3d-${o.id}`}>
+    <button key={o.id} type="button" className={chip(!!o.pressed, compact)} onClick={onClick} aria-pressed={o.pressed} disabled={o.disabled} title={o.title ?? label} aria-label={label} data-testid={`production3d-${o.id}`}>
       <Icon aria-hidden />{o.text && <span>{label}</span>}
     </button>
   );
-
+  /* uneltele care se aprind si se sting: butoane pe ecran lat, altfel randuri in „Mai mult” */
+  const toggles: { id: string; Icon: LucideIcon; label: string; on: boolean; off: boolean; run: () => void; title?: string }[] = [
+    { id: 'section', Icon: Scissors, label: t('section.toggle'), on: !!section && !steps, off: !!steps, run: toggleSection },
+    { id: 'dimensions', Icon: Ruler, label: t('dimensions'), on: dimensions && !steps, off: !!steps, run: () => setDimensions((x) => !x) },
+    { id: 'numbers', Icon: Hash, label: t('numbers'), on: numbers, off: false, run: () => setNumbers((x) => !x) },
+    { id: 'isolate', Icon: Eye, label: t('isolate'), on: alone, off: !selected || !!steps, run: toggleIsolate, title: selected ? t('isolate') : t('isolateHint') },
+  ];
   const stepsTool = (
     <button ref={stepsButton} type="button" className={chip(!!steps, compact)} onClick={toggleSteps} aria-pressed={!!steps} aria-label={t('steps.toggle')} title={t('steps.hint')} data-testid="production3d-steps">
       <Hammer aria-hidden />{!compact && <span>{t('steps.toggle')}</span>}
     </button>
   );
+  /* ce e pornit se vede si peste imagine, unde uneltele stau in meniu. Cotele si numerele se vad singure, iar butoanele lor ar sta peste ele */
+  const pills = toggles.filter((x) => x.on && x.id === 'isolate');
+  const fullTool = tool(FullIcon, fullLabel, () => void toggleFull(), { id: 'fullscreen' });
+  const viewItems = (
+    <>
+      {VIEWS.map((v) => <DropdownMenuItem key={v} className="min-h-11" onSelect={() => goTo(v)}><BoxIcon aria-hidden />{t(`views.${v}`)}</DropdownMenuItem>)}
+      <DropdownMenuItem className="min-h-11" onSelect={reframe}><SquareDashed aria-hidden />{t('reframe')}</DropdownMenuItem>
+    </>
+  );
+  const more = (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={chip(false, compact)} aria-label={t('more')} title={t('more')} data-testid="production3d-more"><EllipsisVertical aria-hidden /></DropdownMenuTrigger>
+      <DropdownMenuContent className="z-[80] max-h-[70dvh] overflow-y-auto">
+        {compact && <><DropdownMenuLabel className="text-xs text-muted-foreground">{t('views.label')}</DropdownMenuLabel>{viewItems}<DropdownMenuSeparator /></>}
+        {toggles.map((x) => <MenuToggle key={x.id} on={x.on} disabled={x.off} onSelect={x.run}>{x.label}</MenuToggle>)}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="min-h-11" onSelect={() => void save()}><ImageDown aria-hidden />{t('save')}</DropdownMenuItem>
+        {compact && <DropdownMenuItem className="min-h-11" onSelect={() => void toggleFull()}><FullIcon aria-hidden />{fullLabel}</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const showLegend = mode === 'MACHINING' && legend.length > 0, folds = size !== 'wide';
+  const legendShown = showLegend && (!folds || (legendOpen ?? !compact));
+  const foldLegend = (to: boolean) => {
+    setLegendOpen(to);
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-testid="production3d-legend-${to ? 'close' : 'open'}"]`)?.focus({ preventScroll: true }));
+  };
+  const percent = Math.round(explode * 100);
 
   return (
-    <div ref={root} data-testid="production3d" data-compact={compact || undefined} data-full={full === 'no' ? undefined : full}
-      className={cn('flex h-full min-h-0 w-full flex-col overflow-hidden bg-surface', full === 'page' && 'fixed inset-0 z-[70] h-dvh', full === 'native' && 'h-screen')}>
+    <div ref={root} data-testid="production3d" data-size={size} data-compact={compact || undefined} data-full={full === 'no' ? undefined : full}
+      className={cn('production3d flex h-full min-h-0 w-full flex-col overflow-hidden', full === 'page' && 'fixed inset-0 z-[70] h-dvh', full === 'native' && 'h-screen')}>
       {/* bara de sus */}
-      <div className={cn('flex flex-wrap items-center gap-y-1.5 border-b border-border px-2 py-1.5', compact ? 'gap-x-1.5' : 'gap-x-3')} role="toolbar" aria-label={t('tools')}>
-        <div role="group" aria-label={t('mode.label')} className={cn('flex gap-1', compact && 'min-w-0 flex-1')}>
-          {MODES.map(({ id, Icon }) => (
-            <button key={id} type="button" className={cn(chip(mode === id, compact), compact && 'min-w-0 flex-auto px-1.5')} aria-pressed={mode === id} onClick={() => setMode(id)} data-testid={`production3d-mode-${id}`}>
-              {!compact && <Icon aria-hidden />}<span className="truncate">{t(`mode.${id}`)}</span>
-            </button>
-          ))}
+      <div className="p3-bar" role="toolbar" aria-label={t('tools')}>
+        <div role="group" aria-label={t('mode.label')} className="p3-seg">
+          {MODES.map((id) => <button key={id} type="button" className={chip(mode === id, compact)} aria-pressed={mode === id} onClick={() => setMode(id)} data-testid={`production3d-mode-${id}`}><span>{t(`mode.${id}`)}</span></button>)}
         </div>
-        {!compact && (
+        {size === 'wide' && (
           <>
-            <div role="group" aria-label={t('views.label')} className="flex gap-1">
+            <div role="group" aria-label={t('views.label')}>
               {VIEWS.map((v) => <button key={v} type="button" className={chip(false, compact)} onClick={() => goTo(v)} data-testid={`production3d-view-${v}`}>{t(`views.${v}`)}</button>)}
               {tool(SquareDashed, t('reframe'), reframe, { id: 'reframe', title: t('reframeHint') })}
             </div>
-            <div className="flex gap-1">
+            <div className="p3-tools">
               {stepsTool}
-              {tool(Scissors, t('section.toggle'), toggleSection, { id: 'section', pressed: !!section && !steps, disabled: !!steps, text: true })}
-              {tool(Ruler, t('dimensions'), () => setDimensions((x) => !x), { id: 'dimensions', pressed: dimensions && !steps, disabled: !!steps, text: true })}
-              {tool(Hash, t('numbers'), () => setNumbers((x) => !x), { id: 'numbers', pressed: numbers, text: true })}
-              {tool(Eye, t('isolate'), toggleIsolate, { id: 'isolate', pressed: alone, disabled: !selected || !!steps, text: true, title: selected ? t('isolate') : t('isolateHint') })}
+              {toggles.map((x) => tool(x.Icon, x.label, x.run, { id: x.id, pressed: x.on, disabled: x.off, text: true, title: x.title }))}
             </div>
-            <div className="ml-auto flex gap-1">
+            <div className="p3-end">
               {tool(ImageDown, t('save'), () => void save(), { id: 'save', disabled: saving })}
-              {tool(FullIcon, fullLabel, () => void toggleFull(), { id: 'fullscreen' })}
+              {fullTool}
             </div>
           </>
         )}
-        {compact && (
-          <div className="flex gap-1">
-          {stepsTool}
-          <DropdownMenu>
-            <DropdownMenuTrigger className={chip(false, true)} aria-label={t('more')} data-testid="production3d-more"><EllipsisVertical aria-hidden /></DropdownMenuTrigger>
-            <DropdownMenuContent className="z-[80] max-h-[70dvh] overflow-y-auto">
-              <DropdownMenuLabel className="text-xs text-muted-foreground">{t('views.label')}</DropdownMenuLabel>
-              {VIEWS.map((v) => <DropdownMenuItem key={v} className="min-h-11" onSelect={() => goTo(v)}><BoxIcon aria-hidden />{t(`views.${v}`)}</DropdownMenuItem>)}
-              <DropdownMenuItem className="min-h-11" onSelect={reframe}><SquareDashed aria-hidden />{t('reframe')}</DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <MenuToggle on={!!section && !steps} disabled={!!steps} onSelect={toggleSection}>{t('section.toggle')}</MenuToggle>
-              <MenuToggle on={dimensions && !steps} disabled={!!steps} onSelect={() => setDimensions((x) => !x)}>{t('dimensions')}</MenuToggle>
-              <MenuToggle on={numbers} onSelect={() => setNumbers((x) => !x)}>{t('numbers')}</MenuToggle>
-              <MenuToggle on={alone} disabled={!selected || !!steps} onSelect={toggleIsolate}>{t('isolate')}</MenuToggle>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem className="min-h-11" onSelect={() => void save()}><ImageDown aria-hidden />{t('save')}</DropdownMenuItem>
-              <DropdownMenuItem className="min-h-11" onSelect={() => void toggleFull()}><FullIcon aria-hidden />{fullLabel}</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          </div>
+        {size === 'medium' && (
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger className={chip(false, compact)} aria-label={`${t('views.label')}: ${t(`views.${view.preset}`)}`} title={t('views.label')} data-testid="production3d-views"><span>{t(`views.${view.preset}`)}</span><ChevronDown aria-hidden /></DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="z-[80]">{viewItems}</DropdownMenuContent>
+            </DropdownMenu>
+            <div className="p3-end">{stepsTool}{more}{fullTool}</div>
+          </>
         )}
+        {compact && <div>{stepsTool}{more}</div>}
       </div>
 
-      {/* scena */}
-      <div className="production3d-stage relative min-h-0 flex-1">
+      {/* scena; o atingere opreste montajul care merge singur */}
+      <div className="production3d-stage relative min-h-0 flex-1" onPointerDownCapture={playing ? () => patch(() => ({ playing: false })) : undefined}>
         <ViewerBoundary resetKey={cabinetId}>
         <div className="absolute inset-0" role="img" aria-label={t('canvas', { no: viewer.cabinet.no, w: formatMm(viewer.cabinet.W), h: formatMm(viewer.cabinet.H + viewer.cabinet.plinth), d: formatMm(viewer.cabinet.D) })}>
           <ViewerCanvas key={stage.run} viewer={viewer} look={look} explode={steps ? 0 : explode} open={steps ? closed : open} highlight={highlight} section={steps ? null : section} steps={steps} view={view} showNumbers={numbers} showDimensions={dimensions && !steps} reducedMotion={reducedMotion}
@@ -272,38 +315,47 @@ function CabinetPanel({ viewer, model, visuals, selectedPartId, onSelectPart, hi
         </div>
         </ViewerBoundary>
         <div ref={layer} className="production3d-labels pointer-events-none absolute inset-0 overflow-hidden" aria-hidden />
-        {stage.lost && <ViewerFailed onRetry={restart} />}
+        {stage.lost && <ViewerFailed onRetry={() => { if (probeWebGl()) restart(); }} />}
         {part && hover && (
-          <div className="pointer-events-none absolute z-10 max-w-60 rounded-md bg-foreground/90 px-2 py-1 text-xs text-background shadow" style={{ left: Math.max(4, hover.x + 14), top: Math.max(4, hover.y + 14) }} data-testid="production3d-tooltip">
-            <p className="font-medium">{part.id} · {partName(part)}</p>
-            <p className="tabular-nums opacity-80">{t('size', { length: formatMm(part.length), width: formatMm(part.width), thickness: formatMm(part.thickness) })}</p>
+          <div className="p3-tip" style={{ left: Math.max(4, hover.x + 14), top: Math.max(4, hover.y + 14) }} data-testid="production3d-tooltip">
+            <p>{part.id} · {partName(part)}</p>
+            <p>{t('size', { length: formatMm(part.length), width: formatMm(part.width), thickness: formatMm(part.thickness) })}</p>
           </div>
         )}
-        {mode === 'MACHINING' && size === 'wide' && legend.length > 0 && <Legend entries={legend} hidden={hidden} onToggle={toggleGroup} onAll={() => setHidden(NOTHING)} place="over" />}
+        {/* ce e pornit din meniu se vede si se opreste de aici; sectiunea are bara ei */}
+        {folds && pills.length > 0 && (
+          <div className="p3-active">
+            {pills.map((x) => (
+              <button key={x.id} type="button" className="p3-btn p3-pill" onClick={x.run} aria-label={t('turnOff', { tool: x.label })} title={t('turnOff', { tool: x.label })} data-testid={`production3d-active-${x.id}`}><x.Icon aria-hidden />{x.label}<X aria-hidden /></button>
+            ))}
+          </div>
+        )}
+        {showLegend && !legendShown && (
+          <button type="button" className="p3-btn p3-pill p3-legend-open" onClick={() => foldLegend(true)} data-testid="production3d-legend-open">{t('fittings')} <b>{legend.length}</b></button>
+        )}
+        {legendShown && <Legend entries={legend} own={made} under={under} hidden={hidden} onToggle={toggleGroup} onAll={() => setHidden(NOTHING)} onClose={folds ? () => foldLegend(false) : undefined} />}
       </div>
 
-      {mode === 'MACHINING' && size !== 'wide' && legend.length > 0 && <Legend entries={legend} hidden={hidden} onToggle={toggleGroup} onAll={() => setHidden(NOTHING)} place={compact ? 'strip' : 'below'} />}
       {section && !steps && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border bg-surface px-2 py-1.5" data-testid="production3d-section-bar">
+        <div className="p3-foot" data-testid="production3d-section-bar">
           <div role="group" aria-label={t('section.axis')} className="flex gap-1">
             {(['X', 'Z'] as const).map((axis) => <button key={axis} type="button" className={chip(section.axis === axis, compact)} aria-pressed={section.axis === axis} onClick={() => patch(() => ({ section: { axis, at: 0.5 } }))}>{t(`section.${axis}`)}</button>)}
           </div>
-          <input type="range" min={0} max={100} step={0.5} value={section.at * 100} onChange={(e) => { const at = Number(e.currentTarget.value) / 100; patch((s) => ({ section: s.section && { ...s.section, at } })); }} aria-label={t('section.position')} className="min-w-20 flex-1" />
+          <input type="range" min={0} max={100} step={0.5} value={section.at * 100} onChange={(e) => { const at = Number(e.currentTarget.value) / 100; patch((s) => ({ section: s.section && { ...s.section, at } })); }} aria-label={t('section.position')} className="p3-range min-w-20 flex-1" />
           <button type="button" className={chip(false, compact)} onClick={() => patch(() => ({ section: null }))} aria-label={t('section.close')} title={t('section.close')}><X aria-hidden /></button>
         </div>
       )}
 
       {/* bara de jos: deschiderea si desfacerea sunt mereu la vedere; la montaj, in locul lor sta pasul */}
-      {steps ? <StepBar no={viewer.cabinet.no} views={steps.views} index={steps.index} compact={compact} onGo={(step) => patch(() => ({ step }))} onClose={closeSteps} /> : (
-      <div className="flex items-center gap-3 border-t border-border px-2 py-1.5">
+      {steps ? <StepBar no={viewer.cabinet.no} own={made} under={under} tall={viewer.cabinet.H + viewer.cabinet.plinth >= production.TALL_MM} formatMm={formatMm} views={steps.views} index={steps.index} compact={compact} playing={playing} onPlay={play} onGo={(step) => patch(() => ({ step, playing: false }))} onClose={closeSteps} /> : (
+      <div className="p3-foot">
         {viewer.motions.length > 0 && (
-          <button type="button" className={cn(chip(anyOpen, compact), 'shrink-0')} aria-pressed={anyOpen} onClick={toggleAll} title={t('openHint')} data-testid="production3d-open"><OpenIcon aria-hidden /><span>{t(anyOpen ? 'closeAll' : 'openAll')}</span></button>
+          <button type="button" className={chip(anyOpen, compact)} aria-pressed={anyOpen} onClick={toggleAll} title={t('openHint')} data-testid="production3d-open"><OpenIcon aria-hidden /><span>{t(anyOpen ? 'closeAll' : 'openAll')}</span></button>
         )}
-        <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-xs">
-          <Layers className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-          <span className={cn('shrink-0 font-medium', compact && 'sr-only')}>{t('explode')}</span>
-          <input type="range" min={0} max={100} step={1} value={Math.round(explode * 100)} onChange={(e) => { const value = Number(e.currentTarget.value) / 100; patch(() => ({ explode: value })); }} className="min-w-0 flex-1" aria-valuetext={t('percent', { value: Math.round(explode * 100) })} data-testid="production3d-explode" />
-          <span className="w-11 shrink-0 text-right tabular-nums text-muted-foreground">{t('percent', { value: Math.round(explode * 100) })}</span>
+        <label>
+          <span>{t('explode')}</span>
+          <input type="range" min={0} max={100} step={1} value={percent} onChange={(e) => { const value = Number(e.currentTarget.value) / 100; patch(() => ({ explode: value })); }} className="p3-range" style={{ '--at': `${percent}%` } as CSSProperties} aria-valuetext={t('percent', { value: percent })} data-testid="production3d-explode" />
+          <span>{t('percent', { value: percent })}</span>
         </label>
       </div>
       )}

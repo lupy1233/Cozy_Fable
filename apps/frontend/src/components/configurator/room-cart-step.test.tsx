@@ -50,16 +50,25 @@ describe('cosul de camere si piese', () => {
     useConfiguratorStore.getState().setStartMode('STANDARD');
   });
 
+  it('proiectarea cu plata: „camera asta” la o camera, „piesa asta” la o piesa', () => {
+    const store = useConfiguratorStore.getState();
+    store.addRoom('KITCHEN');
+    store.addRoom('PIECE_DESK');
+    show();
+    const box = document.querySelector<HTMLElement>('[data-cart-design-help]')!;
+    expect(within(box).getAllByRole('checkbox').map((x) => x.closest('label')!.lastElementChild!.lastElementChild!.textContent)).toEqual([ro.Configurator.cart.designHelpRoom, ro.Configurator.cart.designHelpPiece]);
+  });
+
   it('fiecare tip de camera sau piesa are o imagine in cos', () => {
     for (const roomType of ROOM_TYPES) expect(CART_ART[roomType], roomType).toBeDefined();
   });
 
-  it('pozele din cos exista pe disc, iar piesele tapitate au redare, nu schita', () => {
+  it('pozele din cos exista pe disc, iar piesele tapitate si „Altă piesă” au redare, nu schita', () => {
     for (const roomType of ROOM_TYPES) {
       const art = CART_ART[roomType];
       if (art.kind === 'photo') expect(existsSync(join(process.cwd(), 'public', art.src)), art.src).toBe(true);
     }
-    for (const roomType of ['PIECE_SOFA', 'PIECE_ARMCHAIR', 'PIECE_OTTOMAN'] as const) {
+    for (const roomType of ['PIECE_SOFA', 'PIECE_ARMCHAIR', 'PIECE_OTTOMAN', 'PIECES'] as const) {
       expect(CART_ART[roomType].kind, roomType).toBe('photo');
     }
   });

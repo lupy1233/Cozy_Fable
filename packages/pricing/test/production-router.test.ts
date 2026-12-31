@@ -6,8 +6,10 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { productionResult } from '../src/production/model';
 import { routerFiles } from '../src/production/export/sheet-dxf';
+import { firstPlacement } from '../src/production/programs';
 import type { CutPlacement, HoleOp, ProductionPart, ProductionResult } from '../src/production/types';
 import { AZI } from './harness.mjs';
+import { ownBody } from './own-bodies';
 import { sampleOffer } from './production-fixtures';
 
 const catalog = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'catalog.snapshot.json'), 'utf8'));
@@ -156,6 +158,41 @@ describe('productie — placa intreaga pentru router', () => {
     expect(warnings.some((w) => w.startsWith('Găurile din muchii nu sunt'))).toBe(true);
     const double = result.model.parts.filter((p) => ['A', 'B'].every((f) => p.ops.some((o) => o.face === f && !(o.kind === 'HOLE' && o.through))));
     expect(warnings.some((w) => w.startsWith('Mai au găuri și pe fața a doua'))).toBe(double.length > 0);
+  });
+  it('polita fixa cu Rafix are locasurile ei deschise, fara sa fie numita ca problema; nu ating piesa vecina', () => {
+    const r = ownBody('zones'), kerf = r.plan.settings.kerfMm, { files, warnings } = routerFiles(r.model, r.plan, { flipAxis: r.rules.files.flipAxis });
+    expect(warnings.join(' ')).not.toMatch(/iese din conturul/);
+    let pockets = 0;
+    for (const f of files) {
+      const shapes = readDxf(f.content), panels = shapes.filter((s) => s.layer.startsWith('PANEL')).map(box);
+      for (const c of shapes.filter((s) => s.kind === 'CIRCLE' && near(s.radius, 10) && /_P15_F1$/.test(s.layer))) {
+        const [x, y] = c.points[0], own = panels.filter((p) => x > p.x && x < p.x + p.l && y > p.y && y < p.y + p.w);
+        expect(own, `${f.name} ${x} × ${y}`).toHaveLength(1);
+        const past = [own[0].x - x, own[0].y - y, x - own[0].x - own[0].l, y - own[0].y - own[0].w].map((d) => d + 10).filter((d) => d > 0.01);
+        expect(past, `${f.name} ${x} × ${y}`).toHaveLength(1);
+        expect(past[0]).toBeCloseTo(0.5, 2);
+        expect(past[0]).toBeLessThan(kerf / 2);
+        pockets += f.repeat;
+      }
+    }
+    expect(pockets).toBe(r.model.parts.flatMap((p) => p.ops.filter((o) => o.kind === 'HOLE' && o.open).map(() => p.quantity)).reduce((s, n) => s + n, 0));
+  });
+  it('masina care da ambele fete dintr-o trecere nu are programul „_2”: restul gaurilor se fac dupa fisa', () => {
+    const r = ownBody('all'), said = (onePass?: boolean) => routerFiles(r.model, r.plan, { onePass }).warnings.find((w) => /fața a doua/.test(w)) ?? '';
+    expect(said()).toMatch(/cu programul „_2” al piesei\.$/);
+    expect(said(r.rules.files.onePass)).toBe(said().replace('cu programul „_2” al piesei', 'după fișa piesei'));
+  });
+  it('numeste piesele desenate cu alta fata in sus decat pe eticheta', () => {
+    const r = ownBody('all'), said = (onePass?: boolean) => routerFiles(r.model, r.plan, { onePass }).warnings.find((w) => w.startsWith('Pe desen stă în sus fața cu mai multe găuri.')) ?? '';
+    const blind = (p: ProductionPart, face: 'A' | 'B') => p.ops.filter((o) => o.face === face && !(o.kind === 'HOLE' && o.through)).length;
+    /* pe desen, fata cu mai multe gauri; pe eticheta, cea pe care o vede programul de gaurit */
+    const other = r.model.parts.filter((p) => p.ops.length > 0 && (blind(p, 'B') > blind(p, 'A') ? 'B' : 'A') !== firstPlacement(p, { onePass: true }).faceUp), ids = other.map((p) => p.id);
+    expect(other.length).toBeGreaterThan(0);
+    /* toate, oricat de lunga e lista: in alt loc nu scrie care sunt */
+    expect([...(said(true).match(/C\d+-\d+/g) ?? [])].sort()).toEqual([...ids].sort());
+    /* fata si spatele cutiei au locasurile excentricelor in sus si pe desen, si pe eticheta */
+    expect(other.filter((p) => p.kind === 'BOX_FRONT' || p.kind === 'BOX_BACK')).toEqual([]);
+    expect(said()).toBe('');
   });
   it('piesa cu o eroare are doar conturul', () => {
     const id = result.plan.materials[0].sheets[0].pieces.find((p) => (parts.get(p.partId)?.ops.length ?? 0) > 4)!.partId;

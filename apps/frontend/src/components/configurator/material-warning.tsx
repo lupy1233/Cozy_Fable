@@ -40,7 +40,7 @@ export function NotRecommendedTag({ className }: { className?: string }) {
     <span
       data-not-recommended
       className={cn(
-        'mx-auto mt-1 flex w-fit items-center gap-1 rounded-full bg-crimson-soft px-1.5 py-0.5 text-micro font-semibold text-crimson',
+        'mt-1 flex w-fit items-center gap-1 rounded-full bg-crimson-soft px-2 py-0.5 text-xs font-medium leading-snug text-crimson',
         className,
       )}
     >

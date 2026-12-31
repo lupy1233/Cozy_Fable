@@ -1,0 +1,46 @@
+/* „Vezi in camera ta” pe Android: textele si butoanele peste camera. Nu tine de niciun set de stil al paginii (clientul si firma il
+   vad la fel): in spate e orice, de la o podea alba la o camera intunecata, deci fiecare text sta pe fondul lui inchis. */
+
+.ar-live-root { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }
+
+.ar-live {
+  --dark: rgb(31 23 16 / 0.86);
+  --light: #fbf6ee;
+  /* marginea: se vede si pe mobila alba, si intr-o camera intunecata */
+  --edge: inset 0 0 0 1.5px rgb(251 246 238 / 0.3), 0 2px 14px rgb(31 23 16 / 0.3);
+  position: absolute; inset: 0; pointer-events: auto; overflow: hidden; outline: none; color: var(--light);
+  font-size: 18px; line-height: 1.35; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+}
+/* ecranul intreg asculta degetele; pagina din spate nu deruleaza si nu mareste */
+.ar-live-touch { position: absolute; inset: 0; touch-action: none; }
+
+.ar-live-say { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: 0; right: 0; display: grid; justify-items: center; padding: 0 16px; pointer-events: none; }
+.ar-live-say p { margin: 0; max-width: 25rem; padding: 14px 20px; border-radius: 20px; background: var(--dark); box-shadow: var(--edge); font-weight: 600; text-align: center; text-wrap: balance; animation: ar-live-in 0.25s ease-out; }
+.ar-live-say small { display: block; margin-top: 4px; font-size: 15px; font-weight: 400; }
+
+.ar-live-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 10px; pointer-events: none;
+  padding: 0 calc(16px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+.ar-live-bar button {
+  flex: 1 1 0; max-width: 12rem; min-height: 60px; padding: 8px 10px; display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: auto;
+  border: 0; border-radius: 18px; background: var(--dark); box-shadow: var(--edge); color: var(--light); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; touch-action: manipulation;
+}
+.ar-live-bar button svg { flex: none; width: 22px; height: 22px; }
+.ar-live-bar .ar-live-main { background: var(--light); color: #1f1710; box-shadow: 0 0 0 1.5px rgb(31 23 16 / 0.55), 0 2px 14px rgb(31 23 16 / 0.3); }
+.ar-live-bar button:active { transform: scale(0.97); }
+.ar-live-bar button:focus-visible { outline: 3px solid var(--light); outline-offset: 3px; box-shadow: 0 0 0 3px #1f1710; }
+
+/* cat se cauta podeaua: un telefon care se leagana deasupra ei */
+.ar-live-hand { position: absolute; inset: 0; margin: auto; width: 150px; height: 150px; display: grid; justify-items: center; align-content: center; gap: 10px; border-radius: 50%; background: rgb(31 23 16 / 0.55); pointer-events: none; }
+.ar-live-hand svg { width: 64px; height: 64px; animation: ar-live-sway 2.6s ease-in-out infinite; }
+.ar-live-hand i { width: 84px; height: 3px; border-radius: 2px; background: currentColor; opacity: 0.75; }
+
+.ar-live-details { position: absolute; left: 8px; bottom: calc(92px + env(safe-area-inset-bottom)); padding: 4px 8px; border-radius: 8px; background: var(--dark); font: 13px/1.4 ui-monospace, monospace; white-space: pre; pointer-events: none; }
+
+@keyframes ar-live-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes ar-live-sway { 0%, 100% { transform: translateX(-22px) rotate(-7deg); } 50% { transform: translateX(22px) rotate(7deg); } }
+@media (max-width: 359px) { .ar-live-bar { gap: 6px; } .ar-live-bar button { flex-direction: column; gap: 2px; font-size: 16px; } }
+/* telefonul culcat: propozitia ocupa un rand, iar butoanele raman la indemana */
+@media (orientation: landscape) and (max-height: 480px) { .ar-live-say p { max-width: 34rem; padding: 10px 18px; } .ar-live-hand { width: 120px; height: 120px; } .ar-live-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
+@media (prefers-reduced-motion: reduce) { .ar-live-say p, .ar-live-hand svg { animation: none; } .ar-live-bar button:active { transform: none; } }

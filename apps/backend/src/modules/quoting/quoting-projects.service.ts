@@ -10,6 +10,7 @@ import {
 import {
   ERROR_CODES,
   QUOTING_DRAFT_MAX_BYTES,
+  jsonBytes,
   quotingDraftSchema,
   quotingProjectCreateSchema,
   quotingProjectUpdateSchema,
@@ -24,6 +25,7 @@ import { runTx } from '../../infra/prisma/tx';
 import { CatalogResolverService, sectionsFromRow } from './catalog-resolver.service';
 import { bucharestToday, parseIfMatch, zodOrBadRequest } from './quoting.helpers';
 import { workspaceProjectView } from './quoting-workspace.view';
+import { frozenProductionRules } from './production/production-rules';
 import { catalogVisuals, withFrozenPlacements } from './scene/quoting-scene.model';
 import { QuotingEngineService } from './engine/quoting-engine.service';
 import { SETTING_EUR_RON_RATE } from '../quotes/quotes.constants';
@@ -33,6 +35,25 @@ type AnyRec = Record<string, unknown>;
 
 export const EMPTY_DRAFT: QuotingDraft = { camere: [], corpuri: [], extra: [], ajustari: {} };
 const INT4_MAX = 2_147_483_647;
+/* lista versiunilor: doar coloanele pe care le arata. Ciorna, preturile si rezultatul inghetate (sute de KB pe versiune) raman in baza */
+const VERSION_ROW = {
+  id: true,
+  projectId: true,
+  versionNo: true,
+  engineVersion: true,
+  currency: true,
+  eurRonRate: true,
+  eurRonRateDate: true,
+  createdByUserId: true,
+  createdAt: true,
+  productsTotal: true,
+  netTotal: true,
+  vatTotal: true,
+  finalTotal: true,
+  costTotal: true,
+  labourModePriced: true,
+} satisfies Prisma.QuotingProjectVersionSelect;
+type VersionRow = Prisma.QuotingProjectVersionGetPayload<{ select: typeof VERSION_ROW }>;
 const round2 = (n: unknown) => {
   const x = Number(n);
   return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0;
@@ -188,7 +209,7 @@ export class QuotingProjectsService {
   }
 
   private parseDraft(raw: unknown): QuotingDraft {
-    if (Buffer.byteLength(JSON.stringify(raw ?? null), 'utf8') > QUOTING_DRAFT_MAX_BYTES) {
+    if (jsonBytes(raw) > QUOTING_DRAFT_MAX_BYTES) {
       throw new BadRequestException({ code: ERROR_CODES.VALIDATION_ERROR, message: 'Draft exceeds the size limit' });
     }
     return zodOrBadRequest(quotingDraftSchema, raw ?? EMPTY_DRAFT, 'draft');
@@ -225,8 +246,8 @@ export class QuotingProjectsService {
     };
   }
 
-  versionDto(v: QuotingProjectVersion, viewCosts: boolean, detail: boolean) {
-    const base = {
+  versionRowDto(v: VersionRow, viewCosts: boolean) {
+    return {
       id: v.id,
       projectId: v.projectId,
       versionNo: v.versionNo,
@@ -245,10 +266,12 @@ export class QuotingProjectsService {
       },
       ...(viewCosts ? { labourModePriced: v.labourModePriced } : {}),
     };
-    if (!detail) return base;
+  }
+
+  versionDto(v: QuotingProjectVersion, viewCosts: boolean) {
     const data = v.data as unknown as QuotingDraft;
     return {
-      ...base,
+      ...this.versionRowDto(v, viewCosts),
       data: draftForViewer(data, viewCosts),
       result: viewCosts ? v.result : salesOfferView(v.result as AnyRec),
       ...(viewCosts ? { priceSnapshot: v.priceSnapshot } : {}),
@@ -275,7 +298,9 @@ export class QuotingProjectsService {
   }
 
   async get(ctx: CompanyContext, id: string) {
-    return this.projectDto(await this.requireProject(ctx, id), this.viewCosts(ctx));
+    const p = await this.requireProject(ctx, id);
+    // docs/23 §11: cu ce porneste un corp nou la firma asta; cote si alegeri, niciun pret, deci si pentru cine nu vede costurile
+    return { ...this.projectDto(p, this.viewCosts(ctx)), construction: await this.resolver.construction(ctx.companyId, p.recipeSet) };
   }
 
   // numarul pe firma si an: incrementul atomic in tranzactie (docs/19 §3.11)
@@ -458,11 +483,6 @@ export class QuotingProjectsService {
     return { engineVersion: ENGINE_VERSION, today: bucharestToday(), recipeSet: p.recipeSet, catalogStamp, snapshot: priceSnapshot(eng), catalogWarnings: [...(eng.warnings ?? [])] };
   }
 
-  // docs/23: regulile de gaurire de acum ale firmei (sectiunea `production`; {} = toate implicite)
-  private async productionRules(companyId: string, db: Db = this.prisma) {
-    return sectionsFromRow(await this.resolver.rulesRow(companyId, db)).production;
-  }
-
   // inghetarea: versiunea poarta datele, fotografia de pret, rezultatul si totalurile; nu se mai modifica.
   // PR-1: calculul (in piscina de workeri) se face intai in afara tranzactiei — fara randul proiectului blocat si fara o
   // conexiune tinuta cat asteapta piscina; sub blocare se verifica ca ciorna, datele motorului si ziua sunt cele calculate.
@@ -479,10 +499,10 @@ export class QuotingProjectsService {
           throw new ConflictException({ code: ERROR_CODES.QUOTING_VERSION_IMMUTABLE, message: 'Archived projects cannot get new versions' });
         }
         const draft0 = this.storedDraft(p0);
-        const eng0 = await this.resolver.resolve(ctx.companyId, p0.recipeSet as 'v1' | 'v2');
-        const rules0 = await this.productionRules(ctx.companyId);
+        const { eng: eng0, rules: row0 } = await this.resolver.resolveWithRules(ctx.companyId, p0.recipeSet as 'v1' | 'v2');
+        const drilling0 = frozenProductionRules(row0, eng0.resolved.rules.construction);
         const day = bucharestToday();
-        early = { totals: await this.calc.price(draft0, eng0, day, ctx.companyId), key: freezeKey(draft0, eng0, rules0, day) };
+        early = { totals: await this.calc.price(draft0, eng0, day, ctx.companyId), key: freezeKey(draft0, eng0, drilling0, day) };
       }
       const out = await runTx(this.prisma, 'write', async (tx) => {
         await lockIdempotentOperation(tx);
@@ -494,8 +514,8 @@ export class QuotingProjectsService {
           throw new ConflictException({ code: ERROR_CODES.QUOTING_VERSION_IMMUTABLE, message: 'Archived projects cannot get new versions' });
         }
         const draft = this.storedDraft(p);
-        const eng = await this.resolver.resolve(ctx.companyId, p.recipeSet as 'v1' | 'v2', tx);
-        const drilling = await this.productionRules(ctx.companyId, tx);
+        const { eng, rules } = await this.resolver.resolveWithRules(ctx.companyId, p.recipeSet as 'v1' | 'v2', tx);
+        const drilling = frozenProductionRules(rules, eng.resolved.rules.construction);
         let totals: AnyRec;
         if (early) {
           if (freezeKey(draft, eng, drilling, bucharestToday()) !== early.key) return STALE;
@@ -508,7 +528,8 @@ export class QuotingProjectsService {
         // docs/23: si regulile de gaurire din acest moment, TOATE (si cele implicite): fisele si fisierele versiunii raman aceleasi
         // si daca firma isi schimba regulile, si daca o versiune noua a aplicatiei schimba o valoare implicita (cititorul: snapshotProduction)
         // `arrangement` = cu ce reguli stau usile, sertarele si balamalele: desenul trimis nu se schimba cand se schimba ele (versionDraft)
-        const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng), production: production.resolveProductionRules(drilling), arrangement: production.ARRANGEMENT_VERSION };
+        // §11: regulile de constructie sunt deja in fotografia de pret (`rules.construction`), din aceeasi citire cu cele de gaurire
+        const snap = { ...priceSnapshot(eng), visuals: catalogVisuals(eng), production: drilling, arrangement: production.ARRANGEMENT_VERSION };
         const frozenData = withFrozenPlacements(draft, totals);
         const last = await tx.quotingProjectVersion.aggregate({ where: { projectId: id }, _max: { versionNo: true } });
         const v = await tx.quotingProjectVersion.create({
@@ -531,7 +552,7 @@ export class QuotingProjectsService {
             createdByUserId: userId,
           },
         });
-        const dto = this.versionDto(v, viewCosts, true);
+        const dto = this.versionDto(v, viewCosts);
         if (getIdempotentOperation()?.transactional) await saveIdempotentResult(tx, dto);
         return dto;
       });
@@ -543,9 +564,9 @@ export class QuotingProjectsService {
 
   async listVersions(ctx: CompanyContext, id: string) {
     await this.requireProject(ctx, id);
-    const rows = await this.prisma.quotingProjectVersion.findMany({ where: { projectId: id }, orderBy: { versionNo: 'desc' } });
+    const rows = await this.prisma.quotingProjectVersion.findMany({ where: { projectId: id }, orderBy: { versionNo: 'desc' }, select: VERSION_ROW });
     const viewCosts = this.viewCosts(ctx);
-    return rows.map((v) => this.versionDto(v, viewCosts, false));
+    return rows.map((v) => this.versionRowDto(v, viewCosts));
   }
 
   // versiunea unui proiect al firmei; proiectul altei firme si versiunea inexistenta raspund la fel (404)
@@ -560,7 +581,7 @@ export class QuotingProjectsService {
 
   async getVersion(ctx: CompanyContext, id: string, versionNo: number) {
     const { version } = await this.requireVersion(ctx, id, versionNo);
-    return this.versionDto(version, this.viewCosts(ctx), true);
+    return this.versionDto(version, this.viewCosts(ctx));
   }
 
   // D-OR-12: proiectul ramane exportabil si dupa expirarea abonamentului (cu aceleasi reguli de vizibilitate)
@@ -572,7 +593,7 @@ export class QuotingProjectsService {
       exportedAt: new Date().toISOString(),
       engineVersion: ENGINE_VERSION,
       project: this.projectDto(p, viewCosts),
-      versions: versions.map((v) => this.versionDto(v, viewCosts, true)),
+      versions: versions.map((v) => this.versionDto(v, viewCosts)),
     };
   }
 }

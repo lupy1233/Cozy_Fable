@@ -1,33 +1,29 @@
 'use client';
 
 import {
+  buildPanels,
+  configHasFronts,
   resolvePieceLayout,
   type Piece3dKind,
   type PieceConfig3d,
 } from '@marketplace/shared';
 import { Eye, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { retireCanvas } from '@/components/production3d/webgl';
 import { useDialogFocus } from '@/hooks/use-dialog-focus';
 import { formatDimension } from '@/lib/dimension-format';
 import { config3dChipItems } from './config-chips';
-import { PieceCanvas, type ZoneRef } from './piece-canvas';
+import { hasWebGl } from './editor-stage';
+import { PieceCanvas } from './piece-canvas';
 import { useCabinetFronts } from './use-cabinet-fronts';
+import type { ZoneRef } from './zone-ref';
 
 // Viewer 3D READ-ONLY (U4, PO r4): firma deschide piesa exact cum a configurat-o
 // clientul — roteste modelul, da click pe zone ca sa deschida usile/sertarele
 // si citeste dimensiunile fiecarei zone. Nicio posibilitate de editare:
 // singura stare locala e selectia si fronturile deschise, configul nu se atinge.
-
-function hasWebGl(): boolean {
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
-  } catch {
-    return false;
-  }
-}
 
 export default function PieceViewer3dDialog({
   piece,
@@ -55,6 +51,13 @@ export default function PieceViewer3dDialog({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // la inchidere contextul WebGL se elibereaza pe loc (in pagina poate fi si alta scena 3D)
+  const scene = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scene.current;
+    return () => el?.querySelectorAll('canvas').forEach(retireCanvas);
+  }, []);
+
   // pagina din spate nu deruleaza cat e viewerul deschis
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -65,6 +68,8 @@ export default function PieceViewer3dDialog({
   }, []);
 
   const layout = useMemo(() => resolvePieceLayout(piece, config), [piece, config]);
+  // are ce deschide? masa si canapeaua fara lada nu au; restul mobilierului spune prin placile lui care se misca
+  const opens = useMemo(() => (config.columns.length > 0 ? configHasFronts(piece, config) : buildPanels(config, piece).some((p) => p.motion)), [piece, config]);
 
   const zone = activeZone ? config.columns[activeZone.col]?.zones[activeZone.zone] : null;
   const resolved = activeZone ? layout[activeZone.col]?.zones[activeZone.zone] : null;
@@ -122,15 +127,15 @@ export default function PieceViewer3dDialog({
               {t('config3d.viewer.title')}
             </h3>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Eye className="h-3.5 w-3.5" />
-              {t('config3d.viewer.readOnly')}
+              <Eye aria-hidden className="h-3.5 w-3.5 shrink-0" />
+              {t(opens ? 'config3d.viewer.readOnly' : 'config3d.viewer.readOnlyPlain')}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t('config3d.viewer.close')}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-walnut-soft hover:text-walnut focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-walnut"
           >
             <X className="h-4 w-4" />
           </button>
@@ -139,7 +144,7 @@ export default function PieceViewer3dDialog({
         <div className="min-h-0 overflow-y-auto">
           {webgl ? (
             <div className="grid items-start gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-              <div className="overflow-hidden rounded-xl border border-border-2">
+              <div ref={scene} className="overflow-hidden rounded-xl border border-border-2">
                 <PieceCanvas
                   kind={piece}
                   config={config}
@@ -147,7 +152,7 @@ export default function PieceViewer3dDialog({
                   openZones={openZones}
                   onFrontSettled={onFrontSettled}
                   onZoneClick={onZoneClick}
-                  className="h-[300px] w-full sm:h-[420px]"
+                  className="h-[min(300px,calc(92dvh-9rem))] w-full sm:h-[min(420px,calc(92dvh-9rem))]"
                 />
               </div>
               <div className="flex flex-col gap-3">
@@ -171,7 +176,8 @@ export default function PieceViewer3dDialog({
                   </div>
                 ) : (
                   <div className="rounded-xl border border-dashed border-border-2 bg-surface-2/50 p-3 text-xs leading-relaxed text-muted-foreground">
-                    {t(config.bed || config.table || config.bench ? 'config3d.furniture.viewerHint' : 'config3d.viewer.hint')}
+                    {/* piesele fara compartimente (masa, canapeaua, cuierul) nu au ce masuri sa arate la apasare */}
+                    {t(config.bed ? 'config3d.furniture.viewerHint' : config.columns.length > 0 ? 'config3d.viewer.hint' : 'config3d.viewer.hintPlain')}
                   </div>
                 )}
                 <div className="flex flex-wrap content-start gap-1.5">

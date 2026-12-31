@@ -1,0 +1,6 @@
+/* Butoanele sectiunii „Mesaje AI”: 44 px de apasat pe ecrane tactile (kitul are 40). */
+@media (pointer: coarse) {
+  #ai-messages .adm-btn {
+    min-height: 44px;
+  }
+}

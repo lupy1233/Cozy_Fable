@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useRouter } from '@/i18n/routing';
+import { plainContactText } from '@/lib/contact-mask';
 import { RoleOnlyScreen, useRequireAuth } from '@/lib/require-auth';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -94,11 +95,12 @@ function ProjectList({ readOnly, canSetUp, accessBanner }: { readOnly: boolean; 
             <ul>
               {list.data.items.map((p) => (
                 <li key={p.id} className="border-b border-border last:border-b-0">
-                  <Link href={`/quoting/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-surface-2" data-testid="project-row">
-                    <span className="w-24 shrink-0 font-mono text-meta text-muted-foreground">{p.number}</span>
-                    <span className="min-w-0 flex-1 truncate text-ui font-medium">{p.title}</span>
-                    <Badge tone={p.status === 'SENT' ? 'info' : p.status === 'ARCHIVED' ? 'outline' : 'muted'}>{t(`status_${p.status}`)}</Badge>
-                    <span className="w-28 shrink-0 text-right text-meta text-muted-foreground">{f.date(p.updatedAt)}</span>
+                  {/* pe telefon numele sta singur pe primul rand: pe un rand cu numarul, starea si data se vedeau trei litere din el */}
+                  <Link href={`/quoting/${p.id}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-surface-2 sm:flex" data-testid="project-row">
+                    <span className="font-mono text-meta text-muted-foreground max-sm:order-3 sm:w-24 sm:shrink-0">{p.number}</span>
+                    <span className="min-w-0 text-ui font-medium max-sm:order-1 max-sm:line-clamp-2 sm:flex-1 sm:truncate">{plainContactText(p.title)}</span>
+                    <Badge className="max-sm:order-2" tone={p.status === 'SENT' ? 'info' : p.status === 'ARCHIVED' ? 'outline' : 'muted'}>{t(`status_${p.status}`)}</Badge>
+                    <span className="text-right text-meta text-muted-foreground max-sm:order-4 sm:w-28 sm:shrink-0">{f.date(p.updatedAt)}</span>
                   </Link>
                 </li>
               ))}
@@ -132,8 +134,9 @@ function OnboardingCard() {
       tone="info"
       icon={<Sparkles />}
       title={t('title')}
+      className="max-sm:flex-wrap"
       action={
-        <Button asChild variant="walnut" className="h-11">
+        <Button asChild variant="walnut" className="h-11 max-sm:w-full">
           <Link href="/quoting/onboarding">{t('action')}</Link>
         </Button>
       }

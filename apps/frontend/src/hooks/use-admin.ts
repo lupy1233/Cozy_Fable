@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AdminAiMessagePackageDto,
   AdminCalendarDto,
   AdminContactDetectionPageDto,
   AdminCreditPackageDto,
@@ -30,6 +31,7 @@ import type {
   PenaltyRuleDto,
   SettingDto,
   ExchangeRateRefreshDto,
+  UpdateAiMessagePackageInput,
   UpdatePlanInput,
   UpdateThresholdInput,
   UpsertCreditPackageInput,
@@ -39,6 +41,7 @@ import { api } from '@/lib/api';
 // E-admin-platform-58: tipurile vin din shared (AdminPlanDto / AdminCreditPackageDto / AdminThresholdDto)
 export type AdminPlan = AdminPlanDto;
 export type AdminCreditPackage = AdminCreditPackageDto;
+export type AdminAiPackage = AdminAiMessagePackageDto;
 export type AdminThreshold = AdminThresholdDto;
 
 export function useKpi() {
@@ -153,6 +156,19 @@ export function useUpdatePackage() {
     mutationFn: ({ id, ...body }: { id: string } & Partial<UpsertCreditPackageInput>) =>
       api<AdminCreditPackageDto>(`/admin/credit-packages/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'packages'] }),
+  });
+}
+
+// D-OR-41: pachetele de mesaje AI; pornesc oprite, se pun in vanzare din Setari
+export function useAdminAiPackages() {
+  return useQuery({ queryKey: ['admin', 'ai-packages'], queryFn: () => api<AdminAiMessagePackageDto[]>('/admin/ai-message-packages'), retry: false });
+}
+export function useUpdateAiPackage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string } & UpdateAiMessagePackageInput) =>
+      api<AdminAiMessagePackageDto>(`/admin/ai-message-packages/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'ai-packages'] }),
   });
 }
 

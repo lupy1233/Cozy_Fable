@@ -1,5 +1,6 @@
 import { CURRENT_FLOW_VERSION, defaultPieceConfig } from '@marketplace/shared';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONFIGURATOR_STORAGE_KEY } from './configurator-keys';
 import {
   draftGenerationId,
   discardPendingEditSession,
@@ -567,5 +568,74 @@ describe('configurator store — approximate length (d3)', () => {
     s().setStartMode('OWN_PROJECT');
     s().setRoomApproxLength('k', 8);
     expect(s().roomInstances[0].approxLengthM).toBeUndefined();
+  });
+});
+
+describe('cererea deschisa in doua file', () => {
+  const KEY = CONFIGURATOR_STORAGE_KEY;
+  const s = () => useConfiguratorStore.getState();
+  const stored = () => JSON.parse(localStorage.getItem(KEY)!) as { state: ConfiguratorSnapshot; version: number };
+  /** ce scrie cealalta fila: browserul o spune doar filelor care nu au scris */
+  const other = (state: Partial<ConfiguratorSnapshot>, version = stored().version) =>
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: JSON.stringify({ state: { ...stored().state, ...state }, version }) }));
+  beforeEach(() => {
+    localStorage.clear();
+    s().reset();
+    load([bedroom('a', [SKETCH_A]), bedroom('b', [])]);
+    s().focusRoomStep(1, 3);
+    useConfiguratorStore.setState({ phase: 'rooms' });
+  });
+
+  it('piesele trimise din Studio in alta fila raman si dupa urmatoarea schimbare de aici; locul din formular nu se muta', () => {
+    const scene = { id: 'sc' } as never;
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    other({ phase: 'cart', activeRoomIndex: 0, activeStepIndex: 0, roomInstances: [nightstand('ONE'), ...stored().state.roomInstances], studioScenes: [scene], updatedAt: 5 });
+    // doar citeste: un raspuns scris aici ar porni cealalta fila, si tot asa
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+    expect(s().roomInstances.map((r) => r.localId)).toEqual(['ns_ONE_true', 'a', 'b']);
+    expect(s().studioScenes).toEqual([scene]);
+    expect([s().phase, s().roomInstances[s().activeRoomIndex].localId, s().activeStepIndex]).toEqual(['rooms', 'b', 3]);
+    s().forgetAttachment(SKETCH_A);
+    expect(stored().state.roomInstances.map((r) => r.localId)).toEqual(['ns_ONE_true', 'a', 'b']);
+    expect(stored().state.studioScenes).toHaveLength(1);
+  });
+
+  it('aceeasi cerere, doar alt loc in formular: nimic de preluat', () => {
+    const before = s();
+    other({ phase: 'review', activeRoomIndex: 0, activeStepIndex: 0 });
+    expect(s()).toBe(before);
+  });
+
+  it('camera la care se lucra aici a fost scoasa, sau cererea a fost golita: pagina merge unde e cealalta fila', () => {
+    other({ phase: 'uploads', activeRoomIndex: 0, activeStepIndex: 0, roomInstances: [stored().state.roomInstances[0]], updatedAt: 6 });
+    expect([s().phase, s().roomInstances.length]).toEqual(['uploads', 1]);
+    const generation = draftGenerationId();
+    other({ phase: 'start', startMode: null, roomInstances: [], details: {}, updatedAt: 7 });
+    expect([s().phase, s().startMode, s().roomInstances.length]).toEqual(['start', null, 0]);
+    // „Date generale” salveaza amanat: ce era de scris nu ajunge in cererea noua
+    expect(draftGenerationId()).toBe(generation + 1);
+  });
+
+  it('golita in cealalta fila cand aici era ales doar felul de a incepe, fara nicio camera: tot o cerere noua e', () => {
+    other({ phase: 'start', startMode: 'STANDARD', roomInstances: [], details: {}, updatedAt: 8 });
+    expect([s().startMode, s().roomInstances.length]).toEqual(['STANDARD', 0]);
+    const generation = draftGenerationId();
+    other({ phase: 'start', startMode: null, roomInstances: [], details: {}, updatedAt: 9 });
+    expect([s().startMode, draftGenerationId()]).toEqual([null, generation + 1]);
+  });
+
+  it('nu se atinge o editare deschisa aici, nici ce scrie o pagina cu alta versiune sau stricat', () => {
+    const before = s();
+    other({ roomInstances: [], updatedAt: 8 }, 5);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: '{' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'altceva', newValue: '{}' }));
+    expect(s()).toBe(before);
+    const saved = stored();
+    enterEditSession('req-1');
+    load([bedroom('e', [])]);
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: JSON.stringify({ ...saved, state: { ...saved.state, roomInstances: [] } }) }));
+    expect(s().roomInstances.map((r) => r.localId)).toEqual(['e']);
+    leaveEditSession();
   });
 });

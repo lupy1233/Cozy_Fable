@@ -1,6 +1,7 @@
 /* Productie: textele desenelor. Romana e implicita (documentele sunt mereu in romana); engleza e pentru interfata in engleza. */
+import { bandMm, type ConstructionRules } from '../../v2/construction';
 import type { WorldSide } from '../programs';
-import type { GrooveOp, HolePurpose } from '../types';
+import type { EdgeBand, GrooveOp, HolePurpose, ProductionPart } from '../types';
 import type { HoleTableFace } from './drawing';
 
 export type DrawingLocale = 'ro' | 'en';
@@ -20,8 +21,11 @@ export interface DrawingTexts {
   manyPlaces: (n: number) => string; noHoles: string; band: (mm: string) => string; through: string; fromBelow: (axis: string, along: string, z: string) => string;
   grain: string; origin: string; grainAlong: (mm: string) => string; edgeHole: string; doubleCircle: string; wordsMean: string; notAllFit: string;
   holes: (n: number) => string; grooveCount: (n: number) => string; inMm: string; deep: (mm: string) => string;
-  groove: (width: string, depth: string) => string; axisFrom: (x0: string, y0: string, x1: string, y1: string) => string;
+  groove: (width: string, depth: string, below?: boolean) => string; axisFrom: (x0: string, y0: string, x1: string, y1: string) => string;
   title: (id: string, name: string, finished: string, up: string, side: number | null) => string;
+  /* doar la piesele facute dupa regulile firmei */
+  own: Partial<Record<HolePurpose, string>>; cupDowel: string; bandKind: Record<Exclude<EdgeBand, ''>, string>;
+  below: string; dashedCircle: string; onePass: string;                    // masina care da ambele fete dintr-o trecere
   /* placa din planul de debitare */
   offcutTitle: (size: string) => string; offcut: (size: string) => string; turned: string; sheetGrain: string;
   sheetTitle: (index: number, material: string, pieces: number, usage: number) => string;
@@ -34,7 +38,8 @@ const RO: DrawingTexts = {
   purposes: {
     CAM: 'Excentric', CAM_BOLT_EDGE: 'Bolț excentric, în muchie', CAM_BOLT_FACE: 'Bolț excentric, în placă', CONFIRMAT_FACE: 'Confirmat, trecere', CONFIRMAT_EDGE: 'Confirmat, în muchie',
     DOWEL_FACE: 'Diblu, în placă', DOWEL_EDGE: 'Diblu, în muchie', SHELF_PIN: 'Suport de poliță', HINGE_CUP: 'Cupa balamalei', HINGE_SCREW: 'Șurub balama', HINGE_PLATE: 'Plăcuța balamalei',
-    RUNNER: 'Glisieră', HANDLE: 'Mâner', RAIL: 'Bară de haine', LEG: 'Picior', LIFT: 'Mecanism de ridicare', HANGER: 'Agățătoare de corp', OTHER: 'Altă gaură',
+    RUNNER: 'Glisieră', HANDLE: 'Mâner', RAIL: 'Bară de haine', LEG: 'Picior', LIFT: 'Mecanism de ridicare', HANGER: 'Colțar de suspendare', OTHER: 'Altă gaură',
+    SEEN_CUP: 'Carcasa prinderii Ø25', SEEN_SCREW: 'Șurubul prinderii Ø25, în muchie', RAFIX_HOUSING: 'Rafix, carcasa', RAFIX_BOLT: 'Rafix, bolțul', MARK: 'Semn de poziție',
   },
   faces: { SUS: 'de sus', STANGA: 'muchia din stânga', DREAPTA: 'muchia din dreapta', MUCHIE_JOS: 'muchia de jos a desenului', MUCHIE_SUS: 'muchia de sus a desenului' },
   grooves: { BACK: 'Canal pentru spate', BOTTOM: 'Canal pentru fund', OTHER: 'Canal' },
@@ -56,8 +61,10 @@ const RO: DrawingTexts = {
   edgeHole: 'gaură în muchie, la scară', doubleCircle: 'cerc dublu: gaură străpunsă', wordsMean: 'cuvintele de pe margini: cum stă piesa în corp',
   notAllFit: 'Pe margini nu au încăput toate cotele: restul sunt în tabel.',
   holes: (n) => `Găuri: ${n}`, grooveCount: (n) => `Canale: ${n}`, inMm: 'Cote în mm, de la origine', deep: (t) => `× ${t} mm adâncime`,
-  groove: (w, d) => `${w} mm lățime × ${d} mm adâncime, de sus`, axisFrom: (x0, y0, x1, y1) => `axul de la X ${x0}, Y ${y0} la X ${x1}, Y ${y1}`,
+  groove: (w, d, below) => `${w} mm lățime × ${d} mm adâncime, ${below ? 'pe fața dinspre masă' : 'de sus'}`, axisFrom: (x0, y0, x1, y1) => `axul de la X ${x0}, Y ${y0} la X ${x1}, Y ${y1}`,
   title: (id, name, finished, up, side) => `Desenul piesei ${id}, ${name}: ${finished}, ${up}${side ? `, partea ${side} din 2` : ''}`,
+  own: { CONFIRMAT_FACE: 'Euroșurub 7 × 50, trecere', CONFIRMAT_EDGE: 'Euroșurub 7 × 50, în muchie' }, cupDowel: 'Diblul cupei', bandKind: { '0.4': 'cant subțire', '2': 'cant gros' },
+  below: 'pe fața dinspre masă', dashedCircle: 'cerc întrerupt: gaură pe fața dinspre masă', onePass: 'Placa nu se întoarce: mașina dă găurile din ambele fețe dintr-o trecere.',
   offcutTitle: (size) => `Rest de păstrat ${size} mm`, offcut: (size) => `rest ${size}`, turned: 'rotită', sheetGrain: 'fibra',
   sheetTitle: (index, material, pieces, usage) => `Placa ${index}, ${material}: ${pieces} piese, folosită ${usage} %`,
   isoTitle: (no, name, apart) => `Corpul ${no}, ${name}: vedere izometrică${apart ? ', cu piesele depărtate' : ''}`, frontTitle: (no, name, size) => `Corpul ${no}, ${name}: vedere din față, ${size} mm`,
@@ -68,7 +75,8 @@ const EN: DrawingTexts = {
   purposes: {
     CAM: 'Cam', CAM_BOLT_EDGE: 'Cam bolt, in the edge', CAM_BOLT_FACE: 'Cam bolt, in the face', CONFIRMAT_FACE: 'Confirmat, clearance', CONFIRMAT_EDGE: 'Confirmat, in the edge',
     DOWEL_FACE: 'Dowel, in the face', DOWEL_EDGE: 'Dowel, in the edge', SHELF_PIN: 'Shelf pin', HINGE_CUP: 'Hinge cup', HINGE_SCREW: 'Hinge screw', HINGE_PLATE: 'Hinge plate',
-    RUNNER: 'Runner', HANDLE: 'Handle', RAIL: 'Wardrobe rail', LEG: 'Leg', LIFT: 'Flap lift', HANGER: 'Cabinet hanger', OTHER: 'Other hole',
+    RUNNER: 'Runner', HANDLE: 'Handle', RAIL: 'Wardrobe rail', LEG: 'Leg', LIFT: 'Flap lift', HANGER: 'Wall hanger', OTHER: 'Other hole',
+    SEEN_CUP: 'Housing of the Ø25 fitting', SEEN_SCREW: 'Screw of the Ø25 fitting, in the edge', RAFIX_HOUSING: 'Rafix, housing', RAFIX_BOLT: 'Rafix, bolt', MARK: 'Position mark',
   },
   faces: { SUS: 'from above', STANGA: 'left edge', DREAPTA: 'right edge', MUCHIE_JOS: 'bottom edge of the drawing', MUCHIE_SUS: 'top edge of the drawing' },
   grooves: { BACK: 'Groove for the back panel', BOTTOM: 'Groove for the bottom', OTHER: 'Groove' },
@@ -90,8 +98,10 @@ const EN: DrawingTexts = {
   edgeHole: 'hole in the edge, to scale', doubleCircle: 'double circle: through hole', wordsMean: 'words on the edges: how the part sits in the cabinet',
   notAllFit: 'Not every size fits on the edges: the rest are in the table.',
   holes: (n) => `Holes: ${n}`, grooveCount: (n) => `Grooves: ${n}`, inMm: 'Sizes in mm, from the origin', deep: (t) => `× ${t} mm deep`,
-  groove: (w, d) => `${w} mm wide × ${d} mm deep, from above`, axisFrom: (x0, y0, x1, y1) => `centre line from X ${x0}, Y ${y0} to X ${x1}, Y ${y1}`,
+  groove: (w, d, below) => `${w} mm wide × ${d} mm deep, ${below ? 'on the face towards the table' : 'from above'}`, axisFrom: (x0, y0, x1, y1) => `centre line from X ${x0}, Y ${y0} to X ${x1}, Y ${y1}`,
   title: (id, name, finished, up, side) => `Drawing of part ${id}, ${name}: ${finished}, ${up}${side ? `, side ${side} of 2` : ''}`,
+  own: { CONFIRMAT_FACE: '7 × 50 confirmat screw, clearance', CONFIRMAT_EDGE: '7 × 50 confirmat screw, in the edge' }, cupDowel: 'Hinge cup dowel', bandKind: { '0.4': 'thin edge band', '2': 'thick edge band' },
+  below: 'on the face towards the table', dashedCircle: 'dashed circle: hole on the face towards the table', onePass: 'Do not turn the panel: the machine drills both faces in one go.',
   offcutTitle: (size) => `Offcut to keep ${size} mm`, offcut: (size) => `offcut ${size}`, turned: 'rotated', sheetGrain: 'grain',
   sheetTitle: (index, material, pieces, usage) => `Sheet ${index}, ${material}: ${pieces} parts, ${usage} % used`,
   isoTitle: (no, name, apart) => `Cabinet ${no}, ${name}: isometric view${apart ? ', with the parts pulled apart' : ''}`, frontTitle: (no, name, size) => `Cabinet ${no}, ${name}: front view, ${size} mm`,
@@ -99,5 +109,19 @@ const EN: DrawingTexts = {
 };
 
 export const DRAWING_TEXTS: Record<DrawingLocale, DrawingTexts> = { ro: RO, en: EN };
+
+/* ------------------------------ cuvintele firmei ------------------------------ */
+/* piesa facuta dupa regulile de constructie ale firmei isi stie felul din lista ei (codeKey). Doar la ea confirmatul se numeste
+   eurosurub 7 × 50, iar gaura de langa cupa, de la Ø6 in sus, e diblul balamalei; in rest cuvintele raman cele dinainte */
+export const isOwn = (part: Pick<ProductionPart, 'codeKey'>): boolean => part.codeKey !== undefined;
+export const CUP_DOWEL_FROM_MM = 6;
+export const isCupDowel = (purpose: HolePurpose, d: number, own: boolean): boolean => own && purpose === 'HINGE_SCREW' && d >= CUP_DOWEL_FROM_MM;
+/** numele rostului unei gauri pe desen si in tabelul lui */
+export function purposeWord(purpose: HolePurpose, d: number, own: boolean, locale: DrawingLocale): string {
+  const t = DRAWING_TEXTS[locale];
+  return isCupDowel(purpose, d, own) ? t.cupDowel : (own && t.own[purpose]) || t.purposes[purpose];
+}
+/** grosimea adevarata a cantului, mm; null = piesa e a regulilor firmei, dar cine deseneaza nu le are: se spune doar felul cantului */
+export const bandSize = (band: EdgeBand, own: boolean, construction?: ConstructionRules | null): number | null => (construction ? bandMm(band, construction) : own ? null : Number(band));
 /* zecimale: virgula in romana, punct in engleza */
 export const drawingNumber = (text: string, locale: DrawingLocale): string => (locale === 'en' ? text.replace(',', '.') : text);

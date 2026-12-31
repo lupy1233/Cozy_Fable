@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { fitRoom, nextAngle, viewAngles, viewToFrame, type CameraPose } from './studio-camera';
+import { FLOOR_T, WALL_T } from './room-specs';
+import { fitRoom, nextAngle, poseFor, viewAngles, viewToFrame, type CameraPose } from './studio-camera';
 
 const place = (pose: CameraPose, aspect: number) => {
   const camera = new PerspectiveCamera(36, aspect, 0.05, 200);
@@ -42,6 +43,45 @@ describe('incadrarea camerei', () => {
         expect(Math.abs(p.y)).toBeLessThanOrEqual(0.8);
       }
     }
+  });
+
+  it.each([
+    // iPhone cu barele Safari la vedere: 393 x 659, din care camera 3D are 377 x 569
+    ['cu butonul de camera si bara vederii', 377, 569, 188, 0.85],
+    // la prima vizita, in locul barei vederii sta cartonasul, mai inalt; mobila ramane totusi imaginea paginii
+    ['la prima vizita, cu butonul de camera peste cartonas', 377, 569, 245, 0.7],
+    ['la prima vizita, pe cel mai mic telefon (320 x 568)', 304, 520, 240, 0.7],
+  ])('pe telefon camera model umple locul liber si nu intra sub bare: %s', (_name, width, height, bottom, share) => {
+    const bars = { top: 72, bottom }, aspect = width / height, free = height - bars.top - bars.bottom;
+    const pose = poseFor({ width, height, bars, widthM: 4.2, depthM: 3.8, heightM: 2.6, fov: 36, cutaway: true, ...viewAngles('corner', Math.PI / 4, 0, aspect) });
+    const camera = place(pose, aspect);
+    camera.setViewOffset(width, height, 0, (bars.bottom - bars.top) / 2, width, height);
+    const xs: number[] = [], ys: number[] = [];
+    for (const x of [-2.1, 2.1]) for (const z of [-1.9, 1.9]) for (const y of x > 0 && z > 0 ? [0] : [0, 2.6]) {
+      // cei doi pereti dinspre privitor sunt taiati: colturile lor de sus nu se vad
+      if (y > 0 && (x > 0 || z > 0) && x * z > 0) continue;
+      const p = new Vector3(x, y, z).project(camera);
+      xs.push(((p.x + 1) / 2) * width);
+      ys.push(((1 - p.y) / 2) * height);
+    }
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(bars.top - 1);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(height - bars.bottom + 1);
+    expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(width);
+    expect(Math.max((Math.max(...xs) - Math.min(...xs)) / width, (Math.max(...ys) - Math.min(...ys)) / free)).toBeGreaterThanOrEqual(0.92);
+    expect((Math.max(...xs) - Math.min(...xs)) / width).toBeGreaterThanOrEqual(share);
+  });
+
+  it('pe un telefon inalt, cu bara Safari ascunsa, camera sta la mijlocul locului liber', () => {
+    const width = 377, height = 762, bars = { top: 72, bottom: 204 }, aspect = width / height;
+    const pose = poseFor({ width, height, bars, widthM: 4.2, depthM: 3.8, heightM: 2.6, fov: 36, cutaway: true, ...viewAngles('corner', Math.PI / 4, 0, aspect) });
+    const camera = place(pose, aspect);
+    camera.setViewOffset(width, height, 0, (bars.bottom - bars.top) / 2, width, height);
+    // coltul din spate, sus, si coltul din fata, jos, pe marginea podelei
+    const yOf = (side: number, y: number) => ((1 - new Vector3(side * (2.1 + WALL_T), y, side * (1.9 + WALL_T)).project(camera).y) / 2) * height;
+    const above = yOf(-1, 2.6) - bars.top, below = height - bars.bottom - yOf(1, -FLOOR_T);
+    expect(above).toBeGreaterThan(20);
+    expect(Math.abs(above - below)).toBeLessThan(1);
   });
 
   it('peretii taiati nu indeparteaza camera', () => {

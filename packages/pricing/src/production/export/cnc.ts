@@ -2,7 +2,10 @@
    Toate sunt EXPERIMENTALE (tested: false): scrise dupa documentatie si fisiere reale, dar nerulate pe nicio masina.
    Fisierele sunt ASCII cu CR LF; se scriu ca octeti, fara sa le schimbe cineva capetele de rand (woodWOP fara CR deschide
    o placa straina, fara nicio eroare). */
-import type { CncProgram } from '../programs';
+import { machineSays, type MachineRules } from '../export-rules';
+import { programsFor, type CncProgram, type VerticalDrill } from '../programs';
+import type { ProductionRules } from '../rules';
+import type { ProductionPart } from '../types';
 import { cixProgram, cixWarnings, type CixProfile } from './cix';
 import { dxfForProgram, dxfWarnings, type DxfInput } from './dxf';
 import { kdtProgram, kdtWarnings, type KdtProfile } from './kdt';
@@ -48,13 +51,18 @@ export interface CncFile { name: string; content: string; warnings: string[] }
 
 /* ultima verificare inainte de fisier: ce n-ar trebui sa ajunga niciodata pe masina */
 const MIN_LEFT_MM = 2;                               // materialul ramas sub o gaura infundata, ca la gaurire (machining.ts)
+/* cu cat trece gaura de fiecare latura a placii (negativ = ramane pe placa) */
+const pastEdges = ({ lx, ly }: CncProgram, h: VerticalDrill): number[] => { const r = h.d / 2; return [r - h.x, r - h.y, h.x + r - lx, h.y + r - ly]; };
 export function programProblems(program: CncProgram): string[] {
   const { lx, ly, lz } = program, out: string[] = [];
   const add = (text: string) => { if (!out.includes(text)) out.push(text); };
   const EPS = 0.05;
   for (const h of program.drills) {
     const r = h.d / 2, name = `Gaura Ø${num(h.d, 1)} de la ${num(h.x, 1)} × ${num(h.y, 1)}`;
-    if (h.x - r < -EPS || h.y - r < -EPS || h.x + r > lx + EPS || h.y + r > ly + EPS) add(`${name} iese din conturul plăcii.`);
+    /* locasul deschis (Rafix la polita fixa) trece intentionat de o singura latura, cu centrul pe placa */
+    const past = pastEdges(program, h).filter((by) => by > EPS).length;
+    const opens = h.open && past === 1 && h.x > 0 && h.x < lx && h.y > 0 && h.y < ly;
+    if (past && !opens) add(`${name} iese din conturul plăcii.`);
     if (!h.through && h.depth > lz - MIN_LEFT_MM + EPS) add(`${name} e înfundată, dar lasă mai puțin de ${MIN_LEFT_MM} mm din placă.`);
     if (h.d <= 0 || h.depth <= 0) add(`${name} nu are diametru sau adâncime.`);
   }
@@ -77,10 +85,74 @@ export function programProblems(program: CncProgram): string[] {
   return out;
 }
 
+/* ------------------------------ ce nu primeste fisier, dupa masina firmei ------------------------------
+   Fara regulile masinii (`rules.machine`) nu se opreste nimic. Codul si cotele sunt pentru pagina, care le spune in limba ei;
+   `message` e textul din fisiere (CITESTE, lista programelor). O piesa oprita nu are fisier, deci nici cod de bare in lista de debitare. */
+export const PROGRAM_STOPS = ['PART_SMALL', 'PART_BIG', 'PART_THICK', 'DRILL_MISSING', 'EDGE_DRILL_MISSING', 'EDGE_TOO_DEEP', 'GROOVE_BELOW', 'BELOW_FORMAT', 'SIZE_UNSETTLED'] as const;
+export type ProgramStopCode = (typeof PROGRAM_STOPS)[number];
+export interface ProgramStop { code: ProgramStopCode; params: Record<string, string>; message: string }
+const STOP_TEXTS: Record<ProgramStopCode, (p: Record<string, string>) => string> = {
+  PART_SMALL: (p) => `Piesa de ${p.size} mm e mai mică decât primește mașina de găurit (${p.limit} mm): se găurește de mână.`,
+  PART_BIG: (p) => `Piesa de ${p.size} mm nu încape în mașina de găurit (cel mult ${p.limit} mm): se găurește de mână.`,
+  PART_THICK: (p) => `Placa de ${p.size} mm e prea groasă pentru mașina de găurit (cel mult ${p.limit} mm): se găurește de mână.`,
+  DRILL_MISSING: (p) => `Mașina nu are burghiu de Ø${p.d} mm pentru fața plăcii: piesa se găurește de mână.`,
+  EDGE_DRILL_MISSING: (p) => `Mașina nu are burghiu de Ø${p.d} mm pentru muchia plăcii: piesa se găurește de mână.`,
+  EDGE_TOO_DEEP: (p) => `Găurile din muchie au ${p.depth} mm, iar mașina ajunge la ${p.limit} mm: piesa se găurește de mână.`,
+  GROOVE_BELOW: () => 'Canalul vine pe fața de jos, iar pentru el nu avem un program sigur: canalul și găurile piesei se fac separat.',
+  BELOW_FORMAT: () => 'Piesa are găuri pe fața de jos, iar formatul acesta nu le poate scrie: alegeți MPR sau, în regulile firmei, răspundeți „Nu” la „Ambele fețe dintr-o trecere”.',
+  SIZE_UNSETTLED: () => 'Piesa se taie la altă cotă decât în plan, deci programul nu i s-ar potrivi: rezolvați întâi avertizarea corpului, apoi descărcați din nou.',
+};
+const stop = (code: ProgramStopCode, params: Record<string, string> = {}): ProgramStop => ({ code, params, message: STOP_TEXTS[code](params) });
+/** la firma cu regulile ei, piesa care nu se taie ca in plan (cutSizeNotes) nu are rand in foaie si nici program: gaurile ei ar fi
+    masurate de la alta margine */
+export const sizeStop = (): ProgramStop => stop('SIZE_UNSETTLED');
+
+/** de ce nu se face programul acesta pe masina firmei: marimea piesei, burghiele care lipsesc, adancimea in cant, canalul de dedesubt.
+    O limita pe care firma nu a spus-o nu opreste nimic: pagina doar avertizeaza (machineLimits din validate.ts) */
+export function machineStops(program: CncProgram, machine: MachineRules | null | undefined): ProgramStop[] {
+  const out: ProgramStop[] = [], EPS = 0.05, { lx, ly, lz } = program, size = `${num(lx, 1)} × ${num(ly, 1)}`;
+  if (machine) {
+    if (machineSays(machine, lx < machine.minLengthMm - EPS && 'minLengthMm', ly < machine.minWidthMm - EPS && 'minWidthMm')) out.push(stop('PART_SMALL', { size, limit: `${num(machine.minLengthMm, 1)} × ${num(machine.minWidthMm, 1)}` }));
+    if (machineSays(machine, lx > machine.maxLengthMm + EPS && 'maxLengthMm', ly > machine.maxWidthMm + EPS && 'maxWidthMm')) out.push(stop('PART_BIG', { size, limit: `${num(machine.maxLengthMm, 1)} × ${num(machine.maxWidthMm, 1)}` }));
+    if (machineSays(machine, lz > machine.maxThicknessMm + EPS && 'maxThicknessMm')) out.push(stop('PART_THICK', { size: num(lz, 1), limit: num(machine.maxThicknessMm, 1) }));
+    const missing = (holes: { d: number }[], bits: readonly number[]): string => [...new Set(holes.map((h) => h.d))].filter((d) => !bits.some((b) => Math.abs(b - d) < 0.01)).sort((a, b) => a - b).map((d) => num(d, 2)).join(', Ø');
+    const face = missing(program.drills, machine.drills), edge = missing(program.sideDrills, machine.edgeDrills);
+    if (machineSays(machine, !!face && 'drills')) out.push(stop('DRILL_MISSING', { d: face }));
+    if (machineSays(machine, !!edge && 'edgeDrills')) out.push(stop('EDGE_DRILL_MISSING', { d: edge }));
+    const deepest = Math.max(0, ...program.sideDrills.map((h) => h.depth));
+    if (machineSays(machine, deepest > machine.edgeDepthMm + EPS && 'edgeDepthMm')) out.push(stop('EDGE_TOO_DEEP', { depth: num(deepest, 1), limit: num(machine.edgeDepthMm, 1) }));
+  }
+  if (program.grooves.some((g) => g.below)) out.push(stop('GROOVE_BELOW'));
+  return out;
+}
+const writesBelow = (format: CncFormatId, options: CncOptions): boolean => format === 'MPR' && options.mpr?.dialect === 'WEEKE';
+/** gaurile de dedesubt le scrie doar woodWOP, cu profilul firmei; in celelalte formate ar iesi pe fata vazuta */
+export const formatStops = (program: CncProgram, format: CncFormatId, options: CncOptions = {}): ProgramStop[] =>
+  (program.drills.some((h) => h.below) && !writesBelow(format, options) ? [stop('BELOW_FORMAT')] : []);
+
+/** numele fisierului, fara extensie */
+export const programFileName = (program: Pick<CncProgram, 'name'>): string => program.name.replace(/[^A-Za-z0-9_-]+/g, '_');
+/** codul de bare al piesei in lista de debitare = numele fisierului ei de gaurire (al primei asezari, cand are doua); '' = piesa nu are
+ *  gauri sau nu primeste fisier. `blocked` = piesele oprite de o eroare (blockedParts) */
+export function programBarcode(part: ProductionPart, rules: Pick<ProductionRules, 'files' | 'machine'>, blocked: ReadonlySet<string>): string {
+  if (!part.ops.length || blocked.has(part.id)) return '';
+  const programs = programsFor(part, rules.files);
+  return programs.every((p) => !programProblems(p).length && !machineStops(p, rules.machine).length) ? programFileName(programs[0]) : '';
+}
+
+/* in DXF, cercul locasului deschis trece de conturul placii: asezat dupa marginile desenului, ar muta toate gaurile */
+function openNote(program: CncProgram): string[] {
+  const over = Math.max(0, ...program.drills.filter((h) => h.open).flatMap((h) => pastEdges(program, h)));
+  return over > 0 ? [`Un locaș deschis iese cu ${num(over, 1)} mm din placă: așezați desenul după stratul plăcii, nu după marginile desenului.`] : [];
+}
+
 /* fisierul unei asezari: randul cu asezarea placii se scrie mereu, inaintea observatiei omului */
 export function cncFile(format: CncFormatId, program: CncProgram, meta: CncMeta, options: CncOptions = {}): CncFile {
   const info = CNC_FORMATS.find((f) => f.id === format);
   if (!info) throw new Error(`format necunoscut: ${String(format)}`);
+  /* o gaura de dedesubt scrisa ca una de sus strica fata vazuta: mai bine fara fisier */
+  const [refused] = [...machineStops(program, null), ...formatStops(program, format, options)];
+  if (refused) throw new Error(refused.message);
   const full: CncMeta = { ...meta, comment: [placementText(program), meta.comment ?? ''].join('\n') };
   const [content, warnings] = ((): [string, string[]] => {
     switch (format) {
@@ -89,9 +161,8 @@ export function cncFile(format: CncFormatId, program: CncProgram, meta: CncMeta,
       case 'XXL': return [xxlProgram(program, full, options.xxl), xxlWarnings(program, options.xxl)];
       case 'TCN': return [tcnProgram(program, full, options.tcn), tcnWarnings(program, options.tcn)];
       case 'KDT': return [kdtProgram(program, full, options.kdt), kdtWarnings(program, options.kdt)];
-      default: return [dxfForProgram(program, full, options.dxf), dxfWarnings(program, options.dxf)];
+      default: return [dxfForProgram(program, full, options.dxf), [...openNote(program), ...dxfWarnings(program, options.dxf)]];
     }
   })();
-  const name = program.name.replace(/[^A-Za-z0-9_-]+/g, '_');
-  return { name: `${name}.${info.ext}`, content, warnings: [...programProblems(program), ...warnings] };
+  return { name: `${programFileName(program)}.${info.ext}`, content, warnings: [...programProblems(program), ...warnings] };
 }

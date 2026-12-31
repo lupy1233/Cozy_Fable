@@ -65,12 +65,12 @@ export function PostClaimEditConfirm({
     <>
       {children(trigger)}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto p-5 sm:p-6">
+          <DialogHeader className="pr-8">
             <DialogTitle>{t('postClaimEditConfirm.title')}</DialogTitle>
             <DialogDescription>{t('postClaimEditConfirm.body')}</DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex-wrap">
+          <DialogFooter className="flex-col-reverse gap-2.5 sm:flex-row">
             <Button type="button" variant="outline" size="lg" onClick={() => setOpen(false)}>
               {t('postClaimEditConfirm.cancel')}
             </Button>
@@ -78,6 +78,7 @@ export function PostClaimEditConfirm({
               type="button"
               variant="walnut"
               size="lg"
+              className="max-sm:h-12"
               disabled={confirmed}
               onClick={confirm}
             >
