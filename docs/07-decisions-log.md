@@ -3743,6 +3743,7 @@ _Limitare lasata PO dupa revizuire (m1 server): daca adminul schimba `claim_cont
   2. `AI_SKETCH_READS`: 10 pe luna (Gold), 50 pe luna (Platinum). PO: „Am raspuns anterior, oricum o sa fie o valoare pe care o pot modifica din tabloul de admin”.
 - **Chatul AI pe 3D (punctul 3):** „Limită separată (Recommended)”: o cheie de plan separata, contorizata lunar; valorile de pornire le propune sprintul PL-1, modificabile din Admin.
 - **Furnizorul AI (punctul 4):** „Doar Claude”.
+- **Completata de D-OR-41 (2026-12-30):** cand limita lunara s-a terminat, se iau mesajele AI cumparate de firma, daca ajung. Limitele si contoarele de mai sus raman.
 - Textul initial al deciziei ramane mai jos, pentru istoric.
 
 **Decizie (initiala): **DECIZIE NECESARA. Legata de punctul (4) al DECIZIEI NECESARE E-admin-platform-58 (`docs/03`): ce functii (Ofertare Rapida, citiri AI) intra in fiecare plan. Grila „Start 0 / Ofertare 299 / Prioritate 599” nu e finala, iar facturarea recurenta e tot deschisa. De hotarat:
@@ -4230,7 +4231,7 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - Gaurile care tin de o marca de feronerie sunt doar propuse; se dau abia dupa raspunsul firmei. Restul merg de la inceput.
 - Unde documentul de reguli si mobila deja aprobata de PO difera, cota de pornire e aleasa una cate una (`docs/23` §10, randul 23): prinderile ascunse, butonii si polita fixa ca in mobila; adancimile butonilor, ale picioarelor si ale glisierei, si balamalele din mijloc ca in document.
 - Polita fixa de la dulapul mai inalt de 1500 vine din aceeasi mobila; documentul o cere doar la coloana (trei).
-- Dialectul nou de MPR e marcat neverificat: niciun fisier nu a rulat pe o masina.
+- Dialectul nou de MPR e marcat neverificat: niciun fisier nu a rulat pe o masina. (Rescris in aceeasi zi dupa programe adevarate si pus la pornire: D-OR-42.)
 - Raspunsurile nu cer nici tabel, nici migrare: stau in `company_pricing_rules.production`. Singura migrare a lucrarii
   (`20261230080000_catalog_role_names`) schimba doar doua nume afisate in catalog.
 
@@ -4240,9 +4241,37 @@ Pana la decizie, OR-6 trimite PDF-ul de detaliu fara 3D.
 - Cine are pagina Reguli deschisa in timpul lansarii o reincarca inainte sa salveze.
 - `OWN_RULES_SINCE` (`apps/frontend/src/app/[locale]/quoting/_components/notices.tsx`) se pune pe ziua lansarii: de la ea se socoteste ce ciorna primeste anuntul ca s-a recalculat.
 
-**DECIZIE NECESARA:** masca laterala la nivel cu usa sau iesita 3 mm; laterala de sertar taiata la locul ramas sau doar la inaltimile din lista; cotele care difera intre document si mobila aprobata; un fisier adevarat al masinii, pentru dialectul nou; lista intreaga in `docs/23` §10.
+**DECIZIE NECESARA:** masca laterala la nivel cu usa sau iesita 3 mm; laterala de sertar taiata la locul ramas sau doar la inaltimile din lista; cotele care difera intre document si mobila aprobata; lista intreaga in `docs/23` §10.
 
 **Impact:** `docs/23` §11; `docs/04` (`company_pricing_rules.production`); ruta `PATCH /quoting/rules/answers`; `construction` in `GET /quoting/projects/:id`; pagina `/quoting/rules/how-we-work`.
+
+### D-OR-41. Pachete de mesaje AI pentru firme, nu conectarea AI-ului propriu (2026-12-30; cererea PO din 2026-12-30; alegerile marcate = coordonatorul, de confirmat de PO)
+
+**Decizie (PO):** „Am zis ca facem pachete de mesaje, paginile noi, da le punem dupa pachetele de mesaje”; despre AI-ul propriu al firmei: „Nu acum, facem pachet de mesaje”. O firma care si-a terminat limita lunara de AI din Ofertare poate cumpara mesaje AI si lucreaza mai departe. Conectarea AI-ului propriu al firmei (MCP) nu se face acum. Descrierea completa: `docs/24`.
+
+**Alegeri ale coordonatorului (de confirmat de PO):**
+- **Marimile si preturile:** 50 de mesaje = 100 lei, 150 = 250 lei, 400 = 500 lei, fara TVA. Toate trei pornesc oprite; PO le schimba si le pune in vanzare din Admin.
+- **Un singur sold** pentru amandoua functiile (citirile si chatul 3D), al firmei, nu al fiecarui angajat.
+- **Cat ia o folosire:** un mesaj in chatul 3D ia 1; citirea unei schite si propunerea din cerere iau cate 3 (setarea `ai_sketch_read_messages`, intre 1 si 50). O folosire se ia intreaga dintr-un singur loc: ori din luna, ori din sold.
+- **Intai luna:** se folosesc cele din abonament, apoi cele cumparate.
+- **Nu expira.**
+- **Cine cumpara:** proprietarul si managerii (`BILLING_MANAGE`), ca la credite. Le foloseste oricine din firma lucreaza in Ofertare.
+- **Fara abonament cu AI, mesajele asteapta in cont:** nu se pot nici folosi, nici cumpara. La fel cat timp AI-ul platformei e oprit.
+- **Functie pornita in plan cu limita 0:** merge doar pe mesaje cumparate; pana acum limita 0 insemna nicio folosire (`docs/19` §4.1). Oprita in plan, functia nu merge, oricat sold are firma.
+- **Nu se dau inapoi in bani**, ca abonamentele si creditele (D-E14-1). Cand AI-ul nu da un raspuns, mesajele luate se intorc in sold.
+
+**Ce schimba in hotararile de pana acum:**
+- **D-OR-8 si D-OR-30:** limitele lunare, contoarele separate si „Doar Claude” raman. La limita nu mai urmeaza direct refuzul: se iau mesajele cumparate, daca ajung.
+- **D-OR-13:** nimic. Ce date pleaca la AI, cine vede pozele clientului si acordul cerut raman la fel. Cheia platformei sta oprita pe productie pana cand politica de confidentialitate numeste furnizorul AI; pana atunci nu se vinde niciun pachet (409 `AI_MESSAGES_NOT_AVAILABLE`).
+- **Creditele** raman separate: alt sold, alt registru. Un mesaj nu se plateste cu credite si nu se schimba in credite.
+
+**La lansare:**
+- Firmele nu vad nimic despre mesaje AI pana cand PO pune un pachet in vanzare.
+- Imaginea dinainte se mai poate pune doar cat timp nu exista nicio comanda de mesaje AI, nici macar una neplatita: codul vechi nu poate citi felul nou de comanda (`docs/24` §9).
+
+**DECIZIE NECESARA (PO):** marimile si preturile; cate mesaje ia o citire; textul din Termeni si anuntul de 15 zile, inainte de prima vanzare (`docs/24` §11, cu avocatul); ce se intampla cu mesajele nefolosite la inchiderea contului. Lista intreaga: `docs/24` §10.
+
+**Impact:** `docs/24`; `docs/02` §3.2; `docs/03` §4.16; `docs/04`; `docs/19` §3.11; `docs/21` §3.5; `docs/ERROR_CODES.md`; migrarile `20261230200000_ai_message_packages_order_type` si `20261230200100_ai_message_packages`; modulul `ai-messages`; rutele `/billing/ai-messages*` si `/admin/ai-message-packages*`.
 
 ### D-E15-1. Cursul EUR vine zilnic de la BNR, cu data lui (2026-12-10, PO; detaliile = alegerea coordonatorului, de confirmat de PO)
 

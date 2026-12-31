@@ -370,3 +370,18 @@ Migrarea `20261218120000_company_site_photos` (expand, fara backfill; rollback i
 | company_site_photos (NOU) | id TEXT PK; company_id TEXT (FK → companies ON DELETE CASCADE); source_url VARCHAR(2000); content_hash CHAR(64); attachment_id TEXT NULL UNIQUE; status DEFAULT 'NEW'; created_at | Poza adusa. UNIQUE (company_id, content_hash): aceeasi poza nu se propune de doua ori. Fisierul = `attachments` cu `entity_type = 'COMPANY_SITE_PHOTO'`, `entity_id = company_id`; la alegere trece la lucrarea din portofoliu (`COMPANY_PORTFOLIO`). |
 
 **Cheie noua `system_settings`:** `company_site_photos_enabled` = `false`. **Coada noua:** `company-site-photos`. **Audit:** `COMPANY_SITE_CONSENT_GIVEN`, `COMPANY_SITE_CONSENT_WITHDRAWN`.
+
+## Actualizari 2026-12-30 (pachetele de mesaje AI, D-OR-41)
+
+Migrarile `20261230200000_ai_message_packages_order_type` (doar valoarea noua de enum, singura in migrarea ei) si `20261230200100_ai_message_packages` (expand, fara backfill; rollback in comentarii, doar cat timp nu exista nicio comanda `AI_MESSAGE_PACKAGE`). Descrierea: `docs/24` §3.
+
+**Enum nou:** `ai_message_transaction_type` (PURCHASE, USE, REFUND). **Valoare noua:** `billing_order_type` + `AI_MESSAGE_PACKAGE`.
+
+| Tabel | Coloane | Note |
+|---|---|---|
+| ai_message_packages (NOU) | id TEXT PK; messages INTEGER; price_ron INTEGER (fara TVA); is_active BOOLEAN NOT NULL DEFAULT false | Pachetele de mesaje AI. CHECK `ai_message_packages_values_positive`: `messages > 0 AND price_ron > 0`. Trei randuri puse de migrare, toate oprite: 50 / 100 lei, 150 / 250 lei, 400 / 500 lei. |
+| company_ai_wallets (NOU) | company_id TEXT PK (FK → companies ON DELETE CASCADE); balance INTEGER NOT NULL DEFAULT 0; updated_at TIMESTAMPTZ | Soldul de mesaje AI cumparate al firmei, separat de `company_credit_wallets`. CHECK `company_ai_wallets_balance_nonneg`: `balance >= 0`. |
+| ai_message_transactions (NOU) | id TEXT PK; company_id TEXT (FK → companies ON DELETE CASCADE); type `ai_message_transaction_type`; amount INTEGER; feature_key TEXT NULL; order_id TEXT NULL UNIQUE; usage_id TEXT NULL; created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP | Registrul soldului. UNIQUE (usage_id, type); index (company_id, created_at). `amount` e mereu pozitiv (CHECK `ai_message_transactions_amount_positive`). CHECK `ai_message_transactions_source_check`: PURCHASE are `order_id` si nu are `usage_id`; USE si REFUND, invers. `usage_id` = `ai_usage_events.id` al aceleiasi folosiri, fara FK: evenimentul se scrie dupa raspunsul AI-ului. Soldul = PURCHASE − USE + REFUND (verificat zilnic). |
+| mock_billing_orders | ai_message_package_id TEXT NULL; ai_messages INTEGER NULL | Completate doar la `AI_MESSAGE_PACKAGE`: pachetul ales si marimea lui, copiata in comanda (fara FK). `credits` si `plan_id` raman goale. |
+
+**Cheie noua `system_settings`:** `ai_sketch_read_messages` = `3` (1–50): cate mesaje cumparate ia citirea unei schite sau propunerea din cerere; un mesaj in chatul 3D ia mereu 1. **Audit:** `AI_MESSAGES_PURCHASE_REQUESTED` (`mock_billing_order`), `AI_MESSAGE_PACKAGE_UPDATED` (`ai_message_package`).
