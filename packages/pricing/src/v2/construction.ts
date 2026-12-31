@@ -387,9 +387,9 @@ export const CEILING_MM = 2600;
 export const hangingMm = (mountMm: number, heightMm: number, wallMm: number = CEILING_MM): number => Math.max(0, Math.min(mountMm, wallMm - heightMm));
 /* nu toate corpurile prinse pe perete stau deasupra blatului: masca de lavoar incepe la 250 de podea (cu lavoarul pe ea ajunge la 850),
    iar dulapul cu oglinda se termina la 2000, ca oglinda sa fie in dreptul ochilor */
-const OWN_PLACE: ReadonlyMap<string, (heightMm: number) => number> = new Map([['bai_masca_suspendata', () => 250], ['bai_oglinda', (h: number) => Math.max(0, 2000 - h)]]);
 /** la cat de podea atarna un tip care nu tine de blat; null = ca suspendatele de bucatarie */
-export const ownPlaceMm = (type: string, heightMm: number): number | null => OWN_PLACE.get(type)?.(heightMm) ?? null;
+export const ownPlaceMm = (type: string, heightMm: number): number | null =>
+  type === 'bai_masca_suspendata' ? 250 : type === 'bai_oglinda' ? Math.max(0, 2000 - heightMm) : null;
 /** la cat de podea atarna la firma un corp suspendat din tipul dat */
 export const typeMountMm = (type: string, heightMm: number, k: ConstructionRules): number => ownPlaceMm(type, heightMm) ?? wallMountMm(k);
 /** randul al carui loc il tine pe perete un corp atarnat: sub nivelul blatului pe cel de jos, iar daca trece si mai sus, pe amandoua */

@@ -145,15 +145,14 @@ function stripConsultationAddress(quote: QuoteDto): QuoteDto {
     consultationInvites: quote.consultationInvites.map((inv) => ({ ...inv, locationAddress: '' })),
   };
 }
-// a4 + revizuire M2: pe caile firmei, textele libere ale clientului din oferta (nota de refuz,
-// cererile de modificare — istoricul complet si cererea de pe fiecare varianta) trec prin aceeasi
-// mascare a contactelor; clientul le vede brute.
 // cazul proiectului pentru cine nu vede datele clientului: textele libere raman, fara contacte
 function maskedCase(row: Parameters<typeof toProjectCaseDto>[0]): ReturnType<typeof toProjectCaseDto> {
   const dto = toProjectCaseDto(row);
   return { ...dto, note: dto.note && maskFreeText(dto.note), responseNote: dto.responseNote && maskFreeText(dto.responseNote) };
 }
-
+// a4 + revizuire M2: pe caile firmei, textele libere ale clientului din oferta (nota de refuz,
+// cererile de modificare — istoricul complet si cererea de pe fiecare varianta) trec prin aceeasi
+// mascare a contactelor; clientul le vede brute.
 function maskDeclineNoteForCompany(quote: QuoteDto): QuoteDto {
   const maskChange = <C extends { requestedText: string }>(c: C): C => ({ ...c, requestedText: maskFreeText(c.requestedText) });
   return {

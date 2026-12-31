@@ -249,14 +249,15 @@ function stepsHtml(model: ProductionModel, c: ProductionCabinet, rules: Producti
     const keys = new Set(s.kind === 'PREPARE' ? s.hardwareItems.map((h) => c.hardware[h].boardKey) : []), ids = s.boards.length ? s.boards.map((b) => b.partId) : [...keys].flatMap((k) => (k && carrier.get(k)) || []);
     const own = new Map<string, number>();
     for (const id of ids) { const no = partNumber(id); own.set(no, (own.get(no) ?? 0) + 1); }
-    const pieces = [...own].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true })).map(([no, n]) => `<span class="nw">${esc(no)}${n > 1 ? ` × ${n}` : ''}</span>`);
+    const pieces = [...own].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true })).map(([no, n]) => `${esc(no)}${n > 1 ? ` × ${n}` : ''}`);
     const hardware = s.hardware.map((h) => many(h.kind === 'RUNNER' ? Math.ceil(h.count / 2) : h.count, ...stepHardware(h.kind, ours, hidden))).join(', ');
-    const what = [pieces.length ? `${ids.length === 1 ? 'Piesa' : 'Piesele'} ${pieces.join(', ')}` : '', esc(hardware)].filter(Boolean).join(' · '), title = `${i + 1}. ${STEP_TITLES[s.title]}`;
+    const whatOf = (shown: string[]): string => [shown.length ? `${ids.length === 1 ? 'Piesa' : 'Piesele'} ${shown.join(', ')}` : '', esc(hardware)].filter(Boolean).join(' · ');
+    const what = whatOf(pieces.map((p) => `<span class="nw">${p}</span>`)), title = `${i + 1}. ${STEP_TITLES[s.title]}`;
     const joins = s.joins ? joinsText(s.joins, ours) : '', notes = s.notes.flatMap((n) => (n === 'BY_MEASURE' ? places.filter((_, k) => placed[k].items.some((h) => s.hardwareItems.includes(h)))
       : [(n === 'FIX_TO_WALL' && c.H + c.plinth < TALL_MM ? LOW_TO_WALL : STEP_NOTES[n]).replaceAll('{mm}', mm(s.params?.[n]?.mm ?? 0)).replace('{cut}', () => cutsOf(s.params?.[n]))
         /* marimea surubului nu e o regula a firmei: se da ca exemplu, pentru spatele subtire */
         .replace('{screw}', ours ? ' (de exemplu 2,5 × 25)' : '').replace('{n}', () => many(backScrews(s.params?.[n]?.mm ?? 1), 'bucată', 'bucăți'))]));
-    const text = [what.replace(/<[^>]+>/g, ''), joins, ...notes].filter(Boolean), row = Math.floor(i / columns);
+    const text = [whatOf(pieces), joins, ...notes].filter(Boolean), row = Math.floor(i / columns);
     textPx[row] = Math.max(textPx[row] ?? 0, 14 + 15.4 * lines(title, 12.3) + text.reduce((sum, t) => sum + 3.1 + 14.3 * lines(t, 11), 0));
     return `<div class="step">${pictures[i]}<h4>${title}</h4>${what ? `<p class="soft">${what}</p>` : ''}${joins ? `<p class="soft">${esc(joins)}</p>` : ''}${notes.map((t) => `<p>${t}</p>`).join('')}</div>`;
   };

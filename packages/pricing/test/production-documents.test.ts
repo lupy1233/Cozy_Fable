@@ -24,7 +24,8 @@ describe('productie — documentele tiparite', () => {
     for (const m of result.plan.materials) expect(sheets).toContain(`din ${m.sheetCount} · `);
     expect(sheets).toContain(result.fingerprint);
     for (const html of [sheets, labels]) {
-      expect(html).not.toMatch(/<script|<b>de probă|undefined|NaN|\[object|Infinity/);
+      expect(html).not.toMatch(/<script|<b>de probă/i);
+      expect(html).not.toMatch(/undefined|NaN|\[object|Infinity/);
       expect([...new Set(html)].filter((c) => !inFont(c.codePointAt(0) as number))).toEqual([]);
       expect(html).not.toMatch(/\blei\b|\bRON\b|TVA|pret|preț/i);
       expect(html).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);

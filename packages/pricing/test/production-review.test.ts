@@ -19,6 +19,7 @@ import { productionLabelsHtml, productionSheetsHtml, type ProductionDocumentInfo
 import { edgeWords, faceUpLabel } from '../src/production/export/drawing';
 import { routerFiles } from '../src/production/export/sheet-dxf';
 import { AZI, clona } from './harness.mjs';
+import { pageText } from './page-text';
 import { corp, offerOf, project, sampleOffer } from './production-fixtures';
 
 type AnyRec = Record<string, any>;
@@ -309,7 +310,7 @@ describe('productie — hartiile', () => {
     const extra = { ...INFO, projectTitle: 'Bucătăria familiei Ionescu' } as ProductionDocumentInfo, sheets = productionSheetsHtml(r, extra), labels = productionLabelsHtml(r, extra);
     for (const html of [sheets, labels]) { expect(html).not.toContain('Ionescu'); expect(html).toContain('OF-0001'); }
     for (const c of r.model.cabinets) {
-      const row = [...sheets.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((x) => x[1].replace(/<[^>]+>/g, ''))).find((x) => x[0] === c.no && x.length > 4) as string[];
+      const row = [...sheets.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((x) => pageText(x[1]))).find((x) => x[0] === c.no && x.length > 4) as string[];
       expect(row[5], c.no).toBe(String(r.model.parts.filter((p) => p.cabinetId === c.id).reduce((s, p) => s + p.perCabinet, 0)));
     }
     expect(sheets).toContain('e scrisă și pe etichete și în numele dosarului cu programe');
