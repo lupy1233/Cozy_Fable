@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Dependinte: `ws` si `js-yaml` — 2026-12-31
+- **De ce**: cinci alerte HIGH publicate pe 30 si 31 decembrie opresc auditul din CI.
+- `ws` 8.23.1 → 8.23.4 (GHSA-w7p6-25gg-jppr, GHSA-rx28-c24h-x234, GHSA-25qv-j4h4-x525, GHSA-8862-65x6-997w; ultimele doua sunt reparate abia in 8.23.4), prin `socket.io` → `engine.io`; `js-yaml` 4.3.2 → 4.3.3 si 3.15.2 → 3.15.3 (GHSA-2xrw-5p2q-h55j), doar in uneltele de dezvoltare. Override-urile din `package.json` sunt ridicate, iar in `pnpm-lock.yaml` nu se schimba altceva.
+
 ## Programele de gaurire MPR, dupa programe adevarate — 2026-12-30
 - **Obiectiv**: PO a trimis programe woodWOP care merg pe masina: „vreau sa pastrezi gaurile bazate pe fisele produselor, foloseste doar ca model”. Hotararea: `docs/07` D-OR-42; descrierea: `docs/23` §11.5. Inlocuieste ce spune intrarea „Exporturile dupa regulile firmei” despre dialectul cu variabile.
 - **Forma e a lor, gaurile sunt ale noastre**: antetul, ordinea operatiilor, coltul din care se masoara fiecare muchie si gaurile de pe fata de jos sunt scrise ca in programele primite; locul, diametrul si adancimea vin mai departe din regulile firmei si din fisele feroneriei. Programele primite, citite si scrise din nou de aplicatie, ies cu acelasi text, in afara de adancimea gaurilor strapunse (regula firmei) si de ce aplicatia numeste altfel sau nu scrie: numele operatiilor si ale componentelor, masurarea capatului (cu cheia `MX` a gaurilor din acele programe), contururile (proba s-a facut in afara depozitului; aici nu intra nici ele, nici cotele lor).
