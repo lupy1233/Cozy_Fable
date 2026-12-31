@@ -4,6 +4,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   AdminBillingOrderItemDto,
   AdminSubscriptionItemDto,
+  AiMessageHistoryPageDto,
+  AiMessagesDto,
   BillingOrderDto,
   BillingReadinessDto,
   CreditHistoryPageDto,
@@ -20,6 +22,9 @@ import { api } from '@/lib/api';
 import { useIdempotentApi } from './use-idempotent-api';
 
 export const BILLING_ORDERS_KEY = ['billing', 'orders'] as const;
+// Portofelul se deschide din Ofertare in alta fila: la intoarcere in ea se recitesc impreuna platile, soldul si istoricul
+// mesajelor AI, altfel s-ar contrazice (soldul ar avea deja mesajele, iar plata ar fi inca „in asteptare”).
+const FRESH = { retry: false, staleTime: 0, refetchOnWindowFocus: true } as const;
 
 export function useCreditPackages() {
   return useQuery({
@@ -66,7 +71,7 @@ export function useBillingOrders(enabled = true) {
     enabled,
     queryKey: BILLING_ORDERS_KEY,
     queryFn: () => api<BillingOrderDto[]>('/billing/orders'),
-    retry: false,
+    ...FRESH,
   });
 }
 
@@ -146,6 +151,55 @@ export function useCreditHistory(enabled = true) {
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     retry: false,
+  });
+}
+
+// D-OR-41: mesajele AI cumparate: soldul, ce mai da abonamentul luna asta si pachetele in vanzare (toata echipa le vede).
+export const AI_MESSAGES_KEY = ['billing', 'ai-messages'] as const;
+export function useAiMessages(enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: AI_MESSAGES_KEY,
+    queryFn: () => api<AiMessagesDto | null>('/billing/ai-messages').then((m) => m ?? null),
+    ...FRESH,
+  });
+}
+
+// Miscarile mesajelor cumparate, ca la istoricul creditelor: cele mai noi primele, cu "Vezi mai multe".
+export const AI_MESSAGE_HISTORY_KEY = [...AI_MESSAGES_KEY, 'history'] as const;
+export const AI_MESSAGE_HISTORY_PAGE_SIZE = 20;
+export function useAiMessageHistory(enabled = true) {
+  return useInfiniteQuery({
+    enabled,
+    queryKey: AI_MESSAGE_HISTORY_KEY,
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams({ limit: String(AI_MESSAGE_HISTORY_PAGE_SIZE) });
+      if (pageParam) qs.set('cursor', pageParam);
+      return api<AiMessageHistoryPageDto | null>(`/billing/ai-messages/history?${qs.toString()}`).then(
+        (p) => p ?? { items: [], nextCursor: null },
+      );
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    ...FRESH,
+  });
+}
+
+// POST critic (3.2), ca la credite.
+export function usePurchaseAiMessages() {
+  const qc = useQueryClient();
+  const request = useIdempotentApi();
+  return useMutation({
+    mutationFn: (aiMessagePackageId: string) =>
+      request<PurchaseResultDto>('/billing/ai-messages/purchase', {
+        method: 'POST',
+        body: JSON.stringify({ aiMessagePackageId }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: BILLING_ORDERS_KEY }),
+    // si la refuz: pachetul scos din vanzare sau abonamentul incheiat intre timp schimba ce arata sectiunea
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: AI_MESSAGES_KEY });
+    },
   });
 }
 

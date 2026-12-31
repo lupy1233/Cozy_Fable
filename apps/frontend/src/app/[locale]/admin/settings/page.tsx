@@ -6,18 +6,19 @@ import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'reac
 import { toast } from '@/components/ui/toaster';
 import { Link } from '@/i18n/routing';
 import { useBillingReadiness } from '@/hooks/use-billing';
-import { useAdminPackages, useAdminPlans, useAdminThresholds, usePenaltyRules, useSettings } from '@/hooks/use-admin';
+import { useLeaveGuard } from '@/hooks/use-leave-guard';
+import { useAdminAiPackages, useAdminPackages, useAdminPlans, useAdminThresholds, usePenaltyRules, useSettings } from '@/hooks/use-admin';
 import { ApiError } from '@/lib/api';
 import { ClaimCostNote } from '../_components/claim-cost-note';
 import { Trail } from '../../_console/trail';
-import { AdminDialog, Btn, LoadFailed, Loading, PageHead } from '../_ui';
+import { AdminDialog, Btn, DialogActions, LoadFailed, Loading, PageHead } from '../_ui';
 import { CircleHelp } from '../_ui/icons';
 import { BnrRateCard } from './_components/bnr-rate-card';
 import { ThresholdRow } from './_components/catalog-rows';
 import { FiscalDataSection } from './_components/fiscal-section';
 import { holdInView } from './_components/hold-in-view';
 import { NewPlanDialog, PlansView } from './_components/plans-section';
-import { SaveBar, SaveDialog, type RunState } from './_components/save-bar';
+import { SaveBar, SaveDialog, changeCount, type RunState } from './_components/save-bar';
 import { PenaltyRuleRow, SettingRow, SettingsSection } from './_components/setting-controls';
 import { SettingsDraftProvider, opIdOfField, type DraftValue, type Drafts, type SectionId } from './_components/settings-drafts';
 import { SettingsHome } from './_components/settings-home';
@@ -36,6 +37,7 @@ export default function AdminSettingsPage() {
   const rules = usePenaltyRules();
   const plans = useAdminPlans();
   const packages = useAdminPackages();
+  const aiPackages = useAdminAiPackages();
   const thresholds = useAdminThresholds();
   const readiness = useBillingReadiness();
 
@@ -52,6 +54,7 @@ export default function AdminSettingsPage() {
     rules: rules.data,
     plans: plans.data,
     packages: packages.data,
+    aiPackages: aiPackages.data,
     thresholds: thresholds.data,
   };
   const { ops, problems } = usePendingOps(data, drafts);
@@ -73,14 +76,9 @@ export default function AdminSettingsPage() {
     });
   }, []);
 
-  // pagina inchisa cu modificari nesalvate: browserul cere confirmare
+  // modificari nesalvate: la inchiderea paginii intreaba browserul, la o legatura din meniu intreaba pagina
   const dirty = ops.length > 0;
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  const leaving = useLeaveGuard(dirty, () => setDrafts({}));
 
   const describeError = (err: unknown): string => {
     if (err instanceof ApiError) {
@@ -105,14 +103,12 @@ export default function AdminSettingsPage() {
       done: false,
     });
     const failed: Record<string, string> = {};
-    let saved = 0;
     for (const op of queue) {
       setRun((r) => r && { ...r, status: { ...r.status, [op.id]: 'saving' } });
       try {
         // mutatia se incheie dupa reincarcarea listei ei (invalidateQueries), deci valoarea
         // de pe server e deja cea noua cand golim campurile de lucru
         await op.run();
-        saved += 1;
         setDrafts((d) => {
           const next = { ...d };
           for (const field of op.fields) delete next[field];
@@ -127,9 +123,11 @@ export default function AdminSettingsPage() {
     }
     setFailures(failed);
     setRun((r) => r && { ...r, done: true });
-    const failedCount = Object.keys(failed).length;
-    if (failedCount === 0) toast.success(t('settings.savedCount', { count: saved }));
-    else toast.error(t('settings.savedPartial', { saved, failed: failedCount }));
+    // se numara modificarile, ca pe buton: un pachet poate avea trei intr-o singura trimitere
+    const lost = changeCount(queue.filter((op) => op.id in failed));
+    const saved = changeCount(queue) - lost;
+    if (lost === 0) toast.success(t('settings.savedCount', { count: saved }));
+    else toast.error(t('settings.savedPartial', { saved, failed: lost }));
   };
 
   const closeDialog = () => {
@@ -160,6 +158,7 @@ export default function AdminSettingsPage() {
     penalties: true,
     plans: true,
     packages: true,
+    aiPackages: true,
     thresholds: true,
     contact: hasRows('contact'),
     legal: hasRows('legal'),
@@ -273,6 +272,7 @@ export default function AdminSettingsPage() {
           <SettingsHome
             listed={listed}
             plans={plans.data}
+            aiPackages={aiPackages.data}
             thresholds={thresholds.data}
             sections={sections}
             pendingIn={pendingIn}
@@ -288,7 +288,17 @@ export default function AdminSettingsPage() {
             </Btn>
           </PageHead>
           {loadError}
-          <PlansView data={data} plans={plans} packages={packages} trial={rowsOf('trial')} anchor={view.anchor} jump={jump} />
+          <PlansView
+            data={data}
+            plans={plans}
+            packages={packages}
+            aiPackages={aiPackages}
+            aiOff={readiness.data?.aiConfigured === false}
+            sketchRead={rowsOf('aiPackages')[0]}
+            trial={rowsOf('trial')}
+            anchor={view.anchor}
+            jump={jump}
+          />
           <NewPlanDialog open={newPlanOpen} onClose={() => setNewPlanOpen(false)} />
         </>
       ) : (
@@ -320,6 +330,13 @@ export default function AdminSettingsPage() {
 
       {dirty && <SaveBar ops={ops} onDiscard={discard} onSave={() => setDialogOpen(true)} />}
       <SaveDialog open={dialogOpen} ops={ops} run={run} onClose={closeDialog} onConfirm={() => void runSave()} />
+      <AdminDialog open={leaving.asking} onClose={leaving.stay} title={t('settings.leave.title')} description={t('settings.leave.text', { count: changeCount(ops) })}>
+        <DialogActions onCancel={leaving.stay} cancelLabel={t('settings.leave.stay')}>
+          <Btn variant="primary" onClick={leaving.leave}>
+            {t('settings.leave.confirm')}
+          </Btn>
+        </DialogActions>
+      </AdminDialog>
       <AdminDialog open={helpOpen} onClose={() => setHelpOpen(false)} title={t('settings.help.title')} description={t('settings.help.body')}>
         <small>{t('settings.help.note')}</small>
       </AdminDialog>

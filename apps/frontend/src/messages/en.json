@@ -3581,7 +3581,7 @@
     "confirmTitle": "Confirm your payment",
     "confirmCreditsDesc": "Package of {n, plural, one {# credit} other {# credits}} for your company.",
     "confirmPlanDesc": "{tier} subscription for 30 days, {n, plural, one {# credit} other {# credits}} included.",
-    "confirmStripeHint": "You'll be redirected to Stripe's secure payment page. Credits or the subscription are activated automatically a few seconds after payment.",
+    "confirmStripeHint": "You'll be redirected to Stripe's secure payment page.",
     "confirmBankHint": "Online payment is not available right now. After you confirm, you'll get bank transfer details, and activation happens once the payment reaches us.",
     "confirmButton": "Continue to payment",
     "confirmButtonBank": "Confirm and get transfer details",
@@ -3589,7 +3589,7 @@
     "bankTransfer": {
       "title": "Pay by bank transfer",
       "show": "Payment details",
-      "intro": "Payment #{ref} is waiting for your transfer: use the details below. Credits or the subscription are activated once we confirm the payment (usually 1–2 working days).",
+      "intro": "Payment #{ref} is waiting for your transfer: use the details below.",
       "emailed": "We've emailed you the payment details and a proforma invoice.",
       "beneficiary": "Beneficiary",
       "cui": "Tax ID (CUI)",
@@ -3603,7 +3603,7 @@
       "markPaid": "I've paid",
       "markPaidHint": "Press this after making the transfer. We'll ask the team to check for the payment.",
       "markPaidToast": "Thanks! We've notified the team.",
-      "markedPaid": "You reported the payment on {date}. We'll activate the credits or subscription once the money arrives.",
+      "markedPaid": "You reported the payment on {date}.",
       "autoCancelNote": "The pending payment is cancelled automatically if the money doesn't arrive by {date}.",
       "copy": "Copy",
       "copyAria": "Copy {label}",
@@ -3611,7 +3611,7 @@
       "copyFailed": "Couldn't copy. Select the text manually.",
       "emailedNoProforma": "You can download the proforma invoice here at any time."
     },
-    "paymentSuccessToast": "Payment received. Credits or the subscription will appear in a few seconds.",
+    "paymentSuccessToast": "Payment received. What you bought will appear in your account in a few seconds.",
     "paymentCancelledToast": "Payment was not completed. You can resume anytime from your payment history.",
     "apiErrors": {
       "CREDIT_PACKAGE_INACTIVE": "This package is no longer available.",
@@ -3629,7 +3629,9 @@
       "PLAN_NOT_PURCHASABLE": "This plan cannot be bought online; the platform administrator activates it.",
       "CREDITS_REQUIRE_ACTIVE_SUBSCRIPTION": "Credits can be bought only with an active subscription. Reactivate your subscription, then choose a package.",
       "DOCUMENT_RENDER_FAILED": "We couldn’t generate the PDF document right now. Please try again in a few minutes.",
-      "PAYMENT_REPORTED_PAID": "You have already said you paid, so the payment can no longer be cancelled. The Cozy Home team is checking the transfer; if this is a mistake, write to us."
+      "PAYMENT_REPORTED_PAID": "You have already said you paid, so the payment can no longer be cancelled. The Cozy Home team is checking the transfer; if this is a mistake, write to us.",
+      "AI_MESSAGE_PACKAGE_INACTIVE": "This pack is no longer on sale.",
+      "AI_MESSAGES_NOT_AVAILABLE": "AI messages can't be bought right now. Please try again later."
     },
     "rulesNotice": "How credits are reserved, consumed and refunded: <rules>Rules for firms</rules>.",
     "testMode": {
@@ -3657,7 +3659,7 @@
       "action": "Cancel payment",
       "title": "Cancel this payment?",
       "body": "{what} · {total} · reference #{ref}. The payment stays in the list as cancelled.",
-      "note": "No credits are lost. If you have already sent the money, don’t cancel: press “I've paid” and the Cozy Home team will check the transfer.",
+      "note": "You lose nothing that is already in your account. If you have already sent the money, don’t cancel: press “I've paid” and the Cozy Home team will check the transfer.",
       "keep": "No, keep it",
       "confirm": "Yes, cancel the payment",
       "done": "The payment was cancelled."
@@ -3700,6 +3702,85 @@
         "OFFER_EXPIRED_UNDECIDED_CONSUME": "The offer expired without the client’s decision",
         "OFFER_DECLINED": "The client declined the offer"
       }
+    },
+    "aiPackageLabel": "Pack of {n, plural, one {# AI message} other {# AI messages}}",
+    "confirmAiMessagesDesc": "Pack of {n, plural, one {# AI message} other {# AI messages}} for your company.",
+    "orderKind": {
+      "SUBSCRIPTION": {
+        "afterCard": "The subscription is activated automatically a few seconds after payment.",
+        "afterTransfer": "The subscription is activated once we confirm the payment (usually 1–2 working days).",
+        "afterReport": "The subscription is activated once the money reaches us."
+      },
+      "CREDIT_PACKAGE": {
+        "afterCard": "The credits are added to your account automatically a few seconds after payment.",
+        "afterTransfer": "The credits are added to your account once we confirm the payment (usually 1–2 working days).",
+        "afterReport": "The credits are added to your account once the money reaches us."
+      },
+      "AI_MESSAGE_PACKAGE": {
+        "afterCard": "The AI messages are added to your account automatically a few seconds after payment.",
+        "afterTransfer": "The AI messages are added to your account once we confirm the payment (usually 1–2 working days).",
+        "afterReport": "The AI messages are added to your account once the money reaches us."
+      }
+    },
+    "aiMessages": {
+      "title": "AI messages",
+      "note": "For the AI in Quoting: the AI assistant in 3D (the 3D chat), reading sketches and proposals from requests.",
+      "balance": "Bought messages",
+      "balanceNote": "They are used after the ones in your plan run out, and they do not expire.",
+      "plan": "Left in your plan this month",
+      "planLeft": "{limit, plural, =0 {none included} other {{left, number} of {limit, number}}}",
+      "planResets": "The ones in your plan start again on {date}.",
+      "feature": {
+        "AI_3D_CHAT": "3D chat",
+        "AI_SKETCH_READS": "Sketch readings and proposals from requests"
+      },
+      "perUse": {
+        "AI_3D_CHAT": {
+          "left": "When they run out, each message you send takes {n, number} of the bought messages.",
+          "bought": "Used up. Each message you send now takes {n, number} of the bought messages.",
+          "short": "Used up. Each message you send needs {n, plural, one {# bought message} other {# bought messages}}.",
+          "none": "Each message you send takes {n, number} of the bought messages."
+        },
+        "AI_SKETCH_READS": {
+          "left": "When they run out, a sketch reading or a proposal from a request takes {n, number} of the bought messages.",
+          "bought": "Used up. A sketch reading or a proposal from a request now takes {n, number} of the bought messages.",
+          "short": "Used up. A sketch reading or a proposal from a request needs {n, plural, one {# bought message} other {# bought messages}}.",
+          "none": "A sketch reading or a proposal from a request takes {n, number} of the bought messages."
+        }
+      },
+      "pack": "{n, plural, one {# AI message} other {# AI messages}}",
+      "perMessage": "{price} / message",
+      "buyAria": "Buy the pack of {n, plural, one {# AI message} other {# AI messages}}",
+      "whoBuys": "Only the company owner or a manager can buy AI messages.",
+      "terms": "The messages are used after the ones in your plan run out, while your company has a plan with AI. They do not expire and are not paid back in money.",
+      "seePlans": "See the plans",
+      "blocked": {
+        "NO_ACTIVE_SUBSCRIPTION": "Your company has no active subscription right now, so the messages wait in the account until it is reactivated.",
+        "PLAN_WITHOUT_AI": "Your company's plan does not include the AI in Quoting, so the messages wait in the account until you have a plan that includes it{plan, select, none {} other {, for example {plan}}}.",
+        "AI_NOT_CONFIGURED": "The platform's AI is off right now, so the messages wait in the account until it is back on."
+      },
+      "notAvailable": {
+        "NO_ACTIVE_SUBSCRIPTION": "AI messages can be bought only with an active subscription. Reactivate your subscription, then choose a pack.",
+        "PLAN_WITHOUT_AI": "Your company's plan does not include the AI in Quoting, so you could not use the messages. First choose a plan that includes it.",
+        "AI_NOT_CONFIGURED": "The platform's AI is off right now, so you could not use the messages. Please try again later."
+      },
+      "history": {
+        "title": "AI message history",
+        "note": "Only the bought messages appear here, not the ones used from your plan.",
+        "loadMoreAria": "Show more of the AI message history",
+        "kind": {
+          "PURCHASE": "Pack bought",
+          "USE": "Messages used",
+          "REFUND": "Given back: no result"
+        },
+        "use": {
+          "AI_3D_CHAT": "Message in the 3D chat",
+          "AI_SKETCH_READS": "Sketch reading or proposal from a request"
+        },
+        "amount": "{n, plural, one {{amount} message} other {{amount} messages}}"
+      },
+      "ordered": "Awaiting payment: {n, plural, one {# AI message} other {# AI messages}}. They are added once the payment is confirmed.",
+      "seeOrder": "See the payment"
     }
   },
   "AdminPayments": {
@@ -3714,7 +3795,8 @@
     "confirm": "Confirm payment received…",
     "orderType": {
       "SUBSCRIPTION": "Subscription",
-      "CREDIT_PACKAGE": "Credit package"
+      "CREDIT_PACKAGE": "Credit package",
+      "AI_MESSAGE_PACKAGE": "AI messages"
     },
     "stripeNote": "Card payments (Stripe) are confirmed automatically. Confirm manually only orders paid by bank transfer, once the money is in the account.",
     "tabs": {
@@ -3752,7 +3834,7 @@
     "awaitingStripe": "Confirms automatically",
     "cancel": "Cancel order…",
     "confirmDialogTitle": "Confirm the payment?",
-    "confirmDialogDesc": "Confirm only after you see the money in the account. The invoice is issued (its number is used up for good) and the credits or the subscription are delivered. This cannot be undone.",
+    "confirmDialogDesc": "Confirm only after you see the money in the account. The invoice is issued (its number is used up for good) and the company receives {delivered}. This cannot be undone.",
     "cancelDialogTitle": "Cancel this order?",
     "cancelDialogDesc": "{company} · {detail}. The order becomes Cancelled and the Stripe payment link (if any) is invalidated. The company can place a new order anytime.",
     "yes": "Yes, confirm",
@@ -3839,7 +3921,14 @@
     "flaggedFirst": "Orders reported as paid by companies come first",
     "back": "Back",
     "confirmDialogCta": "Yes, confirm the payment",
-    "cancelDialogCta": "Yes, cancel the order"
+    "cancelDialogCta": "Yes, cancel the order",
+    "kind": "Type",
+    "aiPackageLabel": "Pack of {n, plural, one {# AI message} other {# AI messages}}",
+    "delivered": {
+      "SUBSCRIPTION": "the subscription",
+      "CREDIT_PACKAGE": "the credits",
+      "AI_MESSAGE_PACKAGE": "the AI messages"
+    }
   },
   "AdminDisputes": {
     "title": "Review disputes",
@@ -4112,7 +4201,9 @@
         "REQUEST_SENT_TO_MARKETPLACE": "Sent a direct request to the marketplace",
         "INSPIRATION_PHOTO_IMAGE_SET": "Replaced the image of a photo",
         "INSPIRATION_PHOTO_UPLOAD_COMPLETED": "Uploaded an image",
-        "INSPIRATION_PHOTO_DELETED": "Deleted a photo from the Idea Book"
+        "INSPIRATION_PHOTO_DELETED": "Deleted a photo from the Idea Book",
+        "AI_MESSAGES_PURCHASE_REQUESTED": "Ordered an AI message pack",
+        "AI_MESSAGE_PACKAGE_UPDATED": "Changed an AI message pack"
       },
       "entities": {
         "mock_billing_order": "Order",
@@ -4142,7 +4233,8 @@
         "mail": "Email",
         "job": "Job",
         "inspiration_photo": "Idea Book photo",
-        "attachment": "File"
+        "attachment": "File",
+        "ai_message_package": "AI message pack"
       }
     },
     "contactDetections": {
@@ -4283,7 +4375,11 @@
         "plans": "{count, plural, one {# plan} other {# plans}}",
         "thresholdRange": "{min} – {max} points",
         "allSettings": "All settings",
-        "themesNav": "Change category"
+        "themesNav": "Change category",
+        "aiPacks": {
+          "name": "AI messages",
+          "onSale": "{count, plural, =0 {Off} one {# pack on sale} other {# packs on sale}}"
+        }
       },
       "themes": {
         "money": {
@@ -4302,9 +4398,9 @@
           "description": "Deadlines, invitations and delivery."
         },
         "subscriptions": {
-          "note": "Plans, packages and trial period.",
+          "note": "Plans, credits, AI messages and trial period.",
           "title": "Subscriptions and credits",
-          "description": "Plans, packages and trial period."
+          "description": "Plans, credits, AI messages and trial period."
         },
         "firms": {
           "note": "Penalties, suspensions and locations.",
@@ -4332,8 +4428,8 @@
           "names": "Without a name, the plan code is shown.",
           "priceRon": "0 = free plan: it cannot be bought online; grant it from Payments or through the trial period.",
           "includedCredits": "Added at every renewal.",
-          "aiReads": "Readings per calendar month. A limit of 0 allows no use, even if the feature is on.",
-          "chat3d": "Replies per calendar month, separate from readings. A limit of 0 allows no use, even if the feature is on."
+          "aiReads": "Readings per calendar month. With a limit of 0, the company uses only bought AI messages.",
+          "chat3d": "Replies per calendar month, separate from readings. With a limit of 0, the company uses only bought AI messages."
         },
         "notes": {
           "priceRon": "without VAT",
@@ -4506,12 +4602,16 @@
         "tools": {
           "title": "Test tools",
           "description": "They change no setting: they check email delivery and error reporting."
+        },
+        "aiPackages": {
+          "title": "AI message packs",
+          "description": "A company uses them after the monthly AI limit of its subscription is used up. It can buy them only while the AI in Quoting is on."
         }
       },
       "items": {
         "vat_rate": {
           "label": "VAT rate",
-          "help": "Applied to the price excluding VAT of subscriptions and credit packages."
+          "help": "Applied to the price excluding VAT of subscriptions, credit packages and AI message packs."
         },
         "invoice_series": {
           "label": "Invoice series",
@@ -4716,6 +4816,10 @@
         "client_price_range_enabled": {
           "label": "Indicative price range for the client",
           "help": "When on, the client sees a wide range on the published request, from the common catalog list prices and the platform default rules. It only appears if the common catalog has prices for the needed materials. Firms never see it."
+        },
+        "ai_sketch_read_messages": {
+          "label": "AI messages taken by reading a sketch",
+          "help": "Only from bought messages. A proposal from a request takes the same, a 3D chat message always takes 1. A change also applies to the messages companies already have."
         }
       },
       "units": {
@@ -4730,16 +4834,17 @@
         "firms": "firms",
         "locations": "locations",
         "changes": "changes",
-        "hours": "hours"
+        "hours": "hours",
+        "messages": "messages"
       },
       "on": "on",
       "off": "off",
       "emptyValue": "empty",
       "was": "Previously {value}",
       "problems": {
-        "integer": "Enter a whole number, without decimals.",
+        "integer": "Use digits only, without dots, commas or spaces.",
         "min": "The minimum value is {min}.",
-        "range": "The value must be between {min} and {max}.",
+        "range": "The value must be between {min, number} and {max, number}.",
         "decimal": "Enter a number, for example 5.35.",
         "email": "The email address is not valid.",
         "planCode": "The plan code has capital letters, digits and _, between 2 and 32 characters.",
@@ -4766,12 +4871,12 @@
       "savingTitle": "Saving…",
       "savingBody": "Do not close the page until it finishes.",
       "resultOkTitle": "The changes were saved",
-      "resultOkBody": "{count, plural, one {# setting was saved.} other {# settings were saved.}}",
+      "resultOkBody": "{count, plural, one {# change was saved.} other {# changes were saved.}}",
       "resultPartialTitle": "Some changes were not saved",
       "resultPartialBody": "{saved} saved, {failed} not saved. The ones not saved stay marked on the page: correct them and save again.",
       "becomes": "becomes",
       "opSaved": "Saved.",
-      "savedCount": "{count, plural, one {# setting saved.} other {# settings saved.}}",
+      "savedCount": "{count, plural, one {# change saved.} other {# changes saved.}}",
       "savedPartial": "{saved} saved, {failed} not saved. Check the marked values.",
       "errors": {
         "PLAN_NOT_FOUND": "The trial period plan must be the code of an active plan.",
@@ -4781,6 +4886,28 @@
         "VALIDATION_ERROR": "The value was not accepted. Check it and try again.",
         "DEPLOYMENT_STANDBY": "The server is under maintenance. Try again in a few minutes.",
         "DATABASE_BUSY": "The server is responding slowly right now, so the value was not saved. Try again in a few seconds."
+      },
+      "messageCount": "{count, plural, one {# message} other {# messages}}",
+      "aiPacks": {
+        "title": "{messages, plural, one {Pack of # AI message} other {Pack of # AI messages}}",
+        "pack": "Pack",
+        "messages": "Messages",
+        "perMessage": "Price per message",
+        "perMessageValue": "{price} per message",
+        "state": "State",
+        "onSale": "On sale",
+        "off": "Off",
+        "allOff": "All packs are off: companies see nothing about AI messages until you put a pack on sale. Companies that already bought messages keep using them.",
+        "uses": "Reading a sketch and a proposal from a request take {count, plural, one {# message} other {# messages}} each. A message in the 3D chat always takes 1.",
+        "worse": "The pack of {big, plural, one {# AI message} other {# AI messages}} costs {bigPrice} per message, more than the pack of {small, number}, where a message costs {smallPrice}.",
+        "edit": "Change the message packs",
+        "aiOff": "The platform’s AI is off on the server now, so companies cannot buy messages, not even from the packs on sale."
+      },
+      "leave": {
+        "title": "Leave without saving?",
+        "text": "{count, plural, one {One change is not saved. If you leave now, it is lost.} other {# changes are not saved. If you leave now, they are lost.}}",
+        "confirm": "Leave without saving",
+        "stay": "Stay here"
       }
     },
     "jobs": {
@@ -5404,7 +5531,7 @@
           "actions": {
             "0": "Fill in the platform's fiscal data, used on invoices.",
             "1": "Change the rules: VAT, claim cost, offer deadlines, trial period, penalties.",
-            "2": "Edit subscription plans, credit packages and size thresholds.",
+            "2": "Edit subscription plans, credit packages, AI message packs and size thresholds.",
             "3": "See the euro – leu rate, taken daily from BNR, and update it on demand.",
             "4": "Send a test email."
           },
@@ -5756,7 +5883,7 @@
         "expiring_soon_GRACE": "Offer deadline passed. The grace period has started."
       },
       "credits": {
-        "ledger_mismatch": "Credit wallets do not match the ledger. Check the daily report."
+        "ledger_mismatch": "Credit or AI message wallets do not match the ledger. Check the daily report."
       },
       "exchange_rate": {
         "stale": "The euro rate has not been updated from BNR for several days. Check it in Settings."
@@ -10864,8 +10991,8 @@
             "down": "face down",
             "up": "face up"
           },
-          "insideFace": "inner face",
-          "skirting": "skirting board"
+          "skirting": "skirting board",
+          "insideFace": "inner face"
         }
       },
       "title": "How your company works",
@@ -13506,6 +13633,26 @@
       }
     },
     "ai": {
+      "allowance": {
+        "month": {
+          "over": "The {use, select, chat {messages} other {AI reads}} in your plan are used up for this month.",
+          "overUntil": "The {use, select, chat {messages} other {AI reads}} in your plan are used up for this month and start again on {date}.",
+          "none": "Your plan does not include monthly {use, select, chat {messages} other {AI reads}}."
+        },
+        "bought": {
+          "plus": "+ {n, number} bought",
+          "plusHint": "Bought messages are used after the ones in your plan run out.",
+          "also": "You also have {n, plural, one {# bought message} other {# bought messages}}.",
+          "pays": "{use, select, chat {The bought ones are used now: {balance, number} left.} other {Your bought messages are used now: {use, select, sketch {reading a sketch} sketches {reading the ticked sketches} other {the proposal from the request}} takes {perUse, number}, and you have {balance, number} left.}}",
+          "missing": "{use, select, chat {You have no bought messages.} other {{use, select, sketch {Reading a sketch} sketches {Reading the ticked sketches} other {The proposal from the request}} takes {perUse, plural, one {# bought message} other {# bought messages}}{balance, plural, =0 { and you have none.} other {: you have #, so you need {missing, number} more.}}}}"
+        },
+        "buy": {
+          "link": "Buy messages",
+          "newTab": "opens in a new tab",
+          "who": "Only the owner or a manager can buy messages."
+        },
+        "refused": "{use, select, chat {The message was not sent: there were no messages left, neither in your plan nor bought.} other {{use, select, request {The proposal} other {The reading}} did not start: it takes {perUse, plural, one {# bought message} other {# bought messages}} and you have {balance, plural, =0 {none} other {#}} left.}}"
+      },
       "notConfigured": "The AI reader is not switched on on the platform yet.",
       "notInPlan": "Reading sketches with AI is not included in the company plan.",
       "usage": "AI reads this month: {used} of {limit} ({left} left).",
@@ -13515,7 +13662,8 @@
         "UNAVAILABLE": "The AI reader is not responding right now. The read was not counted; try again in a few minutes.",
         "REFUSED": "The AI reader declined the image. The read was not counted; try another sketch.",
         "TRUNCATED": "The sketch is too large for a single read. The read was not counted; split it into several images.",
-        "INVALID_RESPONSE": "The AI answer could not be used. The read was not counted; try again."
+        "INVALID_RESPONSE": "The AI answer could not be used. The read was not counted; try again.",
+        "TIMEOUT": "The read took too long, so we stopped it. It was not counted; try fewer rooms, or split the sketch into several images."
       },
       "cancel": "Cancel",
       "reading": "Reading… (this can take a minute)",

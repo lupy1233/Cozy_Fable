@@ -43,7 +43,9 @@ export function BankTransferPanel({
 
   return (
     <FirmSection id="bank-transfer" title={tb('bankTransfer.title')} aside={<Tile icon={Landmark} tone="orange" />} padded>
-      <p className="adm-plaintext">{tb('bankTransfer.intro', { ref: shortRef(order.id) })}</p>
+      <p className="adm-plaintext">
+        {tb('bankTransfer.intro', { ref: shortRef(order.id) })} {tb(`orderKind.${order.orderType}.afterTransfer`)}
+      </p>
       {/* g4: „ti-am trimis proforma” doar daca e-mailul cu proforma atasata chiar a plecat */}
       <p>{order.proformaEmailedAt ? tb('bankTransfer.emailed') : tb('bankTransfer.emailedNoProforma')}</p>
       {bankTransfer?.iban ? (
@@ -87,7 +89,8 @@ export function BankTransferPanel({
           <Notice tone="green">
             {tb('bankTransfer.markedPaid', {
               date: format.dateTime(new Date(claimedAt), { dateStyle: 'medium', timeStyle: 'short' }),
-            })}
+            })}{' '}
+            {tb(`orderKind.${order.orderType}.afterReport`)}
           </Notice>
         ) : (
           <small>{tb('bankTransfer.markPaidHint')}</small>

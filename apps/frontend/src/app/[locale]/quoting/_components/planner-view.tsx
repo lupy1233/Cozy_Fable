@@ -213,7 +213,9 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
   const selectedName = selectedKey && st ? st.pr.items.find((i) => i.key === selectedKey) : null;
 
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface" aria-label={t('title')} data-testid="planner">
+    // sub lg rama se deruleaza: pe un telefon scurt, chatul de sub scena ramanea in afara ei, de neatins cu degetul.
+    // relative: textele doar pentru cititorul de ecran din ea ar lungi altfel pagina, care ar aluneca sub deget
+    <section className="relative flex min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-surface max-lg:overflow-y-auto max-lg:[&>*]:shrink-0" aria-label={t('title')} data-testid="planner">
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-2 py-1.5" data-testid="planner-toolbar">
         <Button type="button" size="sm" variant="outline" onClick={onExit} data-testid="planner-exit" title={t('exitHint')}>
           <List className="h-4 w-4" aria-hidden />
@@ -286,7 +288,9 @@ export function PlannerView({ draft, cabinets, catalog, readOnly, edit, history,
       )}
 
       <div
-        className="relative min-h-[280px] flex-1 bg-[#f7f3ec] outline-none focus-visible:ring-2 focus-visible:ring-walnut"
+        // pe o fereastra scunda scena e mai mica de 280 px: pe telefonul tinut pe lat, ca degetul sa aiba loc langa ea (ea opreste orice
+        // deslizare); pe laptop, ca raspunsul din chat sa se vada
+        className="relative min-h-[min(280px,calc(100dvh-240px))] flex-1 bg-[#f7f3ec] lg:min-h-[clamp(120px,calc(100dvh-400px),280px)] outline-none focus-visible:ring-2 focus-visible:ring-walnut"
         tabIndex={0}
         onKeyDown={onKeyDown}
         aria-label={canEdit ? t('canvasHint') : t('canvasHintReadOnly')}

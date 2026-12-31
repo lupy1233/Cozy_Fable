@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdminPlan } from '@/hooks/use-admin';
+import type { AdminAiPackage, AdminPlan } from '@/hooks/use-admin';
 import ro from '../../../../../messages/ro.json';
 import { PlansTable } from './plans-table';
 import { SettingsHome } from './settings-home';
@@ -27,6 +27,7 @@ vi.mock('@/hooks/use-admin', () => {
     useUpdatePenaltyRule: save,
     useUpdatePlan: save,
     useUpdatePackage: save,
+    useUpdateAiPackage: save,
     useUpdateThreshold: save,
   };
 });
@@ -80,6 +81,9 @@ describe('temele setarilor', () => {
     expect(parseSettingsHash('#thresholds')).toEqual({ theme: 'sizing', anchor: 'thresholds' });
     expect(parseSettingsHash('#s-eur_ron_rate')).toEqual({ theme: 'money', anchor: 's-eur_ron_rate' });
     expect(parseSettingsHash('#s-o_cheie_noua')).toEqual({ theme: 'tools', anchor: 's-o_cheie_noua' });
+    // D-OR-41: pachetele de mesaje AI si setarea lor stau la abonamente, nu la „Alte setari”
+    expect(parseSettingsHash('#aiPackages')).toEqual({ theme: 'subscriptions', anchor: 'aiPackages' });
+    expect(parseSettingsHash('#s-ai_sketch_read_messages')).toEqual({ theme: 'subscriptions', anchor: 's-ai_sketch_read_messages' });
     expect(parseSettingsHash('#altceva')).toEqual({ theme: null, anchor: null });
   });
 });
@@ -91,14 +95,17 @@ describe('prima pagina a setarilor', () => {
     { key: 'invoice_series', value: 'CF' },
     { key: 'credit_value_ron', value: '1000' },
     { key: 'trial_duration_days', value: '30' },
+    { key: 'ai_sketch_read_messages', value: '3' },
   ]);
+  const aiPack = (messages: number, isActive: boolean): AdminAiPackage => ({ id: `a${messages}`, messages, priceRon: messages * 2, isActive });
   const sections = SECTION_ORDER.filter((s) => s !== 'other');
-  const renderHome = (pending: Partial<Record<string, number>> = {}) =>
+  const renderHome = (pending: Partial<Record<string, number>> = {}, aiPackages = [aiPack(50, true), aiPack(150, true), aiPack(400, false)]) =>
     render(
       intl(
         <SettingsHome
           listed={listed}
           plans={[plan('s', 'SILVER', 899), plan('g', 'GOLD', 1499)]}
+          aiPackages={aiPackages}
           thresholds={[]}
           sections={sections}
           pendingIn={(s) => pending[s] ?? 0}
@@ -119,6 +126,15 @@ describe('prima pagina a setarilor', () => {
     // un rand pe plan: pretul pe luna si creditele incluse
     expect(within(subs).getByText('899 lei · 15 credite')).toBeTruthy();
     expect(within(subs).getByText('Gold')).toBeTruthy();
+    // sub planuri, cate pachete de mesaje AI sunt in vanzare
+    expect(within(subs).getByText('Mesaje AI')).toBeTruthy();
+    expect(within(subs).getByText('2 pachete în vânzare')).toBeTruthy();
+  });
+
+  it('cu toate pachetele de mesaje AI oprite, cartonasul o spune', () => {
+    renderHome({}, [aiPack(50, false), aiPack(150, false)]);
+    const subs = screen.getByText(ro.Admin.settings.themes.subscriptions.title).closest('a') as HTMLAnchorElement;
+    expect(within(subs).getByText('Oprite')).toBeTruthy();
   });
 
   it('modificarile nesalvate se vad pe tema lor', () => {
@@ -133,6 +149,19 @@ describe('prima pagina a setarilor', () => {
     const results = screen.getByRole('region', { name: ro.Admin.settings.home.results });
     const hit = within(results).getByText(ro.Admin.settings.items.vat_rate.label).closest('a') as HTMLAnchorElement;
     expect(hit.getAttribute('href')).toBe('#s-vat_rate');
+  });
+
+  it('cautarea stie de pachetele de mesaje AI si de setarea lor', () => {
+    renderHome();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'mesaje ai' } });
+    const hits = () => within(screen.getByRole('region', { name: ro.Admin.settings.home.results })).getAllByRole('link');
+    const block = hits().find((a) => a.getAttribute('href') === '#aiPackages') as HTMLAnchorElement;
+    expect(block.textContent).toContain('Pachete de mesaje AI');
+    expect(block.textContent).toContain('2 pachete în vânzare');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'citirea unei schite' } });
+    const setting = hits().find((a) => a.getAttribute('href') === '#s-ai_sketch_read_messages') as HTMLAnchorElement;
+    expect(setting.textContent).toContain('3 mesaje');
+    expect(setting.textContent).toContain('Pachete de mesaje AI');
   });
 
   it('cautarea fara rezultat o spune', () => {
@@ -154,7 +183,7 @@ describe('tabelul planurilor', () => {
       });
     return (
       <SettingsDraftProvider value={{ drafts, setField, problems: {}, failures: {}, busy: false }}>
-        <PlansTable plans={plans} data={{ settings: [], rules: [], plans, packages: [], thresholds: [] }} />
+        <PlansTable plans={plans} data={{ settings: [], rules: [], plans, packages: [], aiPackages: [], thresholds: [] }} />
         <output data-testid="drafts">{JSON.stringify(drafts)}</output>
       </SettingsDraftProvider>
     );

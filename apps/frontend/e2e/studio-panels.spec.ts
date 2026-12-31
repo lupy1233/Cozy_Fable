@@ -92,16 +92,18 @@ test('while a window is open over the Studio, the keys do not reach the room beh
   const before = await wall();
   await page.getByRole('button', { name: W.room, exact: true }).click();
   await page.getByRole('button', { name: `${S.walls}: ${S.wallColours.CREM}`, exact: true }).click();
-  await expect.poll(wall).toBe('CREM');
+  // in CI placa video lipseste si un cadru dureaza mult
+  const slow = { timeout: 30_000 };
+  await expect.poll(wall, slow).toBe('CREM');
 
   await page.getByRole('button', { name: S.ar.open, exact: true }).click();
   const dialog = page.getByRole('dialog').filter({ hasText: S.ar.which });
-  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeVisible(slow);
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(dialog).toBeHidden(slow);
   expect(await wall()).toBe('CREM');
   // cu fereastra inchisa, aceeasi tasta lucreaza din nou
   await page.keyboard.press('Control+z');
-  await expect.poll(wall).toBe(before);
+  await expect.poll(wall, slow).toBe(before);
 });

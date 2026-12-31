@@ -29,6 +29,7 @@ import { toast } from '@/components/ui/toaster';
 import { useMoney } from '@/hooks/use-money';
 import { useAiUsage, useDeleteSketch, useImportAiProposal, useReadSketch, useRequestProposal, useSketches, useUploadSketch } from '@/hooks/use-quoting-ai';
 import { useQuotingErrorText } from '@/app/[locale]/quoting/_components/error-text';
+import { AiAllowanceNote, aiAllowance, useAiRefusal, type AiUse } from './ai-allowance';
 
 // OR-5 (D-OR-8, D-OR-13, D-OR-31…33) — citirea cu AI a unei schite (in proiect) si propunerea din cererea preluata.
 // Propunerea arata materialele pe zone (corp / fronturi jos / sus / coloane / blat), venite din mentiunile firmei acolo
@@ -36,14 +37,15 @@ import { useQuotingErrorText } from '@/app/[locale]/quoting/_components/error-te
 
 type Target = { projectId: string } | { claimSlotId: string };
 
-/** mesajul de eroare al unei citiri: limita lunei cu cifra ei, restul ca in unealta */
-function useAiErrorText() {
+/** mesajul de eroare al unei citiri: limita lunei cu cifra ei (si mesajele cumparate, cand firma le are), restul ca in unealta */
+function useAiErrorText(use: AiUse = 'sketch', usage?: QuotingAiUsageDto) {
   const t = useTranslations('Quoting.ai');
   const errorText = useQuotingErrorText();
+  const refusal = useAiRefusal(use);
   return (e: unknown) => {
     if (e instanceof ApiError && e.code === 'PLAN_LIMIT_REACHED') {
-      const limit = (e.details as { limit?: number } | undefined)?.limit;
-      return typeof limit === 'number' ? t('limitReached', { limit }) : errorText(e);
+      const limit = (e.details as { limit?: number } | undefined)?.limit ?? usage?.limit;
+      return refusal(e, usage) ?? (limit ? t('limitReached', { limit }) : t('notInPlan'));
     }
     if (e instanceof ApiError && e.code === 'AI_PROVIDER_UNAVAILABLE') {
       const reason = (e.details as { reason?: string } | undefined)?.reason ?? 'UNAVAILABLE';
@@ -53,18 +55,26 @@ function useAiErrorText() {
   };
 }
 
-export function AiUsageLine({ usage, className }: { usage: QuotingAiUsageDto | undefined; className?: string }) {
+export function AiUsageLine({ usage, use, className }: { usage: QuotingAiUsageDto | undefined; use: AiUse; className?: string }) {
   const t = useTranslations('Quoting.ai');
   if (!usage) return null;
-  const left = Math.max(0, usage.limit - usage.used);
+  const { state, note, left, also } = aiAllowance(usage);
   return (
-    <p className={cn('text-sm text-muted-foreground', className)} data-testid="ai-usage">
-      {!usage.configured ? t('notConfigured') : !usage.enabled ? t('notInPlan') : t('usage', { used: usage.used, limit: usage.limit, left })}
-    </p>
+    // propozitiile despre mesajele cumparate sunt mai lungi: au randul lor, ca butoanele sa ramana impreuna
+    <div className={cn('text-sm text-muted-foreground', className, (note || also > 0) && 'basis-full')} data-testid="ai-usage">
+      {note ? (
+        <AiAllowanceNote usage={usage} use={use} />
+      ) : (
+        <p>
+          {state === 'OFF' ? t('notConfigured') : state === 'NOT_IN_PLAN' ? t('notInPlan') : t('usage', { used: usage.used, limit: usage.limit, left })}
+          {also > 0 && ` ${t('allowance.bought.also', { n: also })}`}
+        </p>
+      )}
+    </div>
   );
 }
 
-const canRead = (u: QuotingAiUsageDto | undefined) => !!u && u.configured && u.enabled && u.used < u.limit;
+const canRead = (u: QuotingAiUsageDto | undefined) => !!u && aiAllowance(u).ready;
 
 /* ------------------------------------------------------------------ schita, in proiect ------------------------------------------------------------------ */
 
@@ -85,13 +95,14 @@ export function AiSketchButton({ projectId, readOnly, draftSaved, onImported }: 
 
 function AiSketchDialog({ projectId, draftSaved, onImported, onClose }: { projectId: string; draftSaved: boolean; onImported: () => Promise<boolean>; onClose: () => void }) {
   const t = useTranslations('Quoting.ai');
-  const aiError = useAiErrorText();
   const usage = useAiUsage(true);
   const sketches = useSketches(projectId, true);
   const upload = useUploadSketch(projectId);
   const remove = useDeleteSketch(projectId);
   const read = useReadSketch();
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const use = picked.size > 1 ? 'sketches' : 'sketch';
+  const aiError = useAiErrorText(use, usage.data);
   const [note, setNote] = useState('');
   const [proposal, setProposal] = useState<QuotingAiProposalDto | null>(null);
   // „Inapoi” nu pierde propunerea platita: ramane, cu „Vezi propunerea” in pasul 1
@@ -201,7 +212,7 @@ function AiSketchDialog({ projectId, draftSaved, onImported, onClose }: { projec
               <NoteField note={note} onChange={setNote} />
             </div>
             <DialogFooter className="flex-wrap items-center">
-              <AiUsageLine usage={usage.data} className="mr-auto" />
+              <AiUsageLine usage={usage.data} use={use} className="mr-auto" />
               <Button type="button" variant="outline" onClick={close} disabled={read.isPending}>
                 {t('cancel')}
               </Button>
@@ -255,8 +266,8 @@ export function AiRequestButton({ claimSlotId, rooms, disabled }: { claimSlotId:
 function AiRequestDialog({ claimSlotId, rooms, onClose }: { claimSlotId: string; rooms: { id: string; roomType: string; has3d: boolean }[]; onClose: () => void }) {
   const t = useTranslations('Quoting.ai');
   const tKind = useTranslations('Requests.roomType');
-  const aiError = useAiErrorText();
   const usage = useAiUsage(true);
+  const aiError = useAiErrorText('request', usage.data);
   const read = useRequestProposal();
   // din oficiu: camerele fara piese 3D (bucatariile si restul); cele cu 3D intra prin „piesele clientului”
   const [picked, setPicked] = useState<Set<string>>(() => new Set(rooms.filter((r) => !r.has3d).map((r) => r.id).slice(0, 12)));
@@ -327,7 +338,7 @@ function AiRequestDialog({ claimSlotId, rooms, onClose }: { claimSlotId: string;
               )}
             </div>
             <DialogFooter className="flex-wrap items-center">
-              <AiUsageLine usage={usage.data} className="mr-auto" />
+              <AiUsageLine usage={usage.data} use="request" className="mr-auto" />
               <Button type="button" variant="outline" onClick={close} disabled={read.isPending}>
                 {t('cancel')}
               </Button>

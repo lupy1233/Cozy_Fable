@@ -752,6 +752,7 @@
 .adm-invalid.adm-field {
   border-color: var(--adm-bad);
   background: var(--adm-pink);
+  color: var(--adm-ink);
 }
 .adm-note {
   color: var(--adm-warning);
@@ -909,6 +910,15 @@
 }
 .adm-dialog {
   overscroll-behavior: contain;
+}
+/* fereastra scunda (pagina marita de doua ori pe laptop): intrebarea ia aproape toata inaltimea; ce nu incape se deruleaza */
+@media (max-height: 560px) {
+  .adm-dialog {
+    max-height: 96dvh;
+  }
+  .adm-dialogbody {
+    gap: 10px;
+  }
 }
 body:has(.adm-dialog) {
   overflow: hidden;

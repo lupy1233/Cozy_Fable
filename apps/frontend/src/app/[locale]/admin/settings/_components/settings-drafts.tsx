@@ -20,6 +20,7 @@ export type SectionId =
   | 'penalties'
   | 'plans'
   | 'packages'
+  | 'aiPackages'
   | 'thresholds'
   | 'contact'
   | 'legal'
@@ -83,6 +84,7 @@ export const FIELD = {
   rule: (id: string, prop: 'points' | 'isActive') => `rule.${id}.${prop}`,
   plan: (id: string, prop: PlanProp) => `plan.${id}.${prop}`,
   pkg: (id: string, prop: 'credits' | 'priceRon' | 'isActive') => `package.${id}.${prop}`,
+  aiPkg: (id: string, prop: 'messages' | 'priceRon' | 'isActive') => `aiPackage.${id}.${prop}`,
   threshold: (id: string, prop: 'minScore' | 'maxScore') => `threshold.${id}.${prop}`,
 };
 
@@ -107,6 +109,9 @@ export function useSettingText() {
     help: (key: string) => (t.has(`items.${key}.help`) ? t(`items.${key}.help`) : null),
     hasLabel: (key: string) => t.has(`items.${key}.label`),
     unit: (unit: SettingUnit) => t(`units.${unit}`),
+    /** numarul, deja scris in limba paginii, cu unitatea lui; mesajele au pluralul lor („20 de mesaje”) */
+    amount: (value: string, spoken: string, unit: SettingUnit) =>
+      unit === 'messages' && /^\d+$/.test(value) ? t('messageCount', { count: Number(value) }) : `${spoken} ${t(`units.${unit}`)}`,
     option: (key: string, option: string) =>
       t.has(`items.${key}.options.${option}`) ? t(`items.${key}.options.${option}`) : option,
     onOff: (on: boolean) => (on ? t('on') : t('off')),

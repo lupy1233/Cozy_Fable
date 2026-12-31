@@ -3,9 +3,10 @@
 import { ArrowRight, Building2, ChevronRight, ClipboardList, FileCheck2, Gem, Ruler, Scale, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
-import type { AdminPlan, AdminThreshold } from '@/hooks/use-admin';
+import type { AdminAiPackage, AdminPlan, AdminThreshold } from '@/hooks/use-admin';
 import { planDisplayName } from '@/lib/plan-label';
 import { Badge, Card, Pair, SearchInput, Tile, type Tone } from '../../_ui';
+import { packsOnSale } from './ai-packs';
 import { useSettingValue } from './setting-value';
 import type { SectionId } from './settings-drafts';
 import { SETTINGS_THEMES, foldText, settingAnchor, themeOfSection, type ThemeId } from './settings-themes';
@@ -15,6 +16,7 @@ import { SETTINGS_THEMES, foldText, settingAnchor, themeOfSection, type ThemeId 
 export interface SettingsHomeProps {
   listed: { key: string; value: string; section: SectionId }[];
   plans: AdminPlan[] | undefined;
+  aiPackages: AdminAiPackage[] | undefined;
   thresholds: AdminThreshold[] | undefined;
   /** sectiunile care apar (o tema fara nicio sectiune vizibila nu are card) */
   sections: readonly SectionId[];
@@ -44,7 +46,7 @@ const LOOK: Record<ThemeId, { icon: LucideIcon; tone: Tone }> = {
 // cautarea nu tine cont de diacritice, majuscule, puncte si spatii („1000” gaseste „1.000 lei”)
 const squash = (s: string) => foldText(s).replace(/[. ]/g, '');
 
-export function SettingsHome({ listed, plans, thresholds, sections, pendingIn, fiscalReady }: SettingsHomeProps) {
+export function SettingsHome({ listed, plans, aiPackages, thresholds, sections, pendingIn, fiscalReady }: SettingsHomeProps) {
   const t = useTranslations('Admin.settings');
   const locale = useLocale();
   const format = useFormatter();
@@ -57,16 +59,21 @@ export function SettingsHome({ listed, plans, thresholds, sections, pendingIn, f
   // temele care au macar o sectiune vizibila
   const themes = SETTINGS_THEMES.filter((th) => th.sections.some((s) => sections.includes(s)));
 
-  // cel mult trei randuri pe card: valorile de acum
+  // mesajele AI: cate pachete sunt in vanzare sau „Oprite”
+  const aiState = aiPackages && t('home.aiPacks.onSale', { count: packsOnSale(aiPackages) });
+
+  // cel mult trei randuri pe card, valorile de acum; la abonamente, sub planuri, inca unul: mesajele AI
   const rowsOf = (id: ThemeId): [string, string][] => {
-    if (id === 'subscriptions')
-      return (plans ?? [])
+    if (id === 'subscriptions') {
+      const own = (plans ?? [])
         .filter((p) => p.isActive)
         .slice(0, 3)
-        .map((p) => [
+        .map((p): [string, string] => [
           planDisplayName(p, locale),
           `${format.number(p.priceRon)} ${text.unit('ron')} · ${format.number(p.includedCredits)} ${text.unit('credits')}`,
         ]);
+      return aiState ? [...own, [t('home.aiPacks.name'), aiState]] : own;
+    }
     if (id === 'sizing')
       return [...(thresholds ?? [])]
         .sort((a, b) => a.minScore - b.minScore)
@@ -96,11 +103,21 @@ export function SettingsHome({ listed, plans, thresholds, sections, pendingIn, f
 
   // cautare: setari (nume, explicatie, valoare, cheie) + sectiunile fara chei (planuri, pachete, praguri, date fiscale)
   const wanted = squash(query);
+  const sectionValue = (id: SectionId) => (id === 'aiPackages' ? (aiState ?? '') : '');
+  const sectionWords = (id: SectionId) =>
+    [sectionTitle(id), t.has(`sections.${id}.description`) ? t(`sections.${id}.description`) : '', id === 'fiscal' ? t('fiscal.summary') : '', sectionValue(id)].join(' ');
   const results = wanted
     ? [
         ...sections
-          .filter((id) => squash(`${sectionTitle(id)} ${t.has(`sections.${id}.description`) ? t(`sections.${id}.description`) : ''} ${id === 'fiscal' ? t('fiscal.summary') : ''}`).includes(wanted))
-          .map((id) => ({ id: `section-${id}`, theme: themeOfSection(id), label: sectionTitle(id), where: themeTitle(themeOfSection(id)), value: '', href: `#${id}` })),
+          .filter((id) => squash(sectionWords(id)).includes(wanted))
+          .map((id) => ({
+            id: `section-${id}`,
+            theme: themeOfSection(id),
+            label: sectionTitle(id),
+            where: themeTitle(themeOfSection(id)),
+            value: sectionValue(id),
+            href: `#${id}`,
+          })),
         ...listed
           .filter((s) => squash(`${text.label(s.key)} ${text.help(s.key) ?? ''} ${shown(s.key, s.value)} ${s.key}`).includes(wanted))
           .map((s) => ({

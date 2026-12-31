@@ -3581,7 +3581,7 @@
     "confirmTitle": "Confirmă plata",
     "confirmCreditsDesc": "Pachet de {n, plural, one {# credit} few {# credite} other {# de credite}} pentru firma ta.",
     "confirmPlanDesc": "Abonament {tier} pentru 30 de zile, cu {n, plural, one {# credit inclus} few {# credite incluse} other {# de credite incluse}}.",
-    "confirmStripeHint": "Vei fi redirecționat către pagina securizată de plată Stripe. Creditele sau abonamentul se activează automat în câteva secunde după plată.",
+    "confirmStripeHint": "Vei fi redirecționat către pagina securizată de plată Stripe.",
     "confirmBankHint": "Plata online nu este activă momentan. După confirmare primești datele pentru transfer bancar, iar activarea se face după ce plata ajunge la noi.",
     "confirmButton": "Continuă la plată",
     "confirmButtonBank": "Confirmă și primește datele de transfer",
@@ -3589,7 +3589,7 @@
     "bankTransfer": {
       "title": "Plată prin transfer bancar",
       "show": "Date de plată",
-      "intro": "Plata #{ref} te așteaptă: fă transferul cu datele de mai jos. Creditele sau abonamentul se activează după ce confirmăm încasarea (de regulă 1–2 zile lucrătoare).",
+      "intro": "Plata #{ref} te așteaptă: fă transferul cu datele de mai jos.",
       "emailed": "Ți-am trimis pe email datele de plată și factura proformă.",
       "beneficiary": "Beneficiar",
       "cui": "CUI",
@@ -3603,7 +3603,7 @@
       "markPaid": "Am plătit",
       "markPaidHint": "Apasă după ce ai făcut transferul. Anunțăm echipa să verifice încasarea.",
       "markPaidToast": "Mulțumim! Am anunțat echipa.",
-      "markedPaid": "Ai semnalat plata pe {date}. Activăm creditele sau abonamentul după ce banii ajung în cont.",
+      "markedPaid": "Ai semnalat plata pe {date}.",
       "autoCancelNote": "Plata în așteptare se anulează automat dacă banii nu ajung până la {date}.",
       "copy": "Copiază",
       "copyAria": "Copiază {label}",
@@ -3611,7 +3611,7 @@
       "copyFailed": "Nu am putut copia. Selectează textul manual.",
       "emailedNoProforma": "Factura proformă o poți descărca oricând de aici."
     },
-    "paymentSuccessToast": "Plata a fost înregistrată. Creditele sau abonamentul apar în câteva secunde.",
+    "paymentSuccessToast": "Plata a fost înregistrată. Ce ai cumpărat apare în cont în câteva secunde.",
     "paymentCancelledToast": "Plata nu a fost finalizată. Poți relua oricând din istoricul plăților.",
     "apiErrors": {
       "CREDIT_PACKAGE_INACTIVE": "Acest pachet nu mai este disponibil.",
@@ -3629,7 +3629,9 @@
       "PLAN_NOT_PURCHASABLE": "Acest plan nu se cumpără online; îl activează administratorul platformei.",
       "CREDITS_REQUIRE_ACTIVE_SUBSCRIPTION": "Creditele se pot cumpăra doar cu abonament activ. Reactivează abonamentul, apoi alege pachetul.",
       "DOCUMENT_RENDER_FAILED": "Nu am putut genera documentul PDF acum. Încearcă din nou peste câteva minute.",
-      "PAYMENT_REPORTED_PAID": "Ai anunțat deja că ai plătit, așa că plata nu se mai poate anula. Echipa Cozy Home verifică transferul; dacă e o greșeală, scrie-ne."
+      "PAYMENT_REPORTED_PAID": "Ai anunțat deja că ai plătit, așa că plata nu se mai poate anula. Echipa Cozy Home verifică transferul; dacă e o greșeală, scrie-ne.",
+      "AI_MESSAGE_PACKAGE_INACTIVE": "Acest pachet nu mai este în vânzare.",
+      "AI_MESSAGES_NOT_AVAILABLE": "Mesajele AI nu se pot cumpăra acum. Încearcă din nou mai târziu."
     },
     "rulesNotice": "Cum se rezervă, se consumă și se restituie creditele: <rules>Regulile pentru firme</rules>.",
     "testMode": {
@@ -3657,7 +3659,7 @@
       "action": "Anulează plata",
       "title": "Anulezi plata?",
       "body": "{what} · {total} · referința #{ref}. Plata rămâne în listă ca anulată.",
-      "note": "Nu se pierd credite. Dacă ai trimis deja banii, nu anula: apasă „Am plătit” și echipa Cozy Home verifică transferul.",
+      "note": "Nu pierzi nimic din ce ai deja în cont. Dacă ai trimis deja banii, nu anula: apasă „Am plătit” și echipa Cozy Home verifică transferul.",
       "keep": "Nu, păstrez plata",
       "confirm": "Da, anulează plata",
       "done": "Plata a fost anulată."
@@ -3700,6 +3702,85 @@
         "OFFER_EXPIRED_UNDECIDED_CONSUME": "Oferta a expirat fără decizia clientului",
         "OFFER_DECLINED": "Clientul a refuzat oferta"
       }
+    },
+    "aiPackageLabel": "Pachet de {n, plural, one {# mesaj AI} few {# mesaje AI} other {# de mesaje AI}}",
+    "confirmAiMessagesDesc": "Pachet de {n, plural, one {# mesaj AI} few {# mesaje AI} other {# de mesaje AI}} pentru firma ta.",
+    "orderKind": {
+      "SUBSCRIPTION": {
+        "afterCard": "Abonamentul se activează automat, la câteva secunde după plată.",
+        "afterTransfer": "Abonamentul se activează după ce confirmăm încasarea (de regulă 1–2 zile lucrătoare).",
+        "afterReport": "Abonamentul se activează după ce banii ajung la noi."
+      },
+      "CREDIT_PACKAGE": {
+        "afterCard": "Creditele intră automat în cont, la câteva secunde după plată.",
+        "afterTransfer": "Creditele intră în cont după ce confirmăm încasarea (de regulă 1–2 zile lucrătoare).",
+        "afterReport": "Creditele intră în cont după ce banii ajung la noi."
+      },
+      "AI_MESSAGE_PACKAGE": {
+        "afterCard": "Mesajele AI intră automat în cont, la câteva secunde după plată.",
+        "afterTransfer": "Mesajele AI intră în cont după ce confirmăm încasarea (de regulă 1–2 zile lucrătoare).",
+        "afterReport": "Mesajele AI intră în cont după ce banii ajung la noi."
+      }
+    },
+    "aiMessages": {
+      "title": "Mesaje AI",
+      "note": "Pentru AI-ul din Ofertare: asistentul AI din 3D (chatul 3D), citirea schițelor și propunerile din cerere.",
+      "balance": "Mesaje cumpărate",
+      "balanceNote": "Se folosesc după ce se termină cele din abonament și nu expiră.",
+      "plan": "Mai ai din abonament luna asta",
+      "planLeft": "{limit, plural, =0 {nimic inclus} other {{left, number} din {limit, number}}}",
+      "planResets": "Cele din abonament se refac pe {date}.",
+      "feature": {
+        "AI_3D_CHAT": "Chatul 3D",
+        "AI_SKETCH_READS": "Citiri de schițe și propuneri din cerere"
+      },
+      "perUse": {
+        "AI_3D_CHAT": {
+          "left": "Când se termină, fiecare mesaj trimis ia {n, number} din mesajele cumpărate.",
+          "bought": "S-au terminat. Acum fiecare mesaj trimis ia {n, number} din mesajele cumpărate.",
+          "short": "S-au terminat. Pentru fiecare mesaj trimis îți trebuie {n, plural, one {# mesaj cumpărat} few {# mesaje cumpărate} other {# de mesaje cumpărate}}.",
+          "none": "Fiecare mesaj trimis ia {n, number} din mesajele cumpărate."
+        },
+        "AI_SKETCH_READS": {
+          "left": "Când se termină, citirea unei schițe sau propunerea din cerere ia {n, number} din mesajele cumpărate.",
+          "bought": "S-au terminat. Acum citirea unei schițe sau propunerea din cerere ia {n, number} din mesajele cumpărate.",
+          "short": "S-au terminat. Pentru citirea unei schițe sau propunerea din cerere îți trebuie {n, plural, one {# mesaj cumpărat} few {# mesaje cumpărate} other {# de mesaje cumpărate}}.",
+          "none": "Citirea unei schițe sau propunerea din cerere ia {n, number} din mesajele cumpărate."
+        }
+      },
+      "pack": "{n, plural, one {# mesaj AI} few {# mesaje AI} other {# de mesaje AI}}",
+      "perMessage": "{price} / mesaj",
+      "buyAria": "Cumpără pachetul de {n, plural, one {# mesaj AI} few {# mesaje AI} other {# de mesaje AI}}",
+      "whoBuys": "Doar proprietarul sau un manager al firmei poate cumpăra mesaje AI.",
+      "terms": "Mesajele se folosesc după ce se termină cele din abonament, cât timp firma are un abonament cu AI. Nu expiră și nu se restituie în bani.",
+      "seePlans": "Vezi planurile",
+      "blocked": {
+        "NO_ACTIVE_SUBSCRIPTION": "Firma ta nu are acum un abonament activ, așa că mesajele așteaptă în cont până la reactivare.",
+        "PLAN_WITHOUT_AI": "Planul firmei tale nu include AI-ul din Ofertare, așa că mesajele așteaptă în cont până la un plan care îl include{plan, select, none {} other {, de exemplu {plan}}}.",
+        "AI_NOT_CONFIGURED": "AI-ul platformei e oprit acum, așa că mesajele așteaptă în cont până pornește din nou."
+      },
+      "notAvailable": {
+        "NO_ACTIVE_SUBSCRIPTION": "Mesajele AI se pot cumpăra doar cu abonament activ. Reactivează abonamentul, apoi alege pachetul.",
+        "PLAN_WITHOUT_AI": "Planul firmei tale nu include AI-ul din Ofertare, așa că nu ai putea folosi mesajele. Alege întâi un plan care îl include.",
+        "AI_NOT_CONFIGURED": "AI-ul platformei e oprit acum, așa că nu ai putea folosi mesajele. Încearcă din nou mai târziu."
+      },
+      "history": {
+        "title": "Istoric mesaje AI",
+        "note": "Aici apar doar mesajele cumpărate, nu și cele folosite din abonament.",
+        "loadMoreAria": "Vezi mai multe din istoricul mesajelor AI",
+        "kind": {
+          "PURCHASE": "Pachet cumpărat",
+          "USE": "Mesaje folosite",
+          "REFUND": "Dat înapoi: fără rezultat"
+        },
+        "use": {
+          "AI_3D_CHAT": "Mesaj în chatul 3D",
+          "AI_SKETCH_READS": "Citirea unei schițe sau propunerea din cerere"
+        },
+        "amount": "{n, plural, one {{amount} mesaj} few {{amount} mesaje} other {{amount} de mesaje}}"
+      },
+      "ordered": "În așteptarea plății: {n, plural, one {# mesaj AI} few {# mesaje AI} other {# de mesaje AI}}. Intră în cont după ce se confirmă plata.",
+      "seeOrder": "Vezi plata"
     }
   },
   "AdminPayments": {
@@ -3714,7 +3795,8 @@
     "confirm": "Confirmă încasarea…",
     "orderType": {
       "SUBSCRIPTION": "Abonament",
-      "CREDIT_PACKAGE": "Pachet de credite"
+      "CREDIT_PACKAGE": "Pachet de credite",
+      "AI_MESSAGE_PACKAGE": "Mesaje AI"
     },
     "stripeNote": "Plățile cu cardul (Stripe) se confirmă automat. Confirmă manual doar comenzile plătite prin transfer bancar, după ce vezi banii în cont.",
     "tabs": {
@@ -3752,7 +3834,7 @@
     "awaitingStripe": "Se confirmă automat",
     "cancel": "Anulează comanda…",
     "confirmDialogTitle": "Confirmi încasarea?",
-    "confirmDialogDesc": "Confirmă doar după ce vezi banii în cont. Se emite factura (numărul se consumă definitiv) și se livrează creditele sau abonamentul. Acțiunea nu poate fi anulată.",
+    "confirmDialogDesc": "Confirmă doar după ce vezi banii în cont. Se emite factura (numărul se consumă definitiv) și firma primește {delivered}. Acțiunea nu poate fi anulată.",
     "cancelDialogTitle": "Anulezi comanda?",
     "cancelDialogDesc": "{company} · {detail}. Comanda trece în Anulată, iar linkul de plată Stripe (dacă există) este invalidat. Firma poate plasa o comandă nouă oricând.",
     "yes": "Da, confirm",
@@ -3839,7 +3921,14 @@
     "flaggedFirst": "Cele semnalate de firme ca plătite stau sus",
     "back": "Înapoi",
     "confirmDialogCta": "Da, confirmă încasarea",
-    "cancelDialogCta": "Da, anulează comanda"
+    "cancelDialogCta": "Da, anulează comanda",
+    "kind": "Tip",
+    "aiPackageLabel": "Pachet de {n, plural, one {# mesaj AI} few {# mesaje AI} other {# de mesaje AI}}",
+    "delivered": {
+      "SUBSCRIPTION": "abonamentul",
+      "CREDIT_PACKAGE": "creditele",
+      "AI_MESSAGE_PACKAGE": "mesajele AI"
+    }
   },
   "AdminDisputes": {
     "title": "Dispute pe recenzii",
@@ -4112,7 +4201,9 @@
         "REQUEST_SENT_TO_MARKETPLACE": "A trimis în marketplace o cerere directă",
         "INSPIRATION_PHOTO_IMAGE_SET": "A schimbat imaginea unei fotografii",
         "INSPIRATION_PHOTO_UPLOAD_COMPLETED": "A încărcat o imagine",
-        "INSPIRATION_PHOTO_DELETED": "A șters o fotografie din Caietul de idei"
+        "INSPIRATION_PHOTO_DELETED": "A șters o fotografie din Caietul de idei",
+        "AI_MESSAGES_PURCHASE_REQUESTED": "A comandat un pachet de mesaje AI",
+        "AI_MESSAGE_PACKAGE_UPDATED": "A modificat un pachet de mesaje AI"
       },
       "entities": {
         "mock_billing_order": "Comandă",
@@ -4142,7 +4233,8 @@
         "mail": "Email",
         "job": "Job",
         "inspiration_photo": "Fotografie din Caietul de idei",
-        "attachment": "Fișier"
+        "attachment": "Fișier",
+        "ai_message_package": "Pachet de mesaje AI"
       }
     },
     "contactDetections": {
@@ -4283,7 +4375,11 @@
         "plans": "{count, plural, one {# plan} few {# planuri} other {# de planuri}}",
         "thresholdRange": "{min} – {max} puncte",
         "allSettings": "Toate setările",
-        "themesNav": "Schimbă categoria"
+        "themesNav": "Schimbă categoria",
+        "aiPacks": {
+          "name": "Mesaje AI",
+          "onSale": "{count, plural, =0 {Oprite} one {# pachet în vânzare} few {# pachete în vânzare} other {# de pachete în vânzare}}"
+        }
       },
       "themes": {
         "money": {
@@ -4302,9 +4398,9 @@
           "description": "Termene, invitații și livrare."
         },
         "subscriptions": {
-          "note": "Planuri, pachete și perioadă de probă.",
+          "note": "Planuri, credite, mesaje AI și perioadă de probă.",
           "title": "Abonamente și credite",
-          "description": "Planuri, pachete și perioadă de probă."
+          "description": "Planuri, credite, mesaje AI și perioadă de probă."
         },
         "firms": {
           "note": "Penalizări, suspendări și locații.",
@@ -4332,8 +4428,8 @@
           "names": "Fără nume, se afișează codul planului.",
           "priceRon": "0 = plan gratuit: nu se cumpără online, îl acorzi din Plăți sau prin perioada de probă.",
           "includedCredits": "Se adaugă la fiecare reînnoire.",
-          "aiReads": "Câte citiri pe lună calendaristică. Limita 0 nu permite utilizări, chiar dacă funcția este activă.",
-          "chat3d": "Câte răspunsuri pe lună calendaristică, separat de citiri. Limita 0 nu permite utilizări, chiar dacă funcția este activă."
+          "aiReads": "Câte citiri pe lună calendaristică. Cu limita 0, firma folosește doar mesaje AI cumpărate.",
+          "chat3d": "Câte răspunsuri pe lună calendaristică, separat de citiri. Cu limita 0, firma folosește doar mesaje AI cumpărate."
         },
         "notes": {
           "priceRon": "fără TVA",
@@ -4506,12 +4602,16 @@
         "tools": {
           "title": "Instrumente de test",
           "description": "Nu schimbă nicio setare: verifică livrarea emailurilor și raportarea erorilor."
+        },
+        "aiPackages": {
+          "title": "Pachete de mesaje AI",
+          "description": "O firmă le folosește după ce își termină limita lunară de AI din abonament. Le poate cumpăra doar cât timp AI-ul din Ofertare este pornit."
         }
       },
       "items": {
         "vat_rate": {
           "label": "Cota de TVA",
-          "help": "Se aplică la prețul fără TVA al abonamentelor și pachetelor de credite."
+          "help": "Se aplică la prețul fără TVA al abonamentelor, al pachetelor de credite și al pachetelor de mesaje AI."
         },
         "invoice_series": {
           "label": "Seria facturilor",
@@ -4716,6 +4816,10 @@
         "client_price_range_enabled": {
           "label": "Interval orientativ în lei pentru client",
           "help": "Dacă e pornit, clientul vede pe cererea publicată un interval larg, din prețurile de listă ale catalogului comun și regulile implicite ale platformei. Apare doar dacă catalogul comun are prețuri pentru materialele necesare. Firmele nu îl văd."
+        },
+        "ai_sketch_read_messages": {
+          "label": "Câte mesaje ia citirea unei schițe",
+          "help": "Se scad doar din mesajele cumpărate. Propunerea din cerere ia la fel, un mesaj în chatul 3D ia mereu 1. O schimbare se aplică și mesajelor pe care firmele le au deja."
         }
       },
       "units": {
@@ -4730,16 +4834,17 @@
         "firms": "firme",
         "locations": "locații",
         "changes": "schimbări",
-        "hours": "ore"
+        "hours": "ore",
+        "messages": "mesaje"
       },
       "on": "pornit",
       "off": "oprit",
       "emptyValue": "gol",
       "was": "Anterior {value}",
       "problems": {
-        "integer": "Scrie un număr întreg, fără zecimale.",
+        "integer": "Scrie doar cifre, fără punct, virgulă sau spații.",
         "min": "Valoarea minimă este {min}.",
-        "range": "Valoarea trebuie să fie între {min} și {max}.",
+        "range": "Valoarea trebuie să fie între {min, number} și {max, number}.",
         "decimal": "Scrie un număr, de exemplu 5,35.",
         "email": "Adresa de email nu este validă.",
         "planCode": "Codul planului are majuscule, cifre și _, între 2 și 32 de caractere.",
@@ -4766,12 +4871,12 @@
       "savingTitle": "Se salvează…",
       "savingBody": "Nu închide pagina până se termină.",
       "resultOkTitle": "Modificările au fost salvate",
-      "resultOkBody": "{count, plural, one {# setare a fost salvată.} few {# setări au fost salvate.} other {# de setări au fost salvate.}}",
+      "resultOkBody": "{count, plural, one {# modificare a fost salvată.} few {# modificări au fost salvate.} other {# de modificări au fost salvate.}}",
       "resultPartialTitle": "Unele modificări nu au fost salvate",
       "resultPartialBody": "{saved} salvate, {failed} nesalvate. Cele nesalvate rămân marcate pe pagină: corectează-le și salvează din nou.",
       "becomes": "devine",
       "opSaved": "Salvat.",
-      "savedCount": "{count, plural, one {# setare salvată.} few {# setări salvate.} other {# de setări salvate.}}",
+      "savedCount": "{count, plural, one {# modificare salvată.} few {# modificări salvate.} other {# de modificări salvate.}}",
       "savedPartial": "{saved} salvate, {failed} nesalvate. Verifică valorile marcate.",
       "errors": {
         "PLAN_NOT_FOUND": "Planul din perioada de probă trebuie să fie codul unui plan activ.",
@@ -4781,6 +4886,28 @@
         "VALIDATION_ERROR": "Valoarea nu a fost acceptată. Verific-o și încearcă din nou.",
         "DEPLOYMENT_STANDBY": "Serverul este în mentenanță. Încearcă din nou în câteva minute.",
         "DATABASE_BUSY": "Serverul răspunde greu acum, așa că valoarea nu a fost salvată. Încearcă din nou în câteva secunde."
+      },
+      "messageCount": "{count, plural, one {# mesaj} few {# mesaje} other {# de mesaje}}",
+      "aiPacks": {
+        "title": "{messages, plural, one {Pachet de # mesaj AI} few {Pachet de # mesaje AI} other {Pachet de # de mesaje AI}}",
+        "pack": "Pachet",
+        "messages": "Mesaje",
+        "perMessage": "Preț pe mesaj",
+        "perMessageValue": "{price} pe mesaj",
+        "state": "Stare",
+        "onSale": "În vânzare",
+        "off": "Oprit",
+        "allOff": "Toate pachetele sunt oprite: firmele nu văd nimic despre mesaje AI până nu pui un pachet în vânzare. Cine a cumpărat deja își folosește mesajele în continuare.",
+        "uses": "Citirea unei schițe și propunerea din cerere iau câte {count, plural, one {# mesaj} few {# mesaje} other {# de mesaje}}. Un mesaj în chatul 3D ia mereu 1.",
+        "worse": "{big, plural, one {Pachetul de # mesaj AI} few {Pachetul de # mesaje AI} other {Pachetul de # de mesaje AI}} costă {bigPrice} pe mesaj, mai mult decât cel de {small, number}, unde un mesaj costă {smallPrice}.",
+        "edit": "Modifică pachetele de mesaje",
+        "aiOff": "AI-ul platformei e oprit acum pe server, așa că firmele nu pot cumpăra mesaje, nici din pachetele puse în vânzare."
+      },
+      "leave": {
+        "title": "Pleci fără să salvezi?",
+        "text": "{count, plural, one {O modificare nu e salvată. Dacă pleci acum, se pierde.} few {# modificări nu sunt salvate. Dacă pleci acum, se pierd.} other {# de modificări nu sunt salvate. Dacă pleci acum, se pierd.}}",
+        "confirm": "Pleacă fără să salvezi",
+        "stay": "Rămân aici"
       }
     },
     "jobs": {
@@ -5404,7 +5531,7 @@
           "actions": {
             "0": "Completezi datele fiscale ale platformei, folosite pe facturi.",
             "1": "Schimbi regulile: TVA, costul preluărilor, termenele ofertelor, perioada de probă, penalizările.",
-            "2": "Editezi planurile de abonament, pachetele de credite și pragurile de mărime.",
+            "2": "Editezi planurile de abonament, pachetele de credite, pachetele de mesaje AI și pragurile de mărime.",
             "3": "Vezi cursul euro – leu, luat zilnic de la BNR, și îl actualizezi la cerere.",
             "4": "Trimiți un e-mail de test."
           },
@@ -5756,7 +5883,7 @@
         "expiring_soon_GRACE": "Termenul ofertei a trecut. A început perioada de grație."
       },
       "credits": {
-        "ledger_mismatch": "Portofelele de credite nu se potrivesc cu registrul. Verifică raportul zilnic."
+        "ledger_mismatch": "Portofelele de credite sau de mesaje AI nu se potrivesc cu registrul. Verifică raportul zilnic."
       },
       "exchange_rate": {
         "stale": "Cursul euro nu a mai fost actualizat de la BNR de câteva zile. Verifică-l în Setări."
@@ -10864,8 +10991,8 @@
             "down": "în jos",
             "up": "în sus"
           },
-          "insideFace": "fața dinăuntru",
-          "skirting": "plinta casei"
+          "skirting": "plinta casei",
+          "insideFace": "fața dinăuntru"
         }
       },
       "title": "Cum lucrează firma",
@@ -13506,6 +13633,26 @@
       }
     },
     "ai": {
+      "allowance": {
+        "month": {
+          "over": "{use, select, chat {Mesajele} other {Citirile}} din abonament s-au terminat luna asta.",
+          "overUntil": "{use, select, chat {Mesajele} other {Citirile}} din abonament s-au terminat luna asta și se refac pe {date}.",
+          "none": "Abonamentul nu include {use, select, chat {mesaje} other {citiri}} lunare."
+        },
+        "bought": {
+          "plus": "{n, plural, one {+ # cumpărat} few {+ # cumpărate} other {+ # cumpărate}}",
+          "plusHint": "Mesajele cumpărate se folosesc după ce se termină cele din abonament.",
+          "also": "{n, plural, one {Ai și # mesaj cumpărat.} few {Ai și # mesaje cumpărate.} other {Ai și # de mesaje cumpărate.}}",
+          "pays": "{use, select, chat {Se folosesc cele cumpărate: mai ai {balance, number}.} other {Se folosesc mesajele cumpărate: {use, select, sketch {citirea unei schițe} sketches {citirea schițelor bifate} other {propunerea din cerere}} ia {perUse, number}, iar tu mai ai {balance, number}.}}",
+          "missing": "{use, select, chat {Nu ai mesaje cumpărate.} other {{use, select, sketch {Citirea unei schițe} sketches {Citirea schițelor bifate} other {Propunerea din cerere}} ia {perUse, plural, one {# mesaj cumpărat} few {# mesaje cumpărate} other {# de mesaje cumpărate}}{balance, plural, =0 { și nu ai niciunul.} other {: ai #, {missing, plural, one {mai lipsește #} few {mai lipsesc #} other {mai lipsesc #}}.}}}}"
+        },
+        "buy": {
+          "link": "Cumpără mesaje",
+          "newTab": "se deschide în filă nouă",
+          "who": "Doar proprietarul sau un manager al firmei poate cumpăra mesaje."
+        },
+        "refused": "{use, select, chat {Mesajul nu a plecat: nu mai erau mesaje, nici din abonament, nici cumpărate.} other {{use, select, request {Propunerea} other {Citirea}} nu a pornit: ia {perUse, plural, one {# mesaj cumpărat} few {# mesaje cumpărate} other {# de mesaje cumpărate}} și {balance, plural, =0 {nu mai ai niciunul} other {mai ai #}}.}}"
+      },
       "notConfigured": "Cititorul AI nu e pornit încă pe platformă.",
       "notInPlan": "Citirea schițelor cu AI nu e inclusă în planul firmei.",
       "usage": "Citiri AI luna aceasta: {used} din {limit} (mai ai {left}).",
@@ -13515,7 +13662,8 @@
         "UNAVAILABLE": "Cititorul AI nu răspunde acum. Citirea nu s-a numărat; încearcă din nou peste câteva minute.",
         "REFUSED": "Cititorul AI a refuzat imaginea. Citirea nu s-a numărat; încearcă altă schiță.",
         "TRUNCATED": "Schița e prea mare pentru o singură citire. Citirea nu s-a numărat; împarte-o în mai multe imagini.",
-        "INVALID_RESPONSE": "Răspunsul AI nu a putut fi folosit. Citirea nu s-a numărat; încearcă din nou."
+        "INVALID_RESPONSE": "Răspunsul AI nu a putut fi folosit. Citirea nu s-a numărat; încearcă din nou.",
+        "TIMEOUT": "Citirea a durat prea mult și am oprit-o. Nu s-a numărat; încearcă pe mai puține camere sau împarte schița în mai multe imagini."
       },
       "cancel": "Renunță",
       "reading": "Se citește… (poate dura un minut)",

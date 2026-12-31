@@ -4,6 +4,7 @@ import type { BillingOrderDto } from '@marketplace/shared';
 import { useTranslations } from 'next-intl';
 import { useMoney } from '@/hooks/use-money';
 import { AdminDialog, Btn, DialogActions, Notice } from '../../../admin/_ui';
+import { useOrderLabel } from './order-kind';
 import { shortRef } from './order-ref';
 
 // h3 (etapa 9): confirmarea "Anuleaza comanda" (comanda in asteptare, nemarcata "Am platit").
@@ -23,6 +24,7 @@ export function CancelOrderDialog({
 }) {
   const tb = useTranslations('Billing');
   const money = useMoney();
+  const orderLabel = useOrderLabel();
 
   return (
     <AdminDialog
@@ -33,10 +35,7 @@ export function CancelOrderDialog({
       description={
         order
           ? tb('cancelOrder.body', {
-              what:
-                order.orderType === 'SUBSCRIPTION'
-                  ? tb('planLabel', { tier: order.planTier ?? '' })
-                  : tb('packageLabel', { n: order.credits ?? 0 }),
+              what: orderLabel(order),
               total: money(order.totalRon),
               ref: shortRef(order.id),
             })

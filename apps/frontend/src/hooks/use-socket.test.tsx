@@ -20,6 +20,8 @@ const socket = vi.hoisted(() => {
 });
 vi.mock('@/lib/realtime', () => ({ realtimeSocket: () => socket }));
 
+import { AI_MESSAGES_KEY } from './use-billing';
+import { AI_KEYS, CHAT3D_KEYS } from './use-quoting-ai';
 import { useRealtimeSync } from './use-socket';
 
 // ce tine deschis un client: pagina cererii lui, alta cerere, „acasă” si lista
@@ -35,6 +37,11 @@ const OPEN = {
   conversations: ['chat', 'threads', 'client'],
   bell: ['notifications', 'list'],
   claims: ['claims'],
+  // firma: portofelul, contoarele AI din Ofertare si proiectul deschis
+  aiMessages: AI_MESSAGES_KEY,
+  aiReads: AI_KEYS.usage,
+  aiChat: CHAT3D_KEYS.usage,
+  project: ['quoting', 'projects', 'p1'],
 } as const;
 
 function open() {
@@ -102,6 +109,14 @@ describe('useRealtimeSync — paginile clientului', () => {
     const { emit, refreshed } = open();
     emit('request.company_withdrew', { requestId: 'r1' });
     expect(refreshed()).toEqual(expect.arrayContaining(['request', 'visibility', 'list', 'todo', 'offers', 'conversations', 'questions', 'bell']));
+  });
+
+  // D-OR-41: banii au ajuns → chatul 3D si citirile pornesc fara reincarcare
+  it.each(['payment.confirmed', 'payment.auto_cancelled', 'subscription.expiring'])('%s: portofelul si contoarele AI, nu si proiectul la care lucreaza firma', (event) => {
+    const { emit, refreshed } = open();
+    emit(event);
+    expect(refreshed()).toEqual(expect.arrayContaining(['aiMessages', 'aiReads', 'aiChat', 'bell']));
+    expect(refreshed()).not.toContain('project');
   });
 
   it('la plecarea de pe pagina nu ramane niciun ascultator', () => {

@@ -7,6 +7,7 @@ import { APP_TIME_ZONE } from '@/lib/sla-deadline';
 import { FirmSection } from '../../../_firm/section';
 import { Badge, Btn, Loading, Notice, type Tone } from '../../../admin/_ui';
 import { CreditCard } from '../../../admin/_ui/icons';
+import { useOrderLabel } from './order-kind';
 import { shortRef } from './order-ref';
 
 // Culoarea spune cine are mutarea: portocaliu = firma mai are de platit, verde = platita, gri = anulata.
@@ -46,6 +47,7 @@ export function OrdersSection({
   const tb = useTranslations('Billing');
   const format = useFormatter();
   const money = useMoney();
+  const orderLabel = useOrderLabel();
 
   const sourceLabel = (o: BillingOrderDto) => {
     if (o.status === 'CONFIRMED') {
@@ -72,7 +74,7 @@ export function OrdersSection({
             <li key={o.id} className="adm-row adm-wraprow">
               <div className="adm-grow">
                 <b>
-                  {o.orderType === 'SUBSCRIPTION' ? tb('planLabel', { tier: o.planTier ?? '' }) : tb('packageLabel', { n: o.credits ?? 0 })}
+                  {orderLabel(o)}
                   {' · '}
                   {money(o.totalRon)}
                 </b>

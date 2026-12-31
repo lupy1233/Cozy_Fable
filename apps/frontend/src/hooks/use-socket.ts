@@ -116,6 +116,9 @@ export function useRealtimeSync(): void {
     };
     const onBilling = () => {
       qc.invalidateQueries({ queryKey: ['billing'] });
+      // D-OR-41: contoarele AI din Ofertare, ca o plata confirmata sa porneasca chatul fara reincarcare (doar ele, nu proiectele)
+      qc.invalidateQueries({ queryKey: ['quoting', 'ai-usage'] });
+      qc.invalidateQueries({ queryKey: ['quoting', 'ai-chat3d-usage'] });
       qc.invalidateQueries({ queryKey: ['notifications'] });
     };
     const onBell = () => {

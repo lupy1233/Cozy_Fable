@@ -15,7 +15,7 @@ export interface RunState {
   done: boolean;
 }
 
-function changeCount(ops: PendingOp[]): number {
+export function changeCount(ops: PendingOp[]): number {
   return ops.reduce((n, op) => n + op.items.length, 0);
 }
 
@@ -67,9 +67,9 @@ export function SaveDialog({
   const list = run ? run.ops : ops;
   const count = changeCount(list);
   const saving = !!run && !run.done;
-  const statuses = Object.values(run?.status ?? {});
-  const failed = statuses.filter((s) => s === 'failed').length;
-  const saved = statuses.filter((s) => s === 'saved').length;
+  const countOf = (status: RunStatus) => changeCount(list.filter((op) => run?.status[op.id] === status));
+  const failed = countOf('failed');
+  const saved = countOf('saved');
 
   const title = !run ? t('confirmTitle') : saving ? t('savingTitle') : failed > 0 ? t('resultPartialTitle') : t('resultOkTitle');
   const body = !run

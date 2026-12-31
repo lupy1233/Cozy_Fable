@@ -105,6 +105,9 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
   const [drag, setDrag] = useState<{ pick: PlannerPick } | null>(null);
   const dragRef = useRef(drag);
   dragRef.current = drag;
+  /* tragerea inceputa inainte de o editare (raspunsul AI) se incheie pe scena de acum, altfel ar scrie peste ea */
+  const latest = useRef({ resolve, onCommit });
+  latest.current = { resolve, onCommit };
   const live = useRef<ScenePlacement | null>(null);
   const group = useRef<Group>(null);
   const stats = useRef<PlannerDragStats>({ moves: 0, resolveMs: 0, frames: 0 });
@@ -164,23 +167,30 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
   }, [drag, applyLive]);
 
   const onPointerDownCapture = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !e.isPrimary) return; // al doilea deget nu incepe alta tragere
     const pick = pickAt(e.clientX, e.clientY);
-    const startX = e.clientX, startY = e.clientY;
+    const startX = e.clientX, startY = e.clientY, finger = e.pointerId;
     const canDrag = !!pick && editable && pick.movable;
     const a = api.current;
     if (canDrag && a?.controls) a.controls.enabled = false; // inainte de OrbitControls (canvasul e copilul acestui div)
     const y = pick ? (pick.box.minY + pick.box.maxY) / 2 : 0;
     const start = pick ? onPlane(startX, startY, y) : null;
     const center = pick ? { x: (pick.box.minX + pick.box.maxX) / 2, z: (pick.box.minZ + pick.box.maxZ) / 2 } : null;
+    /* raspunsul AI poate muta sau micsora scena sub deget: tragerea se socoteste pana la capat in imaginea de la apasare */
+    const held = a && { camera: a.camera.clone(), rect: a.dom.getBoundingClientRect() };
+    /** mijlocul dorit al corpului (mm), dupa locul degetului; cu vederea inchisa ramane ultimul loc vazut */
+    const wanted = (ev: PointerEvent) => {
+      const r = held && api.current && screenRay(held.camera, held.rect, ev.clientX, ev.clientY), at = r && rayOnPlane(r, y);
+      return at && start && center ? { x: center.x + at.x - start.x, z: center.z + at.z - start.z } : null;
+    };
     let dragging = false;
     const move = (ev: PointerEvent) => {
-      if (!canDrag || !pick || !start || !center) return;
+      if (!canDrag || !pick || ev.pointerId !== finger) return;
       if (!dragging && Math.hypot(ev.clientX - startX, ev.clientY - startY) < CLICK_PX) return;
-      const at = onPlane(ev.clientX, ev.clientY, y);
-      if (!at) return;
+      const want = wanted(ev);
+      if (!want) return;
       const t0 = performance.now();
-      const res = resolve(pick.key, { x: center.x + at.x - start.x, z: center.z + at.z - start.z });
+      const res = latest.current.resolve(pick.key, want);
       stats.current.moves++;
       stats.current.resolveMs += performance.now() - t0;
       if (!dragging) {
@@ -197,6 +207,7 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
       }
     };
     const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== finger) return;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
@@ -205,10 +216,12 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
         if (pick && ev.type === 'pointerup' && Math.hypot(ev.clientX - startX, ev.clientY - startY) < CLICK_PX) onSelect(pick.key);
         return;
       }
-      const p = live.current;
+      /* scena noua venita dupa ultima miscare a sters locul tras: se afla din nou, din locul ridicarii */
+      const want = live.current || ev.type === 'pointercancel' ? null : wanted(ev);
+      const p = live.current ?? (want && latest.current.resolve(pick!.key, want));
       const o = pick!.placement;
       const changed = !!p && (Math.abs(p.x - o.x) > 0.05 || Math.abs(p.z - o.z) > 0.05 || p.rot !== o.rot);
-      if (!changed || ev.type === 'pointercancel' || !onCommit(pick!.key, p!)) {
+      if (!changed || ev.type === 'pointercancel' || !latest.current.onCommit(pick!.key, p!)) {
         live.current = null;
         setDrag(null);
       }
@@ -223,7 +236,7 @@ export default function PlannerCanvas(props: PlannerCanvasProps) {
   const selected = picks.find((p) => p.key === selectedKey) ?? null;
   const origin = drag ? drag.pick.placement : null;
   return (
-    <div className="h-full w-full" onPointerDownCapture={onPointerDownCapture} style={{ cursor: drag ? 'grabbing' : undefined, touchAction: 'none' }}>
+    <div className="h-full w-full" data-testid="planner-drag" onPointerDownCapture={onPointerDownCapture} style={{ cursor: drag ? 'grabbing' : undefined, touchAction: 'none' }}>
       <Canvas
         key={quality}
         shadows={fine ? 'percentage' : false}

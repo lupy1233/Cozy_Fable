@@ -1,4 +1,6 @@
 import {
+  AI_MESSAGE_SETTING_KEYS,
+  AI_SKETCH_READ_MESSAGES_MAX,
   CLAIM_CONTACT_REVEAL_POLICIES,
   CLAIM_COST_LIMITS,
   CLAIM_COST_SETTING_KEYS,
@@ -30,7 +32,8 @@ export type SettingUnit =
   | 'firms'
   | 'locations'
   | 'changes'
-  | 'hours';
+  | 'hours'
+  | 'messages';
 
 export type SettingSpec =
   | { kind: 'int'; unit: SettingUnit; min: number; max: number | null }
@@ -41,7 +44,7 @@ export type SettingSpec =
   | { kind: 'plan' }
   | { kind: 'text' };
 
-export type SettingGroupId = 'billing' | 'currency' | 'claims' | 'quotes' | 'trial' | 'penalties' | 'contact' | 'legal';
+export type SettingGroupId = 'billing' | 'currency' | 'claims' | 'quotes' | 'trial' | 'aiPackages' | 'penalties' | 'contact' | 'legal';
 
 export interface SettingDef {
   key: string;
@@ -95,6 +98,8 @@ export const SETTING_CATALOG: readonly SettingDef[] = [
   { key: 'trial_plan', group: 'trial', spec: { kind: 'plan' } },
   { key: 'trial_duration_days', group: 'trial', spec: int('days', 0, null) },
   { key: 'trial_bonus_credits', group: 'trial', spec: int('credits', 0, null) },
+  // D-OR-41: cate mesaje AI cumparate ia o citire (un mesaj in chatul 3D ia mereu 1); sta langa pachetele de mesaje
+  { key: AI_MESSAGE_SETTING_KEYS.perSketchRead, group: 'aiPackages', spec: int('messages', 1, AI_SKETCH_READ_MESSAGES_MAX) },
   // penalizari si suspendare
   { key: 'company_penalty_threshold', group: 'penalties', spec: int('points', 0, null) },
   { key: 'company_suspension_months', group: 'penalties', spec: int('months', 0, null) },
